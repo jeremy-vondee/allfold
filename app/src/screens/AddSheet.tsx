@@ -42,7 +42,9 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
           </View>
 
           {mode === 'transaction' ? (
-            <TransactionForm onClose={onClose} />
+            <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
+              <TransactionForm onClose={onClose} />
+            </ScrollView>
           ) : (
             <InstrumentPicker onClose={onClose} />
           )}
@@ -241,6 +243,11 @@ const s = StyleSheet.create({
     maxHeight: '86%',
   },
   grab: { width: 38, height: 4, borderRadius: 99, alignSelf: 'center', marginTop: 6, marginBottom: 14 },
+  // The sheet is capped at 86% of the screen, but a flex child does not shrink
+  // to fit by default in React Native (flexShrink is 0, unlike the web). Without
+  // this the form simply overran the cap and the lower fields could not be
+  // reached; shrinking bounds it so the ScrollView has something to scroll.
+  sheetScroll: { flexShrink: 1 },
   h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 4 },
   sub: { fontSize: type.label, marginBottom: 10 },
   modeRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },

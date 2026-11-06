@@ -219,50 +219,51 @@ const s = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 1 },
   // Gutters for the two tabs either side of the raised button. The circle
   // straddles the bar's top edge, but it is wide enough to reach the middle
-  // tab's icon, so those two tabs are pushed away from the centre. 34px is
-  // measured: at 28px the icon is still clipped by about 4px.
-  tabBeforeAdd: { paddingRight: 34 },
-  tabAfterAdd: { paddingLeft: 34 },
+  // tab's icon, so those two tabs are pushed away from the centre. 64px is
+  // measured: the circle is 64px across, and at 40px the enlarged button covered
+  // the "Budgets" icon by 11px. This leaves 13px of clear space.
+  tabBeforeAdd: { paddingRight: 64 },
+  tabAfterAdd: { paddingLeft: 64 },
   tabIcon: { fontSize: 19, lineHeight: 22 },
   tabLabel: { fontSize: 9.5, fontFamily: font.bold },
   /* The notch: a half-disc of page background hanging from the bar's top edge,
      centred on the same axis as the button so the two cannot drift apart. Wide
-     enough that the 56px circle is still inside the curve at the depth it
-     reaches (28px below the top edge), or the curve would clip it. */
+     enough that the 64px circle is still inside the curve at the depth it
+     reaches (32px below the top edge), or the curve would clip it. */
   notch: {
     position: 'absolute',
     top: 0,
     left: '50%',
-    marginLeft: -45,
-    width: 90,
-    height: 45,
-    borderBottomLeftRadius: 45,
-    borderBottomRightRadius: 45,
+    marginLeft: -52,
+    width: 104,
+    height: 52,
+    borderBottomLeftRadius: 52,
+    borderBottomRightRadius: 52,
   },
   /* Centred on the bar, not a flex slot: five tabs then split the width evenly
      and the button shares the notch's axis.
 
-     top: -28 lifts it so the circle straddles the bar's top edge, half in the
+     top: -32 lifts it so the circle straddles the bar's top edge, half in the
      notch and half over the bar. That is what keeps it off the tab labels: sat
      inside the bar it covers the middle tab's label, raised it clears them. */
   tabAdd: {
     position: 'absolute',
-    top: -28,
+    top: -32,
     left: '50%',
-    marginLeft: -28,
-    width: 56,
-    height: 56,
+    marginLeft: -32,
+    width: 64,
+    height: 64,
     zIndex: 3,
   },
   fab: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 4,
   },
-  fabPlus: { fontSize: 28, fontFamily: font.regular, lineHeight: 32, marginTop: -2 },
+  fabPlus: { fontSize: 32, fontFamily: font.regular, lineHeight: 36, marginTop: -2 },
   screenWrap: { flex: 1 },
   screenBody: { flex: 1 },
 });

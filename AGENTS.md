@@ -460,13 +460,44 @@ prototype has bugs, and copying them faithfully copies the bug:
   a long figure; size the text instead. The donut centre does this via
   `donutFigureSize` in `logic/money.ts`, which is pure and tested. A `maxWidth` cap
   with `overflow: hidden` clips the figure and reads as off-centre.
-- **Onboarding is two pages.** Page 1 picks the primary currency (alphabetical,
-  searchable grid), page 2 asks about shortening amounts. Keep them apart: on one
-  page the switch sat below 166 tiles and was never seen.
+- **Onboarding is three pages, and page 1 advances on tap.** Page 1 picks the
+  primary currency (alphabetical, searchable grid); page 2 multi-selects the other
+  ledgers; page 3 asks about shortening amounts. Do not put a "Continue" button
+  *below* page 1's grid: with 166 tiles it sits far below the fold, so the user
+  picks a currency and then has to scroll to act on it. The tap is the answer —
+  it advances straight away. Page 2 is multi-select so it cannot auto-advance;
+  its Continue button is pinned outside the ScrollView instead.
+- **`completeOnboarding` replaces the active currencies.** It takes the extras
+  chosen on page 2 and sets them as the whole list (plus the primary), rather than
+  adding to the demo defaults. Otherwise the user picks two currencies and the app
+  still opens on GBP/USD/EUR/NGN/JPY.
 - **`figure()` reads a module-level `defaultShortNumbers`** set by AppState, so the
   setting applies app-wide without threading it through ~50 call sites. An explicit
   argument still wins; a too-narrow `room` still forces shortening. This is a
   deliberate exception to the "no ambient state" rule in `logic/money.ts`.
+- **It is set during render, not in an effect.** An effect runs after the first
+  paint, so finishing onboarding with "Short" chosen painted the Wallets hero once
+  as "£31,435.95" and only corrected on the next unrelated re-render. Anything that
+  must hold for the *first* paint of the screen that changed cannot be an effect.
+- **Reports' currency list is the user's currencies, not just the ones with
+  transactions.** `currenciesPresent()` reads transactions, so a currency added in
+  Settings but not yet used had no chip and could not be reported on. Union it with
+  `activeCurrencies`.
+- **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
+  86% height, but React Native children default to `flexShrink: 0` (unlike the
+  web), so a taller form overran the cap instead of scrolling and the lower fields
+  were unreachable.
+- **The focus ring is removed once, in `ui/Text.tsx`.** `TextInput` appends
+  `outlineStyle: 'none'`, so no search bar draws the browser's blue ring. It is a
+  web-only property and a no-op on native, hence the `as never` cast.
+- **The add FAB is 64px, and the tab gutters are 64px to match.** They are a
+  matched pair: enlarging the button without widening `tabBeforeAdd`/`tabAfterAdd`
+  covers the "Budgets" icon. Re-measure if either changes — 56px button / 34px
+  gutter had clearance; 64px needs 64px, which leaves 13px.
+- **The tab-bar lab is linked from Settings.** It lived only at `?lab=tabbar`,
+  which nobody would guess, so both variants were built and then never seen. There
+  is a temporary "Dev · compare the two tab-bar layouts" link at the foot of
+  Settings; delete it and `ui/TabBarLab.tsx` once a variant is chosen.
 - **Font inheritance.** React Native has no font inheritance; the prototype sets
   Satoshi once on `body` and everything inherits. In RN, text with no explicit
   `fontFamily` falls back to the system face — which rendered half the app in

@@ -15,7 +15,7 @@
    - Short numbers and flip-to-hide are real, and persisted. */
 
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -228,6 +228,24 @@ export function SettingsScreen() {
       <Text style={[s.footer, { color: p.text3 }]}>
         Allfold · demo data · {data.holdings.length} holdings · {data.accounts.length} accounts
       </Text>
+
+      {/* Temporary: the tab-bar layout lab. It lived only at ?lab=tabbar, which
+          nobody would guess, so the two variants were built and then never seen.
+          Delete this block with ui/TabBarLab.tsx once a variant is chosen. */}
+      {Platform.OS === 'web' ? (
+        <Pressable
+          onPress={() => {
+            const u = new URL(window.location.href);
+            u.search = '?lab=tabbar';
+            window.location.href = u.toString();
+          }}
+          style={s.labLink}
+        >
+          <Text style={{ color: p.text3, fontSize: type.tiny }}>
+            Dev · compare the two tab-bar layouts
+          </Text>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }
@@ -337,4 +355,5 @@ const s = StyleSheet.create({
   refreshBtn: { paddingVertical: 12, alignItems: 'center' },
   note: { fontSize: type.tiny, marginTop: 10 },
   footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 18 },
+  labLink: { alignItems: 'center', paddingVertical: 16 },
 });

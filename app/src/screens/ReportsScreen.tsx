@@ -40,7 +40,11 @@ export function ReportsScreen() {
   const [trendStyle, setTrendStyle] = useState<TrendStyle>('Bars');
 
   const range = periodRange(period);
-  const present = currenciesPresent(data);
+  // Currencies the user keeps, not just the ones with transactions this period.
+  // A currency added in Settings has no transactions yet, so reading only the
+  // ledger data made a brand-new ledger invisible here — the chip never
+  // appeared and there was no way to report on it.
+  const present = [...new Set([...currenciesPresent(data), ...app.activeCurrencies])];
   const cur = reportCurrency && present.includes(reportCurrency) ? reportCurrency : null;
 
   const perCurrency = totalsByCurrency(data, range, scope).filter((c) => !cur || c.currency === cur);

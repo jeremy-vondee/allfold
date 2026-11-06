@@ -25,6 +25,20 @@ export function Text({ style, ...rest }: TextProps) {
   return <RNText {...rest} style={[{ fontFamily: font.regular }, style]} />;
 }
 
+/** `outlineStyle: 'none'` removes the browser's focus ring.
+
+    On the web build every focused input drew a blue ring, which the design does
+    not have and which looked especially wrong on the search bars, where the box
+    already changes on focus. It is a no-op on native, where there is no such
+    outline, so it is set here once rather than on each of the four search
+    inputs — and it is a web-only property, hence the cast. */
 export function TextInput({ style, ...rest }: TextInputProps) {
-  return <RNTextInput {...rest} style={[{ fontFamily: font.regular }, style]} />;
+  return (
+    <RNTextInput
+      {...rest}
+      style={[{ fontFamily: font.regular }, style, s.noOutline]}
+    />
+  );
 }
+
+const s = { noOutline: { outlineStyle: 'none' } as never };

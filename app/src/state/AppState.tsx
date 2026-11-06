@@ -66,7 +66,10 @@ interface AppState {
   /** False until the first-run screen is done. The app is not usable before
       then, because every figure needs a primary currency to be shown in. */
   onboarded: boolean;
-  completeOnboarding: (c: CurrencyCode) => void;
+  /** Finish first run. `others` are the extra ledgers chosen on the second
+      page; they replace the demo defaults rather than adding to them, so the
+      app opens on exactly what the user asked for. */
+  completeOnboarding: (c: CurrencyCode, others?: CurrencyCode[]) => void;
 
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
   hidden: boolean;
@@ -114,12 +117,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   }));
 
   // money.ts formats in fifty places that have no access to this context, so
-  // the display preference is pushed to it rather than pulled from it. Done in
-  // an effect so it is applied after the first render, and re-applied whenever
-  // the setting changes.
-  useEffect(() => {
-    setDefaultShortNumbers(settings.shortNumbers);
-  }, [settings.shortNumbers]);
+  // the display preference is pushed to it rather than pulled from it.
+  //
+  // Done during render, not in an effect. An effect runs after the first paint,
+  // so the screen that finished onboarding painted once with the *previous*
+  // value: choosing "Short" on the last onboarding page left the Wallets hero
+  // reading "£31,435.95" until an unrelated re-render picked the setting up.
+  // Setting it here is idempotent, so a re-render costs nothing.
+  setDefaultShortNumbers(settings.shortNumbers);
 
   const cache = useMemo(() => memoryCache(null), []);
 
@@ -208,8 +213,16 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     },
 
     onboarded,
-    completeOnboarding: (c) => {
+    completeOnboarding: (c, others) => {
       if (isKnownCurrency(c)) setPrimaryCurrency(c);
+      if (others && others.length) {
+        // The user has just told us which currencies they keep, so open on
+        // exactly those. The primary is always included — a ledger with no
+        // currency to lead with is not a state the Wallets screen can render.
+        const next = [...new Set([c, ...others.filter(isKnownCurrency)])];
+        setActive(next);
+        kv.set(K.active, next.join(','));
+      }
       setOnboarded(true);
       kv.set(K.onboarded, '1');
     },

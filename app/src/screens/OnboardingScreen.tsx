@@ -1,27 +1,28 @@
 /* Allfold — first run.
 
-   Two questions, on two pages, both of which the app genuinely needs answered
-   before it can show anything, so neither is padding:
+   Three questions, each on its own page, all of which the app genuinely needs
+   answered before it can show anything:
 
    1. What is your primary currency? Every figure has to be shown in something,
-      and the Wallets hero leads with this one. Without it there is no sensible
-      first screen.
-   2. Do you want large amounts shortened? "24.5m" or "24,479,442.31" is a real
-      preference and people feel strongly about it, so it is asked rather than
-      guessed.
+      and the Wallets hero leads with this one.
+   2. Which other currencies do you keep? Each is its own ledger, and the app
+      should open on the user's real currencies rather than a demo set.
+   3. Do you want large amounts shortened? "24.5m" or "24,479,442.31" is a real
+      preference and people feel strongly about it.
 
-   They are split across two steps because the first is a long, searchable list
-   and the second is a single either/or. On one page the switch sat below 166
-   currency tiles, so most people never saw it before tapping Start; as its own
-   step it is actually read.
+   Page 1 advances the moment a currency is tapped. There is no "Continue"
+   button to scroll down to: the tap *is* the answer, so asking for a second
+   confirmation only made the user scroll past 166 tiles to find it.
 
-   The flow is a wall, not a dismissible wizard: the first page has no back
-   button and no skip, because there is no state behind it to go back to. It
-   also cannot be reached again once done — the currency and the switch both
-   live on Settings.
+   Page 2 is multi-select, so it cannot auto-advance — a "Continue" button is
+   pinned to the foot of the screen instead, outside the scrolling list, so it
+   is reachable without scrolling however long the list is.
 
-   Theme is deliberately not asked. It follows the device from the start, which
-   is what most people want and what the rest of their phone does. */
+   The flow is a wall, not a dismissible wizard: page 1 has no back button and
+   no skip, because there is no state behind it to go back to. It also cannot be
+   reached again once done — currency and the switch both live on Settings.
+
+   Theme is deliberately not asked. It follows the device from the start. */
 
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -33,7 +34,7 @@ import { useApp } from '../state/AppState';
 import type { CurrencyCode } from '../types';
 import { Text, TextInput } from '../ui/Text';
 
-type Step = 'currency' | 'amounts';
+type Step = 'currency' | 'others' | 'amounts';
 
 export function OnboardingScreen() {
   const app = useApp();
@@ -42,6 +43,7 @@ export function OnboardingScreen() {
   const [step, setStep] = useState<Step>('currency');
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<CurrencyCode | null>(null);
+  const [others, setOthers] = useState<CurrencyCode[]>([]);
   const [shortNumbers, setShortNumbers] = useState(false);
 
   const order = useMemo(() => currencyPickerOrder(), []);
@@ -55,12 +57,12 @@ export function OnboardingScreen() {
   const finish = () => {
     if (!picked) return;
     app.setSetting('shortNumbers', shortNumbers);
-    app.completeOnboarding(picked);
+    app.completeOnboarding(picked, others);
   };
 
   if (step === 'amounts') {
     return (
-      <View style={[s.screen, { backgroundColor: p.bg }]}>
+      <Page>
         <ScrollView contentContainerStyle={s.content}>
           <View style={s.intro}>
             <Text style={s.mark}>👛</Text>
@@ -103,10 +105,10 @@ export function OnboardingScreen() {
             <Text style={[s.ctaText, { color: p.accentInk }]}>Start with {picked}</Text>
           </Pressable>
 
-          {/* Back is safe here: the currency is already chosen, so returning to
-              change it loses nothing. */}
-          <Pressable onPress={() => setStep('currency')} style={s.backBtn}>
-            <Text style={[s.backText, { color: p.text2 }]}>‹ Change currency</Text>
+          {/* Back is safe here: the currencies are already chosen, so returning
+              to change them loses nothing. */}
+          <Pressable onPress={() => setStep('others')} style={s.backBtn}>
+            <Text style={[s.backText, { color: p.text2 }]}>‹ Change currencies</Text>
           </Pressable>
 
           <Text style={[s.foot, { color: p.text3 }]}>
@@ -114,56 +116,127 @@ export function OnboardingScreen() {
             trading rate.
           </Text>
         </ScrollView>
-      </View>
+      </Page>
+    );
+  }
+
+  if (step === 'others') {
+    const toggle = (c: CurrencyCode) =>
+      setOthers((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]));
+    const rest = matches.filter((c) => c !== picked);
+    return (
+      <Page>
+        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+          <View style={s.intro}>
+            <Text style={[s.h1, { color: p.text }]}>Any other currencies?</Text>
+            <Text style={[s.lede, { color: p.text2 }]}>
+              Pick every currency you keep money in. Each gets its own separate
+              ledger — amounts are never mixed or converted between them.
+            </Text>
+          </View>
+
+          <View style={[s.primaryRow, { backgroundColor: p.accentSoft, borderColor: p.accent }]}>
+            <Text style={{ fontSize: 20 }}>{currencyInfo(picked!)?.flag ?? '🏳️'}</Text>
+            <Text style={[s.primaryText, { color: p.text }]}>
+              {picked} · {currencyInfo(picked!)?.name ?? picked} — your primary, always included
+            </Text>
+          </View>
+
+          <Search value={q} onChange={setQ} placeholder="Search currencies…" />
+
+          <View style={s.grid}>
+            {rest.map((c) => {
+              const info = currencyInfo(c);
+              const on = others.includes(c);
+              return (
+                <Pressable
+                  key={c}
+                  onPress={() => toggle(c)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={`${c} ${info?.name ?? ''}`}
+                  style={[
+                    s.cell,
+                    { backgroundColor: on ? p.accentSoft : p.surface, borderColor: on ? p.accent : p.border },
+                  ]}
+                >
+                  <Text style={s.cellFlag}>{info?.flag ?? '🏳️'}</Text>
+                  <Text style={[s.cellCode, { color: p.text }]} numberOfLines={1}>
+                    {c}
+                  </Text>
+                  <Text style={[s.cellName, { color: p.text3 }]} numberOfLines={1}>
+                    {info?.name ?? c}
+                  </Text>
+                  {on ? (
+                    <View style={[s.tick, { backgroundColor: p.accent }]}>
+                      <Text style={[s.tickText, { color: p.accentInk }]}>✓</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+          {rest.length === 0 ? (
+            <Text style={[s.none, { color: p.text3 }]}>No currency matches “{q}”.</Text>
+          ) : null}
+        </ScrollView>
+
+        {/* Pinned, so it is reachable without scrolling however long the grid is. */}
+        <View style={[s.footer, { backgroundColor: p.bg, borderColor: p.border }]}>
+          <Pressable
+            onPress={() => setStep('amounts')}
+            accessibilityRole="button"
+            accessibilityLabel="Continue"
+            style={[s.cta, { backgroundColor: p.accent, borderColor: p.border }]}
+          >
+            <Text style={[s.ctaText, { color: p.accentInk }]}>
+              {others.length ? `Continue with ${others.length} more` : 'None — continue'}
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => setStep('currency')} style={s.backBtn}>
+            <Text style={[s.backText, { color: p.text2 }]}>‹ Change primary currency</Text>
+          </Pressable>
+        </View>
+      </Page>
     );
   }
 
   return (
-    <View style={[s.screen, { backgroundColor: p.bg }]}>
+    <Page>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <View style={s.intro}>
           <Text style={s.mark}>👛</Text>
           <Text style={[s.h1, { color: p.text }]}>Welcome to Allfold</Text>
           <Text style={[s.lede, { color: p.text2 }]}>
-            Two quick questions. You can change both later in Settings.
+            Three quick questions. You can change all of them later in Settings.
           </Text>
         </View>
 
         <Text style={[s.q, { color: p.text }]}>What is your primary currency?</Text>
         <Text style={[s.qsub, { color: p.text2 }]}>
-          The one you think in, and the one Allfold opens on. You can add more
-          later — each gets its own separate ledger, and they are never mixed.
+          The one you think in, and the one Allfold opens on. Tap it to carry on —
+          you can add more on the next page.
         </Text>
 
-        <View style={[s.search, { backgroundColor: p.surface2, borderColor: p.border }]}>
-          <Text style={{ color: p.text3 }}>🔍</Text>
-          <TextInput
-            value={q}
-            onChangeText={setQ}
-            placeholder="Search currencies…"
-            placeholderTextColor={p.text3}
-            style={[s.searchInput, { color: p.text }]}
-            autoCapitalize="characters"
-          />
-        </View>
+        <Search value={q} onChange={setQ} placeholder="Search currencies…" />
 
         {/* A grid rather than a list: this is a one-time choice from a long set,
-            and flags are easier to scan than 166 rows of text. */}
+            and flags are easier to scan than 166 rows of text. Tapping advances
+            straight away, so there is no button below the grid to scroll to. */}
         <View style={s.grid}>
           {matches.map((c) => {
             const info = currencyInfo(c);
-            const on = picked === c;
             return (
               <Pressable
                 key={c}
-                onPress={() => setPicked(c)}
+                onPress={() => {
+                  setPicked(c);
+                  setQ('');
+                  setStep('others');
+                }}
                 accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`${c} ${info?.name ?? ''}`}
-                style={[
-                  s.cell,
-                  { backgroundColor: on ? p.accentSoft : p.surface, borderColor: on ? p.accent : p.border },
-                ]}
+                accessibilityLabel={`${c} ${info?.name ?? ''}. Use as primary currency.`}
+                style={[s.cell, { backgroundColor: p.surface, borderColor: p.border }]}
               >
                 <Text style={s.cellFlag}>{info?.flag ?? '🏳️'}</Text>
                 <Text style={[s.cellCode, { color: p.text }]} numberOfLines={1}>
@@ -180,26 +253,41 @@ export function OnboardingScreen() {
           <Text style={[s.none, { color: p.text3 }]}>No currency matches “{q}”.</Text>
         ) : null}
 
-        <Pressable
-          onPress={() => setStep('amounts')}
-          disabled={!picked}
-          accessibilityRole="button"
-          accessibilityLabel="Continue"
-          style={[
-            s.cta,
-            { backgroundColor: picked ? p.accent : p.surface2, borderColor: p.border },
-          ]}
-        >
-          <Text style={[s.ctaText, { color: picked ? p.accentInk : p.text3 }]}>
-            {picked ? `Continue with ${picked}` : 'Pick a currency to continue'}
-          </Text>
-        </Pressable>
-
         <Text style={[s.foot, { color: p.text3 }]}>
           Nothing is uploaded. Rates are a daily reference feed, not a live
           trading rate.
         </Text>
       </ScrollView>
+    </Page>
+  );
+}
+
+function Page({ children }: { children: React.ReactNode }) {
+  const { palette: p } = useTheme();
+  return <View style={[s.screen, { backgroundColor: p.bg }]}>{children}</View>;
+}
+
+function Search({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={[s.search, { backgroundColor: p.surface2, borderColor: p.border }]}>
+      <Text style={{ color: p.text3 }}>🔍</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={p.text3}
+        style={[s.searchInput, { color: p.text }]}
+        autoCapitalize="characters"
+      />
     </View>
   );
 }
@@ -210,9 +298,20 @@ const s = StyleSheet.create({
   intro: { alignItems: 'center', marginBottom: 22 },
   mark: { fontSize: 44 },
   h1: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.6, marginTop: 10, marginBottom: 6 },
-  lede: { fontSize: type.label, textAlign: 'center', maxWidth: 300 },
+  lede: { fontSize: type.label, textAlign: 'center', maxWidth: 320 },
   q: { fontSize: 15, fontFamily: font.bold, marginBottom: 4 },
   qsub: { fontSize: type.label, marginBottom: 12, lineHeight: 18 },
+  primaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: metric.radiusSm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  primaryText: { flex: 1, fontSize: type.label, fontFamily: font.bold },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -237,6 +336,17 @@ const s = StyleSheet.create({
   cellFlag: { fontSize: 20 },
   cellCode: { fontSize: 13, fontFamily: font.bold },
   cellName: { fontSize: 9.5, textAlign: 'center' },
+  tick: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tickText: { fontSize: 10, fontFamily: font.bold, lineHeight: 12 },
   none: { fontSize: type.label, marginBottom: 22 },
   seg: { flexDirection: 'row', gap: 10, marginBottom: 26 },
   segBtn: {
@@ -254,4 +364,5 @@ const s = StyleSheet.create({
   backBtn: { alignItems: 'center', paddingVertical: 14 },
   backText: { fontSize: type.label, fontFamily: font.bold },
   foot: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },
+  footer: { paddingHorizontal: metric.pad, paddingTop: 10, paddingBottom: 14, borderTopWidth: 1 },
 });
