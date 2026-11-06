@@ -1,0 +1,64 @@
+/* Allfold — currency lookup.
+
+   A thin layer over the generated table in currencyMeta.ts. Screens ask this
+   module for a name, symbol or decimal count rather than reading the table
+   directly, so a future change (a user's own label for a currency, say) has one
+   place to live.
+
+   Exchange rates are deliberately NOT here. They are live data, fetched and
+   cached by logic/rates.ts. */
+
+import type { CurrencyCode, CurrencyInfo } from '../types.ts';
+import { CURRENCY_CODES, CURRENCY_META } from './currencyMeta.ts';
+
+export { CURRENCY_CODES };
+
+/** Every currency the app can price, in picker order. */
+export const ALL_CURRENCIES: CurrencyCode[] = CURRENCY_CODES;
+
+/** Metadata for a currency, or undefined if we cannot price it. */
+export function currencyInfo(code: CurrencyCode): CurrencyInfo | undefined {
+  return CURRENCY_META[code];
+}
+
+/** True when the app knows this currency, so callers can reject an unknown code
+    instead of storing an amount they can never label or convert. */
+export function isKnownCurrency(code: CurrencyCode): boolean {
+  return code in CURRENCY_META;
+}
+
+/** How many decimals this currency uses. 32 currencies use none — the yen, the
+    won, the dong — so a fixed 2 would be wrong for them. */
+export function decimalsFor(code: CurrencyCode): number {
+  return CURRENCY_META[code]?.decimals ?? 2;
+}
+
+/** The bare symbol for a currency, falling back to the code so an amount is
+    never shown unlabelled. */
+export function symbolFor(code: CurrencyCode): string {
+  return CURRENCY_META[code]?.symbol ?? code;
+}
+
+/** The gap between the symbol and the amount when the symbol comes first.
+
+    A glyph symbol sits tight against the number — "$950.00", "£1,234.50" — but a
+    symbol that is really letters needs a space, or it reads as one word:
+    "KWD52,000.500". This is why the symbol cannot simply be padded and trimmed. */
+export function symbolSeparator(code: CurrencyCode): string {
+  return /[A-Za-z]$/.test(symbolFor(code)) ? ' ' : '';
+}
+
+/** True when this currency writes its symbol after the amount, as NGN and JPY do. */
+export function symbolGoesAfter(code: CurrencyCode): boolean {
+  return CURRENCY_META[code]?.symbolAfter === true;
+}
+
+/** A currency's flag, or a neutral one for a currency with no single territory. */
+export function flagFor(code: CurrencyCode): string {
+  return CURRENCY_META[code]?.flag ?? '🏳️';
+}
+
+/** A currency's English name, falling back to the code. */
+export function nameFor(code: CurrencyCode): string {
+  return CURRENCY_META[code]?.name ?? code;
+}
