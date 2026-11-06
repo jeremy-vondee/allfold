@@ -71,7 +71,9 @@ export function isStale(rates: Rates, now: number = Date.now(), ttlMs: number = 
 /** How old a rate is, in words, for the UI. */
 export function ageLabel(rates: Rates, now: number = Date.now()): string {
   if (!rates.fetchedAt) return 'offline estimate';
-  const mins = Math.max(0, Math.round((now - rates.fetchedAt) / 60000));
+  // Floor, not round: 90 seconds is "1m ago", not "2m ago" — you report the
+  // whole minutes that have elapsed.
+  const mins = Math.max(0, Math.floor((now - rates.fetchedAt) / 60000));
   if (mins < 1) return 'just now';
   if (mins < 60) return `${mins}m ago`;
   const hours = Math.round(mins / 60);
