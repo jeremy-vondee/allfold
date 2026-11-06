@@ -36,6 +36,59 @@ so explain decisions in plain language and never assume he knows tooling.
 - **Import:** CSV (with mapping wizard) → QIF → OFX → XLSX → JSON.
 - **Feature parity target:** all Wallet by BudgetBakers features (see README roadmap).
 
+## Frameworks — considered and settled
+
+Jeremy asked what frameworks could speed the work up. The stack stays
+React Native + Expo (locked above). This is the list of what was compared, so
+a future session does not re-open it. Versions checked 2026-11-06.
+
+**Inside the stack** — the pick-one decisions, and the low-ceremony choices
+for a solo, non-mobile developer:
+
+| Need | Chosen | Alternatives |
+|------|--------|--------------|
+| Navigation | Expo Router (58.x) | React Navigation |
+| Styling | NativeWind (4.x) | Tamagui (3.x), gluestack, plain StyleSheet |
+| Database | expo-sqlite (58.x) + Drizzle (0.45.x) | WatermelonDB, Realm |
+| Server data | TanStack Query (5.x) | SWR |
+| App state | Zustand | Jotai, Redux Toolkit |
+| Charts | victory-native / react-native-svg | Skia, gifted-charts |
+| Forms | react-hook-form + zod | — |
+| Tests | Jest + RNTL, Maestro for flows | — |
+
+**Whole frameworks** — all active as of 2026-11-06 (verified via GitHub API,
+not from memory). Star counts are a liveness signal, not a quality one:
+
+| Framework | Language | Stars | Licence |
+|-----------|----------|-------|---------|
+| Flutter | Dart | 181k | BSD-3 |
+| React Native | C++/JS | 127k | MIT |
+| Tauri | Rust | 113k | Apache-2.0 |
+| Dioxus | Rust | 40k | Apache-2.0 |
+| egui | Rust | 32k | Apache-2.0 |
+| iced | Rust | 32k | MIT |
+| Quasar | JS/Vue | 27k | MIT |
+| NativeScript | TS | 26k | MIT |
+| .NET MAUI | C# | 23k | MIT |
+| Compose Multiplatform | Kotlin | 19k | Apache-2.0 |
+| Framework7 | JS | 19k | MIT |
+| Capacitor | TS | 17k | MIT |
+| Lynx | C++ | 15k | Apache-2.0 |
+| Uno Platform | C# | 10k | Apache-2.0 |
+| Onsen UI | JS | 9k | none listed — last push Jun 2026, slowing |
+| Skip | Swift | 3k | Apache-2.0 |
+
+Only two were ever realistic alternatives: **Flutter** (different language,
+full rewrite) and **Capacitor** (wrap the existing web app, keep 100% of the
+prototype). Jeremy chose to keep the locked stack, so both are rejected.
+
+**Why the split matters:** roughly 60% of `app.js` is logic with no markup
+(money, currency, forecast, portfolio) and ports as-is; about 40% is HTML
+strings that become components. The framework choice therefore does not
+affect the majority of the work — the money logic is portable either way.
+Extracting it into plain TypeScript is the one step that is correct under
+every path, and is worth doing before any framework work starts.
+
 ## Verified research (do not redo)
 
 - **Trading 212 official API exists** (beta): `/equity/positions`, `/equity/pies`,
@@ -70,6 +123,34 @@ so explain decisions in plain language and never assume he knows tooling.
 - `prototype/` — Phase 0 static HTML/CSS/JS clickable prototype. No build step, no dependencies.
 - Keep commits small and focused. Never commit secrets (`.gitignore` covers the usual suspects).
 - No third-party scripts anywhere — each one is an XSS foothold in a finance app.
+
+### Prototype file layout
+
+`prototype/` is split by responsibility. Each file opens with a banner saying
+what belongs in it — keep it that way when adding code.
+
+| File | Holds |
+|------|-------|
+| `data.js` | Demo data only: currencies, wallets, accounts, holdings, instruments, transactions, budgets, planned payments. No logic. |
+| `js/state.js` | `BUILD` and `S` — the one mutable store. |
+| `js/money.js` | `conv`, `fmt`, `figure`, `abbr` — conversion and formatting. Pure. |
+| `js/ui.js` | `$`, `esc`, the icon set `I`, status/app/tab bars, ticker badges, toast. |
+| `js/finance.js` | Derived figures, period ranges, per-currency totals, currency ledgers. |
+| `js/charts.js` | Donut, sparkline, trend chart, comparison rows. |
+| `js/screens.js` | One function per screen, each returning an HTML string. |
+| `js/sheets.js` | The bottom sheets. |
+| `js/actions.js` | State changes, forecast helpers, lock screen. |
+| `js/app.js` | `render()`, flip-to-hide, boot. Loaded last. |
+
+These are **classic scripts sharing one global scope, not ES modules** — so
+`index.html` still opens from `file://` and the test shim needs no import
+machinery. The cost: **load order matters.** A file may only use what an
+earlier file declared. The order is the table above, and both `index.html`
+and the `FILES` array in `test.js` list it — change all three together.
+
+Rule of thumb for where new code goes: pure calculation → `money.js` or
+`finance.js`; a reusable piece of markup → `ui.js` or `charts.js`; a whole
+screen → `screens.js`; anything that mutates `S` → `actions.js`.
 
 ## Testing the prototype
 
@@ -118,8 +199,8 @@ loading an old `app.js` even after the source changes. `serve.py` sends
 appears not to land, this is almost always the cause — check the build
 stamp at the bottom of Settings before debugging anything else.
 
-Bump both together when editing: `?v=N` in `prototype/index.html` and
-`BUILD` in `prototype/app.js`.
+Bump all three together when editing: `?v=N` in `prototype/index.html` (every
+script tag), `BUILD` in `prototype/js/state.js`, and the `?v=` on the CSS link.
 
 ### Currency rule
 Every currency is a separate ledger. Balances, transactions and totals are
@@ -131,7 +212,9 @@ Accounts carry their own currency, so any wallet/account picker must filter
 by currency first.
 
 ### Testing
-`prototype/{data.js,app.js}` load in Node with a small shim for
+`prototype/test.js` is the suite — run `node test.js` from `prototype/`. It
+concatenates the files listed in its `FILES` array (same order as
+`index.html`) and evaluates them in Node with a small shim for
 `localStorage`, `document` and `window`. Stub `document.querySelector` so
 `#app` returns an element, and only return inputs for ids actually present
 in the rendered HTML — a stub that returns `null` for `#app` or an element
