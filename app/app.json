@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Allfold",
+    "slug": "allfold",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.allfold.app"
+    },
+    "android": {
+      "package": "com.allfold.app"
+    },
+    "icon": "./assets/icon.png"
+  }
+}
