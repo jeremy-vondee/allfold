@@ -1,7 +1,7 @@
 /* Allfold prototype test suite.
    Run: node test.js      (from prototype/)
 
-   data.js and app.js are browser scripts, so they are loaded through a small
+   The prototype is browser scripts, so they are loaded through a small
    shim rather than imported. The shim matters: document.querySelector must
    return an element for ids that are in the rendered HTML and null otherwise,
    or renderSheet throws. */
@@ -26,7 +26,11 @@ global.document = {
 global.window = { matchMedia: () => ({ matches: false }), addEventListener() {} };
 global.setTimeout = () => 0;
 
-const src = fs.readFileSync("data.js", "utf8") + "\n" + fs.readFileSync("app.js", "utf8");
+/* Same order as index.html. The app is classic scripts sharing one scope, so
+   a later file may use anything an earlier one declared. */
+const FILES = ["data.js","js/state.js","js/money.js","js/ui.js","js/finance.js",
+               "js/charts.js","js/screens.js","js/sheets.js","js/actions.js","js/app.js"];
+const src = FILES.map(f => fs.readFileSync(f, "utf8")).join("\n");
 const exported = [
   "screenWallets","screenWallet","screenAccount","screenHolding","screenInvest",
   "screenBudgets","screenReports","screenSettings","screenLock","screenOnboarding",
@@ -209,7 +213,7 @@ for (const cur of ["NGN","JPY"]) {
 }
 SET.shortNumbers = true; A.S.currency = "GBP"; A.S.primaryCurrency = "GBP";
 check("the setting has a toggle in Settings",
-  /toggle\('shortNumbers'\)/.test(fs.readFileSync("app.js","utf8")));
+  /toggle\('shortNumbers'\)/.test(fs.readFileSync("js/screens.js","utf8")));
 check("the setting defaults to on", A.S.settings.shortNumbers === true);
 check("the exact value is kept beside a shortened hero figure",
   /class="abbr"/.test(A.heroFigure(24479442.31, "NGN")), A.heroFigure(24479442.31, "NGN"));
@@ -239,17 +243,19 @@ const themeNames = (css.match(/html\[data-theme="([a-z0-9]+)"\]/g) || [])
    maps a stale stored value to a valid theme. */
 check("no Trading 212 theme preset remains",
   !/data-theme="t212"/.test(css) && !/Trading 212 inspired/.test(css));
-const appSrc = fs.readFileSync("app.js", "utf8");
+/* The app is split across files, so a source assertion should search all of
+   them rather than guess which file a string landed in. */
+const allSrc = FILES.map(f => fs.readFileSync(f, "utf8")).join("\n");
 const dataSrc = fs.readFileSync("data.js", "utf8");
 check("theme selector does not offer it",
-  !/setTheme\('t212'\)/.test(appSrc) && !/\["t212"/.test(appSrc));
+  !/setTheme\('t212'\)/.test(allSrc) && !/\["t212"/.test(allSrc));
 check("no broker name in the demo data", !/Trading 212/.test(dataSrc));
 check("light, dark and system all defined",
   ["light","dark","system"].every(t => themeNames.includes(t)), themeNames.join(","));
 check("theme selector offers exactly light/dark/system",
-  /\["light","☀️ Light"\],\["dark","🌙 Dark"\],\["system","⚙️ System"\]/.test(fs.readFileSync("app.js","utf8")));
+  /\["light","☀️ Light"\],\["dark","🌙 Dark"\],\["system","⚙️ System"\]/.test(allSrc));
 check("a stale stored theme is migrated",
-  /\["light","dark","system"\]\.includes\(S\.theme\)/.test(fs.readFileSync("app.js","utf8")));
+  /\["light","dark","system"\]\.includes\(S\.theme\)/.test(allSrc));
 
 /* ---- tab bar geometry ----
    The bar is laid out in the browser, so these check the CSS itself. The add

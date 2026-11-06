@@ -268,12 +268,3 @@ const PLANNED = [
   { id:"p14", payee:"Domain renewal",    amount:-11.99,     currency:"GBP", cat:"c_subs",  next:"2026-12-20", freq:"Yearly" },
   { id:"p15", payee:"Amex statement",    amount:-640.00,    currency:"USD", cat:"c_bills", next:"2026-12-28", freq:"Monthly" }
 ];
-
-/* ---- helpers ---- */
-const toGBP = (v, cur) => v * (FX[cur] ?? 1);
-const fmt = (v, cur="GBP") => {
-  const s = (SYMBOL[cur] ?? (cur + " ")).trim();
-  const n = Math.abs(v).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const sign = v < 0 ? "-" : "";
-  return SYMBOL_AFTER[cur] ? `${sign}${n} ${s}` : `${sign}${s}${n}`;
-};
