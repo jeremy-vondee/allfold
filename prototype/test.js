@@ -234,13 +234,16 @@ check("wallets hero marks In positive and Out negative",
 console.log("\nTHEMES");
 const themeNames = (css.match(/html\[data-theme="([a-z0-9]+)"\]/g) || [])
   .map(m => m.match(/"([a-z0-9]+)"/)[1]);
-/* Scope this to the theme itself: "Trading 212" is also the name of a demo
-   broker account in data.js, which is legitimate. */
+/* Trading 212 was removed entirely: no theme preset, and no broker name in the
+   demo data either. The only surviving mention is the migration guard, which
+   maps a stale stored value to a valid theme. */
 check("no Trading 212 theme preset remains",
   !/data-theme="t212"/.test(css) && !/Trading 212 inspired/.test(css));
 const appSrc = fs.readFileSync("app.js", "utf8");
+const dataSrc = fs.readFileSync("data.js", "utf8");
 check("theme selector does not offer it",
   !/setTheme\('t212'\)/.test(appSrc) && !/\["t212"/.test(appSrc));
+check("no broker name in the demo data", !/Trading 212/.test(dataSrc));
 check("light, dark and system all defined",
   ["light","dark","system"].every(t => themeNames.includes(t)), themeNames.join(","));
 check("theme selector offers exactly light/dark/system",

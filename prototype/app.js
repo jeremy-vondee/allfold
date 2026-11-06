@@ -3,7 +3,7 @@
             Budgets | Reports | Settings | Lock | Add-transaction sheet */
 
 /* ---------------- state ---------------- */
-const BUILD = "build 27";   // bump alongside the ?v= query in index.html
+const BUILD = "build 28";   // bump alongside the ?v= query in index.html
 
 const S = {
   tab: "wallets",              // wallets | invest | budgets | reports | settings

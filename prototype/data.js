@@ -61,22 +61,22 @@ const ACCOUNTS = [
   { id:"a_wise",    walletId:"w_travel",   name:"Wise Multi",     emoji:"🌍", type:"Bank",        currency:"EUR", balance:410.00 },
   { id:"a_jpy",     walletId:"w_travel",   name:"Japan Pot",      emoji:"🇯🇵", type:"Cash",        currency:"JPY", balance:52000 },
 
-  { id:"a_t212",    walletId:"w_invest",   name:"Trading 212",    emoji:"📈", type:"Investment",  currency:"GBP", balance:8432.18 },
+  { id:"a_stocks",  walletId:"w_invest",   name:"Stocks & Shares", emoji:"📈", type:"Investment", currency:"GBP", balance:8432.18 },
   { id:"a_coinbase",walletId:"w_invest",   name:"Coinbase",       emoji:"₿",  type:"Crypto",      currency:"GBP", balance:1975.40 }
 ];
 
 /* ---- Investment holdings (manual) ---- */
 const HOLDINGS = [
-  { id:"h1", accountId:"a_t212", kind:"Stock", symbol:"AAPL", name:"Apple Inc.",              qty:12,  avg:158.20, price:171.40, currency:"USD" },
-  { id:"h2", accountId:"a_t212", kind:"Stock", symbol:"MSFT", name:"Microsoft Corp.",         qty:6,   avg:302.10, price:378.90, currency:"USD" },
-  { id:"h3", accountId:"a_t212", kind:"ETF",   symbol:"VUSA", name:"Vanguard S&P 500 (Dist)", qty:40,  avg:62.15,  price:78.30,  currency:"GBP" },
-  { id:"h4", accountId:"a_t212", kind:"ETF",   symbol:"VWRL", name:"Vanguard FTSE All-World", qty:25,  avg:88.40,  price:96.10,  currency:"GBP" },
-  { id:"h5", accountId:"a_t212", kind:"Fund",  symbol:"HSBC-G",name:"HSBC Global Strategy",    qty:120, avg:1.85,   price:2.04,   currency:"GBP" },
-  { id:"h6", accountId:"a_t212", kind:"Money market", symbol:"CSH2", name:"Money Market ETF", qty:50, avg:10.02, price:10.09, currency:"GBP" },
+  { id:"h1", accountId:"a_stocks", kind:"Stock", symbol:"AAPL", name:"Apple Inc.",              qty:12,  avg:158.20, price:171.40, currency:"USD" },
+  { id:"h2", accountId:"a_stocks", kind:"Stock", symbol:"MSFT", name:"Microsoft Corp.",         qty:6,   avg:302.10, price:378.90, currency:"USD" },
+  { id:"h3", accountId:"a_stocks", kind:"ETF",   symbol:"VUSA", name:"Vanguard S&P 500 (Dist)", qty:40,  avg:62.15,  price:78.30,  currency:"GBP" },
+  { id:"h4", accountId:"a_stocks", kind:"ETF",   symbol:"VWRL", name:"Vanguard FTSE All-World", qty:25,  avg:88.40,  price:96.10,  currency:"GBP" },
+  { id:"h5", accountId:"a_stocks", kind:"Fund",  symbol:"HSBC-G",name:"HSBC Global Strategy",    qty:120, avg:1.85,   price:2.04,   currency:"GBP" },
+  { id:"h6", accountId:"a_stocks", kind:"Money market", symbol:"CSH2", name:"Money Market ETF", qty:50, avg:10.02, price:10.09, currency:"GBP" },
   { id:"h7", accountId:"a_coinbase", kind:"Crypto", symbol:"BTC", name:"Bitcoin",             qty:0.0125, avg:38200, price:51400, currency:"GBP" },
   { id:"h8", accountId:"a_coinbase", kind:"Crypto", symbol:"ETH", name:"Ethereum",            qty:0.35, avg:2100, price:2480, currency:"GBP" },
-  { id:"h9", accountId:"a_t212", kind:"Stock", symbol:"TSLA", name:"Tesla Inc.",              qty:5,  avg:312.50, price:241.80, currency:"USD" },
-  { id:"h10",accountId:"a_t212", kind:"Stock", symbol:"BP",   name:"BP plc",                  qty:200, avg:5.42,   price:4.18,   currency:"GBP" }
+  { id:"h9", accountId:"a_stocks", kind:"Stock", symbol:"TSLA", name:"Tesla Inc.",              qty:5,  avg:312.50, price:241.80, currency:"USD" },
+  { id:"h10",accountId:"a_stocks", kind:"Stock", symbol:"BP",   name:"BP plc",                  qty:200, avg:5.42,   price:4.18,   currency:"GBP" }
 ];
 
 /* ---- Searchable instrument catalogue (stand-in for a stock/ETF search API) ---- */
