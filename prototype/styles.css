@@ -1,3 +1,24 @@
+/* Satoshi, self-hosted from Fontshare (free for personal & commercial use).
+   Fontshare ships 400/500/700/900 only, so the ranges map the CSS weights
+   (600, 650, 750, 800) onto real files instead of letting the browser fake
+   a bold. */
+@font-face {
+  font-family: "Satoshi"; src: url("fonts/satoshi-400.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi"; src: url("fonts/satoshi-500.woff2") format("woff2");
+  font-weight: 500; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi"; src: url("fonts/satoshi-700.woff2") format("woff2");
+  font-weight: 600 800; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi"; src: url("fonts/satoshi-900.woff2") format("woff2");
+  font-weight: 900; font-style: normal; font-display: swap;
+}
+
 /* Allfold — Phase 0 prototype styles
    Themes: light | dark | system | t212  (set via <html data-theme="...">) */
 
@@ -5,7 +26,7 @@
   --radius: 16px;
   --radius-sm: 10px;
   --pad: 16px;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: "Satoshi", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06);
   --shadow-lg: 0 12px 40px rgba(0,0,0,.14);
   --tap: 44px;
@@ -241,9 +262,19 @@ input, select { font-family: inherit; }
 .tab.on { color: var(--accent); }
 .tab .fab {
   width: 46px; height: 46px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
-  display: grid; place-items: center; font-size: 24px; font-weight: 300; margin-top: -18px;
+  display: flex; align-items: center; justify-content: center;
+  margin-top: -18px;
+  border: 4px solid var(--surface);
   box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent);
+  transition: transform var(--speed);
 }
+
+.tab .fab svg { display: block; }
+
+.tab-add:active .fab { transform: scale(.94); }
+
+/* Section actions ("+ Add currency", "+ New") read as buttons, not links */
+.shead .link { font-weight: 700; }
 
 /* ---------- Charts ---------- */
 .donut-wrap { display: flex; align-items: center; gap: 18px; }

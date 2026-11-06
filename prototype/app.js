@@ -3,7 +3,7 @@
             Budgets | Reports | Settings | Lock | Add-transaction sheet */
 
 /* ---------------- state ---------------- */
-const BUILD = "build 13";   // bump alongside the ?v= query in index.html
+const BUILD = "build 17";   // bump alongside the ?v= query in index.html
 
 const S = {
   tab: "wallets",              // wallets | invest | budgets | reports | settings
@@ -197,7 +197,12 @@ const pctChange = (now, before) => {
 /* ---------------- icons ---------------- */
 const I = {
   wallets: "👛", invest: "📈", budgets: "🎯", reports: "📊", settings: "⚙️",
-  back: "‹", plus: "+", eye: "👁", eyeOff: "🙈", search: "🔍", chev: "›"
+  back: "‹", plus: "+", eye: "👁", eyeOff: "🙈", search: "🔍", chev: "›",
+  // Drawn rather than typed: a "+" glyph sits above the baseline, so centring it
+  // depends on the font's metrics. This is centred in its own 24x24 box.
+  plusBig: `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" aria-hidden="true">
+    <path d="M12 4.6v14.8M4.6 12h14.8" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+  </svg>`
 };
 
 /* ---------------- shared partials ---------------- */
@@ -224,7 +229,8 @@ function tabbar() {
   return `<div class="tabbar">
     ${t("wallets","Wallets")}
     ${t("invest","Invest")}
-    <button class="tab" onclick="openSheet('add')"><span class="fab">+</span></button>
+    <button class="tab tab-add" onclick="openSheet('add')" aria-label="Add transaction">
+      <span class="fab">${I.plusBig}</span></button>
     ${t("budgets","Budgets")}
     ${t("reports","Reports")}
     ${t("settings","Settings")}

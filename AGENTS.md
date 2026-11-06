@@ -135,3 +135,20 @@ by currency first.
 in the rendered HTML — a stub that returns `null` for `#app` or an element
 without `value` throws inside `renderSheet`. Sweep every screen, every
 wallet x currency, and the report matrix (currency x wallet x period x trend).
+
+### Type
+Satoshi is self-hosted from `prototype/fonts/` (four woff2 files, ~100 KB
+total), not loaded from a CDN — a finance app should not depend on a
+third-party font host, and this keeps it working offline. Fontshare ships
+400/500/700/900 only, so the `@font-face` blocks declare ranges
+(`font-weight: 600 800`) rather than letting the browser synthesise a fake
+bold for the 600/650/750 weights used in the UI. Check the licence before
+shipping commercially.
+
+The centre "+" in the tab bar is an inline SVG, not a text glyph. A typed
+"+" sits above the baseline, so centring it depends on the font's metrics —
+it was 1px high with the system font and would drift again with any font
+change. The SVG is centred in its own 24x24 viewBox, so it stays put.
+
+`serve.py` maps `.woff2` to `font/woff2`. Some Python builds serve it as
+`application/octet-stream`, which makes the browser refuse the font.
