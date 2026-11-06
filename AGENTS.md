@@ -397,10 +397,11 @@ Expo + TypeScript + React Native Web. Preview by exporting and serving staticall
 `prototype/` is what the app is meant to look like. Port it faithfully. But the
 prototype has bugs, and copying them faithfully copies the bug:
 - **The centre add button.** The prototype positions it absolutely on the centre
-  line. With five tabs the centre line *is* the third tab, so the button sits on
-  top of "Budgets" and swallows its taps. In `app/` it is a real flex slot
-  (`tabAddSlot`) between the second and third tab, raised with `marginTop: -23`.
-  Never make it absolute again.
+  line, raised so it straddles the bar's top edge. In `app/` it is absolute too
+  (`tabAdd`), but with a measured gutter on the two tabs either side
+  (`tabBeforeAdd` / `tabAfterAdd`, 34px): the raised 56px circle is wide enough to
+  clip the middle tab's icon without one. The gutter is what lets the button be
+  centred *and* not cover a label — do not remove it without re-measuring.
 - **`SYMBOL_AFTER = ['NGN','JPY']`.** Wrong. ICU puts the symbol first for all 166
   currencies in en-GB; the prototype's "1,850,000.00 ₦" is not how naira is written.
   `gen-currencies.mjs` now derives placement from ICU. There is a regression test.
@@ -408,7 +409,7 @@ prototype has bugs, and copying them faithfully copies the bug:
   regression.
 
 ### Commands
-- `npm test` — 68 tests, no network. `node --test "tests/*.test.mjs"` also works.
+- `npm test` — 83 tests, no network. `node --test "tests/*.test.mjs"` also works.
 - `npx tsc --noEmit` — typecheck.
 - `npx expo export --platform web` — writes `dist/`.
 - Serve: `cd dist && python3 -m http.server 12001 --bind 0.0.0.0`
@@ -429,6 +430,24 @@ prototype has bugs, and copying them faithfully copies the bug:
   or Node will not resolve the package.
 - A rate that fails to refresh keeps its old timestamp and is labelled stale. Do not
   present a stale rate as live.
+- **The rate TTL must outlast the feed.** `RATES_TTL_MS` is 26 hours, not an hour,
+  because the feed publishes once a day. At one hour a perfectly current rate was
+  flagged stale within the hour, so the rate line sat on its warning colour almost
+  permanently and the app looked broken. There is a regression test.
+- **Figures blur exactly once.** `Figure` (and `AmountText`, which wraps it) blurs
+  its own text. `Row` must not wrap its `amount` slot in `MaybeHidden` again — a
+  doubled blur layer made a row's figure darker than a hero's.
+- **`adjustsFontSizeToFit` does nothing on the web build.** Do not rely on it to fit
+  a long figure; size the text instead. The donut centre does this via
+  `donutFigureSize` in `logic/money.ts`, which is pure and tested. A `maxWidth` cap
+  with `overflow: hidden` clips the figure and reads as off-centre.
+- **Onboarding is two pages.** Page 1 picks the primary currency (alphabetical,
+  searchable grid), page 2 asks about shortening amounts. Keep them apart: on one
+  page the switch sat below 166 tiles and was never seen.
+- **`figure()` reads a module-level `defaultShortNumbers`** set by AppState, so the
+  setting applies app-wide without threading it through ~50 call sites. An explicit
+  argument still wins; a too-narrow `room` still forces shortening. This is a
+  deliberate exception to the "no ambient state" rule in `logic/money.ts`.
 - **Font inheritance.** React Native has no font inheritance; the prototype sets
   Satoshi once on `body` and everything inherits. In RN, text with no explicit
   `fontFamily` falls back to the system face — which rendered half the app in
