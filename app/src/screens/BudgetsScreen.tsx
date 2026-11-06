@@ -8,7 +8,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Hero, HeroAmount, HeroLabel, HeroRow, Progress } from '../ui/components';
+import { Avatar, Card, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress } from '../ui/components';
 import { useApp } from '../state/AppState';
 import { categoryById } from '../logic/finance';
 import { figure, heroStr, HERO_ROOM, ROW_ROOM } from '../logic/money';
@@ -49,14 +49,12 @@ export function BudgetsScreen() {
               <Avatar label={c.emoji} />
               <View style={s.meta}>
                 <Text style={[s.title, { color: p.text }]}>{c.name}</Text>
-                <Text style={[s.sub, { color: p.text2 }]}>
+                <MaybeHidden><Text style={[s.sub, { color: p.text2 }]}>
                   {figure(b.spent, cur, ROW_ROOM)} of {figure(b.limit, cur, ROW_ROOM)}
-                </Text>
+                </Text></MaybeHidden>
               </View>
               <View style={s.amt}>
-                <Text style={[s.amtValue, { color: over ? p.neg : p.text }]} numberOfLines={1}>
-                  {figure(left, cur, ROW_ROOM)}
-                </Text>
+                <Figure text={figure(left, cur, ROW_ROOM)} style={[s.amtValue, { color: over ? p.neg : p.text }]} numberOfLines={1} />
                 <Text style={[s.amtSub, { color: p.text2 }]}>{over ? 'over' : 'left'}</Text>
               </View>
             </View>

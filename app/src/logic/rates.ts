@@ -28,8 +28,18 @@ export interface Rates {
   source: string;
 }
 
-/** How long a fetched rate is treated as current. */
-export const RATES_TTL_MS = 60 * 60 * 1000; // 1 hour
+/** How long a fetched rate is treated as current.
+
+    Set to a day and a bit, not an hour, because of what the feed actually is:
+    it publishes once a day and then does not move. A one-hour TTL marked a
+    perfectly current daily rate as stale within an hour of fetching it, so the
+    rate line under the hero sat on its warning colour almost permanently and
+    the app looked like it was failing when it was not.
+
+    The TTL's job is to notice a *missed* publish, so it wants to be a little
+    longer than the publish interval: a day-old quote is normal, and a rate
+    still unrefreshed after 26 hours means a publish was missed. */
+export const RATES_TTL_MS = 26 * 60 * 60 * 1000; // 26 hours
 
 /** The default feed. No API key, CORS-enabled, and it covers all 24 currencies
     the app offers — verified, including NGN, KES, GHS and AED, which the

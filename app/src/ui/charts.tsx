@@ -11,9 +11,11 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
+import { donutFigureSize } from '../logic/money';
 import { font, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { Text } from './Text';
+import { MaybeHidden } from './components';
 
 export interface Part {
   name: string;
@@ -79,9 +81,18 @@ export function Donut({
         })}
       </Svg>
       <View style={s.donutCenter} pointerEvents="none">
-        <Text style={[s.donutValue, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit>
-          {centerValue}
-        </Text>
+        <MaybeHidden>
+          {/* Sized from the text, not left to adjustsFontSizeToFit: that prop
+              does nothing on the web build, so a long figure (₦1,850,000.00)
+              was clipped by the maxWidth and read as off-centre rather than
+              small. A measured size is the same on both platforms. */}
+          <Text
+            style={[s.donutValue, { color: p.text, fontSize: donutFigureSize(centerValue, size) }]}
+            numberOfLines={1}
+          >
+            {centerValue}
+          </Text>
+        </MaybeHidden>
         <Text style={[s.donutLabel, { color: p.text2 }]}>{centerLabel}</Text>
       </View>
     </View>
@@ -99,9 +110,11 @@ export function Legend({ parts }: { parts: Part[] }) {
           <Text style={[s.legendName, { color: p.text }]} numberOfLines={1}>
             {part.name}
           </Text>
-          <Text style={[s.legendPct, { color: p.text2 }]}>
-            {((part.value / total) * 100).toFixed(0)}%
-          </Text>
+          <MaybeHidden>
+            <Text style={[s.legendPct, { color: p.text2 }]}>
+              {((part.value / total) * 100).toFixed(0)}%
+            </Text>
+          </MaybeHidden>
         </View>
       ))}
     </View>
@@ -135,10 +148,12 @@ export function Sparkline({
     .join(' ');
 
   return (
-    <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
-      <Path d={`${d} L${width},${height} L0,${height} Z`} fill={color} opacity={0.12} />
-      <Path d={d} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-    </Svg>
+    <MaybeHidden>
+      <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
+        <Path d={`${d} L${width},${height} L0,${height} Z`} fill={color} opacity={0.12} />
+        <Path d={d} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+      </Svg>
+    </MaybeHidden>
   );
 }
 
@@ -214,6 +229,7 @@ export function TrendChart({
   const expensePath = line((d) => d.expense);
 
   return (
+    <MaybeHidden>
     <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height}>
       {style === 'Area' ? (
         <>
@@ -236,6 +252,7 @@ export function TrendChart({
         </SvgText>
       ))}
     </Svg>
+    </MaybeHidden>
   );
 }
 
@@ -262,9 +279,11 @@ export function MiniLine({
     })
     .join(' ');
   return (
-    <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
-      <Path d={d} fill="none" stroke={color ?? p.accent} strokeWidth={2} strokeLinejoin="round" />
-    </Svg>
+    <MaybeHidden>
+      <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
+        <Path d={d} fill="none" stroke={color ?? p.accent} strokeWidth={2} strokeLinejoin="round" />
+      </Svg>
+    </MaybeHidden>
   );
 }
 
@@ -278,7 +297,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  donutValue: { fontSize: 18, fontFamily: font.bold, maxWidth: '62%', textAlign: 'center' },
+  donutValue: { fontSize: 18, fontFamily: font.bold, textAlign: 'center' },
   donutLabel: { fontSize: type.tiny, marginTop: 1 },
   legend: { flex: 1, minWidth: 0 },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },

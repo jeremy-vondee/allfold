@@ -8,7 +8,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -41,18 +41,16 @@ export function AccountScreen({ id }: { id: string }) {
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <Text style={[s.label, { color: p.text2 }]}>BALANCE</Text>
-        <Text style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit>
-          {figure(account.balance, account.currency, HERO_ROOM)}
-        </Text>
+        <Figure text={figure(account.balance, account.currency, HERO_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
         {showConv ? (
-          <Text style={[s.conv, { color: p.text2 }]}>
+          <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
             ≈ {figure(conv(account.balance, account.currency, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)} in {app.displayCurrency}
-          </Text>
+          </Text></MaybeHidden>
         ) : null}
         {holdings.length > 0 ? (
-          <Text style={[s.portfolio, { color: p.pos }]}>
+          <MaybeHidden><Text style={[s.portfolio, { color: p.pos }]}>
             Portfolio {figure(portfolio, account.currency, ROW_ROOM)} · {pctChange(portfolio, cost).toFixed(1)}% all time
-          </Text>
+          </Text></MaybeHidden>
         ) : null}
       </Card>
 
@@ -74,10 +72,10 @@ export function AccountScreen({ id }: { id: string }) {
                   subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${h.kind}`}
                   amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
                   amountSub={
-                    <Text style={{ fontSize: 11, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                    <MaybeHidden><Text style={{ fontSize: 11, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
                       {gain >= 0 ? '+' : ''}
                       {figure(gain, h.currency, ROW_ROOM)} ({pctChange(value, c).toFixed(1)}%)
-                    </Text>
+                    </Text></MaybeHidden>
                   }
                   right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
                 />
@@ -102,7 +100,7 @@ export function AccountScreen({ id }: { id: string }) {
                 title={t.payee}
                 subtitle={`${c.name} · ${t.date}`}
                 amount={
-                  <Text
+                  <Figure text={figure(t.amount, account.currency, ROW_ROOM)}
                     numberOfLines={1}
                     style={{
                       fontSize: type.body,
@@ -110,9 +108,7 @@ export function AccountScreen({ id }: { id: string }) {
                       color: t.amount < 0 ? p.neg : p.pos,
                       fontVariant: ['tabular-nums'],
                     }}
-                  >
-                    {figure(t.amount, account.currency, ROW_ROOM)}
-                  </Text>
+                   />
                 }
               />
             );

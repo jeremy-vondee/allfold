@@ -14,9 +14,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import {
-  Avatar, Card, Empty, Hero, HeroAmount, HeroLabel, HeroRow, Pill, Row, SectionHead,
-} from '../ui/components';
+import { Avatar, Card, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Pill, Row, SectionHead } from '../ui/components';
 import { RateNote } from '../ui/RateNote';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -85,9 +83,9 @@ export function WalletsScreen() {
             subtitle={`${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
             amount={<AmountText text={figure(l.balance, l.cur, ROW_ROOM)} />}
             amountSub={
-              <Text style={[s.conv, { color: p.text2 }]}>
+              <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
                 ≈ {figure(conv(l.balance, l.cur, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)}
-              </Text>
+              </Text></MaybeHidden>
             }
           />
         ))}
@@ -117,10 +115,10 @@ export function WalletsScreen() {
                 subtitle={`${info?.name ?? l.cur} · ${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
                 amount={<AmountText text={figure(l.balance, l.cur, ROW_ROOM)} />}
                 amountSub={
-                  <Text style={[s.conv, { color: l.net >= 0 ? p.pos : p.neg }]}>
+                  <MaybeHidden><Text style={[s.conv, { color: l.net >= 0 ? p.pos : p.neg }]}>
                     {l.net >= 0 ? '+' : '-'}
                     {figure(Math.abs(l.net), l.cur, ROW_ROOM)} this month
-                  </Text>
+                  </Text></MaybeHidden>
                 }
                 right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
               />
@@ -157,13 +155,17 @@ export function WalletsScreen() {
 }
 
 /** An amount, with the prototype's shrink-on-long-figure rule: naira in the
-    millions is a long string, and it shrinks rather than spilling out of the row. */
+    millions is a long string, and it shrinks rather than spilling out of the row.
+
+    Rendered as a Figure so it hides itself when figures are hidden; callers put
+    it straight into a Row's amount slot, which no longer blurs on their behalf. */
 export function AmountText({ text, size = type.body }: { text: string; size?: number }) {
   const { palette: p } = useTheme();
   const chars = text.length;
   const shrink = chars > 16 ? 0.72 : chars > 13 ? 0.85 : 1;
   return (
-    <Text
+    <Figure
+      text={text}
       numberOfLines={1}
       style={{
         fontSize: size * shrink,
@@ -171,9 +173,7 @@ export function AmountText({ text, size = type.body }: { text: string; size?: nu
         color: p.text,
         fontVariant: ['tabular-nums'],
       }}
-    >
-      {text}
-    </Text>
+    />
   );
 }
 

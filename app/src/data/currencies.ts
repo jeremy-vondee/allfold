@@ -13,8 +13,20 @@ import { CURRENCY_CODES, CURRENCY_META } from './currencyMeta.ts';
 
 export { CURRENCY_CODES };
 
-/** Every currency the app can price, in picker order. */
+/** Every currency the app can price. Alphabetical, as generated. */
 export const ALL_CURRENCIES: CurrencyCode[] = CURRENCY_CODES;
+
+/** Currencies in picker order: alphabetical, by code.
+
+    A "popular first" block was tried and removed. It helped a few users reach
+    GBP quickly but made the list unpredictable — the ordering looked arbitrary
+    unless you already knew the rule, and a currency you had seen once was not
+    where you looked for it next time. Alphabetical is the order a long list is
+    searched, and the search box is what makes the common choices quick to
+    reach. */
+export function currencyPickerOrder(): CurrencyCode[] {
+  return [...CURRENCY_CODES];
+}
 
 /** Metadata for a currency, or undefined if we cannot price it. */
 export function currencyInfo(code: CurrencyCode): CurrencyInfo | undefined {

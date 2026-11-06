@@ -11,10 +11,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  abbr, amountSize, BIG, conv, figure, fmt, heroFigure, isKnownCurrency, signFmt,
+  abbr, amountSize, BIG, conv, donutFigureSize, figure, fmt, getDefaultShortNumbers,
+  heroFigure, isKnownCurrency, setDefaultShortNumbers, signFmt, HERO_ROOM,
 } from '../src/logic/money.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
-import { CURRENCY_CODES, symbolGoesAfter } from '../src/data/currencies.ts';
+import { CURRENCY_CODES, currencyPickerOrder, symbolGoesAfter } from '../src/data/currencies.ts';
 
 /** A rate table in the app's one direction: GBP per 1 unit. */
 const R = SEED_GBP_PER_UNIT;
@@ -82,8 +83,8 @@ test('abbr keeps the symbol after the amount for NGN', () => {
 });
 
 test('figure leaves everyday amounts exact even when shorthand is on', () => {
-  // £1,850 is not "1.9k" — the threshold is what stops that.
-  assert.equal(figure(1850, 'GBP', Infinity, true), '£1,850.00');
+  // £950 is not "0.9k" — the threshold is what stops that.
+  assert.equal(figure(950, 'GBP', Infinity, true), '£950.00');
 });
 
 test('figure shortens a large amount only when the setting is on', () => {
@@ -101,9 +102,9 @@ test('figure keeps the full form when shorthand would not be shorter', () => {
 });
 
 test('BIG is the documented threshold', () => {
-  assert.equal(BIG, 10000);
-  assert.equal(figure(9999.99, 'GBP', Infinity, true), '£9,999.99');
-  assert.equal(figure(10000, 'GBP', Infinity, true), '£10.0k');
+  assert.equal(BIG, 1000);
+  assert.equal(figure(999.99, 'GBP', Infinity, true), '£999.99');
+  assert.equal(figure(1000, 'GBP', Infinity, true), '£1.0k');
 });
 
 test('signFmt always marks the direction', () => {
@@ -131,7 +132,7 @@ test('heroFigure reports whether it abbreviated', () => {
   assert.equal(big.shown, '£24.5m');
   assert.equal(big.full, '£24,500,000.00');
 
-  const small = heroFigure(1234.5, 'GBP', true);
+  const small = heroFigure(950, 'GBP', true);
   assert.equal(small.abbreviated, false);
   assert.equal(small.shown, small.full);
 });
@@ -145,4 +146,97 @@ test('amountSize grows with the formatted length', () => {
 test('isKnownCurrency rejects a code the app cannot label', () => {
   assert.equal(isKnownCurrency('GBP'), true);
   assert.equal(isKnownCurrency('XYZ'), false);
+});
+
+/* ---- the short-numbers default ---- */
+
+test('figure falls back to the app-wide short-numbers default', () => {
+  // The setting is applied app-wide by AppState, not threaded through callers.
+  // Room is unlimited here so the setting is the only thing deciding: with a
+  // narrow room a long amount is shortened whatever the setting says.
+  setDefaultShortNumbers(false);
+  assert.equal(figure(24_500_000, 'GBP'), '£24,500,000.00');
+  setDefaultShortNumbers(true);
+  assert.equal(figure(24_500_000, 'GBP'), '£24.5m');
+  setDefaultShortNumbers(false);
+});
+
+test('an explicit short-numbers argument beats the default', () => {
+  setDefaultShortNumbers(true);
+  // A caller that passes the flag itself still decides: this is what the hero
+  // and the tests rely on, and why the default is a fallback rather than an
+  // override.
+  assert.equal(figure(24_500_000, 'GBP', Infinity, false), '£24,500,000.00');
+  assert.equal(figure(24_500_000, 'GBP', Infinity, true), '£24.5m');
+  setDefaultShortNumbers(false);
+});
+
+test('a narrow room shortens regardless of the setting', () => {
+  // The overflow rule outranks the preference: an amount that does not fit is
+  // shortened even when the user asked for full figures, or it would be clipped.
+  setDefaultShortNumbers(false);
+  assert.equal(figure(24_500_000, 'GBP', HERO_ROOM), '£24.5m');
+});
+
+test('the default does not shorten amounts below the threshold', () => {
+  setDefaultShortNumbers(true);
+  // £950 is not "0.9k": everyday amounts stay exact whatever the setting.
+  assert.equal(figure(950, 'GBP'), '£950.00');
+  // £1,850 is above the threshold, so it does shorten now.
+  assert.equal(figure(1850, 'GBP'), '£1.9k');
+  setDefaultShortNumbers(false);
+  assert.equal(getDefaultShortNumbers(), false);
+});
+
+/* ---- currency ordering ---- */
+
+test('the picker is alphabetical, so the list can be scanned', () => {
+  const order = currencyPickerOrder();
+  const sorted = [...order].sort((a, b) => a.localeCompare(b));
+  assert.deepEqual(order, sorted);
+  // Not a hand-picked "popular first" block: those are the currencies a user
+  // would expect to find under their own letter.
+  assert.equal(order[0], 'AED');
+});
+
+test('the picker order is a permutation of every known currency', () => {
+  const order = currencyPickerOrder();
+  // A currency must not be dropped or duplicated by the reordering: the picker
+  // would silently lose it.
+  assert.equal(order.length, CURRENCY_CODES.length);
+  assert.equal(new Set(order).size, CURRENCY_CODES.length);
+  assert.deepEqual([...order].sort(), [...CURRENCY_CODES].sort());
+});
+
+test('every currency the app can price appears in the picker', () => {
+  const order = currencyPickerOrder();
+  for (const c of CURRENCY_CODES) assert.ok(order.includes(c));
+});
+
+
+/* ---- donut centre sizing ---- */
+
+test('a short donut figure keeps the base size', () => {
+  // £12,745.45 fits the hole comfortably, so it should not shrink.
+  assert.equal(donutFigureSize('£12,745.45', 150), 18);
+});
+
+test('a long donut figure shrinks instead of being clipped', () => {
+  // The old build capped the centre at 62% width with overflow hidden, so this
+  // was cut off and read as off-centre rather than small.
+  const size = donutFigureSize('₦1,850,000.00', 150);
+  assert.ok(size < 18, `expected a smaller figure, got ${size}`);
+  // Wide enough to still read: the character count fits the ring's hole.
+  const room = 150 * 0.62;
+  assert.ok(size * 0.58 * '₦1,850,000.00'.length <= room + 0.5);
+});
+
+test('the donut figure never shrinks below the legible floor', () => {
+  // A figure far too long for the ring still has to be readable.
+  assert.equal(donutFigureSize('₦1,850,000,000,000.00', 150), 10);
+});
+
+test('a smaller ring shrinks the figure sooner', () => {
+  // The rule is proportional to the ring, not fixed.
+  assert.ok(donutFigureSize('£12,745.45', 100) < donutFigureSize('£12,745.45', 150));
 });

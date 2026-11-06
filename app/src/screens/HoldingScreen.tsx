@@ -18,7 +18,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Card, SectionHead } from '../ui/components';
+import { Card, Figure, MaybeHidden, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { holdingCost, holdingValue } from '../logic/finance';
@@ -64,12 +64,10 @@ export function HoldingScreen({ id }: { id: string }) {
         <Text style={[s.label, { color: p.text2 }]}>
           {h.kind.toUpperCase()} · {h.currency}
         </Text>
-        <Text style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit>
-          {figure(value, h.currency, ROW_ROOM)}
-        </Text>
-        <Text style={[s.pctline, { color: up ? p.pos : p.neg }]}>
+        <Figure text={figure(value, h.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
+        <MaybeHidden><Text style={[s.pctline, { color: up ? p.pos : p.neg }]}>
           {up ? '▲' : '▼'} {figure(Math.abs(gain), h.currency, ROW_ROOM)} ({((value / cost - 1) * 100).toFixed(2)}%) all time
-        </Text>
+        </Text></MaybeHidden>
         <View style={{ marginTop: 10 }}>
           <Sparkline points={curve} up={up} />
         </View>
@@ -93,11 +91,11 @@ export function HoldingScreen({ id }: { id: string }) {
           <Text style={[s.beBig, { color: up ? p.pos : p.neg }]} numberOfLines={1} adjustsFontSizeToFit>
             {up ? `${canFall.toFixed(2)}%` : `+${needRise.toFixed(2)}%`}
           </Text>
-          <Text style={[s.beSub, { color: p.text2 }]}>
+          <MaybeHidden><Text style={[s.beSub, { color: p.text2 }]}>
             {up
               ? 'before you start losing money'
               : `to get your ${figure(Math.abs(gain), h.currency, ROW_ROOM)} back`}
-          </Text>
+          </Text></MaybeHidden>
         </View>
 
         <Stat

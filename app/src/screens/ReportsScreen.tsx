@@ -15,7 +15,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Chip, Figure, Row, SectionHead } from '../ui/components';
 import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import {
@@ -102,24 +102,20 @@ export function ReportsScreen() {
               title="Upcoming in 30 days"
               subtitle={`${forecast.length} planned ${forecast.length === 1 ? 'payment' : 'payments'}`}
               amount={
-                <Text style={{ fontFamily: font.bold, fontSize: type.body, color: upcoming < 0 ? p.neg : p.pos }}>
-                  {signFmt(upcoming, cur ?? 'GBP')}
-                </Text>
+                <Figure text={signFmt(upcoming, cur ?? 'GBP')} style={{ fontFamily: font.bold, fontSize: type.body, color: upcoming < 0 ? p.neg : p.pos }} />
               }
             />
             <Row
               title="Projected balance"
               subtitle="after planned payments"
               amount={
-                <Text
+                <Figure text={signFmt(primaryBalance + upcoming, cur ?? 'GBP')}
                   style={{
                     fontFamily: font.bold,
                     fontSize: type.body,
                     color: primaryBalance + upcoming < 0 ? p.neg : p.pos,
                   }}
-                >
-                  {signFmt(primaryBalance + upcoming, cur ?? 'GBP')}
-                </Text>
+                 />
               }
             />
             <View style={[s.dueHead]}>
@@ -137,16 +133,14 @@ export function ReportsScreen() {
                   title={pl.payee}
                   subtitle={`${c.name} · ${pl.freq} · ${pl.next}`}
                   amount={
-                    <Text
+                    <Figure text={signFmt(amount, cur ?? pl.currency)}
                       style={{
                         fontFamily: font.bold,
                         fontSize: type.body,
                         color: amount < 0 ? p.neg : p.pos,
                         fontVariant: ['tabular-nums'],
                       }}
-                    >
-                      {signFmt(amount, cur ?? pl.currency)}
-                    </Text>
+                     />
                   }
                   amountSub={
                     <Text style={{ fontSize: 11, color: p.text2, marginTop: 2 }}>
@@ -284,16 +278,14 @@ export function ReportsScreen() {
                 title={t.payee}
                 subtitle={`${c.name} · ${a?.name ?? ''} · ${t.date}`}
                 amount={
-                  <Text
+                  <Figure text={figure(t.amount, a?.currency ?? 'GBP', ROW_ROOM)}
                     style={{
                       fontFamily: font.bold,
                       fontSize: type.body,
                       color: t.amount < 0 ? p.neg : p.pos,
                       fontVariant: ['tabular-nums'],
                     }}
-                  >
-                    {figure(t.amount, a?.currency ?? 'GBP', ROW_ROOM)}
-                  </Text>
+                   />
                 }
                 amountSub={<Text style={{ fontSize: 11, color: p.text2 }}>{a?.currency}</Text>}
               />
@@ -328,9 +320,7 @@ function Compare({
     return (
       <View style={s.compareCell}>
         <Text style={[s.compareLabel, { color: p.text2 }]}>{title}</Text>
-        <Text style={[s.compareValue, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit>
-          {figure(now, currency, ROW_ROOM)}
-        </Text>
+        <Figure text={figure(now, currency, ROW_ROOM)} style={[s.compareValue, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
         <Text style={[s.compareChange, { color: known ? (good ? p.pos : p.neg) : p.text3 }]}>
           {known ? `${change >= 0 ? '+' : ''}${change.toFixed(0)}%` : 'no baseline'}
         </Text>

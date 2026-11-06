@@ -14,11 +14,33 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import type { CurrencyCode } from '../types';
 import { demoData } from '../data/demo';
 import { isKnownCurrency } from '../data/currencies';
+import { setDefaultShortNumbers } from '../logic/money';
 import { ageLabel, isStale, loadRates, memoryCache, seedRates, type Rates } from '../logic/rates';
 import type { FinanceData } from '../logic/finance';
+import { defaultStore, readBool, readChoice, type KeyValueStore } from '../logic/storage';
 
 /** The currencies the demo data actually uses, so the app opens on real figures. */
 const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
+
+/** The keys persisted between launches. Prefixed so they do not collide with
+    anything else on the origin. */
+const K = {
+  primary: 'allfold.primary',
+  display: 'allfold.display',
+  active: 'allfold.active',
+  onboarded: 'allfold.onboarded',
+  shortNumbers: 'allfold.shortNumbers',
+  flipHide: 'allfold.flipHide',
+} as const;
+
+/** The user's switches, as opposed to their data. */
+export interface Settings {
+  /** Write large amounts as 24.5m rather than 24,479,442.31. */
+  shortNumbers: boolean;
+  /** Blur the figures when the phone is face down. Motion sensors, so it is a
+      no-op on web until the native build. */
+  flipHide: boolean;
+}
 
 interface AppState {
   data: FinanceData;
@@ -27,7 +49,8 @@ interface AppState {
   ratesError: string | null;
   refreshRates: () => void;
 
-  /** The currency the user thinks in. Wallets and the hero total use it. */
+  /** The currency the user thinks in. Exactly one, always. Wallets and the hero
+      total use it. */
   primaryCurrency: CurrencyCode;
   setPrimaryCurrency: (c: CurrencyCode) => void;
 
@@ -40,9 +63,17 @@ interface AppState {
   addCurrency: (c: CurrencyCode) => void;
   removeCurrency: (c: CurrencyCode) => void;
 
+  /** False until the first-run screen is done. The app is not usable before
+      then, because every figure needs a primary currency to be shown in. */
+  onboarded: boolean;
+  completeOnboarding: (c: CurrencyCode) => void;
+
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
   hidden: boolean;
   toggleHidden: () => void;
+
+  settings: Settings;
+  setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 
   ratesAge: string;
   ratesAreStale: boolean;
@@ -50,16 +81,45 @@ interface AppState {
 
 const Ctx = createContext<AppState | null>(null);
 
-export function AppProvider({ children }: { children: React.ReactNode }) {
+export function AppProvider({ children, store }: { children: React.ReactNode; store?: KeyValueStore }) {
+  // The store is injected so a test can drive persistence without a browser.
+  const kv = useMemo(() => store ?? defaultStore(), [store]);
+
   const [rates, setRates] = useState<Rates>(() => seedRates());
   const [loadingRates, setLoadingRates] = useState(true);
   const [ratesError, setRatesError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
-  const [primaryCurrency, setPrimaryCurrency] = useState<CurrencyCode>('GBP');
-  const [displayCurrency, setDisplayCurrency] = useState<CurrencyCode>('GBP');
-  const [activeCurrencies, setActiveCurrencies] = useState<CurrencyCode[]>(DEFAULT_ACTIVE);
+  const [primaryCurrency, setPrimary] = useState<CurrencyCode>(() =>
+    readChoice(kv, K.primary, DEFAULT_ACTIVE, 'GBP'),
+  );
+  const [displayCurrency, setDisplay] = useState<CurrencyCode>(() =>
+    readChoice(kv, K.display, DEFAULT_ACTIVE, 'GBP'),
+  );
+  const [activeCurrencies, setActive] = useState<CurrencyCode[]>(() => {
+    const raw = kv.get(K.active);
+    if (!raw) return DEFAULT_ACTIVE;
+    const parsed = raw.split(',').filter(isKnownCurrency);
+    // Never leave the app with no ledger at all: an empty list is not a state
+    // the screens can render, so fall back rather than show a blank app.
+    return parsed.length ? parsed : DEFAULT_ACTIVE;
+  });
   const [hidden, setHidden] = useState(false);
+
+  const [onboarded, setOnboarded] = useState(() => readBool(kv, K.onboarded, false));
+
+  const [settings, setSettings] = useState<Settings>(() => ({
+    shortNumbers: readBool(kv, K.shortNumbers, false),
+    flipHide: readBool(kv, K.flipHide, false),
+  }));
+
+  // money.ts formats in fifty places that have no access to this context, so
+  // the display preference is pushed to it rather than pulled from it. Done in
+  // an effect so it is applied after the first render, and re-applied whenever
+  // the setting changes.
+  useEffect(() => {
+    setDefaultShortNumbers(settings.shortNumbers);
+  }, [settings.shortNumbers]);
 
   const cache = useMemo(() => memoryCache(null), []);
 
@@ -88,6 +148,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [displayCurrency, rates],
   );
 
+  // Every setter writes through to the store. Kept as small named functions
+  // rather than a generic persist(), so the key each value uses is visible at
+  // the point the value changes.
+  const setPrimaryCurrency = (c: CurrencyCode) => {
+    if (!isKnownCurrency(c)) return;
+    setPrimary(c);
+    kv.set(K.primary, c);
+    // A primary currency that has no ledger would make the Wallets hero empty,
+    // so choosing one also makes sure it is active.
+    setActive((prev) => {
+      if (prev.includes(c)) return prev;
+      const next = [...prev, c];
+      kv.set(K.active, next.join(','));
+      return next;
+    });
+  };
+
+  const setDisplayCurrency = (c: CurrencyCode) => {
+    if (!isKnownCurrency(c)) return;
+    setDisplay(c);
+    kv.set(K.display, c);
+  };
+
   const value: AppState = {
     data,
     rates,
@@ -97,6 +180,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     primaryCurrency,
     setPrimaryCurrency,
+
     displayCurrency,
     setDisplayCurrency,
 
@@ -105,12 +189,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Reject a code the app cannot label, rather than storing an amount it can
       // never convert or name.
       if (!isKnownCurrency(c)) return;
-      setActiveCurrencies((prev) => (prev.includes(c) ? prev : [...prev, c]));
+      setActive((prev) => {
+        if (prev.includes(c)) return prev;
+        const next = [...prev, c];
+        kv.set(K.active, next.join(','));
+        return next;
+      });
     },
-    removeCurrency: (c) => setActiveCurrencies((prev) => prev.filter((x) => x !== c)),
+    removeCurrency: (c) => {
+      setActive((prev) => {
+        // Removing the last ledger is not allowed, and neither is removing the
+        // primary: the app always needs one currency it can lead with.
+        if (prev.length <= 1 || c === primaryCurrency) return prev;
+        const next = prev.filter((x) => x !== c);
+        kv.set(K.active, next.join(','));
+        return next;
+      });
+    },
+
+    onboarded,
+    completeOnboarding: (c) => {
+      if (isKnownCurrency(c)) setPrimaryCurrency(c);
+      setOnboarded(true);
+      kv.set(K.onboarded, '1');
+    },
 
     hidden,
     toggleHidden: () => setHidden((h) => !h),
+
+    settings,
+    setSetting: (key, val) => {
+      setSettings((prev) => ({ ...prev, [key]: val }));
+      kv.set(key === 'shortNumbers' ? K.shortNumbers : K.flipHide, val ? '1' : '0');
+    },
 
     ratesAge: ageLabel(rates),
     ratesAreStale: isStale(rates),

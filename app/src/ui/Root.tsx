@@ -4,15 +4,19 @@
    the whole thing on a wide screen, as the prototype does: a 390x844 device
    centred on the page rather than a layout stretched to the browser window.
 
-   A figure-hiding blur wraps the screen only, not the shell — the eye that turns
-   it off must stay tappable, or it would be impossible to turn back on. */
+   Two things sit in front of the shell rather than inside it:
+
+   - the first-run screen, which replaces the whole app until a primary currency
+     has been chosen;
+   - the add sheet, which covers the tab bar while it is open.
+
+   Figures blur themselves, not the frame — see ui/components.tsx. */
 
 import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
 import { Screen, StatusBar, TabBar } from './shell';
-import { MaybeHidden } from './components';
 import { useNav } from '../state/nav';
 import { useApp } from '../state/AppState';
 import { WalletsScreen } from '../screens/WalletsScreen';
@@ -25,6 +29,7 @@ import { AccountScreen } from '../screens/AccountScreen';
 import { HoldingScreen } from '../screens/HoldingScreen';
 import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { AddSheet } from '../screens/AddSheet';
+import { OnboardingScreen } from '../screens/OnboardingScreen';
 
 /** Titles for the pushed screens, keyed by route name. */
 const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
@@ -45,7 +50,7 @@ const TAB_TITLES: Record<string, { title: string; sub: string }> = {
 export function Root() {
   const { palette: p } = useTheme();
   const { tab, route } = useNav();
-  const { hidden } = useApp();
+  const { onboarded } = useApp();
   const [adding, setAdding] = React.useState(false);
 
   const pushed = route ? renderPushed(route) : null;
@@ -54,8 +59,23 @@ export function Root() {
   const meta = route
     ? route.name === 'currency' && route.id === '__add__'
       ? { title: 'Add currency', sub: 'Pick a currency to keep a ledger in' }
-      : PUSHED_TITLES[route.name]
+      : route.name === 'currency' && route.id === '__primary__'
+        ? { title: 'Primary currency', sub: 'The one you think in' }
+        : PUSHED_TITLES[route.name]
     : TAB_TITLES[tab];
+
+  // First run replaces the app rather than sitting on top of it: there is no
+  // primary currency yet, so there is nothing coherent to show underneath.
+  if (!onboarded) {
+    return (
+      <View style={[s.page, { backgroundColor: p.bg }]}>
+        <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
+          <StatusBar />
+          <OnboardingScreen />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[s.page, { backgroundColor: p.bg }]}>

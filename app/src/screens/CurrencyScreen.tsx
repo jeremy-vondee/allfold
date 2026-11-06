@@ -9,11 +9,11 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { currencyInfo, CURRENCY_CODES } from '../data/currencies';
+import { currencyInfo, CURRENCY_CODES, currencyPickerOrder } from '../data/currencies';
 import { categoryById, currencyAccounts, currencyTotals, txInRange, periodRange } from '../logic/finance';
 import { figure, fmt, HERO_ROOM, ROW_ROOM } from '../logic/money';
 import type { CurrencyCode } from '../types';
@@ -25,9 +25,12 @@ export function CurrencyScreen({ id }: { id: string }) {
   const { palette: p } = useTheme();
   const { data } = app;
 
-  // The special id the "+ Add currency" action pushes. It means "pick a
-  // currency", not "show a currency", so it opens the picker instead.
-  if (id === '__add__') return <CurrencyPicker />;
+  // Two special ids, both meaning "pick a currency" rather than "show one".
+  // __add__ adds a ledger; __primary__ changes which currency the app leads
+  // with. They share a picker because the choice is the same list; only what
+  // happens on tap differs.
+  if (id === '__add__') return <CurrencyPicker mode="add" />;
+  if (id === '__primary__') return <CurrencyPicker mode="primary" />;
 
   const cur = id as CurrencyCode;
   const info = currencyInfo(cur);
@@ -41,16 +44,14 @@ export function CurrencyScreen({ id }: { id: string }) {
         <Text style={[s.label, { color: p.text2 }]}>
           {info?.flag} {cur} · {info?.name}
         </Text>
-        <Text style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit>
-          {figure(totals.balance, cur, HERO_ROOM)}
-        </Text>
+        <Figure text={figure(totals.balance, cur, HERO_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
         <View style={s.monthRow}>
-          <Text style={[s.monthCell, { color: p.pos }]}>+{figure(totals.income, cur, ROW_ROOM)} in</Text>
-          <Text style={[s.monthCell, { color: p.neg }]}>-{figure(totals.expense, cur, ROW_ROOM)} out</Text>
-          <Text style={[s.monthCell, { color: totals.net >= 0 ? p.pos : p.neg }]}>
+          <MaybeHidden><Text style={[s.monthCell, { color: p.pos }]}>+{figure(totals.income, cur, ROW_ROOM)} in</Text></MaybeHidden>
+          <MaybeHidden><Text style={[s.monthCell, { color: p.neg }]}>-{figure(totals.expense, cur, ROW_ROOM)} out</Text></MaybeHidden>
+          <MaybeHidden><Text style={[s.monthCell, { color: totals.net >= 0 ? p.pos : p.neg }]}>
             {totals.net >= 0 ? '+' : '-'}
             {figure(Math.abs(totals.net), cur, ROW_ROOM)} net
-          </Text>
+          </Text></MaybeHidden>
         </View>
         <Text style={[s.note, { color: p.text3 }]}>
           This ledger holds only {cur}. Amounts here are never converted or mixed with
@@ -93,7 +94,7 @@ export function CurrencyScreen({ id }: { id: string }) {
                 title={t.payee}
                 subtitle={`${c.name} · ${t.date}`}
                 amount={
-                  <Text
+                  <Figure text={figure(t.amount, cur, ROW_ROOM)}
                     numberOfLines={1}
                     style={{
                       fontSize: type.body,
@@ -101,15 +102,26 @@ export function CurrencyScreen({ id }: { id: string }) {
                       color: t.amount < 0 ? p.neg : p.pos,
                       fontVariant: ['tabular-nums'],
                     }}
-                  >
-                    {figure(t.amount, cur, ROW_ROOM)}
-                  </Text>
+                   />
                 }
               />
             );
           })
         )}
       </Card>
+
+      {/* Making this the primary currency is offered here rather than only in
+          Settings, because this is the screen where you are actually looking at
+          the currency you would want to lead with. */}
+      {cur === app.primaryCurrency ? (
+        <Text style={[s.primaryNote, { color: p.text3 }]}>
+          {cur} is your primary currency. New figures lead with it.
+        </Text>
+      ) : (
+        <Pressable onPress={() => app.setPrimaryCurrency(cur)} style={s.primaryBtn}>
+          <Text style={[s.primaryText, { color: p.accent }]}>Make {cur} my primary currency</Text>
+        </Pressable>
+      )}
 
       {app.activeCurrencies.length > 1 ? (
         <Pressable onPress={() => app.removeCurrency(cur)} style={s.removeBtn}>
@@ -120,21 +132,27 @@ export function CurrencyScreen({ id }: { id: string }) {
   );
 }
 
-/** The currency picker: all 166 national currencies, searchable. */
-function CurrencyPicker() {
+/** The currency picker: all 166 national currencies, searchable.
+
+    Ordered popular-first rather than alphabetically, so the picker opens on the
+    currencies people actually want instead of "AED, AFN, ALL…". Filtering keeps
+    that order, so the list does not reshuffle as the user types. */
+function CurrencyPicker({ mode }: { mode: 'add' | 'primary' }) {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
   const [q, setQ] = useState('');
 
   const needle = q.trim().toLowerCase();
-  const matches = CURRENCY_CODES.filter((c) => {
-    const info = currencyInfo(c);
-    if (!needle) return true;
-    return (
-      c.toLowerCase().includes(needle) || (info?.name.toLowerCase().includes(needle) ?? false)
-    );
-  }).slice(0, 60);
+  const matches = currencyPickerOrder()
+    .filter((c) => {
+      const info = currencyInfo(c);
+      if (!needle) return true;
+      return (
+        c.toLowerCase().includes(needle) || (info?.name.toLowerCase().includes(needle) ?? false)
+      );
+    })
+    .slice(0, 60);
 
   return (
     <View style={[s.screen, { backgroundColor: p.bg }]}>
@@ -167,12 +185,18 @@ function CurrencyPicker() {
           {matches.map((c, i) => {
             const info = currencyInfo(c);
             const added = app.activeCurrencies.includes(c);
+            const isPrimary = app.primaryCurrency === c;
+            const current = mode === 'primary' ? isPrimary : added;
             return (
               <Row
                 key={c}
                 last={i === matches.length - 1}
                 onPress={() => {
-                  app.addCurrency(c);
+                  if (mode === 'primary') {
+                    app.setPrimaryCurrency(c);
+                  } else {
+                    app.addCurrency(c);
+                  }
                   nav.back();
                 }}
                 avatar={<Avatar label={info?.flag ?? '🏳️'} />}
@@ -181,7 +205,13 @@ function CurrencyPicker() {
                 // as well as the currency's own decimal count. "$1,234.50",
                 // "¥1,235", "KWD 1,234.500".
                 subtitle={fmt(1234.5, c)}
-                amount={added ? <Text style={{ color: p.pos, fontSize: type.label }}>added</Text> : undefined}
+                amount={
+                  current ? (
+                    <Text style={{ color: p.pos, fontSize: type.label }}>
+                      {mode === 'primary' ? 'current' : 'added'}
+                    </Text>
+                  ) : undefined
+                }
               />
             );
           })}
@@ -201,6 +231,9 @@ const s = StyleSheet.create({
   note: { fontSize: type.tiny, marginTop: 10 },
   hint: { fontSize: type.label },
   chev: { fontSize: 18 },
+  primaryBtn: { alignItems: 'center', paddingVertical: 14 },
+  primaryText: { fontSize: type.body, fontFamily: font.bold },
+  primaryNote: { fontSize: type.label, textAlign: 'center', paddingVertical: 14, paddingHorizontal: 12 },
   removeBtn: { alignItems: 'center', paddingVertical: 14 },
   removeText: { fontSize: type.body, fontFamily: font.bold },
   searchWrap: { paddingHorizontal: 16, paddingTop: 8 },

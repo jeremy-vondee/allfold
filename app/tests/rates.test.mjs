@@ -115,6 +115,15 @@ test('a rate older than the TTL is stale', () => {
   assert.equal(isStale(fresh), false);
 });
 
+test('the TTL outlasts the feed, which publishes once a day', () => {
+  // A regression guard. The feed is daily, so a one-hour TTL marked a current
+  // rate stale within the hour and the UI sat on its warning colour. The TTL
+  // must be longer than the publish interval, or it warns about nothing.
+  assert.ok(RATES_TTL_MS > 24 * 60 * 60 * 1000, `TTL ${RATES_TTL_MS}ms is shorter than a day`);
+  const dayOld = { gbpPerUnit: { GBP: 1 }, fetchedAt: Date.now() - 23 * 60 * 60 * 1000, source: 'test' };
+  assert.equal(isStale(dayOld), false, 'a day-old daily quote is still current');
+});
+
 test('age is reported in the largest sensible unit', () => {
   const now = 1_800_000_000_000;
   assert.equal(ageLabel({ gbpPerUnit: {}, fetchedAt: now - 30_000, source: 't' }, now), 'just now');

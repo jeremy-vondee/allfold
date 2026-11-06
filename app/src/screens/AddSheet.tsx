@@ -13,7 +13,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Chip, Row } from '../ui/components';
+import { Avatar, Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo';
@@ -111,7 +111,7 @@ function TransactionForm({ onClose }: { onClose: () => void }) {
 
       <View style={[s.preview, { backgroundColor: p.surface2, borderColor: p.border }]}>
         <Text style={[s.sub, { color: p.text2 }]}>Will be recorded as</Text>
-        <Text
+        <Figure text={valid ? figure(signed, currency, ROW_ROOM) : '—'}
           style={{
             fontSize: 22,
             fontFamily: font.bold,
@@ -119,9 +119,7 @@ function TransactionForm({ onClose }: { onClose: () => void }) {
             color: signed < 0 ? p.neg : p.pos,
             fontVariant: ['tabular-nums'],
           }}
-        >
-          {valid ? figure(signed, currency, ROW_ROOM) : '—'}
-        </Text>
+         />
       </View>
 
       <Button label="Close" ghost onPress={onClose} />

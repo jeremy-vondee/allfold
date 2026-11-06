@@ -17,9 +17,13 @@ import {
   decimalsFor, isKnownCurrency, symbolFor, symbolGoesAfter, symbolSeparator,
 } from '../data/currencies.ts';
 
-/** Above this, a figure counts as "large" and the shorthand setting applies.
-    Below it, everyday amounts stay exact — £1,850 is not "1.9k". */
-export const BIG = 10000;
+/** At or above this, a figure counts as "large" and the shorthand setting
+    applies. Below it, amounts stay exact — £950 is not "0.9k".
+
+    Set at a thousand, not ten thousand: the shorthand is there to stop a figure
+    outgrowing its container, and a four-digit figure is already long enough to
+    crowd a hero or a row on a narrow phone. */
+export const BIG = 1000;
 
 /** How wide a figure can get before it overflows its container. Measured in
     characters, which is close enough with tabular figures. */
@@ -46,6 +50,32 @@ export function conv(
   const fromRate = gbpPerUnit[from] ?? 1;
   const toRate = gbpPerUnit[to] ?? 1;
   return (value * fromRate) / toRate;
+}
+
+/** Whether large amounts are written short (24.5m) or in full.
+
+    A module-level default, set once by AppState when the setting changes, and
+    read by every caller that does not pass the flag itself. This is a deliberate
+    exception to the rule that money.ts reads no ambient state.
+
+    The rule exists so that *rates* are never read from a global — a stale rate
+    is a silently wrong number. This is different in kind: it is a display
+    preference, it is the same value everywhere on screen, and the alternative is
+    threading a boolean through roughly fifty call sites and every prop between
+    them, which is how the setting ends up missed on one screen and not another.
+
+    Callers that care about the flag (the hero, a test) still pass it explicitly;
+    the parameter wins over the default. */
+let defaultShortNumbers = false;
+
+/** Set the app-wide default for short numbers. Called by AppState. */
+export function setDefaultShortNumbers(on: boolean): void {
+  defaultShortNumbers = on;
+}
+
+/** The current app-wide default. Exported for tests. */
+export function getDefaultShortNumbers(): boolean {
+  return defaultShortNumbers;
 }
 
 /** The exact form: symbol, two decimals, thousands separators.
@@ -96,7 +126,7 @@ export function figure(
   value: number,
   currency: CurrencyCode = 'GBP',
   room: number = Infinity,
-  shortNumbers = false,
+  shortNumbers: boolean = defaultShortNumbers,
 ): string {
   const full = fmt(value, currency);
   const short = abbr(value, currency);
@@ -110,7 +140,7 @@ export function figure(
 export function signFmt(
   value: number,
   currency: CurrencyCode = 'GBP',
-  shortNumbers = false,
+  shortNumbers: boolean = defaultShortNumbers,
 ): string {
   return (value > 0 ? '+' : '') + figure(value, currency, ROW_ROOM, shortNumbers);
 }
@@ -129,7 +159,7 @@ export function heroFigure(
 }
 
 /** The hero string alone, for callers that only need the text. */
-export function heroStr(value: number, currency: CurrencyCode, shortNumbers = false): string {
+export function heroStr(value: number, currency: CurrencyCode, shortNumbers: boolean = defaultShortNumbers): string {
   return heroFigure(value, currency, shortNumbers).shown;
 }
 
@@ -137,6 +167,31 @@ export function heroStr(value: number, currency: CurrencyCode, shortNumbers = fa
 export function amountSize(value: number, currency: CurrencyCode = 'GBP'): 'normal' | 'long' | 'xlong' {
   const len = fmt(value, currency).length;
   return len > 16 ? 'xlong' : len > 12 ? 'long' : 'normal';
+}
+
+/** The font size a figure needs to fit inside a ring of `ringSize` pixels.
+
+    Lives here, not in the chart, so it can be tested without rendering. The hole
+    in the ring is a little under two thirds of its diameter, and the figure must
+    fit that width. Measured by character count, which is close enough with
+    tabular figures and matches how the rest of the app sizes text (see
+    amountSize). */
+export function donutFigureSize(
+  text: string,
+  ringSize: number,
+  base = 18,
+  min = 10,
+): number {
+  const room = ringSize * 0.62;
+  // Measured: "£12,745.45" at 18px is 93px wide, so a character averages about
+  // 0.52em. The separators are narrower than the digits, which makes this a
+  // slight overestimate — it errs towards a smaller figure, never a clipped one.
+  const perChar = base * 0.52;
+  const fits = Math.floor(room / perChar);
+  // One character of slack: the estimate is not exact, and a figure that exactly
+  // fills the hole should keep the base size rather than shrink for nothing.
+  if (text.length <= fits + 1) return base;
+  return Math.max(min, Math.floor((base * fits) / text.length));
 }
 
 /** Re-exported so callers importing money get the currency check too. */

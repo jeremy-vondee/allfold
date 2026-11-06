@@ -6,19 +6,27 @@
 
    Two behaviours the prototype has that are easy to lose in a port:
 
-   - hide figures: the eye in the app bar blurs every amount on the screen, for
-     when someone is looking over your shoulder. It blurs the whole subtree
-     rather than each number, so a figure cannot be missed.
+   - hide figures: the eye in the app bar blurs each amount on the screen, for
+     when someone is looking over your shoulder. Only the amounts, not the labels
+     or the bar itself — see Figure below for why.
    - the hero is a gradient panel, not a plain card, and its green/red are lifted
      for a coloured background. */
 
 import React from 'react';
-import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 
 import { HERO_NEG, HERO_POS, font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
+import { useApp } from '../state/AppState';
 import { Text } from './Text';
 
 /* ---------------- primitives ---------------- */
@@ -82,11 +90,9 @@ export function HeroAmount({
   kind?: 'pos' | 'neg';
 }) {
   const color = kind === 'pos' ? HERO_POS : kind === 'neg' ? HERO_NEG : '#fff';
-  return (
-    <Text style={[s.heroBig, { fontSize: size, color }]} numberOfLines={1} adjustsFontSizeToFit>
-      {text}
-    </Text>
-  );
+  // A hero amount is always a figure, so it hides itself rather than making
+  // every caller remember to.
+  return <Figure text={text} style={[s.heroBig, { fontSize: size, color }]} />;
 }
 
 export function HeroLabel({ children }: { children: React.ReactNode }) {
@@ -148,8 +154,11 @@ export function Row({
       </View>
       {amount !== undefined ? (
         <View style={s.rowAmt}>
-          <View>{amount}</View>
-          {amountSub ? <View>{amountSub}</View> : null}
+          {/* The amount hides itself: AmountText and Figure both wrap their own
+              text in the blur. Wrapping again here doubled the blur layer and
+              made the row's figure darker than a hero's. */}
+          {amount}
+          {amountSub ? <MaybeHidden>{amountSub}</MaybeHidden> : null}
         </View>
       ) : null}
       {right}
@@ -289,21 +298,55 @@ export function Progress({ value, warnAt = 0.8 }: { value: number; warnAt?: numb
 
 /* ---------------- hide figures ---------------- */
 
-/** Blurs everything inside when figures are hidden. Wraps a whole screen rather
-    than each number, so a figure cannot be missed.
+/** A figure that blurs itself when figures are hidden.
 
-    Uses BlurView rather than a CSS filter, because a filter would work in the
-    browser preview and do nothing on a device — a privacy feature that fails
-    open is worse than none. Pointer events stay off so the blurred screen cannot
-    be tapped while it is meant to be unreadable. */
-export function MaybeHidden({ hidden, children }: { hidden: boolean; children: React.ReactNode }) {
+    The prototype blurs each amount on its own (`filter: blur(9px)` on
+    `.blurme`), and this matches it. An earlier version of this file wrapped the
+    whole screen in one BlurView instead, which is wrong twice over: it hides the
+    labels, the headings and the charts, so the screen stops making sense, and it
+    covers the app bar — which is where the eye that turns hiding off lives, so
+    the user could not get their figures back.
+
+    BlurView rather than a CSS filter, because a filter works in the browser
+    preview and does nothing on a device: a privacy feature that fails open is
+    worse than none. */
+export function Figure({
+  text,
+  style,
+  numberOfLines = 1,
+  adjustsFontSizeToFit,
+}: {
+  text: string;
+  style?: StyleProp<TextStyle>;
+  numberOfLines?: number;
+  /** Long amounts shrink rather than overflow. Carried through from the Text it
+      replaced, so a caller's layout is unchanged. */
+  adjustsFontSizeToFit?: boolean;
+}) {
+  const { hidden } = useApp();
+  const label = (
+    <Text numberOfLines={numberOfLines} adjustsFontSizeToFit={adjustsFontSizeToFit} style={style}>
+      {text}
+    </Text>
+  );
+  if (!hidden) return label;
+  return (
+    <View style={s.blurWrap}>
+      {label}
+      <BlurView intensity={26} tint="default" style={StyleSheet.absoluteFill} />
+    </View>
+  );
+}
+
+/** Blurs arbitrary children — the charts, which are figures too but are drawn
+    rather than written, so there is no string to hand to Figure. */
+export function MaybeHidden({ children }: { children: React.ReactNode }) {
+  const { hidden } = useApp();
   if (!hidden) return <>{children}</>;
   return (
-    <View style={s.hiddenWrap}>
-      <View pointerEvents="none" style={s.hiddenContent}>
-        {children}
-      </View>
-      <BlurView intensity={38} tint="default" style={StyleSheet.absoluteFill} />
+    <View>
+      <View pointerEvents="none">{children}</View>
+      <BlurView intensity={26} tint="default" style={StyleSheet.absoluteFill} />
     </View>
   );
 }
@@ -360,6 +403,7 @@ const s = StyleSheet.create({
   empty: { padding: 24, alignItems: 'center', gap: 4 },
   progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 8 },
   progressFill: { height: '100%', borderRadius: 999 },
-  hiddenWrap: { flex: 1 },
-  hiddenContent: { flex: 1 },
+  // The blurred figure. alignSelf keeps the wrapper the width of the text
+  // rather than the row, so the blur hugs the number instead of the whole line.
+  blurWrap: { alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 6 },
 });

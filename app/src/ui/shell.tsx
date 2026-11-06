@@ -86,10 +86,10 @@ export function AppBar({
 
 /** A screen: the app bar, then the scrollable body.
 
-    The body is what the hide-figures blur wraps — not the bar. The eye that
-    turns hiding off lives in the bar, and the blur overlay swallows taps, so
-    blurring the bar would strand the user with figures hidden and no way back.
-    Centralising it here means no screen can get that wrong. */
+    No blur wraps the body. Figures blur themselves (see ui/components.tsx), so
+    the bar, the headings and the layout stay readable while the amounts are
+    hidden — which is both what the prototype does and the only way the eye in
+    the bar stays tappable. */
 export function Screen({
   title,
   sub,
@@ -101,13 +101,10 @@ export function Screen({
   back?: boolean;
   children: React.ReactNode;
 }) {
-  const { hidden } = useApp();
   return (
     <View style={s.screenWrap}>
       <AppBar title={title} sub={sub} back={back} />
-      <MaybeHidden hidden={hidden}>
-        <View style={s.screenBody}>{children}</View>
-      </MaybeHidden>
+      <View style={s.screenBody}>{children}</View>
     </View>
   );
 }
@@ -120,17 +117,34 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ];
 
+/** The bottom bar: five tabs, and the add button centred on the bar.
+
+    The add button is absolutely positioned on the centre line, as the prototype
+    has it, so the five tabs split the width evenly and the button sits on the
+    notch's axis rather than in a sixth slot.
+
+    It is centred, though, which puts it between the second and third tab — so it
+    must not be allowed to sit *over* one. Two things keep it clear:
+
+    - the button is raised so it straddles the bar's top edge, which lifts it
+      clear of the labels;
+    - the notch is painted behind it, a half-disc of page background hanging
+      from the bar's top edge, sized to hug the button.
+
+    An earlier version made the button a flex slot to avoid the overlap, which
+    worked but left it off-centre. Raising it is what lets it be centred and
+    still not cover a label. */
 export function TabBar({ onAdd }: { onAdd: () => void }) {
   const { palette: p } = useTheme();
   const { tab, route, setTab } = useNav();
 
-  const renderTab = (t: (typeof TABS)[number]) => {
+  const renderTab = (t: (typeof TABS)[number], i: number) => {
     const on = tab === t.id && !route;
     return (
       <Pressable
         key={t.id}
         onPress={() => setTab(t.id)}
-        style={s.tab}
+        style={[s.tab, (i === 1 || i === 2) && (i === 1 ? s.tabBeforeAdd : s.tabAfterAdd)]}
         accessibilityRole="button"
         accessibilityLabel={t.label}
       >
@@ -142,27 +156,25 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
     );
   };
 
-  // The add button is a real slot in the row, between the second and third tab.
-  //
-  // It used to be absolutely positioned on the centre line, which is where the
-  // prototype puts it — and that is wrong. With five tabs the centre line lands
-  // on the third tab, so the 46px button sat on top of "Budgets" and swallowed
-  // its taps. As a flex slot it takes its own width and no tab is underneath it.
-  const renderAdd = () => (
-    <View style={s.tabAddSlot}>
-      <Pressable onPress={onAdd} accessibilityLabel="Add transaction" accessibilityRole="button">
+  return (
+    <View style={[s.tabbar, { backgroundColor: p.surface }]}>
+      {/* The notch: page background showing through the bar, so the raised
+          button reads as sitting in a cut-out rather than on top of the bar.
+          Painted rather than masked, because a mask would clip the button. */}
+      <View style={[s.notch, { backgroundColor: p.bg }]} pointerEvents="none" />
+      <View style={s.tabRow}>
+        {TABS.map((t, i) => renderTab(t, i))}
+      </View>
+      <Pressable
+        onPress={onAdd}
+        accessibilityLabel="Add transaction"
+        accessibilityRole="button"
+        style={s.tabAdd}
+      >
         <View style={[s.fab, { backgroundColor: p.accent, borderColor: p.surface }]}>
           <Text style={[s.fabPlus, { color: p.accentInk }]}>+</Text>
         </View>
       </Pressable>
-    </View>
-  );
-
-  return (
-    <View style={[s.tabbar, { backgroundColor: p.surface, borderTopColor: p.border }]}>
-      {TABS.slice(0, 2).map(renderTab)}
-      {renderAdd()}
-      {TABS.slice(2).map(renderTab)}
     </View>
   );
 }
@@ -198,29 +210,59 @@ const s = StyleSheet.create({
   },
   iconbtnText: { fontSize: 17 },
   tabbar: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
     height: metric.tabbar,
     paddingBottom: 10,
+    // The raised button and the notch are drawn outside the bar's own box.
+    overflow: 'visible',
   },
+  tabRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 1 },
+  // Gutters for the two tabs either side of the raised button. The circle
+  // straddles the bar's top edge, but it is wide enough to reach the middle
+  // tab's icon, so those two tabs are pushed away from the centre. 34px is
+  // measured: at 28px the icon is still clipped by about 4px.
+  tabBeforeAdd: { paddingRight: 34 },
+  tabAfterAdd: { paddingLeft: 34 },
   tabIcon: { fontSize: 19, lineHeight: 22 },
   tabLabel: { fontSize: 9.5, fontFamily: font.bold },
-  /* The add button's own slot. It is a real flex child rather than an absolutely
-     positioned circle on the centre line: with five tabs the centre line lands on
-     the middle tab, so an absolute button sits on top of it and eats its taps. */
-  tabAddSlot: { width: 64, alignItems: 'center', justifyContent: 'flex-start' },
+  /* The notch: a half-disc of page background hanging from the bar's top edge,
+     centred on the same axis as the button so the two cannot drift apart. Wide
+     enough that the 56px circle is still inside the curve at the depth it
+     reaches (28px below the top edge), or the curve would clip it. */
+  notch: {
+    position: 'absolute',
+    top: 0,
+    left: '50%',
+    marginLeft: -45,
+    width: 90,
+    height: 45,
+    borderBottomLeftRadius: 45,
+    borderBottomRightRadius: 45,
+  },
+  /* Centred on the bar, not a flex slot: five tabs then split the width evenly
+     and the button shares the notch's axis.
+
+     top: -28 lifts it so the circle straddles the bar's top edge, half in the
+     notch and half over the bar. That is what keeps it off the tab labels: sat
+     inside the bar it covers the middle tab's label, raised it clears them. */
+  tabAdd: {
+    position: 'absolute',
+    top: -28,
+    left: '50%',
+    marginLeft: -28,
+    width: 56,
+    height: 56,
+    zIndex: 3,
+  },
   fab: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    // Raised so half the circle clears the bar, as in the design.
-    marginTop: -23,
     borderWidth: 4,
   },
-  fabPlus: { fontSize: 24, fontFamily: font.regular, lineHeight: 28, marginTop: -2 },
+  fabPlus: { fontSize: 28, fontFamily: font.regular, lineHeight: 32, marginTop: -2 },
   screenWrap: { flex: 1 },
   screenBody: { flex: 1 },
 });

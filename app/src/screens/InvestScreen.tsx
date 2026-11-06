@@ -14,9 +14,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import {
-  Avatar, Card, Chip, Hero, HeroAmount, HeroLabel, HeroRow, Row, SectionHead,
-} from '../ui/components';
+import { Avatar, Card, Chip, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -116,11 +114,11 @@ export function InvestScreen() {
               subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
               amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
               amountSub={
-                <Text style={{ fontSize: 11, color: g >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                <MaybeHidden><Text style={{ fontSize: 11, color: g >= 0 ? p.pos : p.neg, marginTop: 2 }}>
                   {g >= 0 ? '+' : ''}
                   {figure(g, h.currency, ROW_ROOM)} · {pctChange(v, c) >= 0 ? '+' : ''}
                   {pctChange(v, c).toFixed(1)}%
-                </Text>
+                </Text></MaybeHidden>
               }
             />
           );
