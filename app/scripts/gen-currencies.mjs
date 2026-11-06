@@ -49,12 +49,23 @@ const NAME_OVERRIDES = {
   TVD: 'Tuvaluan Dollar',
 };
 
-/** Currencies whose symbol is written after the amount.
+/** Whether a currency's symbol is written after the amount.
 
-    Not derivable from Intl — every en-GB figure puts the symbol first — so this
-    is a deliberate display convention carried over from the prototype, where
-    naira and yen amounts read as "1,850,000.00 ₦". */
-const SYMBOL_AFTER = new Set(['NGN', 'JPY']);
+    Derived from ICU rather than assumed. An earlier version hard-coded naira and
+    yen as symbol-after, carried over from the prototype's "1,850,000.00 ₦" —
+    which is wrong. ICU places the symbol first for all 166 currencies in en-GB,
+    and en-GB is the locale this app formats in. Hard-coding two exceptions made
+    the two most visible currencies in the demo the two that were wrong.
+
+    Kept as a derivation rather than deleted, so a locale that does put the
+    symbol last is still handled by regenerating. */
+function symbolGoesAfter(code) {
+  const parts = new Intl.NumberFormat('en-GB', { style: 'currency', currency: code })
+    .formatToParts(1234.5);
+  const symbolAt = parts.findIndex((p) => p.type === 'currency');
+  const numberAt = parts.findIndex((p) => p.type === 'integer');
+  return symbolAt > numberAt;
+}
 
 /** Flag shown beside a currency. Several currencies share a territory and the
     euro is not a country, so this cannot be derived from the code. */
@@ -110,7 +121,7 @@ function resolveCurrency(code) {
     // How many decimals this currency actually uses. 32 of them use none, so
     // "¥52,000.00" would be wrong; this is the number that prevents it.
     decimals: nf.resolvedOptions().maximumFractionDigits,
-    symbolAfter: SYMBOL_AFTER.has(code),
+    symbolAfter: symbolGoesAfter(code),
   };
 }
 
@@ -164,7 +175,7 @@ for (const e of entries) byDecimals[e.decimals] = (byDecimals[e.decimals] ?? 0) 
 console.log(`Wrote ${OUT}`);
 console.log(`  currencies:         ${entries.length}`);
 console.log(`  decimals spread:    ${JSON.stringify(byDecimals)}`);
-console.log(`  symbol-after:       ${[...SYMBOL_AFTER].join(', ')}`);
+console.log(`  symbol-after:       ${entries.filter((e) => e.symbolAfter).map((e) => e.code).join(', ') || '(none)'}`);
 console.log(`  name overrides:     ${Object.keys(NAME_OVERRIDES).join(', ')}`);
 console.log(`  no flag (fallback): ${entries.filter((e) => e.flag === '🏳️').map((e) => e.code).join(', ') || 'none'}`);
 console.log(`  symbol is the code: ${symbolIsCode.join(', ') || 'none'}`);

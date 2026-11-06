@@ -1,171 +1,365 @@
-/* Allfold — shared UI pieces.
+/* Allfold — shared UI.
 
-   Small, unopinionated components the screens compose. Nothing here knows about
-   finance; they take strings and numbers and lay them out, which keeps the
-   screens readable and the styling in one place. */
+   Ported from the prototype's styles.css and ui.js. The prototype's class names
+   map onto these components one to one, so a screen reads the same way in both:
+   .card -> Card, .row -> Row, .chip -> Chip, .card.hero -> Hero.
+
+   Two behaviours the prototype has that are easy to lose in a port:
+
+   - hide figures: the eye in the app bar blurs every amount on the screen, for
+     when someone is looking over your shoulder. It blurs the whole subtree
+     rather than each number, so a figure cannot be missed.
+   - the hero is a gradient panel, not a plain card, and its green/red are lifted
+     for a coloured background. */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 
-import { theme } from './theme';
+import { HERO_NEG, HERO_POS, font, metric, type } from './theme';
+import { useTheme } from './ThemeProvider';
+import { Text } from './Text';
 
-/** A raised panel. Everything on a screen sits in one of these. */
-export function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
-  return <View style={[s.card, style]}>{children}</View>;
-}
+/* ---------------- primitives ---------------- */
 
-/** A row that can be tapped. The chevron is the only affordance that says so,
-    which keeps the row itself clean. */
-export function TapRow({
-  onPress,
+export function Card({
   children,
   style,
+  onPress,
+  tappable,
 }: {
-  onPress?: () => void;
   children: React.ReactNode;
-  style?: ViewStyle;
+  style?: ViewStyle | ViewStyle[];
+  onPress?: () => void;
+  tappable?: boolean;
 }) {
+  const { palette: p } = useTheme();
+  const base: ViewStyle = {
+    backgroundColor: p.surface2,
+    borderColor: p.border,
+    borderWidth: 1,
+    borderRadius: metric.radius,
+    padding: metric.pad,
+    marginBottom: 12,
+  };
+  if (!onPress) return <View style={[base, style]}>{children}</View>;
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [s.row, style, pressed && onPress ? s.rowPressed : null]}
-      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityRole="button"
+      style={({ pressed }) => [base, style, pressed && tappable !== false ? { transform: [{ scale: 0.985 }] } : null]}
     >
       {children}
     </Pressable>
   );
 }
 
-/** A round badge holding an emoji or a monogram. Used for accounts and tickers. */
-export function Badge({
-  label,
-  tint,
-  size = 40,
-}: {
-  label: string;
-  tint?: string;
-  size?: number;
-}) {
+/** The hero panel: the brand gradient with the primary total on it. */
+export function Hero({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
+  const { palette: p } = useTheme();
   return (
-    <View
-      style={[
-        s.badge,
-        { width: size, height: size, borderRadius: size / 2 },
-        tint ? { backgroundColor: `${tint}22`, borderColor: `${tint}55` } : null,
-      ]}
+    <LinearGradient
+      colors={p.brandGrad}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[s.hero, style]}
     >
-      <Text style={{ fontSize: size * 0.45 }}>{label}</Text>
-    </View>
+      {children}
+    </LinearGradient>
   );
 }
 
-/** A small pill for a type or a status. */
-export function Pill({ label, color }: { label: string; color?: string }) {
-  const c = color ?? theme.color.textMuted;
-  return (
-    <View style={[s.pill, { borderColor: `${c}66`, backgroundColor: `${c}1a` }]}>
-      <Text style={[s.pillText, { color: c }]}>{label}</Text>
-    </View>
-  );
-}
-
-/** A figure, sized for its place on the screen. */
-export function Amount({
+/** A figure on the hero panel. Its colours are the lifted ones, because the
+    theme's own green and red do not read against the gradient. */
+export function HeroAmount({
   text,
-  size = theme.font.body,
-  color,
-  bold,
+  size = type.hero,
+  kind,
 }: {
   text: string;
   size?: number;
-  color?: string;
-  bold?: boolean;
+  kind?: 'pos' | 'neg';
 }) {
+  const color = kind === 'pos' ? HERO_POS : kind === 'neg' ? HERO_NEG : '#fff';
   return (
-    <Text
-      style={{
-        fontSize: size,
-        color: color ?? theme.color.text,
-        fontWeight: bold ? '700' : '500',
-        fontVariant: ['tabular-nums'],
-      }}
-    >
+    <Text style={[s.heroBig, { fontSize: size, color }]} numberOfLines={1} adjustsFontSizeToFit>
       {text}
     </Text>
   );
 }
 
-export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
+export function HeroLabel({ children }: { children: React.ReactNode }) {
+  return <Text style={s.heroLabel}>{children}</Text>;
+}
+
+/** The row of figures under a hero total. */
+export function HeroRow({ cells }: { cells: [string, string, 'pos' | 'neg' | undefined][] }) {
   return (
-    <View style={s.sectionTitle}>
-      <Text style={s.sectionTitleText}>{children}</Text>
-      {right}
+    <View style={s.heroRow}>
+      {cells.map(([label, value, kind], i) => (
+        <View key={i} style={s.heroCell}>
+          <Text style={s.heroCellLabel}>{label}</Text>
+          <HeroAmount text={value} size={type.body} kind={kind} />
+        </View>
+      ))}
     </View>
   );
 }
 
-/** A change figure, coloured by direction. Zero is neutral, not positive. */
-export function Change({ pct, text }: { pct: number; text: string }) {
-  const color =
-    pct > 0 ? theme.color.positive : pct < 0 ? theme.color.negative : theme.color.textMuted;
-  return <Text style={{ color, fontSize: theme.font.small, fontWeight: '600' }}>{text}</Text>;
+/** A list row: avatar, title, subtitle, amount, optional chevron. */
+export function Row({
+  avatar,
+  title,
+  subtitle,
+  amount,
+  amountSub,
+  onPress,
+  right,
+  last,
+  titlePill,
+}: {
+  avatar?: React.ReactNode;
+  title: string;
+  subtitle?: string;
+  amount?: React.ReactNode;
+  amountSub?: React.ReactNode;
+  onPress?: () => void;
+  right?: React.ReactNode;
+  last?: boolean;
+  titlePill?: React.ReactNode;
+}) {
+  const { palette: p } = useTheme();
+  const body = (
+    <>
+      {avatar}
+      <View style={s.rowMeta}>
+        <View style={s.rowTitleLine}>
+          <Text style={[s.rowTitle, { color: p.text }]} numberOfLines={1}>
+            {title}
+          </Text>
+          {titlePill}
+        </View>
+        {subtitle ? (
+          <Text style={[s.rowSub, { color: p.text2 }]} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {amount !== undefined ? (
+        <View style={s.rowAmt}>
+          <View>{amount}</View>
+          {amountSub ? <View>{amountSub}</View> : null}
+        </View>
+      ) : null}
+      {right}
+    </>
+  );
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      style={({ pressed }) => [
+        s.row,
+        { borderBottomColor: p.border },
+        last && s.rowLast,
+        pressed && onPress ? { opacity: 0.65 } : null,
+      ]}
+    >
+      {body}
+    </Pressable>
+  );
 }
 
-/** An empty state. Says what is missing and, where possible, what to do. */
+/** A round avatar tile. Square-ish corners as the prototype has, not a circle. */
+export function Avatar({ label, size = 40, mono }: { label: string; size?: number; mono?: boolean }) {
+  const { palette: p } = useTheme();
+  return (
+    <View
+      style={[
+        s.avatar,
+        {
+          width: size,
+          height: size,
+          borderRadius: mono ? 7 : 12,
+          backgroundColor: mono ? p.accentSoft : p.surface3,
+        },
+      ]}
+    >
+      <Text
+        style={{
+          fontSize: mono ? size * 0.28 : size * 0.45,
+          fontFamily: mono ? font.black : undefined,
+          color: mono ? p.accent : undefined,
+          letterSpacing: mono ? -0.3 : 0,
+        }}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** A chip. Used for filters and the theme picker. */
+export function Chip({
+  label,
+  on,
+  onPress,
+}: {
+  label: string;
+  on?: boolean;
+  onPress?: () => void;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={[
+        s.chip,
+        { backgroundColor: on ? p.accent : p.surface2, borderColor: on ? p.accent : p.border },
+      ]}
+    >
+      <Text style={[s.chipText, { color: on ? p.accentInk : p.text2 }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** A small uppercase pill, e.g. "PRIMARY" next to a currency. */
+export function Pill({ label }: { label: string }) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={[s.pill, { backgroundColor: p.accent }]}>
+      <Text style={[s.pillText, { color: p.accentInk }]}>{label}</Text>
+    </View>
+  );
+}
+
+/** Section heading, with an optional action on the right. */
+export function SectionHead({
+  title,
+  action,
+  onAction,
+}: {
+  title: string;
+  action?: string;
+  onAction?: () => void;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={s.shead}>
+      <Text style={[s.sheadTitle, { color: p.text }]}>{title}</Text>
+      {action ? (
+        <Pressable onPress={onAction} hitSlop={8}>
+          <Text style={[s.sheadLink, { color: p.accent }]}>{action}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function Muted({ children, size = type.label }: { children: React.ReactNode; size?: number }) {
+  const { palette: p } = useTheme();
+  return <Text style={{ color: p.text2, fontSize: size }}>{children}</Text>;
+}
+
 export function Empty({ title, hint }: { title: string; hint?: string }) {
+  const { palette: p } = useTheme();
   return (
     <View style={s.empty}>
-      <Text style={s.emptyTitle}>{title}</Text>
-      {hint ? <Text style={s.emptyHint}>{hint}</Text> : null}
+      <Text style={{ color: p.text, fontSize: type.body, fontFamily: font.bold }}>{title}</Text>
+      {hint ? <Text style={{ color: p.text2, fontSize: type.label, textAlign: 'center' }}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+/** A progress bar, for a budget. Turns amber near the limit and red past it. */
+export function Progress({ value, warnAt = 0.8 }: { value: number; warnAt?: number }) {
+  const { palette: p } = useTheme();
+  const pct = Math.max(0, Math.min(1, value));
+  const color = value > 1 ? p.neg : value >= warnAt ? p.warn : p.accent;
+  return (
+    <View style={[s.progress, { backgroundColor: p.surface3 }]}>
+      <View style={[s.progressFill, { width: `${pct * 100}%`, backgroundColor: color }]} />
+    </View>
+  );
+}
+
+/* ---------------- hide figures ---------------- */
+
+/** Blurs everything inside when figures are hidden. Wraps a whole screen rather
+    than each number, so a figure cannot be missed.
+
+    Uses BlurView rather than a CSS filter, because a filter would work in the
+    browser preview and do nothing on a device — a privacy feature that fails
+    open is worse than none. Pointer events stay off so the blurred screen cannot
+    be tapped while it is meant to be unreadable. */
+export function MaybeHidden({ hidden, children }: { hidden: boolean; children: React.ReactNode }) {
+  if (!hidden) return <>{children}</>;
+  return (
+    <View style={s.hiddenWrap}>
+      <View pointerEvents="none" style={s.hiddenContent}>
+        {children}
+      </View>
+      <BlurView intensity={38} tint="default" style={StyleSheet.absoluteFill} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  card: {
-    backgroundColor: theme.color.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderColor: theme.color.border,
-    padding: theme.space(4),
+  hero: {
+    borderRadius: metric.radius,
+    padding: 20,
+    marginBottom: 12,
   },
+  heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2 },
+  heroLabel: { color: 'rgba(255,255,255,.8)', fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
+  heroRow: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  heroCell: { flex: 1, minWidth: 0 },
+  heroCellLabel: { color: 'rgba(255,255,255,.75)', fontSize: type.label, fontFamily: font.bold },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: theme.space(3),
-    gap: theme.space(3),
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
   },
-  rowPressed: { opacity: 0.6 },
-  badge: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.color.surfaceHigh,
+  rowLast: { borderBottomWidth: 0 },
+  rowMeta: { flex: 1, minWidth: 0 },
+  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rowTitle: { fontSize: type.body, fontFamily: font.bold },
+  rowSub: { fontSize: type.label, marginTop: 2 },
+  rowAmt: { alignItems: 'flex-end', maxWidth: '58%' },
+  avatar: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  chip: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: theme.color.border,
   },
+  chipText: { fontSize: type.small, fontFamily: font.bold },
   pill: {
-    paddingHorizontal: theme.space(2),
+    paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: theme.radius.pill,
-    borderWidth: 1,
-    alignSelf: 'flex-start',
+    borderRadius: 999,
+    marginLeft: 4,
   },
-  pillText: { fontSize: theme.font.tiny, fontWeight: '600' },
-  sectionTitle: {
+  pillText: { fontSize: 9, fontFamily: font.black, letterSpacing: 0.5, textTransform: 'uppercase' },
+  shead: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    marginTop: theme.space(5),
-    marginBottom: theme.space(2),
+    marginTop: 18,
+    marginBottom: 8,
+    paddingHorizontal: 2,
   },
-  sectionTitleText: {
-    color: theme.color.textMuted,
-    fontSize: theme.font.small,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  empty: { padding: theme.space(6), alignItems: 'center', gap: theme.space(1) },
-  emptyTitle: { color: theme.color.text, fontSize: theme.font.body, fontWeight: '600' },
-  emptyHint: { color: theme.color.textFaint, fontSize: theme.font.small, textAlign: 'center' },
+  sheadTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
+  sheadLink: { fontSize: type.label, fontFamily: font.bold },
+  empty: { padding: 24, alignItems: 'center', gap: 4 },
+  progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 8 },
+  progressFill: { height: '100%', borderRadius: 999 },
+  hiddenWrap: { flex: 1 },
+  hiddenContent: { flex: 1 },
 });

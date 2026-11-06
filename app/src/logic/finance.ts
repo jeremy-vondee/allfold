@@ -33,6 +33,9 @@ export interface FinanceData {
   /** Live rates, passed in rather than imported. A function that read a
       module-level table would keep using a stale rate after a refresh. */
   rates: Rates;
+  /** The date the data is current as of. Part of the snapshot rather than read
+      from the clock, so a screen and its tests agree on what "today" means. */
+  today: Date;
 }
 
 export const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];

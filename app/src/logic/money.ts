@@ -50,8 +50,10 @@ export function conv(
 
 /** The exact form: symbol, two decimals, thousands separators.
 
-    A symbol-after currency (₦, ¥) puts the symbol last. An unknown currency
-    falls back to the code, so the figure is never left unlabelled. */
+    Symbol placement comes from ICU, not from a list: en-GB puts the symbol
+    first for every currency, so "₦1,850,000.00" and "¥52,000" are correct and
+    "1,850,000.00 ₦" is not. An unknown currency falls back to the code, so the
+    figure is never left unlabelled. */
 export function fmt(value: number, currency: CurrencyCode = 'GBP'): string {
   const symbol = symbolFor(currency);
   // The currency's own decimal count, not a fixed 2: the yen has none, so
@@ -124,6 +126,11 @@ export function heroFigure(
   const shown = figure(value, currency, HERO_ROOM, shortNumbers);
   const full = fmt(value, currency);
   return { shown, full, abbreviated: shown !== full };
+}
+
+/** The hero string alone, for callers that only need the text. */
+export function heroStr(value: number, currency: CurrencyCode, shortNumbers = false): string {
+  return heroFigure(value, currency, shortNumbers).shown;
 }
 
 /** Size hint so long amounts (₦1,850,000) can shrink instead of overflowing. */

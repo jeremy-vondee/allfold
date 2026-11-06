@@ -385,10 +385,30 @@ Expo + TypeScript + React Native Web. Preview by exporting and serving staticall
 - `src/data/currencyMeta.ts` — GENERATED. All 166 currencies. Do not hand-edit.
 - `scripts/gen-currencies.mjs` — regenerates the above from ICU. `node scripts/gen-currencies.mjs`
 - `src/state/AppState.tsx` — the one store, shared by context.
-- `src/screens/` — Wallets, Invest, InstrumentSearch.
+- `src/state/nav.tsx` — tab + pushed-route navigation.
+- `src/ui/theme.ts` — design tokens (light/dark/system) copied from the prototype.
+- `src/ui/shell.tsx` — status bar, app bar, tab bar, and `Screen` (bar + body).
+- `src/ui/Text.tsx` — the only place `Text`/`TextInput` should be imported from. See below.
+- `src/ui/charts.tsx` — donut, sparkline, trend, drawn with react-native-svg.
+- `src/screens/` — Wallets, Wallet, Account, Holding, Invest, Budgets, Reports,
+  Settings, Currency, AddSheet.
+
+### The design reference is the source of truth — with one exception
+`prototype/` is what the app is meant to look like. Port it faithfully. But the
+prototype has bugs, and copying them faithfully copies the bug:
+- **The centre add button.** The prototype positions it absolutely on the centre
+  line. With five tabs the centre line *is* the third tab, so the button sits on
+  top of "Budgets" and swallows its taps. In `app/` it is a real flex slot
+  (`tabAddSlot`) between the second and third tab, raised with `marginTop: -23`.
+  Never make it absolute again.
+- **`SYMBOL_AFTER = ['NGN','JPY']`.** Wrong. ICU puts the symbol first for all 166
+  currencies in en-GB; the prototype's "1,850,000.00 ₦" is not how naira is written.
+  `gen-currencies.mjs` now derives placement from ICU. There is a regression test.
+- **Symbol-first only.** Anything that re-adds a hard-coded symbol-after list is a
+  regression.
 
 ### Commands
-- `npm test` — 67 tests, no network. `node --test "tests/*.test.mjs"` also works.
+- `npm test` — 68 tests, no network. `node --test "tests/*.test.mjs"` also works.
 - `npx tsc --noEmit` — typecheck.
 - `npx expo export --platform web` — writes `dist/`.
 - Serve: `cd dist && python3 -m http.server 12001 --bind 0.0.0.0`
@@ -409,3 +429,32 @@ Expo + TypeScript + React Native Web. Preview by exporting and serving staticall
   or Node will not resolve the package.
 - A rate that fails to refresh keeps its old timestamp and is labelled stale. Do not
   present a stale rate as live.
+- **Font inheritance.** React Native has no font inheritance; the prototype sets
+  Satoshi once on `body` and everything inherits. In RN, text with no explicit
+  `fontFamily` falls back to the system face — which rendered half the app in
+  Times New Roman. Always import `Text`/`TextInput` from `src/ui/Text.tsx`, never
+  from `react-native`. It merges `{ fontFamily: Satoshi }` under the caller's
+  style, so a weight override still works. `defaultProps` does **not** fix this:
+  a default is only used when the prop is absent, so any caller passing `style`
+  drops the font.
+- **The hide-figures blur must not cover the app bar.** The overlay swallows taps,
+  and the eye that turns hiding off lives in the bar — blur the bar and figures
+  can never be shown again. `Screen` in `ui/shell.tsx` renders the bar outside the
+  blur for this reason. Do not move the bar inside.
+
+### FX is not real-time, and cannot be from the browser alone
+Measured, repeatedly:
+- `open.er-api.com` (the current feed) — CORS `*`, but **daily**: one update per
+  day, ~20h old in practice. It is a reference rate.
+- `fawazahmed` on jsdelivr — CORS `*`, also **daily** (a `date` field, no time).
+- `frankfurter` (ECB) — no CORS, and daily.
+- **Yahoo FX** (`query1.finance.yahoo.com/v8/finance/chart/GBPUSD=X`) — genuinely
+  **intraday (~1 min old)**, but **no CORS header**, and rate-limits with 429.
+- Public CORS proxies (allorigins, corsproxy.io, codetabs) were tried: 403, 502 and
+  timeouts. Not dependable.
+
+So genuine intraday FX needs a server-side proxy that we control. Options, in order
+of preference: a Cloudflare Worker (free tier) proxying Yahoo; a Vercel/Netlify
+function; or a paid keyed provider. Until then the UI must say "reference rates,
+updated once a day" — **never** "live". Jeremy expected real-time and was told it
+was live; that expectation is the bug to avoid repeating.

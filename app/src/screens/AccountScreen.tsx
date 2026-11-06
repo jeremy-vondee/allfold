@@ -1,0 +1,136 @@
+/* Allfold — one account, opened.
+
+   Balance, the converted equivalent when the account is not in the display
+   currency, any holdings it contains, and its transactions. */
+
+import React from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+
+import { font, type } from '../ui/theme';
+import { useTheme } from '../ui/ThemeProvider';
+import { Avatar, Card, Row, SectionHead } from '../ui/components';
+import { AmountText } from './WalletsScreen';
+import { useApp } from '../state/AppState';
+import { useNav } from '../state/nav';
+import { categoryById, holdingCost, holdingValue, holdingsOf, pctChange } from '../logic/finance';
+import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { Text } from '../ui/Text';
+
+export function AccountScreen({ id }: { id: string }) {
+  const app = useApp();
+  const nav = useNav();
+  const { palette: p } = useTheme();
+  const { data } = app;
+
+  const account = data.accounts.find((a) => a.id === id);
+  if (!account) {
+    return (
+      <View style={[s.wrap, { backgroundColor: p.bg }]}>
+        <Text style={{ color: p.text2 }}>That account no longer exists.</Text>
+      </View>
+    );
+  }
+
+  const tx = data.transactions.filter((t) => t.accountId === id);
+  const holdings = holdingsOf(data, id);
+  const portfolio = holdings.reduce((sum, h) => sum + holdingValue(h), 0);
+  const cost = holdings.reduce((sum, h) => sum + holdingCost(h), 0);
+  const showConv = account.currency !== app.displayCurrency;
+
+  return (
+    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+      <Card>
+        <Text style={[s.label, { color: p.text2 }]}>BALANCE</Text>
+        <Text style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit>
+          {figure(account.balance, account.currency, HERO_ROOM)}
+        </Text>
+        {showConv ? (
+          <Text style={[s.conv, { color: p.text2 }]}>
+            ≈ {figure(conv(account.balance, account.currency, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)} in {app.displayCurrency}
+          </Text>
+        ) : null}
+        {holdings.length > 0 ? (
+          <Text style={[s.portfolio, { color: p.pos }]}>
+            Portfolio {figure(portfolio, account.currency, ROW_ROOM)} · {pctChange(portfolio, cost).toFixed(1)}% all time
+          </Text>
+        ) : null}
+      </Card>
+
+      {holdings.length > 0 ? (
+        <>
+          <SectionHead title="HOLDINGS" />
+          <Card>
+            {holdings.map((h, i) => {
+              const value = holdingValue(h);
+              const c = holdingCost(h);
+              const gain = value - c;
+              return (
+                <Row
+                  key={h.id}
+                  last={i === holdings.length - 1}
+                  onPress={() => nav.push({ name: 'holding', id: h.id })}
+                  avatar={<Avatar label={h.kind === 'Crypto' ? '₿' : h.kind === 'ETF' ? '📊' : '🏢'} />}
+                  title={`${h.symbol} · ${h.name}`}
+                  subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${h.kind}`}
+                  amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
+                  amountSub={
+                    <Text style={{ fontSize: 11, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                      {gain >= 0 ? '+' : ''}
+                      {figure(gain, h.currency, ROW_ROOM)} ({pctChange(value, c).toFixed(1)}%)
+                    </Text>
+                  }
+                  right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+                />
+              );
+            })}
+          </Card>
+        </>
+      ) : null}
+
+      <SectionHead title="TRANSACTIONS" />
+      <Card>
+        {tx.length === 0 ? (
+          <Text style={[s.hint, { color: p.text2 }]}>No transactions yet.</Text>
+        ) : (
+          tx.map((t, i) => {
+            const c = categoryById(data, t.cat);
+            return (
+              <Row
+                key={t.id}
+                last={i === tx.length - 1}
+                avatar={<Avatar label={c.emoji} />}
+                title={t.payee}
+                subtitle={`${c.name} · ${t.date}`}
+                amount={
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: type.body,
+                      fontFamily: font.bold,
+                      color: t.amount < 0 ? p.neg : p.pos,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                  >
+                    {figure(t.amount, account.currency, ROW_ROOM)}
+                  </Text>
+                }
+              />
+            );
+          })
+        )}
+      </Card>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
+  big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
+  conv: { fontSize: type.label, marginTop: 4 },
+  portfolio: { fontSize: type.label, marginTop: 8 },
+  hint: { fontSize: type.label },
+  chev: { fontSize: 18 },
+});

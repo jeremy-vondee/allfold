@@ -1,73 +1,40 @@
-/* Allfold — app root.
+/* Allfold — app entry.
 
-   Two tabs for now: Wallets and Invest. The shell is deliberately thin — a
-   header and a tab bar — because the screens own their own layout.
+   Fonts load before the first render, so a figure is never drawn in a fallback
+   face and then reflowed. The prototype self-hosts Satoshi; so does the app. */
 
-   No navigation library yet. A two-tab switch does not need one, and adding
-   react-navigation before there is a third screen would be scaffolding for its
-   own sake. It goes in when a screen needs to push another onto a stack. */
+import React from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { useFonts } from 'expo-font';
 
-import React, { useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
-
-import { theme } from './src/ui/theme';
 import { AppProvider } from './src/state/AppState';
-import { WalletsScreen } from './src/screens/WalletsScreen';
-import { InvestScreen } from './src/screens/InvestScreen';
-
-type Tab = 'wallets' | 'invest';
+import { NavProvider } from './src/state/nav';
+import { ThemeProvider } from './src/ui/ThemeProvider';
+import { Root } from './src/ui/Root';
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('wallets');
+  const [loaded] = useFonts({
+    Satoshi_400Regular: require('./assets/fonts/satoshi-400.woff2'),
+    Satoshi_500Medium: require('./assets/fonts/satoshi-500.woff2'),
+    Satoshi_700Bold: require('./assets/fonts/satoshi-700.woff2'),
+    Satoshi_900Black: require('./assets/fonts/satoshi-900.woff2'),
+  });
+
+  if (!loaded) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
 
   return (
-    <AppProvider>
-      <SafeAreaView style={s.root}>
-        <StatusBar style="light" />
-        <View style={s.body}>
-          {tab === 'wallets' ? <WalletsScreen /> : <InvestScreen />}
-        </View>
-        <View style={s.tabs}>
-          <TabButton label="Wallets" icon="💳" active={tab === 'wallets'} onPress={() => setTab('wallets')} />
-          <TabButton label="Invest" icon="📈" active={tab === 'invest'} onPress={() => setTab('invest')} />
-        </View>
-      </SafeAreaView>
-    </AppProvider>
+    <ThemeProvider>
+      <AppProvider>
+        <NavProvider>
+          <Root />
+        </NavProvider>
+      </AppProvider>
+    </ThemeProvider>
   );
 }
-
-function TabButton({
-  label,
-  icon,
-  active,
-  onPress,
-}: {
-  label: string;
-  icon: string;
-  active: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable onPress={onPress} style={s.tab} accessibilityRole="button">
-      <Text style={[s.tabIcon, active ? s.tabActive : s.tabInactive]}>{icon}</Text>
-      <Text style={[s.tabLabel, active ? s.tabActive : s.tabInactive]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: theme.color.bg },
-  body: { flex: 1 },
-  tabs: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: theme.color.border,
-    backgroundColor: theme.color.surface,
-  },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: theme.space(3), gap: 2 },
-  tabIcon: { fontSize: 18 },
-  tabLabel: { fontSize: theme.font.tiny, fontWeight: '600' },
-  tabActive: { color: theme.color.accent },
-  tabInactive: { color: theme.color.textFaint },
-});

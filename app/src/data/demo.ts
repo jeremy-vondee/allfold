@@ -14,6 +14,7 @@ import type {
 } from '../types.ts';
 import { seedRates } from '../logic/rates.ts';
 import type { Rates } from '../logic/rates.ts';
+import { DEMO_TODAY } from '../logic/finance.ts';
 
 /* ---- Wallets: each groups accounts and shows one converted total ---- */
 export const WALLETS: Wallet[] = [
@@ -241,5 +242,6 @@ export function demoData(displayCurrency = 'GBP', rates: Rates = seedRates()) {
     planned: PLANNED,
     displayCurrency,
     rates,
+    today: DEMO_TODAY,
   };
 }

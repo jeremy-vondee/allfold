@@ -14,6 +14,7 @@ import {
   abbr, amountSize, BIG, conv, figure, fmt, heroFigure, isKnownCurrency, signFmt,
 } from '../src/logic/money.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
+import { CURRENCY_CODES, symbolGoesAfter } from '../src/data/currencies.ts';
 
 /** A rate table in the app's one direction: GBP per 1 unit. */
 const R = SEED_GBP_PER_UNIT;
@@ -49,12 +50,12 @@ test('fmt puts the symbol before the amount', () => {
 });
 
 test('fmt puts the symbol after the amount for NGN', () => {
-  assert.equal(fmt(1850000, 'NGN'), '1,850,000.00 ₦');
+  assert.equal(fmt(1850000, 'NGN'), '₦1,850,000.00');
 });
 
 test('fmt uses each currency own decimal count', () => {
   // The yen has no minor unit, so a trailing .00 would be wrong.
-  assert.equal(fmt(52000, 'JPY'), '52,000 ¥');
+  assert.equal(fmt(52000, 'JPY'), '¥52,000');
   // The Kuwaiti dinar has three.
   assert.equal(fmt(52000.5, 'KWD'), 'KWD 52,000.500');
   // Sterling has two.
@@ -77,7 +78,7 @@ test('abbr shortens at k, m and b', () => {
 });
 
 test('abbr keeps the symbol after the amount for NGN', () => {
-  assert.equal(abbr(1_850_000, 'NGN'), '1.9m ₦');
+  assert.equal(abbr(1_850_000, 'NGN'), '₦1.9m');
 });
 
 test('figure leaves everyday amounts exact even when shorthand is on', () => {
@@ -108,6 +109,20 @@ test('BIG is the documented threshold', () => {
 test('signFmt always marks the direction', () => {
   assert.equal(signFmt(300, 'GBP'), '+£300.00');
   assert.equal(signFmt(-300, 'GBP'), '-£300.00');
+});
+
+test('symbol placement follows ICU, not a hard-coded list', () => {
+  // Regression guard. An earlier version hard-coded naira and yen as
+  // symbol-after, so the two most visible currencies in the demo were the two
+  // that were wrong. ICU puts the symbol first for all 166 currencies in en-GB.
+  assert.equal(fmt(1850000, 'NGN'), '₦1,850,000.00');
+  assert.equal(fmt(52000, 'JPY'), '¥52,000');
+  assert.equal(fmt(950, 'USD'), '$950.00');
+  // A letter-like symbol keeps its space so it does not read as one word.
+  assert.equal(fmt(52000.5, 'KWD'), 'KWD 52,000.500');
+  // No currency in the table writes its symbol last in en-GB.
+  const after = CURRENCY_CODES.filter((c) => symbolGoesAfter(c));
+  assert.deepEqual(after, []);
 });
 
 test('heroFigure reports whether it abbreviated', () => {

@@ -1,304 +1,191 @@
-/* Allfold — Invest screen.
+/* Allfold — Invest.
 
-   Investments are a separate wallet section, as asked: holdings rather than
-   cash. Three things on one screen:
+   Ported from the prototype's screenInvest: portfolio value, a performance line,
+   the allocation donut, holdings grouped by symbol, and top movers.
 
-   - the portfolio value and its gain, converted to the display currency
-   - an allocation pie by holding
-   - the holdings themselves, grouped by account, each with its own currency
+   Two things are honest rather than impressive here. The performance line is
+   marked indicative, because without a market-data provider there is no real
+   price history to draw. And the movers list always shows gainers *and* losers,
+   so red is visible — a list that only ever shows winners is a sales pitch, not
+   a portfolio. */
 
-   The pie is drawn with plain views rather than a chart library. A pie is arcs,
-   and an arc is a rotated half-circle, so it needs no dependency — which keeps
-   the app free of third-party scripts, as the brief requires. */
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-
-import { theme } from '../ui/theme';
-import { Amount, Badge, Card, Empty, Pill, SectionTitle, TapRow } from '../ui/components';
-import { RateNote } from './WalletsScreen';
-import { useApp } from '../state/AppState';
+import { font, type } from '../ui/theme';
+import { useTheme } from '../ui/ThemeProvider';
 import {
-  holdingCost, holdingValue, holdingsOf, pctChange, portfolioCost, portfolioValue,
-} from '../logic/finance';
-import { conv, fmt, heroFigure, signFmt } from '../logic/money';
-import { InstrumentSearch } from './InstrumentSearch';
-import type { Holding } from '../types';
-
-/** Colours for the pie, in order. Enough for a typical portfolio; a larger one
-    cycles, which is honest about there being a limit. */
-const PIE_COLORS = [
-  '#2f6bff', '#22c55e', '#f59e0b', '#a855f7', '#ec4899',
-  '#06b6d4', '#f7931a', '#84cc16', '#ef4444', '#8b5cf6',
-];
+  Avatar, Card, Chip, Hero, HeroAmount, HeroLabel, HeroRow, Row, SectionHead,
+} from '../ui/components';
+import { AmountText } from './WalletsScreen';
+import { Donut, Legend, Sparkline, KIND_COLORS, type Part } from '../ui/charts';
+import { useApp } from '../state/AppState';
+import { useNav } from '../state/nav';
+import { holdingCost, holdingValue, portfolioCost, portfolioValue, pctChange } from '../logic/finance';
+import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { Text } from '../ui/Text';
 
 export function InvestScreen() {
-  const { data, ratesAge, ratesAreStale, refreshRates } = useApp();
-  const [searching, setSearching] = useState(false);
+  const app = useApp();
+  const nav = useNav();
+  const { palette: p } = useTheme();
+  const { data } = app;
 
-  const investWallets = data.wallets.filter((w) => w.investment);
+  const [kind, setKind] = useState<string>('All');
+
   const value = portfolioValue(data);
   const cost = portfolioCost(data);
-  const gain = value - cost;
-  const gainPct = pctChange(value, cost);
+  const pl = value - cost;
+  const up = pl >= 0;
 
-  const hero = heroFigure(value, data.displayCurrency, false);
+  const kinds = ['All', ...new Set(data.holdings.map((h) => h.kind))];
+  const holdings = kind === 'All' ? data.holdings : data.holdings.filter((h) => h.kind === kind);
 
-  // Slices, largest first, so the pie reads from the biggest holding.
-  const slices = useMemo(() => {
-    return data.holdings
-      .map((h, i) => ({
-        id: h.id,
-        label: h.symbol,
-        name: h.name,
-        // Converted for the one figure; the holding itself keeps its currency.
-        value: conv(holdingValue(h), h.currency, data.displayCurrency, data.rates.gbpPerUnit),
-        color: PIE_COLORS[i % PIE_COLORS.length],
-      }))
-      .sort((a, b) => b.value - a.value);
-  }, [data]);
+  const parts: Part[] = Object.entries(
+    data.holdings.reduce<Record<string, number>>((acc, h) => {
+      acc[h.kind] = (acc[h.kind] ?? 0) + holdingValue(h) * (data.rates.gbpPerUnit[h.currency] ?? 1);
+      return acc;
+    }, {}),
+  )
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, v]) => ({ name, value: v, color: KIND_COLORS[name] ?? '#98a2b3' }));
 
-  if (searching) {
-    return <InstrumentSearch onClose={() => setSearching(false)} />;
-  }
+  // Best and worst, so both colours appear even with a small portfolio.
+  const ranked = [...data.holdings].sort((a, b) => pctChange(holdingValue(b), holdingCost(b)) - pctChange(holdingValue(a), holdingCost(a)));
+  const movers = ranked.length <= 4 ? ranked : [...ranked.slice(0, 2), ...ranked.slice(-2)];
+
+  const curve = [100, 101.5, 100.8, 103, 102.4, 105.1, 104.2, 107, 106.3, 108.9, 108.1, 110.4, 109.8, 112.2];
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} stickyHeaderIndices={[0]}>
-      <View style={s.header}>
-        <Text style={s.headerTitle}>Invest</Text>
-        <Pressable onPress={() => setSearching(true)} hitSlop={12}>
-          <Text style={s.headerAction}>🔍 Add</Text>
-        </Pressable>
+    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+      <Hero>
+        <HeroLabel>PORTFOLIO VALUE</HeroLabel>
+        <HeroAmount text={heroStr(value, app.displayCurrency)} />
+        <HeroRow
+          cells={[
+            ['Total P/L', `${up ? '+' : ''}${heroStr(pl, app.displayCurrency)}`, up ? 'pos' : 'neg'],
+            ['Return', `${pctChange(value, cost) >= 0 ? '+' : ''}${pctChange(value, cost).toFixed(1)}%`, up ? 'pos' : 'neg'],
+            ['Cost', heroStr(cost, app.displayCurrency), undefined],
+          ]}
+        />
+      </Hero>
+
+      <Card>
+        <View style={s.cardHead}>
+          <Text style={[s.cardTitle, { color: p.text }]}>PERFORMANCE</Text>
+          <Text style={[s.cardLink, { color: p.text2 }]}>indicative</Text>
+        </View>
+        <Sparkline points={curve} up={up} />
+        <Text style={[s.note, { color: p.text3 }]}>
+          No market-data provider is connected, so this curve is illustrative and not a real
+          price history.
+        </Text>
+      </Card>
+
+      <Card>
+        <View style={s.cardHead}>
+          <Text style={[s.cardTitle, { color: p.text }]}>ALLOCATION</Text>
+        </View>
+        <View style={s.donutWrap}>
+          <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
+          <Legend parts={parts} />
+        </View>
+      </Card>
+
+      <SectionHead title="BY HOLDING" />
+
+      <View style={s.chips}>
+        {kinds.map((k) => (
+          <Chip key={k} label={k} on={k === kind} onPress={() => setKind(k)} />
+        ))}
       </View>
 
-      <Card style={s.hero}>
-        <Text style={s.heroLabel}>Portfolio value</Text>
-        <Amount text={hero.shown} size={theme.font.hero} bold />
-        {hero.abbreviated ? <Text style={s.heroExact}>{hero.full}</Text> : null}
-        <View style={s.gainRow}>
-          <Text style={[s.gain, { color: gain >= 0 ? theme.color.positive : theme.color.negative }]}>
-            {signFmt(gain, data.displayCurrency)} ({gainPct >= 0 ? '+' : ''}
-            {gainPct.toFixed(1)}%)
-          </Text>
-          <Text style={s.gainLabel}>all time</Text>
-        </View>
-        <RateNote age={ratesAge} stale={ratesAreStale} onRetry={refreshRates} />
-      </Card>
-
-      <SectionTitle>Allocation</SectionTitle>
       <Card>
-        {slices.length === 0 ? (
-          <Empty title="No holdings yet" hint="Search for a stock or ETF to add one." />
-        ) : (
-          <>
-            <View style={s.pieRow}>
-              <Pie slices={slices.map((x) => ({ value: x.value, color: x.color }))} />
-              <View style={s.legend}>
-                {slices.slice(0, 6).map((x) => (
-                  <View key={x.id} style={s.legendItem}>
-                    <View style={[s.swatch, { backgroundColor: x.color }]} />
-                    <Text style={s.legendLabel} numberOfLines={1}>
-                      {x.label}
-                    </Text>
-                    <Text style={s.legendPct}>{value ? ((x.value / value) * 100).toFixed(0) : '0'}%</Text>
-                  </View>
-                ))}
-                {slices.length > 6 ? (
-                  <Text style={s.legendMore}>+{slices.length - 6} more</Text>
-                ) : null}
-              </View>
-            </View>
-          </>
-        )}
+        {holdings.map((h, i) => {
+          const v = holdingValue(h);
+          const c = holdingCost(h);
+          const g = v - c;
+          const account = data.accounts.find((a) => a.id === h.accountId);
+          return (
+            <Row
+              key={h.id}
+              last={i === holdings.length - 1}
+              onPress={() => nav.push({ name: 'holding', id: h.id })}
+              avatar={<TickerBadge symbol={h.symbol} />}
+              title={h.symbol}
+              subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
+              amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
+              amountSub={
+                <Text style={{ fontSize: 11, color: g >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                  {g >= 0 ? '+' : ''}
+                  {figure(g, h.currency, ROW_ROOM)} · {pctChange(v, c) >= 0 ? '+' : ''}
+                  {pctChange(v, c).toFixed(1)}%
+                </Text>
+              }
+            />
+          );
+        })}
       </Card>
 
-      {investWallets.map((w) => {
-        const accounts = data.accounts.filter((a) => a.walletId === w.id);
-        return (
-          <View key={w.id}>
-            <SectionTitle
-              right={<Text style={s.sectionHint}>{w.name}</Text>}
-            >
-              Holdings
-            </SectionTitle>
-            {accounts.map((a) => {
-              const hs = holdingsOf(data, a.id);
-              if (hs.length === 0) return null;
-              return (
-                <Card key={a.id} style={s.accountCard}>
-                  <View style={s.accountHead}>
-                    <Badge label={a.emoji} tint={w.tint} size={34} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.accountName}>{a.name}</Text>
-                      <Text style={s.accountSub}>
-                        {hs.length} {hs.length === 1 ? 'position' : 'positions'}
-                      </Text>
-                    </View>
-                    <Amount
-                      text={fmt(
-                        hs.reduce(
-                          (sum, h) => sum + conv(holdingValue(h), h.currency, data.displayCurrency, data.rates.gbpPerUnit),
-                          0,
-                        ),
-                        data.displayCurrency,
-                      )}
-                      bold
-                    />
-                  </View>
-                  {hs.map((h) => (
-                    <HoldingRow key={h.id} holding={h} />
-                  ))}
-                </Card>
-              );
-            })}
-          </View>
-        );
-      })}
+      <SectionHead title="TOP MOVERS" />
+
+      <Card>
+        {movers.map((h, i) => {
+          const r = pctChange(holdingValue(h), holdingCost(h));
+          return (
+            <Row
+              key={h.id}
+              last={i === movers.length - 1}
+              onPress={() => nav.push({ name: 'holding', id: h.id })}
+              avatar={<TickerBadge symbol={h.symbol} />}
+              title={h.symbol}
+              subtitle={h.name}
+              amount={
+                <Text
+                  style={{ fontSize: type.body, fontFamily: font.bold, color: r >= 0 ? p.pos : p.neg }}
+                >
+                  {r >= 0 ? '+' : ''}
+                  {r.toFixed(1)}%
+                </Text>
+              }
+            />
+          );
+        })}
+      </Card>
     </ScrollView>
   );
 }
 
-/** One position: what it is worth, and what it has gained or lost.
-
-    The gain is computed in the holding's own currency, then converted for
-    display — never by subtracting a converted value from an unconverted one. */
-function HoldingRow({ holding }: { holding: Holding }) {
-  const { data } = useApp();
-  const value = holdingValue(holding);
-  const cost = holdingCost(holding);
-  const gain = value - cost;
-  const gainPct = pctChange(value, cost);
-
+/** The ticker tile: a monogram. Real logo files exist for some symbols but are
+    not bundled here, and a monogram is the honest default — the prototype treats
+    it as the common case, not an error. */
+export function TickerBadge({ symbol, size = 40 }: { symbol: string; size?: number }) {
+  const { palette: p } = useTheme();
   return (
-    <TapRow style={s.holdingRow}>
-      <Badge label={holding.symbol.slice(0, 2)} size={34} />
-      <View style={s.holdingMain}>
-        <Text style={s.holdingSymbol}>
-          {holding.symbol} <Text style={s.holdingKind}>{holding.kind}</Text>
-        </Text>
-        <Text style={s.holdingName} numberOfLines={1}>
-          {holding.name}
-        </Text>
-      </View>
-      <View style={s.holdingRight}>
-        <Amount text={fmt(value, holding.currency)} />
-        <Text
-          style={[
-            s.holdingGain,
-            { color: gain >= 0 ? theme.color.positive : theme.color.negative },
-          ]}
-        >
-          {gain >= 0 ? '+' : ''}
-          {gainPct.toFixed(1)}%
-        </Text>
-      </View>
-    </TapRow>
-  );
-}
-
-/** A pie, drawn as rotated half-discs.
-
-    Each slice is a half-circle rotated to its start angle and clipped by the
-    next slice on top. No SVG and no chart library, which keeps the app free of
-    third-party code. */
-function Pie({ slices, size = 116 }: { slices: { value: number; color: string }[]; size?: number }) {
-  const total = slices.reduce((s, x) => s + x.value, 0);
-  if (total <= 0) return <View style={[s.pie, { width: size, height: size, borderRadius: size / 2 }]} />;
-
-  let angle = 0;
-  return (
-    <View style={[s.pie, { width: size, height: size, borderRadius: size / 2 }]}>
-      {slices.map((slice, i) => {
-        const sweep = (slice.value / total) * 360;
-        const start = angle;
-        angle += sweep;
-        // A slice of 180° or more cannot be drawn as one half-disc, so it is
-        // drawn as a full disc with the remainder on top. Anything near a
-        // single-holding portfolio hits this.
-        const isFull = sweep >= 180;
-        return (
-          <View
-            key={i}
-            style={[
-              s.sliceWrap,
-              {
-                width: size,
-                height: size,
-                transform: [{ rotate: `${start - 90}deg` }],
-              },
-            ]}
-          >
-            <View
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                width: size / 2,
-                height: size,
-                borderTopLeftRadius: size / 2,
-                borderBottomLeftRadius: size / 2,
-                backgroundColor: slice.color,
-                transform: [{ scaleX: isFull ? 2 : 1 }],
-              }}
-            />
-          </View>
-        );
-      })}
-      <View style={[s.pieHole, { width: size * 0.46, height: size * 0.46, borderRadius: size * 0.23 }]} />
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 7,
+        backgroundColor: p.accentSoft,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text style={{ fontSize: size * 0.28, fontFamily: font.black, color: p.accent, letterSpacing: -0.3 }}>
+        {symbol.slice(0, 4)}
+      </Text>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.color.bg },
-  content: { padding: theme.space(4), paddingBottom: theme.space(12) },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: theme.space(3),
-    backgroundColor: theme.color.bg,
-  },
-  headerTitle: { color: theme.color.text, fontSize: theme.font.title, fontWeight: '700' },
-  headerAction: { color: theme.color.accent, fontSize: theme.font.body, fontWeight: '600' },
-  hero: { gap: theme.space(1) },
-  heroLabel: { color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: '600' },
-  heroExact: { color: theme.color.textFaint, fontSize: theme.font.small },
-  gainRow: { flexDirection: 'row', alignItems: 'baseline', gap: theme.space(2) },
-  gain: { fontSize: theme.font.body, fontWeight: '700' },
-  gainLabel: { color: theme.color.textFaint, fontSize: theme.font.tiny },
-  sectionHint: { color: theme.color.textFaint, fontSize: theme.font.small },
-  pieRow: { flexDirection: 'row', alignItems: 'center', gap: theme.space(4) },
-  pie: { overflow: 'hidden', backgroundColor: theme.color.surfaceHigh },
-  sliceWrap: { position: 'absolute' },
-  pieHole: {
-    position: 'absolute',
-    alignSelf: 'center',
-    top: '50%',
-    marginTop: -1,
-    backgroundColor: theme.color.surface,
-  },
-  legend: { flex: 1, gap: theme.space(1) },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: theme.space(2) },
-  swatch: { width: 10, height: 10, borderRadius: 3 },
-  legendLabel: { color: theme.color.text, fontSize: theme.font.small, flex: 1 },
-  legendPct: { color: theme.color.textMuted, fontSize: theme.font.small, fontVariant: ['tabular-nums'] },
-  legendMore: { color: theme.color.textFaint, fontSize: theme.font.tiny },
-  accountCard: { marginBottom: theme.space(3), padding: theme.space(2) },
-  accountHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.space(3),
-    paddingHorizontal: theme.space(2),
-    paddingVertical: theme.space(2),
-  },
-  accountName: { color: theme.color.text, fontSize: theme.font.body, fontWeight: '600' },
-  accountSub: { color: theme.color.textFaint, fontSize: theme.font.tiny },
-  holdingRow: { paddingHorizontal: theme.space(2) },
-  holdingMain: { flex: 1, gap: 1 },
-  holdingSymbol: { color: theme.color.text, fontSize: theme.font.body, fontWeight: '600' },
-  holdingKind: { color: theme.color.textFaint, fontSize: theme.font.tiny, fontWeight: '400' },
-  holdingName: { color: theme.color.textMuted, fontSize: theme.font.tiny },
-  holdingRight: { alignItems: 'flex-end' },
-  holdingGain: { fontSize: theme.font.tiny, fontWeight: '700' },
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  cardTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
+  cardLink: { fontSize: type.label },
+  note: { fontSize: type.tiny, marginTop: 6 },
+  donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 10 },
 });

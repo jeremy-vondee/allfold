@@ -1,187 +1,188 @@
 /* Allfold — Wallets screen.
 
-   The signature feature: each wallet shows one total, converted from whatever
-   currencies its accounts hold. Tapping a wallet opens it to show the accounts
-   underneath, which is the whole point — a single figure on top, the detail one
-   tap away.
+   Ported from the prototype's screenWallets. The organising idea is the
+   prototype's, and it is the opposite of the obvious one: **each currency is its
+   own ledger**. A pound account and a naira account are separate books that are
+   never mixed. One figure combines them, and it is labelled an estimate, because
+   that is all a converted total can be.
 
-   The rate line under the total is deliberate. A converted total is only as
-   honest as the rate behind it, so the age of that rate is shown rather than
-   hidden. */
+   That is why the screen leads with the primary currency's balance and shows the
+   per-currency ledgers underneath, rather than one blended number. */
 
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { theme } from '../ui/theme';
-import { Amount, Badge, Card, Empty, Pill, SectionTitle, TapRow } from '../ui/components';
+import { font, type } from '../ui/theme';
+import { useTheme } from '../ui/ThemeProvider';
+import {
+  Avatar, Card, Empty, Hero, HeroAmount, HeroLabel, HeroRow, Pill, Row, SectionHead,
+} from '../ui/components';
+import { RateNote } from '../ui/RateNote';
 import { useApp } from '../state/AppState';
-import { walletTotal } from '../logic/finance';
-import { conv, fmt, heroFigure } from '../logic/money';
-import type { Wallet } from '../types';
+import { useNav } from '../state/nav';
+import {
+  activeCurrencies, currencyTotals, netWorth, portfolioValue, totalsByCurrency, periodRange,
+} from '../logic/finance';
+import { conv, figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { currencyInfo } from '../data/currencies';
+import { Text } from '../ui/Text';
 
 export function WalletsScreen() {
-  const { data, ratesAge, ratesAreStale, refreshRates } = useApp();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const app = useApp();
+  const nav = useNav();
+  const { palette: p } = useTheme();
+  const { data } = app;
 
-  // Investment wallets live in the Invest tab, so they are not listed here.
+  const ledgers = activeCurrencies(app.activeCurrencies).map((c) => ({
+    cur: c,
+    ...currencyTotals(data, c),
+  }));
+
+  const primary = app.primaryCurrency;
+  const primaryLedger = ledgers.find((l) => l.cur === primary);
+  const invested = portfolioValue(data);
+
+  // Wallets are shown in the primary currency only — accounts in another
+  // currency belong to that currency's ledger, which has its own screen.
   const wallets = data.wallets.filter((w) => !w.investment);
 
-  // Every wallet total, converted to the one display currency.
-  const grandTotal = wallets.reduce((s, w) => s + walletTotal(data, w), 0);
-
-  const hero = heroFigure(grandTotal, data.displayCurrency, false);
-
   return (
-    <ScrollView
-      style={s.screen}
-      contentContainerStyle={s.content}
-      stickyHeaderIndices={[0]}
-    >
-      <View style={s.header}>
-        <Text style={s.headerTitle}>Wallets</Text>
-        <Pressable onPress={refreshRates} hitSlop={12}>
-          <Text style={s.headerAction}>Refresh</Text>
-        </Pressable>
-      </View>
+    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+      <Hero>
+        <HeroLabel>{primary} · PRIMARY CURRENCY</HeroLabel>
+        <HeroAmount text={heroStr(primaryLedger?.balance ?? 0, primary)} />
+        <HeroRow
+          cells={[
+            ['In', figure(primaryLedger?.income ?? 0, primary, HERO_ROOM), 'pos'],
+            ['Out', `-${figure(primaryLedger?.expense ?? 0, primary, HERO_ROOM)}`, 'neg'],
+            ['Invested', heroStr(invested, primary), undefined],
+          ]}
+        />
+      </Hero>
 
-      <Card style={s.hero}>
-        <Text style={s.heroLabel}>Total across wallets</Text>
-        <Amount text={hero.shown} size={theme.font.hero} bold />
-        {hero.abbreviated ? <Text style={s.heroExact}>{hero.full}</Text> : null}
-        <RateNote age={ratesAge} stale={ratesAreStale} onRetry={refreshRates} />
+      <RateNote age={app.ratesAge} stale={app.ratesAreStale} onRetry={app.refreshRates} />
+
+      <Card>
+        <View style={s.combinedHead}>
+          <Text style={[s.combinedTitle, { color: p.text }]}>COMBINED VIEW</Text>
+        </View>
+        <Text style={[s.combinedNote, { color: p.text2 }]}>
+          Each currency keeps its own books. This single figure is only a converted estimate,
+          for a quick glance.
+        </Text>
+
+        <Row
+          title="Estimated total"
+          subtitle={`converted · ${app.ratesAge}`}
+          amount={<AmountText text={figure(netWorth(data), app.displayCurrency, ROW_ROOM)} />}
+        />
+
+        {ledgers.map((l) => (
+          <Row
+            key={l.cur}
+            avatar={<Avatar label={currencyInfo(l.cur)?.flag ?? '🏳️'} />}
+            title={l.cur}
+            subtitle={`${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
+            amount={<AmountText text={figure(l.balance, l.cur, ROW_ROOM)} />}
+            amountSub={
+              <Text style={[s.conv, { color: p.text2 }]}>
+                ≈ {figure(conv(l.balance, l.cur, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)}
+              </Text>
+            }
+          />
+        ))}
       </Card>
 
-      <SectionTitle>Wallets</SectionTitle>
+      <SectionHead
+        title="YOUR CURRENCIES"
+        action="+ Add currency"
+        onAction={() => nav.push({ name: 'currency', id: '__add__' })}
+      />
 
-      {wallets.map((w) => (
-        <WalletRow
-          key={w.id}
-          wallet={w}
-          open={openId === w.id}
-          onToggle={() => setOpenId(openId === w.id ? null : w.id)}
-        />
-      ))}
+      {ledgers.length === 0 ? (
+        <Card>
+          <Empty title="No currencies yet" hint="Add one to start." />
+        </Card>
+      ) : (
+        ledgers.map((l) => {
+          const info = currencyInfo(l.cur);
+          const isPrimary = l.cur === primary;
+          return (
+            <Card key={l.cur} onPress={() => nav.push({ name: 'currency', id: l.cur })}>
+              <Row
+                last
+                avatar={<Avatar label={info?.flag ?? '🏳️'} />}
+                title={l.cur}
+                titlePill={isPrimary ? <Pill label="Primary" /> : undefined}
+                subtitle={`${info?.name ?? l.cur} · ${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
+                amount={<AmountText text={figure(l.balance, l.cur, ROW_ROOM)} />}
+                amountSub={
+                  <Text style={[s.conv, { color: l.net >= 0 ? p.pos : p.neg }]}>
+                    {l.net >= 0 ? '+' : '-'}
+                    {figure(Math.abs(l.net), l.cur, ROW_ROOM)} this month
+                  </Text>
+                }
+                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+              />
+            </Card>
+          );
+        })
+      )}
 
-      {wallets.length === 0 ? (
-        <Empty title="No wallets yet" hint="Add a wallet to start grouping your accounts." />
-      ) : null}
+      <SectionHead
+        title={`WALLETS IN ${primary}`}
+        action="+ New"
+        onAction={() => nav.push({ name: 'wallet', id: '__add__' })}
+      />
+
+      {wallets.map((w) => {
+        const list = data.accounts.filter((a) => a.walletId === w.id && a.currency === primary);
+        if (list.length === 0) return null;
+        const total = list.reduce((sum, a) => sum + a.balance, 0);
+        return (
+          <Card key={w.id} onPress={() => nav.push({ name: 'wallet', id: w.id })}>
+            <Row
+              last
+              avatar={<Avatar label={w.emoji} />}
+              title={w.name}
+              subtitle={`${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${primary}`}
+              amount={<AmountText text={figure(total, primary, ROW_ROOM)} />}
+              right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+            />
+          </Card>
+        );
+      })}
     </ScrollView>
   );
 }
 
-/** One wallet. Collapsed it is a single converted total; open, it lists the
-    accounts that make that total up. */
-function WalletRow({ wallet, open, onToggle }: { wallet: Wallet; open: boolean; onToggle: () => void }) {
-  const { data } = useApp();
-  const total = walletTotal(data, wallet);
-  const accounts = data.accounts.filter((a) => a.walletId === wallet.id);
-
-  // How many currencies this wallet spans — the reason a conversion is needed
-  // at all, and worth saying so.
-  const currencies = [...new Set(accounts.map((a) => a.currency))];
-
+/** An amount, with the prototype's shrink-on-long-figure rule: naira in the
+    millions is a long string, and it shrinks rather than spilling out of the row. */
+export function AmountText({ text, size = type.body }: { text: string; size?: number }) {
+  const { palette: p } = useTheme();
+  const chars = text.length;
+  const shrink = chars > 16 ? 0.72 : chars > 13 ? 0.85 : 1;
   return (
-    <Card style={s.walletCard}>
-      <TapRow onPress={onToggle} style={s.walletRow}>
-        <Badge label={wallet.emoji} tint={wallet.tint} size={44} />
-        <View style={s.walletMain}>
-          <Text style={s.walletName}>{wallet.name}</Text>
-          <Text style={s.walletNote}>
-            {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}
-            {currencies.length > 1 ? ` · ${currencies.length} currencies` : ` · ${currencies[0] ?? '—'}`}
-          </Text>
-        </View>
-        <View style={s.walletRight}>
-          <Amount text={fmt(total, data.displayCurrency)} bold />
-          <Text style={s.chev}>{open ? '▲' : '▼'}</Text>
-        </View>
-      </TapRow>
-
-      {open ? (
-        <View style={s.accountList}>
-          {accounts.map((a) => (
-            <TapRow key={a.id} style={s.accountRow}>
-              <Badge label={a.emoji} size={34} />
-              <View style={s.accountMain}>
-                <Text style={s.accountName}>{a.name}</Text>
-                <View style={s.accountMeta}>
-                  <Pill label={a.type} />
-                  <Text style={s.accountCurrency}>{a.currency}</Text>
-                </View>
-              </View>
-              <View style={s.accountRight}>
-                {/* The account's own balance, in its own currency — never converted
-                    here, because this is the account's real balance. */}
-                <Amount text={fmt(a.balance, a.currency)} bold={false} />
-                {a.currency !== data.displayCurrency ? (
-                  <Text style={s.accountConverted}>
-                    ≈ {fmt(conv(a.balance, a.currency, data.displayCurrency, data.rates.gbpPerUnit), data.displayCurrency)}
-                  </Text>
-                ) : null}
-              </View>
-            </TapRow>
-          ))}
-        </View>
-      ) : null}
-    </Card>
-  );
-}
-
-/** Says how fresh the rates are. Stale or estimated rates are labelled rather
-    than passed off as live, because every converted figure depends on them. */
-export function RateNote({ age, stale, onRetry }: { age: string; stale: boolean; onRetry?: () => void }) {
-  const estimated = age === 'offline estimate';
-  const color = estimated || stale ? theme.color.warning : theme.color.textFaint;
-  return (
-    <View style={s.rateNote}>
-      <Text style={[s.rateNoteText, { color }]}>
-        {estimated ? 'Rates: offline estimate — not live' : `Rates: live · updated ${age}`}
-      </Text>
-      {estimated && onRetry ? (
-        <Pressable onPress={onRetry} hitSlop={8}>
-          <Text style={s.rateRetry}>Retry</Text>
-        </Pressable>
-      ) : null}
-    </View>
+    <Text
+      numberOfLines={1}
+      style={{
+        fontSize: size * shrink,
+        fontFamily: font.bold,
+        color: p.text,
+        fontVariant: ['tabular-nums'],
+      }}
+    >
+      {text}
+    </Text>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.color.bg },
-  content: { padding: theme.space(4), paddingBottom: theme.space(12) },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: theme.space(3),
-    backgroundColor: theme.color.bg,
-  },
-  headerTitle: { color: theme.color.text, fontSize: theme.font.title, fontWeight: '700' },
-  headerAction: { color: theme.color.accent, fontSize: theme.font.body, fontWeight: '600' },
-  hero: { gap: theme.space(1) },
-  heroLabel: { color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: '600' },
-  heroExact: { color: theme.color.textFaint, fontSize: theme.font.small },
-  rateNote: { flexDirection: 'row', alignItems: 'center', gap: theme.space(3), marginTop: theme.space(1) },
-  rateNoteText: { fontSize: theme.font.tiny, flexShrink: 1 },
-  rateRetry: { color: theme.color.accent, fontSize: theme.font.tiny, fontWeight: '700' },
-  walletCard: { marginBottom: theme.space(3), padding: theme.space(2) },
-  walletRow: { paddingHorizontal: theme.space(2) },
-  walletMain: { flex: 1, gap: 2 },
-  walletName: { color: theme.color.text, fontSize: theme.font.heading, fontWeight: '600' },
-  walletNote: { color: theme.color.textFaint, fontSize: theme.font.tiny },
-  walletRight: { alignItems: 'flex-end', gap: 2 },
-  chev: { color: theme.color.textFaint, fontSize: theme.font.tiny },
-  accountList: {
-    borderTopWidth: 1,
-    borderTopColor: theme.color.border,
-    marginTop: theme.space(1),
-    paddingTop: theme.space(1),
-  },
-  accountRow: { paddingHorizontal: theme.space(2) },
-  accountMain: { flex: 1, gap: theme.space(1) },
-  accountName: { color: theme.color.text, fontSize: theme.font.body, fontWeight: '500' },
-  accountMeta: { flexDirection: 'row', alignItems: 'center', gap: theme.space(2) },
-  accountCurrency: { color: theme.color.textFaint, fontSize: theme.font.tiny, fontWeight: '600' },
-  accountRight: { alignItems: 'flex-end' },
-  accountConverted: { color: theme.color.textFaint, fontSize: theme.font.tiny },
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  combinedHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  combinedTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
+  combinedNote: { fontSize: type.label, marginTop: 4, marginBottom: 4 },
+  conv: { fontSize: 11, marginTop: 2 },
+  chev: { fontSize: 18 },
 });

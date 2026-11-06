@@ -1,0 +1,288 @@
+/* Allfold — charts.
+
+   Ported from the prototype's charts.js: the donut, the sparkline, the trend
+   chart, and the legend. The prototype builds these as SVG strings; here they
+   are SVG components, which is the same drawing expressed the React Native way.
+
+   The donut is arcs with a dash offset — the standard technique, and the reason
+   no chart library is needed. */
+
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+
+import { font, type } from './theme';
+import { useTheme } from './ThemeProvider';
+import { Text } from './Text';
+
+export interface Part {
+  name: string;
+  value: number;
+  color: string;
+}
+
+/** The allocation colours, shared so a category keeps the same colour wherever
+    it appears — the donut, the legend, and the report bars. */
+export const CHART_COLORS = [
+  '#2f6bff', '#12a150', '#7b5cff', '#f5a524', '#e5484d', '#00b8d9',
+];
+
+/** Colours by instrument kind, matching the prototype's allocationByKind. */
+export const KIND_COLORS: Record<string, string> = {
+  Stock: '#2f6bff',
+  ETF: '#00c805',
+  Fund: '#7b5cff',
+  'Money market': '#00b8d9',
+  Crypto: '#f5a524',
+  Bond: '#e5484d',
+};
+
+export function Donut({
+  parts,
+  centerValue,
+  centerLabel,
+  size = 150,
+}: {
+  parts: Part[];
+  centerValue: string;
+  centerLabel: string;
+  size?: number;
+}) {
+  const { palette: p } = useTheme();
+  const total = parts.reduce((s, x) => s + x.value, 0) || 1;
+  const R = 60;
+  const C = 2 * Math.PI * R;
+  let offset = 0;
+
+  return (
+    <View style={{ width: size, height: size }}>
+      <Svg viewBox="0 0 150 150" width={size} height={size}>
+        {parts.map((part, i) => {
+          const len = (part.value / total) * C;
+          const el = (
+            <Circle
+              key={i}
+              cx={75}
+              cy={75}
+              r={R}
+              fill="none"
+              stroke={part.color}
+              strokeWidth={20}
+              strokeDasharray={`${len} ${C - len}`}
+              strokeDashoffset={-offset}
+              transform="rotate(-90 75 75)"
+              strokeLinecap="butt"
+            />
+          );
+          offset += len;
+          return el;
+        })}
+      </Svg>
+      <View style={s.donutCenter} pointerEvents="none">
+        <Text style={[s.donutValue, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit>
+          {centerValue}
+        </Text>
+        <Text style={[s.donutLabel, { color: p.text2 }]}>{centerLabel}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function Legend({ parts }: { parts: Part[] }) {
+  const { palette: p } = useTheme();
+  const total = parts.reduce((s, x) => s + x.value, 0) || 1;
+  return (
+    <View style={s.legend}>
+      {parts.map((part, i) => (
+        <View key={i} style={s.legendRow}>
+          <View style={[s.legendDot, { backgroundColor: part.color }]} />
+          <Text style={[s.legendName, { color: p.text }]} numberOfLines={1}>
+            {part.name}
+          </Text>
+          <Text style={[s.legendPct, { color: p.text2 }]}>
+            {((part.value / total) * 100).toFixed(0)}%
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A filled line, for the portfolio trend. */
+export function Sparkline({
+  points,
+  up = true,
+  width = 320,
+  height = 90,
+}: {
+  points: number[];
+  up?: boolean;
+  width?: number;
+  height?: number;
+}) {
+  const { palette: p } = useTheme();
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const range = max - min || 1;
+  const color = up ? p.pos : p.neg;
+
+  const d = points
+    .map((pt, i) => {
+      const x = (i / (points.length - 1)) * width;
+      const y = height - ((pt - min) / range) * (height - 14) - 7;
+      return `${i ? 'L' : 'M'}${x},${y}`;
+    })
+    .join(' ');
+
+  return (
+    <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
+      <Path d={`${d} L${width},${height} L0,${height} Z`} fill={color} opacity={0.12} />
+      <Path d={d} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+export type TrendStyle = 'Bars' | 'Grouped bars' | 'Lines' | 'Area' | 'Stacked';
+export const TREND_STYLES: TrendStyle[] = ['Bars', 'Grouped bars', 'Lines', 'Area', 'Stacked'];
+
+export interface TrendPoint {
+  key: string;
+  income: number;
+  expense: number;
+}
+
+/** Income against expense per month, in five styles. */
+export function TrendChart({
+  data,
+  style,
+  height = 130,
+}: {
+  data: TrendPoint[];
+  style: TrendStyle;
+  height?: number;
+}) {
+  const { palette: p } = useTheme();
+  const width = 320;
+  const max = Math.max(...data.map((d) => Math.max(d.income, d.expense)), 1);
+  const pad = 6;
+  const slot = (width - pad * 2) / Math.max(data.length, 1);
+
+  if (style === 'Bars' || style === 'Stacked') {
+    const stack = style === 'Stacked';
+    return (
+      <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height}>
+        {data.map((d, i) => {
+          const x = pad + i * slot;
+          const bw = slot * (stack ? 0.62 : 0.3);
+          const ih = (d.income / max) * (height - 24);
+          const eh = (d.expense / max) * (height - 24);
+          const base = height - 18;
+          return (
+            <React.Fragment key={i}>
+              {stack ? (
+                <>
+                  <Rect x={x + slot / 2 - bw / 2} y={base - ih} width={bw} height={ih} rx={4} fill={p.pos} opacity={0.85} />
+                  <Rect x={x + slot / 2 - bw / 2} y={base - ih - eh} width={bw} height={eh} rx={4} fill={p.neg} opacity={0.85} />
+                </>
+              ) : (
+                <>
+                  <Rect x={x + slot / 2 - bw - 1} y={base - ih} width={bw} height={ih} rx={4} fill={p.pos} opacity={0.85} />
+                  <Rect x={x + slot / 2 + 1} y={base - eh} width={bw} height={eh} rx={4} fill={p.neg} opacity={0.85} />
+                </>
+              )}
+              <SvgText x={x + slot / 2} y={height - 4} fontSize={9} fill={p.text2} textAnchor="middle">
+                {d.key}
+              </SvgText>
+            </React.Fragment>
+          );
+        })}
+      </Svg>
+    );
+  }
+
+  // Lines and Area share the path; Area fills underneath.
+  const line = (get: (d: TrendPoint) => number) =>
+    data
+      .map((d, i) => {
+        const x = pad + i * slot + slot / 2;
+        const y = height - 18 - (get(d) / max) * (height - 24);
+        return `${i ? 'L' : 'M'}${x},${y}`;
+      })
+      .join(' ');
+
+  const incomePath = line((d) => d.income);
+  const expensePath = line((d) => d.expense);
+
+  return (
+    <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height}>
+      {style === 'Area' ? (
+        <>
+          <Path d={`${incomePath} L${width - pad},${height - 18} L${pad},${height - 18} Z`} fill={p.pos} opacity={0.15} />
+          <Path d={`${expensePath} L${width - pad},${height - 18} L${pad},${height - 18} Z`} fill={p.neg} opacity={0.15} />
+        </>
+      ) : null}
+      <Path d={incomePath} fill="none" stroke={p.pos} strokeWidth={2.5} strokeLinejoin="round" />
+      <Path d={expensePath} fill="none" stroke={p.neg} strokeWidth={2.5} strokeLinejoin="round" />
+      {data.map((d, i) => (
+        <SvgText
+          key={i}
+          x={pad + i * slot + slot / 2}
+          y={height - 4}
+          fontSize={9}
+          fill={p.text2}
+          textAnchor="middle"
+        >
+          {d.key}
+        </SvgText>
+      ))}
+    </Svg>
+  );
+}
+
+/** A small line with no fill, for a holding's price history. */
+export function MiniLine({
+  points,
+  color,
+  height = 40,
+}: {
+  points: number[];
+  color?: string;
+  height?: number;
+}) {
+  const { palette: p } = useTheme();
+  const width = 100;
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const range = max - min || 1;
+  const d = points
+    .map((pt, i) => {
+      const x = (i / (points.length - 1)) * width;
+      const y = height - ((pt - min) / range) * (height - 6) - 3;
+      return `${i ? 'L' : 'M'}${x},${y}`;
+    })
+    .join(' ');
+  return (
+    <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
+      <Path d={d} fill="none" stroke={color ?? p.accent} strokeWidth={2} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+const s = StyleSheet.create({
+  donutCenter: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  donutValue: { fontSize: 18, fontFamily: font.bold, maxWidth: '62%', textAlign: 'center' },
+  donutLabel: { fontSize: type.tiny, marginTop: 1 },
+  legend: { flex: 1, minWidth: 0 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  legendDot: { width: 10, height: 10, borderRadius: 3 },
+  legendName: { flex: 1, fontSize: type.small },
+  legendPct: { fontSize: type.small, fontVariant: ['tabular-nums'] },
+});
