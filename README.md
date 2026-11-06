@@ -22,17 +22,31 @@ python3 -m http.server 12000
 
 ## Roadmap
 
-| Phase | Scope |
-|-------|-------|
-| 0 | Clickable design prototype — wallets, investments, budgets, reports, settings, lock |
-| 1 | PWA skeleton, installable, local database, wallets + accounts + multi-currency |
-| 2 | Transactions, categories, budgets, planned payments |
-| 3 | Reports and charts |
-| 4 | Investments: manual holdings, stock/ETF search, allocation pie |
-| 5 | Live prices (Twelve Data + CoinGecko + Frankfurter) |
-| 6 | Import from other apps (CSV, QIF, OFX, XLSX) |
-| 7 | Themes, PIN lock, encrypted backup, polish |
-| 8 | App Store / Play Store packaging, native keychain, iCloud |
+| Phase | Scope | State |
+|-------|-------|-------|
+| 0 | Clickable design prototype — wallets, investments, budgets, reports, settings, lock | done |
+| 1 | App shell: Expo + TypeScript, navigation, theming, installable PWA, crypto seam | next |
+| 2 | Storage: SQLite schema, money as integer minor units, migrations, seed | |
+| 3 | Wallets, accounts, transactions, categories — real data entry | |
+| 4 | Multi-currency: rates, conversion, per-currency ledgers | |
+| 5 | Budgets and planned payments | |
+| 6 | Reports and charts | |
+| 7 | Investments: holdings, instrument search, allocation pie | |
+| 8 | Live prices (Twelve Data + CoinGecko + Frankfurter) | |
+| 9 | Sync: auth, zero-knowledge E2EE, push/pull | |
+| 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON) | |
+| 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | |
+| 12 | App Store / Play Store packaging, native keychain | |
+
+### Why this order
+
+Phase 1 before storage because the app shell decides the module layout, and
+retrofitting structure onto a running app is the expensive mistake. Phase 2
+before any screen because the money representation (integer minor units, one
+ledger per currency) is the decision everything else depends on — getting it
+wrong means rewriting every total. Phases 3–7 are the BudgetBakers feature
+set in dependency order. Phase 8 (prices) needs holdings to exist, and
+phase 9 (sync) needs real data to sync.
 
 ## Planned stack
 

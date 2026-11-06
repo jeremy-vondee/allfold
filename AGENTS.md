@@ -17,7 +17,8 @@ so explain decisions in plain language and never assume he knows tooling.
 - **Transactions:** manual entry only for now. No bank sync.
 - **Currencies:** user-selectable, with a display currency that converts all wallets.
 - **Trading 212:** **no account linking** — Jeremy decided it's not worth the safety risk.
-  Investments are entered manually. T212 is a *visual inspiration* only (its dark theme is a preset).
+  Investments are entered manually. (T212 was briefly a theme preset; Jeremy had it removed —
+  see Themes below.)
 - **Investments:** read-only tracking. No order placement. Asset types: stocks, ETFs, mutual
   funds, money markets, crypto, bonds.
 - **Auth:** Google OAuth (OAuth 2.0 + OpenID Connect / "Sign in with Google").
@@ -30,7 +31,8 @@ so explain decisions in plain language and never assume he knows tooling.
 - **Wipe after failed attempts:** build the setting, default OFF.
 - **Unlock:** biometric/passkey first, PIN fallback.
 - **Flip to hide:** yes, T212-style. Motion sensors foreground-only.
-- **Themes:** light / dark / system / T212 preset. System preference respected from the start.
+- **Themes:** light / dark / system only. System preference respected from the start. A T212
+  preset was built and then removed at Jeremy's request — do not re-add it.
 - **Import:** CSV (with mapping wizard) → QIF → OFX → XLSX → JSON.
 - **Feature parity target:** all Wallet by BudgetBakers features (see README roadmap).
 
