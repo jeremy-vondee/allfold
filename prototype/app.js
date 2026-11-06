@@ -3,7 +3,7 @@
             Budgets | Reports | Settings | Lock | Add-transaction sheet */
 
 /* ---------------- state ---------------- */
-const BUILD = "build 24";   // bump alongside the ?v= query in index.html
+const BUILD = "build 26";   // bump alongside the ?v= query in index.html
 
 const S = {
   tab: "wallets",              // wallets | invest | budgets | reports | settings
@@ -43,14 +43,15 @@ const S = {
 
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-const conv = (v, cur) => v * (FX[cur] ?? 1) / (FX[S.currency] ?? 1);
+/* Convert an amount between currencies. The identity case short-circuits: the
+   multiply/divide round trip is not exact (1 / 0.74 * 0.74 != 1), so converting a
+   value to the currency it is already in would shift the last digits. */
+const conv = (v, cur) => cur === S.currency ? v : v * (FX[cur] ?? 1) / (FX[S.currency] ?? 1);
 const money = (v, cur="GBP") => fmt(v, cur);
 
 /* Like fmt, but always shows the sign — a forecast needs "+£300" or "-£300",
    not an unmarked number. */
 const signFmt = (v, cur="GBP") => (v > 0 ? "+" : "") + fmt(v, cur);
-const moneyIn = (v, cur="GBP") => fmt(conv(v, cur), S.currency);
-
 /* Ticker badge: the real logo when we have one, otherwise a monogram.
    Index ETFs and most crypto have no logo at the provider, so the monogram is
    the common case, not an error state. */
@@ -64,6 +65,35 @@ const tickerBadge = (sym, size=40) => {
       onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'tkr mono',textContent:'${esc(sym).slice(0,4)}'}))">`;
   }
   return `<span class="tkr mono">${esc(sym).slice(0,4)}</span>`;
+};
+
+/* The three (or two) figures under a hero total. A hero sits on --brand-grad, so
+   the sign colour is set here as a class rather than inline, letting the theme
+   decide it. */
+const heroRow = (cells, cols = cells.length) => `
+      <div class="row2" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">
+        ${cells.map(([label, value, cls]) => `<div>
+          <div class="label" style="color:rgba(255,255,255,.75)">${label}</div>
+          <b class="blurme num ${cls || ""}">${value}</b></div>`).join("")}
+      </div>`;
+
+/* A hero figure: full precision when it fits, abbreviated when it would not.
+   NGN and JPY run to 13 digits once converted. */
+const heroFigure = (v, cur) => {
+  const full = fmt(v, cur);
+  return full.length > 12 ? `${abbr(v, cur)}<span class="abbr"> (${full})</span>` : full;
+};
+
+/* Compact form for a figure with no room to breathe: 24.5m, 2.60m, 45.1k.
+   Used by the hero cards, where a full NGN balance runs to 13 digits. */
+const abbr = (v, cur="GBP") => {
+  const s = (SYMBOL[cur] ?? (cur + " ")).trim();
+  const a = Math.abs(v), sign = v < 0 ? "-" : "";
+  const [n, suf] = a >= 1e9 ? [(a/1e9).toFixed(1), "b"]
+                 : a >= 1e6 ? [(a/1e6).toFixed(1), "m"]
+                 : a >= 1e3 ? [(a/1e3).toFixed(1), "k"]
+                 : [a.toFixed(0), ""];
+  return SYMBOL_AFTER[cur] ? `${sign}${n}${suf} ${s}` : `${sign}${s}${n}${suf}`;
 };
 
 /* Sizing class so long amounts (₦1,850,000) shrink instead of overflowing the row */
@@ -445,21 +475,22 @@ function screenWallets() {
     </div>`;
   }).join("");
 
+  const income  = primaryLedger ? primaryLedger.income  : 0;
+  const expense = primaryLedger ? primaryLedger.expense : 0;
+  const invested = portfolioValue();          // already in S.currency
+
   return `
   ${statusbar()}
   ${appbar("Allfold", "Each currency is its own ledger")}
   <div class="screen">
     <div class="card hero">
       <div class="label">${primary} · PRIMARY CURRENCY</div>
-      <div class="big blurme num">${fmt(primaryLedger ? primaryLedger.balance : 0, primary)}</div>
-      <div class="row2">
-        <div><div class="label" style="color:rgba(255,255,255,.75)">In</div>
-             <b class="blurme num">${fmt(primaryLedger ? primaryLedger.income : 0, primary)}</b></div>
-        <div><div class="label" style="color:rgba(255,255,255,.75)">Out</div>
-             <b class="blurme num">${fmt(primaryLedger ? primaryLedger.expense : 0, primary)}</b></div>
-        <div><div class="label" style="color:rgba(255,255,255,.75)">Invested</div>
-             <b class="blurme num">${moneyIn(portfolioValue())}</b></div>
-      </div>
+      <div class="big blurme num">${heroFigure(primaryLedger ? primaryLedger.balance : 0, primary)}</div>
+      ${heroRow([
+        ["In",       fmt(income, primary),             "pos"],
+        ["Out",      "-" + fmt(expense, primary),      "neg"],
+        ["Invested", heroFigure(invested, primary),    null],
+      ])}
     </div>
 
     <div class="card">
@@ -470,14 +501,14 @@ function screenWallets() {
       </div>
       <div class="row"><div class="meta"><div class="t">Estimated total</div>
         <div class="s">at today's rates</div></div>
-        <div class="amt blurme">${moneyIn(netWorth())}</div></div>
+        <div class="amt blurme">${fmt(netWorth(), S.currency)}</div></div>
       ${ledgers.map(l => `<div class="row">
         <div class="avatar">${CURRENCY_INFO[l.cur].flag}</div>
         <div class="meta"><div class="t">${l.cur}</div>
           <div class="s">${l.accounts} ${l.accounts===1?"account":"accounts"}</div></div>
         <div class="${amtCls(l.balance, l.cur)}">
           <div class="blurme">${fmt(l.balance, l.cur)}</div>
-          <div class="s blurme">≈ ${moneyIn(l.balance, l.cur)}</div>
+          <div class="s blurme">≈ ${fmt(conv(l.balance, l.cur), S.currency)}</div>
         </div>
       </div>`).join("")}
     </div>
@@ -794,7 +825,7 @@ function screenAccount(id) {
     <div class="card">
       <div class="label">BALANCE</div>
       <div class="big blurme num" style="font-size:30px;font-weight:750;letter-spacing:-.8px">${money(a.balance, a.currency)}</div>
-      ${a.currency !== S.currency ? `<div class="tiny muted blurme">≈ ${moneyIn(a.balance, a.currency)} in ${S.currency}</div>` : ""}
+      ${a.currency !== S.currency ? `<div class="tiny muted blurme">≈ ${fmt(conv(a.balance, a.currency), S.currency)} in ${S.currency}</div>` : ""}
       ${hs.length ? `<div class="tiny pos" style="margin-top:8px">Portfolio ${money(hs.reduce((s,h)=>s+hv(h),0), a.currency)} · ${((hs.reduce((s,h)=>s+hv(h),0)/hs.reduce((s,h)=>s+hc(h),0)-1)*100).toFixed(1)}% all time</div>` : ""}
     </div>
 
@@ -838,15 +869,12 @@ function screenInvest() {
   <div class="screen">
     <div class="card hero">
       <div class="label">PORTFOLIO VALUE</div>
-      <div class="big blurme num">${moneyIn(val)}</div>
-      <div class="row2">
-        <div><div class="label" style="color:rgba(255,255,255,.75)">Total P/L</div>
-             <b class="blurme" style="color:${pl>=0?"#7ff2b3":"#ffb3b8"}">${pl>=0?"+":""}${moneyIn(pl)}</b></div>
-        <div><div class="label" style="color:rgba(255,255,255,.75)">Return</div>
-             <b class="blurme" style="color:${val>=cost?"#7ff2b3":"#ffb3b8"}">${val>=cost?"+":""}${((val/cost-1)*100).toFixed(1)}%</b></div>
-        <div><div class="label" style="color:rgba(255,255,255,.75)">Cost</div>
-             <b class="blurme">${moneyIn(cost)}</b></div>
-      </div>
+      <div class="big blurme num">${heroFigure(val, S.currency)}</div>
+      ${heroRow([
+        ["Total P/L", (pl>=0?"+":"") + heroFigure(pl, S.currency), pl>=0?"pos":"neg"],
+        ["Return",    (val>=cost?"+":"") + ((val/cost-1)*100).toFixed(1) + "%", val>=cost?"pos":"neg"],
+        ["Cost",      heroFigure(cost, S.currency), null],
+      ])}
     </div>
 
     <div class="card">
@@ -856,7 +884,7 @@ function screenInvest() {
 
     <div class="card">
       <div class="shead" style="margin-top:0"><h2>ALLOCATION</h2></div>
-      <div class="donut-wrap">${donut(parts, moneyIn(val), "total")}${legend(parts)}</div>
+      <div class="donut-wrap">${donut(parts, fmt(val, S.currency), "total")}${legend(parts)}</div>
     </div>
 
     <div class="shead"><h2>BY HOLDING</h2><span class="link" onclick="openSheet('instrument')">🔍 Add stock</span></div>
@@ -1011,10 +1039,10 @@ function screenBudgets() {
     <div class="card hero">
       <div class="label">BUDGETED THIS MONTH</div>
       <div class="big blurme num">${money(total.s)}</div>
-      <div class="row2">
-        <div><div class="label" style="color:rgba(255,255,255,.75)">Of</div><b class="blurme">${money(total.l)}</b></div>
-        <div><div class="label" style="color:rgba(255,255,255,.75)">Remaining</div><b class="blurme">${money(total.l-total.s)}</b></div>
-      </div>
+      ${heroRow([
+        ["Of",        money(total.l), null],
+        ["Remaining", money(total.l - total.s), total.l - total.s >= 0 ? "pos" : "neg"],
+      ], 2)}
     </div>
     ${rows}
     <button class="btn" onclick="toast('Budget builder arrives in Phase 2')">+ New budget</button>
@@ -1204,10 +1232,13 @@ function screenSettings() {
   <div class="screen">
     <div class="shead"><h2>APPEARANCE</h2></div>
     <div class="card">
-      <div class="setrow"><div><div class="t">Theme</div><div class="s">Light, dark, system, or Trading 212</div></div></div>
-      <div class="chips" style="padding-bottom:4px">
-        ${[["light","☀️ Light"],["dark","🌙 Dark"],["system","⚙️ System"],["t212","📈 T212"]].map(([k,l])=>
-          `<button class="chip ${S.theme===k?"on":""}" onclick="setTheme('${k}')">${l}</button>`).join("")}
+      <div class="themesec">
+        <div class="t">Theme</div>
+        <div class="s">Light, dark, or follow your device</div>
+        <div class="chips">
+          ${[["light","☀️ Light"],["dark","🌙 Dark"],["system","⚙️ System"]].map(([k,l])=>
+            `<button class="chip ${S.theme===k?"on":""}" onclick="setTheme('${k}')">${l}</button>`).join("")}
+        </div>
       </div>
       <div class="setrow"><div><div class="t">Primary currency</div><div class="s">The currency you think in</div></div>
         <select onchange="setPrimary(this.value)" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px">
@@ -1639,6 +1670,9 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!localStorage.getItem("af-theme")) {
     S.theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "system" : "light";
   }
+  // "t212" was a preset that has been removed; a stored value would leave the
+  // theme selector with nothing selected.
+  if (!["light","dark","system"].includes(S.theme)) S.theme = "light";
   initFlipToHide();
   render();
 });

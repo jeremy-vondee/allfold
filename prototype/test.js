@@ -33,6 +33,7 @@ const exported = [
   "screenCurrency","sheetAdd","sheetAccount","sheetWallet","sheetCurrency","sheetInstrument",
   "forecast","plannedFor","plannedLater","forecastWindow","FORECAST_DAYS","plannedAmount",
   "daysUntil","signFmt","tickerBadge","tabbar","currencyTotals","netWorth",
+  "conv","abbr","heroFigure","fmt","activeCurrencies",
   "WALLETS","ACCOUNTS","HOLDINGS","INSTRUMENTS","LOGO_SYMBOLS","CURRENCY_INFO",
   "CURRENCIES_PRESENT","PERIODS","TREND_STYLES","PLANNED","S","BUILD",
 ];
@@ -41,6 +42,8 @@ new Function("module", "exports", src + "\n;module.exports={" + exported.join(",
 const A = mod.exports;
 A.S.onboarded = true;
 A.S.primaryCurrency = "GBP";
+
+const css = fs.readFileSync("styles.css", "utf8");
 
 let failures = 0;
 const check = (name, ok, detail = "") => {
@@ -136,12 +139,64 @@ const bar = A.tabbar();
 check("centre button uses the drawn SVG plus", /<svg/.test(bar));
 check("centre button is labelled for screen readers", /aria-label="Add transaction"/.test(bar));
 
+/* ---- currency conversion ----
+   conv() used to always run the multiply/divide, which is not exact for the
+   identity case, and the hero then converted an already-converted total. */
+console.log("\nCURRENCY CONVERSION");
+for (const cur of A.CURRENCIES_PRESENT()) {
+  A.S.currency = cur; A.S.primaryCurrency = cur;
+  check(`converting ${cur} to itself is exact`, A.conv(12729.31, cur) === 12729.31,
+    String(A.conv(12729.31, cur)));
+}
+A.S.currency = "NGN"; A.S.primaryCurrency = "NGN";
+const hero = A.screenWallets();
+check("NGN hero does not show a double-converted total",
+  !/47,075,843,195|24479442/.test(hero));
+check("hero uses the compact form for a long figure", /class="abbr"/.test(hero));
+const abbr = A.abbr(24479442.31, "NGN");
+check("abbr is short", abbr.length <= 12, abbr);
+check("abbr keeps the sign", A.abbr(-24479442.31, "NGN").startsWith("-"), A.abbr(-24479442.31,"NGN"));
+A.S.currency = "GBP"; A.S.primaryCurrency = "GBP";
+
+/* ---- hero colours ----
+   The hero is on --brand-grad, where --pos/--neg are unreadable, so the signs
+   are coloured by a class the theme defines rather than an inline colour. */
+console.log("\nHERO COLOURS");
+const heroCSS = css.slice(css.indexOf(".card.hero .row2"), css.indexOf("/* ---------- List rows"));
+check("hero defines its own positive colour", /\.card\.hero \.pos\s*\{[^}]*color:/s.test(heroCSS));
+check("hero defines its own negative colour", /\.card\.hero \.neg\s*\{[^}]*color:/s.test(heroCSS));
+check("hero figures can wrap instead of overflowing",
+  /overflow-wrap:\s*anywhere/.test(heroCSS) && /minmax\(0,\s*1fr\)/.test(heroCSS));
+const inv = A.screenInvest();
+check("invest hero no longer hardcodes a colour", !/#7ff2b3|#ffb3b8/.test(inv));
+check("invest hero uses the sign classes", /class="blurme num (pos|neg)"/.test(inv));
+const wal = A.screenWallets();
+check("wallets hero marks In positive and Out negative",
+  /num pos">/.test(wal) && /num neg">/.test(wal));
+
+/* ---- themes ---- */
+console.log("\nTHEMES");
+const themeNames = (css.match(/html\[data-theme="([a-z0-9]+)"\]/g) || [])
+  .map(m => m.match(/"([a-z0-9]+)"/)[1]);
+/* Scope this to the theme itself: "Trading 212" is also the name of a demo
+   broker account in data.js, which is legitimate. */
+check("no Trading 212 theme preset remains",
+  !/data-theme="t212"/.test(css) && !/Trading 212 inspired/.test(css));
+const appSrc = fs.readFileSync("app.js", "utf8");
+check("theme selector does not offer it",
+  !/setTheme\('t212'\)/.test(appSrc) && !/\["t212"/.test(appSrc));
+check("light, dark and system all defined",
+  ["light","dark","system"].every(t => themeNames.includes(t)), themeNames.join(","));
+check("theme selector offers exactly light/dark/system",
+  /\["light","☀️ Light"\],\["dark","🌙 Dark"\],\["system","⚙️ System"\]/.test(fs.readFileSync("app.js","utf8")));
+check("a stale stored theme is migrated",
+  /\["light","dark","system"\]\.includes\(S\.theme\)/.test(fs.readFileSync("app.js","utf8")));
+
 /* ---- tab bar geometry ----
    The bar is laid out in the browser, so these check the CSS itself. The add
    button must share the notch's axis, and the notch must be wide enough that
    the curve does not clip the button. */
 console.log("\nTAB BAR GEOMETRY");
-const css = fs.readFileSync("styles.css", "utf8");
 const num = (re) => { const m = css.match(re); return m ? parseFloat(m[1]) : NaN; };
 const notchW = num(/\.tabbar::before\s*\{[^}]*?width:\s*([\d.]+)px/s);
 const notchH = num(/\.tabbar::before\s*\{[^}]*?height:\s*([\d.]+)px/s);

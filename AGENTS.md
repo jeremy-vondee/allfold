@@ -199,3 +199,33 @@ count so "next 30 days" is visibly a subset of the planned list. The earlier
 version summed every planned payment regardless of date, so the label was a
 lie. Amounts are only ever totalled within one currency — `plannedAmount()`
 converts solely for the "all currencies" view, which is labelled an estimate.
+
+### Hero cards
+Each tab's hero card is built by `heroRow()` so the figures under the total
+share one layout. A hero sits on `--brand-grad`, so the sign colour comes
+from a class (`.card.hero .pos/.neg`) rather than an inline colour — the
+light-theme `--pos`/`--neg` greens and reds are unreadable on the gradient.
+The invest hero used to hardcode `#7ff2b3`/`#ffb3b8`; it now uses the theme.
+
+`.card.hero .row2` is a grid of `minmax(0,1fr)` tracks, not `1fr`. A grid
+track defaults to min-content width, so a long figure (NGN in the millions)
+would stretch the row past the card. `minmax(0,...)` lets the track shrink
+and the number wrap. `heroFigure()` abbreviates a figure longer than 12
+characters (`24.5m ₦`) and shows the full value after it, because a
+converted NGN balance runs to 13 digits.
+
+`conv()` short-circuits when the source and target currency are equal. The
+multiply/divide round trip is not exact (`1 / 0.74 * 0.74 !== 1`), so the
+identity case has to be exact or converted totals drift in the last digits.
+This is also why `moneyIn()` was removed — it took an already-converted
+value and converted it again, which showed an NGN portfolio of 47 billion
+instead of 47 million. Pass `fmt()` a value already in `S.currency`, or
+`fmt(conv(v, cur), S.currency)` for one that is not.
+
+### Themes
+Three: `light`, `dark`, `system`. The Trading 212 preset was removed. A
+stored `af-theme` that is no longer valid is migrated to `light` at boot,
+otherwise the selector would show nothing selected.
+
+The theme block in Settings is `.themesec`, not a `.setrow` with a bare
+`.chips` row under it — that left the chips flush against the divider.

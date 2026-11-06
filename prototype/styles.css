@@ -20,7 +20,7 @@
 }
 
 /* Allfold — Phase 0 prototype styles
-   Themes: light | dark | system | t212  (set via <html data-theme="...">) */
+   Themes: light | dark | system  (set via <html data-theme="...">) */
 
 :root {
   --radius: 16px;
@@ -76,28 +76,6 @@ html[data-theme="dark"] {
   --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
   --shadow-lg: 0 16px 48px rgba(0,0,0,.55);
   --brand-grad: linear-gradient(135deg, #5b8cff, #9b7bff);
-}
-
-/* ---------- Trading 212 inspired preset ---------- */
-html[data-theme="t212"] {
-  --bg: #0d1117;
-  --surface: #161b22;
-  --surface-2: #1c232c;
-  --surface-3: #262d38;
-  --text: #e6edf3;
-  --text-2: #8b949e;
-  --text-3: #6e7681;
-  --border: #262d38;
-  --accent: #00c805;
-  --accent-ink: #06210a;
-  --accent-soft: #0d2a12;
-  --pos: #00c805;
-  --pos-soft: #0d2a12;
-  --neg: #ff5000;
-  --neg-soft: #2b1608;
-  --warn: #ffb020;
-  --radius: 12px;
-  --brand-grad: linear-gradient(135deg, #00c805, #00a3ff);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -179,8 +157,23 @@ input, select { font-family: inherit; }
 }
 .card.hero .label { color: rgba(255,255,255,.8); }
 .card.hero .big { font-size: 34px; font-weight: 750; letter-spacing: -1px; margin: 6px 0 2px; }
-.card.hero .row2 { display: flex; gap: 16px; margin-top: 14px; font-size: 13px; }
-.card.hero .row2 b { display: block; font-size: 15px; font-weight: 650; }
+/* minmax(0,1fr) rather than 1fr: a grid track defaults to min-content width, so
+   a long figure (NGN in the millions) would push the row wider than the card.
+   With minmax(0,...) the track can shrink and the number wraps. */
+.card.hero .row2 {
+  display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 12px; margin-top: 14px; font-size: 13px;
+}
+.card.hero .row2 b {
+  display: block; font-size: 15px; font-weight: 650;
+  overflow-wrap: anywhere; line-height: 1.25;
+}
+/* The hero sits on --brand-grad, where the light-theme --pos/--neg greens and
+   reds are unreadable. These are the same hues lifted for a coloured panel. */
+.card.hero .pos { color: #7ff2b3 !important; }
+.card.hero .neg { color: #ffb3b8 !important; }
+/* A shorter form of a very long figure, e.g. 24.5m. */
+.card.hero .abbr { font-size: 13px; font-weight: 500; opacity: .85; }
 
 .label { font-size: 12px; color: var(--text-2); font-weight: 600; letter-spacing: .2px; }
 .muted { color: var(--text-2); }
@@ -420,6 +413,14 @@ input, select { font-family: inherit; }
 .setrow:last-child { border-bottom: 0; }
 .setrow .t { font-size: 14px; font-weight: 600; }
 .setrow .s { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+
+/* The theme picker is its own block rather than a .setrow with a bare chips row
+   under it — that left the chips flush against the divider with 4px beneath
+   them. Padding here keeps the label, the swatches and the divider apart. */
+.themesec { padding: 13px 0 14px; border-bottom: 1px solid var(--border); }
+.themesec .t { font-size: 14px; font-weight: 600; }
+.themesec .s { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.themesec .chips { padding: 10px 0 0; }
 .switch {
   width: 46px; height: 28px; border-radius: 99px; background: var(--surface-3);
   position: relative; flex: 0 0 auto; transition: background var(--speed);
