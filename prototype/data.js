@@ -108,6 +108,11 @@ const INSTRUMENTS = [
   { symbol:"SOL",   name:"Solana",                        kind:"Crypto",currency:"GBP", exchange:"Crypto" }
 ];
 
+/* Tickers we have a real logo file for, in prototype/logos/. Anything else
+   falls back to a monogram badge. 10 of the 25 catalogue symbols have no logo
+   at the provider we pulled from — the index ETFs and most of the crypto. */
+const LOGO_SYMBOLS = new Set(['AAPL', 'AMZN', 'ASML', 'AZN', 'BP', 'BTC', 'GOOGL', 'META', 'MSFT', 'NVDA', 'SAP', 'SHEL', 'SOL', 'TSLA', 'VOD']);
+
 /* ---- Transactions ---- */
 const CATEGORIES = [
   { id:"c_food",   name:"Food & Dining", emoji:"🍽️", color:"#f5a524" },
@@ -257,7 +262,11 @@ const PLANNED = [
   { id:"p9",  payee:"Rent — Brooklyn",   amount:-800.00,    currency:"USD", cat:"c_bills", next:"2026-11-09", freq:"Monthly" },
   { id:"p10", payee:"iCloud+",           amount:-2.99,      currency:"USD", cat:"c_subs",  next:"2026-12-01", freq:"Monthly", unused:true },
   { id:"p11", payee:"Rent — Berlin",     amount:-650.00,    currency:"EUR", cat:"c_bills", next:"2026-11-11", freq:"Monthly" },
-  { id:"p12", payee:"Rent — Osaka",      amount:-85000.00,  currency:"JPY", cat:"c_bills", next:"2026-11-07", freq:"Monthly" }
+  { id:"p12", payee:"Rent — Osaka",      amount:-85000.00,  currency:"JPY", cat:"c_bills", next:"2026-11-07", freq:"Monthly" },
+  // beyond the 30-day forecast window, so "next 30 days" means something
+  { id:"p13", payee:"Car insurance",     amount:-186.40,    currency:"GBP", cat:"c_bills", next:"2027-01-15", freq:"Quarterly" },
+  { id:"p14", payee:"Domain renewal",    amount:-11.99,     currency:"GBP", cat:"c_subs",  next:"2026-12-20", freq:"Yearly" },
+  { id:"p15", payee:"Amex statement",    amount:-640.00,    currency:"USD", cat:"c_bills", next:"2026-12-28", freq:"Monthly" }
 ];
 
 /* ---- helpers ---- */

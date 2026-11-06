@@ -152,3 +152,50 @@ change. The SVG is centred in its own 24x24 viewBox, so it stays put.
 
 `serve.py` maps `.woff2` to `font/woff2`. Some Python builds serve it as
 `application/octet-stream`, which makes the browser refuse the font.
+
+### Tab bar notch
+The notch is a half-disc of page background (`--bg`) hanging from the bar's
+top edge, painted by `.tabbar::before`. Painting beats masking here: a
+`mask` on the bar clips descendants, which would erase the button sitting in
+the notch. Because it uses `--bg` it follows the theme for free.
+
+The bar has **no** `border-top`. The notch cuts through the top edge, so a
+line drawn across it shows as a stray stroke behind the button.
+
+The add button is `position: absolute; left: 50%` rather than a sixth flex
+slot. As a slot it landed on the 3rd of 6, i.e. 41.7% across the bar — never
+centred. Out of the row, the five real tabs split the width evenly and the
+button shares the notch's axis. Its width is set so the half-disc is still
+wider than the 46px button at the depth the button reaches (23px below the
+top edge); a narrower notch clips the button's sides.
+
+`test.js` checks this geometry against the CSS, since the layout itself only
+exists in the browser.
+
+### State colours
+`.pos`/`.neg` need `!important`. They are applied alongside `.s`, and
+`.row .amt .s` is a more specific selector that also sets `color` — without
+it every "+£4,710.77 this month" silently rendered grey. `test.js` guards
+this, because the markup looks correct while the colour is wrong.
+
+### Ticker logos
+Real logos live in `prototype/logos/` (PNG, ~72 KB for 15 files) and are
+matched by symbol via `LOGO_SYMBOLS` in `data.js`, generated from what is
+actually on disk so the two cannot drift. The provider had no logo for 10 of
+the 25 catalogue symbols — the index ETFs and most crypto — so the monogram
+fallback is the common case, not an error state. `tickerBadge()` also falls
+back on `onerror`, which covers a new instrument added without a file.
+Logos sit on a white tile because the PNGs assume a light background.
+Fetched from `assets.parqet.com/logos/symbol/<SYMBOL>`. These are company
+trademarks, so this is fine for a prototype but the real app should get them
+from whatever market-data provider it settles on (which should also supply
+prices) rather than shipping a folder of images. Re-check the terms before
+shipping commercially.
+
+### Cash-flow forecast
+`plannedFor()` filters to `FORECAST_DAYS` (30) from `TODAY` and sorts by due
+date; `plannedLater()` counts what falls beyond it, and the card states that
+count so "next 30 days" is visibly a subset of the planned list. The earlier
+version summed every planned payment regardless of date, so the label was a
+lie. Amounts are only ever totalled within one currency — `plannedAmount()`
+converts solely for the "all currencies" view, which is labelled an estimate.

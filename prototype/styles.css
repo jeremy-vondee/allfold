@@ -185,8 +185,11 @@ input, select { font-family: inherit; }
 .label { font-size: 12px; color: var(--text-2); font-weight: 600; letter-spacing: .2px; }
 .muted { color: var(--text-2); }
 .tiny { font-size: 12px; }
-.pos { color: var(--pos); }
-.neg { color: var(--neg); }
+/* State colours. !important because they are applied alongside `.s`, and
+   `.row .amt .s` is more specific and also sets a colour — without this
+   every "+£4,710.77 this month" stayed grey. */
+.pos { color: var(--pos) !important; }
+.neg { color: var(--neg) !important; }
 
 /* ---------- List rows ---------- */
 .row {
@@ -198,6 +201,20 @@ input, select { font-family: inherit; }
   width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
   background: var(--surface-3); font-size: 18px; flex: 0 0 auto;
 }
+/* Ticker badge. Real logos sit on a white tile because the PNGs assume a light
+   background; tickers with no logo get a monogram instead. */
+.row .avatar.tkr-wrap {
+  background: #fff; border: 1px solid var(--border); padding: 4px; overflow: hidden;
+}
+
+.tkr { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+.tkr.mono {
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 7px;
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 11px; font-weight: 800; letter-spacing: -.3px;
+}
+
 .row .meta { flex: 1 1 auto; min-width: 0; }
 .row .meta .t { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .meta .s { font-size: 12px; color: var(--text-2); margin-top: 2px; }
@@ -249,8 +266,23 @@ input, select { font-family: inherit; }
   position: absolute; left: 0; right: 0; bottom: 0; height: 74px;
   display: flex; align-items: center; justify-content: space-around;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(14px); border-top: 1px solid var(--border);
+  backdrop-filter: blur(14px);
   padding-bottom: 10px; flex: 0 0 auto;
+}
+
+/* No border-top: the notch cuts through the top edge, so a line drawn across it
+   would show as a stray stroke behind the button. */
+
+/* The notch: a half-disc of page background hanging from the top edge, sized to
+   hug the add button. Painted rather than masked, because a mask would clip the
+   button sitting inside it. Centred on the same axis as the button, so the two
+   cannot drift apart. */
+.tabbar::before {
+  content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  /* Sized so the half-disc is still wider than the 46px button at the depth the
+     button reaches (23px below the top edge), otherwise the curve clips it. */
+  width: 72px; height: 36px; background: var(--bg);
+  border-radius: 0 0 36px 36px; z-index: 0; pointer-events: none;
 }
 .tab {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -260,18 +292,26 @@ input, select { font-family: inherit; }
 .tab > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab .ic { font-size: 19px; line-height: 1; }
 .tab.on { color: var(--accent); }
+/* The add button is taken out of the flex row. As a sixth slot it landed on the
+   3rd of 6, i.e. 41.7% across the bar, so it was never centred. Out of the row,
+   the five real tabs split the width evenly and this sits on the centre line,
+   sharing the notch's axis. */
+.tab-add {
+  position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+  width: auto; padding: 0; z-index: 2;
+}
+
 .tab .fab {
   width: 46px; height: 46px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
   display: flex; align-items: center; justify-content: center;
-  margin-top: -18px;
+  transform: translateY(-50%);          /* straddle the bar's top edge */
   border: 4px solid var(--surface);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent);
   transition: transform var(--speed);
 }
 
 .tab .fab svg { display: block; }
 
-.tab-add:active .fab { transform: scale(.94); }
+.tab-add:active .fab { transform: translateY(-50%) scale(.94); }
 
 /* Section actions ("+ Add currency", "+ New") read as buttons, not links */
 .shead .link { font-weight: 700; }

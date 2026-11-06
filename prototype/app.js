@@ -3,7 +3,7 @@
             Budgets | Reports | Settings | Lock | Add-transaction sheet */
 
 /* ---------------- state ---------------- */
-const BUILD = "build 17";   // bump alongside the ?v= query in index.html
+const BUILD = "build 24";   // bump alongside the ?v= query in index.html
 
 const S = {
   tab: "wallets",              // wallets | invest | budgets | reports | settings
@@ -45,7 +45,26 @@ const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const conv = (v, cur) => v * (FX[cur] ?? 1) / (FX[S.currency] ?? 1);
 const money = (v, cur="GBP") => fmt(v, cur);
+
+/* Like fmt, but always shows the sign — a forecast needs "+£300" or "-£300",
+   not an unmarked number. */
+const signFmt = (v, cur="GBP") => (v > 0 ? "+" : "") + fmt(v, cur);
 const moneyIn = (v, cur="GBP") => fmt(conv(v, cur), S.currency);
+
+/* Ticker badge: the real logo when we have one, otherwise a monogram.
+   Index ETFs and most crypto have no logo at the provider, so the monogram is
+   the common case, not an error state. */
+const logoSrc = sym => `logos/${encodeURIComponent(sym)}.png`;
+const hasLogo  = sym => LOGO_SYMBOLS.has(sym);
+
+const tickerBadge = (sym, size=40) => {
+  if (hasLogo(sym)) {
+    return `<img class="tkr" src="${logoSrc(sym)}" alt="" width="${size}" height="${size}"
+      style="width:${size}px;height:${size}px" loading="lazy"
+      onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'tkr mono',textContent:'${esc(sym).slice(0,4)}'}))">`;
+  }
+  return `<span class="tkr mono">${esc(sym).slice(0,4)}</span>`;
+};
 
 /* Sizing class so long amounts (₦1,850,000) shrink instead of overflowing the row */
 const amtCls = (v, cur="GBP") => {
@@ -846,7 +865,7 @@ function screenInvest() {
         const a = acct(h.accountId);
         const g = hv(h) - hc(h);
         return `<div class="row tappable" onclick="openHolding('${h.id}')">
-          <div class="avatar">${h.kind==="Crypto"?"₿":h.kind==="ETF"?"📊":"🏢"}</div>
+          <div class="avatar tkr-wrap">${tickerBadge(h.symbol)}</div>
           <div class="meta"><div class="t">${esc(h.symbol)}</div>
             <div class="s">${esc(h.name)} · ${esc(a.name)}</div></div>
           <div class="amt">
@@ -862,7 +881,7 @@ function screenInvest() {
       ${movers.map(h => {
         const r = (hv(h)/hc(h)-1)*100;
         return `<div class="row tappable" onclick="openHolding('${h.id}')">
-          <div class="avatar">${h.kind==="Crypto"?"₿":h.kind==="ETF"?"📊":"🏢"}</div>
+          <div class="avatar tkr-wrap">${tickerBadge(h.symbol)}</div>
           <div class="meta"><div class="t">${esc(h.symbol)}</div><div class="s">${esc(h.name)}</div></div>
           <div class="amt ${r>=0?"pos":"neg"}">${r>=0?"+":""}${r.toFixed(1)}%</div>
         </div>`;
@@ -1063,6 +1082,7 @@ function screenReports() {
     .slice(0, 40);
 
   const fc = forecast(rcur);
+  const later = plannedLater(rcur);
 
   return `
   ${statusbar()}
@@ -1084,17 +1104,37 @@ function screenReports() {
     <div class="card">
       <div class="shead" style="margin-top:0"><h2>CASH FLOW FORECAST</h2>
         <span class="link">next 30 days${rcur ? " · " + rcur : ""}</span></div>
-      ${fc.upcoming || fc.unused.length ? `
+      ${fc.list.length ? `
         <div class="row"><div class="meta"><div class="t">Upcoming in 30 days</div>
-          <div class="s">${plannedFor(rcur).length} planned payments</div></div>
-          <div class="amt ${fc.upcoming < 0 ? "neg" : "pos"} blurme">${fmt(fc.upcoming, rcur || "GBP")}</div></div>
+          <div class="s">${fc.list.length} planned ${fc.list.length===1?"payment":"payments"} ·
+            ${esc(fc.list[0].next)} to ${esc(fc.list[fc.list.length-1].next)}</div></div>
+          <div class="amt ${fc.upcoming < 0 ? "neg" : "pos"} blurme">${signFmt(fc.upcoming, rcur || "GBP")}</div></div>
         <div class="row"><div class="meta"><div class="t">Projected balance</div>
           <div class="s">after planned payments</div></div>
-          <div class="amt ${fc.projected < 0 ? "neg" : "pos"} blurme">${fmt(fc.projected, rcur || "GBP")}</div></div>
+          <div class="amt ${fc.projected < 0 ? "neg" : "pos"} blurme">${signFmt(fc.projected, rcur || "GBP")}</div></div>
         ${fc.unused.length ? `<div class="row"><div class="meta"><div class="t">Possible unused subscriptions</div>
           <div class="s">${fc.unused.map(p => esc(p.payee)).join(", ")} — no activity in 3 months</div></div>
           <div class="amt" style="color:var(--warn)">Review</div></div>` : ""}
-      ` : `<div class="tiny muted">No planned payments in ${rcur || "any currency"} yet.</div>`}
+
+        ${later.length ? `<div class="tiny muted" style="margin-top:10px">
+          ${later.length} more planned ${later.length===1?"payment":"payments"} after that
+          (${esc(later[0].next)} onwards), not counted here.</div>` : ""}
+
+        <div class="shead" style="margin:16px 0 2px"><h2>WHAT IS DUE</h2>
+          <span class="link">next ${FORECAST_DAYS} days</span></div>
+        ${fc.list.map(p => {
+          const d = daysUntil(p), c = cat(p.cat);
+          return `<div class="row">
+            <div class="avatar">${c.emoji}</div>
+            <div class="meta"><div class="t">${esc(p.payee)}</div>
+              <div class="s">${esc(c.name)} · ${p.freq} · ${esc(p.next)}</div></div>
+            <div class="amt ${plannedAmount(p, rcur) < 0 ? "neg" : "pos"}">
+              <div class="blurme">${signFmt(plannedAmount(p, rcur), rcur || p.currency)}</div>
+              <div class="s">${d === 0 ? "today" : d === 1 ? "tomorrow" : "in " + d + " days"}</div>
+            </div>
+          </div>`;
+        }).join("")}
+      ` : `<div class="tiny muted">No planned payments in ${rcur || "any currency"} in the next ${FORECAST_DAYS} days.</div>`}
     </div>
 
     <div class="shead"><h2>WHICH WALLET?</h2>
@@ -1389,7 +1429,7 @@ function sheetInstrument() {
         ${["All","Stock","ETF","Crypto"].map(k=>`<button class="chip ${S.chip===k?"on":""}" onclick="S.chip='${k}';renderSheet(false)">${k}</button>`).join("")}
       </div>
       ${rows.length ? rows.map(i => `<div class="row tappable" onclick="pick('${i.symbol}')">
-        <div class="avatar">${i.kind==="Crypto"?"₿":i.kind==="ETF"?"📊":"🏢"}</div>
+        <div class="avatar tkr-wrap">${tickerBadge(i.symbol)}</div>
         <div class="meta"><div class="t">${esc(i.symbol)}</div><div class="s">${esc(i.name)}</div></div>
         <div class="amt"><div class="s">${esc(i.kind)}</div><div class="s">${esc(i.exchange)}</div></div>
       </div>`).join("") : `<div class="tiny muted" style="padding:20px 0;text-align:center">No matches for “${esc(S.q)}”</div>`}
@@ -1398,17 +1438,46 @@ function sheetInstrument() {
 
 /* ---------------- actions ---------------- */
 function setTab(t) { S.tab = t; S.route = null; render(); }
-/* Planned payments for one currency (or all, converted, when null). */
+/* ---- Cash-flow forecast ----------------------------------------------
+   Only the next 30 days count. The old version summed every planned
+   payment regardless of date, so "next 30 days" was really "all time". */
+
+const FORECAST_DAYS = 30;
+
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+const forecastWindow = () => ({
+  start: ymd(TODAY),
+  end:   ymd(addDays(TODAY, FORECAST_DAYS)),
+});
+
+/* How many days until a planned payment is next due. */
+const daysUntil = p => Math.round((parseYmd(p.next) - TODAY) / 86400000);
+
+/* Planned payments falling inside the window, soonest first.
+   When `cur` is null the amounts are converted so they can be totalled. */
 function plannedFor(cur) {
-  return PLANNED.filter(p => !cur || p.currency === cur);
+  const { end } = forecastWindow();
+  return PLANNED
+    .filter(p => p.next <= end)
+    .filter(p => !cur || p.currency === cur)
+    .sort((a,b) => a.next.localeCompare(b.next));
+}
+
+const plannedAmount = (p, cur) => cur ? p.amount : conv(p.amount, p.currency);
+
+/* Planned payments that fall after the window, so the card can say how many. */
+function plannedLater(cur) {
+  const { end } = forecastWindow();
+  return PLANNED.filter(p => p.next > end).filter(p => !cur || p.currency === cur);
 }
 
 /* Forecast in a single currency. Nothing is ever added across currencies. */
 function forecast(cur) {
   const list = plannedFor(cur);
-  const upcoming = list.reduce((s,p) => s + p.amount, 0);
+  const upcoming = list.reduce((s,p) => s + plannedAmount(p, cur), 0);
   const base = cur ? currencyTotals(cur).balance : netWorth();
-  return { upcoming, projected: base + upcoming, unused: list.filter(p => p.unused) };
+  return { list, upcoming, projected: base + upcoming, unused: list.filter(p => p.unused) };
 }
 
 function setReportCurrency(c) { S.reportCurrency = c; render(); }
