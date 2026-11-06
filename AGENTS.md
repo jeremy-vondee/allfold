@@ -229,3 +229,28 @@ otherwise the selector would show nothing selected.
 
 The theme block in Settings is `.themesec`, not a `.setrow` with a bare
 `.chips` row under it — that left the chips flush against the divider.
+
+### Writing an amount
+Every displayed amount goes through `figure(v, cur, room)` — never `fmt()` or
+`abbr()` directly. It makes one decision: exact, or shorthand such as 24.5m.
+Two rules, in order:
+
+1. If the full figure is wider than `room` (the container's width in
+   characters), shorten it. A clipped number is worse than a short one, so
+   this happens whatever the setting says.
+2. Otherwise, shorten only if "Short numbers" is on *and* the amount is at
+   least `BIG` (10,000). Below that, everyday amounts stay exact — £1,850
+   is not "1.9k", and turning the setting off must never lose precision a
+   reader needs.
+
+`room` is `HERO_ROOM` (12) for the big number at the top of a card and
+`ROW_ROOM` (15) for a list row. `heroFigure()` is `figure()` plus the exact
+value in brackets, so a shortened hero total never hides the real number.
+
+`fmt()` and `abbr()` are still used internally — `fmt()` by `figure()` to
+measure, `abbr()` to build the shorthand — but a new display site should
+call `figure()`. `money()` and `fmtShort()` are gone; `money()` was an alias
+for `fmt()` and `fmtShort()` was never called.
+
+The setting is `S.settings.shortNumbers`, default on, toggled in Settings
+under Appearance.

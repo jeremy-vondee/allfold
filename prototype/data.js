@@ -277,10 +277,3 @@ const fmt = (v, cur="GBP") => {
   const sign = v < 0 ? "-" : "";
   return SYMBOL_AFTER[cur] ? `${sign}${n} ${s}` : `${sign}${s}${n}`;
 };
-const fmtShort = (v, cur="GBP") => {
-  const s = (SYMBOL[cur] ?? (cur + " ")).trim();
-  const a = Math.abs(v);
-  const n = a >= 1000 ? (a/1000).toFixed(a >= 10000 ? 0 : 1) + "k" : a.toFixed(0);
-  const sign = v < 0 ? "-" : "";
-  return SYMBOL_AFTER[cur] ? `${sign}${n} ${s}` : `${sign}${s}${n}`;
-};

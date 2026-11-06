@@ -3,7 +3,7 @@
             Budgets | Reports | Settings | Lock | Add-transaction sheet */
 
 /* ---------------- state ---------------- */
-const BUILD = "build 26";   // bump alongside the ?v= query in index.html
+const BUILD = "build 27";   // bump alongside the ?v= query in index.html
 
 const S = {
   tab: "wallets",              // wallets | invest | budgets | reports | settings
@@ -37,7 +37,8 @@ const S = {
     flipHide: true,
     biometric: true,
     wipe: false,
-    motionAllowed: false
+    motionAllowed: false,
+    shortNumbers: true        // write large amounts as 24.5m rather than in full
   }
 };
 
@@ -47,11 +48,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">
    multiply/divide round trip is not exact (1 / 0.74 * 0.74 != 1), so converting a
    value to the currency it is already in would shift the last digits. */
 const conv = (v, cur) => cur === S.currency ? v : v * (FX[cur] ?? 1) / (FX[S.currency] ?? 1);
-const money = (v, cur="GBP") => fmt(v, cur);
 
 /* Like fmt, but always shows the sign — a forecast needs "+£300" or "-£300",
    not an unmarked number. */
-const signFmt = (v, cur="GBP") => (v > 0 ? "+" : "") + fmt(v, cur);
+const signFmt = (v, cur="GBP") => (v > 0 ? "+" : "") + figure(v, cur, ROW_ROOM);
 /* Ticker badge: the real logo when we have one, otherwise a monogram.
    Index ETFs and most crypto have no logo at the provider, so the monogram is
    the common case, not an error state. */
@@ -77,11 +77,32 @@ const heroRow = (cells, cols = cells.length) => `
           <b class="blurme num ${cls || ""}">${value}</b></div>`).join("")}
       </div>`;
 
-/* A hero figure: full precision when it fits, abbreviated when it would not.
-   NGN and JPY run to 13 digits once converted. */
+/* Above this, a figure counts as "large" and the shorthand setting applies.
+   Below it, everyday amounts stay exact — £1,850 is not "1.9k". */
+const BIG = 10000;
+
+/* How wide a figure can get before it overflows its container. Measured in
+   characters, which is close enough with tabular figures. */
+const HERO_ROOM = 12;
+const ROW_ROOM = 15;
+
+/* How an amount is written: exact, or shorthand such as 24.5m.
+   `room` is the width that container can show before the figure overflows.
+   A figure wider than that is abbreviated whatever the setting says — a
+   clipped number is worse than a short one. The setting only governs
+   figures that are merely large but would still fit. */
+const figure = (v, cur="GBP", room=Infinity) => {
+  const full = fmt(v, cur), short = abbr(v, cur);
+  if (short.length >= full.length) return full;      // no room to be gained
+  if (full.length > room) return short;              // would overflow: always shorten
+  return (S.settings.shortNumbers && Math.abs(v) >= BIG) ? short : full;
+};
+
+/* A hero figure, with the exact value kept alongside it so the shorthand never
+   hides the real number. */
 const heroFigure = (v, cur) => {
-  const full = fmt(v, cur);
-  return full.length > 12 ? `${abbr(v, cur)}<span class="abbr"> (${full})</span>` : full;
+  const shown = figure(v, cur, HERO_ROOM), full = fmt(v, cur);
+  return shown === full ? full : `${shown}<span class="abbr"> (${full})</span>`;
 };
 
 /* Compact form for a figure with no room to breathe: 24.5m, 2.60m, 45.1k.
@@ -467,8 +488,8 @@ function screenWallets() {
           <div class="s">${info.name} · ${l.accounts} ${l.accounts===1?"account":"accounts"}</div>
         </div>
         <div class="${amtCls(l.balance, l.cur)}">
-          <div class="blurme">${fmt(l.balance, l.cur)}</div>
-          <div class="s ${l.net>=0?"pos":"neg"} blurme">${l.net>=0?"+":"-"}${fmt(Math.abs(l.net), l.cur)} this month</div>
+          <div class="blurme">${figure(l.balance, l.cur, ROW_ROOM)}</div>
+          <div class="s ${l.net>=0?"pos":"neg"} blurme">${l.net>=0?"+":"-"}${figure(Math.abs(l.net), l.cur, ROW_ROOM)} this month</div>
         </div>
         <div class="chev">${I.chev}</div>
       </div>
@@ -487,8 +508,8 @@ function screenWallets() {
       <div class="label">${primary} · PRIMARY CURRENCY</div>
       <div class="big blurme num">${heroFigure(primaryLedger ? primaryLedger.balance : 0, primary)}</div>
       ${heroRow([
-        ["In",       fmt(income, primary),             "pos"],
-        ["Out",      "-" + fmt(expense, primary),      "neg"],
+        ["In",       figure(income, primary, HERO_ROOM),        "pos"],
+        ["Out",      "-" + figure(expense, primary, HERO_ROOM), "neg"],
         ["Invested", heroFigure(invested, primary),    null],
       ])}
     </div>
@@ -501,14 +522,14 @@ function screenWallets() {
       </div>
       <div class="row"><div class="meta"><div class="t">Estimated total</div>
         <div class="s">at today's rates</div></div>
-        <div class="amt blurme">${fmt(netWorth(), S.currency)}</div></div>
+        <div class="amt blurme">${figure(netWorth(), S.currency, ROW_ROOM)}</div></div>
       ${ledgers.map(l => `<div class="row">
         <div class="avatar">${CURRENCY_INFO[l.cur].flag}</div>
         <div class="meta"><div class="t">${l.cur}</div>
           <div class="s">${l.accounts} ${l.accounts===1?"account":"accounts"}</div></div>
         <div class="${amtCls(l.balance, l.cur)}">
-          <div class="blurme">${fmt(l.balance, l.cur)}</div>
-          <div class="s blurme">≈ ${fmt(conv(l.balance, l.cur), S.currency)}</div>
+          <div class="blurme">${figure(l.balance, l.cur, ROW_ROOM)}</div>
+          <div class="s blurme">≈ ${figure(conv(l.balance, l.cur), S.currency, ROW_ROOM)}</div>
         </div>
       </div>`).join("")}
     </div>
@@ -528,7 +549,7 @@ function screenWallets() {
           <div class="avatar" style="background:${w.tint}22">${w.emoji}</div>
           <div class="meta"><div class="t">${esc(w.name)}</div>
             <div class="s">${list.length} ${list.length===1?"account":"accounts"} · ${primary}</div></div>
-          <div class="amt"><div class="blurme num">${fmt(t, primary)}</div></div>
+          <div class="amt"><div class="blurme num">${figure(t, primary, ROW_ROOM)}</div></div>
           <div class="chev">${I.chev}</div>
         </div>
       </div>`;
@@ -563,19 +584,19 @@ function screenCurrency(cur) {
   <div class="screen">
     <div class="card hero">
       <div class="label">${cur} BALANCE${isPrimary ? " · PRIMARY" : ""}</div>
-      <div class="big blurme num">${fmt(t.balance, cur)}</div>
+      <div class="big blurme num">${figure(t.balance, cur, HERO_ROOM)}</div>
       <div class="row2">
         <div><div class="label" style="color:rgba(255,255,255,.75)">In this month</div>
-             <b class="blurme num">${fmt(t.income, cur)}</b></div>
+             <b class="blurme num">${figure(t.income, cur, HERO_ROOM)}</b></div>
         <div><div class="label" style="color:rgba(255,255,255,.75)">Out this month</div>
-             <b class="blurme num">${fmt(t.expense, cur)}</b></div>
+             <b class="blurme num">${figure(t.expense, cur, HERO_ROOM)}</b></div>
       </div>
     </div>
 
     <div class="card">
       <div class="setrow"><div><div class="t">Net this month</div>
         <div class="s">income minus expenses</div></div>
-        <div class="${t.net>=0?"pos":"neg"} blurme" style="font-weight:700">${t.net>=0?"+":""}${fmt(t.net, cur)}</div></div>
+        <div class="${t.net>=0?"pos":"neg"} blurme" style="font-weight:700">${t.net>=0?"+":""}${figure(t.net, cur, ROW_ROOM)}</div></div>
       <div class="setrow"><div><div class="t">Transactions</div>
         <div class="s">all time in ${cur}</div></div>
         <div style="font-weight:650">${tx.length}</div></div>
@@ -587,7 +608,7 @@ function screenCurrency(cur) {
 
     ${parts.length ? `<div class="card">
       <div class="shead" style="margin-top:0"><h2>SPENT THIS MONTH</h2></div>
-      <div class="donut-wrap">${donut(parts, fmt(totalSpend, cur), "spent")}${legend(parts)}</div>
+      <div class="donut-wrap">${donut(parts, figure(totalSpend, cur, HERO_ROOM), "spent")}${legend(parts)}</div>
     </div>` : ""}
 
     <div class="shead"><h2>WALLETS HOLDING ${cur}</h2>
@@ -600,14 +621,14 @@ function screenCurrency(cur) {
           <div class="avatar" style="background:${w.tint}22">${w.emoji}</div>
           <div class="meta"><div class="t">${esc(w.name)}</div>
             <div class="s">${list.length} ${list.length===1?"account":"accounts"} in ${cur}</div></div>
-          <div class="${amtCls(sum, cur)}"><span class="blurme">${fmt(sum, cur)}</span></div>
+          <div class="${amtCls(sum, cur)}"><span class="blurme">${figure(sum, cur, ROW_ROOM)}</span></div>
           <div class="chev">${I.chev}</div>
         </div>
         ${list.map(a => `<div class="row tappable" onclick="openAccount('${a.id}')">
           <div class="avatar">${a.emoji}</div>
           <div class="meta"><div class="t">${esc(a.name)}</div>
             <div class="s">${esc(a.type)}</div></div>
-          <div class="${amtCls(a.balance, cur)}"><span class="blurme">${fmt(a.balance, cur)}</span></div>
+          <div class="${amtCls(a.balance, cur)}"><span class="blurme">${figure(a.balance, cur, ROW_ROOM)}</span></div>
           <div class="chev">${I.chev}</div>
         </div>`).join("")}
       </div>`;
@@ -623,7 +644,7 @@ function screenCurrency(cur) {
           <div class="meta"><div class="t">${esc(x.payee)}</div>
             <div class="s">${esc(c.name)} · ${esc(a.name)} · ${x.date}</div></div>
           <div class="${amtCls(x.amount, cur)} ${x.amount<0?"neg":"pos"}">
-            <span class="blurme">${fmt(x.amount, cur)}</span></div>
+            <span class="blurme">${figure(x.amount, cur, ROW_ROOM)}</span></div>
         </div>`;
       }).join("") : `<div class="tiny muted">No transactions in ${cur}.</div>`}
     </div>
@@ -743,7 +764,7 @@ function screenWallet(id) {
   <div class="screen">
     <div class="card hero">
       <div class="label">${esc(w.name.toUpperCase())} · ${cur}</div>
-      <div class="big blurme num">${fmt(total, cur)}</div>
+      <div class="big blurme num">${figure(total, cur, HERO_ROOM)}</div>
       <div class="row2"><div class="label" style="color:rgba(255,255,255,.75)">${esc(w.note)}</div></div>
     </div>
 
@@ -753,7 +774,7 @@ function screenWallet(id) {
       ${curs.map(c => {
         const sum = all.filter(a => a.currency === c).reduce((s,a) => s + a.balance, 0);
         return `<button class="chip ${cur===c?"on":""}" onclick="setWalletCurrency('${c}')">
-          ${CURRENCY_INFO[c] ? CURRENCY_INFO[c].flag : ""} ${fmt(sum, c)}</button>`;
+          ${CURRENCY_INFO[c] ? CURRENCY_INFO[c].flag : ""} ${figure(sum, c, ROW_ROOM)}</button>`;
       }).join("")}
     </div>
     <div class="tiny muted" style="margin-bottom:6px">
@@ -762,7 +783,7 @@ function screenWallet(id) {
 
     <div class="card">
       <div class="donut-wrap">
-        ${donut(parts, fmt(total, cur), "total")}
+        ${donut(parts, figure(total, cur, HERO_ROOM), "total")}
         ${legend(parts)}
       </div>
     </div>
@@ -775,7 +796,7 @@ function screenWallet(id) {
         <div class="meta"><div class="t">${esc(a.name)}</div>
           <div class="s">${esc(a.type)} · ${a.currency}</div></div>
         <div class="${amtCls(a.balance, cur)}">
-          <div class="blurme">${fmt(a.balance, cur)}</div>
+          <div class="blurme">${figure(a.balance, cur, ROW_ROOM)}</div>
         </div>
         <div class="chev">${I.chev}</div>
       </div>`).join("") : `<div class="tiny muted">No ${cur} accounts in this wallet.</div>`}
@@ -790,7 +811,7 @@ function screenWallet(id) {
           <div class="avatar">${CURRENCY_INFO[c] ? CURRENCY_INFO[c].flag : c}</div>
           <div class="meta"><div class="t">${c}</div>
             <div class="s">${n} ${n===1?"account":"accounts"}</div></div>
-          <div class="${amtCls(sum, c)}"><span class="blurme">${fmt(sum, c)}</span></div>
+          <div class="${amtCls(sum, c)}"><span class="blurme">${figure(sum, c, ROW_ROOM)}</span></div>
           <div class="chev">${I.chev}</div>
         </div>`;
       }).join("")}
@@ -810,10 +831,10 @@ function screenAccount(id) {
       ${hs.map(h => `<div class="row tappable" onclick="openHolding('${h.id}')">
         <div class="avatar">${h.kind==="Crypto"?"₿":h.kind==="ETF"?"📊":"🏢"}</div>
         <div class="meta"><div class="t">${esc(h.symbol)} · ${esc(h.name)}</div>
-          <div class="s">${h.qty} @ ${money(h.avg, h.currency)} · ${esc(h.kind)}</div></div>
+          <div class="s">${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${esc(h.kind)}</div></div>
         <div class="amt">
-          <div class="blurme">${money(hv(h), h.currency)}</div>
-          <div class="s ${hv(h)>=hc(h)?"pos":"neg"} blurme">${hv(h)>=hc(h)?"+":""}${money(hv(h)-hc(h), h.currency)} (${((hv(h)/hc(h)-1)*100).toFixed(1)}%)</div>
+          <div class="blurme">${figure(hv(h), h.currency, ROW_ROOM)}</div>
+          <div class="s ${hv(h)>=hc(h)?"pos":"neg"} blurme">${hv(h)>=hc(h)?"+":""}${figure(hv(h)-hc(h), h.currency, ROW_ROOM)} (${((hv(h)/hc(h)-1)*100).toFixed(1)}%)</div>
         </div>
       </div>`).join("")}
     </div>` : "";
@@ -824,9 +845,9 @@ function screenAccount(id) {
   <div class="screen">
     <div class="card">
       <div class="label">BALANCE</div>
-      <div class="big blurme num" style="font-size:30px;font-weight:750;letter-spacing:-.8px">${money(a.balance, a.currency)}</div>
-      ${a.currency !== S.currency ? `<div class="tiny muted blurme">≈ ${fmt(conv(a.balance, a.currency), S.currency)} in ${S.currency}</div>` : ""}
-      ${hs.length ? `<div class="tiny pos" style="margin-top:8px">Portfolio ${money(hs.reduce((s,h)=>s+hv(h),0), a.currency)} · ${((hs.reduce((s,h)=>s+hv(h),0)/hs.reduce((s,h)=>s+hc(h),0)-1)*100).toFixed(1)}% all time</div>` : ""}
+      <div class="big blurme num" style="font-size:30px;font-weight:750;letter-spacing:-.8px">${figure(a.balance, a.currency, HERO_ROOM)}</div>
+      ${a.currency !== S.currency ? `<div class="tiny muted blurme">≈ ${figure(conv(a.balance, a.currency), S.currency, ROW_ROOM)} in ${S.currency}</div>` : ""}
+      ${hs.length ? `<div class="tiny pos" style="margin-top:8px">Portfolio ${figure(hs.reduce((s,h)=>s+hv(h),0), a.currency, ROW_ROOM)} · ${((hs.reduce((s,h)=>s+hv(h),0)/hs.reduce((s,h)=>s+hc(h),0)-1)*100).toFixed(1)}% all time</div>` : ""}
     </div>
 
     ${holdingsBlock}
@@ -838,7 +859,7 @@ function screenAccount(id) {
         return `<div class="row">
           <div class="avatar">${c.emoji}</div>
           <div class="meta"><div class="t">${esc(t.payee)}</div><div class="s">${esc(c.name)} · ${t.date}</div></div>
-          <div class="${amtCls(t.amount, a.currency)} ${t.amount<0?"neg":"pos"}"><span class="blurme">${money(t.amount, a.currency)}</span></div>
+          <div class="${amtCls(t.amount, a.currency)} ${t.amount<0?"neg":"pos"}"><span class="blurme">${figure(t.amount, a.currency, ROW_ROOM)}</span></div>
         </div>`;
       }).join("") : `<div class="tiny muted">No transactions yet.</div>`}
     </div>
@@ -884,7 +905,7 @@ function screenInvest() {
 
     <div class="card">
       <div class="shead" style="margin-top:0"><h2>ALLOCATION</h2></div>
-      <div class="donut-wrap">${donut(parts, fmt(val, S.currency), "total")}${legend(parts)}</div>
+      <div class="donut-wrap">${donut(parts, figure(val, S.currency, HERO_ROOM), "total")}${legend(parts)}</div>
     </div>
 
     <div class="shead"><h2>BY HOLDING</h2><span class="link" onclick="openSheet('instrument')">🔍 Add stock</span></div>
@@ -897,8 +918,8 @@ function screenInvest() {
           <div class="meta"><div class="t">${esc(h.symbol)}</div>
             <div class="s">${esc(h.name)} · ${esc(a.name)}</div></div>
           <div class="amt">
-            <div class="blurme">${money(hv(h), h.currency)}</div>
-            <div class="s ${g>=0?"pos":"neg"} blurme">${g>=0?"+":""}${money(g, h.currency)} · ${g>=0?"+":""}${((hv(h)/hc(h)-1)*100).toFixed(1)}%</div>
+            <div class="blurme">${figure(hv(h), h.currency, ROW_ROOM)}</div>
+            <div class="s ${g>=0?"pos":"neg"} blurme">${g>=0?"+":""}${figure(g, h.currency, ROW_ROOM)} · ${g>=0?"+":""}${((hv(h)/hc(h)-1)*100).toFixed(1)}%</div>
           </div>
         </div>`;
       }).join("")}
@@ -943,24 +964,24 @@ function screenHolding(id) {
       <div class="be-hero">
         <div class="be-label">The price must rise by</div>
         <div class="be-big neg blurme">+${needRise.toFixed(2)}%</div>
-        <div class="be-sub">to get your ${money(Math.abs(g), h.currency)} back</div>
+        <div class="be-sub">to get your ${figure(Math.abs(g), h.currency, ROW_ROOM)} back</div>
       </div>
 
       <div class="row"><div class="meta"><div class="t">Price needed</div>
-        <div class="s">now ${money(h.price, h.currency)} · you paid ${money(h.avg, h.currency)}</div></div>
-        <div class="amt"><span class="blurme">${money(breakEvenPrice, h.currency)}</span></div></div>
+        <div class="s">now ${figure(h.price, h.currency, ROW_ROOM)} · you paid ${figure(h.avg, h.currency, ROW_ROOM)}</div></div>
+        <div class="amt"><span class="blurme">${figure(breakEvenPrice, h.currency, ROW_ROOM)}</span></div></div>
 
       <div class="row"><div class="meta"><div class="t">Money to recover</div>
         <div class="s">the loss you are sitting on</div></div>
-        <div class="amt neg"><span class="blurme">${money(needValue, h.currency)}</span></div></div>
+        <div class="amt neg"><span class="blurme">${figure(needValue, h.currency, ROW_ROOM)}</span></div></div>
 
       <div class="row"><div class="meta"><div class="t">Each 1% the price moves</div>
         <div class="s">changes the position by</div></div>
-        <div class="amt"><span class="blurme">${money(per1pct, h.currency)}</span></div></div>
+        <div class="amt"><span class="blurme">${figure(per1pct, h.currency, ROW_ROOM)}</span></div></div>
 
       <div class="row"><div class="meta"><div class="t">Break-even value</div>
         <div class="s">your original cost</div></div>
-        <div class="amt"><span class="blurme">${money(cost, h.currency)}</span></div></div>
+        <div class="amt"><span class="blurme">${figure(cost, h.currency, ROW_ROOM)}</span></div></div>
     </div>` : `
     <div class="card breakeven">
       <div class="shead" style="margin-top:0"><h2>BREAK-EVEN</h2>
@@ -974,11 +995,11 @@ function screenHolding(id) {
 
       <div class="row"><div class="meta"><div class="t">Break-even price</div>
         <div class="s">your average price paid</div></div>
-        <div class="amt"><span class="blurme">${money(breakEvenPrice, h.currency)}</span></div></div>
+        <div class="amt"><span class="blurme">${figure(breakEvenPrice, h.currency, ROW_ROOM)}</span></div></div>
 
       <div class="row"><div class="meta"><div class="t">Cushion above break-even</div>
         <div class="s">profit you would give back first</div></div>
-        <div class="amt pos"><span class="blurme">${money(value - cost, h.currency)}</span></div></div>
+        <div class="amt pos"><span class="blurme">${figure(value - cost, h.currency, ROW_ROOM)}</span></div></div>
     </div>`;
 
   return `
@@ -987,9 +1008,9 @@ function screenHolding(id) {
   <div class="screen">
     <div class="card">
       <div class="label">${esc(h.kind.toUpperCase())} · ${h.currency}</div>
-      <div class="big blurme num" style="font-size:30px;font-weight:750">${money(value, h.currency)}</div>
+      <div class="big blurme num" style="font-size:30px;font-weight:750">${figure(value, h.currency, HERO_ROOM)}</div>
       <div class="pctline ${g>=0?"pos":"neg"}">
-        ${g>=0?"▲":"▼"} <span class="blurme">${money(Math.abs(g), h.currency)}</span>
+        ${g>=0?"▲":"▼"} <span class="blurme">${figure(Math.abs(g), h.currency, ROW_ROOM)}</span>
         (<span class="blurme">${((value/cost-1)*100).toFixed(2)}%</span>) all time
       </div>
       ${sparkline(curve, g >= 0)}
@@ -999,13 +1020,13 @@ function screenHolding(id) {
 
     <div class="card">
       <div class="setrow"><div><div class="t">Current price</div><div class="s">Auto-refreshes every 5 min</div></div>
-        <div class="blurme" style="font-weight:650">${money(h.price, h.currency)}</div></div>
+        <div class="blurme" style="font-weight:650">${figure(h.price, h.currency, ROW_ROOM)}</div></div>
       <div class="setrow"><div><div class="t">Average price paid</div></div>
-        <div class="blurme" style="font-weight:650">${money(h.avg, h.currency)}</div></div>
+        <div class="blurme" style="font-weight:650">${figure(h.avg, h.currency, ROW_ROOM)}</div></div>
       <div class="setrow"><div><div class="t">Quantity</div></div>
         <div style="font-weight:650">${h.qty}</div></div>
       <div class="setrow"><div><div class="t">Total cost</div></div>
-        <div class="blurme" style="font-weight:650">${money(cost, h.currency)}</div></div>
+        <div class="blurme" style="font-weight:650">${figure(cost, h.currency, ROW_ROOM)}</div></div>
       <div class="setrow"><div><div class="t">Account</div></div>
         <div style="font-weight:650">${esc(acct(h.accountId).name)}</div></div>
     </div>
@@ -1023,8 +1044,8 @@ function screenBudgets() {
       <div class="row" style="border:0;padding:0">
         <div class="avatar">${c.emoji}</div>
         <div class="meta"><div class="t">${esc(c.name)}</div>
-          <div class="s">${money(b.spent)} of ${money(b.limit)}</div></div>
-        <div class="amt ${b.spent>b.limit?"neg":""}">${money(b.limit-b.spent)}<div class="s">${b.spent>b.limit?"over":"left"}</div></div>
+          <div class="s">${figure(b.spent, S.currency, ROW_ROOM)} of ${figure(b.limit, S.currency, ROW_ROOM)}</div></div>
+        <div class="amt ${b.spent>b.limit?"neg":""}">${figure(b.limit-b.spent, S.currency, ROW_ROOM)}<div class="s">${b.spent>b.limit?"over":"left"}</div></div>
       </div>
       <div class="progress ${cls}"><i style="width:${pct}%"></i></div>
     </div>`;
@@ -1038,10 +1059,10 @@ function screenBudgets() {
   <div class="screen">
     <div class="card hero">
       <div class="label">BUDGETED THIS MONTH</div>
-      <div class="big blurme num">${money(total.s)}</div>
+      <div class="big blurme num">${figure(total.s, S.currency, HERO_ROOM)}</div>
       ${heroRow([
-        ["Of",        money(total.l), null],
-        ["Remaining", money(total.l - total.s), total.l - total.s >= 0 ? "pos" : "neg"],
+        ["Of",        figure(total.l, S.currency, HERO_ROOM), null],
+        ["Remaining", figure(total.l - total.s, S.currency, HERO_ROOM), total.l - total.s >= 0 ? "pos" : "neg"],
       ], 2)}
     </div>
     ${rows}
@@ -1073,7 +1094,7 @@ function screenReports() {
   // every currency present, in its own units — never summed together
   const blocks = perCur.map(c => {
     const before = perCurPrev.find(x => x.currency === c.currency) || { income:0, expense:0, net:0 };
-    const fmtC = v => fmt(v, c.currency);
+    const fmtC = v => figure(v, c.currency, ROW_ROOM);
     const spend = {};
     txInRange(range, c.currency, scope).filter(t => t.amount < 0).forEach(t => {
       spend[t.cat] = (spend[t.cat] || 0) + Math.abs(t.amount);
@@ -1205,7 +1226,7 @@ function screenReports() {
           <div class="meta"><div class="t">${esc(t.payee)}</div>
             <div class="s">${esc(c.name)} · ${esc(a.name)} · ${t.date}</div></div>
           <div class="${amtCls(t.amount, a.currency)} ${t.amount<0?"neg":"pos"}">
-            <span class="blurme">${fmt(t.amount, a.currency)}</span>
+            <span class="blurme">${figure(t.amount, a.currency, ROW_ROOM)}</span>
             <div class="s">${a.currency}</div>
           </div>
         </div>`;
@@ -1240,6 +1261,9 @@ function screenSettings() {
             `<button class="chip ${S.theme===k?"on":""}" onclick="setTheme('${k}')">${l}</button>`).join("")}
         </div>
       </div>
+      <div class="setrow"><div><div class="t">Short numbers</div>
+        <div class="s">Write large amounts as 24.5m rather than 24,479,442.31</div></div>
+        ${sw(S.settings.shortNumbers, "toggle('shortNumbers')")}</div>
       <div class="setrow"><div><div class="t">Primary currency</div><div class="s">The currency you think in</div></div>
         <select onchange="setPrimary(this.value)" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px">
           ${activeCurrencies().map(c=>`<option value="${c}" ${S.primaryCurrency===c?"selected":""}>${CURRENCY_INFO[c].flag} ${c}</option>`).join("")}
@@ -1259,7 +1283,7 @@ function screenSettings() {
           <div class="avatar">${info.flag}</div>
           <div class="meta"><div class="t">${c}${c===S.primaryCurrency?' <span class="pill">Primary</span>':""}</div>
             <div class="s">${info.name} · ${t.accounts} ${t.accounts===1?"account":"accounts"}</div></div>
-          <div class="${amtCls(t.balance, c)}"><span class="blurme">${fmt(t.balance, c)}</span></div>
+          <div class="${amtCls(t.balance, c)}"><span class="blurme">${figure(t.balance, c, ROW_ROOM)}</span></div>
           <div class="chev">${I.chev}</div>
         </div>`;
       }).join("")}

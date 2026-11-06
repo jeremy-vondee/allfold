@@ -33,7 +33,7 @@ const exported = [
   "screenCurrency","sheetAdd","sheetAccount","sheetWallet","sheetCurrency","sheetInstrument",
   "forecast","plannedFor","plannedLater","forecastWindow","FORECAST_DAYS","plannedAmount",
   "daysUntil","signFmt","tickerBadge","tabbar","currencyTotals","netWorth",
-  "conv","abbr","heroFigure","fmt","activeCurrencies",
+  "conv","abbr","heroFigure","figure","fmt","activeCurrencies","screenSettings",
   "WALLETS","ACCOUNTS","HOLDINGS","INSTRUMENTS","LOGO_SYMBOLS","CURRENCY_INFO",
   "CURRENCIES_PRESENT","PERIODS","TREND_STYLES","PLANNED","S","BUILD",
 ];
@@ -157,6 +157,62 @@ const abbr = A.abbr(24479442.31, "NGN");
 check("abbr is short", abbr.length <= 12, abbr);
 check("abbr keeps the sign", A.abbr(-24479442.31, "NGN").startsWith("-"), A.abbr(-24479442.31,"NGN"));
 A.S.currency = "GBP"; A.S.primaryCurrency = "GBP";
+
+/* ---- short numbers ----
+   A large amount can be written in full or in shorthand. The setting picks
+   between them for figures that fit; anything too wide for its container is
+   abbreviated regardless, because a clipped number is worse than a short one. */
+console.log("\nSHORT NUMBERS");
+const F = A.figure, SET = A.S.settings;
+SET.shortNumbers = true;
+check("large amount is shortened when the setting is on",
+  F(24479442.31, "NGN", A.ROW_ROOM) === "24.5m ₦", F(24479442.31, "NGN", A.ROW_ROOM));
+SET.shortNumbers = false;
+check("large amount is full when the setting is off",
+  F(24479442.31, "NGN", A.ROW_ROOM) === A.fmt(24479442.31, "NGN"),
+  F(24479442.31, "NGN", A.ROW_ROOM));
+check("a figure too wide is shortened even with the setting off",
+  F(24479442.31, "NGN", 5) === "24.5m ₦", F(24479442.31, "NGN", 5));
+check("a small amount is never shortened",
+  F(1850, "GBP", A.ROW_ROOM) === A.fmt(1850, "GBP"), F(1850, "GBP", A.ROW_ROOM));
+/* Below BIG the setting does not apply, but a figure that genuinely will not
+   fit still sheds its pennies — it just does not become "0.9k". */
+check("a small amount that will not fit drops its pennies, not its scale",
+  F(950, "GBP", 5) === "£950", F(950, "GBP", 5));
+SET.shortNumbers = true;
+check("at the threshold it shortens", F(10000, "GBP", A.ROW_ROOM) === "£10.0k", F(10000, "GBP", A.ROW_ROOM));
+check("just below the threshold it stays full",
+  F(9999, "GBP", A.ROW_ROOM) === A.fmt(9999, "GBP"), F(9999, "GBP", A.ROW_ROOM));
+check("a negative keeps its sign",
+  F(-24479442.31, "NGN", 5).startsWith("-"), F(-24479442.31, "NGN", 5));
+check("the symbol is kept in shorthand", F(500000, "GBP", A.ROW_ROOM) === "£500.0k", F(500000, "GBP", A.ROW_ROOM));
+check("a symbol-after currency puts the suffix first",
+  F(500000, "NGN", A.ROW_ROOM) === "500.0k ₦", F(500000, "NGN", A.ROW_ROOM));
+SET.shortNumbers = false;
+
+/* Every screen must respect the setting: turn it on and off, and the large
+   figures should differ. */
+const bigText = (cur) => {
+  A.S.currency = cur; A.S.primaryCurrency = cur;
+  const out = [];
+  for (const [n, fn] of [["wallets",A.screenWallets],["invest",A.screenInvest],
+                         ["budgets",A.screenBudgets],["settings",A.screenSettings]]) {
+    try { out.push(fn()); } catch (e) { out.push(""); }
+  }
+  return out.join("\n");
+};
+for (const cur of ["NGN","JPY"]) {
+  SET.shortNumbers = true;  const on  = bigText(cur);
+  SET.shortNumbers = false; const off = bigText(cur);
+  check(`${cur}: the setting changes what the screens render`, on !== off);
+  check(`${cur}: shorthand appears when on`, /\d(\.\d)?[kmb]/.test(on));
+}
+SET.shortNumbers = true; A.S.currency = "GBP"; A.S.primaryCurrency = "GBP";
+check("the setting has a toggle in Settings",
+  /toggle\('shortNumbers'\)/.test(fs.readFileSync("app.js","utf8")));
+check("the setting defaults to on", A.S.settings.shortNumbers === true);
+check("the exact value is kept beside a shortened hero figure",
+  /class="abbr"/.test(A.heroFigure(24479442.31, "NGN")), A.heroFigure(24479442.31, "NGN"));
 
 /* ---- hero colours ----
    The hero is on --brand-grad, where --pos/--neg are unreadable, so the signs
