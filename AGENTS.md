@@ -89,6 +89,39 @@ affect the majority of the work — the money logic is portable either way.
 Extracting it into plain TypeScript is the one step that is correct under
 every path, and is worth doing before any framework work starts.
 
+## Can a native app be previewed in this workspace?
+
+**Yes — proven, not assumed.** Tested 2026-11-06 with a throwaway Expo app.
+
+The prototype previews because `serve.py` serves static files on port 12000,
+which the workspace proxy exposes at `work-1-...`. A React Native app can be
+previewed the same way, because Expo can compile to a static web bundle:
+
+    npx expo export --platform web     # writes dist/ (index.html + JS bundle)
+
+Serve that `dist/` on a port and it renders in the browser exactly like the
+prototype. Verified end to end: the bundle built (387 KB), mounted React, and
+**responded to a tap** — a counter went 0 → 2 with no JS errors. So the native
+app can be shown in a browser at every step, not only on a device.
+
+Two things that are **not** possible here, and will need a device or a cloud build:
+
+- **No Android emulator.** `/dev/kvm` does not exist, so there is no hardware
+  acceleration. An emulator would crawl or fail outright.
+- **No iOS simulator.** That needs macOS, which this is not.
+
+So the loop is: build for web, preview in the browser, and check real native
+behaviour on a physical device via Expo Go (scan the QR from `npx expo start`).
+
+Two gotchas found while testing:
+
+- `package.json` `main` must point at an entry that calls
+  `registerRootComponent(App)` (Expo's default `index.js`). Pointing `main`
+  straight at the component file builds fine but mounts **nothing** — the page
+  stays blank and the only clue is the `<noscript>` text.
+- Both work ports are usable: 12000 → `work-1-...`, 12001 → `work-2-...`
+  (confirmed). So the prototype and a native preview can run side by side.
+
 ## Verified research (do not redo)
 
 - **Trading 212 official API exists** (beta): `/equity/positions`, `/equity/pies`,
