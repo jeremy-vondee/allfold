@@ -372,3 +372,40 @@ for `fmt()` and `fmtShort()` was never called.
 
 The setting is `S.settings.shortNumbers`, default on, toggled in Settings
 under Appearance.
+
+## Allfold native app (app/)
+
+The PWA/native build lives in `app/`, alongside the `prototype/` design reference.
+Expo + TypeScript + React Native Web. Preview by exporting and serving statically.
+
+### Layout
+- `src/logic/money.ts` — conversion and formatting. Pure; rates passed in, never imported.
+- `src/logic/rates.ts` — live FX fetch/normalise/cache. **The inversion happens here and only here.**
+- `src/logic/finance.ts` — totals and aggregations. Pure; takes a `FinanceData` snapshot.
+- `src/data/currencyMeta.ts` — GENERATED. All 166 currencies. Do not hand-edit.
+- `scripts/gen-currencies.mjs` — regenerates the above from ICU. `node scripts/gen-currencies.mjs`
+- `src/state/AppState.tsx` — the one store, shared by context.
+- `src/screens/` — Wallets, Invest, InstrumentSearch.
+
+### Commands
+- `npm test` — 67 tests, no network. `node --test "tests/*.test.mjs"` also works.
+- `npx tsc --noEmit` — typecheck.
+- `npx expo export --platform web` — writes `dist/`.
+- Serve: `cd dist && python3 -m http.server 12001 --bind 0.0.0.0`
+  (reachable through the workspace proxy, port 12001).
+
+### Things that will bite
+- **Rate direction.** The feed quotes *units per GBP*; the app stores *GBP per unit*.
+  Invert once, on ingest. A double inversion gives a plausible-looking wrong number
+  (~£1,285 instead of ~£706 for $950), so it is tested explicitly.
+- **Decimals are per currency.** 32 currencies use none (JPY, KRW, VND). `fmt` reads
+  the count from ICU data; a fixed 2 renders "¥52,000.00", which is wrong.
+- **Hermes lacks Intl.DisplayNames.** Never resolve currency names at runtime on
+  device. The generated table exists for this reason.
+- **Symbol spacing.** Glyph symbols sit tight ("$950.00"); letter-like symbols need a
+  space ("KWD 52,000.500"). `symbolSeparator` decides; do not pad-and-trim.
+- **Playwright is `playwright-core`**, not `playwright`. Launch with
+  `executablePath: '/usr/bin/chromium'` and `--no-sandbox`. Run scripts from `app/`,
+  or Node will not resolve the package.
+- A rate that fails to refresh keeps its old timestamp and is labelled stale. Do not
+  present a stale rate as live.
