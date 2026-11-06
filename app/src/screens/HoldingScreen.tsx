@@ -88,19 +88,31 @@ export function HoldingScreen({ id }: { id: string }) {
           <Text style={[s.beLabel, { color: p.text2 }]}>
             {up ? 'Price can fall by' : 'The price must rise by'}
           </Text>
-          <Text style={[s.beBig, { color: up ? p.pos : p.neg }]} numberOfLines={1} adjustsFontSizeToFit>
-            {up ? `${canFall.toFixed(2)}%` : `+${needRise.toFixed(2)}%`}
+          <Figure
+            text={up ? `${canFall.toFixed(2)}%` : `+${needRise.toFixed(2)}%`}
+            numberOfLines={1}
+            style={[s.beBig, { color: up ? p.pos : p.neg }]}
+          />
+          <Text style={[s.beSub, { color: p.text2 }]}>
+            {up ? (
+              'before you start losing money'
+            ) : (
+              <>
+                to get your{' '}
+                <Figure text={figure(Math.abs(gain), h.currency, ROW_ROOM)} style={s.beSub} /> back
+              </>
+            )}
           </Text>
-          <MaybeHidden><Text style={[s.beSub, { color: p.text2 }]}>
-            {up
-              ? 'before you start losing money'
-              : `to get your ${figure(Math.abs(gain), h.currency, ROW_ROOM)} back`}
-          </Text></MaybeHidden>
         </View>
 
         <Stat
           title="Price needed"
-          sub={`now ${figure(h.price, h.currency, ROW_ROOM)} · you paid ${figure(h.avg, h.currency, ROW_ROOM)}`}
+          subNode={
+            <Text style={[s.statSub, { color: p.text2 }]}>
+              now <Figure text={figure(h.price, h.currency, ROW_ROOM)} style={s.statSub} /> · you
+              paid <Figure text={figure(h.avg, h.currency, ROW_ROOM)} style={s.statSub} />
+            </Text>
+          }
           value={figure(breakEvenPrice, h.currency, ROW_ROOM)}
         />
         {!up ? (
@@ -144,12 +156,16 @@ export function HoldingScreen({ id }: { id: string }) {
 function Stat({
   title,
   sub,
+  subNode,
   value,
   valueColor,
   last,
 }: {
   title: string;
   sub?: string;
+  /** A sub-line that contains figures. Passed as nodes so each amount blurs on
+      its own; a plain string would leave the numbers legible. */
+  subNode?: React.ReactNode;
   value: string;
   valueColor?: string;
   last?: boolean;
@@ -159,15 +175,9 @@ function Stat({
     <View style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}>
       <View style={s.statMeta}>
         <Text style={[s.statTitle, { color: p.text }]}>{title}</Text>
-        {sub ? <Text style={[s.statSub, { color: p.text2 }]}>{sub}</Text> : null}
+        {subNode ?? (sub ? <Text style={[s.statSub, { color: p.text2 }]}>{sub}</Text> : null)}
       </View>
-      <Text
-        style={[s.statValue, { color: valueColor ?? p.text }]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-      >
-        {value}
-      </Text>
+      <Figure text={value} numberOfLines={1} style={[s.statValue, { color: valueColor ?? p.text }]} />
     </View>
   );
 }

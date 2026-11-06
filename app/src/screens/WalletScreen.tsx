@@ -11,7 +11,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Avatar, Card, Chip, Hero, HeroAmount, HeroLabel, Row, SectionHead,
+  Avatar, Card, Chip, Figure, Hero, HeroAmount, HeroLabel, Row, SectionHead,
 } from '../ui/components';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
@@ -78,6 +78,12 @@ export function WalletScreen({ id }: { id: string }) {
                   on={c === cur}
                   onPress={() => setPicked(c)}
                   label={`${currencyInfo(c)?.flag ?? ''} ${figure(sum, c, ROW_ROOM)}`}
+                  labelNode={
+                    <Text style={chipLabel(c === cur, p)}>
+                      {currencyInfo(c)?.flag ?? ''}{' '}
+                      <Figure text={figure(sum, c, ROW_ROOM)} style={chipLabel(c === cur, p)} />
+                    </Text>
+                  }
                 />
               );
             })}
@@ -159,6 +165,12 @@ function allocationByKind(data: ReturnType<typeof useApp>['data']): Part[] {
   return Object.entries(byKind)
     .sort((a, b) => b[1] - a[1])
     .map(([kind, value]) => ({ name: kind, value, color: colors[kind] ?? '#98a2b3' }));
+}
+
+/** The label style a Chip uses internally, so a chip whose text contains a
+    figure can render that figure with the same type as the rest of the label. */
+function chipLabel(on: boolean, p: { accentInk: string; text2: string }) {
+  return { fontSize: type.small, fontFamily: font.bold, color: on ? p.accentInk : p.text2 };
 }
 
 const s = StyleSheet.create({

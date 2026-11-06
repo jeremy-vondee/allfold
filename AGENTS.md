@@ -437,6 +437,25 @@ prototype has bugs, and copying them faithfully copies the bug:
 - **Figures blur exactly once.** `Figure` (and `AmountText`, which wraps it) blurs
   its own text. `Row` must not wrap its `amount` slot in `MaybeHidden` again — a
   doubled blur layer made a row's figure darker than a hero's.
+- **Hide-figures blur: `filter`, not `BlurView`.** `Figure` applies CSS
+  `filter: blur(9px)` to its `Text`; `MaybeHidden` does the same to the charts
+  (11px). `expo-blur`'s `BlurView` was tried first and removed: it is a
+  backdrop-filter, so it blurs a **rectangle** of whatever is behind it, giving a
+  hard-edged grey box. `filter` blurs the glyphs, which is what the prototype's
+  `.blurme` does and why its blur looks text-shaped. The blur must go on the
+  `Text` itself, never on a wrapping `View`: a `View` inside `<Text>` is invalid
+  on native, and `Figure` is used inline inside `<Text>` in `HoldingScreen`.
+  RN supports the `filter` style on iOS and Android since 0.76, so this hides
+  figures on a device too rather than failing open (web preview is the only place
+  it can be checked here).
+- **Every figure must be a `Figure` or inside `MaybeHidden`.** A new money string
+  added as plain text silently escapes the privacy blur. Charts count: the donut
+  ring, the trend bars/lines and any in-chart axis labels are figures too. When
+  adding a figure, blur it at the same time; the audit is `Figure`-wrapping the
+  value, not eyeballing the screen.
+- **Chips that show an amount need `labelNode`.** `Chip` takes `label` for the
+  accessibility name and an optional `labelNode` for what is drawn, so a
+  figure-bearing chip can pass a `Figure`. Pass both; they must not drift.
 - **`adjustsFontSizeToFit` does nothing on the web build.** Do not rely on it to fit
   a long figure; size the text instead. The donut centre does this via
   `donutFigureSize` in `logic/money.ts`, which is pure and tested. A `maxWidth` cap

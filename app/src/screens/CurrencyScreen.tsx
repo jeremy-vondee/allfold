@@ -143,16 +143,18 @@ function CurrencyPicker({ mode }: { mode: 'add' | 'primary' }) {
   const { palette: p } = useTheme();
   const [q, setQ] = useState('');
 
+  // Every currency, not the first 60. A `.slice(0, 60)` used to cap this, which
+  // cut the list off mid-alphabet and made the count line read "60 of 166
+  // currencies" — so a currency past the 60th could not be added at all, and
+  // nothing said why. 166 rows is nothing for a ScrollView.
   const needle = q.trim().toLowerCase();
-  const matches = currencyPickerOrder()
-    .filter((c) => {
-      const info = currencyInfo(c);
-      if (!needle) return true;
-      return (
-        c.toLowerCase().includes(needle) || (info?.name.toLowerCase().includes(needle) ?? false)
-      );
-    })
-    .slice(0, 60);
+  const matches = currencyPickerOrder().filter((c) => {
+    const info = currencyInfo(c);
+    if (!needle) return true;
+    return (
+      c.toLowerCase().includes(needle) || (info?.name.toLowerCase().includes(needle) ?? false)
+    );
+  });
 
   return (
     <View style={[s.screen, { backgroundColor: p.bg }]}>

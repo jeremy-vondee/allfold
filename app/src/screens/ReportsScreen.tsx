@@ -321,9 +321,14 @@ function Compare({
       <View style={s.compareCell}>
         <Text style={[s.compareLabel, { color: p.text2 }]}>{title}</Text>
         <Figure text={figure(now, currency, ROW_ROOM)} style={[s.compareValue, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
-        <Text style={[s.compareChange, { color: known ? (good ? p.pos : p.neg) : p.text3 }]}>
-          {known ? `${change >= 0 ? '+' : ''}${change.toFixed(0)}%` : 'no baseline'}
-        </Text>
+        {known ? (
+          <Figure
+            text={`${change >= 0 ? '+' : ''}${change.toFixed(0)}%`}
+            style={[s.compareChange, { color: good ? p.pos : p.neg }]}
+          />
+        ) : (
+          <Text style={[s.compareChange, { color: p.text3 }]}>no baseline</Text>
+        )}
       </View>
     );
   };

@@ -22,7 +22,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
 
 import { HERO_NEG, HERO_POS, font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
@@ -214,10 +213,15 @@ export function Avatar({ label, size = 40, mono }: { label: string; size?: numbe
 /** A chip. Used for filters and the theme picker. */
 export function Chip({
   label,
+  labelNode,
   on,
   onPress,
 }: {
   label: string;
+  /** A chip whose label contains a figure passes a Figure here, so the amount
+      blurs with everything else. `label` is still required: it is the
+      accessibility name, and the two must not drift. */
+  labelNode?: React.ReactNode;
   on?: boolean;
   onPress?: () => void;
 }) {
@@ -226,12 +230,13 @@ export function Chip({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={label}
       style={[
         s.chip,
         { backgroundColor: on ? p.accent : p.surface2, borderColor: on ? p.accent : p.border },
       ]}
     >
-      <Text style={[s.chipText, { color: on ? p.accentInk : p.text2 }]}>{label}</Text>
+      {labelNode ?? <Text style={[s.chipText, { color: on ? p.accentInk : p.text2 }]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -307,9 +312,16 @@ export function Progress({ value, warnAt = 0.8 }: { value: number; warnAt?: numb
     covers the app bar — which is where the eye that turns hiding off lives, so
     the user could not get their figures back.
 
-    BlurView rather than a CSS filter, because a filter works in the browser
-    preview and does nothing on a device: a privacy feature that fails open is
-    worse than none. */
+    A CSS-style `filter: blur()` rather than a BlurView. BlurView is a
+    backdrop-filter: it blurs a *rectangle* of whatever is behind it, so a
+    figure came out as a blurred grey box with hard edges. `filter` blurs the
+    glyphs themselves, which is what the prototype does (`.blurme`) and why its
+    blur looks smooth and text-shaped.
+
+    It is not web-only: React Native has supported the `filter` style on iOS and
+    Android since 0.76, so this hides figures on a device too rather than failing
+    open. An earlier version used BlurView precisely because that was not yet
+    true; it is now. */
 export function Figure({
   text,
   style,
@@ -324,31 +336,25 @@ export function Figure({
   adjustsFontSizeToFit?: boolean;
 }) {
   const { hidden } = useApp();
-  const label = (
-    <Text numberOfLines={numberOfLines} adjustsFontSizeToFit={adjustsFontSizeToFit} style={style}>
+  return (
+    <Text
+      numberOfLines={numberOfLines}
+      adjustsFontSizeToFit={adjustsFontSizeToFit}
+      style={hidden ? [style, s.blurFigure] : style}
+    >
       {text}
     </Text>
-  );
-  if (!hidden) return label;
-  return (
-    <View style={s.blurWrap}>
-      {label}
-      <BlurView intensity={26} tint="default" style={StyleSheet.absoluteFill} />
-    </View>
   );
 }
 
 /** Blurs arbitrary children — the charts, which are figures too but are drawn
-    rather than written, so there is no string to hand to Figure. */
+    rather than written, so there is no string to hand to Figure. A slightly
+    stronger blur than a figure's, as the prototype has it: a chart is dense
+    enough that 9px can leave the shape legible. */
 export function MaybeHidden({ children }: { children: React.ReactNode }) {
   const { hidden } = useApp();
   if (!hidden) return <>{children}</>;
-  return (
-    <View>
-      <View pointerEvents="none">{children}</View>
-      <BlurView intensity={26} tint="default" style={StyleSheet.absoluteFill} />
-    </View>
-  );
+  return <View style={s.blurChart}>{children}</View>;
 }
 
 const s = StyleSheet.create({
@@ -403,7 +409,9 @@ const s = StyleSheet.create({
   empty: { padding: 24, alignItems: 'center', gap: 4 },
   progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 8 },
   progressFill: { height: '100%', borderRadius: 999 },
-  // The blurred figure. alignSelf keeps the wrapper the width of the text
-  // rather than the row, so the blur hugs the number instead of the whole line.
-  blurWrap: { alignSelf: 'flex-start', overflow: 'hidden', borderRadius: 6 },
+  /* The blurred figure. `filter` blurs the glyphs, so no overflow clip and no
+     border radius: those were what turned the blur into a rectangle. alignSelf
+     keeps the wrapper the width of the text, not the row. */
+  blurFigure: { filter: 'blur(9px)' },
+  blurChart: { filter: 'blur(11px)' },
 });

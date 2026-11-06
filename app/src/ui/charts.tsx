@@ -58,28 +58,32 @@ export function Donut({
 
   return (
     <View style={{ width: size, height: size }}>
-      <Svg viewBox="0 0 150 150" width={size} height={size}>
-        {parts.map((part, i) => {
-          const len = (part.value / total) * C;
-          const el = (
-            <Circle
-              key={i}
-              cx={75}
-              cy={75}
-              r={R}
-              fill="none"
-              stroke={part.color}
-              strokeWidth={20}
-              strokeDasharray={`${len} ${C - len}`}
-              strokeDashoffset={-offset}
-              transform="rotate(-90 75 75)"
-              strokeLinecap="butt"
-            />
-          );
-          offset += len;
-          return el;
-        })}
-      </Svg>
+      {/* The ring itself is a figure — its arc lengths are the proportions — so
+          it blurs with the centre and the legend. */}
+      <MaybeHidden>
+        <Svg viewBox="0 0 150 150" width={size} height={size}>
+          {parts.map((part, i) => {
+            const len = (part.value / total) * C;
+            const el = (
+              <Circle
+                key={i}
+                cx={75}
+                cy={75}
+                r={R}
+                fill="none"
+                stroke={part.color}
+                strokeWidth={20}
+                strokeDasharray={`${len} ${C - len}`}
+                strokeDashoffset={-offset}
+                transform="rotate(-90 75 75)"
+                strokeLinecap="butt"
+              />
+            );
+            offset += len;
+            return el;
+          })}
+        </Svg>
+      </MaybeHidden>
       <View style={s.donutCenter} pointerEvents="none">
         <MaybeHidden>
           {/* Sized from the text, not left to adjustsFontSizeToFit: that prop
@@ -185,33 +189,35 @@ export function TrendChart({
   if (style === 'Bars' || style === 'Stacked') {
     const stack = style === 'Stacked';
     return (
-      <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height}>
-        {data.map((d, i) => {
-          const x = pad + i * slot;
-          const bw = slot * (stack ? 0.62 : 0.3);
-          const ih = (d.income / max) * (height - 24);
-          const eh = (d.expense / max) * (height - 24);
-          const base = height - 18;
-          return (
-            <React.Fragment key={i}>
-              {stack ? (
-                <>
-                  <Rect x={x + slot / 2 - bw / 2} y={base - ih} width={bw} height={ih} rx={4} fill={p.pos} opacity={0.85} />
-                  <Rect x={x + slot / 2 - bw / 2} y={base - ih - eh} width={bw} height={eh} rx={4} fill={p.neg} opacity={0.85} />
-                </>
-              ) : (
-                <>
-                  <Rect x={x + slot / 2 - bw - 1} y={base - ih} width={bw} height={ih} rx={4} fill={p.pos} opacity={0.85} />
-                  <Rect x={x + slot / 2 + 1} y={base - eh} width={bw} height={eh} rx={4} fill={p.neg} opacity={0.85} />
-                </>
-              )}
-              <SvgText x={x + slot / 2} y={height - 4} fontSize={9} fill={p.text2} textAnchor="middle">
-                {d.key}
-              </SvgText>
-            </React.Fragment>
-          );
-        })}
-      </Svg>
+      <MaybeHidden>
+        <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height}>
+          {data.map((d, i) => {
+            const x = pad + i * slot;
+            const bw = slot * (stack ? 0.62 : 0.3);
+            const ih = (d.income / max) * (height - 24);
+            const eh = (d.expense / max) * (height - 24);
+            const base = height - 18;
+            return (
+              <React.Fragment key={i}>
+                {stack ? (
+                  <>
+                    <Rect x={x + slot / 2 - bw / 2} y={base - ih} width={bw} height={ih} rx={4} fill={p.pos} opacity={0.85} />
+                    <Rect x={x + slot / 2 - bw / 2} y={base - ih - eh} width={bw} height={eh} rx={4} fill={p.neg} opacity={0.85} />
+                  </>
+                ) : (
+                  <>
+                    <Rect x={x + slot / 2 - bw - 1} y={base - ih} width={bw} height={ih} rx={4} fill={p.pos} opacity={0.85} />
+                    <Rect x={x + slot / 2 + 1} y={base - eh} width={bw} height={eh} rx={4} fill={p.neg} opacity={0.85} />
+                  </>
+                )}
+                <SvgText x={x + slot / 2} y={height - 4} fontSize={9} fill={p.text2} textAnchor="middle">
+                  {d.key}
+                </SvgText>
+              </React.Fragment>
+            );
+          })}
+        </Svg>
+      </MaybeHidden>
     );
   }
 
