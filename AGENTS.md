@@ -105,3 +105,33 @@ console.log(f?f+' FAILURES':'All '+t.length+' screens OK');
   unit-tested; verify it by hand in a real browser.
 - Sheets are appended to `.phone` (not `#app`) so they stay inside the phone frame — re-rendering
   `#app` does not destroy an open sheet.
+
+## Allfold prototype — working notes
+
+### Serving it
+Run `python3 prototype/serve.py 12000`, never `python -m http.server`.
+Plain `http.server` lets the browser cache `index.html`, which then keeps
+loading an old `app.js` even after the source changes. `serve.py` sends
+`no-store`, so a reload always picks up the current files. If a change
+appears not to land, this is almost always the cause — check the build
+stamp at the bottom of Settings before debugging anything else.
+
+Bump both together when editing: `?v=N` in `prototype/index.html` and
+`BUILD` in `prototype/app.js`.
+
+### Currency rule
+Every currency is a separate ledger. Balances, transactions and totals are
+never added across currencies. Where a single figure is unavoidable (the
+combined estimate on Wallets), it is labelled as a converted estimate.
+`CURRENCIES_PRESENT()` lists currencies that actually have transactions;
+`activeCurrencies()` lists what the user added in `S.activeCurrencies`.
+Accounts carry their own currency, so any wallet/account picker must filter
+by currency first.
+
+### Testing
+`prototype/{data.js,app.js}` load in Node with a small shim for
+`localStorage`, `document` and `window`. Stub `document.querySelector` so
+`#app` returns an element, and only return inputs for ids actually present
+in the rendered HTML — a stub that returns `null` for `#app` or an element
+without `value` throws inside `renderSheet`. Sweep every screen, every
+wallet x currency, and the report matrix (currency x wallet x period x trend).
