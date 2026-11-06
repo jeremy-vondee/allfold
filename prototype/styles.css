@@ -180,7 +180,16 @@ input, select { font-family: inherit; }
 .row .meta { flex: 1 1 auto; min-width: 0; }
 .row .meta .t { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .meta .s { font-size: 12px; color: var(--text-2); margin-top: 2px; }
-.row .amt { text-align: right; font-size: 15px; font-weight: 650; white-space: nowrap; }
+.row .amt {
+  text-align: right; font-size: 15px; font-weight: 650; white-space: nowrap;
+  flex: 0 1 auto; min-width: 0; max-width: 58%;
+  overflow: hidden; text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.row .amt > div, .row .amt > span { overflow: hidden; text-overflow: ellipsis; }
+/* very large figures (₦, ¥) shrink instead of spilling */
+.row .amt.long { font-size: 13px; letter-spacing: -.2px; }
+.row .amt.xlong { font-size: 11.5px; letter-spacing: -.3px; }
 .row .amt .s { font-size: 11px; color: var(--text-2); font-weight: 500; margin-top: 2px; }
 .chev { color: var(--text-3); font-size: 18px; }
 
@@ -224,9 +233,11 @@ input, select { font-family: inherit; }
 }
 .tab {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
-  font-size: 10px; font-weight: 600; color: var(--text-3); flex: 1;
+  font-size: 9.5px; font-weight: 600; color: var(--text-3); flex: 1 1 0; min-width: 0;
+  padding: 0 1px;
 }
-.tab .ic { font-size: 20px; line-height: 1; }
+.tab > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab .ic { font-size: 19px; line-height: 1; }
 .tab.on { color: var(--accent); }
 .tab .fab {
   width: 46px; height: 46px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
@@ -301,6 +312,14 @@ input, select { font-family: inherit; }
 /* ---------- Privacy / hide ---------- */
 .hidden-figures .blurme { filter: blur(9px); user-select: none; }
 .hidden-figures .donut, .hidden-figures .spark, .hidden-figures .bars { filter: blur(11px); }
+/* percentages and the trend tick labels are figures too — blur them as well */
+.hidden-figures .pctline,
+.hidden-figures .be-big,
+.hidden-figures .legend .pc,
+.hidden-figures .progress + .row,
+.hidden-figures .amt,
+.hidden-figures .bar .k,
+.hidden-figures svg text { filter: blur(9px); user-select: none; }
 
 /* ---------- Lock screen ---------- */
 .lock {
@@ -344,3 +363,46 @@ input, select { font-family: inherit; }
 .swatches { display: flex; gap: 10px; }
 .swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--border); }
 .swatch.on { border-color: var(--text); }
+
+/* ---------- Currency group label ---------- */
+.curlabel {
+  font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-3); margin: 12px 2px 6px;
+}
+
+/* ---------- Emoji picker ---------- */
+.emoji-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.emoji-pick .chip { font-size: 18px; padding: 6px 10px; }
+
+/* ---------- Long-amount safety ---------- */
+.blurme { word-break: keep-all; }
+
+/* ---------- Primary-currency onboarding ---------- */
+.cur-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.cur-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--border);
+  background: var(--surface-2); color: var(--text); cursor: pointer; text-align: left;
+}
+.cur-btn:active { border-color: var(--accent); background: var(--surface-3); }
+.cur-btn .fl { font-size: 17px; }
+.cur-btn .cd { font-size: 14px; font-weight: 700; }
+.cur-btn .nm { font-size: 10.5px; color: var(--text-2); }
+
+/* ---------- Primary pill ---------- */
+.pill {
+  display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .05em;
+  text-transform: uppercase; padding: 2px 6px; border-radius: 999px;
+  background: var(--accent); color: var(--accent-ink); vertical-align: middle;
+  margin-left: 4px;
+}
+
+/* ---------- Break-even ---------- */
+.be-hero { text-align: center; padding: 10px 0 14px; }
+.be-label { font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+.be-big { font-size: 40px; font-weight: 780; letter-spacing: -1.4px; line-height: 1.05;
+  font-variant-numeric: tabular-nums; }
+.be-sub { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+
+/* ---------- Percentage line ---------- */
+.pctline { font-size: 13px; font-weight: 650; margin-top: 5px; font-variant-numeric: tabular-nums; }

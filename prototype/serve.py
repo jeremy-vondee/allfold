@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Dev server for the Allfold prototype.
+
+Sends no-store on every response so the browser always loads the files as they
+are on disk. Plain `python -m http.server` lets the browser cache index.html,
+which then keeps serving an old app.js even after the source changes.
+"""
+import functools
+import http.server
+import os
+import sys
+
+
+class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        super().end_headers()
+
+    def log_message(self, fmt, *args):
+        pass
+
+
+def main():
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 12000
+    root = os.path.dirname(os.path.abspath(__file__))
+    handler = functools.partial(NoCacheHandler, directory=root)
+    http.server.ThreadingHTTPServer(("0.0.0.0", port), handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
