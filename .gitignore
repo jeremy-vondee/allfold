@@ -1,0 +1,54 @@
+# --- secrets & credentials ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.mobileprovision
+secrets.json
+credentials.json
+
+# --- dependencies ---
+node_modules/
+.pnp
+.pnp.js
+jspm_packages/
+
+# --- builds ---
+dist/
+build/
+out/
+.expo/
+.expo-shared/
+web-build/
+*.tsbuildinfo
+
+# --- local databases & user data ---
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+allfold.db*
+/user-data/
+/backups/
+
+# --- logs & caches ---
+*.log
+npm-debug.log*
+yarn-error.log*
+.cache/
+.parcel-cache/
+.turbo/
+coverage/
+
+# --- editors & OS ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# --- agent scratch ---
+.agent_tmp/
