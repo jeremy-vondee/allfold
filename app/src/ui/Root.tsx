@@ -30,6 +30,7 @@ import { HoldingScreen } from '../screens/HoldingScreen';
 import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { AddSheet } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
+import { TabBarLab } from './TabBarLab';
 
 /** Titles for the pushed screens, keyed by route name. */
 const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
@@ -54,6 +55,20 @@ export function Root() {
   const [adding, setAdding] = React.useState(false);
 
   const pushed = route ? renderPushed(route) : null;
+
+  // A temporary comparison page, reachable at ?lab=tabbar and nowhere else, so
+  // the two tab-bar methods can be judged in the running app. Delete with
+  // ui/TabBarLab.tsx once a method is chosen.
+  if (Platform.OS === 'web' && window.location.search.includes('lab=tabbar')) {
+    return (
+      <View style={[s.page, { backgroundColor: p.bg }]}>
+        <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
+          <StatusBar />
+          <TabBarLab />
+        </View>
+      </View>
+    );
+  }
 
   // A pushed screen is titled after what it shows; a tab after the tab.
   const meta = route
