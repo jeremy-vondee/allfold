@@ -53,7 +53,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 195 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 224 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -85,8 +85,9 @@ workspace restart. `nohup ... &` and confirm a `200` before sharing the link.
 | `app/src/logic/` | Money, conversion, rates, quotes, mutations, persistence. Pure, no UI — this is the tested part. |
 | `app/src/ui/` | Shell (status/app/tab bars), shared components, charts, theming. |
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
-| `app/src/data/` | `demo.ts` seed, `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`. |
-| `app/tests/` | 195 tests across 8 files, `node --test`, no network. |
+| `app/src/data/` | `demo.ts` seed, `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
+| `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template), `manifest.json` (PWA), and stable icon URLs. |
+| `app/tests/` | 224 tests across 11 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -245,8 +246,15 @@ Two gotchas found while testing:
   validation, seed, load/save. **The only file that converts to minor units.**
 - `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
   later).
+- `src/logic/text.ts` — pure string rules (first-letter `capitalise`). Kept out
+  of `ui/` so it can be unit-tested.
 - `src/data/currencyMeta.ts` — **GENERATED.** All 166 currencies. Do not
   hand-edit; run `node scripts/gen-currencies.mjs`.
+- `src/data/categorySuggestions.ts` — the category catalogue, one list with two
+  jobs: `coreCategories()` are seeded on a first run, `remainingSuggestions()`
+  are offered in Settings → Categories.
+- `src/data/walletTemplates.ts` — one-tap wallet presets for the Add-wallet
+  form; `remainingTemplates()` hides names the user already has.
 - `src/state/AppState.tsx` — the one store, shared by context.
 - `src/state/nav.tsx` — tab + pushed-route navigation.
 - `src/ui/theme.ts` — design tokens (light/dark/system), copied from the
@@ -255,8 +263,6 @@ Two gotchas found while testing:
 - `src/ui/Text.tsx` — **the only place `Text`/`TextInput` may be imported from.**
 - `src/ui/RateNote.tsx` — the rate line under converted totals.
 - `src/ui/charts.tsx` — donut, sparkline, trend, drawn with react-native-svg.
-- `src/ui/TabBarLab.tsx` — temporary tab-bar A/B lab. Delete once a variant is
-  chosen.
 
 ## Money and storage rules
 
@@ -468,10 +474,8 @@ These have all bitten. Each cost real debugging time.
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
   were unreachable.
-- **The tab-bar lab is linked from Settings.** It lived only at `?lab=tabbar`,
-  which nobody would guess, so both variants were built and then never seen. There
-  is a temporary "Dev · compare the two tab-bar layouts" link at the foot of
-  Settings; delete it and `ui/TabBarLab.tsx` once a variant is chosen.
+- **The tab-bar lab is gone.** `ui/TabBarLab.tsx` and its Settings link were
+  deleted once a variant was chosen; do not reintroduce a `?lab=tabbar` route.
 
 ### Onboarding
 
@@ -488,10 +492,13 @@ These have all bitten. Each cost real debugging time.
 - **The flow is a wall, not a dismissible wizard:** no back button and no skip,
   because there is no state behind it to go back to. It also cannot be reached
   again once done — currency and the switch both live on Settings.
-- **`completeOnboarding` replaces the active currencies.** It takes the extras
-  chosen and sets them as the whole list (plus the primary), rather than adding to
-  the demo defaults. Otherwise the user picks two currencies and the app still
-  opens on GBP/USD/EUR/NGN/JPY.
+- **`completeOnboarding` replaces the active currencies.** It sets the active
+  list to exactly what was chosen (primary first), via `chosenCurrencies()` in
+  `logic/finance.ts`, rather than adding to the demo defaults. **Always** — not
+  only when more than one was picked. The bug this fixed: choosing only GBP left
+  `DEFAULT_ACTIVE` (GBP/USD/EUR/NGN/JPY) on screen, so a first run opened on four
+  empty ledgers the user never asked for. `chosenCurrencies` is unit-tested; the
+  `completeOnboarding` call is the thin part.
 - **Theme is deliberately not asked.** It follows the device from the start.
 
 ### Categories and icons
@@ -631,6 +638,14 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     arriving side to 20 EUR back-solved 16.69 GBP; saved Monzo −£16.69 and Wise
     +€20.00 with the achieved `rate` stored.
 - Delete any `tmp-*.mjs` script when done; the repo should stay clean.
+- **The whole procedure is a skill: `.agents/skills/allfold-verify/`.** It holds
+  the invariants, how to start the server, a console-error probe
+  (`scripts/probe.mjs`) and a WCAG contrast walker (`scripts/contrast.mjs`), plus
+  a dated `references/findings.md`. Run it rather than re-deriving these steps;
+  both scripts resolve `playwright-core` from `app/` via `createRequire` (ESM
+  ignores `NODE_PATH`, so a plain import from inside `.agents/` fails). The
+  contrast walker skips emoji glyphs (`--include-emoji` to include them): with no
+  emoji font installed they draw as black boxes and every one reads as a failure.
 
 ---
 
@@ -774,6 +789,44 @@ was live; that expectation is the bug to avoid repeating.
 
 ### Bugs fixed this session (keep the fixes)
 
+- **A transfer into a currency you have no account in offers to create one.**
+  The transfer form's "To account" list came from accounts in the chosen wallet,
+  so a user keeping GBP and AED with no AED account hit a dead end: Save stayed
+  disabled with only "That wallet has no other account to receive the money."
+  `TransferForm` now computes the currency that is missing (the first active
+  currency with no account, else the wallet's pin, else the primary) and offers
+  "Add an account in AED", which pushes the account editor prefilled with that
+  currency. The editor renders **above** the sheet's `Modal` (it is the root
+  editor route, rendered after the sheet), so the user returns to the transfer
+  with the new account already selectable. From and To-wallet also have empty
+  states now. The wallet chip's currency list is comma-joined — "GBP, AED", not
+  "GBP AED", which read as one odd label.
+- **The transfer form's wallet chip no longer misleads.** `currenciesIn(walletId)`
+  lists the currencies of the accounts *actually in* that wallet, so a wallet
+  holding only a GBP account shows "GBP" — the AED in the example above was a
+  *kept* currency with no account, not a currency the wallet held. That is
+  correct, and the fix above is the way to get an AED account into the wallet.
+- **A new wallet starts from a template, not a blank form.** `WalletEditor` asked
+  for a name, an icon from a grid, a colour and a note before anything could be
+  saved. `data/walletTemplates.ts` holds four (Everyday, Savings, Travel,
+  Investments); a "Start from" row fills all four fields plus the investment flag
+  in one tap, and `remainingTemplates()` hides any whose name the user already
+  has. The fields stay editable afterwards, so it is a shortcut, not a mode.
+- **The category picker is never empty on a first run.** `emptyData()` seeded
+  `categories: []`, so the transaction sheet's Category chips were empty and every
+  row fell back to ❔ "Uncategorised". `starterData()` (`logic/store.ts`) now seeds
+  the core set from `data/categorySuggestions.ts` on a first run; the rest are
+  offered as one-tap suggestions in Settings → Categories.
+- **Settings → Categories offers suggestions.** `remainingSuggestions()` returns
+  the catalogue minus the names the user already has (top-level only, so a Coffee
+  *subcategory* does not hide the top-level Coffee suggestion), and each is one
+  tap to add. Nothing is seeded by it — an empty ledger stays empty until tapped.
+- **`text2` was unreadable on tinted surfaces.** `#667085` measured 4.36:1 on
+  `accentSoft` and 4.43:1 on `surface3` — under AA for the captions and empty-state
+  text that use it — and was *lighter* than `text3`, so "secondary" looked fainter
+  than "tertiary". Now `#475467`, which clears 4.5:1 on every surface the app
+  draws (worst case 6.73:1) and restores the text → text2 → text3 order. Verified
+  by `allfold-verify`'s contrast walker: 0 failures in both themes.
 - **The add-currency picker must stay open while adding.** `CurrencyScreen`'s
   picker had a single `onPress` that called `addCurrency(c)` and then `nav.back()`
   for **both** modes. In add mode one tap added one currency and closed the screen,
@@ -784,6 +837,20 @@ was live; that expectation is the bug to avoid repeating.
   these, keep the asymmetry — it is the whole bug.
 - **The add button floats above the bar** (see the layout trap). It is no longer
   centred inside a notch, and the two 64px tab gutters are gone.
+- **`capitalise` must be idempotent.** The text field runs it over the whole
+  accumulated value on *every keystroke*, but the old rule raised the first
+  *lowercase* letter (`/[a-z]/`), so each key raised a fresh one and "Investments"
+  arrived as "INVESTMENTS". The rule now uppercases the first *letter*
+  (`/[a-zA-Z]/`), which is a no-op once it is already capital. It lives in
+  `logic/text.ts` and is unit-tested; `forms.tsx` re-exports it for the payee
+  field. Anything that re-adds a `[a-z]`-only search here is the bug returning.
+- **The Invest empty state offers the missing prerequisite, not a dead end.**
+  "Add a holding" opened the holding editor, which refuses when there is no
+  investment account ("You need an investment account first") and gives the user
+  no way to act on that. `investPrerequisite(data)` (`logic/finance.ts`) returns
+  `wallet` → `account` → `holding`, and the CTA pushes the matching editor with
+  `new:::Investment`, pre-filling the type. On a fresh install there is not even a
+  wallet, so the first tap asks for one. Unit-tested.
 
 ### "Estimated total" is a converted estimate, not a balance
 

@@ -22,9 +22,15 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from '
 
 import { font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
+import { useReducedMotion } from './a11y';
 import { Text, TextInput } from './Text';
 import { Chip } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
+import { capitalise } from '../logic/text';
+
+/* Re-exported so the inputs built by hand (the payee field) reach the same rule
+   the shared `TextField` uses, without importing from `logic/` directly. */
+export { capitalise };
 
 /** The sheet chrome every editor shares: scrim, grab handle, title, scroll. */
 export function Sheet({
@@ -39,8 +45,9 @@ export function Sheet({
   children: React.ReactNode;
 }) {
   const { palette: p } = useTheme();
+  const reduceMotion = useReducedMotion();
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose}>
         <Pressable
           style={[s.sheet, { backgroundColor: p.surface }]}
@@ -108,16 +115,6 @@ export function TextField({
       style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
     />
   );
-}
-
-/** Raise the first letter of a string, leaving the rest untouched. A leading
-    non-letter (a space, a quote) is skipped so `'a boat'` becomes `'A boat'`
-    rather than staying flat. Exported for the few inputs built by hand rather
-    than through `TextField`. */
-export function capitalise(v: string): string {
-  const i = v.search(/[a-z]/);
-  if (i === -1) return v;
-  return v.slice(0, i) + v[i].toUpperCase() + v.slice(i + 1);
 }
 
 /** A row of single-choice chips. The generic behind every picker in the app. */

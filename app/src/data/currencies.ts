@@ -28,6 +28,48 @@ export function currencyPickerOrder(): CurrencyCode[] {
   return [...CURRENCY_CODES];
 }
 
+/** Region -> the currency most people there keep. Used only to *suggest* a
+    starting point from the device; it never reorders the grid. Deliberately
+    small: a wrong guess costs one tap, and a wrong guess on a long tail is worse
+    than no guess at all. */
+const REGION_CURRENCY: Record<string, CurrencyCode> = {
+  GB: 'GBP', IE: 'EUR', US: 'USD', CA: 'CAD', AU: 'AUD', NZ: 'NZD',
+  DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR', PT: 'EUR', AT: 'EUR', BE: 'EUR', FI: 'EUR', GR: 'EUR',
+  CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK', PL: 'PLN', CZ: 'CZK',
+  NG: 'NGN', ZA: 'ZAR', KE: 'KES', GH: 'GHS', EG: 'EGP',
+  IN: 'INR', JP: 'JPY', CN: 'CNY', SG: 'SGD', HK: 'HKD', AE: 'AED', SA: 'SAR', TR: 'TRY', BR: 'BRL', MX: 'MXN',
+};
+
+/** A best guess at the user's own currency, from the device's region. Returns
+    null when the region cannot be read or is not one we map — the caller then
+    simply shows no suggestion. Reads are guarded because neither `Intl` nor
+    `navigator` is guaranteed on every runtime this app runs on. */
+export function suggestedCurrency(): CurrencyCode | null {
+  try {
+    const region =
+      // The locale's region, e.g. "en-GB" -> "GB".
+      (typeof navigator !== 'undefined' && navigator.language
+        ? new Intl.Locale(navigator.language).maximize().region
+        : undefined) ??
+      // Fall back to the timezone's region, e.g. "Europe/London" -> "GB".
+      (() => {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+        const city = tz.split('/')[1];
+        if (!city) return undefined;
+        try {
+          return new Intl.Locale(`und-${city}`).maximize().region;
+        } catch {
+          return undefined;
+        }
+      })();
+    if (!region) return null;
+    const code = REGION_CURRENCY[region.toUpperCase()];
+    return code && isKnownCurrency(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Metadata for a currency, or undefined if we cannot price it. */
 export function currencyInfo(code: CurrencyCode): CurrencyInfo | undefined {
   return CURRENCY_META[code];

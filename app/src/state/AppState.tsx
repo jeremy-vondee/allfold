@@ -19,9 +19,10 @@ import {
   fetchQuotes, isQuoteStale, quoteAgeLabel, type Quotes,
 } from '../logic/quotes';
 import type { FinanceData } from '../logic/finance';
+import { chosenCurrencies } from '../logic/finance';
 import { defaultStore, readBool, readChoice, type KeyValueStore } from '../logic/storage';
 import {
-  clearData, loadData, saveData, withContext, type LoadedData,
+  clearData, loadData, saveData, startEmpty as startEmptyOp, withContext, type LoadedData,
 } from '../logic/store';
 import {
   addAccount as addAccountOp, addCategory as addCategoryOp, addHolding as addHoldingOp,
@@ -51,6 +52,8 @@ const K = {
   flipHide: 'allfold.flipHide',
   livePrices: 'allfold.livePrices',
   quoteKey: 'allfold.quoteKey',
+  autoLock: 'allfold.autoLock',
+  demoDismissed: 'allfold.demoDismissed',
 } as const;
 
 /** The user's switches, as opposed to their data. */
@@ -67,6 +70,10 @@ export interface Settings {
       provider it belongs to; see logic/quotes.ts for why the app cannot ship
       one. */
   quoteKey: string;
+  /** How long the app may sit idle before it locks, as one of AUTO_LOCK's
+      labels. Persisted so the choice is not asked again — but see the note in
+      SettingsScreen: nothing enforces it on this build. */
+  autoLock: string;
 }
 
 interface AppState {
@@ -91,8 +98,17 @@ interface AppState {
   /** The provider's name, for the Settings line, so a price can be traced. */
   quotesSource: string;
 
-  /** True when the store held no data and the seed was used — a fresh install. */
+  /** True when the sample data is on screen and has not been replaced — a fresh
+      install that has not yet chosen to start empty. Drives the Wallets banner
+      that says the figures are not the user's. */
   seeded: boolean;
+  /** True once the user has dismissed the sample-data banner, so it does not
+      nag on every launch. Persisted. */
+  demoDismissed: boolean;
+  dismissDemo: () => void;
+  /** Replace the sample data with an empty ledger, keeping the currency
+      preferences. The "start fresh" path from the banner and from Settings. */
+  startEmpty: () => void;
 
   /** Add a transaction to an account. `amount` is signed and in the account's
       currency; the account balance moves with it. Returns a refusal when the
@@ -170,7 +186,7 @@ interface AppState {
   /** Finish first run. `others` are the extra ledgers chosen on the second
       page; they replace the demo defaults rather than adding to them, so the
       app opens on exactly what the user asked for. */
-  completeOnboarding: (c: CurrencyCode, others?: CurrencyCode[]) => void;
+  completeOnboarding: (c: CurrencyCode, others?: CurrencyCode[], sample?: boolean) => void;
 
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
   hidden: boolean;
@@ -219,12 +235,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [hidden, setHidden] = useState(false);
 
   const [onboarded, setOnboarded] = useState(() => readBool(kv, K.onboarded, false));
+  const [demoDismissed, setDemoDismissed] = useState(() => readBool(kv, K.demoDismissed, false));
 
   const [settings, setSettings] = useState<Settings>(() => ({
     shortNumbers: readBool(kv, K.shortNumbers, false),
     flipHide: readBool(kv, K.flipHide, false),
     livePrices: readBool(kv, K.livePrices, false),
     quoteKey: kv.get(K.quoteKey) ?? '',
+    autoLock: kv.get(K.autoLock) ?? '1 min',
   }));
 
   // money.ts formats in fifty places that have no access to this context, so
@@ -358,6 +376,19 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     seeded,
 
+    demoDismissed,
+    dismissDemo: () => {
+      setDemoDismissed(true);
+      kv.set(K.demoDismissed, '1');
+    },
+    startEmpty: () => {
+      // The sample is replaced by a valid empty ledger and written straight
+      // back, so it cannot reappear on the next load (see store.parseStored).
+      const empty = startEmptyOp(kv);
+      setLoaded(empty);
+      setSeeded(false);
+    },
+
     addTransaction: (input) => apply((d) => addTransactionOp(d, input)),
     editTransaction: (id, patch) => apply((d) => editTransactionOp(d, id, patch)),
     deleteTransaction: (id) => apply((d) => deleteTransactionOp(d, id)),
@@ -391,6 +422,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       const fresh = loadData(kv);
       setLoaded(fresh.data);
       setSeeded(true);
+      // The sample is back on screen, so the banner that labels it should show
+      // again even if it was dismissed before.
+      setDemoDismissed(false);
+      kv.set(K.demoDismissed, '0');
     },
 
     primaryCurrency,
@@ -422,15 +457,24 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     },
 
     onboarded,
-    completeOnboarding: (c, others) => {
+    completeOnboarding: (c, others, sample) => {
       if (isKnownCurrency(c)) setPrimaryCurrency(c);
-      if (others && others.length) {
-        // The user has just told us which currencies they keep, so open on
-        // exactly those. The primary is always included — a ledger with no
-        // currency to lead with is not a state the Wallets screen can render.
-        const next = [...new Set([c, ...others.filter(isKnownCurrency)])];
-        setActive(next);
-        kv.set(K.active, next.join(','));
+      // The user has just told us which currencies they keep, so open on exactly
+      // those — always, not only when they picked more than one. Leaving the demo
+      // defaults in place when a single currency was chosen meant the app opened
+      // on four empty ledgers the user never asked for. The primary is always
+      // included: a ledger with no currency to lead with is not a state the
+      // Wallets screen can render.
+      const next = chosenCurrencies(c, others);
+      setActive(next);
+      kv.set(K.active, next.join(','));
+      // An empty ledger is the default. Only an explicit opt-in keeps the
+      // sample, so a brand-new user is never shown invented balances as if they
+      // were theirs.
+      if (!sample) {
+        const empty = startEmptyOp(kv);
+        setLoaded(empty);
+        setSeeded(false);
       }
       setOnboarded(true);
       kv.set(K.onboarded, '1');
@@ -449,6 +493,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         flipHide: K.flipHide,
         livePrices: K.livePrices,
         quoteKey: K.quoteKey,
+        autoLock: K.autoLock,
       };
       const v = typeof val === 'boolean' ? (val ? '1' : '0') : String(val);
       kv.set(storageKey[key], v);

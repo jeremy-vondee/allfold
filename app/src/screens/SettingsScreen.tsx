@@ -14,12 +14,12 @@
      that admits it is not built.
    - Short numbers and flip-to-hide are real, and persisted. */
 
-import React, { useState } from 'react';
+import React from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
 import { TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -40,7 +40,6 @@ export function SettingsScreen() {
   const nav = useNav();
   const { palette: p, name, setTheme, resolved } = useTheme();
   const { data } = app;
-  const [autoLock, setAutoLock] = useState('1 min');
 
   const primaryInfo = currencyInfo(app.primaryCurrency);
 
@@ -136,18 +135,26 @@ export function SettingsScreen() {
         <Text style={[s.sub, { color: p.text2 }]}>Lock after a period of inactivity</Text>
         <View style={s.chips}>
           {AUTO_LOCK.map((v) => (
-            <Chip key={v} label={v} on={autoLock === v} onPress={() => setAutoLock(v)} />
+            <Chip
+              key={v}
+              label={v}
+              on={app.settings.autoLock === v}
+              onPress={() => app.setSetting('autoLock', v)}
+            />
           ))}
         </View>
         <Text style={[s.note, { color: p.text3 }]}>
-          Nothing is wired to a lock yet — there is no sign-in on this build. The choice is
-          kept so it is not asked again later.
+          Your choice is saved, but nothing enforces it yet — there is no sign-in on this
+          build, so the app cannot lock itself. It will take effect once sign-in ships.
         </Text>
 
         <Divider />
-        <ReadOnlyRow title="Unlock with biometrics" sub="Face ID / fingerprint, PIN fallback" on />
-        <ReadOnlyRow title="Wipe after 10 failed attempts" sub="Off by default — your choice" />
-        <ReadOnlyRow title="Lock now" sub="Locks the app until you unlock it" action="Lock" last />
+        {/* These describe behaviour that does not exist yet. They are shown as
+            unavailable, not as switches that flip and do nothing — a control
+            that lies about what it does is the thing this section is fixing. */}
+        <ReadOnlyRow title="Unlock with biometrics" sub="Face ID / fingerprint, PIN fallback" action="Not built" />
+        <ReadOnlyRow title="Wipe after 10 failed attempts" sub="Off by default — your choice" action="Not built" />
+        <ReadOnlyRow title="Lock now" sub="Locks the app until you unlock it" action="Not built" last />
       </Card>
 
       <SectionHead title="DATA" />
@@ -260,33 +267,12 @@ export function SettingsScreen() {
       </Card>
 
       <Text style={[s.footer, { color: p.text3 }]}>
-        Allfold · demo data · {data.holdings.length} holdings · {data.accounts.length} accounts
+        {app.seeded
+          ? `Allfold · sample data · ${data.holdings.length} holdings · ${data.accounts.length} accounts`
+          : `Allfold · ${data.holdings.length} holdings · ${data.accounts.length} accounts`}
       </Text>
-
-      {/* Temporary: the tab-bar layout lab. It lived only at ?lab=tabbar, which
-          nobody would guess, so the two variants were built and then never seen.
-          Delete this block with ui/TabBarLab.tsx once a variant is chosen. */}
-      {Platform.OS === 'web' ? (
-        <Pressable
-          onPress={() => {
-            const u = new URL(window.location.href);
-            u.search = '?lab=tabbar';
-            window.location.href = u.toString();
-          }}
-          style={s.labLink}
-        >
-          <Text style={{ color: p.text3, fontSize: type.tiny }}>
-            Dev · compare the two tab-bar layouts
-          </Text>
-        </Pressable>
-      ) : null}
     </ScrollView>
   );
-}
-
-function Divider() {
-  const { palette: p } = useTheme();
-  return <View style={{ height: 1, backgroundColor: p.border, marginVertical: 4 }} />;
 }
 
 /** A switch that is wired to something. */
@@ -323,13 +309,11 @@ function ToggleRow({
 function ReadOnlyRow({
   title,
   sub,
-  on,
   action,
   last,
 }: {
   title: string;
   sub: string;
-  on?: boolean;
   action?: string;
   last?: boolean;
 }) {
@@ -340,11 +324,7 @@ function ReadOnlyRow({
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
       </View>
-      {action ? (
-        <Text style={[s.statValue, { color: p.text3 }]}>{action}</Text>
-      ) : (
-        <Switch value={!!on} disabled />
-      )}
+      <Text style={[s.statValue, { color: p.text3 }]}>{action ?? 'Not built'}</Text>
     </View>
   );
 }
@@ -388,6 +368,5 @@ const s = StyleSheet.create({
   statValue: { fontSize: 14, fontFamily: font.bold },
   refreshBtn: { paddingVertical: 12, alignItems: 'center' },
   note: { fontSize: type.tiny, marginTop: 10 },
-  footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 18 },
-  labLink: { alignItems: 'center', paddingVertical: 16 },
+  footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },
 });

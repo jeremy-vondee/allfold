@@ -16,10 +16,10 @@ import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
-import { Screen, StatusBar, TabBar } from './shell';
+import { Screen, TabBar } from './shell';
 import { useNav } from '../state/nav';
 import { useApp } from '../state/AppState';
-import type { CurrencyCode } from '../types';
+import type { AccountType, CurrencyCode } from '../types';
 import { WalletsScreen } from '../screens/WalletsScreen';
 import { InvestScreen } from '../screens/InvestScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
@@ -36,18 +36,18 @@ import {
   AccountEditor, HoldingEditor, TransactionEditor, TransferEditor, WalletEditor,
 } from '../screens/Editors';
 import { CategoryEditor } from '../screens/CategoryEditor';
-import { TabBarLab } from './TabBarLab';
 
 /** Editors take a plain (name, id) route, so "new" is encoded in the id: an id
     beginning `new:` means create, and anything after the colon is the parent to
     pre-fill (the wallet a new account goes in, the account a holding goes in).
     A third colon-separated part carries a currency, for an editor opened from a
     currency ledger rather than from a parent record: `new::GBP` is "a new thing
-    with no parent, in GBP". */
-function editorTarget(id: string): { existing?: string; parent?: string; currency?: string } {
+    with no parent, in GBP". A fourth carries a kind, used by the Invest empty
+    state to open a new account already typed as Investment: `new:::Investment`. */
+function editorTarget(id: string): { existing?: string; parent?: string; currency?: string; kind?: string } {
   if (id.startsWith('new:')) {
-    const [, parent, currency] = id.split(':');
-    return { parent: parent || undefined, currency: currency || undefined };
+    const [, parent, currency, kind] = id.split(':');
+    return { parent: parent || undefined, currency: currency || undefined, kind: kind || undefined };
   }
   if (id === 'new') return {};
   return { existing: id };
@@ -90,20 +90,6 @@ export function Root() {
   const pushed = baseRoute && !isEditorRoute(baseRoute.name) ? renderPushed(baseRoute) : null;
   const editor = editorOnTop && route ? renderEditor(route) : null;
 
-  // A temporary comparison page, reachable at ?lab=tabbar and nowhere else, so
-  // the two tab-bar methods can be judged in the running app. Delete with
-  // ui/TabBarLab.tsx once a method is chosen.
-  if (Platform.OS === 'web' && window.location.search.includes('lab=tabbar')) {
-    return (
-      <View style={[s.page, { backgroundColor: p.bg }]}>
-        <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
-          <StatusBar />
-          <TabBarLab />
-        </View>
-      </View>
-    );
-  }
-
   // A pushed screen is titled after what it shows; a tab after the tab. An
   // editor is a sheet, so it carries its own title and needs none here.
   const meta = pushed
@@ -120,7 +106,6 @@ export function Root() {
     return (
       <View style={[s.page, { backgroundColor: p.bg }]}>
         <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
-          <StatusBar />
           <OnboardingScreen />
         </View>
       </View>
@@ -130,7 +115,6 @@ export function Root() {
   return (
     <View style={[s.page, { backgroundColor: p.bg }]}>
       <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
-        <StatusBar />
         {/* Screen renders the app bar outside the hide-figures blur, so the eye
             stays tappable. See ui/shell.tsx. */}
         <Screen title={meta.title} sub={meta.sub} back={!!pushed}>
@@ -162,12 +146,12 @@ function isEditorRoute(name: string): boolean {
 
 /** The editor sheets, each built from its route. */
 function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
-  const { existing, parent, currency } = editorTarget(route.id);
+  const { existing, parent, currency, kind } = editorTarget(route.id);
   switch (route.name) {
     case 'editWallet':
-      return <WalletEditor id={existing} />;
+      return <WalletEditor id={existing} kind={kind} />;
     case 'editAccount':
-      return <AccountEditor id={existing} walletId={parent} currency={currency} />;
+      return <AccountEditor id={existing} walletId={parent} currency={currency} type={kind as AccountType | undefined} />;
     case 'editHolding':
       return <HoldingEditor id={existing} accountId={parent} />;
     case 'editCategory':

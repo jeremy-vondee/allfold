@@ -38,17 +38,31 @@ export const light: Palette = {
   surface2: '#f7f9fc',
   surface3: '#eef2f8',
   text: '#101828',
-  text2: '#667085',
-  text3: '#98a2b3',
+  // Was #667085, which measured 4.36:1 on the tinted surfaces (accentSoft,
+  // negSoft) and 4.43:1 on surface3 — under AA for captions and empty-state
+  // text. It was also *lighter* than text3, so "secondary" read as fainter than
+  // "tertiary". #475467 is the next step down the same grey scale: it clears
+  // 4.5:1 on every surface this app draws (worst case 6.73:1) and restores the
+  // order — text, then text2, then text3.
+  text2: '#475467',
+  // Was #98a2b3, which measured 2.4:1 on the tinted surfaces — a clear WCAG AA
+  // failure for a token used for captions, notes and empty-state text. #5c6b80
+  // clears 4.5:1 on every surface this app draws.
+  text3: '#5c6b80',
   border: '#e4e8ef',
   accent: '#2f6bff',
   accentInk: '#ffffff',
   accentSoft: '#eaf0ff',
-  pos: '#12a150',
+  // Was #12a150 / #e5484d, both under 4:1 on the tinted surfaces. Colour is the
+  // primary signal for money in vs out, so it has to be legible: these are the
+  // same hues darkened to clear 4.5:1 everywhere they are used.
+  pos: '#0b7a3c',
   posSoft: '#e6f7ed',
-  neg: '#e5484d',
+  neg: '#c62a2f',
   negSoft: '#fdecec',
-  warn: '#f5a524',
+  // Was #f5a524 at 1.9:1 — the stale-rate warning was the least readable text in
+  // the app. A darker amber keeps the "caution" reading and clears AA.
+  warn: '#8a5a00',
   brandGrad: ['#2f6bff', '#7b5cff'],
 };
 
@@ -59,7 +73,10 @@ export const dark: Palette = {
   surface3: '#232c3d',
   text: '#f2f4f8',
   text2: '#98a2b3',
-  text3: '#667085',
+  // Was #667085, which measured 3.2:1 here — the same AA failure as light mode.
+  // Lifted so the dark theme's captions and notes read as clearly as the light
+  // theme's. The pos/neg/warn tokens already pass on dark and are unchanged.
+  text3: '#8f99aa',
   border: '#232c3d',
   accent: '#5b8cff',
   accentInk: '#0b0e14',

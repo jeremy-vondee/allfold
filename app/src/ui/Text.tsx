@@ -20,25 +20,52 @@ import {
 } from 'react-native';
 
 import { font } from './theme';
+import { useTheme } from './ThemeProvider';
 
 export function Text({ style, ...rest }: TextProps) {
   return <RNText {...rest} style={[{ fontFamily: font.regular }, style]} />;
 }
 
-/** `outlineStyle: 'none'` removes the browser's focus ring.
+/** Every text input, with a visible focus ring on the web build.
 
-    On the web build every focused input drew a blue ring, which the design does
-    not have and which looked especially wrong on the search bars, where the box
-    already changes on focus. It is a no-op on native, where there is no such
-    outline, so it is set here once rather than on each of the four search
-    inputs — and it is a web-only property, hence the cast. */
-export function TextInput({ style, ...rest }: TextInputProps) {
+    The browser's default ring was removed because it clashed with the design,
+    but removing it and putting nothing back leaves keyboard users with no idea
+    which field is focused — the classic mistake this used to make. So the
+    wrapper tracks focus and draws its own ring, in the accent colour, which is
+    both visible and on-brand. On native there is no such outline and this is a
+    no-op, so it is safe to keep unconditional.
+
+    The ring is drawn as an outline rather than a border so it does not shift the
+    layout when it appears. */
+export function TextInput({ style, onFocus, onBlur, ...rest }: TextInputProps) {
+  const { palette } = useTheme();
+  const [focused, setFocused] = React.useState(false);
   return (
     <RNTextInput
       {...rest}
-      style={[{ fontFamily: font.regular }, style, s.noOutline]}
+      onFocus={(e) => {
+        setFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        onBlur?.(e);
+      }}
+      style={[
+        { fontFamily: font.regular },
+        style,
+        s.noOutline,
+        focused ? { ...(s.focusRing as Record<string, unknown>), outlineColor: palette.accent } : null,
+      ]}
     />
   );
 }
 
-const s = { noOutline: { outlineStyle: 'none' } as never };
+const s = {
+  noOutline: { outlineStyle: 'none' } as never,
+  focusRing: {
+    outlineStyle: 'solid',
+    outlineWidth: 2,
+    outlineOffset: 1,
+  } as never,
+};

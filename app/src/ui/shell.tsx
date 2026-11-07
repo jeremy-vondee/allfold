@@ -18,19 +18,6 @@ import { MaybeHidden } from './components';
 import { useApp } from '../state/AppState';
 import { Text } from './Text';
 
-/** The iOS-style status bar the prototype draws inside the frame. Real devices
-    have their own, so this is preview chrome and is hidden on native. */
-export function StatusBar() {
-  const { palette: p } = useTheme();
-  if (Platform.OS !== 'web') return null;
-  return (
-    <View style={s.statusbar}>
-      <Text style={[s.statusText, { color: p.text }]}>9:41</Text>
-      <Text style={[s.statusText, { color: p.text }]}>􀙇 􀙈 􀛨 100%</Text>
-    </View>
-  );
-}
-
 /** Title, optional back button, and the hide-figures eye. */
 export function AppBar({
   title,
@@ -129,7 +116,8 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
         key={t.id}
         onPress={() => setTab(t.id)}
         style={s.tab}
-        accessibilityRole="button"
+        accessibilityRole="tab"
+        accessibilityState={{ selected: on }}
         accessibilityLabel={t.label}
       >
         <Text style={[s.tabIcon, { color: on ? p.accent : p.text3 }]}>{t.icon}</Text>
@@ -141,8 +129,8 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
   };
 
   return (
-    <View style={[s.tabbar, { backgroundColor: p.surface }]}>
-      <View style={s.tabRow}>{TABS.map((t) => renderTab(t))}</View>
+    <View style={[s.tabbar, { backgroundColor: p.surface }]} accessibilityRole="navigation" accessibilityLabel="Main">
+      <View style={s.tabRow} accessibilityRole="tablist">{TABS.map((t) => renderTab(t))}</View>
       <Pressable
         onPress={onAdd}
         accessibilityLabel="Add transaction"
@@ -158,30 +146,23 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
 }
 
 const s = StyleSheet.create({
-  statusbar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 22,
-    paddingTop: 10,
-    paddingBottom: 4,
-  },
-  statusText: { fontSize: 13, fontFamily: font.bold },
   appbar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: metric.pad,
-    paddingTop: 8,
+    paddingTop: Platform.OS === 'web' ? 8 : 20,
     paddingBottom: 12,
   },
   appbarMain: { flex: 1, minWidth: 0 },
   appbarTitle: { fontSize: type.title, fontFamily: font.bold, letterSpacing: -0.4 },
   appbarSub: { fontSize: type.label, marginTop: 2 },
   iconbtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    // 44 is the minimum comfortable tap target; at 38 the eye was the one control
+    // in the app under it.
+    width: metric.tap,
+    height: metric.tap,
+    borderRadius: metric.tap / 2,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -196,7 +177,7 @@ const s = StyleSheet.create({
   tabRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 1 },
   tabIcon: { fontSize: 19, lineHeight: 22 },
-  tabLabel: { fontSize: 9.5, fontFamily: font.bold },
+  tabLabel: { fontSize: 11, fontFamily: font.bold },
   /* Floated fully clear of the bar, not straddling it. bottom: metric.tabbar
      puts the circle's underside on the bar's top edge, so it sits entirely in
      the content area above and cannot cover a tab — no notch, no gutter, and

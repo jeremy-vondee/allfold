@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 
 import { memoryStore } from '../src/logic/storage.ts';
 import {
-  DATA_KEY, clearData, fromStored, loadData, parseStored, saveData, seedData, toStored,
+  DATA_KEY, clearData, emptyData, fromStored, loadData, parseStored, saveData, seedData, startEmpty, toStored,
 } from '../src/logic/store.ts';
 import { fromMinor, toMinor } from '../src/logic/money.ts';
 import { demoData } from '../src/data/demo.ts';
@@ -100,8 +100,63 @@ test('a wrong version is refused', () => {
   assert.equal(parseStored({ version: 99, wallets: [{ id: 'w', name: 'n', emoji: 'e', tint: 't' }] }), null);
 });
 
-test('a blob with no wallets is refused, because there is nothing to show', () => {
-  assert.equal(parseStored({ version: 1, wallets: [] }), null);
+test('a blob with no wallets key at all is corrupt, not empty', () => {
+  // Absent or non-list `wallets` is a blob we cannot trust; only an empty *list*
+  // is a real empty ledger.
+  assert.equal(parseStored({ version: 1 }), null);
+  assert.equal(parseStored({ version: 1, wallets: 'nope' }), null);
+});
+
+test('an empty wallet list is a valid empty ledger, not a corrupt blob', () => {
+  // The distinction matters: treating empty as corrupt is what made a deleted
+  // ledger come back as demo data on the next load.
+  const parsed = parseStored({ version: 1, wallets: [] });
+  assert.ok(parsed);
+  assert.deepEqual(parsed.wallets, []);
+});
+
+test('an empty ledger round-trips without reseeding', () => {
+  const kv = memoryStore({ [DATA_KEY]: JSON.stringify(toStored(emptyData())) });
+  const { data, seeded } = loadData(kv);
+  assert.equal(seeded, false, 'an empty ledger must not be reported as seeded');
+  assert.equal(data.wallets.length, 0);
+  // And it stays empty on the next load, rather than the seed reappearing.
+  const again = loadData(kv);
+  assert.equal(again.data.wallets.length, 0);
+});
+
+test('startEmpty persists a fresh ledger that survives a reload', () => {
+  const kv = memoryStore();
+  loadData(kv); // first run seeds
+  const empty = startEmpty(kv);
+  assert.equal(empty.wallets.length, 0);
+  const reloaded = loadData(kv);
+  assert.equal(reloaded.data.wallets.length, 0);
+  assert.equal(reloaded.seeded, false);
+});
+
+test('a fresh start carries the core categories, so the picker is never blank', () => {
+  const kv = memoryStore();
+  const fresh = startEmpty(kv);
+  assert.ok(fresh.categories.length > 0, 'a fresh start must have categories to label with');
+  // But nothing that could be mistaken for the user's money.
+  assert.equal(fresh.wallets.length, 0);
+  assert.equal(fresh.accounts.length, 0);
+  assert.equal(fresh.transactions.length, 0);
+  // And the categories survive a reload rather than reseeding.
+  const reloaded = loadData(kv);
+  assert.equal(reloaded.data.categories.length, fresh.categories.length);
+});
+
+test('the seeded categories are all unique and usable', () => {
+  const fresh = startEmpty(memoryStore());
+  const ids = new Set(fresh.categories.map((c) => c.id));
+  assert.equal(ids.size, fresh.categories.length, 'seeded category ids collide');
+  for (const c of fresh.categories) {
+    assert.ok(c.name.trim().length > 0, 'a seeded category has no name');
+    assert.ok(c.emoji.trim().length > 0, `${c.name} has no emoji`);
+    assert.equal(c.parentId, undefined, 'a seeded category should be top-level');
+  }
 });
 
 test('one bad row is dropped without discarding the rest', () => {

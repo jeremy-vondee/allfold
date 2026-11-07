@@ -25,6 +25,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { HERO_NEG, HERO_POS, font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
+import { useReducedMotion } from './a11y';
 import { useApp } from '../state/AppState';
 import { Text } from './Text';
 
@@ -42,6 +43,7 @@ export function Card({
   tappable?: boolean;
 }) {
   const { palette: p } = useTheme();
+  const reduceMotion = useReducedMotion();
   const base: ViewStyle = {
     backgroundColor: p.surface2,
     borderColor: p.border,
@@ -55,7 +57,18 @@ export function Card({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [base, style, pressed && tappable !== false ? { transform: [{ scale: 0.985 }] } : null]}
+      // A 1.5% scale on its own is almost invisible, so the press also lifts the
+      // surface one step (surface2 -> surface3). That reads as a press even on a
+      // large card where the scale is imperceptible. The scale is dropped when
+      // the user has asked for reduced motion; the colour change is not motion
+      // and stays.
+      style={({ pressed }) => [
+        base,
+        style,
+        pressed && tappable !== false
+          ? { backgroundColor: p.surface3, ...(reduceMotion ? null : { transform: [{ scale: 0.99 }] }) }
+          : null,
+      ]}
     >
       {children}
     </Pressable>
@@ -256,15 +269,27 @@ export function SectionHead({
   title,
   action,
   onAction,
+  level = 2,
 }: {
   title: string;
   action?: string;
   onAction?: () => void;
+  /** Heading level for screen readers. Sections sit under the screen title, so
+      the default is 2; a section inside a section can ask for 3. */
+  level?: 2 | 3;
 }) {
   const { palette: p } = useTheme();
   return (
     <View style={s.shead}>
-      <Text style={[s.sheadTitle, { color: p.text }]}>{title}</Text>
+      {/* A real heading, not a styled div: screen-reader users need to jump
+          between sections, and an unmarked div gives them no landmarks at all. */}
+      <Text
+        accessibilityRole="header"
+        aria-level={level}
+        style={[s.sheadTitle, { color: p.text }]}
+      >
+        {title}
+      </Text>
       {action ? (
         <Pressable onPress={onAction} hitSlop={8}>
           <Text style={[s.sheadLink, { color: p.accent }]}>{action}</Text>
@@ -279,14 +304,45 @@ export function Muted({ children, size = type.label }: { children: React.ReactNo
   return <Text style={{ color: p.text2, fontSize: size }}>{children}</Text>;
 }
 
-export function Empty({ title, hint }: { title: string; hint?: string }) {
+export function Empty({
+  title,
+  hint,
+  action,
+  onAction,
+}: {
+  title: string;
+  hint?: string;
+  /** Optional call to action. An empty state that only says "nothing here" leaves
+      a new user stuck; the button is what turns it into a way forward. */
+  action?: string;
+  onAction?: () => void;
+}) {
   const { palette: p } = useTheme();
   return (
     <View style={s.empty}>
       <Text style={{ color: p.text, fontSize: type.body, fontFamily: font.bold }}>{title}</Text>
       {hint ? <Text style={{ color: p.text2, fontSize: type.label, textAlign: 'center' }}>{hint}</Text> : null}
+      {action && onAction ? (
+        <Pressable
+          onPress={onAction}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            s.emptyBtn,
+            { backgroundColor: p.accent },
+            pressed ? { opacity: 0.85 } : null,
+          ]}
+        >
+          <Text style={{ color: p.accentInk, fontSize: type.label, fontFamily: font.bold }}>{action}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
+}
+
+/** A hairline rule between blocks inside a card. */
+export function Divider() {
+  const { palette: p } = useTheme();
+  return <View style={{ height: 1, backgroundColor: p.border, marginVertical: 4 }} />;
 }
 
 /** A progress bar, for a budget. Turns amber near the limit and red past it. */
@@ -407,6 +463,7 @@ const s = StyleSheet.create({
   sheadTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   sheadLink: { fontSize: type.label, fontFamily: font.bold },
   empty: { padding: 24, alignItems: 'center', gap: 4 },
+  emptyBtn: { marginTop: 12, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 999 },
   progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 8 },
   progressFill: { height: '100%', borderRadius: 999 },
   /* The blurred figure. `filter` blurs the glyphs, so no overflow clip and no

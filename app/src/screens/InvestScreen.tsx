@@ -20,14 +20,15 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, CHART_COLORS, KIND_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
   allocationByHolding, allocationByKind, holdingCost, holdingDayChangePct, holdingPrice,
-  holdingValue, pctChange, portfolioCost, portfolioDayChange, portfolioDayChangePct, portfolioValue,
+  holdingValue, investPrerequisite, pctChange, portfolioCost, portfolioDayChange,
+  portfolioDayChangePct, portfolioValue,
 } from '../logic/finance';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
@@ -50,6 +51,27 @@ export function InvestScreen() {
 
   const kinds = ['All', ...new Set(data.holdings.map((h) => h.kind))];
   const holdings = kind === 'All' ? data.holdings : data.holdings.filter((h) => h.kind === kind);
+
+  // A holding needs an investment account, and an account needs a wallet. On a
+  // fresh install there are none of either, so a plain "Add a holding" button
+  // lands on a dead end that names the missing step without offering it. Point
+  // the button at whichever prerequisite is missing, and pre-fill what we can.
+  const needs = investPrerequisite(data);
+  const addHolding = () => {
+    if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
+    if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
+    return nav.push({ name: 'editHolding', id: 'new' });
+  };
+  const addLabel =
+    needs === 'wallet' ? 'Add a wallet'
+      : needs === 'account' ? 'Add an investment account'
+        : 'Add a holding';
+  const emptyHint =
+    needs === 'wallet'
+      ? 'Investments live in their own wallet. Add one to start tracking holdings.'
+      : needs === 'account'
+        ? 'A holding needs an investment account to sit in. Add one, then add holdings to it.'
+        : 'Add a stock, ETF, fund or coin to start tracking it.';
 
   // The allocation pie. By kind it answers "what am I exposed to", by holding
   // "what do I own" — both are useful, so it switches rather than picking one.
@@ -123,16 +145,20 @@ export function InvestScreen() {
             ))}
           </View>
         </View>
-        <View style={s.donutWrap}>
-          <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
-          <Legend parts={parts} />
-        </View>
+        {total === 0 ? (
+          <Empty title="Nothing to allocate yet" hint="Add a holding to see the split." />
+        ) : (
+          <View style={s.donutWrap}>
+            <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
+            <Legend parts={parts} />
+          </View>
+        )}
       </Card>
 
       <SectionHead
         title="BY HOLDING"
         action="+ Add"
-        onAction={() => nav.push({ name: 'editHolding', id: 'new' })}
+        onAction={addHolding}
       />
 
       <View style={s.chips}>
@@ -142,33 +168,49 @@ export function InvestScreen() {
       </View>
 
       <Card>
-        {holdings.map((h, i) => {
-          const priced = holdingPrice(data, h);
-          const v = holdingValue(h, priced.price);
-          const c = holdingCost(h);
-          const g = v - c;
-          const dPct = holdingDayChangePct(data, h);
-          const account = data.accounts.find((a) => a.id === h.accountId);
-          return (
-            <Row
-              key={h.id}
-              last={i === holdings.length - 1}
-              onPress={() => nav.push({ name: 'holding', id: h.id })}
-              avatar={<TickerBadge symbol={h.symbol} />}
-              title={h.symbol}
-              subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
-              amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
-              amountSub={
-                <MaybeHidden><Text style={{ fontSize: 11, color: (dPct ?? g) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
-                  {dPct !== undefined
-                    ? `${dPct >= 0 ? '+' : ''}${dPct.toFixed(2)}% today`
-                    : `${g >= 0 ? '+' : ''}${figure(g, h.currency, ROW_ROOM)} · ${pctChange(v, c) >= 0 ? '+' : ''}${pctChange(v, c).toFixed(1)}%`}
-                </Text></MaybeHidden>
-              }
-              right={priced.live ? <LiveDot /> : undefined}
-            />
-          );
-        })}
+        {total === 0 ? (
+          <Empty
+            title="No holdings yet"
+            hint={emptyHint}
+            action={addLabel}
+            onAction={addHolding}
+          />
+        ) : holdings.length === 0 ? (
+          <Empty
+            title={`No ${kind} holdings`}
+            hint="Pick another kind, or add one."
+            action={`Add ${kind}`}
+            onAction={addHolding}
+          />
+        ) : (
+          holdings.map((h, i) => {
+            const priced = holdingPrice(data, h);
+            const v = holdingValue(h, priced.price);
+            const c = holdingCost(h);
+            const g = v - c;
+            const dPct = holdingDayChangePct(data, h);
+            const account = data.accounts.find((a) => a.id === h.accountId);
+            return (
+              <Row
+                key={h.id}
+                last={i === holdings.length - 1}
+                onPress={() => nav.push({ name: 'holding', id: h.id })}
+                avatar={<TickerBadge symbol={h.symbol} />}
+                title={h.symbol}
+                subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
+                amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
+                amountSub={
+                  <MaybeHidden><Text style={{ fontSize: 11, color: (dPct ?? g) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                    {dPct !== undefined
+                      ? `${dPct >= 0 ? '+' : ''}${dPct.toFixed(2)}% today`
+                      : `${g >= 0 ? '+' : ''}${figure(g, h.currency, ROW_ROOM)} · ${pctChange(v, c) >= 0 ? '+' : ''}${pctChange(v, c).toFixed(1)}%`}
+                  </Text></MaybeHidden>
+                }
+                right={priced.live ? <LiveDot /> : undefined}
+              />
+            );
+          })
+        )}
       </Card>
 
       <SectionHead title={hasDay ? 'MOVERS TODAY' : 'TOP MOVERS'} />

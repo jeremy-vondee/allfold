@@ -486,6 +486,33 @@ export function activeCurrencies(active: CurrencyCode[]): CurrencyCode[] {
   return active.filter(isKnownCurrency);
 }
 
+/** The ledgers a first run should open on: the primary plus any others the user
+    picked, de-duplicated and filtered to currencies the app can label.
+
+    The primary is always included and always first — every figure needs a
+    currency to be shown in, and the Wallets hero leads with it. This is the rule
+    that replaced the demo defaults: opening on GBP must mean one ledger, not the
+    four currencies the sample data happened to use. */
+export function chosenCurrencies(primary: CurrencyCode, others: readonly CurrencyCode[] = []): CurrencyCode[] {
+  return [...new Set([primary, ...others.filter(isKnownCurrency)])];
+}
+
+/* ---------------- what a holding needs first ---------------- */
+
+/** The step that stands between an empty Invest tab and a first holding.
+
+    A holding sits in an investment account, and an account sits in a wallet, so
+    on a fresh install there is nothing to add a holding *to*. Rather than send
+    the user into an editor that cannot save, the Invest empty state asks for
+    whichever prerequisite is missing. */
+export type InvestPrerequisite = 'wallet' | 'account' | 'holding';
+
+export function investPrerequisite(data: FinanceData): InvestPrerequisite {
+  if (data.wallets.length === 0) return 'wallet';
+  if (!data.accounts.some((a) => a.type === 'Investment')) return 'account';
+  return 'holding';
+}
+
 /* ---------------- cash-flow forecast ---------------- */
 
 /** How far ahead the forecast looks. */
@@ -518,6 +545,32 @@ export function plannedFor(data: FinanceData, currency?: CurrencyCode | null, to
 /** A planned amount, converted only when a single figure is wanted. */
 export function plannedAmount(data: FinanceData, p: Planned, single: boolean): number {
   return single ? p.amount : conv(p.amount, p.currency, data.displayCurrency, data.rates.gbpPerUnit);
+}
+
+/** The total of some planned payments, in ONE currency.
+
+    Pass payments already filtered to a single currency and `single: true`, or the
+    sum crosses currencies and stops being a figure. The display currency leads the
+    order so the block a reader cares about is first and does not move around as
+    payment dates change; the rest are alphabetical. */
+export function plannedTotal(data: FinanceData, planned: Planned[], single: boolean): number {
+  return planned.reduce((sum, p) => sum + plannedAmount(data, p, single), 0);
+}
+
+/** The currencies a set of planned payments is denominated in, display currency
+    first. A forecast is reported one currency at a time — see plannedTotal. */
+export function plannedCurrencies(data: FinanceData, planned: Planned[]): CurrencyCode[] {
+  return [...new Set(planned.map((p) => p.currency))].sort((a, b) => {
+    if (a === data.displayCurrency) return -1;
+    if (b === data.displayCurrency) return 1;
+    return a.localeCompare(b);
+  });
+}
+
+/** What the accounts in one currency hold, added up — never converted. The
+    per-currency counterpart of `netWorth`. */
+export function balanceOf(data: FinanceData, currency: CurrencyCode): number {
+  return data.accounts.filter((a) => a.currency === currency).reduce((s, a) => s + a.balance, 0);
 }
 
 /** Planned payments beyond the window — the "later" list. */

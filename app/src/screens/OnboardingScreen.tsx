@@ -27,7 +27,7 @@ import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { currencyInfo, currencyPickerOrder } from '../data/currencies';
+import { currencyInfo, currencyPickerOrder, suggestedCurrency } from '../data/currencies';
 import { useApp } from '../state/AppState';
 import type { CurrencyCode } from '../types';
 import { Text, TextInput } from '../ui/Text';
@@ -40,8 +40,13 @@ export function OnboardingScreen() {
   const [picked, setPicked] = useState<CurrencyCode | null>(null);
   const [others, setOthers] = useState<CurrencyCode[]>([]);
   const [shortNumbers, setShortNumbers] = useState(false);
+  // Default to an empty ledger. Opening someone's brand-new app on £31k of
+  // invented balances, presented as if it were theirs, is the one thing a money
+  // app must not do — so the sample data is opt-in and labelled.
+  const [sample, setSample] = useState(false);
 
   const order = useMemo(() => currencyPickerOrder(), []);
+  const suggestion = useMemo(() => suggestedCurrency(), []);
   const needle = q.trim().toLowerCase();
   const matches = order.filter((c) => {
     const info = currencyInfo(c);
@@ -64,7 +69,7 @@ export function OnboardingScreen() {
   const finish = () => {
     if (!picked) return;
     app.setSetting('shortNumbers', shortNumbers);
-    app.completeOnboarding(picked, others);
+    app.completeOnboarding(picked, others, sample);
   };
 
   const chosenCount = picked ? others.length + 1 : 0;
@@ -85,7 +90,26 @@ export function OnboardingScreen() {
             any others you keep. Each is its own ledger; amounts are never mixed
             between them.
           </Text>
+          <Text style={[s.lede, { color: p.text2, marginTop: 8 }]}>
+            You start with an empty app. Nothing is added for you.
+          </Text>
         </View>
+
+        {suggestion && !needle ? (
+          <Pressable
+            onPress={() => onTap(suggestion)}
+            accessibilityRole="button"
+            accessibilityLabel={`Use ${suggestion}, suggested for your region`}
+            style={[s.suggest, { backgroundColor: p.accentSoft, borderColor: p.accent }]}
+          >
+            <Text style={[s.suggestText, { color: p.text }]}>
+              {currencyInfo(suggestion)?.flag ?? '🏳️'}  Use {suggestion}
+              {' — '}
+              {currencyInfo(suggestion)?.name ?? suggestion}
+            </Text>
+            <Text style={[s.suggestHint, { color: p.text2 }]}>Suggested for your region</Text>
+          </Pressable>
+        ) : null}
 
         <Search value={q} onChange={setQ} placeholder="Search currencies…" />
 
@@ -182,17 +206,43 @@ export function OnboardingScreen() {
       {/* Pinned, so it is reachable without scrolling however long the grid is. */}
       <View style={[s.footer, { backgroundColor: p.bg, borderColor: p.border }]}>
         <Pressable
+          onPress={() => setSample((v) => !v)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: sample }}
+          accessibilityLabel="Explore with sample data"
+          style={s.sampleRow}
+        >
+          <View
+            style={[
+              s.sampleBox,
+              { borderColor: sample ? p.accent : p.border, backgroundColor: sample ? p.accent : 'transparent' },
+            ]}
+          >
+            {sample ? <Text style={[s.sampleTick, { color: p.accentInk }]}>✓</Text> : null}
+          </View>
+          <View style={s.sampleMeta}>
+            <Text style={[s.sampleLabel, { color: p.text }]}>Explore with sample data</Text>
+            <Text style={[s.sampleSub, { color: p.text2 }]}>
+              Adds example wallets, accounts and history so you can look around.
+              Not your money. You can reset it any time.
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
           onPress={finish}
           disabled={!picked}
           accessibilityRole="button"
+          accessibilityState={{ disabled: !picked }}
           accessibilityLabel="Start using Allfold"
           style={[
             s.cta,
-            { backgroundColor: p.accent, borderColor: p.border },
-            !picked && s.ctaOff,
+            {
+              backgroundColor: picked ? p.accent : p.surface3,
+              borderColor: picked ? p.border : p.border,
+            },
           ]}
         >
-          <Text style={[s.ctaText, { color: p.accentInk }]}>
+          <Text style={[s.ctaText, { color: picked ? p.accentInk : p.text2 }]}>
             {picked
               ? `Start with ${chosenCount} ${chosenCount === 1 ? 'currency' : 'currencies'}`
               : 'Pick a primary currency to start'}
@@ -227,7 +277,8 @@ function Search({
         placeholder={placeholder}
         placeholderTextColor={p.text3}
         style={[s.searchInput, { color: p.text }]}
-        autoCapitalize="characters"
+        autoCapitalize="none"
+        autoCorrect={false}
       />
     </View>
   );
@@ -254,6 +305,18 @@ const s = StyleSheet.create({
     marginBottom: 12,
   },
   searchInput: { flex: 1, fontSize: 15, paddingVertical: 0 },
+  suggest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: metric.radiusSm,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 12,
+  },
+  suggestText: { fontSize: 14, fontFamily: font.bold },
+  suggestHint: { fontSize: type.tiny },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 },
   cell: {
     width: '31.5%',
@@ -301,8 +364,21 @@ const s = StyleSheet.create({
   segLabel: { fontSize: 14, fontFamily: font.bold },
   segSample: { fontSize: type.label },
   cta: { borderRadius: metric.radiusSm, borderWidth: 1, paddingVertical: 15, alignItems: 'center' },
-  ctaOff: { opacity: 0.45 },
   ctaText: { fontSize: 15, fontFamily: font.bold },
+  sampleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingBottom: 12 },
+  sampleBox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  sampleTick: { fontSize: 13, fontFamily: font.bold, lineHeight: 16 },
+  sampleMeta: { flex: 1 },
+  sampleLabel: { fontSize: 14, fontFamily: font.bold },
+  sampleSub: { fontSize: type.tiny, marginTop: 2, lineHeight: 15 },
   foot: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },
   footer: { paddingHorizontal: metric.pad, paddingTop: 10, paddingBottom: 14, borderTopWidth: 1 },
 });
