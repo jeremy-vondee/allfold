@@ -21,10 +21,10 @@
 
 import type {
   Account, AccountType, Budget, Category, Holding, HoldingKind, Instrument,
-  Planned, Transaction, Transfer, Wallet,
+  Planned, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
-import { isKnownCurrency } from '../data/currencies.ts';
+import { flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
 import { fromMinor, toMinor } from './money.ts';
 import type { LoadedData } from './store.ts';
 
@@ -323,35 +323,34 @@ export interface WalletInput {
   tint: string;
   note?: string;
   investment?: boolean;
-  /** The one currency this wallet holds, or null for multi-currency. */
-  currency?: CurrencyCode | null;
+  /** The one currency this wallet holds. Required: every wallet is single-currency. */
+  currency: CurrencyCode;
 }
 
 export function addWallet(d: LoadedData, input: WalletInput): Result {
   if (!isText(input.name)) return fail('Give the wallet a name.');
-  if (input.currency && !isKnownCurrency(input.currency)) {
-    return fail('That currency is not one the app knows.');
-  }
+  if (!isKnownCurrency(input.currency)) return fail('Pick a currency for the wallet.');
   const wallet: Wallet = {
     id: newId('w'),
     name: input.name.trim(),
     emoji: isText(input.emoji) ? input.emoji : '💼',
     tint: isText(input.tint) ? input.tint : '#2f6bff',
     note: input.note?.trim() ?? '',
+    currency: input.currency,
   };
   if (input.investment) wallet.investment = true;
-  if (input.currency) wallet.currency = input.currency;
   return done({ ...d, wallets: [...d.wallets, wallet] });
 }
 
 export function updateWallet(d: LoadedData, id: string, patch: Partial<WalletInput>): Result {
   if (!d.wallets.some((w) => w.id === id)) return fail('That wallet no longer exists.');
 
-  // Pinning a wallet to a currency is only allowed when every account already in
-  // it is in that currency. Otherwise the pin would strand the others: the
+  // Changing a wallet's currency is only allowed when every account already in
+  // it is in that currency. Otherwise the change would strand the others: the
   // wallet would show one currency while holding a different one, and the
   // account screens would disagree with the total.
-  if (patch.currency) {
+  if (patch.currency !== undefined) {
+    if (!isKnownCurrency(patch.currency)) return fail('Pick a currency for the wallet.');
     const offCurrency = d.accounts.filter((a) => a.walletId === id && a.currency !== patch.currency);
     if (offCurrency.length > 0) {
       return fail(
@@ -370,6 +369,7 @@ export function updateWallet(d: LoadedData, id: string, patch: Partial<WalletInp
         emoji: patch.emoji !== undefined && isText(patch.emoji) ? patch.emoji : w.emoji,
         tint: patch.tint !== undefined && isText(patch.tint) ? patch.tint : w.tint,
         note: patch.note !== undefined ? patch.note.trim() : w.note,
+        currency: patch.currency !== undefined ? patch.currency : w.currency,
       };
       if (patch.investment !== undefined) {
         // An investment wallet is flagged, not a separate type; clearing the
@@ -377,11 +377,6 @@ export function updateWallet(d: LoadedData, id: string, patch: Partial<WalletInp
         // shape stays as it was for a plain wallet.
         if (patch.investment) next.investment = true;
         else delete next.investment;
-      }
-      if (patch.currency !== undefined) {
-        // Null (or empty) clears the pin, back to a multi-currency wallet.
-        if (patch.currency) next.currency = patch.currency;
-        else delete next.currency;
       }
       return next;
     }),
@@ -415,18 +410,20 @@ export interface AccountInput {
   balance?: number;
 }
 
-/** The currency a wallet is pinned to, or undefined for a multi-currency wallet. */
+/** The currency a wallet holds. Every wallet has one; this exists so the rule is
+    read from a single place rather than repeated at each call site. */
 export function walletCurrency(d: LoadedData, walletId: string): CurrencyCode | undefined {
   return d.wallets.find((w) => w.id === walletId)?.currency;
 }
 
-/** Refuse an account whose currency does not match its wallet's pin. A pinned
-    wallet holds exactly one currency, so admitting another would contradict the
-    pin the moment the account was saved. */
-function pinnedMismatch(d: LoadedData, walletId: string, currency: CurrencyCode): string | null {
-  const pin = walletCurrency(d, walletId);
-  if (pin && pin !== currency) {
-    return `That wallet holds only ${pin}. Add the account to a ${currency} wallet, or clear the wallet's currency.`;
+/** Refuse an account whose currency does not match its wallet's. A wallet holds
+    exactly one currency, so admitting another would contradict it the moment the
+    account was saved — and would leave the wallet showing one currency while
+    holding an account in another. */
+function currencyMismatch(d: LoadedData, walletId: string, currency: CurrencyCode): string | null {
+  const held = walletCurrency(d, walletId);
+  if (held && held !== currency) {
+    return `That wallet holds only ${held}. Add the account to a ${currency} wallet, or change the wallet's currency.`;
   }
   return null;
 }
@@ -435,7 +432,7 @@ export function addAccount(d: LoadedData, input: AccountInput): Result {
   if (!d.wallets.some((w) => w.id === input.walletId)) return fail('That wallet does not exist.');
   if (!isText(input.name)) return fail('Give the account a name.');
   if (!isKnownCurrency(input.currency)) return fail('That currency is not one the app knows.');
-  const mismatch = pinnedMismatch(d, input.walletId, input.currency);
+  const mismatch = currencyMismatch(d, input.walletId, input.currency);
   if (mismatch) return fail(mismatch);
   const account: Account = {
     id: newId('a'),
@@ -447,6 +444,45 @@ export function addAccount(d: LoadedData, input: AccountInput): Result {
     balance: isNum(input.balance) ? input.balance : 0,
   };
   return done({ ...d, accounts: [...d.accounts, account] });
+}
+
+/** Add an account in a currency, creating the wallet it needs first.
+
+    A wallet holds exactly one currency and an account follows its wallet, so an
+    account in a currency with no wallet yet needs a wallet to exist before it
+    can. Doing that as two mutations means the second can be abandoned — the user
+    creates the wallet, then backs out — and, worse, an account editor opened for
+    a walletless currency falls back to whatever wallet is first in the dataset,
+    which is how an AED account was created inside the GBP wallet. This does both
+    in one step, so the wallet the account lands in is always one in its own
+    currency and can never be a different one.
+
+    `walletId` names an existing wallet to use; leave it out and one in
+    `currency` is created. A `walletId` in the wrong currency is refused rather
+    than honoured, because honouring it is the bug this exists to prevent. */
+export function addAccountWithWallet(
+  d: LoadedData,
+  input: Omit<AccountInput, 'walletId'> & { walletId?: string },
+): Result {
+  // Checked before any wallet is made, so a refused account leaves nothing
+  // behind — not even the wallet it would have needed.
+  if (!isKnownCurrency(input.currency)) return fail('That currency is not one the app knows.');
+  if (!isText(input.name)) return fail('Give the account a name.');
+
+  if (input.walletId) return addAccount(d, { ...input, walletId: input.walletId });
+
+  const existing = d.wallets.find((w) => w.currency === input.currency);
+  if (existing) return addAccount(d, { ...input, walletId: existing.id });
+
+  const wallet: Wallet = {
+    id: newId('w'),
+    name: `${nameFor(input.currency)} wallet`,
+    emoji: flagFor(input.currency),
+    tint: '#2f6bff',
+    note: '',
+    currency: input.currency,
+  };
+  return addAccount({ ...d, wallets: [...d.wallets, wallet] }, { ...input, walletId: wallet.id });
 }
 
 /** Change an account's details. The currency is deliberately not editable: the
@@ -466,10 +502,10 @@ export function updateAccount(d: LoadedData, id: string, patch: AccountPatch): R
   if (patch.walletId !== undefined && !d.wallets.some((w) => w.id === patch.walletId)) {
     return fail('That wallet does not exist.');
   }
-  // Moving an account into a wallet pinned to another currency is refused for
-  // the same reason adding one is: the wallet would hold two currencies.
+  // Moving an account into a wallet in another currency is refused for the same
+  // reason adding one is: the wallet would hold two currencies.
   if (patch.walletId !== undefined && patch.walletId !== account.walletId) {
-    const mismatch = pinnedMismatch(d, patch.walletId, account.currency);
+    const mismatch = currencyMismatch(d, patch.walletId, account.currency);
     if (mismatch) return fail(mismatch);
   }
   if (patch.balance !== undefined && !isNum(patch.balance)) return fail('That balance is not a number.');
@@ -580,7 +616,170 @@ export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch): R
 
 export function deleteHolding(d: LoadedData, id: string): Result {
   if (!d.holdings.some((h) => h.id === id)) return fail('That holding no longer exists.');
-  return done({ ...d, holdings: d.holdings.filter((h) => h.id !== id) });
+  // The trades go with it. A trade names a holding, so leaving them behind would
+  // be a history of something the app can no longer show.
+  return done({
+    ...d,
+    holdings: d.holdings.filter((h) => h.id !== id),
+    trades: (d.trades ?? []).filter((t) => t.holdingId !== id),
+  });
+}
+
+/* ---------------- trades ---------------- */
+
+/** What the trade editor collects. A buy may open a new position (`instrument`)
+    or add to one already held (`holdingId`); a sell always names a holding. */
+export interface TradeInput {
+  accountId: string;
+  /** The position being added to or sold from. Omitted on a buy that opens a
+      new position, where `instrument` names what is being bought. */
+  holdingId?: string;
+  /** The instrument to open a position in. Ignored when `holdingId` is set. */
+  instrument?: {
+    kind: HoldingKind;
+    symbol: string;
+    name: string;
+    currency: CurrencyCode;
+    sector?: string;
+  };
+  date: string;
+  side: TradeSide;
+  qty: number;
+  /** Price per unit, in the instrument's currency. */
+  price: number;
+  /** Commission, in the account's currency. */
+  fee?: number;
+  /** Instrument currency -> account currency, at the time of the trade. 1 when
+      they match. Passed in rather than read from a rate table, so this stays
+      pure and the rate used is the one the user saw. */
+  fxRate?: number;
+  note?: string;
+}
+
+/** Record a trade: move the cash, move the position, keep the history.
+
+    The three effects of one trade, and why each is done the way it is:
+
+    - **Cash** moves in the *account's* currency, because that is where the money
+      sits. A USD stock bought in a GBP account converts at the trade's rate, so
+      the account's cash drops by the sterling cost, not the dollar cost. The
+      figure is stored on the trade, so a later rate change cannot rewrite it.
+    - **Position**: a buy raises the quantity and re-averages the cost (the
+      commission is *not* folded into the average — it is a cost of trading, not
+      a cost of the share, and folding it in would overstate the break-even
+      price). A sell lowers the quantity and keeps the average, realising a gain
+      on an average-cost basis. A sell of everything removes the holding, since a
+      zero-unit position is not a position.
+    - **History**: the trade is appended, so the position has a past.
+
+    Refusals are returned, so a refused trade leaves the dataset untouched. */
+export function recordTrade(d: LoadedData, input: TradeInput): Result {
+  const account = d.accounts.find((a) => a.id === input.accountId);
+  if (!account) return fail('That account does not exist.');
+  if (account.type !== 'Investment') return fail('Trades belong in an investment account.');
+  if (!isText(input.date)) return fail('A date is needed.');
+  if (input.side !== 'Buy' && input.side !== 'Sell') return fail('A trade is a buy or a sell.');
+  if (!isNum(input.qty) || input.qty <= 0) return fail('Enter a quantity greater than zero.');
+  if (!isNum(input.price) || input.price < 0) return fail('Enter a valid price.');
+  const fee = input.fee ?? 0;
+  if (!isNum(fee) || fee < 0) return fail('Enter a valid fee.');
+  const fxRate = input.fxRate ?? 1;
+  if (!isNum(fxRate) || fxRate <= 0) return fail('That exchange rate is not usable.');
+
+  const existing = input.holdingId
+    ? d.holdings.find((h) => h.id === input.holdingId)
+    : undefined;
+  if (input.holdingId && !existing) return fail('That holding no longer exists.');
+
+  // A holding belongs to the account it was bought in; selling it through
+  // another account would move cash from one ledger against a position in
+  // another, which is the kind of mismatch the app refuses elsewhere.
+  if (existing && existing.accountId !== input.accountId) {
+    return fail('That holding belongs to a different account.');
+  }
+
+  const instrument = input.instrument;
+  if (!existing && !instrument) return fail('Pick an instrument first.');
+  const currency = existing?.currency ?? instrument!.currency;
+  if (!isKnownCurrency(currency)) return fail('That currency is not one the app knows.');
+  if (!existing && !isText(instrument!.symbol)) return fail('Pick an instrument first.');
+
+  const gross = input.qty * input.price * fxRate;
+  // A buy takes cash and a sell adds it; the commission always reduces cash, so
+  // it is subtracted on a buy and on a sell alike.
+  const cash = input.side === 'Buy' ? -(gross + fee) : gross - fee;
+
+  if (input.side === 'Sell') {
+    if (!existing) return fail('There is nothing to sell.');
+    if (input.qty > existing.qty + 1e-9) {
+      return fail(`You only hold ${existing.qty} of ${existing.symbol}.`);
+    }
+  }
+
+  const holdingId = existing?.id ?? newId('h');
+  const holdings = existing
+    ? d.holdings.map((h) => {
+        if (h.id !== existing.id) return h;
+        if (input.side === 'Buy') {
+          const qty = h.qty + input.qty;
+          // Weighted average of what was already paid and what is being paid now.
+          const avg = (h.qty * h.avg + input.qty * input.price) / qty;
+          return { ...h, qty, avg, price: input.price };
+        }
+        const qty = h.qty - input.qty;
+        return { ...h, qty };
+      })
+    : [
+        ...d.holdings,
+        {
+          id: holdingId,
+          accountId: account.id,
+          kind: instrument!.kind,
+          symbol: instrument!.symbol.trim().toUpperCase(),
+          name: instrument!.name.trim() || instrument!.symbol.trim().toUpperCase(),
+          qty: input.qty,
+          avg: input.price,
+          price: input.price,
+          currency,
+          ...(instrument!.sector ? { sector: instrument!.sector } : {}),
+        } satisfies Holding,
+      ];
+
+  // A fully sold position is not a position. Removing it rather than leaving a
+  // zero-unit row means every screen that lists holdings stays honest, and the
+  // trade history still records what happened.
+  const soldOut = input.side === 'Sell' && existing !== undefined && existing.qty - input.qty <= 1e-9;
+
+  const trade: Trade = {
+    id: newId('tr'),
+    holdingId,
+    date: input.date,
+    side: input.side,
+    qty: input.qty,
+    price: input.price,
+    currency,
+    fee,
+    fxRate,
+    cash: fromMinor(toMinor(cash, account.currency), account.currency),
+    ...(input.side === 'Sell' && existing
+      // Average-cost basis, converted into the account's currency, with the
+      // commission taken off — what the sale actually made.
+      ? { realised: fromMinor(
+          toMinor((input.price - existing.avg) * input.qty * fxRate - fee, account.currency),
+          account.currency,
+        ) }
+      : {}),
+    note: isText(input.note ?? '') ? input.note!.trim() : '',
+  };
+
+  return done({
+    ...d,
+    accounts: d.accounts.map((a) =>
+      a.id === account.id ? { ...a, balance: adjust(a.balance, trade.cash, a.currency) } : a,
+    ),
+    holdings: soldOut ? holdings.filter((h) => h.id !== holdingId) : holdings,
+    trades: [trade, ...d.trades],
+  });
 }
 
 /* ---------------- categories ---------------- */

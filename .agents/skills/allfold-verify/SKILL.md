@@ -40,14 +40,18 @@ Run the checks in this order. Item 0 must succeed before anything else is
 trustworthy.
 
 0. **Bring the app up** — see `references/running-the-app.md`.
-1. **Contrast** (`scripts/contrast.mjs`) — the highest-value check. It is one
+1. **Inventory** — open `references/feature-checklist.md` and work down it. Every
+   feature row is answered PASS / FAIL / UNVERIFIED. This is what stops a run
+   from checking the same thing twice and missing the rest.
+2. **Contrast** (`scripts/contrast.mjs`) — the highest-value check. It is one
    token edit in `src/ui/theme.ts` that clears roughly a dozen failures at once,
    so run it first if only one check is possible.
-2. **Correctness** — the money rules. These are the gate; polish is not.
-3. **First-run and empty states.**
-4. **Accessibility and semantics.**
-5. **Build hygiene.**
-6. **Regression sweep** — confirm the checks did not themselves break the app.
+3. **Correctness** — the money rules. Run `scripts/currency-audit.mjs` first;
+   these are the gate, polish is not.
+4. **First-run and empty states.**
+5. **Accessibility and semantics.**
+6. **Build hygiene.**
+7. **Regression sweep** — confirm the checks did not themselves break the app.
 
 The detailed pass/fail definition of each numbered check lives in
 `references/checks.md`. Read it before running them; the summary here is not
@@ -100,6 +104,12 @@ A check passes only on a measured value. Specifically:
   A figure is wrong when its symbol disagrees with the currency its number is
   in — for example a naira-scale number shown with a sterling sign. Checking
   either alone misses it.
+- **One currency per wallet:** a wallet's total is an exact sum in its own
+  currency, and every account inside it is that currency. Run
+  `currency-audit.mjs` first, then confirm on a **user-created** wallet — the
+  seeded `w_invest` id hides the id-prefix bug that breaks a user-made one. Two
+  figures over the same wallet (a hero and a pie, say) must describe the same
+  money in the same currency.
 - **Empty states:** a valid but empty dataset must round-trip as empty. A
   re-seed that repopulates demo data is a failure. Distinguish "the validator
   rejected malformed data" (correct) from "the validator rejected an empty list"
@@ -132,6 +142,10 @@ from nothing.
 
 - **`references/checks.md`** — the full pass/fail definition of every check,
   plus the closed-items ledger. Read before running.
+- **`references/feature-checklist.md`** — every behaviour the app claims, as a
+  table of PASS/FAIL per feature, each pointing back to the rule in
+  `checks.md`. This is the inventory the run works through; the checks file is
+  the judgement. Read both.
 - **`references/running-the-app.md`** — build, serve, seeding, selectors, and
   the offline-font trap.
 - **`references/findings.md`** — dated record of past runs. Append, do not
@@ -143,3 +157,25 @@ from nothing.
   resolves the effective background, computes WCAG contrast, prints failures.
   Accepts `--url`, `--theme`.
 - **`scripts/probe.mjs`** — Playwright harness: launch, seed storage, screenshot.
+- **`scripts/currency-audit.mjs`** — the one-currency-per-wallet rules, run
+  against the app's own logic (not the DOM). Loads the demo data, exercises the
+  mutation layer, and prints PASS/FAIL per rule; exits non-zero on any failure.
+  Run it as part of check 1b before the live pass — it is fast and catches the
+  id-prefix and cross-currency bugs the demo data hides. Rules 6–8 cover the
+  transfer destination: a walletless currency offers to create one, every offered
+  destination is in the chosen currency, and both wallets of a two-wallet
+  currency are listed. They run against `stressDemo()`.
+
+## Demo data
+
+Two datasets, both in `app/src/data/demo.ts`:
+
+- **`demoData()`** — the seeded ledger the app opens on. Realistic, but it hides
+  three things a rule can lean on by accident: its investment wallet is named
+  `w_invest`, it has exactly one wallet per currency, and nothing keeps a currency
+  without a wallet.
+- **`stressDemo()`** — the same ledger with those three gaps closed: the
+  investment wallet gets a generated id (`w_9f3a2c`), a second EUR wallet is
+  added, and a second EUR account sits in it. Use it to test any rule about
+  investment-wallet identity, per-currency wallet grouping, or transfer
+  destinations. If a check only passes on `demoData()`, it is passing by luck.

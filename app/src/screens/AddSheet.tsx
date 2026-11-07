@@ -16,14 +16,15 @@ import { useTheme } from '../ui/ThemeProvider';
 import { useReducedMotion } from '../ui/a11y';
 import { Avatar, Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
-import { capitalise } from '../ui/forms';
+import { capitalise, Choice, ListPicker } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
-import { fxBetween, ymd } from '../logic/finance';
-import { decimalsFor } from '../data/currencies';
+import { fxBetween, transferDestination, ymd } from '../logic/finance';
+import { articleFor, decimalsFor } from '../data/currencies';
 import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
+import type { CurrencyCode } from '../types';
 
 type Mode = 'transaction' | 'transfer' | 'instrument';
 /** The entry kind shown as one row of chips at the top of the sheet. Expense,
@@ -100,8 +101,18 @@ function TransactionForm({
   const app = useApp();
   const { palette: p } = useTheme();
   const { data } = app;
+  const nav = useNav();
 
   const [accountId, setAccountId] = useState<string | null>(null);
+  // The currency is chosen before the account, the same way a transfer chooses
+  // its destination. An account carries its own currency, so without this step a
+  // currency the user keeps but has no account in is unreachable — the form could
+  // only offer accounts that already exist, and the way out was to leave, open
+  // Wallets, and come back. The account is still what the entry is booked
+  // against; the currency row only decides which accounts are on offer.
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    app.primaryCurrency as CurrencyCode,
+  );
   const [cat, setCat] = useState(data.categories[0]?.id ?? '');
   const [payee, setPayee] = useState('');
   const [amount, setAmount] = useState('');
@@ -111,15 +122,24 @@ function TransactionForm({
   const valid = Number.isFinite(parsed) && parsed > 0;
   const signed = kind === 'Expense' ? -parsed : parsed;
 
-  // Every account, in one list. There used to be a currency row above this that
-  // narrowed the list first, which meant two taps to reach an account and a
-  // currency chip that did nothing on its own. The account is the thing the
-  // transaction is booked against, so it carries its own currency on the chip
-  // and the currency row is gone.
-  const accounts = data.accounts;
+  // Every currency the user keeps, plus any an account already uses, so a ledger
+  // currency is never un-reachable. The chosen one is always present.
+  const currencyChoices = [...new Set([
+    currency,
+    ...app.activeCurrencies,
+    ...data.accounts.map((a) => a.currency),
+  ])];
+  const accounts = data.accounts.filter((a) => a.currency === currency);
   const chosen = accounts.find((a) => a.id === accountId) ?? accounts[0] ?? null;
-  const cur = chosen?.currency ?? app.primaryCurrency;
+  const cur = chosen?.currency ?? currency;
   const canSave = valid && chosen !== null;
+
+  // The way out of "I keep AED but have no AED account". It opens the account
+  // editor with the currency pre-set; saving creates the wallet the account needs,
+  // in that same currency, so the entry has somewhere to land. Nothing is created
+  // unless the user saves.
+  const addAccountHere = () =>
+    nav.push({ name: 'editAccount', id: `new::${currency}` });
 
   const save = () => {
     if (!canSave || !chosen) return;
@@ -159,6 +179,19 @@ function TransactionForm({
         />
       </Field>
 
+      <Field label="Currency">
+        <Choice
+          options={currencyChoices.map((c) => ({ value: c, label: c }))}
+          value={currency}
+          onChange={(c) => {
+            setCurrency(c);
+            // The account list follows the currency, so the selection must not
+            // stay on an account of the previous one.
+            setAccountId(null);
+          }}
+        />
+      </Field>
+
       <Field label="Account">
         <View style={s.chips}>
           {accounts.map((a) => (
@@ -171,19 +204,31 @@ function TransactionForm({
           ))}
         </View>
         {accounts.length === 0 ? (
-          <Text style={[s.sub, { color: p.text2 }]}>
-            No accounts yet. Add one in Wallets first, then come back to record a
-            transaction against it.
-          </Text>
+          <>
+            <Text style={[s.sub, { color: p.text2 }]}>
+              {data.accounts.length === 0
+                ? `No accounts yet. Add one in Wallets first, then come back to record a transaction against it.`
+                : `You have no ${currency} account yet. Add one and the entry lands there.`}
+            </Text>
+            {data.accounts.length > 0 ? (
+              <Button
+                label={`Add ${articleFor(currency)} ${currency} account`}
+                onPress={addAccountHere}
+              />
+            ) : null}
+          </>
         ) : null}
       </Field>
 
       <Field label="Category">
-        <View style={s.chips}>
-          {data.categories.map((c) => (
-            <Chip key={c.id} label={`${c.emoji} ${c.name}`} on={cat === c.id} onPress={() => setCat(c.id)} />
-          ))}
-        </View>
+        <ListPicker
+          options={data.categories.map((c) => ({ value: c.id, label: c.name, lead: c.emoji }))}
+          value={cat}
+          onChange={setCat}
+          placeholder="Pick a category"
+          searchPlaceholder="Search categories"
+          accessibilityLabel="Transaction category"
+        />
       </Field>
 
       <Field label="Payee">
@@ -230,24 +275,62 @@ function TransferForm({
 
   const first = data.accounts[0]?.id ?? '';
   const [from, setFrom] = useState(first);
-  // The destination is chosen in two steps — wallet first, then the account
-  // inside it — because an account name alone is ambiguous once you hold several
-  // in different wallets.
-  const [toWallet, setToWallet] = useState(
-    data.accounts.find((a) => a.id !== first)?.walletId ?? data.wallets[0]?.id ?? '',
-  );
+  // The destination is chosen in currency, then wallet, then the account inside
+  // it — because an account name alone is ambiguous once you hold several in
+  // different wallets, and a wallet alone cannot express "a currency I have no
+  // wallet in yet".
+  // Default to a second account in the source's own currency, so the common
+  // same-currency transfer opens ready to save. Falling back to any account
+  // would open the form on a different-currency destination, which is a choice
+  // the user should make deliberately.
+  const firstFrom = data.accounts.find((a) => a.id === first);
+  const initialTo = data.accounts.find(
+    (a) => a.id !== first && a.currency === firstFrom?.currency,
+  ) ?? data.accounts.find((a) => a.id !== first);
+  const [toWallet, setToWallet] = useState(initialTo?.walletId ?? '');
   // Start on an account other than the source, so the form never opens on the
   // same account twice.
-  const [to, setTo] = useState(data.accounts.find((a) => a.id !== first)?.id ?? '');
+  const [to, setTo] = useState(initialTo?.id ?? '');
   const [amount, setAmount] = useState('');
   const [arrives, setArrives] = useState('');
   // Until the user edits the arriving figure it tracks the market rate; after
   // that their number is the achieved fact and the rate stops driving it.
   const [arrivesTouched, setArrivesTouched] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Which currency the money lands in, chosen before the wallet. It defaults to
+  // the source account's currency, so the common same-currency transfer never
+  // sees this step. Picking another is how a user reaches a currency they hold
+  // but have not yet given a wallet — the old flow could not, because it only
+  // ever listed existing wallets and accounts.
+  const [toCurrency, setToCurrency] = useState<CurrencyCode | null>(null);
+  // The prompt that turns "I want to send AED" into "here is the AED wallet and
+  // account you need", so the dead end has a way out.
+  const [askCreate, setAskCreate] = useState(false);
 
   const fromAccount = data.accounts.find((a) => a.id === from);
   const toAccount = data.accounts.find((a) => a.id === to);
+
+  // The destination currency. Until the user picks one it follows the source, so
+  // a same-currency transfer needs no extra tap.
+  const destCurrency = toCurrency ?? fromAccount?.currency ?? '';
+  // The one place that decides where a transfer can land. The UI reads its
+  // verdicts rather than re-deriving them, so the rule lives in the logic and is
+  // testable without a browser.
+  const dest = transferDestination(data, from, destCurrency, toWallet);
+  const destCurrencyHasWallet = !dest.needsWallet;
+  const destCurrencyHasAccount = !dest.needsAccount;
+  // Currencies offered in the "to" step: the source's own first, then every
+  // active currency, then any an account already uses (so a ledger currency is
+  // never un-reachable). Deduped, source first.
+  const destCurrencyChoices = [...new Set([
+    ...(fromAccount ? [fromAccount.currency] : []),
+    ...app.activeCurrencies,
+    ...data.accounts.map((a) => a.currency),
+  ])];
+  // Only wallets in the chosen currency. A wallet holds exactly one, so a GBP
+  // wallet is never offered as the destination of an AED transfer.
+  const walletChoices = dest.wallets;
+
   const crossCurrency = !!fromAccount && !!toAccount && fromAccount.currency !== toAccount.currency;
 
   const fx = fromAccount && toAccount
@@ -260,34 +343,42 @@ function TransferForm({
   const canSave = validFrom && !!fromAccount && !!toAccount && from !== to
     && (!crossCurrency || (Number.isFinite(parsedTo) && parsedTo > 0));
 
-  const toAccountChoices = data.accounts.filter((a) => a.walletId === toWallet && a.id !== from);
+  // Accounts that can receive, from the same helper the wallet list comes from,
+  // so a stale wallet selection can never offer an account of the wrong currency.
+  const toAccountChoices = dest.accounts;
 
-  // Which currencies each wallet holds. Shown on the wallet chips so a wallet
-  // that can receive a foreign currency is visible before it is picked — the
-  // same reason the account chips carry their currency. Joined with a comma: the
-  // currencies are a list, and "GBP AED" reads as one odd label where "GBP, AED"
-  // reads as two.
+  // Which currency each wallet holds. Shown on the wallet chips so the currency
+  // is visible before the wallet is picked.
   const currenciesIn = (walletId: string) =>
-    [...new Set(data.accounts.filter((a) => a.walletId === walletId).map((a) => a.currency))].join(', ');
+    data.wallets.find((w) => w.id === walletId)?.currency ?? '';
 
-  // A transfer needs two accounts, and the destination currency may be one the
-  // user keeps but has no account in yet. Rather than refuse the save with no way
-  // forward, offer to create the account that is missing — prefilled with the
-  // currency that is missing, when there is one.
+  /** Move the whole destination to a currency, and clear any wallet/account that
+      no longer belongs to it. This is what stops a GBP wallet being left selected
+      while the money is meant to arrive in AED. */
+  const chooseDestCurrency = (c: CurrencyCode) => {
+    const next = transferDestination(data, from, c);
+    setToCurrency(c);
+    setArrivesTouched(false);
+    setAskCreate(next.needsWallet || next.needsAccount);
+    setToWallet(next.wallets[0]?.id ?? '');
+    setTo(next.accounts[0]?.id ?? '');
+  };
+
+  // A transfer needs two accounts. The destination account is always in the
+  // currency the user chose to send to. Creating it opens the account editor,
+  // which will create the wallet it needs — a wallet holds exactly one currency,
+  // so offering a different one would create the account the wallet then refuses.
   const nav = useNav();
-  const destWallet = data.wallets.find((w) => w.id === toWallet);
-  const missingCurrency =
-    app.activeCurrencies.find((c) => !data.accounts.some((a) => a.currency === c)) ??
-    destWallet?.currency ??
-    app.primaryCurrency;
+  const missingCurrency = destCurrency;
   const openNewAccount = () => {
-    const wallet = destWallet ?? data.wallets[0];
-    if (!wallet) {
-      // No wallet to put it in either: create the wallet first, then the account.
-      nav.push({ name: 'editWallet', id: `new::${missingCurrency}` });
-      return;
-    }
-    nav.push({ name: 'editAccount', id: `new:${wallet.id}:${missingCurrency}` });
+    // No wallet yet? The account editor creates one, so a single step is enough.
+    // Passing the currency and no wallet is what keeps the new account out of a
+    // wallet of another currency — the bug this replaced.
+    const wallet = data.wallets.find((w) => w.currency === missingCurrency);
+    nav.push({
+      name: 'editAccount',
+      id: `new:${wallet?.id ?? ''}:${missingCurrency}`,
+    });
   };
 
   const impliedTo = (fromAmount: number): string => {
@@ -361,10 +452,24 @@ function TransferForm({
                 onPress={() => {
                   setFrom(a.id);
                   setArrivesTouched(false);
-                  if (a.id === to) {
-                    const next = data.accounts.find((x) => x.id !== a.id);
-                    setTo(next?.id ?? '');
+                  if (toCurrency) {
+                    // The user chose a destination currency; keep it, but drop a
+                    // destination account that no longer fits (or was the source).
+                    const ok = data.accounts.find(
+                      (x) => x.id === to && x.id !== a.id && x.currency === toCurrency,
+                    );
+                    if (!ok) {
+                      const w = data.wallets.find((x) => x.currency === toCurrency);
+                      setToWallet(w?.id ?? '');
+                      setTo(data.accounts.find((x) => x.walletId === w?.id && x.currency === toCurrency && x.id !== a.id)?.id ?? '');
+                    }
+                  } else {
+                    // No explicit choice: the destination follows the source, so a
+                    // same-currency transfer stays the default.
+                    const next = data.accounts.find((x) => x.id !== a.id && x.currency === a.currency)
+                      ?? data.accounts.find((x) => x.id !== a.id);
                     setToWallet(next?.walletId ?? '');
+                    setTo(next?.id ?? '');
                   }
                 }}
               />
@@ -373,14 +478,28 @@ function TransferForm({
         )}
       </Field>
 
-      <Field label="To wallet">
-        {data.wallets.length === 0 ? (
-          <Text style={[s.sub, { color: p.text2 }]}>
-            No wallets yet. A transfer needs somewhere to land.
-          </Text>
-        ) : (
+      {/* The currency first. A transfer can land in any currency the user keeps,
+          not only one that already has a wallet — otherwise a currency with no
+          wallet yet is invisible and the money has nowhere to go. */}
+      <Field label="To currency">
+        <View style={s.chips}>
+          {destCurrencyChoices.map((c) => (
+            <Chip
+              key={c}
+              label={c}
+              on={destCurrency === c}
+              onPress={() => chooseDestCurrency(c)}
+            />
+          ))}
+        </View>
+      </Field>
+
+      {/* Only wallets in the chosen currency. A wallet holds exactly one, so a
+          GBP wallet is never offered as the destination of an AED transfer. */}
+      {destCurrencyHasWallet ? (
+        <Field label="To wallet">
           <View style={s.chips}>
-            {data.wallets.map((w) => (
+            {walletChoices.map((w) => (
               <Chip
                 key={w.id}
                 label={`${w.emoji} ${w.name} · ${currenciesIn(w.id)}`}
@@ -388,22 +507,22 @@ function TransferForm({
                 onPress={() => {
                   setToWallet(w.id);
                   setArrivesTouched(false);
-                  // Follow the wallet to its first usable account, so the next
-                  // step never sits on a stale account from the previous wallet.
-                  setTo(data.accounts.find((a) => a.walletId === w.id && a.id !== from)?.id ?? '');
+                  setTo(data.accounts.find((a) => a.walletId === w.id && a.currency === destCurrency && a.id !== from)?.id ?? '');
                 }}
               />
             ))}
           </View>
-        )}
-      </Field>
+        </Field>
+      ) : null}
 
       <Field label="To account">
         {toAccountChoices.length === 0 ? (
           <Text style={[s.sub, { color: p.text2 }]}>
             {data.accounts.length === 0
               ? 'Add an account to send money to.'
-              : 'That wallet has no other account to receive the money.'}
+              : !destCurrencyHasWallet
+                ? `You have no ${destCurrency} wallet yet.`
+                : `That wallet has no other ${destCurrency} account to receive the money.`}
           </Text>
         ) : (
           <View style={s.chips}>
@@ -422,19 +541,22 @@ function TransferForm({
         )}
       </Field>
 
-      {/* The way out of the dead end. A user who keeps a currency but has no
-          account in it cannot transfer into it; rather than a disabled Save and
-          no explanation, offer the account that is missing. */}
-      {toAccountChoices.length === 0 || data.accounts.length === 0 ? (
-        <Button
-          label={
-            data.accounts.length === 0
-              ? `Add an account${missingCurrency ? ` in ${missingCurrency}` : ''}`
-              : `Add an account in ${missingCurrency}`
-          }
-          onPress={openNewAccount}
-          ghost
-        />
+      {/* A dead end — the destination currency has no account to land in — is
+          offered a way out rather than a disabled Save and no explanation. One
+          step now: the account editor creates the wallet the account needs, so
+          the user never has to make a wallet first and then come back. */}
+      {!toAccountChoices.length && data.accounts.length > 0 && (askCreate || !destCurrencyHasWallet) ? (
+        <>
+          <Button
+            label={`Add ${articleFor(destCurrency)} ${destCurrency} account`}
+            onPress={openNewAccount}
+          />
+          <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
+            {destCurrencyHasWallet
+              ? `Add an account in your ${destCurrency} wallet to send this money there.`
+              : `You have no ${destCurrency} wallet yet. Saving the account creates one for it. Your ${fromAccount?.currency ?? ''} money stays where it is.`}
+          </Text>
+        </>
       ) : null}
 
       {/* The conversion, stated the moment the two sides differ in currency —

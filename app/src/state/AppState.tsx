@@ -25,16 +25,19 @@ import {
   clearData, loadData, saveData, startEmpty as startEmptyOp, withContext, type LoadedData,
 } from '../logic/store';
 import {
-  addAccount as addAccountOp, addCategory as addCategoryOp, addHolding as addHoldingOp,
+  addAccount as addAccountOp, addAccountWithWallet as addAccountWithWalletOp,
+  addCategory as addCategoryOp, addHolding as addHoldingOp,
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
   deleteHolding as deleteHoldingOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
+  recordTrade as recordTradeOp,
   deleteWallet as deleteWalletOp,
   editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
   setTransferToAmount as setTransferToAmountOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
+  type TradeInput,
   type Result, type TransactionInput, type TransactionPatch, type TransferInput, type TransferPatch,
   type WalletInput,
 } from '../logic/mutate';
@@ -135,6 +138,9 @@ interface AppState {
 
   /** Add an account to a wallet. Starts at zero unless a balance is given. */
   addAccount: (input: AccountInput) => Result;
+  /** Add an account in a currency, creating the wallet it needs first. Leave
+      `walletId` out to let the wallet be found or created for the currency. */
+  addAccountWithWallet: (input: Omit<AccountInput, 'walletId'> & { walletId?: string }) => Result;
   updateAccount: (id: string, patch: AccountPatch) => Result;
   /** Remove an account, taking its transactions and holdings with it. */
   deleteAccount: (id: string) => Result;
@@ -147,6 +153,9 @@ interface AppState {
   addHolding: (input: HoldingInput) => Result;
   updateHolding: (id: string, patch: HoldingPatch) => Result;
   deleteHolding: (id: string) => Result;
+  /** Record a buy or a sell: moves the account's cash and the position together,
+      and keeps the trade as history. */
+  recordTrade: (input: TradeInput) => Result;
 
   addCategory: (input: CategoryInput) => Result;
   updateCategory: (id: string, patch: CategoryPatch) => Result;
@@ -205,10 +214,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // The store is injected so a test can drive persistence without a browser.
   const kv = useMemo(() => store ?? defaultStore(), [store]);
 
+  // The user's primary currency, read before the data so a legacy blob with a
+  // wallet missing its currency is migrated onto the currency they actually use.
+  const initialPrimary = readChoice(kv, K.primary, DEFAULT_ACTIVE, 'GBP');
+
   // Load the dataset once, seeding the store on a first run. `seeded` says the
   // store was empty, so a screen can tell "the demo you have not touched" from
   // "data you have entered".
-  const initial = useMemo(() => loadData(kv), [kv]);
+  const initial = useMemo(() => loadData(kv, initialPrimary), [kv, initialPrimary]);
   const [loaded, setLoaded] = useState<LoadedData>(initial.data);
   const [seeded, setSeeded] = useState(initial.seeded);
 
@@ -217,9 +230,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [ratesError, setRatesError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
-  const [primaryCurrency, setPrimary] = useState<CurrencyCode>(() =>
-    readChoice(kv, K.primary, DEFAULT_ACTIVE, 'GBP'),
-  );
+  const [primaryCurrency, setPrimary] = useState<CurrencyCode>(initialPrimary);
   // Estimates follow the primary currency. The old `allfold.display` key is
   // simply no longer read, so an existing install keeps its primary and its
   // estimate follows it from now on.
@@ -399,6 +410,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     deleteTransfer: (id) => apply((d) => deleteTransferOp(d, id)),
 
     addAccount: (input) => apply((d) => addAccountOp(d, input)),
+    addAccountWithWallet: (input) => apply((d) => addAccountWithWalletOp(d, input)),
     updateAccount: (id, patch) => apply((d) => updateAccountOp(d, id, patch)),
     deleteAccount: (id) => apply((d) => deleteAccountOp(d, id)),
 
@@ -409,6 +421,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     addHolding: (input) => apply((d) => addHoldingOp(d, input)),
     updateHolding: (id, patch) => apply((d) => updateHoldingOp(d, id, patch)),
     deleteHolding: (id) => apply((d) => deleteHoldingOp(d, id)),
+    recordTrade: (input) => apply((d) => recordTradeOp(d, input)),
 
     addCategory: (input) => apply((d) => addCategoryOp(d, input)),
     updateCategory: (id, patch) => apply((d) => updateCategoryOp(d, id, patch)),
@@ -419,7 +432,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     resetData: () => {
       clearData(kv);
-      const fresh = loadData(kv);
+      const fresh = loadData(kv, primaryCurrency);
       setLoaded(fresh.data);
       setSeeded(true);
       // The sample is back on screen, so the banner that labels it should show

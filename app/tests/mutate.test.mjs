@@ -17,10 +17,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  addAccount, addCategory, addHolding, addTransaction, addTransfer, addWallet,
+  addAccount, addAccountWithWallet, addCategory, addHolding, addTransaction, addTransfer, addWallet,
   deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteTransfer, deleteWallet,
-  editTransaction, editTransfer, setBudget, setTransferToAmount, updateAccount, updateCategory, updateHolding,
-  updateWallet,
+  editTransaction, editTransfer, recordTrade, setBudget, setTransferToAmount, updateAccount,
+  updateCategory, updateHolding, updateWallet,
 } from '../src/logic/mutate.ts';
 import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
@@ -31,14 +31,15 @@ import { memoryStore } from '../src/logic/storage.ts';
 
 function fixture() {
   const wallets = [
-    { id: 'w_a', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '' },
-    { id: 'w_b', name: 'Savings', emoji: '🏦', tint: '#12a150', note: '' },
-    { id: 'w_inv', name: 'Investments', emoji: '📈', tint: '#00c805', note: '', investment: true },
+    { id: 'w_a', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '', currency: 'GBP' },
+    { id: 'w_b', name: 'Savings', emoji: '🏦', tint: '#12a150', note: '', currency: 'GBP' },
+    { id: 'w_usd', name: 'Dollars', emoji: '🏛️', tint: '#12a150', note: '', currency: 'USD' },
+    { id: 'w_inv', name: 'Investments', emoji: '📈', tint: '#00c805', note: '', investment: true, currency: 'GBP' },
   ];
   const accounts = [
     { id: 'a_gbp', walletId: 'w_a', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balance: 100 },
     { id: 'a_gbp2', walletId: 'w_a', name: 'Second current', emoji: '🏦', type: 'Bank', currency: 'GBP', balance: 0 },
-    { id: 'a_usd', walletId: 'w_a', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD', balance: 50 },
+    { id: 'a_usd', walletId: 'w_usd', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD', balance: 50 },
     { id: 'a_inv', walletId: 'w_inv', name: 'Stocks', emoji: '📈', type: 'Investment', currency: 'GBP', balance: 0 },
   ];
   const categories = [
@@ -52,7 +53,7 @@ function fixture() {
   const holdings = [
     { id: 'h_1', accountId: 'a_inv', kind: 'Stock', symbol: 'AAPL', name: 'Apple', qty: 2, avg: 100, price: 120, currency: 'GBP' },
   ];
-  return { wallets, accounts, categories, transactions, holdings, transfers: [], budgets: [], planned: [] };
+  return { wallets, accounts, categories, transactions, holdings, transfers: [], trades: [], budgets: [], planned: [] };
 }
 
 const bal = (d, id) => d.accounts.find((a) => a.id === id).balance;
@@ -216,6 +217,43 @@ test('an account in a wallet that does not exist is refused', () => {
   assert.equal(addAccount(d, { walletId: 'w_nope', name: 'X', emoji: '💳', type: 'Bank', currency: 'GBP' }).ok, false);
 });
 
+/* ---------------- accounts in a currency with no wallet yet ---------------- */
+
+test('an account in a currency with no wallet creates the wallet it needs', () => {
+  const d = fixture();
+  const next = ok(addAccountWithWallet(d, { name: 'Emirates', emoji: '🏦', type: 'Bank', currency: 'AED' })).data;
+  const made = next.accounts.find((a) => a.name === 'Emirates');
+  const wallet = next.wallets.find((w) => w.id === made.walletId);
+  assert.equal(wallet.currency, 'AED');
+  assert.equal(made.currency, 'AED');
+  assert.equal(made.balance, 0);
+});
+
+test('an account reuses an existing wallet in its currency rather than making another', () => {
+  const d = fixture();
+  const next = ok(addAccountWithWallet(d, { name: 'Second GBP', emoji: '🏦', type: 'Bank', currency: 'GBP' })).data;
+  assert.equal(next.wallets.length, d.wallets.length);
+  assert.equal(next.accounts.find((a) => a.name === 'Second GBP').walletId, 'w_a');
+});
+
+test('an explicit wallet of the wrong currency is refused, not honoured', () => {
+  const d = fixture();
+  const r = addAccountWithWallet(d, { walletId: 'w_a', name: 'Emirates', emoji: '🏦', type: 'Bank', currency: 'AED' });
+  assert.equal(r.ok, false);
+});
+
+test('an account with no wallet and an unknown currency is refused', () => {
+  const d = fixture();
+  assert.equal(addAccountWithWallet(d, { name: 'X', emoji: '🏦', type: 'Bank', currency: 'NOTACURRENCY' }).ok, false);
+});
+
+test('an account with no name is refused even when a wallet would be created', () => {
+  const d = fixture();
+  const r = addAccountWithWallet(d, { name: '  ', emoji: '🏦', type: 'Bank', currency: 'AED' });
+  assert.equal(r.ok, false);
+  assert.equal(d.wallets.some((w) => w.currency === 'AED'), false);
+});
+
 test('updating an account changes its fields but never its balance by accident', () => {
   const d = fixture();
   const next = ok(updateAccount(d, 'a_gbp', { name: 'Main current', emoji: '🏛️' })).data;
@@ -239,10 +277,18 @@ test('deleting an account takes its transactions out of the ledger too', () => {
 
 /* ---------------- wallets ---------------- */
 
-test('adding a wallet adds it', () => {
+test('adding a wallet adds it, with its currency', () => {
   const d = fixture();
-  const next = ok(addWallet(d, { name: 'Travel', emoji: '✈️', tint: '#7b5cff' })).data;
-  assert.equal(next.wallets.length, 4);
+  const next = ok(addWallet(d, { name: 'Travel', emoji: '✈️', tint: '#7b5cff', currency: 'EUR' })).data;
+  assert.equal(next.wallets.length, 5);
+  assert.equal(next.wallets.at(-1).currency, 'EUR');
+});
+
+test('a wallet cannot be added without a currency', () => {
+  const d = fixture();
+  const r = addWallet(d, { name: 'Travel', emoji: '✈️', tint: '#7b5cff' });
+  assert.equal(r.ok, false);
+  assert.match(r.ok === false ? r.error : '', /currency/i);
 });
 
 test('a wallet still holding accounts is not deleted', () => {
@@ -258,44 +304,50 @@ test('an empty wallet is deleted', () => {
   const d = fixture();
   const emptied = ok(deleteAccount(d, 'a_gbp')).data;
   const emptied2 = ok(deleteAccount(emptied, 'a_gbp2')).data;
-  const emptied3 = ok(deleteAccount(emptied2, 'a_usd')).data;
-  const r = deleteWallet(emptied3, 'w_a');
+  const r = deleteWallet(emptied2, 'w_a');
   assert.equal(r.ok, true);
   assert.equal(r.ok === true ? r.data.wallets.find((w) => w.id === 'w_a') : null, undefined);
 });
 
-test('a wallet can be pinned to one currency', () => {
+test('a wallet can be changed to a currency its accounts are already in', () => {
   const d = fixture();
-  // w_b holds nothing, so pinning it is uncontested.
-  const next = ok(updateWallet(d, 'w_b', { currency: 'GBP' })).data;
-  assert.equal(next.wallets.find((w) => w.id === 'w_b').currency, 'GBP');
+  // w_b holds nothing, so changing its currency is uncontested.
+  const next = ok(updateWallet(d, 'w_b', { currency: 'EUR' })).data;
+  assert.equal(next.wallets.find((w) => w.id === 'w_b').currency, 'EUR');
 });
 
-test('a wallet cannot be pinned to a currency it does not hold', () => {
+test('a wallet cannot be changed to a currency its accounts are not in', () => {
   const d = fixture();
-  // w_a holds USD as well as GBP, so a GBP pin would strand the dollar account.
-  const r = updateWallet(d, 'w_a', { currency: 'GBP' });
+  // w_a holds GBP accounts, so moving it to EUR would strand them.
+  const r = updateWallet(d, 'w_a', { currency: 'EUR' });
   assert.equal(r.ok, false);
   assert.match(r.ok === false ? r.error : '', /another currency/);
 });
 
-test('clearing a wallet pin makes it multi-currency again', () => {
-  const d = ok(updateWallet(fixture(), 'w_b', { currency: 'GBP' })).data;
-  const next = ok(updateWallet(d, 'w_b', { currency: null })).data;
-  assert.equal(next.wallets.find((w) => w.id === 'w_b').currency, undefined);
+test('a wallet cannot be changed to an unknown currency', () => {
+  const d = fixture();
+  const r = updateWallet(d, 'w_b', { currency: 'XXX' });
+  assert.equal(r.ok, false);
 });
 
-test('an account cannot be added to a wallet pinned to another currency', () => {
-  const d = ok(updateWallet(fixture(), 'w_b', { currency: 'GBP' })).data;
+test('an account cannot be added to a wallet in another currency', () => {
+  const d = fixture();
   const r = addAccount(d, { walletId: 'w_b', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD' });
   assert.equal(r.ok, false);
   assert.match(r.ok === false ? r.error : '', /only GBP/);
 });
 
-test('an account in the pinned currency is accepted', () => {
-  const d = ok(updateWallet(fixture(), 'w_b', { currency: 'GBP' })).data;
+test('an account in the wallet\'s currency is accepted', () => {
+  const d = fixture();
   const next = ok(addAccount(d, { walletId: 'w_b', name: 'Rainy day', emoji: '🏦', type: 'Savings', currency: 'GBP' })).data;
   assert.equal(next.accounts.length, 5);
+});
+
+test('an account cannot be moved into a wallet in another currency', () => {
+  const d = fixture();
+  const r = updateAccount(d, 'a_gbp', { walletId: 'w_usd' });
+  assert.equal(r.ok, false);
+  assert.match(r.ok === false ? r.error : '', /only USD/);
 });
 
 /* ---------------- holdings ---------------- */
@@ -332,8 +384,126 @@ test('deleting a holding removes it', () => {
   assert.equal(next.holdings.length, 0);
 });
 
-/* ---------------- categories ---------------- */
+/* ---------------- trades ---------------- */
 
+test('a buy adds to a position, re-averages the cost, and takes cash', () => {
+  const d = fixture();
+  // Buy 2 more at 140. The cost basis becomes the weighted average of 2@100 and
+  // 2@140 = 120, and the cash falls by 280 plus the 1.50 commission.
+  const next = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy',
+    qty: 2, price: 140, fee: 1.5,
+  })).data;
+  const h = next.holdings.find((x) => x.id === 'h_1');
+  assert.equal(h.qty, 4);
+  assert.equal(h.avg, 120);
+  assert.equal(bal(next, 'a_inv'), -281.5);
+  assert.equal(next.trades.length, 1);
+  assert.equal(next.trades[0].cash, -281.5);
+});
+
+test('a buy of a new instrument opens a position', () => {
+  const d = fixture();
+  const next = ok(recordTrade(d, {
+    accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 3, price: 50,
+    instrument: { kind: 'ETF', symbol: 'vusa', name: 'Vanguard S&P 500', currency: 'GBP' },
+  })).data;
+  assert.equal(next.holdings.length, 2);
+  const opened = next.holdings.find((h) => h.symbol === 'VUSA');
+  assert.equal(opened.qty, 3);
+  assert.equal(opened.avg, 50);
+  assert.equal(opened.price, 50);
+  assert.equal(bal(next, 'a_inv'), -150);
+});
+
+test('a partial sell reduces the quantity, keeps the average, and adds cash', () => {
+  const d = fixture();
+  const next = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-02', side: 'Sell', qty: 1, price: 150, fee: 1,
+  })).data;
+  const h = next.holdings.find((x) => x.id === 'h_1');
+  assert.equal(h.qty, 1);
+  assert.equal(h.avg, 100, 'a sale does not move the average cost');
+  assert.equal(bal(next, 'a_inv'), 149, 'proceeds less the commission');
+  // Realised: (150 - 100) * 1 unit - 1 commission.
+  assert.equal(next.trades[0].realised, 49);
+});
+
+test('selling everything removes the position but keeps the trade history', () => {
+  const d = fixture();
+  const next = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-02', side: 'Sell', qty: 2, price: 150,
+  })).data;
+  assert.equal(next.holdings.length, 0, 'a zero-unit position is not a position');
+  assert.equal(next.trades.length, 1, 'the sale is still recorded');
+  assert.equal(bal(next, 'a_inv'), 300);
+});
+
+test('a sell cannot exceed what is held', () => {
+  const d = fixture();
+  const r = recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-02', side: 'Sell', qty: 5, price: 150,
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /only hold 2/);
+});
+
+test('a trade in a non-investment account is refused', () => {
+  const d = fixture();
+  const r = recordTrade(d, {
+    accountId: 'a_gbp', date: '2026-02-01', side: 'Buy', qty: 1, price: 10,
+    instrument: { kind: 'Stock', symbol: 'X', name: 'X', currency: 'GBP' },
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /investment account/i);
+});
+
+test('a trade with no quantity or price is refused', () => {
+  const d = fixture();
+  assert.equal(recordTrade(d, { accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 0, price: 10, instrument: { kind: 'Stock', symbol: 'X', name: 'X', currency: 'GBP' } }).ok, false);
+  assert.equal(recordTrade(d, { accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 1, price: -1, instrument: { kind: 'Stock', symbol: 'X', name: 'X', currency: 'GBP' } }).ok, false);
+});
+
+test('a cross-currency buy takes cash in the account currency', () => {
+  const d = fixture();
+  // A USD stock in a GBP account, at the seed rate of 0.74 GBP per dollar. The
+  // cash leaves in sterling, so the account's balance is the sterling cost.
+  const next = ok(recordTrade(d, {
+    accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 10, price: 20,
+    fxRate: SEED_GBP_PER_UNIT.USD,
+    instrument: { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'USD' },
+  })).data;
+  assert.equal(bal(next, 'a_inv'), -148);
+  const h = next.holdings.find((x) => x.symbol === 'MSFT');
+  assert.equal(h.currency, 'USD', 'the position keeps the instrument currency');
+  assert.equal(next.trades[0].currency, 'USD');
+  assert.equal(next.trades[0].fxRate, SEED_GBP_PER_UNIT.USD);
+});
+
+test('a trade survives a save and load round-trip', () => {
+  const d = fixture();
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy', qty: 1, price: 130,
+  })).data;
+  const back = fromStored(toStored(traded));
+  assert.equal(back.trades.length, 1);
+  assert.equal(back.trades[0].qty, 1);
+  assert.equal(back.trades[0].price, 130);
+  assert.equal(back.trades[0].cash, -130);
+  assert.equal(back.holdings.find((h) => h.id === 'h_1').qty, 3);
+});
+
+test('deleting a holding takes its trades with it', () => {
+  const d = fixture();
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy', qty: 1, price: 130,
+  })).data;
+  const next = ok(deleteHolding(traded, 'h_1')).data;
+  assert.equal(next.holdings.length, 0);
+  assert.equal(next.trades.length, 0);
+});
+
+/* ---------------- categories ---------------- */
 test('adding a category adds it', () => {
   const d = fixture();
   const next = ok(addCategory(d, { name: 'Coffee', emoji: '☕', color: '#8b5e3c' })).data;

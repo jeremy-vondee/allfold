@@ -116,3 +116,20 @@ export function flagFor(code: CurrencyCode): string {
 export function nameFor(code: CurrencyCode): string {
   return CURRENCY_META[code]?.name ?? code;
 }
+
+/** "a" or "an" for a currency code, so a sentence reads "an AED wallet" not
+    "a AED wallet". Codes are read as letters, so the rule is the sound of the
+    first letter: A, E, F, I, L, M, N, O, R, S, X take "an", and the vowel-letter
+    codes that are read as a word with a consonant sound (EUR "euro", USD
+    "you-ess-dee") take "a". A wrong article is cosmetic, so this is a small
+    table, not a pronunciation engine. */
+const AN_CODES = new Set([
+  'AED', 'AFN', 'ALL', 'AMD', 'ANG', 'AOA', 'ARS', 'AUD', 'AWG', 'AZN',
+  'ERN', 'ETB', 'IDR', 'ILS', 'INR', 'IQD', 'IRR', 'ISK', 'NAD', 'NGN',
+  'OMR', 'RSD', 'SDG', 'SLL', 'SOS', 'SRD', 'SSP', 'STN', 'SYP', 'SZL',
+  'UAH', 'UGX', 'UYU', 'UZS', 'XAF', 'XCD', 'XOF', 'XPF',
+]);
+
+export function articleFor(code: CurrencyCode): 'a' | 'an' {
+  return AN_CODES.has(code.toUpperCase()) ? 'an' : 'a';
+}

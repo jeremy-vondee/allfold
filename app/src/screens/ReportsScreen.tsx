@@ -21,7 +21,7 @@ import { useApp } from '../state/AppState';
 import {
   type Scope,
   balanceOf, categoryById, currenciesPresent, daysUntil, monthlyTrend, pctChange, periodRange, plannedAmount,
-  plannedCurrencies, plannedFor, plannedLater, plannedTotal, txInRange, totalsByCurrency, COMPARE_MODES, PERIODS, FORECAST_DAYS,
+  plannedCurrencies, plannedFor, plannedLater, plannedTotal, txInRange, totalsByCurrency, txCurrency, COMPARE_MODES, PERIODS, FORECAST_DAYS,
   type PeriodName,
 } from '../logic/finance';
 import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
@@ -57,7 +57,10 @@ export function ReportsScreen() {
         : data.accounts.find((a) => a.id === scope.slice(2))?.name ?? 'Account';
 
   const monthCount = { 'Last 3 months': 3, 'Last 6 months': 6, 'Last 12 months': 12 }[period as string] ?? 6;
-  const trendCur = cur ?? perCurrency[0]?.currency ?? present[0] ?? 'GBP';
+  // The trend needs a currency to draw. Prefer the user's own: the report
+  // currency, then the busiest ledger, then the first they keep, then their
+  // primary — never a hardcoded GBP, which would label a USD install as GBP.
+  const trendCur = cur ?? perCurrency[0]?.currency ?? present[0] ?? app.primaryCurrency;
   const trend = monthlyTrend(data, trendCur, monthCount, scope);
 
   const txList = txInRange(data, range, cur, scope)
@@ -300,7 +303,7 @@ export function ReportsScreen() {
                 title={t.payee}
                 subtitle={`${c.name} · ${a?.name ?? ''} · ${t.date}`}
                 amount={
-                  <Figure text={figure(t.amount, a?.currency ?? 'GBP', ROW_ROOM)}
+                  <Figure text={figure(t.amount, txCurrency(data, t), ROW_ROOM)}
                     style={{
                       fontFamily: font.bold,
                       fontSize: type.body,

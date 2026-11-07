@@ -18,9 +18,10 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Card, Figure, MaybeHidden, SectionHead } from '../ui/components';
+import { Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
+import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue } from '../logic/finance';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
@@ -28,6 +29,7 @@ import { Text } from '../ui/Text';
 export function HoldingScreen({ id }: { id: string }) {
   const app = useApp();
   const { palette: p } = useTheme();
+  const nav = useNav();
   const { data } = app;
 
   const h = data.holdings.find((x) => x.id === id);
@@ -68,6 +70,12 @@ export function HoldingScreen({ id }: { id: string }) {
   const needValue = cost - value;
   const canFall = priced.price > 0 ? (priced.price / breakEvenPrice - 1) * 100 : 0;
   const per1pct = value * 0.01;
+
+  // The trades behind this position, newest first. A holding that was entered
+  // directly has none, which is honest: there is no history to show.
+  const trades = (data.trades ?? [])
+    .filter((t) => t.holdingId === h.id)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 
   // A representative curve. The demo has no real history, so this is drawn from
   // the average cost to the current price and is labelled as indicative.
@@ -180,7 +188,79 @@ export function HoldingScreen({ id }: { id: string }) {
         <Stat title="Total cost" value={figure(cost, h.currency, ROW_ROOM)} />
         <Stat title="Account" value={account?.name ?? '—'} last />
       </Card>
+
+      {/* Buy and sell, right on the position they act on. The trade is what
+          moves the quantity and the account's cash together, so it belongs here
+          rather than only on the Invest tab. */}
+      <Card>
+        <View style={s.actions}>
+          <Action label="Buy more" onPress={() => nav.push({ name: 'editTrade', id: `new:${h.accountId}:${h.id}:Buy` })} />
+          <Action label="Sell" onPress={() => nav.push({ name: 'editTrade', id: `new:${h.accountId}:${h.id}:Sell` })} tone={p.neg} />
+        </View>
+      </Card>
+
+      {/* The trades behind this position, newest first. A position is what is
+          held now; this is how it got there. */}
+      {trades.length > 0 ? (
+        <>
+          <SectionHead title="TRADES" />
+          <Card>
+            {trades.map((t, i) => (
+              <Row
+                key={t.id}
+                last={i === trades.length - 1}
+                avatar={
+                  <View style={[s.sideBadge, { backgroundColor: t.side === 'Buy' ? p.accentSoft : p.surface2 }]}>
+                    <Text style={{ fontSize: 11, fontFamily: font.bold, color: t.side === 'Buy' ? p.accent : p.text2 }}>
+                      {t.side === 'Buy' ? 'BUY' : 'SELL'}
+                    </Text>
+                  </View>
+                }
+                title={`${t.qty} @ ${figure(t.price, t.currency, ROW_ROOM)}`}
+                subtitle={`${t.date}${t.note ? ` · ${t.note}` : ''}`}
+                amount={
+                  <MaybeHidden>
+                    <Text style={{ fontSize: type.body, fontFamily: font.bold, color: t.cash < 0 ? p.neg : p.pos }}>
+                      {t.cash < 0 ? '−' : '+'}
+                      {figure(Math.abs(t.cash), account?.currency ?? t.currency, ROW_ROOM)}
+                    </Text>
+                  </MaybeHidden>
+                }
+                amountSub={
+                  t.realised !== undefined ? (
+                    <MaybeHidden>
+                      <Text style={{ fontSize: 11, color: t.realised >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                        realised {t.realised >= 0 ? '+' : '−'}
+                        {figure(Math.abs(t.realised), account?.currency ?? t.currency, ROW_ROOM)}
+                      </Text>
+                    </MaybeHidden>
+                  ) : t.fxRate !== 1 ? (
+                    <Text style={{ fontSize: 11, color: p.text3, marginTop: 2 }}>
+                      at {t.fxRate.toFixed(4)} {account?.currency}/{t.currency}
+                    </Text>
+                  ) : undefined
+                }
+              />
+            ))}
+          </Card>
+        </>
+      ) : null}
     </ScrollView>
+  );
+}
+
+/** A plain action button for the pair on a position. Not the form Button, which
+    is built for a sheet's full-width layout. */
+function Action({ label, onPress, tone }: { label: string; onPress: () => void; tone?: string }) {
+  const { palette: p } = useTheme();
+  return (
+    <Text
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[s.action, { color: tone ?? p.accent, borderColor: p.border, backgroundColor: p.surface2 }]}
+    >
+      {label}
+    </Text>
   );
 }
 
@@ -239,4 +319,16 @@ const s = StyleSheet.create({
   statTitle: { fontSize: 14, fontFamily: font.bold },
   statSub: { fontSize: type.label, marginTop: 2 },
   statValue: { fontSize: 14, fontFamily: font.bold, maxWidth: '52%', textAlign: 'right' },
+  actions: { flexDirection: 'row', gap: 10 },
+  action: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: type.body,
+    fontFamily: font.bold,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  sideBadge: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
 });

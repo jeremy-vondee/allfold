@@ -24,11 +24,11 @@
 
 import type {
   Account, AccountType, Budget, Category, Holding, HoldingKind, Instrument, Planned,
-  Transaction, Transfer, Wallet,
+  Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
-import { coreCategories } from '../data/categorySuggestions.ts';
+import { catalogueCategories } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
 import { readJson, writeJson, type KeyValueStore } from './storage.ts';
 import type { Rates } from './rates.ts';
@@ -36,7 +36,7 @@ import { seedRates } from './rates.ts';
 import type { Quotes } from './quotes.ts';
 import { DEMO_TODAY } from './finance.ts';
 import {
-  ACCOUNTS, BUDGETS, CATEGORIES, HOLDINGS, PLANNED, TRANSACTIONS, TRANSFERS, WALLETS,
+  ACCOUNTS, BUDGETS, CATEGORIES, HOLDINGS, PLANNED, TRADES, TRANSACTIONS, TRANSFERS, WALLETS,
 } from '../data/demo.ts';
 
 /** The key the whole dataset lives under. One blob, not a table per type: the
@@ -70,6 +70,9 @@ interface StoredHolding {
   avgMinor: number;
   priceMinor: number;
   currency: CurrencyCode;
+  /** Optional: a hand-entered instrument has no catalogue entry to take a sector
+      from, and an absent sector is honest where a guessed one is not. */
+  sector?: string;
 }
 
 /** A transaction as stored: the amount is minor units of the account's currency,
@@ -93,6 +96,25 @@ interface StoredTransfer {
   fromMinor: number;
   toMinor: number;
   rate: number;
+  note: string;
+}
+
+/** A trade as stored. The prices and the cash impact are minor units: `priceMinor`
+    of the instrument's currency, `feeMinor` and `cashMinor` of the account's, and
+    `realisedMinor` of the account's. The account's currency is looked up from the
+    holding rather than repeated, as with a transaction. */
+interface StoredTrade {
+  id: string;
+  holdingId: string;
+  date: string;
+  side: TradeSide;
+  qty: number;
+  priceMinor: number;
+  currency: CurrencyCode;
+  feeMinor: number;
+  fxRate: number;
+  cashMinor: number;
+  realisedMinor?: number;
   note: string;
 }
 
@@ -127,6 +149,9 @@ export interface StoredData {
   /** Optional so a blob written before transfers existed still parses — it is
       simply a dataset with no transfers, not a broken one. */
   transfers?: StoredTransfer[];
+  /** Optional for the same reason: a blob written before trades existed is a
+      dataset whose holdings were entered directly, with no trade history. */
+  trades?: StoredTrade[];
   budgets: StoredBudget[];
   planned: StoredPlanned[];
 }
@@ -144,6 +169,7 @@ export interface LoadedData {
   categories: Category[];
   transactions: Transaction[];
   transfers: Transfer[];
+  trades: Trade[];
   budgets: Budget[];
   planned: Planned[];
 }
@@ -178,6 +204,19 @@ const okHolding = (v: unknown): boolean => {
     !!h && isStr(h.id) && isStr(h.accountId) && HOLDING_KINDS.includes(h.kind) &&
     isStr(h.symbol) && isNum(h.qty) && isNum(h.avgMinor) && isNum(h.priceMinor) &&
     isKnownCurrency(h.currency)
+  );
+};
+
+const TRADE_SIDES: readonly TradeSide[] = ['Buy', 'Sell'];
+
+const okTrade = (v: unknown): boolean => {
+  const t = v as StoredTrade;
+  return (
+    !!t && isStr(t.id) && isStr(t.holdingId) && isStr(t.date) &&
+    TRADE_SIDES.includes(t.side) && isNum(t.qty) && isNum(t.priceMinor) &&
+    isKnownCurrency(t.currency) && isNum(t.feeMinor) && isNum(t.fxRate) &&
+    isNum(t.cashMinor) && (t.realisedMinor === undefined || isNum(t.realisedMinor)) &&
+    isStr(t.note)
   );
 };
 
@@ -235,8 +274,11 @@ export function parseStored(raw: unknown): StoredData | null {
     const x = w as Wallet;
     return (
       !!x && isStr(x.id) && isStr(x.name) && isStr(x.emoji) && isStr(x.tint) &&
-      // A pin is optional; when present it must be a currency the app knows, or
-      // the wallet would filter every account away and show nothing.
+      // Currency is required by the current model, but a blob written before
+      // that rule may omit it. It is accepted here and filled in by
+      // `singleCurrencyWallets`, so an old ledger is migrated rather than
+      // rejected. A currency that *is* present must be one the app knows, or the
+      // wallet would filter every account away and show nothing.
       (x.currency === undefined || isKnownCurrency(x.currency))
     );
   });
@@ -259,8 +301,59 @@ export function parseStored(raw: unknown): StoredData | null {
     // Absent on a blob written before transfers existed; an empty list there is
     // exactly right, and a non-array is treated the same way rather than fatal.
     transfers: keep<StoredTransfer>(Array.isArray(d.transfers) ? d.transfers : [], okTransfer),
+    // Absent on a blob written before trades existed, where every holding was
+    // entered directly. An empty list is exactly right there.
+    trades: keep<StoredTrade>(Array.isArray(d.trades) ? d.trades : [], okTrade),
     budgets: keep<StoredBudget>(d.budgets, okBudget),
     planned: keep<StoredPlanned>(d.planned, okPlanned),
+  };
+}
+
+/** Bring a stored blob up to the one-currency-per-wallet rule.
+
+    Blobs written before that rule existed may have a wallet with no currency, or
+    a wallet holding accounts in several. Rather than drop those accounts — which
+    would take the user's money off screen — a multi-currency wallet is split into
+    one wallet per currency, each keeping the name with the currency appended, and
+    each account follows its currency into the wallet that holds it. A wallet with
+    no accounts at all is given the fallback currency (the user's primary), since
+    a wallet must have one and there is nothing to contradict.
+
+    The split-off wallets get ids derived from the original and the currency, so
+    re-running the migration on the same blob is stable rather than creating a new
+    wallet each load. */
+export function singleCurrencyWallets(
+  wallets: readonly Wallet[],
+  accounts: readonly Account[],
+  fallback: CurrencyCode = 'GBP',
+): { wallets: Wallet[]; accounts: Account[] } {
+  const out: Wallet[] = [];
+  const moved = new Map<string, string>();
+
+  for (const w of wallets) {
+    const held = accounts.filter((a) => a.walletId === w.id);
+    const currencies = [...new Set(held.map((a) => a.currency))];
+    if (currencies.length === 0) {
+      out.push({ ...w, currency: w.currency ?? fallback });
+      continue;
+    }
+    // The original keeps its declared currency when it has one and holds it;
+    // otherwise it takes the first currency present, so an already-correct
+    // wallet is never renamed or re-split.
+    const primary =
+      w.currency && currencies.includes(w.currency) ? w.currency : currencies[0];
+    out.push({ ...w, currency: primary });
+    for (const c of currencies) {
+      if (c === primary) continue;
+      const id = `${w.id}__${c.toLowerCase()}`;
+      out.push({ ...w, id, name: `${w.name} (${c})`, currency: c });
+      for (const a of held) if (a.currency === c) moved.set(a.id, id);
+    }
+  }
+
+  return {
+    wallets: out,
+    accounts: moved.size === 0 ? [...accounts] : accounts.map((a) => (moved.has(a.id) ? { ...a, walletId: moved.get(a.id)! } : a)),
   };
 }
 
@@ -280,31 +373,60 @@ export function toStored(data: LoadedData): StoredData {
       id: h.id, accountId: h.accountId, kind: h.kind, symbol: h.symbol, name: h.name,
       qty: h.qty, avgMinor: toMinor(h.avg, h.currency), priceMinor: toMinor(h.price, h.currency),
       currency: h.currency,
+      ...(h.sector ? { sector: h.sector } : {}),
     })),
-    transactions: data.transactions.map((t) => {
-      const account = data.accounts.find((a) => a.id === t.accountId);
-      // An amount with no account has no currency to be a minor unit of. The
-      // transaction is dropped rather than guessed at, because a wrong currency
-      // is a silently wrong figure.
-      const currency = account?.currency ?? 'GBP';
-      return {
-        id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
-        amountMinor: toMinor(t.amount, currency),
-      };
-    }),
-    transfers: data.transfers.map((t) => {
-      const from = data.accounts.find((a) => a.id === t.fromAccountId);
-      const to = data.accounts.find((a) => a.id === t.toAccountId);
-      return {
-        id: t.id, date: t.date, fromAccountId: t.fromAccountId, toAccountId: t.toAccountId,
-        fromMinor: toMinor(t.fromAmount, from?.currency ?? 'GBP'),
-        toMinor: toMinor(t.toAmount, to?.currency ?? 'GBP'),
-        rate: t.rate, note: t.note,
-      };
-    }),
+    transactions: data.transactions
+      // An amount with no account has no currency to be a minor unit of, so the
+      // transaction is dropped rather than guessed at — a wrong currency is a
+      // silently wrong figure. The old code said this in a comment but kept the
+      // row with a hardcoded GBP amount.
+      .filter((t) => data.accounts.some((a) => a.id === t.accountId))
+      .map((t) => {
+        const currency = data.accounts.find((a) => a.id === t.accountId)!.currency;
+        return {
+          id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
+          amountMinor: toMinor(t.amount, currency),
+        };
+      }),
+    transfers: data.transfers
+      // Same rule: a leg with no account has no currency, so the transfer is
+      // dropped rather than stored as a GBP amount it may never have been.
+      .filter((t) =>
+        data.accounts.some((a) => a.id === t.fromAccountId)
+        && data.accounts.some((a) => a.id === t.toAccountId))
+      .map((t) => {
+        const from = data.accounts.find((a) => a.id === t.fromAccountId)!;
+        const to = data.accounts.find((a) => a.id === t.toAccountId)!;
+        return {
+          id: t.id, date: t.date, fromAccountId: t.fromAccountId, toAccountId: t.toAccountId,
+          fromMinor: toMinor(t.fromAmount, from.currency),
+          toMinor: toMinor(t.toAmount, to.currency),
+          rate: t.rate, note: t.note,
+        };
+      }),
     budgets: data.budgets.map((b) => ({
       id: b.id, cat: b.cat, limitMinor: toMinor(b.limit), spentMinor: toMinor(b.spent),
     })),
+    trades: (data.trades ?? []).map((t) => {
+      // The cash and fee are in the account's currency, which is looked up from
+      // the holding's account. A trade whose holding has gone is dropped: with no
+      // account there is no currency for its amounts, and a guessed one would be
+      // a silently wrong figure.
+      const holding = data.holdings.find((h) => h.id === t.holdingId);
+      const account = holding && data.accounts.find((a) => a.id === holding.accountId);
+      const s: StoredTrade = {
+        id: t.id, holdingId: t.holdingId, date: t.date, side: t.side, qty: t.qty,
+        priceMinor: toMinor(t.price, t.currency), currency: t.currency,
+        feeMinor: toMinor(t.fee, account?.currency ?? t.currency),
+        fxRate: t.fxRate,
+        cashMinor: toMinor(t.cash, account?.currency ?? t.currency),
+        note: t.note,
+      };
+      if (t.realised !== undefined) {
+        s.realisedMinor = toMinor(t.realised, account?.currency ?? t.currency);
+      }
+      return s;
+    }),
     planned: data.planned.map((p) => {
       const s: StoredPlanned = {
         id: p.id, payee: p.payee, amountMinor: toMinor(p.amount, p.currency), currency: p.currency,
@@ -335,6 +457,7 @@ export function fromStored(s: StoredData): LoadedData {
       id: h.id, accountId: h.accountId, kind: h.kind, symbol: h.symbol, name: h.name,
       qty: h.qty, avg: fromMinor(h.avgMinor, h.currency), price: fromMinor(h.priceMinor, h.currency),
       currency: h.currency,
+      ...(h.sector ? { sector: h.sector } : {}),
     })),
     transactions: s.transactions
       .filter((t) => byId.has(t.accountId))
@@ -350,6 +473,24 @@ export function fromStored(s: StoredData): LoadedData {
         toAmount: fromMinor(t.toMinor, byId.get(t.toAccountId)!.currency),
         rate: t.rate, note: t.note,
       })),
+    // A trade whose holding has gone has no account to take its cash currency
+    // from, so it is dropped — the same rule the transactions and transfers use.
+    trades: (s.trades ?? [])
+      .filter((t) => s.holdings.some((h) => h.id === t.holdingId))
+      .map((t) => {
+        const holding = s.holdings.find((h) => h.id === t.holdingId)!;
+        const currency = byId.get(holding.accountId)?.currency ?? t.currency;
+        const out: Trade = {
+          id: t.id, holdingId: t.holdingId, date: t.date, side: t.side, qty: t.qty,
+          price: fromMinor(t.priceMinor, t.currency), currency: t.currency,
+          fee: fromMinor(t.feeMinor, currency),
+          fxRate: t.fxRate,
+          cash: fromMinor(t.cashMinor, currency),
+          note: t.note,
+        };
+        if (t.realisedMinor !== undefined) out.realised = fromMinor(t.realisedMinor, currency);
+        return out;
+      }),
     budgets: s.budgets.map((b) => ({
       id: b.id, cat: b.cat, limit: fromMinor(b.limitMinor), spent: fromMinor(b.spentMinor),
     })),
@@ -378,6 +519,7 @@ export function seedData(): LoadedData {
     categories: CATEGORIES,
     transactions: TRANSACTIONS,
     transfers: TRANSFERS,
+    trades: TRADES,
     budgets: BUDGETS,
     planned: PLANNED,
   };
@@ -395,28 +537,24 @@ export function emptyData(): LoadedData {
     categories: [],
     transactions: [],
     transfers: [],
+    trades: [],
     budgets: [],
     planned: [],
   };
 }
 
-/** A fresh start with the core category labels already in place.
+/** A fresh start with the full category catalogue already in place.
 
     Categories are labels, not the user's money: an empty ledger with no
     categories cannot label a transaction at all, so the picker renders blank and
-    the first thing a new user does is blocked. Seeding the handful of everyday
-    labels costs nothing and invents nothing — unlike seeding demo balances, there
-    is no figure here that could be mistaken for real. Wallets, accounts and
-    holdings are still empty, which is what "start fresh" has to mean. */
+    the first thing a new user does is blocked. Seeding the catalogue costs
+    nothing and invents nothing — unlike seeding demo balances, there is no figure
+    here that could be mistaken for real. Wallets, accounts and holdings are still
+    empty, which is what "start fresh" has to mean. */
 export function starterData(): LoadedData {
   return {
     ...emptyData(),
-    categories: coreCategories().map((c) => ({
-      id: `c_${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
-      name: c.name,
-      emoji: c.emoji,
-      color: c.color,
-    })),
+    categories: catalogueCategories(),
   };
 }
 
@@ -425,12 +563,28 @@ export function starterData(): LoadedData {
     `seeded` means the sample data is on screen and has not been replaced. It is
     what lets the Wallets banner say "this is not your money", and stop saying it
     once the user has entered anything of their own. */
-export function loadData(store: KeyValueStore): { data: LoadedData; seeded: boolean } {
+export function loadData(
+  store: KeyValueStore,
+  fallback: CurrencyCode = 'GBP',
+): { data: LoadedData; seeded: boolean } {
   const parsed = parseStored(readJson<unknown>(store, DATA_KEY, null));
   // A valid blob is honoured even when it is empty: an empty ledger is a state
   // the user can reach on purpose, and re-seeding it would make their deletions
   // come back. Only a blob that is absent or unreadable seeds.
-  if (parsed) return { data: fromStored(parsed), seeded: false };
+  if (parsed) {
+    const data = fromStored(parsed);
+    // A blob written before wallets were single-currency is migrated in memory.
+    // It is not written back here: loadData is called on every render pass that
+    // touches the store, and persisting on a read would make opening the app a
+    // write. The next real save persists the migrated shape. `fallback` is the
+    // user's primary currency, so a currency-less wallet lands on the one they
+    // actually use rather than a hardcoded GBP.
+    const migrated = singleCurrencyWallets(data.wallets, data.accounts, fallback);
+    return {
+      data: { ...data, wallets: migrated.wallets, accounts: migrated.accounts },
+      seeded: false,
+    };
+  }
   const data = seedData();
   // Write the seed back, so the first run is persisted and the next load is a
   // real read. A failed write is not fatal — the session works from memory.

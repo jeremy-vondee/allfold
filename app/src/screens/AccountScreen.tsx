@@ -42,25 +42,47 @@ export function AccountScreen({ id }: { id: string }) {
   const cost = holdings.reduce((sum, h) => sum + holdingCost(h), 0);
   const showConv = account.currency !== app.displayCurrency;
 
+  // An account's stored balance is its **uninvested cash**, not what it is worth.
+  // On an account that holds positions the two are different numbers, and calling
+  // the cash figure "balance" made a funded account look nearly empty — the
+  // sterling account held £412.60 of cash and £12,659 of stock, and the screen
+  // showed the £412.60 as if that were the account. So the hero leads with the
+  // total when there are holdings, and names the cash and the portfolio beneath
+  // it. With no holdings the total *is* the cash, and the plain balance reads
+  // better than a breakdown of one.
+  const hasPositions = holdings.length > 0;
+  const total = account.balance + portfolio;
+
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <View style={s.headRow}>
-          <Text style={[s.label, { color: p.text2 }]}>BALANCE</Text>
+          <Text style={[s.label, { color: p.text2 }]}>{hasPositions ? 'TOTAL VALUE' : 'BALANCE'}</Text>
           <Pressable onPress={() => nav.push({ name: 'editAccount', id: account.id })} hitSlop={8}>
             <Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Edit</Text>
           </Pressable>
         </View>
-        <Figure text={figure(account.balance, account.currency, HERO_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
+        <Figure
+          text={figure(hasPositions ? total : account.balance, account.currency, HERO_ROOM)}
+          style={[s.big, { color: p.text }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        />
         {showConv ? (
           <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
-            ≈ {figure(conv(account.balance, account.currency, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)} in {app.displayCurrency}
+            ≈ {figure(conv(hasPositions ? total : account.balance, account.currency, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)} in {app.displayCurrency}
           </Text></MaybeHidden>
         ) : null}
-        {holdings.length > 0 ? (
-          <MaybeHidden><Text style={[s.portfolio, { color: p.pos }]}>
-            Portfolio {figure(portfolio, account.currency, ROW_ROOM)} · {pctChange(portfolio, cost).toFixed(1)}% all time
-          </Text></MaybeHidden>
+        {hasPositions ? (
+          <MaybeHidden>
+            <Text style={[s.portfolio, { color: p.text2 }]}>
+              {figure(account.balance, account.currency, ROW_ROOM)} cash ·{' '}
+              {figure(portfolio, account.currency, ROW_ROOM)} invested{' '}
+              <Text style={{ color: p.pos }}>
+                ({pctChange(portfolio, cost) >= 0 ? '+' : ''}{pctChange(portfolio, cost).toFixed(1)}%)
+              </Text>
+            </Text>
+          </MaybeHidden>
         ) : null}
       </Card>
 
@@ -84,7 +106,7 @@ export function AccountScreen({ id }: { id: string }) {
                 return (
                   <Row
                     key={h.id}
-                    last={i === holdings.length - 1}
+                    last={false}
                     onPress={() => nav.push({ name: 'holding', id: h.id })}
                     avatar={<Avatar label={h.kind === 'Crypto' ? '₿' : h.kind === 'ETF' ? '📊' : '🏢'} />}
                     title={`${h.symbol} · ${h.name}`}
@@ -101,6 +123,17 @@ export function AccountScreen({ id }: { id: string }) {
                 );
               })
             )}
+            {/* A buy or a sell, from the account it is booked in. It moves the
+                cash above as well as the position, which is why it belongs next
+                to the holdings rather than on a separate screen. */}
+            <Row
+              last
+              onPress={() => nav.push({ name: 'editTrade', id: `new:${account.id}` })}
+              avatar={<Avatar label="↔️" />}
+              title="Record a trade"
+              subtitle="Buy or sell — cash and position move together"
+              right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+            />
           </Card>
         </>
       ) : null}

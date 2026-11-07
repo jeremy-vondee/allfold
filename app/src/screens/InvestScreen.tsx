@@ -161,6 +161,23 @@ export function InvestScreen() {
         onAction={addHolding}
       />
 
+      {/* Recording a trade is the thing that makes a position move, so it sits
+          beside "add a holding" rather than behind it. The holding editor is the
+          escape hatch — a position you already own, entered directly; this is the
+          way a position grows and shrinks from here on. */}
+      {data.holdings.length > 0 ? (
+        <Card>
+          <Row
+            last
+            onPress={() => nav.push({ name: 'editTrade', id: 'new' })}
+            avatar={<View style={[s.tradeIcon, { backgroundColor: p.accentSoft }]}><Text style={{ fontSize: 18 }}>↔️</Text></View>}
+            title="Record a trade"
+            subtitle="Buy or sell, and the account's cash moves with it"
+            amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Open</Text>}
+          />
+        </Card>
+      ) : null}
+
       <View style={s.chips}>
         {kinds.map((k) => (
           <Chip key={k} label={k} on={k === kind} onPress={() => setKind(k)} />
@@ -284,6 +301,7 @@ const s = StyleSheet.create({
   note: { fontSize: type.tiny, marginTop: 6 },
   heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 10 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
+  tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 10 },
 });

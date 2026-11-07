@@ -33,7 +33,7 @@ import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { AddSheet } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import {
-  AccountEditor, HoldingEditor, TransactionEditor, TransferEditor, WalletEditor,
+  AccountEditor, HoldingEditor, TradeEditor, TransactionEditor, TransferEditor, WalletEditor,
 } from '../screens/Editors';
 import { CategoryEditor } from '../screens/CategoryEditor';
 
@@ -63,6 +63,7 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
+  editTrade: { title: 'Trade', sub: 'A buy or a sell' },
   editCategory: { title: 'Category', sub: 'Groups transactions' },
   editTransaction: { title: 'Transaction', sub: 'One money movement' },
   editTransfer: { title: 'Transfer', sub: 'Move money between accounts' },
@@ -137,7 +138,7 @@ export function Root() {
 }
 
 const EDITOR_ROUTES = [
-  'editWallet', 'editAccount', 'editHolding', 'editCategory', 'editTransaction', 'editTransfer',
+  'editWallet', 'editAccount', 'editHolding', 'editTrade', 'editCategory', 'editTransaction', 'editTransfer',
 ] as const;
 
 function isEditorRoute(name: string): boolean {
@@ -149,11 +150,13 @@ function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
   const { existing, parent, currency, kind } = editorTarget(route.id);
   switch (route.name) {
     case 'editWallet':
-      return <WalletEditor id={existing} kind={kind} />;
+      return <WalletEditor id={existing} kind={kind} currency={currency} />;
     case 'editAccount':
       return <AccountEditor id={existing} walletId={parent} currency={currency} type={kind as AccountType | undefined} />;
     case 'editHolding':
       return <HoldingEditor id={existing} accountId={parent} />;
+    case 'editTrade':
+      return <TradeEditor accountId={parent} holdingId={currency} side={kind as 'Buy' | 'Sell' | undefined} />;
     case 'editCategory':
       return <CategoryEditor id={existing} parentId={parent} />;
     case 'editTransaction':
