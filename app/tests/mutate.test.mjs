@@ -116,19 +116,37 @@ test('editing a non-amount field leaves the balance alone', () => {
   assert.equal(next.transactions.find((t) => t.id === 't_1').payee, 'Pret');
 });
 
-test('moving a transaction to another account moves the money with it', () => {
+test('moving a transaction to another account in the same currency moves the money', () => {
   const d = fixture();
-  const next = ok(editTransaction(d, 't_1', { accountId: 'a_usd' })).data;
-  // -10 leaves GBP (back to 110) and lands on USD (50 - 10 = 40).
+  // A second GBP account, so the move stays inside one ledger.
+  d.accounts.push({ id: 'a_gbp2', walletId: 'w_a', name: 'Second', emoji: '🏦', type: 'Bank', currency: 'GBP', balance: 30 });
+  const next = ok(editTransaction(d, 't_1', { accountId: 'a_gbp2' })).data;
+  // -10 leaves the first GBP account (back to 110) and lands on the second (30 - 10 = 20).
   assert.equal(bal(next, 'a_gbp'), 110);
-  assert.equal(bal(next, 'a_usd'), 40);
+  assert.equal(bal(next, 'a_gbp2'), 20);
 });
 
-test('moving a transaction to another account and changing its amount does both', () => {
+test('moving a transaction to another account in the same currency and changing its amount does both', () => {
   const d = fixture();
-  const next = ok(editTransaction(d, 't_1', { accountId: 'a_usd', amount: -3 })).data;
+  d.accounts.push({ id: 'a_gbp2', walletId: 'w_a', name: 'Second', emoji: '🏦', type: 'Bank', currency: 'GBP', balance: 30 });
+  const next = ok(editTransaction(d, 't_1', { accountId: 'a_gbp2', amount: -3 })).data;
   assert.equal(bal(next, 'a_gbp'), 110);   // the old -10 reversed
-  assert.equal(bal(next, 'a_usd'), 47);    // the new -3 applied
+  assert.equal(bal(next, 'a_gbp2'), 27);   // the new -3 applied
+});
+
+test('moving a transaction to an account in another currency is refused', () => {
+  const d = fixture();
+  const r = editTransaction(d, 't_1', { accountId: 'a_usd' });
+  assert.equal(r.ok, false);
+  // Nothing moved: both balances are untouched.
+  assert.equal(bal(r.ok ? r.data : d, 'a_gbp'), 100);
+  assert.equal(bal(r.ok ? r.data : d, 'a_usd'), 50);
+});
+
+test('changing the amount without changing the account is still allowed', () => {
+  const d = fixture();
+  const next = ok(editTransaction(d, 't_1', { amount: -25 })).data;
+  assert.equal(bal(next, 'a_gbp'), 85);
 });
 
 test('editing a transaction that does not exist is refused', () => {

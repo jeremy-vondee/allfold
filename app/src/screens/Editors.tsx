@@ -43,7 +43,16 @@ function currencyChoices(): readonly { value: CurrencyCode; label: string }[] {
 
 /* ---------------- account ---------------- */
 
-export function AccountEditor({ id, walletId }: { id?: string; walletId?: string }) {
+export function AccountEditor({
+  id,
+  walletId,
+  currency: currencyPrefill,
+}: {
+  id?: string;
+  walletId?: string;
+  /** Opened from a currency ledger: pre-select that currency. */
+  currency?: string;
+}) {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -52,7 +61,9 @@ export function AccountEditor({ id, walletId }: { id?: string; walletId?: string
   const [name, setName] = useState(existing?.name ?? '');
   const [emoji, setEmoji] = useState(existing?.emoji ?? '🏦');
   const [accType, setAccType] = useState<AccountType>(existing?.type ?? 'Bank');
-  const [currency, setCurrency] = useState<CurrencyCode>(existing?.currency ?? app.primaryCurrency);
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    existing?.currency ?? (currencyPrefill as CurrencyCode | undefined) ?? app.primaryCurrency,
+  );
   const [wallet, setWallet] = useState(existing?.walletId ?? walletId ?? app.data.wallets[0]?.id ?? '');
   const [balance, setBalance] = useState(existing ? String(existing.balance) : '0');
   const [error, setError] = useState<string | null>(null);
@@ -313,16 +324,34 @@ export function CategoryEditor({ id }: { id?: string }) {
 export function TransactionEditor({
   id,
   accountId,
+  currency,
 }: {
   id?: string;
   accountId?: string;
+  /** The ledger this transaction belongs to. When set, only accounts in this
+      currency are offered, so a transaction can never be moved across ledgers. */
+  currency?: CurrencyCode;
 }) {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
   const existing = id ? app.data.transactions.find((t) => t.id === id) : undefined;
 
-  const [accId, setAccId] = useState(existing?.accountId ?? accountId ?? app.data.accounts[0]?.id ?? '');
+  // The currency in play: the transaction's own account when editing, the
+  // parent account when adding, or the ledger the editor was opened from.
+  const contextCur =
+    (existing && app.data.accounts.find((a) => a.id === existing.accountId)?.currency) ??
+    (accountId && app.data.accounts.find((a) => a.id === accountId)?.currency) ??
+    currency;
+
+  // Only this ledger's accounts. A GBP transaction must not be reassigned to a
+  // naira account, which would silently reinterpret the amount.
+  const eligible = contextCur
+    ? app.data.accounts.filter((a) => a.currency === contextCur)
+    : app.data.accounts;
+
+  const firstEligible = eligible[0]?.id ?? app.data.accounts[0]?.id ?? '';
+  const [accId, setAccId] = useState(existing?.accountId ?? accountId ?? firstEligible);
   const [amount, setAmount] = useState(existing ? String(existing.amount) : '');
   const [kind, setKind] = useState<'Expense' | 'Income'>(
     existing && existing.amount > 0 ? 'Income' : 'Expense',
@@ -337,7 +366,7 @@ export function TransactionEditor({
   const valid = Number.isFinite(parsed) && parsed > 0;
   const signed = kind === 'Expense' ? -parsed : parsed;
 
-  const accountChoices = app.data.accounts.map((a) => ({
+  const accountChoices = eligible.map((a) => ({
     value: a.id,
     label: `${a.emoji} ${a.name} (${a.currency})`,
   }));
@@ -388,11 +417,15 @@ export function TransactionEditor({
         <TextField value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" autoFocus={!existing} />
       </Field>
 
-      <Field label="Account">
+      <Field label={contextCur ? `Account · ${contextCur} only` : 'Account'}>
         <Choice options={accountChoices} value={accId} onChange={setAccId} />
-        {account ? (
-          <Text style={[s.locked, { color: p.text2 }]}>In {account.currency}.</Text>
-        ) : null}
+        <Text style={[s.locked, { color: p.text2 }]}>
+          {contextCur
+            ? `This ledger holds only ${contextCur}. Accounts in other currencies are not offered.`
+            : account
+              ? `In ${account.currency}.`
+              : ''}
+        </Text>
       </Field>
 
       <Field label="Category">

@@ -59,7 +59,11 @@ export function CurrencyScreen({ id }: { id: string }) {
         </Text>
       </Card>
 
-      <SectionHead title={`ACCOUNTS IN ${cur}`} />
+      <SectionHead
+        title={`ACCOUNTS IN ${cur}`}
+        action="+ Add"
+        onAction={() => nav.push({ name: 'editAccount', id: `new::${cur}` })}
+      />
       <Card>
         {accounts.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>No {cur} accounts yet.</Text>
@@ -79,7 +83,15 @@ export function CurrencyScreen({ id }: { id: string }) {
         )}
       </Card>
 
-      <SectionHead title="THIS MONTH" />
+      <SectionHead
+        title="THIS MONTH"
+        action="+ Add"
+        onAction={() => {
+          const first = accounts[0];
+          if (first) nav.push({ name: 'editTransaction', id: `new:${first.id}` });
+          else nav.push({ name: 'editTransaction', id: `new::${cur}` });
+        }}
+      />
       <Card>
         {tx.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>Nothing in this currency this month.</Text>
@@ -90,6 +102,7 @@ export function CurrencyScreen({ id }: { id: string }) {
               <Row
                 key={t.id}
                 last={i === tx.length - 1}
+                onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
                 avatar={<Avatar label={c.emoji} />}
                 title={t.payee}
                 subtitle={`${c.name} · ${t.date}`}

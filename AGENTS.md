@@ -473,6 +473,26 @@ added, edited and deleted, each from the screen that shows it.
   made a freshly created wallet vanish with no way back to add its first account.
 - **Holdings show for an Investment account even when it is empty**, otherwise
   there is no entry point to add the first holding to a new investment account.
+- **A transaction is locked to its account's currency.** A transaction stores no
+  currency of its own; it borrows the one its account has. So the account picker
+  in `TransactionEditor` offers only accounts in the currency already in play,
+  and `editTransaction` refuses a move to another currency outright rather than
+  reinterpret the amount. The rule is enforced in the mutation, not only the
+  picker: a screen is not a guard. This is the same "ledgers are never mixed"
+  rule the whole app is built on — money only crosses currencies through a
+  deliberate conversion, and this app does not convert.
+- **A currency ledger is a place you can act, not just read.** `CurrencyScreen`
+  carries an "+ Add" on both the accounts and the transactions section, and its
+  transaction rows open the editor. Otherwise a currency whose accounts are all
+  reached through wallets has no way to add or edit anything from the screen
+  that is dedicated to it. The currency travels through the route as a third
+  part of the `new:` id (`new::NGN` = new, no parent, in NGN), which is how a
+  pushed editor learns its ledger.
+- **Top-level screens that start with a `Card` need their own top padding.**
+  `SectionHead` and `Hero` bring a top margin; a bare `Card` does not, so a
+  screen beginning with one (Reports) sat flush against the app bar. The
+  `contentContainerStyle` carries `paddingTop: 12` there. Check the first child
+  when adding a screen.
 
 ### Logo and icons
 The mark is hand-built vector art, not AI. `design/logo/src/make_logo.py` emits

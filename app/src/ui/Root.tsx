@@ -19,6 +19,7 @@ import { useTheme } from './ThemeProvider';
 import { Screen, StatusBar, TabBar } from './shell';
 import { useNav } from '../state/nav';
 import { useApp } from '../state/AppState';
+import type { CurrencyCode } from '../types';
 import { WalletsScreen } from '../screens/WalletsScreen';
 import { InvestScreen } from '../screens/InvestScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
@@ -37,9 +38,15 @@ import { TabBarLab } from './TabBarLab';
 
 /** Editors take a plain (name, id) route, so "new" is encoded in the id: an id
     beginning `new:` means create, and anything after the colon is the parent to
-    pre-fill (the wallet a new account goes in, the account a holding goes in). */
-function editorTarget(id: string): { existing?: string; parent?: string } {
-  if (id.startsWith('new:')) return { parent: id.slice(4) || undefined };
+    pre-fill (the wallet a new account goes in, the account a holding goes in).
+    A third colon-separated part carries a currency, for an editor opened from a
+    currency ledger rather than from a parent record: `new::GBP` is "a new thing
+    with no parent, in GBP". */
+function editorTarget(id: string): { existing?: string; parent?: string; currency?: string } {
+  if (id.startsWith('new:')) {
+    const [, parent, currency] = id.split(':');
+    return { parent: parent || undefined, currency: currency || undefined };
+  }
   if (id === 'new') return {};
   return { existing: id };
 }
@@ -151,18 +158,24 @@ function isEditorRoute(name: string): boolean {
 
 /** The editor sheets, each built from its route. */
 function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
-  const { existing, parent } = editorTarget(route.id);
+  const { existing, parent, currency } = editorTarget(route.id);
   switch (route.name) {
     case 'editWallet':
       return <WalletEditor id={existing} />;
     case 'editAccount':
-      return <AccountEditor id={existing} walletId={parent} />;
+      return <AccountEditor id={existing} walletId={parent} currency={currency} />;
     case 'editHolding':
       return <HoldingEditor id={existing} accountId={parent} />;
     case 'editCategory':
       return <CategoryEditor id={existing} />;
     case 'editTransaction':
-      return <TransactionEditor id={existing} accountId={parent} />;
+      return (
+        <TransactionEditor
+          id={existing}
+          accountId={parent}
+          currency={currency as CurrencyCode | undefined}
+        />
+      );
     default:
       return null;
   }

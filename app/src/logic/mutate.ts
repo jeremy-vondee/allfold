@@ -108,9 +108,22 @@ export function editTransaction(d: LoadedData, id: string, patch: TransactionPat
   const before = d.transactions.find((t) => t.id === id);
   if (!before) return fail('That transaction no longer exists.');
 
+  const from = d.accounts.find((a) => a.id === before.accountId);
+  if (!from) return fail('That account no longer exists.');
+
   const targetId = patch.accountId ?? before.accountId;
   const target = d.accounts.find((a) => a.id === targetId);
   if (!target) return fail('That account does not exist.');
+
+  // A transaction has no currency of its own; it borrows its account's. Moving
+  // it to an account in another currency would silently reinterpret the amount
+  // as a different currency, so it is refused. Converting it would cross the
+  // one rule this app does not break: ledgers are never mixed.
+  if (target.currency !== from.currency) {
+    return fail(
+      `A transaction cannot move from a ${from.currency} account to a ${target.currency} one.`,
+    );
+  }
 
   if (patch.amount !== undefined && (!isNum(patch.amount) || patch.amount === 0)) {
     return fail('Enter an amount.');
@@ -128,7 +141,6 @@ export function editTransaction(d: LoadedData, id: string, patch: TransactionPat
   // Reverse the old amount on its account, then apply the new one on its
   // account. When the two are the same account the two deltas simply combine.
   const balances = new Map(d.accounts.map((a) => [a.id, a.balance]));
-  const from = d.accounts.find((a) => a.id === before.accountId)!;
   balances.set(from.id, adjust(balances.get(from.id)!, -before.amount, from.currency));
   balances.set(target.id, adjust(balances.get(target.id)!, after.amount, target.currency));
 

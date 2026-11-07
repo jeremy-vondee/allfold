@@ -351,7 +351,7 @@ function Compare({
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 96 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   headTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   note: { fontSize: type.label, marginTop: 6 },
