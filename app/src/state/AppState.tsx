@@ -9,14 +9,15 @@
    list of active currencies, the display currency, hidden figures, and the
    theme. Same names where they exist, so the two are easy to compare. */
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState as NativeAppState } from 'react-native';
 
 import type { AccountType, CurrencyCode, HoldingKind } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
 import { ageLabel, isStale, loadRates, memoryCache, seedRates, type Rates } from '../logic/rates';
 import {
-  fetchQuotes, isQuoteStale, quoteAgeLabel, type Quotes,
+  fetchQuotes, isQuoteStale, quoteAgeLabel, wantsRefresh, QUOTES_TTL_MS, type Quotes,
 } from '../logic/quotes';
 import type { FinanceData } from '../logic/finance';
 import { chosenCurrencies } from '../logic/finance';
@@ -297,6 +298,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [quotesError, setQuotesError] = useState<string | null>(null);
   const [quoteNonce, setQuoteNonce] = useState(0);
 
+  // The latest batch, readable from the timer below without making it depend on
+  // `quotes` (which would tear down and rebuild the interval on every fetch).
+  const quotesRef = useRef<Quotes | null>(null);
+  quotesRef.current = quotes;
+
   const quotesEnabled = settings.livePrices && settings.quoteKey.trim().length > 0;
 
   // The symbols to price. Read from the dataset at fetch time rather than
@@ -339,6 +345,50 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       cancelled = true;
     };
   }, [quotesEnabled, settings.quoteKey, symbolKey, quoteNonce]);
+
+  /* Track the market while the app is open, rather than only when the user
+     presses Refresh.
+
+     Two triggers, because either alone leaves a stale figure on screen:
+
+     - A timer at the quote TTL. True streaming is not free, so this is the
+       cheapest honest thing: re-poll no more often than a quote is allowed to
+       be considered current, which is what "tracks the movement" means for a
+       personal portfolio rather than a trading desk.
+     - A refresh on returning to the foreground. A phone that was locked for an
+       hour has a timer that either fired in the background (wasted requests) or
+       was suspended; either way the screen it comes back to must not show an
+       hour-old price as current. Coming back is the moment the user is looking.
+
+     The timer only ticks while the app is foregrounded, so a backgrounded app
+     does not spend a rate-limited free tier's quota on figures nobody sees. */
+  useEffect(() => {
+    if (!quotesEnabled) return;
+
+    const id = setInterval(() => {
+      // Skip a poll that would return the same batch: the feed is rate-limited
+      // and a figure younger than the TTL is still current.
+      if (!wantsRefresh(quotesRef.current)) return;
+      setQuoteNonce((n) => n + 1);
+    }, QUOTES_TTL_MS);
+
+    // On web, `visibilitychange` is the foreground signal; on native,
+    // React Native's own AppState. Both call the same thing.
+    const onVisible = () => setQuoteNonce((n) => n + 1);
+    const sub = NativeAppState.addEventListener('change', (next) => {
+      if (next === 'active') onVisible();
+    });
+    const onWebVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') onVisible();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onWebVisible);
+
+    return () => {
+      clearInterval(id);
+      sub.remove();
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onWebVisible);
+    };
+  }, [quotesEnabled]);
 
   const data = useMemo(
     () => withContext(loaded, displayCurrency, rates, undefined, quotes),

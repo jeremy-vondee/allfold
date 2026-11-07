@@ -16,7 +16,7 @@
    figure presented as live is the mistake this app exists not to make. */
 
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -102,6 +102,23 @@ export function InvestScreen() {
 
   const curve = [100, 101.5, 100.8, 103, 102.4, 105.1, 104.2, 107, 106.3, 108.9, 108.1, 110.4, 109.8, 112.2];
 
+  // What the freshness line should say. An error leads only when there is no
+  // usable batch: a rejected key or a rate-limited feed otherwise looks exactly
+  // like "still loading", and the user waits for a figure that is never coming.
+  // With a previous batch still on screen the prices are shown and their age is
+  // the honest thing to say, so the error does not overwrite that.
+  const priceNote = !app.quotesEnabled
+    ? 'Prices are the ones you entered. Turn on live prices in Settings to track the market.'
+    : app.quotesError && liveCount === 0
+      ? `Live prices could not be fetched — ${app.quotesError}. Showing the prices you entered.`
+      : liveCount === 0
+        ? app.loadingQuotes
+          ? 'Fetching live prices… showing the prices you entered for now.'
+          : 'Live prices are on, but no quote has come back yet. Showing the prices you entered.'
+        : liveCount === total
+          ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. Free feeds are delayed, not tick-by-tick.`
+          : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. The rest show the price you entered.`;
+
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
@@ -118,15 +135,20 @@ export function InvestScreen() {
             ['Cost', heroStr(cost, app.displayCurrency), undefined],
           ]}
         />
-        <Text style={s.heroNote}>
-          {!app.quotesEnabled
-            ? 'Prices are the ones you entered. Turn on live prices in Settings to track the market.'
-            : liveCount === 0
-              ? 'Live prices are on, but no quote has come back yet. Showing the prices you entered.'
-              : liveCount === total
-                ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. Free feeds are delayed, not tick-by-tick.`
-                : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. The rest show the price you entered.`}
-        </Text>
+        <Pressable
+          onPress={app.quotesEnabled ? app.refreshQuotes : undefined}
+          disabled={!app.quotesEnabled}
+          style={s.heroNoteRow}
+        >
+          <Text style={s.heroNote}>
+            {priceNote}
+          </Text>
+          {app.quotesEnabled ? (
+            <Text style={s.heroRefresh}>
+              {app.loadingQuotes ? 'Refreshing…' : 'Tap to refresh'}
+            </Text>
+          ) : null}
+        </Pressable>
       </Hero>
 
       <Card>
@@ -304,6 +326,8 @@ const s = StyleSheet.create({
   cardLink: { fontSize: type.label },
   note: { fontSize: type.tiny, marginTop: 6 },
   heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 10 },
+  heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 10 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
   tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', gap: 6 },

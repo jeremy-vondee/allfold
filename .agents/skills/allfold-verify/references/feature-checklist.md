@@ -84,6 +84,7 @@ Rules: `checks.md` §1b (transfer bullets).
 | E8 | Live prices are off until enabled, and say what they send | The setting is off by default and explains the key and the data sent | The feed runs without consent |
 | E9 | Empty investments state is explicit | "No holdings yet" with a prerequisite-aware CTA | Headers and chips above a blank card |
 | E10 | Adding a holding needs an account first | The CTA points at the missing account | The editor opens and cannot save |
+| E11 | The feed tracks on its own, and admits when it fails | With the feed on, a batch older than the TTL re-polls without a tap, returning to the app refreshes, and a failed fetch says so on the hero rather than reading as "still loading" | A stale price sits on screen looking current, or a rejected key is indistinguishable from an empty wait |
 
 Rules: `checks.md` §1b (pie + flag), §4 (empty states).
 

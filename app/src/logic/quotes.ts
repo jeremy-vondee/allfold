@@ -102,6 +102,16 @@ export function quoteAgeLabel(quotes: Quotes | null, now: number = Date.now()): 
   return `${Math.round(hours / 24)}d ago`;
 }
 
+/** Whether the tracker should fetch again now.
+
+    A batch younger than the TTL is still current, so re-polling it would spend a
+    rate-limited free tier's quota on figures already on screen. This is the
+    policy the background timer asks on every tick, pulled out of the effect so
+    it can be pinned by a test rather than only observed. */
+export function wantsRefresh(quotes: Quotes | null, now: number = Date.now()): boolean {
+  return !quotes || isQuoteStale(quotes, now);
+}
+
 /** The price to use for a holding: the live quote when there is one, otherwise
     the price stored on the holding.
 

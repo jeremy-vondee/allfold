@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 
 import {
   dayChange, dayChangePct, fetchQuotes, isQuoteStale, kindFor, parseQuoteResponse,
-  parseSearchResponse, priceOf, quoteAgeLabel, QUOTES_TTL_MS,
+  parseSearchResponse, priceOf, quoteAgeLabel, QUOTES_TTL_MS, wantsRefresh,
 } from '../src/logic/quotes.ts';
 
 /** A trimmed copy of the provider's real quote response for AAPL. Numbers arrive
@@ -174,4 +174,18 @@ test('staleness and age read like the rate ones', () => {
   const old = { bySymbol: {}, fetchedAt: now - QUOTES_TTL_MS - 1, source: 'test' };
   assert.equal(isQuoteStale(old, now), true);
   assert.equal(quoteAgeLabel(old, now), '5m ago');
+});
+
+/* ---------------- the tracking policy ---------------- */
+
+test('the tracker refreshes only when the batch is no longer current', () => {
+  const now = 1_000_000_000;
+  // Nothing fetched yet: always worth a first fetch.
+  assert.equal(wantsRefresh(null, now), true);
+  // Younger than the TTL: on screen already, so re-polling wastes the quota.
+  assert.equal(wantsRefresh({ bySymbol: {}, fetchedAt: now - 60_000, source: 'test' }, now), false);
+  // At the TTL: no longer current, so fetch again.
+  assert.equal(wantsRefresh({ bySymbol: {}, fetchedAt: now - QUOTES_TTL_MS, source: 'test' }, now), false);
+  // Past the TTL: stale, fetch.
+  assert.equal(wantsRefresh({ bySymbol: {}, fetchedAt: now - QUOTES_TTL_MS - 1, source: 'test' }, now), true);
 });

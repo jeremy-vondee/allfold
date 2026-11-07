@@ -603,6 +603,16 @@ Consequences built to:
   holdings priced live", and `HoldingScreen` has a third state — "Your price — no
   quote for this symbol" — between live and feed-off. Saying "live feed not
   connected" while the feed is connected and working is a lie the user catches.
+- **The feed tracks on its own, and a failure is not an empty wait.** `AppState`
+  re-polls on a timer at `QUOTES_TTL_MS` and again whenever the app returns to
+  the foreground (a phone locked for an hour must not show an hour-old price as
+  current). The timer skips a fetch when the batch on screen is younger than the
+  TTL — that policy is `wantsRefresh` in `logic/quotes.ts`, not inline in the
+  effect, so a test can pin it. The hero note checks `quotesError` *before* the
+  loading states: a rejected key and "still loading" look identical otherwise,
+  and the user waits for a figure that is never coming. The error leads only when
+  no usable batch is on screen; with one, the age of the prices shown is the
+  more useful truth.
 - **An instrument's identity is symbol + exchange, not symbol.** `VOD` is Vodafone
   on LSE (GBP) and Vodacom on JSE (ZAC); the provider returns both, plus the same
   symbol on NASDAQ, IEX, XETR and more. Key search results and the current pick on

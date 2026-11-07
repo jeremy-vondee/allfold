@@ -6,6 +6,34 @@ this instead of starting from nothing.
 
 ---
 
+## 2026-11-06 — the price feed tracks on its own (E5)
+
+Until now the Invest tab only fetched when the user pressed Refresh, so the
+"tracks the live movements" promise was really "tracks them once you ask".
+
+- **The tracker re-polls on a TTL and on return to foreground.** A timer at
+  `QUOTES_TTL_MS` (5 min — the rate limit is a *delay*, not a stream) fetches
+  again only when the batch on screen is older than the TTL; coming back to the
+  app always refreshes, because a phone locked for an hour must not show an
+  hour-old price as current. The policy lives in `wantsRefresh` in
+  `logic/quotes.ts`, not in the effect, so it is pinned by a test.
+- **A failed fetch now says so.** The hero note previously ignored
+  `quotesError` entirely: a rejected key and "still loading" looked identical,
+  and the user waited for a figure that was never coming. With no usable batch
+  the note now leads with the error; with a previous batch still on screen it
+  keeps showing the prices and their age, which is the more useful truth.
+- **Live measurement.** Feed on with a bad key: hero reads *"Live prices could
+  not be fetched — The quote feed returned nothing for these symbols. Showing
+  the prices you entered."* with a "Tap to refresh" affordance. Feed off: the
+  original "Turn on live prices in Settings" copy, and no refresh affordance.
+- **E5 updated** in `feature-checklist.md`.
+
+Gates after the change: suite **261/261 pass**, `tsc --noEmit` clean,
+`currency-audit.mjs` **8/8**, `contrast.mjs` **0 failures** (light and dark),
+`probe.mjs` **0 console errors**.
+
+---
+
 ## 2026-11-06 — sector allocation (E4)
 
 Added the third allocation grouping, "by sector" (the Trading 212 view), which
