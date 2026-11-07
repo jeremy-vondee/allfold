@@ -16,7 +16,11 @@
       "bundleIdentifier": "com.allfold.app"
     },
     "android": {
-      "package": "com.allfold.app"
+      "package": "com.allfold.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#16309c"
+      }
     },
     "icon": "./assets/icon.png"
   }

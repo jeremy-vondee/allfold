@@ -198,12 +198,67 @@ def make_mark_coin():
     return s
 
 
+def ribbon_group(shades=(LIT, MID, SHADOW, DEEP), crease=CREASE, crease_op=0.55,
+                 scale=1.0, dx=0.0, dy=0.0):
+    inner = build_mark(shades=shades, crease=crease, crease_op=crease_op)
+    return (
+        f'<g transform="translate({256 + dx},{256 + dy}) scale({scale}) translate(-256,-256)">\n'
+        + "\n".join("  " + ln for ln in inner.splitlines())
+        + "\n</g>\n"
+    )
+
+
+def make_app_icon(size=1024, mark_scale=0.60):
+    """Full-bleed square icon. The OS applies the rounded mask, so do not
+    round the corners here — a pre-rounded icon gets double-masked on iOS."""
+    s = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 512 512">\n'
+        f'  <defs>\n'
+        f'    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">\n'
+        f'      <stop offset="0" stop-color="#3a76ff"/>\n'
+        f'      <stop offset="1" stop-color="#16309c"/>\n'
+        f'    </linearGradient>\n'
+        f'  </defs>\n'
+        f'  <rect width="512" height="512" fill="url(#bg)"/>\n'
+    )
+    s += ribbon_group(shades=("#ffffff", "#eef3ff", "#c2d4ff", "#d6e2ff"),
+                      crease="#8fb0ff", crease_op=0.85, scale=mark_scale)
+    s += "</svg>\n"
+    return s
+
+
+def make_adaptive_foreground(size=1024, mark_scale=0.44):
+    """Android adaptive-icon foreground: transparent, mark inside the safe
+    circle. Android crops the outer third, so the mark must be smaller."""
+    s = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 512 512">\n'
+    )
+    s += ribbon_group(shades=("#ffffff", "#eef3ff", "#c2d4ff", "#d6e2ff"),
+                      crease="#8fb0ff", crease_op=0.85, scale=mark_scale)
+    s += "</svg>\n"
+    return s
+
+
+def make_adaptive_background(size=1024):
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 512 512">\n'
+        f'  <defs>\n'
+        f'    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">\n'
+        f'      <stop offset="0" stop-color="#3a76ff"/>\n'
+        f'      <stop offset="1" stop-color="#16309c"/>\n'
+        f'    </linearGradient>\n'
+        f'  </defs>\n'
+        f'  <rect width="512" height="512" fill="url(#bg)"/>\n</svg>\n'
+    )
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     files = {
-        # concept 1 — ribbon
+        # concept 1 — ribbon (the chosen mark)
         "mark.svg": make_mark_plain(),
         "coin.svg": make_mark_coin(),
+        "icon.svg": make_mark_icon(),
         # concept 2 — origami
         "origami.svg": make_origami(),
         "origami-icon.svg": make_origami(bg="#2f6bff", body="#ffffff",
@@ -214,8 +269,10 @@ def main():
         "note-icon.svg": make_note(bg="#2f6bff", left_fill="#ffffff",
                                    right_fill="#c9d9ff", corner_fill="#eaf0ff",
                                    crease="#7b9cff", crease_op=0.9),
-        # app icon on the brand gradient (ribbon concept)
-        "icon.svg": make_mark_icon(),
+        # production assets (ribbon)
+        "app-icon.svg": make_app_icon(),
+        "adaptive-foreground.svg": make_adaptive_foreground(),
+        "adaptive-background.svg": make_adaptive_background(),
     }
     for name, content in files.items():
         with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
