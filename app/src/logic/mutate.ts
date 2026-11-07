@@ -268,6 +268,38 @@ export function editTransfer(d: LoadedData, id: string, patch: TransferPatch): R
   });
 }
 
+/** Change only the arriving amount of an existing transfer, keeping the rate
+    consistent.
+
+    Used by the transfer form's converter when the user types into the
+    destination field: the source stays as entered, the arriving figure becomes
+    what the bank actually delivered, and the recorded rate follows. The source
+    leg is not touched, so the source balance is not re-adjusted. */
+export function setTransferToAmount(d: LoadedData, id: string, toAmount: number): Result {
+  const before = d.transfers.find((t) => t.id === id);
+  if (!before) return fail('That transfer no longer exists.');
+  const to = d.accounts.find((a) => a.id === before.toAccountId);
+  if (!to) return fail('The account the money arrives in no longer exists.');
+  if (!isNum(toAmount) || toAmount <= 0) return fail('Enter an amount greater than zero.');
+
+  const after: Transfer = {
+    ...before,
+    toAmount,
+    rate: toAmount / before.fromAmount,
+  };
+
+  const balances = new Map(d.accounts.map((a) => [a.id, a.balance]));
+  // Only the destination leg changes: reverse what was there, apply what is.
+  balances.set(to.id, adjust(balances.get(to.id)!, -before.toAmount, to.currency));
+  balances.set(to.id, adjust(balances.get(to.id)!, after.toAmount, to.currency));
+
+  return done({
+    ...d,
+    accounts: d.accounts.map((a) => ({ ...a, balance: balances.get(a.id)! })),
+    transfers: d.transfers.map((t) => (t.id === id ? after : t)),
+  });
+}
+
 /** Remove a transfer and reverse both legs. */
 export function deleteTransfer(d: LoadedData, id: string): Result {
   const tx = d.transfers.find((t) => t.id === id);

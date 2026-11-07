@@ -30,6 +30,7 @@ import {
   deleteHolding as deleteHoldingOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
   deleteWallet as deleteWalletOp,
   editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
+  setTransferToAmount as setTransferToAmountOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
@@ -110,6 +111,9 @@ interface AppState {
   addTransfer: (input: TransferInput) => Result;
   /** Change a transfer's amounts, date or note. The accounts cannot be changed. */
   editTransfer: (id: string, patch: TransferPatch) => Result;
+  /** Change only the arriving amount of a transfer, keeping the rate consistent.
+      Used by the transfer form when the user types into the destination field. */
+  setTransferToAmount: (id: string, toAmount: number) => Result;
   /** Remove a transfer and reverse both legs. */
   deleteTransfer: (id: string) => Result;
 
@@ -360,6 +364,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     addTransfer: (input) => apply((d) => addTransferOp(d, input)),
     editTransfer: (id, patch) => apply((d) => editTransferOp(d, id, patch)),
+    setTransferToAmount: (id, toAmount) => apply((d) => setTransferToAmountOp(d, id, toAmount)),
     deleteTransfer: (id) => apply((d) => deleteTransferOp(d, id)),
 
     addAccount: (input) => apply((d) => addAccountOp(d, input)),

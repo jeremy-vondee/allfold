@@ -209,10 +209,15 @@ function CurrencyPicker({ mode }: { mode: 'add' | 'primary' }) {
                 onPress={() => {
                   if (mode === 'primary') {
                     app.setPrimaryCurrency(c);
-                  } else {
-                    app.addCurrency(c);
+                    nav.back();
+                    return;
                   }
-                  nav.back();
+                  // Add mode keeps the picker open: adding one currency used to
+                  // close it, so the second tap landed on the screen behind and
+                  // was lost — the user added one currency and thought they had
+                  // added several. The row shows "added" in place, and the app
+                  // bar's back button is the way out.
+                  app.addCurrency(c);
                 }}
                 avatar={<Avatar label={info?.flag ?? '🏳️'} />}
                 title={`${c} · ${info?.name ?? c}`}

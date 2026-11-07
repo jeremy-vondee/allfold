@@ -532,6 +532,33 @@ added, edited and deleted, each from the screen that shows it.
   fact. `deleteAccount` removes any transfer with a leg in the account; half a
   transfer would move one balance without the other. `FinanceData.transfers` is
   optional so fixtures and stored blobs written before transfers still work.
+- **Transfer is a chip beside Expense/Income, not a third top tab.** The `+`
+  sheet's top row is two tabs (Transaction / Investment); the kind chips below
+  are Expense / Income / Transfer. Picking Transfer switches the sheet into
+  transfer mode in place (`AddSheet.tsx` `pickKind`). Leaving transfer mode via
+  the Transaction tab resets the kind to Expense (`showTransaction`), so the top
+  row and the chip row never disagree about what is selected.
+- **Both transfer forms offer a wallet→account cascade.** `TransferForm`
+  (`AddSheet.tsx`) and `TransferEditor` (`Editors.tsx`) both ask for the
+  destination wallet first, then list only the accounts inside it, excluding the
+  source. Picking a wallet follows it to its first usable account. This exists
+  because an account name alone is ambiguous once several wallets hold accounts.
+- **Verifying a sheet in the browser: use Playwright, not the browser tool.**
+  The device-frame preview makes the raised `+` FAB unreliable to hit through
+  the interactive browser tool. `playwright-core` is a devDependency; launch
+  Chromium with `executablePath: '/usr/lib/chromium/chromium'` and `--no-sandbox`
+  from `app/`, seed the `allfold.*` localStorage keys, click
+  `getByLabel('Add transaction')`, then the `Transfer` chip.
+  **The trap:** the "From" row and the "To account" row use identical chip
+  labels, so `getByText('🟣 Starling')` matches both and `.first()` silently
+  picks the wrong row — a test that looks like a balance bug when the app is
+  correct. Anchor the click to the row by comparing `boundingBox().y` against
+  the `From` / `To wallet` / `To account` label positions.
+  Verified end to end 2026-11-06 (reads `allfold.data.v1`, `balanceMinor`):
+  - same currency — £100 Monzo→Starling: Monzo −10000, Starling +10000 minor;
+  - cross currency — 20 GBP → 23.97 EUR at the live rate, and overriding the
+    arriving side to 20 EUR back-solved 16.69 GBP; saved Monzo −£16.69 and
+    Wise +€20.00 with the achieved `rate` stored.
 
 ### Investments and market data (Phase 7–8, decided)
 Jeremy's answers, 2026-11-06, to the four open questions:
@@ -732,10 +759,13 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships**.
 - **The focus ring is removed once, in `ui/Text.tsx`.** `TextInput` appends
   `outlineStyle: 'none'`, so no search bar draws the browser's blue ring. It is a
   web-only property and a no-op on native, hence the `as never` cast.
-- **The add FAB is 64px, and the tab gutters are 64px to match.** They are a
-  matched pair: enlarging the button without widening `tabBeforeAdd`/`tabAfterAdd`
-  covers the "Budgets" icon. Re-measure if either changes — 56px button / 34px
-  gutter had clearance; 64px needs 64px, which leaves 13px.
+- **The add button floats above the bar, not inside it.** It is a 64px circle
+  pinned to `bottom: metric.tabbar, right: 18`, so its underside sits exactly on
+  the bar's top edge and it overlaps nothing. This replaced the old design where
+  the button straddled the bar inside a painted notch and the two adjacent tabs
+  needed 64px gutters to clear it. Those gutters are gone, and so is the notch:
+  floating it clear means no tab can ever be covered, at any button size, so
+  there is nothing to re-measure. Do not reintroduce a notch or a tab gutter.
 - **The tab-bar lab is linked from Settings.** It lived only at `?lab=tabbar`,
   which nobody would guess, so both variants were built and then never seen. There
   is a temporary "Dev · compare the two tab-bar layouts" link at the foot of
@@ -769,3 +799,43 @@ of preference: a Cloudflare Worker (free tier) proxying Yahoo; a Vercel/Netlify
 function; or a paid keyed provider. Until then the UI must say "reference rates,
 updated once a day" — **never** "live". Jeremy expected real-time and was told it
 was live; that expectation is the bug to avoid repeating.
+
+**Deferred (Jeremy, 2026-11-06): the wording pass is batched with the live feed.**
+The transfer forms currently say "From the live rate: …" (`AddSheet.tsx`
+`TransferForm` and `Editors.tsx` `TransferEditor`), which breaks the rule above.
+Do **not** fix these piecemeal — Jeremy asked for the wording to change when the
+live feed and live stock feeds are implemented, so the phrasing lands in one pass
+across FX and quotes together. Tracked as the open item for that phase.
+
+### The add-currency picker must stay open while adding (fixed 2026-11-06)
+
+`CurrencyScreen`'s picker had a single `onPress` that called `addCurrency(c)` and
+then `nav.back()` for **both** modes. In add mode that meant one tap added one
+currency and closed the screen — so a user adding several tapped the second one
+onto whatever screen was behind it, and only the first survived a reload. This
+was reported as "adding currencies shows them, then after reloading the rest
+disappear leaving one".
+
+The two modes need different behaviour and now say so: `primary` sets and leaves
+(add one thing, done), `add` adds and **stays**, showing "added" on the row in
+place. The app bar's back button is the way out. If you ever unify these again,
+keep the asymmetry — it is the whole bug.
+
+### "Estimated total" is a converted estimate, not a balance
+
+The Wallets "Combined view → Estimated total" row shows `netWorth()`, which is
+every non-investment account **converted into the display currency** and then the
+portfolio added on top. It is deliberately not one of the ledger figures and it
+changes with the primary currency, so it looks like a large odd number
+(`$49,044.18` for the demo data with a USD primary). That is the number to
+explain when someone asks "where is this figure coming from" — it is not a bug,
+it is the sum of the demo seed converted. Two consequences worth remembering:
+
+- the demo data ships 13 accounts across GBP/USD/EUR/NGN/JPY and 10 holdings, so
+  the estimate is five figures whatever the primary is;
+- `netWorth` excludes accounts whose `walletId` starts with `w_invest`, because
+  their balance would otherwise be counted once as the account and again as the
+  holdings inside it. The `startsWith` test is fragile — it depends on the seed
+  wallet id — so if the investment wallet is ever renamed, fix that filter to use
+  the wallet's `investment` flag instead.
+

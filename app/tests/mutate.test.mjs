@@ -19,10 +19,12 @@ import assert from 'node:assert/strict';
 import {
   addAccount, addCategory, addHolding, addTransaction, addTransfer, addWallet,
   deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteTransfer, deleteWallet,
-  editTransaction, editTransfer, setBudget, updateAccount, updateCategory, updateHolding,
+  editTransaction, editTransfer, setBudget, setTransferToAmount, updateAccount, updateCategory, updateHolding,
   updateWallet,
 } from '../src/logic/mutate.ts';
 import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
+import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
+import { fxBetween } from '../src/logic/finance.ts';
 import { memoryStore } from '../src/logic/storage.ts';
 
 /* ---------------- a small, exact fixture ---------------- */
@@ -557,6 +559,49 @@ test('transfers survive a save and load round-trip', () => {
   assert.equal(back.transfers.length, 1);
   assert.equal(back.transfers[0].fromAmount, 100);
   assert.equal(back.transfers[0].toAmount, 130);
+});
+
+test('setting the arriving amount moves only the destination leg and refixes the rate', () => {
+  const d = ok(addTransfer(fixture(), {
+    date: '2026-01-07', fromAccountId: 'a_gbp', toAccountId: 'a_usd', fromAmount: 20, toAmount: 26,
+  })).data;
+  // GBP 100 -> 80, USD 50 -> 76 at first.
+  assert.equal(bal(d, 'a_gbp'), 80);
+  assert.equal(bal(d, 'a_usd'), 76);
+
+  const next = ok(setTransferToAmount(d, d.transfers[0].id, 40)).data;
+  // The source is untouched; the destination moves from what it was to 40.
+  assert.equal(bal(next, 'a_gbp'), 80);
+  assert.equal(bal(next, 'a_usd'), 90);
+  assert.equal(next.transfers[0].toAmount, 40);
+  assert.equal(next.transfers[0].fromAmount, 20);
+  assert.equal(next.transfers[0].rate, 2);
+});
+
+test('setting the arriving amount to zero is refused', () => {
+  const d = ok(addTransfer(fixture(), {
+    date: '2026-01-07', fromAccountId: 'a_gbp', toAccountId: 'a_usd', fromAmount: 20, toAmount: 26,
+  })).data;
+  const r = setTransferToAmount(d, d.transfers[0].id, 0);
+  assert.equal(r.ok, false);
+  // Refusal leaves the data untouched.
+  assert.equal(d.transfers[0].toAmount, 26);
+});
+
+test('fxBetween reads the rate table in the direction asked, and is exact on the identity', () => {
+  const rates = {
+    gbpPerUnit: { ...SEED_GBP_PER_UNIT },
+    fetchedAt: 0,
+    source: 'test',
+  };
+  // 1 GBP is 1 GBP, taken without arithmetic so no rounding creeps in.
+  assert.equal(fxBetween(rates, 'GBP', 'GBP'), 1);
+  // GBP -> USD: 1 / 0.74, i.e. more dollars than pounds.
+  assert.equal(fxBetween(rates, 'GBP', 'USD'), 1 / 0.74);
+  // The reverse cancels back to 1 within a tolerance, since it is a division.
+  assert.ok(Math.abs(fxBetween(rates, 'GBP', 'USD') * fxBetween(rates, 'USD', 'GBP') - 1) < 1e-9);
+  // USD -> EUR crosses through the GBP pivot: 0.74 / 0.85.
+  assert.equal(fxBetween(rates, 'USD', 'EUR'), 0.74 / 0.85);
 });
 
 /* ---------------- budgets ---------------- */

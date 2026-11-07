@@ -15,9 +15,9 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import type { Account, AccountType, Category, CurrencyCode, Holding, Instrument, Transaction, Wallet } from '../types';
-import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
+import { ALL_CURRENCIES, currencyInfo, decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
-import { ymd } from '../logic/finance';
+import { fxBetween, ymd } from '../logic/finance';
 import { fromMinor, toMinor } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
 import { searchSymbols } from '../logic/quotes';
@@ -446,30 +446,93 @@ export function TransferEditor({
   const [from, setFrom] = useState(existing?.fromAccountId ?? fromAccountId ?? first);
   // The destination starts on the first account that is not the source, so the
   // form never opens on an invalid pair.
-  const [to, setTo] = useState(
-    existing?.toAccountId ?? app.data.accounts.find((a) => a.id !== (fromAccountId ?? first))?.id ?? '',
+  const initialTo =
+    existing?.toAccountId ?? app.data.accounts.find((a) => a.id !== (fromAccountId ?? first))?.id ?? '';
+  // The destination is chosen in two steps — wallet first, then the account
+  // inside it — because an account name alone is ambiguous once you hold several
+  // in different wallets.
+  const [toWallet, setToWallet] = useState(
+    app.data.accounts.find((a) => a.id === initialTo)?.walletId ?? app.data.wallets[0]?.id ?? '',
   );
+  const [to, setTo] = useState(initialTo);
   const [amount, setAmount] = useState(existing ? String(existing.fromAmount) : '');
   const [arrives, setArrives] = useState(existing ? String(existing.toAmount) : '');
   const [date, setDate] = useState(existing?.date ?? ymd(app.data.today));
   const [note, setNote] = useState(existing?.note ?? '');
   const [error, setError] = useState<string | null>(null);
+  // Until the user edits the arriving figure, it tracks the market rate. Once
+  // they type, their number is the achieved fact and the rate stops driving it.
+  const [arrivesTouched, setArrivesTouched] = useState(!!existing);
 
   const fromAccount = app.data.accounts.find((a) => a.id === from);
   const toAccount = app.data.accounts.find((a) => a.id === to);
   const crossCurrency = !!fromAccount && !!toAccount && fromAccount.currency !== toAccount.currency;
 
+  const fx = fromAccount && toAccount
+    ? fxBetween(app.data.rates, fromAccount.currency, toAccount.currency)
+    : 1;
+
   const parsedFrom = Number.parseFloat(amount.replace(/[^0-9.]/g, ''));
   const parsedTo = Number.parseFloat(arrives.replace(/[^0-9.]/g, ''));
   const validFrom = Number.isFinite(parsedFrom) && parsedFrom > 0;
   // Same currency: one amount, both legs. Different: the arriving figure is
-  // asked for, because only the user knows what the bank actually delivered.
+  // needed, and it is offered from the rate rather than demanded blank.
   const valid = validFrom && (!crossCurrency || (Number.isFinite(parsedTo) && parsedTo > 0));
 
   const accountChoices = app.data.accounts.map((a) => ({
     value: a.id,
     label: `${a.emoji} ${a.name} (${a.currency})`,
   }));
+
+  const walletChoices = app.data.wallets.map((w) => ({ value: w.id, label: `${w.emoji} ${w.name}` }));
+  // Only the destination wallet's accounts, minus the source: an account cannot
+  // be its own counterpart.
+  const toAccountChoices = app.data.accounts
+    .filter((a) => a.walletId === toWallet && a.id !== from)
+    .map((a) => ({ value: a.id, label: `${a.emoji} ${a.name} (${a.currency})` }));
+
+  /** The arriving figure the live rate implies, to two decimals of that
+      currency. Rounded, because that is what actually lands — a bank does not
+      deliver 18.918918... dollars. */
+  const impliedTo = (fromAmount: number): string => {
+    if (!toAccount) return '';
+    const digits = decimalsFor(toAccount.currency);
+    return (fromAmount * fx).toFixed(digits);
+  };
+
+  /** The source figure the arriving amount implies, for when the user types the
+      destination instead. */
+  const impliedFrom = (toAmount: number): string => {
+    if (!fromAccount || !fx) return '';
+    const digits = decimalsFor(fromAccount.currency);
+    return (toAmount / fx).toFixed(digits);
+  };
+
+  const onAmountChange = (v: string) => {
+    setAmount(v);
+
+    if (!crossCurrency) {
+      setArrives(v);
+      return;
+    }
+    const n = Number.parseFloat(v.replace(/[^0-9.]/g, ''));
+    // Keep the destination following the market rate until the user overrides
+    // it — once they have, their figure is the fact and is left alone.
+    if (!arrivesTouched) setArrives(Number.isFinite(n) && n > 0 ? impliedTo(n) : '');
+  };
+
+  const onArrivesChange = (v: string) => {
+    setArrives(v);
+    setArrivesTouched(true);
+
+    const n = Number.parseFloat(v.replace(/[^0-9.]/g, ''));
+    if (crossCurrency && Number.isFinite(n) && n > 0) setAmount(impliedFrom(n));
+  };
+
+  const resetToRate = () => {
+    setArrivesTouched(false);
+    if (Number.isFinite(parsedFrom) && parsedFrom > 0) setArrives(impliedTo(parsedFrom));
+  };
 
   const save = () => {
     if (!valid) {
@@ -518,33 +581,87 @@ export function TransferEditor({
               value={from}
               onChange={(v) => {
                 setFrom(v);
+                setArrivesTouched(false);
                 // Moving the source onto the destination would leave the same
                 // account on both sides, which the save refuses anyway.
-                if (v === to) setTo(app.data.accounts.find((a) => a.id !== v)?.id ?? '');
+                if (v === to) {
+                  const next = app.data.accounts.find((a) => a.id !== v);
+                  setTo(next?.id ?? '');
+                  setToWallet(next?.walletId ?? '');
+                }
               }}
             />
           </Field>
 
-          <Field label="To">
+          <Field label="To wallet">
             <Choice
-              options={accountChoices.filter((a) => a.value !== from)}
-              value={to}
-              onChange={setTo}
+              options={walletChoices}
+              value={toWallet}
+              onChange={(v) => {
+                setToWallet(v);
+                setArrivesTouched(false);
+                // Follow the wallet to its first usable account, so the next
+                // step never sits on a stale account from the previous wallet.
+                setTo(app.data.accounts.find((a) => a.walletId === v && a.id !== from)?.id ?? '');
+              }}
             />
+          </Field>
+
+          <Field label="To account">
+            <Choice
+              options={toAccountChoices}
+              value={to}
+              onChange={(v) => {
+                setTo(v);
+                setArrivesTouched(false);
+              }}
+            />
+            {toAccountChoices.length === 0 ? (
+              <Text style={[s.locked, { color: p.text2 }]}>
+                That wallet has no other account to receive the money.
+              </Text>
+            ) : null}
           </Field>
         </>
       )}
 
       <Field label={fromAccount ? `Amount · ${fromAccount.currency}` : 'Amount'}>
-        <TextField value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" autoFocus={!existing} />
+        <TextField
+          value={amount}
+          onChangeText={onAmountChange}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+          autoFocus={!existing}
+        />
       </Field>
 
       {crossCurrency ? (
         <Field label={toAccount ? `Arrives · ${toAccount.currency}` : 'Arrives'}>
-          <TextField value={arrives} onChangeText={setArrives} keyboardType="decimal-pad" placeholder="0.00" />
+          <TextField
+            value={arrives}
+            onChangeText={onArrivesChange}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+          />
           <Text style={[s.locked, { color: p.text2 }]}>
-            The two are different currencies, so enter what actually lands. The rate is
-            worked out and recorded.
+            {arrivesTouched ? (
+              <>
+                Your figure, kept as entered. 1 {fromAccount?.currency} ={' '}
+                {fx.toFixed(4)} {toAccount?.currency} at the market rate.{' '}
+                <Text
+                  style={[s.locked, { color: p.accent }]}
+                  onPress={resetToRate}
+                >
+                  Use the rate
+                </Text>
+              </>
+            ) : (
+              <>
+                From the live rate: 1 {fromAccount?.currency} = {fx.toFixed(4)}{' '}
+                {toAccount?.currency} ({app.ratesAge}). Edit it if your bank delivered
+                something different.
+              </>
+            )}
           </Text>
         </Field>
       ) : null}

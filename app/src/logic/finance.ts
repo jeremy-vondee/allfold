@@ -143,6 +143,29 @@ export function transferCounterpart(
   };
 }
 
+/** How many units of `to` one unit of `from` buys, from the live rate table.
+
+    This is the number a transfer form shows as its rate, and the one it uses to
+    pre-fill the arriving amount. It is the market rate, offered as a starting
+    point: the user can overwrite the arriving figure with what the bank actually
+    delivered, because the achieved rate is the fact and the feed is only an
+    estimate of it.
+
+    Rates are held as GBP per unit, so the cross rate cancels GBP out:
+    (1 * gbpPerUnit[from]) / gbpPerUnit[to]. Same-currency is exactly 1, taken
+    without arithmetic so the round trip cannot shift the last digits. */
+export function fxBetween(
+  rates: Rates,
+  from: CurrencyCode,
+  to: CurrencyCode,
+): number {
+  if (from === to) return 1;
+  const fromRate = rates.gbpPerUnit[from] ?? 1;
+  const toRate = rates.gbpPerUnit[to] ?? 1;
+  if (!toRate) return 1;
+  return fromRate / toRate;
+}
+
 export function holdingsOf(data: FinanceData, accountId: string): Holding[] {
   return data.holdings.filter((h) => h.accountId === accountId);
 }
