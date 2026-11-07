@@ -411,11 +411,27 @@ prototype has bugs, and copying them faithfully copies the bug:
   regression.
 
 ### Commands
-- `npm test` — 97 tests, no network. `node --test "tests/*.test.mjs"` also works.
+- `npm test` — 157 tests, no network. `node --test "tests/*.test.mjs"` also works.
 - `npx tsc --noEmit` — typecheck.
 - `npx expo export --platform web` — writes `dist/`.
-- Serve: `cd dist && python3 -m http.server 12001 --bind 0.0.0.0`
-  (reachable through the workspace proxy, port 12001).
+- Serve: `npm run preview` (runs `python3 -m http.server 12000 --bind 0.0.0.0
+  --directory dist`). Reachable through the workspace proxy, port 12000.
+
+### The preview link is port 12000 — serve there or the proxy 502s
+The workspace exposes two proxied hosts, and each maps to **one fixed port**:
+
+| Public host | Must be served on |
+|---|---|
+| `https://work-1-zimmrclfluiinzut.prod-runtime.all-hands.dev/` | `12000` |
+| `https://work-2-zimmrclfluiinzut.prod-runtime.all-hands.dev/` | `12001` |
+
+Serving on `8099` (or any other port) gives a **502 Bad Gateway**, because the
+proxy has nothing to forward to. A dead or restarted `http.server` does the same,
+so re-check with `curl -s -o /dev/null -w "%{http_code}" http://localhost:12000/`
+— a `000` means nothing is listening. `python3 -m http.server` is not supervised
+here; it stays up only for the life of the process, so restart it after a
+workspace restart. `nohup ... &` and check the code is `200` before sharing the
+link.
 
 ### Storage (Phase 2 — done)
 The app used to open on `demoData()`: read-only, nothing saved. It now loads a
