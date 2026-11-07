@@ -39,6 +39,28 @@ export const KIND_COLORS: Record<string, string> = {
   Bond: '#e5484d',
 };
 
+/** Colours by sector, for the sector view of the allocation pie. Kept distinct
+    from the kind colours so a slice means the same thing whichever grouping is
+    on screen, and the same sector keeps its colour across reruns. Anything the
+    map does not name (a sector the catalogue adds later, or Unclassified) falls
+    back to the neutral grey in `allocationBySector`. */
+export const SECTOR_COLORS: Record<string, string> = {
+  Technology: '#2f6bff',
+  Financials: '#00b8d9',
+  'Health care': '#12a150',
+  Energy: '#f5a524',
+  'Consumer discretionary': '#7b5cff',
+  'Communication services': '#e5484d',
+  Industrials: '#8b5cf6',
+  'Consumer staples': '#0ea5e9',
+  Utilities: '#84cc16',
+  'Real estate': '#ec4899',
+  Materials: '#14b8a6',
+  Diversified: '#667085',
+  'Money market': '#00c805',
+  Crypto: '#f59e0b',
+};
+
 export function Donut({
   parts,
   centerValue,

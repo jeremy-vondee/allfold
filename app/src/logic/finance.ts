@@ -265,6 +265,30 @@ export function allocationByHolding(data: FinanceData, colors: readonly string[]
     .sort((a, b) => b.value - a.value);
 }
 
+/** The name a holding with no sector falls under. A hand-entered instrument has
+    no catalogue entry to take a sector from, and guessing one would be worse
+    than admitting the gap, so those holdings are grouped honestly under a label
+    that says so rather than being dropped from the pie. */
+export const UNCLASSIFIED_SECTOR = 'Unclassified';
+
+/** The allocation pie, grouped by sector — the Trading 212 view.
+
+    Answers "what industries am I exposed to", which is a different question from
+    "what do I own" (by holding) or "what instrument types" (by kind). Every
+    holding contributes, so the slices sum to the portfolio value exactly as the
+    other two groupings do; a holding without a sector is not lost, it lands in
+    `UNCLASSIFIED_SECTOR`. */
+export function allocationBySector(data: FinanceData, colors: Record<string, string>): AllocationSlice[] {
+  const acc: Record<string, number> = {};
+  for (const h of data.holdings) {
+    const sector = h.sector || UNCLASSIFIED_SECTOR;
+    acc[sector] = (acc[sector] ?? 0) + holdingValueInDisplay(data, h);
+  }
+  return Object.entries(acc)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, value]) => ({ name, value, color: colors[name] ?? '#98a2b3' }));
+}
+
 /** One wallet's holdings split by instrument kind, valued in the wallet's own
     currency, plus a slice for its uninvested cash.
 

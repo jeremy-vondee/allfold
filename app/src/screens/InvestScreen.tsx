@@ -22,11 +22,11 @@ import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
-import { Donut, Legend, Sparkline, CHART_COLORS, KIND_COLORS, type Part } from '../ui/charts';
+import { Donut, Legend, Sparkline, CHART_COLORS, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
-  allocationByHolding, allocationByKind, holdingCost, holdingDayChangePct, holdingPrice,
+  allocationByHolding, allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, investPrerequisite, pctChange, portfolioCost, portfolioDayChange,
   portfolioDayChangePct, portfolioValue,
 } from '../logic/finance';
@@ -40,7 +40,7 @@ export function InvestScreen() {
   const { data } = app;
 
   const [kind, setKind] = useState<string>('All');
-  const [group, setGroup] = useState<'Kind' | 'Holding'>('Kind');
+  const [group, setGroup] = useState<'Kind' | 'Holding' | 'Sector'>('Kind');
 
   const value = portfolioValue(data);
   const cost = portfolioCost(data);
@@ -74,8 +74,12 @@ export function InvestScreen() {
         : 'Add a stock, ETF, fund or coin to start tracking it.';
 
   // The allocation pie. By kind it answers "what am I exposed to", by holding
-  // "what do I own" — both are useful, so it switches rather than picking one.
-  const allocation = group === 'Kind' ? allocationByKind(data, KIND_COLORS) : allocationByHolding(data, CHART_COLORS);
+  // "what do I own", and by sector "which industries" — all three are useful, so
+  // it switches rather than picking one.
+  const allocation =
+    group === 'Kind' ? allocationByKind(data, KIND_COLORS)
+      : group === 'Holding' ? allocationByHolding(data, CHART_COLORS)
+        : allocationBySector(data, SECTOR_COLORS);
   const parts: Part[] = allocation.map((a) => ({ name: a.name, value: a.value, color: a.color }));
 
   const hasDay = day !== undefined;
@@ -140,7 +144,7 @@ export function InvestScreen() {
         <View style={s.cardHead}>
           <Text style={[s.cardTitle, { color: p.text }]}>ALLOCATION</Text>
           <View style={s.seg}>
-            {(['Kind', 'Holding'] as const).map((g) => (
+            {(['Kind', 'Holding', 'Sector'] as const).map((g) => (
               <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
             ))}
           </View>

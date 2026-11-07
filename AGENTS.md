@@ -573,6 +573,12 @@ Consequences built to:
   app does not pretend to read the broker. A "pie" is therefore an allocation the
   user builds, which is exactly what the allocation donut already is — no broker
   link is needed for the pie feature.
+- **The allocation pie groups three ways.** By kind (instrument type), by holding
+  (what you own), and by sector (the Trading 212 exposure view). A holding with no
+  sector — a hand-entered instrument has no catalogue entry to take one from —
+  lands in `UNCLASSIFIED_SECTOR` rather than being dropped, so every grouping's
+  slices still sum to the portfolio value. All three live in `finance.ts`
+  (`allocationByKind` / `allocationByHolding` / `allocationBySector`).
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
   module, so swapping providers touches one file. `Holding.price` stays the

@@ -13,12 +13,12 @@ import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import { seedRates } from '../src/logic/rates.ts';
 import {
-  accountById, activeCurrencies, allocationByHolding, allocationByKind, categoryById,
+  accountById, activeCurrencies, allocationByHolding, allocationByKind, allocationBySector, categoryById,
   chosenCurrencies, currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost,
   holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
   periodRange, plannedFor, plannedLater, portfolioCost, portfolioDayChange,
   portfolioDayChangePct, portfolioValue, spendByCat, totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
-  walletTotal,
+  walletTotal, UNCLASSIFIED_SECTOR,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
@@ -248,6 +248,47 @@ test('allocation by holding has one slice per position', () => {
   const rows = allocationByHolding(data, ['#1', '#2', '#3']);
   assert.equal(rows.length, data.holdings.length);
   for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].value >= rows[i].value);
+});
+
+test('allocation by sector groups every holding and sums to the portfolio', () => {
+  const colors = { Technology: '#1', Energy: '#2', Diversified: '#3' };
+  const rows = allocationBySector(data, colors);
+  // Every holding is represented: the slices sum to the portfolio value.
+  assert.ok(Math.abs(rows.reduce((s, r) => s + r.value, 0) - portfolioValue(data)) < 1e-6);
+  // Sorted largest first, one slice per sector.
+  const names = rows.map((r) => r.name);
+  assert.equal(new Set(names).size, names.length, 'each sector once');
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].value >= rows[i].value);
+  // The demo's AAPL/MSFT are Technology, so that sector must appear.
+  assert.ok(names.includes('Technology'));
+});
+
+test('a holding with no sector lands under Unclassified, not dropped', () => {
+  // A hand-entered instrument has no catalogue entry, so no sector. It must
+  // still be counted — silently dropping it would shrink the pie below the
+  // portfolio total. The demo already has one such holding (HSBC-G, a fund with
+  // no catalogue entry), so this checks the delta rather than an absolute.
+  const before = allocationBySector(data, {}).find((r) => r.name === UNCLASSIFIED_SECTOR)?.value ?? 0;
+  const withUnclassified = {
+    ...data,
+    holdings: [...data.holdings, {
+      id: 'h_manual', accountId: 'a_stocks', kind: 'Stock', symbol: 'PRIVATE',
+      name: 'Unlisted Co', qty: 10, avg: 100, price: 100, currency: 'GBP',
+    }],
+  };
+  const rows = allocationBySector(withUnclassified, {});
+  const unclassified = rows.find((r) => r.name === UNCLASSIFIED_SECTOR);
+  assert.ok(unclassified, 'an unsectored holding is grouped, not dropped');
+  assert.ok(Math.abs(unclassified.value - (before + 1000)) < 1e-6);
+  assert.ok(Math.abs(rows.reduce((s, r) => s + r.value, 0) - portfolioValue(withUnclassified)) < 1e-6);
+});
+
+test('sector slices follow the display currency like the other groupings', () => {
+  const inGbp = allocationBySector({ ...data, displayCurrency: 'GBP' }, {});
+  const inUsd = allocationBySector({ ...data, displayCurrency: 'USD' }, {});
+  const total = (rows) => rows.reduce((s, r) => s + r.value, 0);
+  assert.ok(total(inGbp) > 0);
+  assert.notEqual(total(inGbp), total(inUsd));
 });
 
 

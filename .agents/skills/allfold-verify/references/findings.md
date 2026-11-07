@@ -6,6 +6,33 @@ this instead of starting from nothing.
 
 ---
 
+## 2026-11-06 — sector allocation (E4)
+
+Added the third allocation grouping, "by sector" (the Trading 212 view), which
+the `Holding.sector` and `Instrument.sector` fields had been typed for but no
+screen used.
+
+- **New `allocationBySector`** in `finance.ts`, and a `SECTOR_COLORS` map in
+  `charts.tsx`. The Invest screen's allocation card now cycles Kind → Holding →
+  Sector.
+- **The unsectored holding is not dropped — PASS.** A hand-entered instrument has
+  no catalogue entry and so no sector. Rather than guess one (a wrong sector is
+  worse than none) the slice is grouped under `UNCLASSIFIED_SECTOR`
+  ("Unclassified"), so the slices still sum to the portfolio value exactly as the
+  other two groupings do. The demo already exercises this: **HSBC-G**, a fund
+  with no catalogue entry, shows as the **Unclassified 2%** slice.
+- **Live measurement.** Invest tab, Sector view: Diversified 43%, Technology 25%,
+  Crypto 12%, Consumer discretionary 7%, Energy 7%, Money market 4%, Unclassified
+  2% — summing to **£12,772.04**, the same figure as the hero and the Kind view.
+- **E4 updated** in `feature-checklist.md` to name all three groupings and the
+  Unclassified fallback.
+
+Gates after the change: suite **260/260 pass**, `tsc --noEmit` clean,
+`currency-audit.mjs` **8/8**, `contrast.mjs` **0 failures** (light and dark),
+`probe.mjs` **0 console errors**.
+
+---
+
 ## 2026-11-06 — currency-mixing audit (T3/T4/T5)
 
 Run prompted by the user's report that the "add account to wallet" flow still
