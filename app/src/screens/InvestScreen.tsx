@@ -4,10 +4,16 @@
    the allocation donut, holdings grouped by symbol, and top movers.
 
    Two things are honest rather than impressive here. The performance line is
-   marked indicative, because without a market-data provider there is no real
-   price history to draw. And the movers list always shows gainers *and* losers,
-   so red is visible — a list that only ever shows winners is a sales pitch, not
-   a portfolio. */
+   marked indicative, because without a price history there is nothing real to
+   draw. And the movers list always shows gainers *and* losers, so red is
+   visible — a list that only ever shows winners is a sales pitch, not a
+   portfolio.
+
+   Live quotes, when the feed is on, flow through the finance helpers: the hero,
+   the allocation and the rows all value each holding at its quote and fall back
+   to the stored price when the feed has nothing for that symbol. The freshness
+   line under the hero says which of the two is on screen, because a delayed
+   figure presented as live is the mistake this app exists not to make. */
 
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -16,10 +22,13 @@ import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
-import { Donut, Legend, Sparkline, KIND_COLORS, type Part } from '../ui/charts';
+import { Donut, Legend, Sparkline, CHART_COLORS, KIND_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingValue, portfolioCost, portfolioValue, pctChange } from '../logic/finance';
+import {
+  allocationByHolding, allocationByKind, holdingCost, holdingDayChangePct, holdingPrice,
+  holdingValue, pctChange, portfolioCost, portfolioDayChange, portfolioDayChangePct, portfolioValue,
+} from '../logic/finance';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -30,26 +39,39 @@ export function InvestScreen() {
   const { data } = app;
 
   const [kind, setKind] = useState<string>('All');
+  const [group, setGroup] = useState<'Kind' | 'Holding'>('Kind');
 
   const value = portfolioValue(data);
   const cost = portfolioCost(data);
   const pl = value - cost;
   const up = pl >= 0;
+  const day = portfolioDayChange(data);
+  const dayPct = portfolioDayChangePct(data);
 
   const kinds = ['All', ...new Set(data.holdings.map((h) => h.kind))];
   const holdings = kind === 'All' ? data.holdings : data.holdings.filter((h) => h.kind === kind);
 
-  const parts: Part[] = Object.entries(
-    data.holdings.reduce<Record<string, number>>((acc, h) => {
-      acc[h.kind] = (acc[h.kind] ?? 0) + holdingValue(h) * (data.rates.gbpPerUnit[h.currency] ?? 1);
-      return acc;
-    }, {}),
-  )
-    .sort((a, b) => b[1] - a[1])
-    .map(([name, v]) => ({ name, value: v, color: KIND_COLORS[name] ?? '#98a2b3' }));
+  // The allocation pie. By kind it answers "what am I exposed to", by holding
+  // "what do I own" — both are useful, so it switches rather than picking one.
+  const allocation = group === 'Kind' ? allocationByKind(data, KIND_COLORS) : allocationByHolding(data, CHART_COLORS);
+  const parts: Part[] = allocation.map((a) => ({ name: a.name, value: a.value, color: a.color }));
 
-  // Best and worst, so both colours appear even with a small portfolio.
-  const ranked = [...data.holdings].sort((a, b) => pctChange(holdingValue(b), holdingCost(b)) - pctChange(holdingValue(a), holdingCost(a)));
+  const hasDay = day !== undefined;
+  // A quote can be live for some holdings and not others (a small LSE listing
+  // often has none), so "priced live" is a per-holding fact, not a setting. The
+  // note below says which, rather than claiming the whole portfolio is live.
+  const liveCount = data.holdings.filter((h) => holdingPrice(data, h).live).length;
+  const total = data.holdings.length;
+
+  // With live quotes the movers are today's moves, which is what a tracker is
+  // for. Only holdings the feed actually gave a day figure for can be ranked:
+  // a holding without one is not a 0% mover, it is unknown, and padding the
+  // list with zeros would bury the real moves. If none has a day figure, the
+  // list falls back to all-time and the card says so.
+  const rankOf = (h: (typeof data.holdings)[number]) =>
+    hasDay ? holdingDayChangePct(data, h) ?? 0 : pctChange(holdingValue(h, holdingPrice(data, h).price), holdingCost(h));
+  const rankable = hasDay ? data.holdings.filter((h) => holdingDayChangePct(data, h) !== undefined) : data.holdings;
+  const ranked = [...rankable].sort((a, b) => rankOf(b) - rankOf(a));
   const movers = ranked.length <= 4 ? ranked : [...ranked.slice(0, 2), ...ranked.slice(-2)];
 
   const curve = [100, 101.5, 100.8, 103, 102.4, 105.1, 104.2, 107, 106.3, 108.9, 108.1, 110.4, 109.8, 112.2];
@@ -61,11 +83,24 @@ export function InvestScreen() {
         <HeroAmount text={heroStr(value, app.displayCurrency)} />
         <HeroRow
           cells={[
-            ['Total P/L', `${up ? '+' : ''}${heroStr(pl, app.displayCurrency)}`, up ? 'pos' : 'neg'],
-            ['Return', `${pctChange(value, cost) >= 0 ? '+' : ''}${pctChange(value, cost).toFixed(1)}%`, up ? 'pos' : 'neg'],
+            hasDay
+              ? ['Today', `${(day ?? 0) >= 0 ? '+' : ''}${heroStr(day ?? 0, app.displayCurrency)}`, (day ?? 0) >= 0 ? 'pos' : 'neg']
+              : ['Total P/L', `${up ? '+' : ''}${heroStr(pl, app.displayCurrency)}`, up ? 'pos' : 'neg'],
+            hasDay
+              ? ['Today %', `${(dayPct ?? 0) >= 0 ? '+' : ''}${(dayPct ?? 0).toFixed(2)}%`, (dayPct ?? 0) >= 0 ? 'pos' : 'neg']
+              : ['Return', `${pctChange(value, cost) >= 0 ? '+' : ''}${pctChange(value, cost).toFixed(1)}%`, up ? 'pos' : 'neg'],
             ['Cost', heroStr(cost, app.displayCurrency), undefined],
           ]}
         />
+        <Text style={s.heroNote}>
+          {!app.quotesEnabled
+            ? 'Prices are the ones you entered. Turn on live prices in Settings to track the market.'
+            : liveCount === 0
+              ? 'Live prices are on, but no quote has come back yet. Showing the prices you entered.'
+              : liveCount === total
+                ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. Free feeds are delayed, not tick-by-tick.`
+                : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. The rest show the price you entered.`}
+        </Text>
       </Hero>
 
       <Card>
@@ -75,14 +110,18 @@ export function InvestScreen() {
         </View>
         <Sparkline points={curve} up={up} />
         <Text style={[s.note, { color: p.text3 }]}>
-          No market-data provider is connected, so this curve is illustrative and not a real
-          price history.
+          A representative curve, not a real price history — the free feed does not return one.
         </Text>
       </Card>
 
       <Card>
         <View style={s.cardHead}>
           <Text style={[s.cardTitle, { color: p.text }]}>ALLOCATION</Text>
+          <View style={s.seg}>
+            {(['Kind', 'Holding'] as const).map((g) => (
+              <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
+            ))}
+          </View>
         </View>
         <View style={s.donutWrap}>
           <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
@@ -104,9 +143,11 @@ export function InvestScreen() {
 
       <Card>
         {holdings.map((h, i) => {
-          const v = holdingValue(h);
+          const priced = holdingPrice(data, h);
+          const v = holdingValue(h, priced.price);
           const c = holdingCost(h);
           const g = v - c;
+          const dPct = holdingDayChangePct(data, h);
           const account = data.accounts.find((a) => a.id === h.accountId);
           return (
             <Row
@@ -118,22 +159,23 @@ export function InvestScreen() {
               subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
               amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
               amountSub={
-                <MaybeHidden><Text style={{ fontSize: 11, color: g >= 0 ? p.pos : p.neg, marginTop: 2 }}>
-                  {g >= 0 ? '+' : ''}
-                  {figure(g, h.currency, ROW_ROOM)} · {pctChange(v, c) >= 0 ? '+' : ''}
-                  {pctChange(v, c).toFixed(1)}%
+                <MaybeHidden><Text style={{ fontSize: 11, color: (dPct ?? g) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                  {dPct !== undefined
+                    ? `${dPct >= 0 ? '+' : ''}${dPct.toFixed(2)}% today`
+                    : `${g >= 0 ? '+' : ''}${figure(g, h.currency, ROW_ROOM)} · ${pctChange(v, c) >= 0 ? '+' : ''}${pctChange(v, c).toFixed(1)}%`}
                 </Text></MaybeHidden>
               }
+              right={priced.live ? <LiveDot /> : undefined}
             />
           );
         })}
       </Card>
 
-      <SectionHead title="TOP MOVERS" />
+      <SectionHead title={hasDay ? 'MOVERS TODAY' : 'TOP MOVERS'} />
 
       <Card>
         {movers.map((h, i) => {
-          const r = pctChange(holdingValue(h), holdingCost(h));
+          const r = rankOf(h);
           return (
             <Row
               key={h.id}
@@ -144,7 +186,7 @@ export function InvestScreen() {
               subtitle={h.name}
               amount={
                 <Figure
-                  text={`${r >= 0 ? '+' : ''}${r.toFixed(1)}%`}
+                  text={`${r >= 0 ? '+' : ''}${r.toFixed(2)}%`}
                   style={{ fontSize: type.body, fontFamily: font.bold, color: r >= 0 ? p.pos : p.neg }}
                 />
               }
@@ -153,6 +195,18 @@ export function InvestScreen() {
         })}
       </Card>
     </ScrollView>
+  );
+}
+
+/** A small dot marking a row priced from the live feed rather than storage. A
+    quiet signal, not a badge: it says the figure is current, not that it is
+    good. */
+function LiveDot() {
+  const { palette: p } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 6 }}>
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.pos }} />
+    </View>
   );
 }
 
@@ -186,6 +240,8 @@ const s = StyleSheet.create({
   cardTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   cardLink: { fontSize: type.label },
   note: { fontSize: type.tiny, marginTop: 6 },
+  heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 10 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
+  seg: { flexDirection: 'row', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 10 },
 });

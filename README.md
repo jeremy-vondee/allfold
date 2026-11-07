@@ -1,76 +1,199 @@
 # Allfold
 
-A multi-currency wallet and investment tracker. Wallets group accounts and show a converted
-total; tap one to see the accounts inside. Investments is its own wallet, with stock/ETF search,
-allocation pie charts, and live price tracking.
+A multi-currency wallet and investment tracker, aiming for feature parity with
+Wallet by BudgetBakers.
 
-Built as a PWA first (works on iPhone and Android, no app store needed), then packaged for the
-App Store and Play Store from the same codebase.
+Wallets group accounts and show a converted total; tap one to see the accounts
+inside it. Investments is a wallet of its own, with stock and ETF search, an
+allocation pie, and price tracking you switch on when you want it.
 
-## Status
+Built as a web app first — it runs in a browser on iPhone and Android with no
+app store involved — then packaged for the App Store and Play Store from the
+same codebase.
 
-**Phase 3 — editing.** Wallets, accounts, categories, transactions and holdings
-can be added, edited and deleted, each from the screen that shows it, and every
-change persists. The mutation logic is pure and lives in `logic/mutate.ts`, so it
-is tested without a renderer. Accounts, wallets, holdings, transactions, budgets
-and planned payments persist across launches; money is stored as integer minor
-units so totals never drift. A corrupt or hand-edited blob falls back to the seed
-rather than failing to open.
-`prototype/index.html` is the Phase 0 design reference (clickable, no real data).
+Everything is in **GBP** by default. Amounts are held as integer minor units
+(pence, cents) so totals never drift, and every currency is its own ledger:
+amounts are converted for display but never silently mixed.
 
-## Run the prototype
+## What works today
+
+- **Onboarding** — pick a primary currency and any others you keep, in one grid.
+  Choice of full or shortened large amounts (`24,479,442.31` vs `24.5m`).
+- **Wallets** — add, edit and delete wallets and the accounts inside them.
+  Each wallet shows its total; a combined view shows an estimated net worth with
+  the portfolio added on top.
+- **Accounts** — balances in their own currency, with an account screen listing
+  that account's transactions.
+- **Transactions** — add, edit and delete income and expense entries, with
+  categories and subcategories you can manage yourself.
+- **Transfers** — move money between two accounts, including across currencies.
+  The form shows the rate and the converted amount, and lets you overwrite the
+  arriving figure with what your bank actually delivered.
+- **Multiple currencies** — 166 of them, each with correct names, symbols and
+  decimal rules (the yen has none, the dinar has three). A daily reference rate
+  feed converts between them, and the app always says how old a rate is.
+- **Budgets** — track a category against a monthly limit, with a bar that turns
+  amber near the limit and red past it.
+- **Reports** — spending by category, a monthly trend chart, per-currency totals,
+  period comparison, and a cash-flow forecast built from planned payments.
+- **Investments** — holdings across stocks, ETFs, funds, money markets and
+  crypto (bond instruments are filed under money market). Search the market to
+  pick an instrument, see an allocation pie by kind or by holding, and track
+  each position's gain or loss.
+- **Price tracking** — optional and off until you turn it on. Bring a free
+  Twelve Data key; the app sends your symbols to that provider and nothing else.
+- **Themes** — light, dark or follow your device, from first launch.
+- **Privacy** — tap the eye in the top bar, or flip the phone face down on the
+  native build, to blur every figure at once.
+
+All of it persists across launches. A corrupt or hand-edited save falls back to
+the sample data rather than refusing to open.
+
+## What is not built yet
+
+Worth stating plainly, because the screens exist but the wiring does not:
+
+- **No budgets or planned-payment editor.** Budgets and planned payments are
+  displayed from the sample data, but there is no way to add or change one from
+  the UI yet. The underlying logic is written and tested; only the screens are
+  missing.
+- **No import or export.** Nothing reads from Wallet by BudgetBakers, CSV, QIF,
+  OFX, XLSX or JSON, and nothing writes a backup out.
+- **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
+  in this browser or on this device only. The auto-lock control on Settings
+  stores your choice but nothing is wired to it.
+- **Not installable yet.** The app is a web app you open in a browser; it is not
+  yet a PWA you can add to a home screen, and there is no native build.
+- **Price tracking is delayed, not live.** Twelve Data's free tier is delayed and
+  rate-limited, so a quote carries when it was last moved and the app says so.
+  Nothing here is a live trading feed.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 22.13 or newer (Expo 58 requires it).
+The app lives in `app/`.
+
+```bash
+cd app
+npm install
+npm run web          # dev server, then open the URL it prints
+```
+
+To build the static web version and serve it:
+
+```bash
+cd app
+npm run build:web    # writes app/dist/
+npm run preview      # serves dist/ on http://localhost:12000
+```
+
+To check your changes are sound:
+
+```bash
+cd app
+npm test             # 195 tests, no network needed
+npm run typecheck    # TypeScript, no output means clean
+```
+
+### The design prototype
+
+`prototype/` is the original clickable design reference from before the app was
+built. It is plain HTML, CSS and JavaScript with no build step and no
+dependencies, and it opens straight from the filesystem. It is kept because it
+is the agreed design, not because it runs anything — the app is the real thing.
 
 ```bash
 cd prototype
-python3 -m http.server 12000
-# then open http://localhost:12000
+python3 serve.py     # then open http://localhost:12000
 ```
+
+Its own test suite: `cd prototype && node test.js` (61 checks).
+
+## Repository layout
+
+| Path | What it is |
+|------|------------|
+| `app/` | The application. Expo + TypeScript + React Native, running as a web app today and as a native app later from the same source. |
+| `app/src/screens/` | One file per screen. |
+| `app/src/logic/` | The parts worth testing: money, conversion, rates, quotes, mutations, persistence. No UI. |
+| `app/src/ui/` | The shell — status bar, app bar, tab bar — plus shared components, charts and theming. |
+| `app/tests/` | 195 tests across 8 files, run with `node --test`. No network access needed. |
+| `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step. |
+| `design/logo/` | Logo source and the generated SVG marks that became the app icon. |
+| `AGENTS.md` | Project memory: locked decisions, conventions, and the traps that have already bitten. Read this before changing anything structural. |
+
+Two conventions matter when reading the code:
+
+- **Money is never a float.** Amounts are integers in minor units, and conversion
+  happens in one place (`logic/money.ts`). Screens never do arithmetic on money
+  themselves.
+- **`logic/` is pure and UI-free**, which is why it is the part with tests. If you
+  are adding a rule, it belongs there, not in a screen.
 
 ## Roadmap
 
 | Phase | Scope | State |
 |-------|-------|-------|
-| 0 | Clickable design prototype — wallets, investments, budgets, reports, settings, lock | done |
-| 1 | App shell: Expo + TypeScript, navigation, theming, crypto seam | done (PWA install deferred) |
-| 2 | Storage: money as integer minor units, validation, seed, persistence | done |
+| 0 | Clickable design prototype — all screens | done |
+| 1 | App shell: Expo + TypeScript, navigation, theming | done |
+| 2 | Storage: integer minor units, validation, seed, persistence | done |
 | 3 | Wallets, accounts, transactions, categories — real data entry | done |
-| 4 | Multi-currency: rates, conversion, per-currency ledgers | |
-| 5 | Budgets and planned payments | |
-| 6 | Reports and charts | |
-| 7 | Investments: holdings, instrument search, allocation pie | |
-| 8 | Prices: delayed quotes behind one seam, needs our own CORS proxy | |
-| 9 | Sync: auth, zero-knowledge E2EE, push/pull | |
-| 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON) | |
-| 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | |
-| 12 | App Store / Play Store packaging, native keychain | |
+| 4 | Multi-currency: rates, conversion, per-currency ledgers | done |
+| 5 | Budgets and planned payments | **partial** — display only, no editor |
+| 6 | Reports and charts | done |
+| 7 | Investments: holdings, instrument search, allocation pie | done |
+| 8 | Prices: delayed quotes behind one seam | done — needs your own API key |
+| 9 | Sync: auth, zero-knowledge E2EE, push/pull | not started |
+| 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON) | not started |
+| 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
+| 12 | App Store / Play Store packaging, native keychain | not started |
+| 13 | PWA: installable, offline, home-screen icon | not started |
 
 ### Why this order
 
-Phase 1 before storage because the app shell decides the module layout, and
-retrofitting structure onto a running app is the expensive mistake. Phase 2
-before any screen because the money representation (integer minor units, one
-ledger per currency) is the decision everything else depends on — getting it
-wrong means rewriting every total. Phases 3–7 are the BudgetBakers feature
-set in dependency order. Phase 8 (prices) needs holdings to exist, and
-phase 9 (sync) needs real data to sync.
+The shell came before storage because it decides the module layout, and
+retrofitting structure onto a running app is the expensive mistake. Storage came
+before any screen because the money representation — integer minor units, one
+ledger per currency — is the decision every total depends on; getting it wrong
+means rewriting all of them. Phases 3–8 are the BudgetBakers feature set in
+dependency order: prices need holdings to exist, and sync needs real data to
+sync. Security sits late on purpose: it is designed behind seams now (storage
+and market data are each one swappable function) so that adding encryption is a
+swap rather than a rewrite, but there is nothing worth encrypting until the
+feature set is complete.
 
-## Planned stack
+## Stack
 
-- React Native + Expo + TypeScript (PWA now, native later from one codebase)
-- Local SQLite for offline-first storage
-- Optional zero-knowledge encrypted sync (Turso + Cloudflare Workers)
-- Free market data: Twelve Data (stocks/ETFs), CoinGecko (crypto), Frankfurter (FX)
+| Choice | Why |
+|--------|-----|
+| React Native + Expo + TypeScript | One codebase for web now and both app stores later, without a second rewrite. |
+| React Native Web | The same components render in a browser, which is what makes the web version free. |
+| Local storage, SQLite later | Offline-first by default. There is no server, so there is nothing to trust with your data. |
+| `open.er-api.com` for FX | No API key, CORS-enabled, and it covers all 166 currencies the app offers — including NGN, KES and GHS, which the ECB-based feeds omit. |
+| Twelve Data for prices | Free tier covers stocks, ETFs and crypto through one provider, behind a seam so it can be replaced. |
+
+Two things are deliberate non-choices:
+
+- **No Trading 212 account linking.** Your T212 positions are entered by hand.
+  Linking a brokerage account is not worth the risk, and no screen asks you to.
+- **No third-party scripts, ever.** In a finance app every third-party script is
+  an XSS foothold. There is no analytics and no tracker.
 
 ## Security
 
-Security is designed in, not bolted on. See `SECURITY.md` (added in Phase 1). Headlines:
+Security is designed in from the start, but most of it is not built yet — see
+Phase 11 above. What is true today:
 
-- AES-GCM encryption at rest, Argon2id key derivation from the user's passphrase
-- Biometric unlock with PIN fallback
-- Flip-to-hide figures (motion sensors, foreground only)
-- Zero-knowledge end-to-end encrypted sync — the server stores ciphertext only
-- No third-party scripts, no analytics
-- Bring-your-own-cloud storage supported (Google Drive, Dropbox)
+- No server. Your financial data never leaves this browser or device except when
+  you switch price tracking on, and then only your symbols go to Twelve Data.
+- No third-party scripts, no analytics, no trackers.
+- Money is stored as integers, so a total cannot drift and a rounding error
+  cannot be used to hide a discrepancy.
+- Secrets are kept out of the repository; `.gitignore` covers the usual suspects.
+
+What is **not** true yet, and should not be assumed: there is no encryption at
+rest, no passphrase, no lock, and no backup. Anyone with access to the browser
+profile can read the data.
 
 ## Licence
 

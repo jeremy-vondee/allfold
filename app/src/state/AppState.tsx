@@ -15,6 +15,9 @@ import type { AccountType, CurrencyCode, HoldingKind } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
 import { ageLabel, isStale, loadRates, memoryCache, seedRates, type Rates } from '../logic/rates';
+import {
+  fetchQuotes, isQuoteStale, quoteAgeLabel, type Quotes,
+} from '../logic/quotes';
 import type { FinanceData } from '../logic/finance';
 import { defaultStore, readBool, readChoice, type KeyValueStore } from '../logic/storage';
 import {
@@ -22,14 +25,17 @@ import {
 } from '../logic/store';
 import {
   addAccount as addAccountOp, addCategory as addCategoryOp, addHolding as addHoldingOp,
-  addTransaction as addTransactionOp, addWallet as addWalletOp,
+  addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
-  deleteHolding as deleteHoldingOp, deleteTransaction as deleteTransactionOp, deleteWallet as deleteWalletOp,
-  editTransaction as editTransactionOp, setBudget as setBudgetOp,
+  deleteHolding as deleteHoldingOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
+  deleteWallet as deleteWalletOp,
+  editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
+  setTransferToAmount as setTransferToAmountOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
-  type AccountInput, type AccountPatch, type CategoryInput, type HoldingInput, type HoldingPatch,
-  type Result, type TransactionInput, type TransactionPatch, type WalletInput,
+  type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
+  type Result, type TransactionInput, type TransactionPatch, type TransferInput, type TransferPatch,
+  type WalletInput,
 } from '../logic/mutate';
 
 /** The currencies the demo data actually uses, so the app opens on real figures. */
@@ -39,11 +45,12 @@ const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
     anything else on the origin. */
 const K = {
   primary: 'allfold.primary',
-  display: 'allfold.display',
   active: 'allfold.active',
   onboarded: 'allfold.onboarded',
   shortNumbers: 'allfold.shortNumbers',
   flipHide: 'allfold.flipHide',
+  livePrices: 'allfold.livePrices',
+  quoteKey: 'allfold.quoteKey',
 } as const;
 
 /** The user's switches, as opposed to their data. */
@@ -53,6 +60,13 @@ export interface Settings {
   /** Blur the figures when the phone is face down. Motion sensors, so it is a
       no-op on web until the native build. */
   flipHide: boolean;
+  /** Fetch live instrument quotes. Off by default: it needs a key and it sends
+      the symbols held to a third party, so it is opt-in rather than assumed. */
+  livePrices: boolean;
+  /** The user's own market-data key. Kept locally and sent only to the
+      provider it belongs to; see logic/quotes.ts for why the app cannot ship
+      one. */
+  quoteKey: string;
 }
 
 interface AppState {
@@ -61,6 +75,21 @@ interface AppState {
   loadingRates: boolean;
   ratesError: string | null;
   refreshRates: () => void;
+
+  /** The latest instrument quotes, or null when the feed is off or has not
+      answered. Screens read this through the finance helpers rather than
+      directly, so a stored price is never mistaken for a live one. */
+  quotes: Quotes | null;
+  loadingQuotes: boolean;
+  quotesError: string | null;
+  refreshQuotes: () => void;
+  /** How old the quotes are, in words, and whether they want refreshing. */
+  quotesAge: string;
+  quotesAreStale: boolean;
+  /** True when the feed is on and a key is present, i.e. quotes are expected. */
+  quotesEnabled: boolean;
+  /** The provider's name, for the Settings line, so a price can be traced. */
+  quotesSource: string;
 
   /** True when the store held no data and the seed was used — a fresh install. */
   seeded: boolean;
@@ -76,6 +105,17 @@ interface AppState {
 
   /** Remove a transaction and reverse it from the balance. */
   deleteTransaction: (id: string) => Result;
+
+  /** Move money between two accounts, possibly across currencies. Both legs move
+      together; each is stored in its own account's currency. */
+  addTransfer: (input: TransferInput) => Result;
+  /** Change a transfer's amounts, date or note. The accounts cannot be changed. */
+  editTransfer: (id: string, patch: TransferPatch) => Result;
+  /** Change only the arriving amount of a transfer, keeping the rate consistent.
+      Used by the transfer form when the user types into the destination field. */
+  setTransferToAmount: (id: string, toAmount: number) => Result;
+  /** Remove a transfer and reverse both legs. */
+  deleteTransfer: (id: string) => Result;
 
   /** Add an account to a wallet. Starts at zero unless a balance is given. */
   addAccount: (input: AccountInput) => Result;
@@ -93,7 +133,7 @@ interface AppState {
   deleteHolding: (id: string) => Result;
 
   addCategory: (input: CategoryInput) => Result;
-  updateCategory: (id: string, patch: Partial<CategoryInput>) => Result;
+  updateCategory: (id: string, patch: CategoryPatch) => Result;
   /** Remove a category. Refused while a transaction or budget still uses it. */
   deleteCategory: (id: string) => Result;
 
@@ -108,9 +148,16 @@ interface AppState {
   primaryCurrency: CurrencyCode;
   setPrimaryCurrency: (c: CurrencyCode) => void;
 
-  /** The currency the combined estimate is shown in. */
+  /** The currency converted estimates are shown in.
+
+      There is no longer a separate setting for this: it follows the primary
+      currency, because two currencies to reason about ("what I think in" and
+      "what estimates are shown in") was one decision too many, and in practice
+      they were always set to the same value. It stays a distinct field rather
+      than replacing every `data.displayCurrency` call site, so the finance
+      layer keeps one explicit pivot and this can diverge again if it ever needs
+      to. */
   displayCurrency: CurrencyCode;
-  setDisplayCurrency: (c: CurrencyCode) => void;
 
   /** Currencies the user has added, each with its own ledger. */
   activeCurrencies: CurrencyCode[];
@@ -157,9 +204,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [primaryCurrency, setPrimary] = useState<CurrencyCode>(() =>
     readChoice(kv, K.primary, DEFAULT_ACTIVE, 'GBP'),
   );
-  const [displayCurrency, setDisplay] = useState<CurrencyCode>(() =>
-    readChoice(kv, K.display, DEFAULT_ACTIVE, 'GBP'),
-  );
+  // Estimates follow the primary currency. The old `allfold.display` key is
+  // simply no longer read, so an existing install keeps its primary and its
+  // estimate follows it from now on.
+  const displayCurrency = primaryCurrency;
   const [activeCurrencies, setActive] = useState<CurrencyCode[]>(() => {
     const raw = kv.get(K.active);
     if (!raw) return DEFAULT_ACTIVE;
@@ -175,6 +223,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [settings, setSettings] = useState<Settings>(() => ({
     shortNumbers: readBool(kv, K.shortNumbers, false),
     flipHide: readBool(kv, K.flipHide, false),
+    livePrices: readBool(kv, K.livePrices, false),
+    quoteKey: kv.get(K.quoteKey) ?? '',
   }));
 
   // money.ts formats in fifty places that have no access to this context, so
@@ -209,9 +259,61 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     };
   }, [cache, nonce]);
 
+  /* Live instrument quotes. Opt-in, because the feed is keyed and it sends the
+     symbols held to a third party — neither is something to do behind the
+     user's back. With the feed off, or no key, `quotes` stays null and every
+     figure falls back to the price stored on the holding. */
+  const [quotes, setQuotes] = useState<Quotes | null>(null);
+  const [loadingQuotes, setLoadingQuotes] = useState(false);
+  const [quotesError, setQuotesError] = useState<string | null>(null);
+  const [quoteNonce, setQuoteNonce] = useState(0);
+
+  const quotesEnabled = settings.livePrices && settings.quoteKey.trim().length > 0;
+
+  // The symbols to price. Read from the dataset at fetch time rather than
+  // captured, so adding a holding refreshes with the new symbol.
+  const heldSymbols = loaded.holdings.map((h) => h.symbol);
+  const symbolKey = [...new Set(heldSymbols)].sort().join(',');
+
+  useEffect(() => {
+    if (!quotesEnabled) {
+      // Turning the feed off clears the quotes rather than leaving the last
+      // batch on screen looking live.
+      setQuotes(null);
+      setQuotesError(null);
+      setLoadingQuotes(false);
+      return;
+    }
+    const symbols = symbolKey ? symbolKey.split(',') : [];
+    if (symbols.length === 0) {
+      setQuotes(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingQuotes(true);
+    fetchQuotes(symbols, settings.quoteKey)
+      .then((q) => {
+        if (cancelled) return;
+        setQuotes(q);
+        setQuotesError(null);
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        // Keep the previous batch: an old price beats no price, and its age is
+        // carried with it so the UI can say so.
+        setQuotesError(e instanceof Error ? e.message : 'Quote fetch failed');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingQuotes(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [quotesEnabled, settings.quoteKey, symbolKey, quoteNonce]);
+
   const data = useMemo(
-    () => withContext(loaded, displayCurrency, rates),
-    [loaded, displayCurrency, rates],
+    () => withContext(loaded, displayCurrency, rates, undefined, quotes),
+    [loaded, displayCurrency, rates, quotes],
   );
 
   /* Every dataset change goes through here: run the pure mutation against the
@@ -247,12 +349,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     });
   };
 
-  const setDisplayCurrency = (c: CurrencyCode) => {
-    if (!isKnownCurrency(c)) return;
-    setDisplay(c);
-    kv.set(K.display, c);
-  };
-
   const value: AppState = {
     data,
     rates,
@@ -265,6 +361,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     addTransaction: (input) => apply((d) => addTransactionOp(d, input)),
     editTransaction: (id, patch) => apply((d) => editTransactionOp(d, id, patch)),
     deleteTransaction: (id) => apply((d) => deleteTransactionOp(d, id)),
+
+    addTransfer: (input) => apply((d) => addTransferOp(d, input)),
+    editTransfer: (id, patch) => apply((d) => editTransferOp(d, id, patch)),
+    setTransferToAmount: (id, toAmount) => apply((d) => setTransferToAmountOp(d, id, toAmount)),
+    deleteTransfer: (id) => apply((d) => deleteTransferOp(d, id)),
 
     addAccount: (input) => apply((d) => addAccountOp(d, input)),
     updateAccount: (id, patch) => apply((d) => updateAccountOp(d, id, patch)),
@@ -296,7 +397,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     setPrimaryCurrency,
 
     displayCurrency,
-    setDisplayCurrency,
 
     activeCurrencies,
     addCurrency: (c) => {
@@ -342,11 +442,29 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     settings,
     setSetting: (key, val) => {
       setSettings((prev) => ({ ...prev, [key]: val }));
-      kv.set(key === 'shortNumbers' ? K.shortNumbers : K.flipHide, val ? '1' : '0');
+      // Each setting has its own key, so which value is stored where is visible
+      // at the point it changes rather than derived from the setting's name.
+      const storageKey: Record<keyof Settings, string> = {
+        shortNumbers: K.shortNumbers,
+        flipHide: K.flipHide,
+        livePrices: K.livePrices,
+        quoteKey: K.quoteKey,
+      };
+      const v = typeof val === 'boolean' ? (val ? '1' : '0') : String(val);
+      kv.set(storageKey[key], v);
     },
 
     ratesAge: ageLabel(rates),
     ratesAreStale: isStale(rates),
+
+    quotes,
+    loadingQuotes,
+    quotesError,
+    refreshQuotes: () => setQuoteNonce((n) => n + 1),
+    quotesAge: quoteAgeLabel(quotes),
+    quotesAreStale: isQuoteStale(quotes),
+    quotesEnabled,
+    quotesSource: quotes?.source ?? 'twelvedata',
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

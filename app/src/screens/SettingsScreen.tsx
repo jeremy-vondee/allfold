@@ -20,9 +20,10 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Row, SectionHead } from '../ui/components';
+import { TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { CURRENCY_CODES, currencyInfo } from '../data/currencies';
+import { currencyInfo } from '../data/currencies';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 
@@ -31,9 +32,6 @@ const THEMES: { id: ThemeName; label: string }[] = [
   { id: 'dark', label: 'Dark' },
   { id: 'system', label: 'System' },
 ];
-
-/** The currencies offered for display: the ledgers in use, plus the big ones. */
-const COMMON = ['GBP', 'USD', 'EUR', 'NGN', 'JPY', 'CHF', 'CAD', 'AUD', 'INR', 'ZAR', 'KES', 'GHS'];
 
 const AUTO_LOCK = ['Immediately', '30 sec', '1 min', '5 min', '15 min', 'Never'];
 
@@ -44,9 +42,6 @@ export function SettingsScreen() {
   const { data } = app;
   const [autoLock, setAutoLock] = useState('1 min');
 
-  const currencyChoices = [...new Set([...app.activeCurrencies, ...COMMON])].filter((c) =>
-    CURRENCY_CODES.includes(c),
-  );
   const primaryInfo = currencyInfo(app.primaryCurrency);
 
   return (
@@ -99,74 +94,22 @@ export function SettingsScreen() {
           </View>
           <Text style={{ color: p.text3, fontSize: 16 }}>›</Text>
         </Pressable>
-
-        <Text style={[s.title, { color: p.text, marginTop: 16 }]}>Display currency</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>
-          Converted estimates are shown in this currency. The underlying amounts are never
-          changed.
-        </Text>
-        <View style={s.chips}>
-          {currencyChoices.map((c) => (
-            <Chip
-              key={c}
-              label={c}
-              on={app.displayCurrency === c}
-              onPress={() => app.setDisplayCurrency(c)}
-            />
-          ))}
-        </View>
-      </Card>
-
-      <Card>
-        <Text style={[s.title, { color: p.text }]}>Ledgers in use</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>
-          {app.activeCurrencies.length} currencies, each with its own separate books. Amounts
-          in one are never converted into another; the only converted figure is the labelled
-          estimate on the Wallets screen.
-        </Text>
-        <View style={s.chips}>
-          {app.activeCurrencies.map((c) => {
-            const isPrimary = c === app.primaryCurrency;
-            // The primary cannot be removed, and the last ledger cannot be
-            // removed: the app needs at least one currency it can lead with.
-            const canRemove = !isPrimary && app.activeCurrencies.length > 1;
-            return (
-              <View key={c} style={[s.ledgerChip, { backgroundColor: p.surface2, borderColor: p.border }]}>
-                <Text style={{ color: p.text, fontSize: type.label }}>
-                  {currencyInfo(c)?.flag} {c} {currencyInfo(c)?.symbol}
-                </Text>
-                {isPrimary ? (
-                  <Text style={{ color: p.accent, fontSize: type.tiny, fontFamily: font.bold }}>
-                    primary
-                  </Text>
-                ) : canRemove ? (
-                  <Pressable onPress={() => app.removeCurrency(c)} hitSlop={8}>
-                    <Text style={{ color: p.text3, fontSize: type.label }}>✕</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            );
-          })}
-        </View>
       </Card>
 
       <SectionHead
         title="CATEGORIES"
-        action="+ Add"
-        onAction={() => nav.push({ name: 'editCategory', id: 'new' })}
+        action="Manage"
+        onAction={() => nav.push({ name: 'categories', id: '' })}
       />
       <Card>
-        {data.categories.map((c, i) => (
-          <Row
-            key={c.id}
-            last={i === data.categories.length - 1}
-            onPress={() => nav.push({ name: 'editCategory', id: c.id })}
-            avatar={<Avatar label={c.emoji} />}
-            title={c.name}
-            subtitle={`${data.transactions.filter((t) => t.cat === c.id).length} transactions`}
-            right={<Text style={[s.statValue, { color: p.text3 }]}>›</Text>}
-          />
-        ))}
+        <Row
+          last
+          onPress={() => nav.push({ name: 'categories', id: '' })}
+          avatar={<Avatar label="🏷️" />}
+          title="Categories & subcategories"
+          subtitle={`${data.categories.filter((c) => !c.parentId).length} categories · ${data.categories.filter((c) => c.parentId).length} subcategor${data.categories.filter((c) => c.parentId).length === 1 ? 'y' : 'ies'}`}
+          right={<Text style={[s.statValue, { color: p.text3 }]}>›</Text>}
+        />
       </Card>
 
       <SectionHead title="PRIVACY" />
@@ -255,6 +198,65 @@ export function SettingsScreen() {
             Refresh rates
           </Text>
         </Pressable>
+      </Card>
+
+      <SectionHead title="LIVE PRICES" />
+      <Card>
+        <ToggleRow
+          title="Track market prices"
+          sub="Fetch prices for the stocks, ETFs and crypto you hold. Off until you turn it on: it needs a key, and it sends your symbols to a market-data provider."
+          value={app.settings.livePrices}
+          onChange={(v) => app.setSetting('livePrices', v)}
+        />
+
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Twelve Data API key</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          A free key from twelvedata.com. It is stored on this device only and sent only to
+          Twelve Data — the app has no server, so it cannot hide one for you.
+        </Text>
+        <TextField
+          value={app.settings.quoteKey}
+          onChangeText={(v) => app.setSetting('quoteKey', v)}
+          placeholder="paste your key"
+          autoCapitalize="none"
+        />
+
+        <View style={[s.statRow, { marginTop: 12 }]}>
+          <View style={s.statMeta}>
+            <Text style={[s.title, { color: p.text }]}>Status</Text>
+            <Text style={[s.sub, { color: p.text2 }]}>
+              {app.quotesError
+                ? app.quotesError
+                : !app.settings.livePrices
+                  ? 'Off — prices are the ones you entered'
+                  : !app.settings.quoteKey.trim()
+                    ? 'On, but no key yet'
+                    : app.loadingQuotes
+                      ? 'Fetching…'
+                      : app.quotesAreStale
+                        ? `Last fetched ${app.quotesAge}`
+                        : `Up to date · ${app.quotesAge}`}
+            </Text>
+          </View>
+          <Text style={[s.statValue, { color: app.quotesError ? p.neg : app.quotesAreStale ? p.warn : p.pos }]}>
+            {app.quotesEnabled ? app.quotesSource : '—'}
+          </Text>
+        </View>
+
+        {app.quotesEnabled ? (
+          <Pressable onPress={app.refreshQuotes} style={s.refreshBtn}>
+            <Text style={{ color: p.accent, fontSize: type.body, fontFamily: font.bold }}>
+              Refresh prices
+            </Text>
+          </Pressable>
+        ) : null}
+
+        <Text style={[s.note, { color: p.text3 }]}>
+          Free market feeds are delayed, and the delay varies by exchange — so this screen says
+          "live prices", never "live". Trading 212 is a broker, not a price API: it does not
+          publish one, so the app reads a market-data provider instead. The provider sits behind
+          one swappable module, so changing it later is one file, not a rewrite.
+        </Text>
       </Card>
 
       <Text style={[s.footer, { color: p.text3 }]}>

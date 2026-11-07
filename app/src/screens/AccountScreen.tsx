@@ -12,7 +12,7 @@ import { Avatar, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/compo
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, holdingCost, holdingValue, holdingsOf, pctChange } from '../logic/finance';
+import { categoryById, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -32,8 +32,13 @@ export function AccountScreen({ id }: { id: string }) {
   }
 
   const tx = data.transactions.filter((t) => t.accountId === id);
+  const transfers = transfersOf(data, id);
   const holdings = holdingsOf(data, id);
-  const portfolio = holdings.reduce((sum, h) => sum + holdingValue(h), 0);
+  // Live quotes when the feed is on, the stored price otherwise. The account
+  // currency is the holdings' currency here, so no conversion is needed for the
+  // portfolio line — it is already in the account's own units.
+  const priceOfHolding = (h: (typeof holdings)[number]) => holdingPrice(data, h).price;
+  const portfolio = holdings.reduce((sum, h) => sum + holdingValue(h, priceOfHolding(h)), 0);
   const cost = holdings.reduce((sum, h) => sum + holdingCost(h), 0);
   const showConv = account.currency !== app.displayCurrency;
 
@@ -73,7 +78,7 @@ export function AccountScreen({ id }: { id: string }) {
               <Text style={[s.hint, { color: p.text2 }]}>No holdings yet.</Text>
             ) : (
               holdings.map((h, i) => {
-                const value = holdingValue(h);
+                const value = holdingValue(h, holdingPrice(data, h).price);
                 const c = holdingCost(h);
                 const gain = value - c;
                 return (
@@ -99,6 +104,44 @@ export function AccountScreen({ id }: { id: string }) {
           </Card>
         </>
       ) : null}
+
+      <SectionHead
+        title="TRANSFERS"
+        action="+ Move"
+        onAction={() => nav.push({ name: 'editTransfer', id: `new:${account.id}` })}
+      />
+      <Card>
+        {transfers.length === 0 ? (
+          <Text style={[s.hint, { color: p.text2 }]}>No transfers in or out yet.</Text>
+        ) : (
+          transfers.map((t, i) => {
+            const leg = transferLeg(data, t, account.id);
+            const other = transferCounterpart(data, t, account.id);
+            return (
+              <Row
+                key={t.id}
+                last={i === transfers.length - 1}
+                onPress={() => nav.push({ name: 'editTransfer', id: t.id })}
+                avatar={<Avatar label={leg.outgoing ? '↗️' : '↙️'} />}
+                title={leg.outgoing ? `To ${other.name}` : `From ${other.name}`}
+                subtitle={`Transfer · ${t.date}`}
+                amount={
+                  <Figure text={figure(leg.amount, leg.currency, ROW_ROOM)}
+                    numberOfLines={1}
+                    style={{
+                      fontSize: type.body,
+                      fontFamily: font.bold,
+                      color: leg.outgoing ? p.neg : p.pos,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                   />
+                }
+                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+              />
+            );
+          })
+        )}
+      </Card>
 
       <SectionHead
         title="TRANSACTIONS"

@@ -10,10 +10,11 @@
 
 import type {
   Account, Budget, Category, CurrencyCode, CurrencyTotals, DateRange,
-  Holding, LedgerTotals, PeriodRange, Planned, Transaction, Wallet,
+  Holding, LedgerTotals, PeriodRange, Planned, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { conv } from './money.ts';
 import type { Rates } from './rates.ts';
+import { dayChange, dayChangePct, priceOf, type Priced, type Quotes } from './quotes.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
 
 /** Everything the calculations need, passed in rather than imported.
@@ -26,6 +27,10 @@ export interface FinanceData {
   holdings: Holding[];
   categories: Category[];
   transactions: Transaction[];
+  /** Moves between accounts. Optional so a snapshot built before transfers
+      existed — and every test fixture that predates them — still type-checks;
+      with none, every transfer figure is simply zero. */
+  transfers?: Transfer[];
   budgets: Budget[];
   planned: Planned[];
   /** The currency a single figure is shown in, and the pivot for conversions. */
@@ -33,6 +38,11 @@ export interface FinanceData {
   /** Live rates, passed in rather than imported. A function that read a
       module-level table would keep using a stale rate after a refresh. */
   rates: Rates;
+  /** Live instrument quotes, or null when the feed is off or has not answered.
+      Optional so every existing caller and test keeps working: with no quotes,
+      every figure falls back to the price stored on the holding, which is what
+      the app showed before the feed existed. */
+  quotes?: Quotes | null;
   /** The date the data is current as of. Part of the snapshot rather than read
       from the clock, so a screen and its tests agree on what "today" means. */
   today: Date;
@@ -81,30 +91,192 @@ export function txCurrency(data: FinanceData, t: Transaction): CurrencyCode {
 /** A wallet's total, converted into the display currency for the one figure.
 
     Accounts of different currencies are summed only after conversion, because a
-    wallet total is a display convenience, not a stored value. */
+    wallet total is a display convenience, not a stored value. A wallet pinned to
+    a single currency holds only that currency, so its total is an exact sum and
+    the conversion is the identity. */
 export function walletTotal(data: FinanceData, wallet: Wallet): number {
   return data.accounts
     .filter((a) => a.walletId === wallet.id)
     .reduce((sum, a) => sum + conv(a.balance, a.currency, data.displayCurrency, data.rates.gbpPerUnit), 0);
 }
 
+/* ---------------- transfers ---------------- */
+
+/** Every transfer with a leg in this account, newest first. */
+export function transfersOf(data: FinanceData, accountId: string): Transfer[] {
+  return (data.transfers ?? [])
+    .filter((t) => t.fromAccountId === accountId || t.toAccountId === accountId)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+/** What one account's leg of a transfer is worth, in that account's currency,
+    and which way it moved. A transfer is the one place a currency changes, so
+    the caller is told the leg's own currency rather than a converted figure. */
+export function transferLeg(
+  data: FinanceData,
+  t: Transfer,
+  accountId: string,
+): { amount: number; currency: CurrencyCode; outgoing: boolean } {
+  const outgoing = t.fromAccountId === accountId;
+  const account = accountById(data, accountId);
+  return {
+    amount: outgoing ? t.fromAmount : t.toAmount,
+    currency: account?.currency ?? data.displayCurrency,
+    outgoing,
+  };
+}
+
+/** The other side of a transfer, as a name and the amount that landed there, for
+    the note under a transfer row: "to Cash ISA · £1,000.00". */
+export function transferCounterpart(
+  data: FinanceData,
+  t: Transfer,
+  accountId: string,
+): { name: string; amount: number; currency: CurrencyCode } {
+  const otherId = t.fromAccountId === accountId ? t.toAccountId : t.fromAccountId;
+  const other = accountById(data, otherId);
+  const amount = t.fromAccountId === accountId ? t.toAmount : t.fromAmount;
+  return {
+    name: other?.name ?? 'another account',
+    amount,
+    currency: other?.currency ?? data.displayCurrency,
+  };
+}
+
+/** How many units of `to` one unit of `from` buys, from the live rate table.
+
+    This is the number a transfer form shows as its rate, and the one it uses to
+    pre-fill the arriving amount. It is the market rate, offered as a starting
+    point: the user can overwrite the arriving figure with what the bank actually
+    delivered, because the achieved rate is the fact and the feed is only an
+    estimate of it.
+
+    Rates are held as GBP per unit, so the cross rate cancels GBP out:
+    (1 * gbpPerUnit[from]) / gbpPerUnit[to]. Same-currency is exactly 1, taken
+    without arithmetic so the round trip cannot shift the last digits. */
+export function fxBetween(
+  rates: Rates,
+  from: CurrencyCode,
+  to: CurrencyCode,
+): number {
+  if (from === to) return 1;
+  const fromRate = rates.gbpPerUnit[from] ?? 1;
+  const toRate = rates.gbpPerUnit[to] ?? 1;
+  if (!toRate) return 1;
+  return fromRate / toRate;
+}
+
 export function holdingsOf(data: FinanceData, accountId: string): Holding[] {
   return data.holdings.filter((h) => h.accountId === accountId);
 }
 
-/** What a holding is worth now, in its own currency. */
-export const holdingValue = (h: Holding): number => h.qty * h.price;
+/** One slice of the allocation pie. */
+export interface AllocationSlice {
+  name: string;
+  /** Value in the display currency, so every slice is comparable. */
+  value: number;
+  color: string;
+}
+
+/** The allocation pie, grouped by instrument kind.
+
+    Each holding is converted into the display currency before it is summed, so a
+    pie can span stocks in dollars, ETFs in pounds and crypto together without
+    adding unlike units. This was a real bug: the previous version multiplied by
+    the GBP-per-unit rate without converting to the display currency, which is
+    only correct when the display currency is GBP. */
+export function allocationByKind(data: FinanceData, colors: Record<string, string>): AllocationSlice[] {
+  const acc: Record<string, number> = {};
+  for (const h of data.holdings) {
+    acc[h.kind] = (acc[h.kind] ?? 0) + holdingValueInDisplay(data, h);
+  }
+  return Object.entries(acc)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, value]) => ({ name, value, color: colors[name] ?? '#98a2b3' }));
+}
+
+/** The allocation pie, grouped by holding, largest first. Colours cycle through
+    the chart palette so each slice is distinct even when several holdings share
+    an instrument kind. */
+export function allocationByHolding(data: FinanceData, colors: readonly string[]): AllocationSlice[] {
+  return [...data.holdings]
+    .map((h, i) => ({
+      name: h.symbol,
+      value: holdingValueInDisplay(data, h),
+      color: colors[i % colors.length] ?? '#98a2b3',
+    }))
+    .sort((a, b) => b.value - a.value);
+}
+
+/** What a holding is worth now, in its own currency.
+
+    `price` overrides the stored price, so a caller that has resolved a live
+    quote passes it here and every total built on top follows. Omitting it keeps
+    the old behaviour: the price stored on the holding. */
+export const holdingValue = (h: Holding, price?: number): number => h.qty * (price ?? h.price);
 
 /** What a holding cost, in its own currency. */
 export const holdingCost = (h: Holding): number => h.qty * h.avg;
 
+/** The price to value a holding at, from the live feed when there is one.
+
+    A thin wrapper over the quote seam so screens do not reach into `quotes`
+    themselves and cannot accidentally read a stored price as though it were a
+    live one. */
+export function holdingPrice(data: FinanceData, h: Holding): Priced {
+  return priceOf(data.quotes ?? null, h.symbol, h.price);
+}
+
+/** A holding's value in the display currency, using its live quote when there is
+    one. The one figure most screens want. */
+export function holdingValueInDisplay(data: FinanceData, h: Holding): number {
+  return conv(holdingValue(h, holdingPrice(data, h).price), h.currency, data.displayCurrency, data.rates.gbpPerUnit);
+}
+
 /** The whole portfolio's value in the display currency. */
 export function portfolioValue(data: FinanceData): number {
-  return data.holdings.reduce((s, h) => s + conv(holdingValue(h), h.currency, data.displayCurrency, data.rates.gbpPerUnit), 0);
+  return data.holdings.reduce((s, h) => s + holdingValueInDisplay(data, h), 0);
 }
 
 export function portfolioCost(data: FinanceData): number {
   return data.holdings.reduce((s, h) => s + conv(holdingCost(h), h.currency, data.displayCurrency, data.rates.gbpPerUnit), 0);
+}
+
+/** The portfolio's value today versus at the previous close, in the display
+    currency. Both sides are undefined-safe: holdings without a previous close
+    contribute their value to each side equally, so they neither add nor subtract
+    from the day's move. Returns undefined when no holding has a day figure, so
+    the UI can omit the line rather than show a confident zero. */
+export function portfolioDayChange(data: FinanceData): number | undefined {
+  let change = 0;
+  let any = false;
+  for (const h of data.holdings) {
+    const p = holdingPrice(data, h);
+    const d = dayChange(p);
+    if (d === undefined) continue;
+    any = true;
+    change += conv(h.qty * d, h.currency, data.displayCurrency, data.rates.gbpPerUnit);
+  }
+  return any ? change : undefined;
+}
+
+/** The portfolio's day move as a percentage of yesterday's value. */
+export function portfolioDayChangePct(data: FinanceData): number | undefined {
+  const change = portfolioDayChange(data);
+  if (change === undefined) return undefined;
+  const yesterday = portfolioValue(data) - change;
+  if (!yesterday) return undefined;
+  return (change / yesterday) * 100;
+}
+
+/** One holding's day change in its own currency, or undefined. */
+export function holdingDayChange(data: FinanceData, h: Holding): number | undefined {
+  return dayChange(holdingPrice(data, h));
+}
+
+/** One holding's day change as a percentage, or undefined. */
+export function holdingDayChangePct(data: FinanceData, h: Holding): number | undefined {
+  return dayChangePct(holdingPrice(data, h));
 }
 
 /** Net worth: cash accounts plus the portfolio.

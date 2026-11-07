@@ -21,13 +21,19 @@ export type Route =
   | { name: 'account'; id: string }
   | { name: 'holding'; id: string }
   | { name: 'currency'; id: string }
+  /** The category management page. Its id is unused, kept so every route stays
+      a plain (name, id) pair. */
+  | { name: 'categories'; id: string }
   /** Editors. `id` is the thing being edited, or a sentinel for "new": the
       editors read it, so the route stays a plain (name, id) pair. */
   | { name: 'editWallet'; id: string }
   | { name: 'editAccount'; id: string }
   | { name: 'editHolding'; id: string }
   | { name: 'editCategory'; id: string }
-  | { name: 'editTransaction'; id: string };
+  | { name: 'editTransaction'; id: string }
+  /** A move between two accounts. `id` is the transfer, or `new:<accountId>`
+      for one starting in that account. */
+  | { name: 'editTransfer'; id: string };
 
 interface Nav {
   tab: Tab;

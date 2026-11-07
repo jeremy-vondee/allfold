@@ -15,18 +15,40 @@ import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
+import { capitalise } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
-import { ymd } from '../logic/finance';
+import { fxBetween, ymd } from '../logic/finance';
+import { decimalsFor } from '../data/currencies';
 import { Text, TextInput } from '../ui/Text';
 
-type Mode = 'transaction' | 'instrument';
+type Mode = 'transaction' | 'transfer' | 'instrument';
+/** The entry kind shown as one row of chips at the top of the sheet. Expense,
+    Income and Transfer are the same idea — a movement of money — so they sit
+    together rather than being split across two tabs. */
+type Kind = 'Expense' | 'Income' | 'Transfer';
 
 export function AddSheet({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const { palette: p } = useTheme();
   const [mode, setMode] = useState<Mode>('transaction');
+  const [kind, setKind] = useState<Kind>('Expense');
+
+  // One row of three: picking Transfer moves the sheet into transfer mode, and
+  // picking Expense or Income brings it back. The row is the entry point, so it
+  // sits directly beside Expense and Income rather than behind a separate tab.
+  const pickKind = (k: Kind) => {
+    setKind(k);
+    setMode(k === 'Transfer' ? 'transfer' : 'transaction');
+  };
+
+  // Leaving transfer mode returns the sheet to Expense, so the top row and the
+  // chip row below never disagree about which kind is selected.
+  const showTransaction = () => {
+    if (kind === 'Transfer') setKind('Expense');
+    setMode('transaction');
+  };
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -38,13 +60,21 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
           <View style={[s.grab, { backgroundColor: p.surface3 }]} />
 
           <View style={s.modeRow}>
-            <Chip label="Transaction" on={mode === 'transaction'} onPress={() => setMode('transaction')} />
+            <Chip
+              label="Transaction"
+              on={mode !== 'instrument'}
+              onPress={showTransaction}
+            />
             <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
           </View>
 
           {mode === 'transaction' ? (
             <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
-              <TransactionForm onClose={onClose} />
+              <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
+            </ScrollView>
+          ) : mode === 'transfer' ? (
+            <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
+              <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
             </ScrollView>
           ) : (
             <InstrumentPicker onClose={onClose} />
@@ -55,12 +85,19 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-function TransactionForm({ onClose }: { onClose: () => void }) {
+function TransactionForm({
+  onClose,
+  kind,
+  onKind,
+}: {
+  onClose: () => void;
+  kind: 'Expense' | 'Income';
+  onKind: (k: Kind) => void;
+}) {
   const app = useApp();
   const { palette: p } = useTheme();
   const { data } = app;
 
-  const [kind, setKind] = useState<'Expense' | 'Income'>('Expense');
   const [currency, setCurrency] = useState(app.primaryCurrency);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [cat, setCat] = useState(data.categories[0]?.id ?? '');
@@ -100,8 +137,9 @@ function TransactionForm({ onClose }: { onClose: () => void }) {
       </Text>
 
       <View style={s.modeRow}>
-        <Chip label="Expense" on={kind === 'Expense'} onPress={() => setKind('Expense')} />
-        <Chip label="Income" on={kind === 'Income'} onPress={() => setKind('Income')} />
+        <Chip label="Expense" on={kind === 'Expense'} onPress={() => onKind('Expense')} />
+        <Chip label="Income" on={kind === 'Income'} onPress={() => onKind('Income')} />
+        <Chip label="Transfer" on={false} onPress={() => onKind('Transfer')} />
       </View>
 
       <Field label="Amount">
@@ -150,7 +188,7 @@ function TransactionForm({ onClose }: { onClose: () => void }) {
       <Field label="Payee">
         <TextInput
           value={payee}
-          onChangeText={setPayee}
+          onChangeText={(v) => setPayee(capitalise(v))}
           placeholder={kind === 'Expense' ? 'e.g. Tesco' : 'e.g. Salary'}
           placeholderTextColor={p.text3}
           style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
@@ -171,6 +209,237 @@ function TransactionForm({ onClose }: { onClose: () => void }) {
       </View>
 
       <Button label={saved ? 'Saved — add another' : 'Save transaction'} onPress={save} disabled={!canSave} />
+      <Button label="Close" ghost onPress={onClose} />
+    </>
+  );
+}
+
+function TransferForm({
+  onClose,
+  kind,
+  onKind,
+}: {
+  onClose: () => void;
+  kind: 'Expense' | 'Income' | 'Transfer';
+  onKind: (k: 'Expense' | 'Income' | 'Transfer') => void;
+}) {
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const { data } = app;
+
+  const first = data.accounts[0]?.id ?? '';
+  const [from, setFrom] = useState(first);
+  // The destination is chosen in two steps — wallet first, then the account
+  // inside it — because an account name alone is ambiguous once you hold several
+  // in different wallets.
+  const [toWallet, setToWallet] = useState(
+    data.accounts.find((a) => a.id !== first)?.walletId ?? data.wallets[0]?.id ?? '',
+  );
+  // Start on an account other than the source, so the form never opens on the
+  // same account twice.
+  const [to, setTo] = useState(data.accounts.find((a) => a.id !== first)?.id ?? '');
+  const [amount, setAmount] = useState('');
+  const [arrives, setArrives] = useState('');
+  // Until the user edits the arriving figure it tracks the market rate; after
+  // that their number is the achieved fact and the rate stops driving it.
+  const [arrivesTouched, setArrivesTouched] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const fromAccount = data.accounts.find((a) => a.id === from);
+  const toAccount = data.accounts.find((a) => a.id === to);
+  const crossCurrency = !!fromAccount && !!toAccount && fromAccount.currency !== toAccount.currency;
+
+  const fx = fromAccount && toAccount
+    ? fxBetween(data.rates, fromAccount.currency, toAccount.currency)
+    : 1;
+
+  const parsedFrom = Number.parseFloat(amount.replace(/[^0-9.]/g, ''));
+  const parsedTo = Number.parseFloat(arrives.replace(/[^0-9.]/g, ''));
+  const validFrom = Number.isFinite(parsedFrom) && parsedFrom > 0;
+  const canSave = validFrom && !!fromAccount && !!toAccount && from !== to
+    && (!crossCurrency || (Number.isFinite(parsedTo) && parsedTo > 0));
+
+  const toAccountChoices = data.accounts.filter((a) => a.walletId === toWallet && a.id !== from);
+
+  // Which currencies each wallet holds. Shown on the wallet chips so a wallet
+  // that can receive a foreign currency is visible before it is picked — the
+  // same reason the account chips carry their currency.
+  const currenciesIn = (walletId: string) =>
+    [...new Set(data.accounts.filter((a) => a.walletId === walletId).map((a) => a.currency))].join(' ');
+
+  const impliedTo = (fromAmount: number): string => {
+    if (!toAccount) return '';
+    return (fromAmount * fx).toFixed(decimalsFor(toAccount.currency));
+  };
+
+  const impliedFrom = (toAmount: number): string => {
+    if (!fromAccount || !fx) return '';
+    return (toAmount / fx).toFixed(decimalsFor(fromAccount.currency));
+  };
+
+  const onAmountChange = (v: string) => {
+    setAmount(v);
+    if (!crossCurrency) {
+      setArrives(v);
+      return;
+    }
+    const n = Number.parseFloat(v.replace(/[^0-9.]/g, ''));
+    if (!arrivesTouched) setArrives(Number.isFinite(n) && n > 0 ? impliedTo(n) : '');
+  };
+
+  const onArrivesChange = (v: string) => {
+    setArrives(v);
+    setArrivesTouched(true);
+    const n = Number.parseFloat(v.replace(/[^0-9.]/g, ''));
+    if (crossCurrency && Number.isFinite(n) && n > 0) setAmount(impliedFrom(n));
+  };
+
+  const save = () => {
+    if (!canSave) return;
+    app.addTransfer({
+      date: ymd(data.today),
+      fromAccountId: from,
+      toAccountId: to,
+      fromAmount: parsedFrom,
+      toAmount: crossCurrency ? parsedTo : parsedFrom,
+      note: '',
+    });
+    setSaved(true);
+    setAmount('');
+    setArrives('');
+    setArrivesTouched(false);
+  };
+
+  return (
+    <>
+      <Text style={[s.h3, { color: p.text }]}>Add transfer</Text>
+      <Text style={[s.sub, { color: p.text2 }]}>
+        Money moved between your own accounts. Both balances move together.
+      </Text>
+
+      <View style={s.modeRow}>
+        <Chip label="Expense" on={kind === 'Expense'} onPress={() => onKind('Expense')} />
+        <Chip label="Income" on={kind === 'Income'} onPress={() => onKind('Income')} />
+        <Chip label="Transfer" on={kind === 'Transfer'} onPress={() => onKind('Transfer')} />
+      </View>
+
+      <Field label="From">
+        <View style={s.chips}>
+          {data.accounts.map((a) => (
+            <Chip
+              key={a.id}
+              label={`${a.emoji} ${a.name} (${a.currency})`}
+              on={from === a.id}
+              onPress={() => {
+                setFrom(a.id);
+                setArrivesTouched(false);
+                if (a.id === to) {
+                  const next = data.accounts.find((x) => x.id !== a.id);
+                  setTo(next?.id ?? '');
+                  setToWallet(next?.walletId ?? '');
+                }
+              }}
+            />
+          ))}
+        </View>
+      </Field>
+
+      <Field label="To wallet">
+        <View style={s.chips}>
+          {data.wallets.map((w) => (
+            <Chip
+              key={w.id}
+              label={`${w.emoji} ${w.name} · ${currenciesIn(w.id)}`}
+              on={toWallet === w.id}
+              onPress={() => {
+                setToWallet(w.id);
+                setArrivesTouched(false);
+                // Follow the wallet to its first usable account, so the next
+                // step never sits on a stale account from the previous wallet.
+                setTo(data.accounts.find((a) => a.walletId === w.id && a.id !== from)?.id ?? '');
+              }}
+            />
+          ))}
+        </View>
+      </Field>
+
+      <Field label="To account">
+        {toAccountChoices.length === 0 ? (
+          <Text style={[s.sub, { color: p.text2 }]}>
+            That wallet has no other account to receive the money.
+          </Text>
+        ) : (
+          <View style={s.chips}>
+            {toAccountChoices.map((a) => (
+              <Chip
+                key={a.id}
+                label={`${a.emoji} ${a.name} (${a.currency})`}
+                on={to === a.id}
+                onPress={() => {
+                  setTo(a.id);
+                  setArrivesTouched(false);
+                }}
+              />
+            ))}
+          </View>
+        )}
+      </Field>
+
+      {/* The conversion, stated the moment the two sides differ in currency —
+          not only after an amount is typed. Without it a cross-currency transfer
+          looks identical to a same-currency one until the Arrives field appears
+          further down, which is off-screen on a phone. */}
+      {crossCurrency && fromAccount && toAccount ? (
+        <View style={[s.convBox, { backgroundColor: p.accentSoft, borderColor: p.accent }]}>
+          <Text style={[s.convBoxText, { color: p.text }]}>
+            {fromAccount.currency} → {toAccount.currency} · 1 {fromAccount.currency} ={' '}
+            {fx.toFixed(4)} {toAccount.currency}
+          </Text>
+          <Text style={[s.convBoxSub, { color: p.text2 }]}>
+            {app.ratesAge} · edit the arriving amount if your bank delivered a different rate
+          </Text>
+        </View>
+      ) : null}
+
+      <Field label={fromAccount ? `Amount · ${fromAccount.currency}` : 'Amount'}>
+        <TextInput
+          value={amount}
+          onChangeText={onAmountChange}
+          placeholder="0.00"
+          placeholderTextColor={p.text3}
+          keyboardType="decimal-pad"
+          style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
+        />
+        {/* The live conversion, right where the eye is when typing. */}
+        {crossCurrency && fromAccount && toAccount && Number.isFinite(parsedFrom) && parsedFrom > 0 && Number.isFinite(parsedTo) ? (
+          <Text style={[s.conv, { color: p.text2 }]}>
+            {parsedFrom} {fromAccount.currency} ≈ {arrives} {toAccount.currency}{' '}
+            <Text style={{ color: arrivesTouched ? p.text3 : p.accent }}>
+              {arrivesTouched ? '· your rate' : '· live rate'}
+            </Text>
+          </Text>
+        ) : null}
+      </Field>
+
+      {crossCurrency ? (
+        <Field label={toAccount ? `Arrives · ${toAccount.currency}` : 'Arrives'}>
+          <TextInput
+            value={arrives}
+            onChangeText={onArrivesChange}
+            placeholder="0.00"
+            placeholderTextColor={p.text3}
+            keyboardType="decimal-pad"
+            style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
+          />
+          <Text style={[s.sub, { color: p.text2, marginTop: 6 }]}>
+            {arrivesTouched
+              ? `Your figure, kept as entered. 1 ${fromAccount?.currency} = ${fx.toFixed(4)} ${toAccount?.currency} at the market rate.`
+              : `From the live rate: 1 ${fromAccount?.currency} = ${fx.toFixed(4)} ${toAccount?.currency} (${app.ratesAge}). Edit it if your bank delivered something different.`}
+          </Text>
+        </Field>
+      ) : null}
+
+      <Button label={saved ? 'Saved — add another' : 'Save transfer'} onPress={save} disabled={!canSave} />
       <Button label="Close" ghost onPress={onClose} />
     </>
   );
@@ -314,6 +583,10 @@ const s = StyleSheet.create({
   sheetScroll: { flexShrink: 1 },
   h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 4 },
   sub: { fontSize: type.label, marginBottom: 10 },
+  conv: { fontSize: type.body, fontFamily: font.bold, marginTop: 6 },
+  convBox: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 12, marginBottom: 12 },
+  convBoxText: { fontSize: type.body, fontFamily: font.bold },
+  convBoxSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 15 },
   modeRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 2 },
   field: { marginBottom: 12 },

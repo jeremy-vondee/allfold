@@ -10,18 +10,20 @@
    A refusal is shown in place, so a rule (a wallet still holds accounts, a
    category is still in use) explains itself rather than the button doing nothing. */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import type { Account, AccountType, Category, CurrencyCode, Holding, Transaction, Wallet } from '../types';
-import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
-import { ymd } from '../logic/finance';
+import type { Account, AccountType, Category, CurrencyCode, Holding, Instrument, Transaction, Wallet } from '../types';
+import { ALL_CURRENCIES, currencyInfo, decimalsFor } from '../data/currencies';
+import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
+import { fxBetween, ymd } from '../logic/finance';
 import { fromMinor, toMinor } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
+import { searchSymbols } from '../logic/quotes';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Button, Choice, DeleteButton, EmojiField, Field, Notice, Sheet, TextField,
+  Button, Choice, DeleteButton, Field, IconPicker, Notice, Sheet, TextField,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { StyleSheet, View } from 'react-native';
@@ -31,9 +33,6 @@ const ACCOUNT_TYPES: readonly AccountType[] = [
   'Bank', 'Cash', 'Credit card', 'Savings', 'Investment', 'Crypto', 'Loan', 'Asset', 'Other',
 ];
 
-const ACCOUNT_EMOJI = ['🏦', '💳', '💵', '🪙', '📈', '🟠', '🟣', '🔵', '💠', '🏛️', '🎟️', '💰'];
-const WALLET_EMOJI = ['💼', '💳', '🏦', '✈️', '🎯', '🏠', '📈', '🛒', '🎁', '💰'];
-const CATEGORY_EMOJI = ['🍽️', '🛒', '🚇', '💡', '🛍️', '💊', '📺', '🏠', '✈️', '🎁', '💷', '🏷️'];
 const WALLET_TINTS = ['#2f6bff', '#12a150', '#7b5cff', '#00c805', '#f5a524', '#ff6b9d', '#00b8d9', '#e5484d'];
 
 /** The ISO codes offered by the currency picker, in a sensible order. */
@@ -69,6 +68,12 @@ export function AccountEditor({
   const [error, setError] = useState<string | null>(null);
 
   const walletChoices = app.data.wallets.map((w) => ({ value: w.id, label: `${w.emoji} ${w.name}` }));
+  // A wallet pinned to one currency can only hold that currency, so the picker
+  // offers exactly that one rather than letting the save be refused.
+  const walletPin = app.data.wallets.find((w) => w.id === wallet)?.currency;
+  const addCurrencyChoices = walletPin
+    ? [{ value: walletPin, label: walletPin }]
+    : currencyChoices();
 
   const save = () => {
     const parsed = Number.parseFloat(balance.replace(/[^0-9.\-]/g, ''));
@@ -113,7 +118,7 @@ export function AccountEditor({
       </Field>
 
       <Field label="Icon">
-        <EmojiField value={emoji} onChange={setEmoji} choices={ACCOUNT_EMOJI} />
+        <IconPicker value={emoji} onChange={setEmoji} suggested={ACCOUNT_ICONS} />
       </Field>
 
       <Field label="Type">
@@ -125,7 +130,17 @@ export function AccountEditor({
       </Field>
 
       <Field label="Wallet">
-        <Choice options={walletChoices} value={wallet} onChange={setWallet} />
+        <Choice
+          options={walletChoices}
+          value={wallet}
+          onChange={(v) => {
+            setWallet(v);
+            // Following the wallet into a pinned one adopts its currency, so the
+            // form cannot be left offering a currency the wallet will refuse.
+            const pin = app.data.wallets.find((w) => w.id === v)?.currency;
+            if (pin) setCurrency(pin);
+          }}
+        />
       </Field>
 
       {existing ? (
@@ -137,7 +152,12 @@ export function AccountEditor({
         </Field>
       ) : (
         <Field label="Currency">
-          <Choice options={currencyChoices()} value={currency} onChange={setCurrency} />
+          <Choice options={addCurrencyChoices} value={currency} onChange={setCurrency} />
+          {walletPin ? (
+            <Text style={[s.locked, { color: p.text2 }]}>
+              {walletPin} — this wallet is pinned to one currency.
+            </Text>
+          ) : null}
         </Field>
       )}
 
@@ -167,12 +187,16 @@ export function WalletEditor({ id }: { id?: string }) {
   const [tint, setTint] = useState(existing?.tint ?? '#2f6bff');
   const [note, setNote] = useState(existing?.note ?? '');
   const [investment, setInvestment] = useState(!!existing?.investment);
+  // '' means multi-currency. A wallet that operates in one currency uses only
+  // that currency, so the picker is a pin, not a preference.
+  const [currency, setCurrency] = useState<CurrencyCode | ''>(existing?.currency ?? '');
   const [error, setError] = useState<string | null>(null);
 
   const save = () => {
+    const patch = { name, emoji, tint, note, investment, currency: currency || null };
     const result = existing
-      ? app.updateWallet(existing.id, { name, emoji, tint, note, investment })
-      : app.addWallet({ name, emoji, tint, note, investment });
+      ? app.updateWallet(existing.id, patch)
+      : app.addWallet(patch);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -201,7 +225,7 @@ export function WalletEditor({ id }: { id?: string }) {
       </Field>
 
       <Field label="Icon">
-        <EmojiField value={emoji} onChange={setEmoji} choices={WALLET_EMOJI} />
+        <IconPicker value={emoji} onChange={setEmoji} suggested={WALLET_ICONS} />
       </Field>
 
       <Field label="Colour">
@@ -224,6 +248,22 @@ export function WalletEditor({ id }: { id?: string }) {
         <TextField value={note} onChangeText={setNote} placeholder="optional" />
       </Field>
 
+      <Field label="Currency">
+        <Choice
+          options={[
+            { value: '', label: 'Any currency' },
+            ...ALL_CURRENCIES.map((c) => ({ value: c, label: c })),
+          ]}
+          value={currency}
+          onChange={(v) => setCurrency(v as CurrencyCode | '')}
+        />
+        <Text style={[s.locked, { color: p.text2 }]}>
+          {currency
+            ? `This wallet holds ${currency} accounts only, and its total is an exact ${currency} sum.`
+            : 'Holds accounts of any currency, summed as one converted estimate.'}
+        </Text>
+      </Field>
+
       <Field label="Kind">
         <Choice
           options={[
@@ -242,78 +282,6 @@ export function WalletEditor({ id }: { id?: string }) {
 
       <Button label={existing ? 'Save changes' : 'Add wallet'} onPress={save} />
       {existing ? <DeleteButton label="Delete wallet" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
-    </Sheet>
-  );
-}
-
-/* ---------------- category ---------------- */
-
-export function CategoryEditor({ id }: { id?: string }) {
-  const app = useApp();
-  const nav = useNav();
-  const { palette: p } = useTheme();
-  const existing = id ? app.data.categories.find((c) => c.id === id) : undefined;
-
-  const [name, setName] = useState(existing?.name ?? '');
-  const [emoji, setEmoji] = useState(existing?.emoji ?? '🏷️');
-  const [color, setColor] = useState(existing?.color ?? '#2f6bff');
-  const [error, setError] = useState<string | null>(null);
-
-  const save = () => {
-    const result = existing
-      ? app.updateCategory(existing.id, { name, emoji, color })
-      : app.addCategory({ name, emoji, color });
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    nav.back();
-  };
-
-  const remove = () => {
-    if (!existing) return;
-    const result = app.deleteCategory(existing.id);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    nav.back();
-  };
-
-  return (
-    <Sheet
-      onClose={() => nav.back()}
-      title={existing ? 'Edit category' : 'Add category'}
-      subtitle="Categories group transactions, and budgets are set against them."
-    >
-      <Field label="Name">
-        <TextField value={name} onChangeText={setName} placeholder="e.g. Coffee" autoFocus={!existing} />
-      </Field>
-
-      <Field label="Icon">
-        <EmojiField value={emoji} onChange={setEmoji} choices={CATEGORY_EMOJI} />
-      </Field>
-
-      <Field label="Colour">
-        <View style={s.swatches}>
-          {WALLET_TINTS.map((c) => (
-            <View
-              key={c}
-              onTouchEnd={() => setColor(c)}
-              style={[
-                s.swatch,
-                { backgroundColor: c, borderColor: color === c ? p.text : 'transparent' },
-              ]}
-            />
-          ))}
-        </View>
-      </Field>
-
-      {error ? <Notice message={error} /> : null}
-
-      <Button label={existing ? 'Save changes' : 'Add category'} onPress={save} />
-      {existing ? <DeleteButton label="Delete category" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
@@ -453,6 +421,268 @@ export function TransactionEditor({
   );
 }
 
+/* ---------------- transfer ---------------- */
+
+/** Move money from one account to another.
+
+    The one form that spans two accounts. When the two are in different
+    currencies the user gives both amounts — what leaves and what arrives — and
+    the app records the rate it worked out, rather than guessing from a market
+    feed. What actually happened is the fact to keep. */
+export function TransferEditor({
+  id,
+  fromAccountId,
+}: {
+  id?: string;
+  /** The account the money leaves, when adding from inside an account. */
+  fromAccountId?: string;
+}) {
+  const app = useApp();
+  const nav = useNav();
+  const { palette: p } = useTheme();
+  const existing = id ? (app.data.transfers ?? []).find((t) => t.id === id) : undefined;
+
+  const first = app.data.accounts[0]?.id ?? '';
+  const [from, setFrom] = useState(existing?.fromAccountId ?? fromAccountId ?? first);
+  // The destination starts on the first account that is not the source, so the
+  // form never opens on an invalid pair.
+  const initialTo =
+    existing?.toAccountId ?? app.data.accounts.find((a) => a.id !== (fromAccountId ?? first))?.id ?? '';
+  // The destination is chosen in two steps — wallet first, then the account
+  // inside it — because an account name alone is ambiguous once you hold several
+  // in different wallets.
+  const [toWallet, setToWallet] = useState(
+    app.data.accounts.find((a) => a.id === initialTo)?.walletId ?? app.data.wallets[0]?.id ?? '',
+  );
+  const [to, setTo] = useState(initialTo);
+  const [amount, setAmount] = useState(existing ? String(existing.fromAmount) : '');
+  const [arrives, setArrives] = useState(existing ? String(existing.toAmount) : '');
+  const [date, setDate] = useState(existing?.date ?? ymd(app.data.today));
+  const [note, setNote] = useState(existing?.note ?? '');
+  const [error, setError] = useState<string | null>(null);
+  // Until the user edits the arriving figure, it tracks the market rate. Once
+  // they type, their number is the achieved fact and the rate stops driving it.
+  const [arrivesTouched, setArrivesTouched] = useState(!!existing);
+
+  const fromAccount = app.data.accounts.find((a) => a.id === from);
+  const toAccount = app.data.accounts.find((a) => a.id === to);
+  const crossCurrency = !!fromAccount && !!toAccount && fromAccount.currency !== toAccount.currency;
+
+  const fx = fromAccount && toAccount
+    ? fxBetween(app.data.rates, fromAccount.currency, toAccount.currency)
+    : 1;
+
+  const parsedFrom = Number.parseFloat(amount.replace(/[^0-9.]/g, ''));
+  const parsedTo = Number.parseFloat(arrives.replace(/[^0-9.]/g, ''));
+  const validFrom = Number.isFinite(parsedFrom) && parsedFrom > 0;
+  // Same currency: one amount, both legs. Different: the arriving figure is
+  // needed, and it is offered from the rate rather than demanded blank.
+  const valid = validFrom && (!crossCurrency || (Number.isFinite(parsedTo) && parsedTo > 0));
+
+  const accountChoices = app.data.accounts.map((a) => ({
+    value: a.id,
+    label: `${a.emoji} ${a.name} (${a.currency})`,
+  }));
+
+  const walletChoices = app.data.wallets.map((w) => ({ value: w.id, label: `${w.emoji} ${w.name}` }));
+  // Only the destination wallet's accounts, minus the source: an account cannot
+  // be its own counterpart.
+  const toAccountChoices = app.data.accounts
+    .filter((a) => a.walletId === toWallet && a.id !== from)
+    .map((a) => ({ value: a.id, label: `${a.emoji} ${a.name} (${a.currency})` }));
+
+  /** The arriving figure the live rate implies, to two decimals of that
+      currency. Rounded, because that is what actually lands — a bank does not
+      deliver 18.918918... dollars. */
+  const impliedTo = (fromAmount: number): string => {
+    if (!toAccount) return '';
+    const digits = decimalsFor(toAccount.currency);
+    return (fromAmount * fx).toFixed(digits);
+  };
+
+  /** The source figure the arriving amount implies, for when the user types the
+      destination instead. */
+  const impliedFrom = (toAmount: number): string => {
+    if (!fromAccount || !fx) return '';
+    const digits = decimalsFor(fromAccount.currency);
+    return (toAmount / fx).toFixed(digits);
+  };
+
+  const onAmountChange = (v: string) => {
+    setAmount(v);
+
+    if (!crossCurrency) {
+      setArrives(v);
+      return;
+    }
+    const n = Number.parseFloat(v.replace(/[^0-9.]/g, ''));
+    // Keep the destination following the market rate until the user overrides
+    // it — once they have, their figure is the fact and is left alone.
+    if (!arrivesTouched) setArrives(Number.isFinite(n) && n > 0 ? impliedTo(n) : '');
+  };
+
+  const onArrivesChange = (v: string) => {
+    setArrives(v);
+    setArrivesTouched(true);
+
+    const n = Number.parseFloat(v.replace(/[^0-9.]/g, ''));
+    if (crossCurrency && Number.isFinite(n) && n > 0) setAmount(impliedFrom(n));
+  };
+
+  const resetToRate = () => {
+    setArrivesTouched(false);
+    if (Number.isFinite(parsedFrom) && parsedFrom > 0) setArrives(impliedTo(parsedFrom));
+  };
+
+  const save = () => {
+    if (!valid) {
+      setError(crossCurrency ? 'Enter both amounts.' : 'Enter an amount greater than zero.');
+      return;
+    }
+    const toAmount = crossCurrency ? parsedTo : parsedFrom;
+    const result = existing
+      ? app.editTransfer(existing.id, { date, fromAmount: parsedFrom, toAmount, note })
+      : app.addTransfer({ date, fromAccountId: from, toAccountId: to, fromAmount: parsedFrom, toAmount, note });
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    nav.back();
+  };
+
+  const remove = () => {
+    if (!existing) return;
+    const result = app.deleteTransfer(existing.id);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    nav.back();
+  };
+
+  return (
+    <Sheet
+      onClose={() => nav.back()}
+      title={existing ? 'Edit transfer' : 'Add transfer'}
+      subtitle="Both balances move together. Nothing leaves the app."
+    >
+      {existing ? (
+        <Field label="From → To">
+          <Text style={[s.locked, { color: p.text2 }]}>
+            {fromAccount?.name ?? '—'} → {toAccount?.name ?? '—'}. Delete and record it again to
+            move a transfer to different accounts.
+          </Text>
+        </Field>
+      ) : (
+        <>
+          <Field label="From">
+            <Choice
+              options={accountChoices}
+              value={from}
+              onChange={(v) => {
+                setFrom(v);
+                setArrivesTouched(false);
+                // Moving the source onto the destination would leave the same
+                // account on both sides, which the save refuses anyway.
+                if (v === to) {
+                  const next = app.data.accounts.find((a) => a.id !== v);
+                  setTo(next?.id ?? '');
+                  setToWallet(next?.walletId ?? '');
+                }
+              }}
+            />
+          </Field>
+
+          <Field label="To wallet">
+            <Choice
+              options={walletChoices}
+              value={toWallet}
+              onChange={(v) => {
+                setToWallet(v);
+                setArrivesTouched(false);
+                // Follow the wallet to its first usable account, so the next
+                // step never sits on a stale account from the previous wallet.
+                setTo(app.data.accounts.find((a) => a.walletId === v && a.id !== from)?.id ?? '');
+              }}
+            />
+          </Field>
+
+          <Field label="To account">
+            <Choice
+              options={toAccountChoices}
+              value={to}
+              onChange={(v) => {
+                setTo(v);
+                setArrivesTouched(false);
+              }}
+            />
+            {toAccountChoices.length === 0 ? (
+              <Text style={[s.locked, { color: p.text2 }]}>
+                That wallet has no other account to receive the money.
+              </Text>
+            ) : null}
+          </Field>
+        </>
+      )}
+
+      <Field label={fromAccount ? `Amount · ${fromAccount.currency}` : 'Amount'}>
+        <TextField
+          value={amount}
+          onChangeText={onAmountChange}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+          autoFocus={!existing}
+        />
+      </Field>
+
+      {crossCurrency ? (
+        <Field label={toAccount ? `Arrives · ${toAccount.currency}` : 'Arrives'}>
+          <TextField
+            value={arrives}
+            onChangeText={onArrivesChange}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+          />
+          <Text style={[s.locked, { color: p.text2 }]}>
+            {arrivesTouched ? (
+              <>
+                Your figure, kept as entered. 1 {fromAccount?.currency} ={' '}
+                {fx.toFixed(4)} {toAccount?.currency} at the market rate.{' '}
+                <Text
+                  style={[s.locked, { color: p.accent }]}
+                  onPress={resetToRate}
+                >
+                  Use the rate
+                </Text>
+              </>
+            ) : (
+              <>
+                From the live rate: 1 {fromAccount?.currency} = {fx.toFixed(4)}{' '}
+                {toAccount?.currency} ({app.ratesAge}). Edit it if your bank delivered
+                something different.
+              </>
+            )}
+          </Text>
+        </Field>
+      ) : null}
+
+      <Field label="Date">
+        <TextField value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+      </Field>
+
+      <Field label="Note">
+        <TextField value={note} onChangeText={setNote} placeholder="optional" />
+      </Field>
+
+      {error ? <Notice message={error} /> : null}
+
+      <Button label={existing ? 'Save changes' : 'Add transfer'} onPress={save} disabled={!valid} />
+      {existing ? <DeleteButton label="Delete transfer" onConfirm={remove} /> : null}
+      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+    </Sheet>
+  );
+}
+
 /* ---------------- holding ---------------- */
 
 export function HoldingEditor({ id, accountId }: { id?: string; accountId?: string }) {
@@ -466,20 +696,60 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
   const investAccounts = app.data.accounts.filter((a) => a.type === 'Investment');
 
   const [accId, setAccId] = useState(existing?.accountId ?? accountId ?? investAccounts[0]?.id ?? '');
-  const [symbol, setSymbol] = useState(existing?.symbol ?? '');
+  const [pick, setPick] = useState<Instrument | null>(null);
   const [q, setQ] = useState('');
   const [qty, setQty] = useState(existing ? String(existing.qty) : '');
   const [avg, setAvg] = useState(existing ? String(existing.avg) : '');
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
   const [error, setError] = useState<string | null>(null);
 
-  const needle = q.trim().toLowerCase();
-  const matches = needle
-    ? INSTRUMENTS.filter(
-        (i) => i.symbol.toLowerCase().includes(needle) || i.name.toLowerCase().includes(needle),
-      ).slice(0, 6)
-    : [];
-  const picked = INSTRUMENTS.find((i) => i.symbol === symbol);
+  // Search results. With the live feed on this is the provider's catalogue,
+  // which is the whole market; with it off it is the small built-in list, so the
+  // screen still works with no key and no network. A provider failure falls back
+  // to the list rather than showing an empty sheet.
+  const [results, setResults] = useState<Instrument[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const needle = q.trim();
+  useEffect(() => {
+    if (!needle) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+    // Filter the built-in list straight away, so something shows even while the
+    // provider call is in flight.
+    const local = INSTRUMENTS.filter(
+      (i) => i.symbol.toLowerCase().includes(needle.toLowerCase()) || i.name.toLowerCase().includes(needle.toLowerCase()),
+    ).slice(0, 8);
+    setResults(local);
+
+    if (!app.quotesEnabled) return;
+    let cancelled = false;
+    setSearching(true);
+    // Debounced: a search per keystroke would burn a rate-limited free tier.
+    const t = setTimeout(() => {
+      searchSymbols(needle, app.settings.quoteKey)
+        .then((found) => {
+          if (cancelled) return;
+          // The provider's list first, then any local match it did not return.
+          const seen = new Set(found.map((i) => `${i.symbol}:${i.exchange}`));
+          setResults([...found.slice(0, 12), ...local.filter((i) => !seen.has(`${i.symbol}:${i.exchange}`))]);
+        })
+        .catch(() => {
+          /* keep the local matches already shown */
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [needle, app.quotesEnabled, app.settings.quoteKey]);
+
+  const picked = pick;
 
   const num = (s: string) => {
     const v = Number.parseFloat(s.replace(/[^0-9.]/g, ''));
@@ -495,8 +765,8 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
       : app.addHolding({
           accountId: accId,
           kind: picked?.kind ?? 'Stock',
-          symbol: symbol || picked?.symbol || '',
-          name: picked?.name ?? symbol,
+          symbol: picked?.symbol ?? '',
+          name: picked?.name ?? '',
           qty: qv,
           avg: av,
           price: pv,
@@ -548,16 +818,26 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
           <Field label="Search">
             <TextField value={q} onChangeText={setQ} placeholder="Symbol or name" autoCapitalize="characters" autoFocus />
           </Field>
-          {matches.length > 0 ? (
-            <Field label="Results">
+          {results.length > 0 ? (
+            <Field label={searching ? 'Results · searching the market…' : 'Results'}>
               <Choice
-                options={matches.map((i) => ({ value: i.symbol, label: `${i.symbol} · ${i.kind}` }))}
-                value={symbol}
-                onChange={setSymbol}
+                options={results.map((i) => ({
+                  value: `${i.symbol}:${i.exchange}`,
+                  label: `${i.symbol} · ${i.name} · ${i.exchange}`,
+                }))}
+                value={pick ? `${pick.symbol}:${pick.exchange}` : ''}
+                onChange={(key) => setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null)}
               />
             </Field>
           ) : needle ? (
             <Text style={[s.locked, { color: p.text2 }]}>Nothing matches "{q}".</Text>
+          ) : null}
+          {picked ? (
+            <Field label="Selected">
+              <Text style={[s.locked, { color: p.text2 }]}>
+                {picked.symbol} · {picked.name} ({picked.kind}, {picked.currency}, {picked.exchange})
+              </Text>
+            </Field>
           ) : null}
           <Field label="Account">
             <Choice
@@ -586,7 +866,7 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
       <Button
         label={existing ? 'Save changes' : 'Add holding'}
         onPress={save}
-        disabled={!existing && !symbol}
+        disabled={!existing && !pick}
       />
       {existing ? <DeleteButton label="Delete holding" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />

@@ -1,0 +1,177 @@
+/* Allfold — live quote tests.
+
+   The riskiest logic here is what happens when the feed has nothing to say. A
+   missing quote must fall back to the stored price, never to zero — a zero would
+   silently erase a position from the portfolio total without throwing. So the
+   parser is tested against the provider's real response shape, and the
+   fallback rules are tested against a fake fetch rather than the network.
+
+   Run with: npm test */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  dayChange, dayChangePct, fetchQuotes, isQuoteStale, kindFor, parseQuoteResponse,
+  parseSearchResponse, priceOf, quoteAgeLabel, QUOTES_TTL_MS,
+} from '../src/logic/quotes.ts';
+
+/** A trimmed copy of the provider's real quote response for AAPL. Numbers arrive
+    as strings, which is the trap the parser has to handle. */
+const QUOTE = {
+  symbol: 'AAPL',
+  name: 'Apple Inc.',
+  exchange: 'NASDAQ',
+  currency: 'USD',
+  datetime: '2026-11-06',
+  timestamp: 1793975400,
+  last_quote_at: 1793998740,
+  close: '342.37000',
+  previous_close: '344.17001',
+  change: '-1.80002',
+  percent_change: '-0.52300266',
+  is_market_open: false,
+};
+
+/** A trimmed copy of the provider's real symbol-search response. */
+const SEARCH = {
+  data: [
+    { symbol: 'AAPL', instrument_name: 'Apple Inc.', exchange: 'NASDAQ', instrument_type: 'Common Stock', currency: 'USD' },
+    { symbol: 'AAPL', instrument_name: 'Apple Inc.', exchange: 'NASDAQ', instrument_type: 'Common Stock', currency: 'USD' },
+    { symbol: 'VUSA', instrument_name: 'Vanguard S&P 500 UCITS ETF', exchange: 'LSE', instrument_type: 'ETF', currency: 'GBP' },
+    { symbol: '2769', instrument_name: 'Village Vanguard Co., Ltd.', exchange: 'JPX', instrument_type: 'Common Stock', currency: 'JPY' },
+  ],
+};
+
+test('a quote parses the provider’s string numbers into figures', () => {
+  const q = parseQuoteResponse(QUOTE, 'AAPL');
+  assert.equal(q.price, 342.37);
+  assert.equal(q.previousClose, 344.17001);
+  assert.equal(q.currency, 'USD');
+  assert.equal(q.marketOpen, false);
+  // The provider's own quote time, not the moment we happened to parse it.
+  assert.equal(q.at, 1793998740 * 1000);
+});
+
+test('an error body throws rather than reading as a price of nothing', () => {
+  // A rate-limit or bad-key message must not be silently treated as "no price".
+  assert.throws(
+    () => parseQuoteResponse({ code: 401, message: '**apikey** parameter is incorrect. Get one.', status: 'error' }, 'AAPL'),
+    /apikey parameter is incorrect/,
+  );
+});
+
+test('a quote with no price throws', () => {
+  assert.throws(() => parseQuoteResponse({ symbol: 'X', close: '' }, 'X'), /no price/);
+  assert.throws(() => parseQuoteResponse({ symbol: 'X', close: '0' }, 'X'), /no price/);
+});
+
+test('a missing previous close is undefined, not zero', () => {
+  const q = parseQuoteResponse({ symbol: 'X', close: '10', currency: 'GBP' }, 'X');
+  assert.equal(q.previousClose, undefined);
+});
+
+test('a holding with no quote keeps its stored price and is marked not live', () => {
+  const p = priceOf(null, 'AAPL', 171.4);
+  assert.equal(p.price, 171.4);
+  assert.equal(p.live, false);
+});
+
+test('a quote of zero is treated as absent, so a position is never wiped out', () => {
+  const quotes = { bySymbol: { AAPL: { symbol: 'AAPL', name: 'Apple', price: 0, currency: 'USD', at: 0, source: 'test' } }, fetchedAt: 1, source: 'test' };
+  const p = priceOf(quotes, 'AAPL', 171.4);
+  assert.equal(p.price, 171.4);
+  assert.equal(p.live, false);
+});
+
+test('a real quote overrides the stored price', () => {
+  const quotes = { bySymbol: { AAPL: { symbol: 'AAPL', name: 'Apple', price: 342.37, previousClose: 344.17, currency: 'USD', at: 1, source: 'test' } }, fetchedAt: 1, source: 'test' };
+  const p = priceOf(quotes, 'AAPL', 171.4);
+  assert.equal(p.price, 342.37);
+  assert.equal(p.live, true);
+  assert.ok(Math.abs((dayChange(p) ?? 0) - (342.37 - 344.17)) < 1e-9);
+  assert.ok((dayChangePct(p) ?? 0) < 0, 'AAPL fell on the day in this fixture');
+});
+
+test('the day change is undefined without a previous close, never a confident zero', () => {
+  const quotes = { bySymbol: { AAPL: { symbol: 'AAPL', name: 'Apple', price: 10, currency: 'USD', at: 1, source: 'test' } }, fetchedAt: 1, source: 'test' };
+  const p = priceOf(quotes, 'AAPL', 5);
+  assert.equal(dayChange(p), undefined);
+  assert.equal(dayChangePct(p), undefined);
+});
+
+test('search maps the provider’s instrument types onto holding kinds', () => {
+  assert.equal(kindFor('Common Stock'), 'Stock');
+  assert.equal(kindFor('ETF'), 'ETF');
+  assert.equal(kindFor('Exchange-Traded Fund'), 'ETF');
+  assert.equal(kindFor('Mutual Fund'), 'Fund');
+  assert.equal(kindFor('Digital Currency'), 'Crypto');
+  assert.equal(kindFor(undefined), 'Stock');
+});
+
+test('search dedupes the same listing and keeps distinct ones', () => {
+  const found = parseSearchResponse(SEARCH);
+  // The duplicate AAPL on NASDAQ is dropped; the other three survive.
+  assert.equal(found.length, 3);
+  assert.deepEqual(found.map((i) => i.symbol), ['AAPL', 'VUSA', '2769']);
+  assert.equal(found.find((i) => i.symbol === 'VUSA')?.kind, 'ETF');
+  assert.equal(found.find((i) => i.symbol === 'VUSA')?.currency, 'GBP');
+});
+
+test('an empty search is an empty list, not an error', () => {
+  assert.deepEqual(parseSearchResponse({ data: [] }), []);
+  assert.deepEqual(parseSearchResponse({ data: undefined }), []);
+});
+
+test('the same symbol on two exchanges stays two instruments', () => {
+  // VOD is Vodafone on LSE (GBP) and Vodacom on JSE (ZAC). Keying on symbol
+  // alone would keep one and silently drop the other, or swap the company.
+  const found = parseSearchResponse({
+    data: [
+      { symbol: 'VOD', instrument_name: 'Vodafone Group plc', exchange: 'LSE', instrument_type: 'Common Stock', currency: 'GBP' },
+      { symbol: 'VOD', instrument_name: 'Vodacom Group Ltd.', exchange: 'JSE', instrument_type: 'Common Stock', currency: 'ZAC' },
+    ],
+  });
+  assert.equal(found.length, 2);
+  assert.equal(found.find((i) => i.exchange === 'LSE')?.currency, 'GBP');
+  assert.equal(found.find((i) => i.exchange === 'JSE')?.currency, 'ZAC');
+});
+
+test('a failed batch keeps the symbols it could price', async () => {
+  const fake = async (input) => {
+    const url = String(input);
+    if (url.includes('symbol=AAPL')) {
+      return new Response(JSON.stringify(QUOTE), { status: 200 });
+    }
+    return new Response(JSON.stringify({ code: 404, status: 'error', message: 'not found' }), { status: 200 });
+  };
+  const quotes = await fetchQuotes(['AAPL', 'NOPE'], 'test-key', fake, 'https://x', 12345);
+  assert.ok(quotes.bySymbol.AAPL, 'AAPL priced');
+  assert.equal(quotes.bySymbol.NOPE, undefined, 'NOPE not priced');
+  assert.equal(quotes.fetchedAt, 12345);
+});
+
+test('a batch where nothing priced throws rather than returning an empty bag', async () => {
+  const fake = async () =>
+    new Response(JSON.stringify({ code: 401, status: 'error', message: 'bad key' }), { status: 200 });
+  await assert.rejects(() => fetchQuotes(['AAPL'], 'bad', fake, 'https://x'), /nothing for these symbols/);
+});
+
+test('an HTTP failure is reported, not swallowed', async () => {
+  const fake = async () => new Response('nope', { status: 429 });
+  await assert.rejects(() => fetchQuotes(['AAPL'], 'k', fake, 'https://x'), /nothing for these symbols/);
+});
+
+test('staleness and age read like the rate ones', () => {
+  const now = 1_000_000_000;
+  assert.equal(isQuoteStale(null, now), true);
+  assert.equal(quoteAgeLabel(null, now), 'not connected');
+
+  const fresh = { bySymbol: {}, fetchedAt: now - 60_000, source: 'test' };
+  assert.equal(isQuoteStale(fresh, now), false);
+  assert.equal(quoteAgeLabel(fresh, now), '1m ago');
+
+  const old = { bySymbol: {}, fetchedAt: now - QUOTES_TTL_MS - 1, source: 'test' };
+  assert.equal(isQuoteStale(old, now), true);
+  assert.equal(quoteAgeLabel(old, now), '5m ago');
+});

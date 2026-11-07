@@ -3,14 +3,10 @@
    The status bar, app bar and tab bar, ported from the prototype's ui.js. These
    frame every screen, so they live apart from the screens themselves.
 
-   The tab bar is the fiddly one. The prototype puts five tabs and a centre add
-   button in it, and the button straddles the top edge inside a notch cut from
-   the bar. Two details carry over because they were fixed bugs in the prototype:
-
-   - the add button is absolutely positioned on the centre line, not a sixth flex
-     slot. As a sixth slot it landed at 41.7% across, never centred.
-   - the notch is painted as a half-disc of page background rather than masked,
-     because a mask would clip the button sitting inside it. */
+   The add button is a floating action button: raised clear of the tab bar and
+   pinned to the right edge, so it overlaps nothing in the bar and no tab needs a
+   gutter or a cut-out to make room for it. Earlier it straddled the bar inside a
+   painted notch; both are gone. */
 
 import React from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -117,34 +113,22 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ];
 
-/** The bottom bar: five tabs, and the add button centred on the bar.
+/** The bottom bar: five tabs, and a floating add button raised above the right
+    end of the bar.
 
-    The add button is absolutely positioned on the centre line, as the prototype
-    has it, so the five tabs split the width evenly and the button sits on the
-    notch's axis rather than in a sixth slot.
-
-    It is centred, though, which puts it between the second and third tab — so it
-    must not be allowed to sit *over* one. Two things keep it clear:
-
-    - the button is raised so it straddles the bar's top edge, which lifts it
-      clear of the labels;
-    - the notch is painted behind it, a half-disc of page background hanging
-      from the bar's top edge, sized to hug the button.
-
-    An earlier version made the button a flex slot to avoid the overlap, which
-    worked but left it off-centre. Raising it is what lets it be centred and
-    still not cover a label. */
+    The button is lifted fully clear of the bar rather than straddling it, so it
+    cannot cover a tab and the bar needs no notch or gutter to make room. */
 export function TabBar({ onAdd }: { onAdd: () => void }) {
   const { palette: p } = useTheme();
   const { tab, route, setTab } = useNav();
 
-  const renderTab = (t: (typeof TABS)[number], i: number) => {
+  const renderTab = (t: (typeof TABS)[number]) => {
     const on = tab === t.id && !route;
     return (
       <Pressable
         key={t.id}
         onPress={() => setTab(t.id)}
-        style={[s.tab, (i === 1 || i === 2) && (i === 1 ? s.tabBeforeAdd : s.tabAfterAdd)]}
+        style={s.tab}
         accessibilityRole="button"
         accessibilityLabel={t.label}
       >
@@ -158,13 +142,7 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
 
   return (
     <View style={[s.tabbar, { backgroundColor: p.surface }]}>
-      {/* The notch: page background showing through the bar, so the raised
-          button reads as sitting in a cut-out rather than on top of the bar.
-          Painted rather than masked, because a mask would clip the button. */}
-      <View style={[s.notch, { backgroundColor: p.bg }]} pointerEvents="none" />
-      <View style={s.tabRow}>
-        {TABS.map((t, i) => renderTab(t, i))}
-      </View>
+      <View style={s.tabRow}>{TABS.map((t) => renderTab(t))}</View>
       <Pressable
         onPress={onAdd}
         accessibilityLabel="Add transaction"
@@ -212,45 +190,22 @@ const s = StyleSheet.create({
   tabbar: {
     height: metric.tabbar,
     paddingBottom: 10,
-    // The raised button and the notch are drawn outside the bar's own box.
+    // The floating button is drawn above the bar's own box.
     overflow: 'visible',
   },
   tabRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 1 },
-  // Gutters for the two tabs either side of the raised button. The circle
-  // straddles the bar's top edge, but it is wide enough to reach the middle
-  // tab's icon, so those two tabs are pushed away from the centre. 64px is
-  // measured: the circle is 64px across, and at 40px the enlarged button covered
-  // the "Budgets" icon by 11px. This leaves 13px of clear space.
-  tabBeforeAdd: { paddingRight: 64 },
-  tabAfterAdd: { paddingLeft: 64 },
   tabIcon: { fontSize: 19, lineHeight: 22 },
   tabLabel: { fontSize: 9.5, fontFamily: font.bold },
-  /* The notch: a half-disc of page background hanging from the bar's top edge,
-     centred on the same axis as the button so the two cannot drift apart. Wide
-     enough that the 64px circle is still inside the curve at the depth it
-     reaches (32px below the top edge), or the curve would clip it. */
-  notch: {
-    position: 'absolute',
-    top: 0,
-    left: '50%',
-    marginLeft: -52,
-    width: 104,
-    height: 52,
-    borderBottomLeftRadius: 52,
-    borderBottomRightRadius: 52,
-  },
-  /* Centred on the bar, not a flex slot: five tabs then split the width evenly
-     and the button shares the notch's axis.
-
-     top: -32 lifts it so the circle straddles the bar's top edge, half in the
-     notch and half over the bar. That is what keeps it off the tab labels: sat
-     inside the bar it covers the middle tab's label, raised it clears them. */
+  /* Floated fully clear of the bar, not straddling it. bottom: metric.tabbar
+     puts the circle's underside on the bar's top edge, so it sits entirely in
+     the content area above and cannot cover a tab — no notch, no gutter, and
+     nothing to re-measure when the button size changes. 18px from the right
+     matches the screen padding the rest of the app uses. */
   tabAdd: {
     position: 'absolute',
-    top: -32,
-    left: '50%',
-    marginLeft: -32,
+    bottom: metric.tabbar,
+    right: 18,
     width: 64,
     height: 64,
     zIndex: 3,

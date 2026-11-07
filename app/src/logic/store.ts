@@ -24,7 +24,7 @@
 
 import type {
   Account, AccountType, Budget, Category, Holding, HoldingKind, Instrument, Planned,
-  Transaction, Wallet,
+  Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
@@ -32,9 +32,10 @@ import { fromMinor, toMinor } from './money.ts';
 import { readJson, writeJson, type KeyValueStore } from './storage.ts';
 import type { Rates } from './rates.ts';
 import { seedRates } from './rates.ts';
+import type { Quotes } from './quotes.ts';
 import { DEMO_TODAY } from './finance.ts';
 import {
-  ACCOUNTS, BUDGETS, CATEGORIES, HOLDINGS, PLANNED, TRANSACTIONS, WALLETS,
+  ACCOUNTS, BUDGETS, CATEGORIES, HOLDINGS, PLANNED, TRANSACTIONS, TRANSFERS, WALLETS,
 } from '../data/demo.ts';
 
 /** The key the whole dataset lives under. One blob, not a table per type: the
@@ -81,6 +82,19 @@ interface StoredTransaction {
   payee: string;
 }
 
+/** A transfer as stored: each leg is minor units of its own account's currency,
+    and the rate is a plain ratio, not money, so it is stored as a number. */
+interface StoredTransfer {
+  id: string;
+  date: string;
+  fromAccountId: string;
+  toAccountId: string;
+  fromMinor: number;
+  toMinor: number;
+  rate: number;
+  note: string;
+}
+
 /** A budget as stored: minor units of the primary currency, which is where
     budgets are set and read. */
 interface StoredBudget {
@@ -109,6 +123,9 @@ export interface StoredData {
   holdings: StoredHolding[];
   categories: Category[];
   transactions: StoredTransaction[];
+  /** Optional so a blob written before transfers existed still parses — it is
+      simply a dataset with no transfers, not a broken one. */
+  transfers?: StoredTransfer[];
   budgets: StoredBudget[];
   planned: StoredPlanned[];
 }
@@ -125,6 +142,7 @@ export interface LoadedData {
   holdings: Holding[];
   categories: Category[];
   transactions: Transaction[];
+  transfers: Transfer[];
   budgets: Budget[];
   planned: Planned[];
 }
@@ -183,6 +201,18 @@ const okPlanned = (v: unknown): boolean => {
   );
 };
 
+/** A transfer must name two different accounts and carry both legs as numbers.
+    A malformed one is dropped rather than guessed at, because a half-readable
+    transfer would move a balance the wrong way. */
+const okTransfer = (v: unknown): boolean => {
+  const t = v as StoredTransfer;
+  return (
+    !!t && isStr(t.id) && isStr(t.date) && isStr(t.fromAccountId) && isStr(t.toAccountId) &&
+    t.fromAccountId !== t.toAccountId && isNum(t.fromMinor) && isNum(t.toMinor) &&
+    isNum(t.rate) && isStr(t.note)
+  );
+};
+
 /** Read a stored blob, validating every list. Returns null when there is nothing
     usable, so the caller can fall back to the seed rather than render an empty
     app. */
@@ -192,7 +222,12 @@ export function parseStored(raw: unknown): StoredData | null {
   if (d.version !== 1) return null;
   const wallets = keep<Wallet>(d.wallets, (w) => {
     const x = w as Wallet;
-    return !!x && isStr(x.id) && isStr(x.name) && isStr(x.emoji) && isStr(x.tint);
+    return (
+      !!x && isStr(x.id) && isStr(x.name) && isStr(x.emoji) && isStr(x.tint) &&
+      // A pin is optional; when present it must be a currency the app knows, or
+      // the wallet would filter every account away and show nothing.
+      (x.currency === undefined || isKnownCurrency(x.currency))
+    );
   });
   // A wallet list is the spine of the app; without it there is nothing to show.
   if (wallets.length === 0) return null;
@@ -203,9 +238,18 @@ export function parseStored(raw: unknown): StoredData | null {
     holdings: keep<StoredHolding>(d.holdings, okHolding),
     categories: keep<Category>(d.categories, (c) => {
       const x = c as Category;
-      return !!x && isStr(x.id) && isStr(x.name) && isStr(x.emoji) && isStr(x.color);
+      // `parentId` is optional, but when present it must be a string: a
+      // hand-edited blob with a number here would otherwise create a category
+      // whose parent can never be found.
+      return (
+        !!x && isStr(x.id) && isStr(x.name) && isStr(x.emoji) && isStr(x.color) &&
+        (x.parentId === undefined || isStr(x.parentId))
+      );
     }),
     transactions: keep<StoredTransaction>(d.transactions, okTransaction),
+    // Absent on a blob written before transfers existed; an empty list there is
+    // exactly right, and a non-array is treated the same way rather than fatal.
+    transfers: keep<StoredTransfer>(Array.isArray(d.transfers) ? d.transfers : [], okTransfer),
     budgets: keep<StoredBudget>(d.budgets, okBudget),
     planned: keep<StoredPlanned>(d.planned, okPlanned),
   };
@@ -237,6 +281,16 @@ export function toStored(data: LoadedData): StoredData {
       return {
         id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
         amountMinor: toMinor(t.amount, currency),
+      };
+    }),
+    transfers: data.transfers.map((t) => {
+      const from = data.accounts.find((a) => a.id === t.fromAccountId);
+      const to = data.accounts.find((a) => a.id === t.toAccountId);
+      return {
+        id: t.id, date: t.date, fromAccountId: t.fromAccountId, toAccountId: t.toAccountId,
+        fromMinor: toMinor(t.fromAmount, from?.currency ?? 'GBP'),
+        toMinor: toMinor(t.toAmount, to?.currency ?? 'GBP'),
+        rate: t.rate, note: t.note,
       };
     }),
     budgets: data.budgets.map((b) => ({
@@ -279,6 +333,14 @@ export function fromStored(s: StoredData): LoadedData {
         id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
         amount: fromMinor(t.amountMinor, byId.get(t.accountId)!.currency),
       })),
+    transfers: (s.transfers ?? [])
+      .filter((t) => byId.has(t.fromAccountId) && byId.has(t.toAccountId))
+      .map((t) => ({
+        id: t.id, date: t.date, fromAccountId: t.fromAccountId, toAccountId: t.toAccountId,
+        fromAmount: fromMinor(t.fromMinor, byId.get(t.fromAccountId)!.currency),
+        toAmount: fromMinor(t.toMinor, byId.get(t.toAccountId)!.currency),
+        rate: t.rate, note: t.note,
+      })),
     budgets: s.budgets.map((b) => ({
       id: b.id, cat: b.cat, limit: fromMinor(b.limitMinor), spent: fromMinor(b.spentMinor),
     })),
@@ -306,6 +368,7 @@ export function seedData(): LoadedData {
     holdings: HOLDINGS,
     categories: CATEGORIES,
     transactions: TRANSACTIONS,
+    transfers: TRANSFERS,
     budgets: BUDGETS,
     planned: PLANNED,
   };
@@ -347,8 +410,9 @@ export function withContext(
   displayCurrency: CurrencyCode,
   rates: Rates = seedRates(),
   today: Date = DEMO_TODAY,
+  quotes: Quotes | null = null,
 ) {
-  return { ...data, displayCurrency, rates, today };
+  return { ...data, displayCurrency, rates, today, quotes };
 }
 
 /** Re-exported so callers get the instrument catalogue and the logo set without
