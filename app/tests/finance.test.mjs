@@ -13,10 +13,11 @@ import { demoData } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import { seedRates } from '../src/logic/rates.ts';
 import {
-  accountById, activeCurrencies, categoryById, currenciesPresent, currencyTotals,
-  daysUntil, forecastWindow, holdingCost, holdingValue, holdingsOf, monthSpendByCurrency,
-  netWorth, pctChange, periodRange, plannedFor, plannedLater, portfolioCost,
-  portfolioValue, spendByCat, totalsByCurrency, txInRange, walletTotal,
+  accountById, activeCurrencies, allocationByHolding, allocationByKind, categoryById,
+  currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost, holdingValue,
+  holdingsOf, monthSpendByCurrency, netWorth, pctChange, periodRange, plannedFor, plannedLater,
+  portfolioCost, portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat,
+  totalsByCurrency, txInRange, walletTotal,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
@@ -100,6 +101,92 @@ test('net worth does not double-count investment accounts', () => {
     .reduce((s, a) => s + conv(a.balance, a.currency, 'GBP', data.rates.gbpPerUnit), 0);
   assert.equal(netWorth(data), cash + portfolioValue(data));
 });
+
+/* ---------------- live quotes in the derived figures ---------------- */
+
+/** A quote bag for one symbol, with a previous close, at a fixed time. */
+function quotesFor(symbol, price, previousClose, currency = 'GBP') {
+  return {
+    bySymbol: { [symbol]: { symbol, name: symbol, price, previousClose, currency, at: 1_700_000_000_000, source: 'test' } },
+    fetchedAt: 1_700_000_000_000,
+    source: 'test',
+  };
+}
+
+test('a live quote drives the portfolio value instead of the stored price', () => {
+  const vusa = data.holdings.find((h) => h.symbol === 'VUSA');
+  const before = portfolioValue(data);
+  const withQuote = { ...data, quotes: quotesFor('VUSA', vusa.price * 2, vusa.price, 'GBP') };
+  // Doubling one holding's price must raise the portfolio, not leave it alone.
+  assert.ok(portfolioValue(withQuote) > before);
+  const delta = portfolioValue(withQuote) - before;
+  assert.ok(Math.abs(delta - conv(holdingValue(vusa), 'GBP', 'GBP', data.rates.gbpPerUnit)) < 1e-6);
+});
+
+test('with no quotes every figure matches the pre-feed behaviour', () => {
+  // The seam must be invisible when the feed is off: the same numbers as before
+  // it existed.
+  const off = { ...data, quotes: null };
+  assert.equal(portfolioValue(off), portfolioValue(data));
+  assert.equal(portfolioCost(off), portfolioCost(data));
+});
+
+test('the day change sums only holdings that have a previous close', () => {
+  // One holding has a day figure, the other does not. The one without must
+  // neither add to nor subtract from the total.
+  const vusa = data.holdings.find((h) => h.symbol === 'VUSA');
+  const q = quotesFor('VUSA', vusa.price + 1, vusa.price, 'GBP');
+  const withOne = { ...data, quotes: q };
+  const change = portfolioDayChange(withOne);
+  assert.ok(change !== undefined);
+  assert.ok(Math.abs(change - conv(vusa.qty * 1, 'GBP', 'GBP', data.rates.gbpPerUnit)) < 1e-6);
+});
+
+test('with no previous close anywhere the day change is undefined, not zero', () => {
+  const quotes = {
+    bySymbol: {
+      AAPL: { symbol: 'AAPL', name: 'Apple', price: 200, currency: 'USD', at: 1, source: 'test' },
+    },
+    fetchedAt: 1,
+    source: 'test',
+  };
+  assert.equal(portfolioDayChange({ ...data, quotes }), undefined);
+  assert.equal(portfolioDayChangePct({ ...data, quotes }), undefined);
+});
+
+/* ---------------- allocation ---------------- */
+
+test('the allocation pie converts every slice into the display currency', () => {
+  // The bug this pins: multiplying by the GBP rate without converting to the
+  // display currency is only correct when the display currency is GBP. With the
+  // display currency set to USD the pie must change, because the USD holding is
+  // no longer converted.
+  const colors = { Stock: '#1', ETF: '#2', Fund: '#3', 'Money market': '#4', Crypto: '#5' };
+  const inGbp = allocationByKind({ ...data, displayCurrency: 'GBP' }, colors);
+  const inUsd = allocationByKind({ ...data, displayCurrency: 'USD' }, colors);
+  const total = (rows) => rows.reduce((s, r) => s + r.value, 0);
+  assert.ok(total(inGbp) > 0);
+  assert.notEqual(total(inGbp), total(inUsd));
+  // And the pie total must equal the portfolio value in the same currency.
+  assert.ok(Math.abs(total(inGbp) - portfolioValue({ ...data, displayCurrency: 'GBP' })) < 1e-6);
+});
+
+test('allocation by kind groups and sorts largest first', () => {
+  const colors = { Stock: '#1', ETF: '#2', Fund: '#3', 'Money market': '#4', Crypto: '#5' };
+  const rows = allocationByKind(data, colors);
+  const names = rows.map((r) => r.name);
+  assert.equal(new Set(names).size, names.length, 'each kind once');
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].value >= rows[i].value);
+  // Every holding is represented: the slice values sum to the portfolio.
+  assert.ok(Math.abs(rows.reduce((s, r) => s + r.value, 0) - portfolioValue(data)) < 1e-6);
+});
+
+test('allocation by holding has one slice per position', () => {
+  const rows = allocationByHolding(data, ['#1', '#2', '#3']);
+  assert.equal(rows.length, data.holdings.length);
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].value >= rows[i].value);
+});
+
 
 /* ---------------- lookups ---------------- */
 

@@ -21,7 +21,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Card, Figure, MaybeHidden, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
-import { holdingCost, holdingValue } from '../logic/finance';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue } from '../logic/finance';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -39,17 +39,34 @@ export function HoldingScreen({ id }: { id: string }) {
     );
   }
 
-  const value = holdingValue(h);
+  const priced = holdingPrice(data, h);
+  const value = holdingValue(h, priced.price);
   const cost = holdingCost(h);
   const gain = value - cost;
   const up = gain >= 0;
   const account = data.accounts.find((a) => a.id === h.accountId);
+  const day = holdingDayChange(data, h);
+  const dayPct = holdingDayChangePct(data, h);
+  // Three states, not two: a live quote; the feed is on but has no quote for
+  // this symbol (common for a small LSE listing); or the feed is off. Saying
+  // "live feed not connected" while the feed is connected and working is a lie
+  // the user would catch immediately.
+  const priceLabel = priced.live
+    ? 'Live price'
+    : app.quotesEnabled
+      ? 'Your price — no quote for this symbol'
+      : 'Demo price — live prices are off';
+  const priceSub = priced.live
+    ? `${app.quotesSource} · ${app.quotesAge}${priced.marketOpen === false ? ' · market closed' : priced.marketOpen ? ' · market open' : ''}`
+    : app.quotesEnabled
+      ? 'The feed has not returned this symbol. The price you entered is used.'
+      : 'Turn on live prices in Settings';
 
   // Break-even: the price at which value equals cost is exactly the average paid.
   const breakEvenPrice = h.avg;
-  const needRise = h.price > 0 ? (breakEvenPrice / h.price - 1) * 100 : 0;
+  const needRise = priced.price > 0 ? (breakEvenPrice / priced.price - 1) * 100 : 0;
   const needValue = cost - value;
-  const canFall = h.price > 0 ? (h.price / breakEvenPrice - 1) * 100 : 0;
+  const canFall = priced.price > 0 ? (priced.price / breakEvenPrice - 1) * 100 : 0;
   const per1pct = value * 0.01;
 
   // A representative curve. The demo has no real history, so this is drawn from
@@ -68,11 +85,16 @@ export function HoldingScreen({ id }: { id: string }) {
         <MaybeHidden><Text style={[s.pctline, { color: up ? p.pos : p.neg }]}>
           {up ? '▲' : '▼'} {figure(Math.abs(gain), h.currency, ROW_ROOM)} ({((value / cost - 1) * 100).toFixed(2)}%) all time
         </Text></MaybeHidden>
+        {day !== undefined && dayPct !== undefined ? (
+          <MaybeHidden><Text style={[s.pctline, { color: day >= 0 ? p.pos : p.neg, marginTop: 2 }]}>
+            {day >= 0 ? '▲' : '▼'} {figure(Math.abs(day), h.currency, ROW_ROOM)} ({dayPct >= 0 ? '+' : ''}{dayPct.toFixed(2)}%) today
+          </Text></MaybeHidden>
+        ) : null}
         <View style={{ marginTop: 10 }}>
           <Sparkline points={curve} up={up} />
         </View>
         <Text style={[s.indicator, { color: p.text3 }]}>
-          Indicative curve — live price history needs a market-data provider.
+          Indicative curve — the free feed does not return price history.
         </Text>
       </Card>
 
@@ -109,7 +131,7 @@ export function HoldingScreen({ id }: { id: string }) {
           title="Price needed"
           subNode={
             <Text style={[s.statSub, { color: p.text2 }]}>
-              now <Figure text={figure(h.price, h.currency, ROW_ROOM)} style={s.statSub} /> · you
+              now <Figure text={figure(priced.price, h.currency, ROW_ROOM)} style={s.statSub} /> · you
               paid <Figure text={figure(h.avg, h.currency, ROW_ROOM)} style={s.statSub} />
             </Text>
           }
@@ -140,10 +162,19 @@ export function HoldingScreen({ id }: { id: string }) {
 
       <Card>
         <Stat
-          title="Current price"
-          sub="Demo price — live feed not connected"
-          value={figure(h.price, h.currency, ROW_ROOM)}
+          title={priceLabel}
+          sub={priceSub}
+          value={figure(priced.price, h.currency, ROW_ROOM)}
+          valueColor={priced.live ? p.text : undefined}
         />
+        {day !== undefined ? (
+          <Stat
+            title="Change today"
+            sub="since the previous close"
+            value={`${day >= 0 ? '+' : ''}${figure(day, h.currency, ROW_ROOM)}`}
+            valueColor={day >= 0 ? p.pos : p.neg}
+          />
+        ) : null}
         <Stat title="Average price paid" value={figure(h.avg, h.currency, ROW_ROOM)} />
         <Stat title="Quantity" value={String(h.qty)} />
         <Stat title="Total cost" value={figure(cost, h.currency, ROW_ROOM)} />

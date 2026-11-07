@@ -15,6 +15,9 @@ import type { AccountType, CurrencyCode, HoldingKind } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
 import { ageLabel, isStale, loadRates, memoryCache, seedRates, type Rates } from '../logic/rates';
+import {
+  fetchQuotes, isQuoteStale, quoteAgeLabel, type Quotes,
+} from '../logic/quotes';
 import type { FinanceData } from '../logic/finance';
 import { defaultStore, readBool, readChoice, type KeyValueStore } from '../logic/storage';
 import {
@@ -44,6 +47,8 @@ const K = {
   onboarded: 'allfold.onboarded',
   shortNumbers: 'allfold.shortNumbers',
   flipHide: 'allfold.flipHide',
+  livePrices: 'allfold.livePrices',
+  quoteKey: 'allfold.quoteKey',
 } as const;
 
 /** The user's switches, as opposed to their data. */
@@ -53,6 +58,13 @@ export interface Settings {
   /** Blur the figures when the phone is face down. Motion sensors, so it is a
       no-op on web until the native build. */
   flipHide: boolean;
+  /** Fetch live instrument quotes. Off by default: it needs a key and it sends
+      the symbols held to a third party, so it is opt-in rather than assumed. */
+  livePrices: boolean;
+  /** The user's own market-data key. Kept locally and sent only to the
+      provider it belongs to; see logic/quotes.ts for why the app cannot ship
+      one. */
+  quoteKey: string;
 }
 
 interface AppState {
@@ -61,6 +73,21 @@ interface AppState {
   loadingRates: boolean;
   ratesError: string | null;
   refreshRates: () => void;
+
+  /** The latest instrument quotes, or null when the feed is off or has not
+      answered. Screens read this through the finance helpers rather than
+      directly, so a stored price is never mistaken for a live one. */
+  quotes: Quotes | null;
+  loadingQuotes: boolean;
+  quotesError: string | null;
+  refreshQuotes: () => void;
+  /** How old the quotes are, in words, and whether they want refreshing. */
+  quotesAge: string;
+  quotesAreStale: boolean;
+  /** True when the feed is on and a key is present, i.e. quotes are expected. */
+  quotesEnabled: boolean;
+  /** The provider's name, for the Settings line, so a price can be traced. */
+  quotesSource: string;
 
   /** True when the store held no data and the seed was used — a fresh install. */
   seeded: boolean;
@@ -175,6 +202,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [settings, setSettings] = useState<Settings>(() => ({
     shortNumbers: readBool(kv, K.shortNumbers, false),
     flipHide: readBool(kv, K.flipHide, false),
+    livePrices: readBool(kv, K.livePrices, false),
+    quoteKey: kv.get(K.quoteKey) ?? '',
   }));
 
   // money.ts formats in fifty places that have no access to this context, so
@@ -209,9 +238,61 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     };
   }, [cache, nonce]);
 
+  /* Live instrument quotes. Opt-in, because the feed is keyed and it sends the
+     symbols held to a third party — neither is something to do behind the
+     user's back. With the feed off, or no key, `quotes` stays null and every
+     figure falls back to the price stored on the holding. */
+  const [quotes, setQuotes] = useState<Quotes | null>(null);
+  const [loadingQuotes, setLoadingQuotes] = useState(false);
+  const [quotesError, setQuotesError] = useState<string | null>(null);
+  const [quoteNonce, setQuoteNonce] = useState(0);
+
+  const quotesEnabled = settings.livePrices && settings.quoteKey.trim().length > 0;
+
+  // The symbols to price. Read from the dataset at fetch time rather than
+  // captured, so adding a holding refreshes with the new symbol.
+  const heldSymbols = loaded.holdings.map((h) => h.symbol);
+  const symbolKey = [...new Set(heldSymbols)].sort().join(',');
+
+  useEffect(() => {
+    if (!quotesEnabled) {
+      // Turning the feed off clears the quotes rather than leaving the last
+      // batch on screen looking live.
+      setQuotes(null);
+      setQuotesError(null);
+      setLoadingQuotes(false);
+      return;
+    }
+    const symbols = symbolKey ? symbolKey.split(',') : [];
+    if (symbols.length === 0) {
+      setQuotes(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingQuotes(true);
+    fetchQuotes(symbols, settings.quoteKey)
+      .then((q) => {
+        if (cancelled) return;
+        setQuotes(q);
+        setQuotesError(null);
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        // Keep the previous batch: an old price beats no price, and its age is
+        // carried with it so the UI can say so.
+        setQuotesError(e instanceof Error ? e.message : 'Quote fetch failed');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingQuotes(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [quotesEnabled, settings.quoteKey, symbolKey, quoteNonce]);
+
   const data = useMemo(
-    () => withContext(loaded, displayCurrency, rates),
-    [loaded, displayCurrency, rates],
+    () => withContext(loaded, displayCurrency, rates, undefined, quotes),
+    [loaded, displayCurrency, rates, quotes],
   );
 
   /* Every dataset change goes through here: run the pure mutation against the
@@ -342,11 +423,29 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     settings,
     setSetting: (key, val) => {
       setSettings((prev) => ({ ...prev, [key]: val }));
-      kv.set(key === 'shortNumbers' ? K.shortNumbers : K.flipHide, val ? '1' : '0');
+      // Each setting has its own key, so which value is stored where is visible
+      // at the point it changes rather than derived from the setting's name.
+      const storageKey: Record<keyof Settings, string> = {
+        shortNumbers: K.shortNumbers,
+        flipHide: K.flipHide,
+        livePrices: K.livePrices,
+        quoteKey: K.quoteKey,
+      };
+      const v = typeof val === 'boolean' ? (val ? '1' : '0') : String(val);
+      kv.set(storageKey[key], v);
     },
 
     ratesAge: ageLabel(rates),
     ratesAreStale: isStale(rates),
+
+    quotes,
+    loadingQuotes,
+    quotesError,
+    refreshQuotes: () => setQuoteNonce((n) => n + 1),
+    quotesAge: quoteAgeLabel(quotes),
+    quotesAreStale: isQuoteStale(quotes),
+    quotesEnabled,
+    quotesSource: quotes?.source ?? 'twelvedata',
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

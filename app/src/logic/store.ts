@@ -32,6 +32,7 @@ import { fromMinor, toMinor } from './money.ts';
 import { readJson, writeJson, type KeyValueStore } from './storage.ts';
 import type { Rates } from './rates.ts';
 import { seedRates } from './rates.ts';
+import type { Quotes } from './quotes.ts';
 import { DEMO_TODAY } from './finance.ts';
 import {
   ACCOUNTS, BUDGETS, CATEGORIES, HOLDINGS, PLANNED, TRANSACTIONS, WALLETS,
@@ -347,8 +348,9 @@ export function withContext(
   displayCurrency: CurrencyCode,
   rates: Rates = seedRates(),
   today: Date = DEMO_TODAY,
+  quotes: Quotes | null = null,
 ) {
-  return { ...data, displayCurrency, rates, today };
+  return { ...data, displayCurrency, rates, today, quotes };
 }
 
 /** Re-exported so callers get the instrument catalogue and the logo set without

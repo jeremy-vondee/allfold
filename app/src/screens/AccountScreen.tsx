@@ -12,7 +12,7 @@ import { Avatar, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/compo
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, holdingCost, holdingValue, holdingsOf, pctChange } from '../logic/finance';
+import { categoryById, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange } from '../logic/finance';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -33,7 +33,11 @@ export function AccountScreen({ id }: { id: string }) {
 
   const tx = data.transactions.filter((t) => t.accountId === id);
   const holdings = holdingsOf(data, id);
-  const portfolio = holdings.reduce((sum, h) => sum + holdingValue(h), 0);
+  // Live quotes when the feed is on, the stored price otherwise. The account
+  // currency is the holdings' currency here, so no conversion is needed for the
+  // portfolio line — it is already in the account's own units.
+  const priceOfHolding = (h: (typeof holdings)[number]) => holdingPrice(data, h).price;
+  const portfolio = holdings.reduce((sum, h) => sum + holdingValue(h, priceOfHolding(h)), 0);
   const cost = holdings.reduce((sum, h) => sum + holdingCost(h), 0);
   const showConv = account.currency !== app.displayCurrency;
 
@@ -73,7 +77,7 @@ export function AccountScreen({ id }: { id: string }) {
               <Text style={[s.hint, { color: p.text2 }]}>No holdings yet.</Text>
             ) : (
               holdings.map((h, i) => {
-                const value = holdingValue(h);
+                const value = holdingValue(h, holdingPrice(data, h).price);
                 const c = holdingCost(h);
                 const gain = value - c;
                 return (

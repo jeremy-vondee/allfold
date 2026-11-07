@@ -20,6 +20,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Row, SectionHead } from '../ui/components';
+import { TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { CURRENCY_CODES, currencyInfo } from '../data/currencies';
@@ -255,6 +256,65 @@ export function SettingsScreen() {
             Refresh rates
           </Text>
         </Pressable>
+      </Card>
+
+      <SectionHead title="LIVE PRICES" />
+      <Card>
+        <ToggleRow
+          title="Track market prices"
+          sub="Fetch prices for the stocks, ETFs and crypto you hold. Off until you turn it on: it needs a key, and it sends your symbols to a market-data provider."
+          value={app.settings.livePrices}
+          onChange={(v) => app.setSetting('livePrices', v)}
+        />
+
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Twelve Data API key</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          A free key from twelvedata.com. It is stored on this device only and sent only to
+          Twelve Data — the app has no server, so it cannot hide one for you.
+        </Text>
+        <TextField
+          value={app.settings.quoteKey}
+          onChangeText={(v) => app.setSetting('quoteKey', v)}
+          placeholder="paste your key"
+          autoCapitalize="none"
+        />
+
+        <View style={[s.statRow, { marginTop: 12 }]}>
+          <View style={s.statMeta}>
+            <Text style={[s.title, { color: p.text }]}>Status</Text>
+            <Text style={[s.sub, { color: p.text2 }]}>
+              {app.quotesError
+                ? app.quotesError
+                : !app.settings.livePrices
+                  ? 'Off — prices are the ones you entered'
+                  : !app.settings.quoteKey.trim()
+                    ? 'On, but no key yet'
+                    : app.loadingQuotes
+                      ? 'Fetching…'
+                      : app.quotesAreStale
+                        ? `Last fetched ${app.quotesAge}`
+                        : `Up to date · ${app.quotesAge}`}
+            </Text>
+          </View>
+          <Text style={[s.statValue, { color: app.quotesError ? p.neg : app.quotesAreStale ? p.warn : p.pos }]}>
+            {app.quotesEnabled ? app.quotesSource : '—'}
+          </Text>
+        </View>
+
+        {app.quotesEnabled ? (
+          <Pressable onPress={app.refreshQuotes} style={s.refreshBtn}>
+            <Text style={{ color: p.accent, fontSize: type.body, fontFamily: font.bold }}>
+              Refresh prices
+            </Text>
+          </Pressable>
+        ) : null}
+
+        <Text style={[s.note, { color: p.text3 }]}>
+          Free market feeds are delayed, and the delay varies by exchange — so this screen says
+          "live prices", never "live". Trading 212 is a broker, not a price API: it does not
+          publish one, so the app reads a market-data provider instead. The provider sits behind
+          one swappable module, so changing it later is one file, not a rewrite.
+        </Text>
       </Card>
 
       <Text style={[s.footer, { color: p.text3 }]}>

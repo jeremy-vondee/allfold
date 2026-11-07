@@ -10,15 +10,16 @@
    A refusal is shown in place, so a rule (a wallet still holds accounts, a
    category is still in use) explains itself rather than the button doing nothing. */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import type { Account, AccountType, Category, CurrencyCode, Holding, Transaction, Wallet } from '../types';
+import type { Account, AccountType, Category, CurrencyCode, Holding, Instrument, Transaction, Wallet } from '../types';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { ymd } from '../logic/finance';
 import { fromMinor, toMinor } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
+import { searchSymbols } from '../logic/quotes';
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Button, Choice, DeleteButton, EmojiField, Field, Notice, Sheet, TextField,
@@ -466,20 +467,60 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
   const investAccounts = app.data.accounts.filter((a) => a.type === 'Investment');
 
   const [accId, setAccId] = useState(existing?.accountId ?? accountId ?? investAccounts[0]?.id ?? '');
-  const [symbol, setSymbol] = useState(existing?.symbol ?? '');
+  const [pick, setPick] = useState<Instrument | null>(null);
   const [q, setQ] = useState('');
   const [qty, setQty] = useState(existing ? String(existing.qty) : '');
   const [avg, setAvg] = useState(existing ? String(existing.avg) : '');
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
   const [error, setError] = useState<string | null>(null);
 
-  const needle = q.trim().toLowerCase();
-  const matches = needle
-    ? INSTRUMENTS.filter(
-        (i) => i.symbol.toLowerCase().includes(needle) || i.name.toLowerCase().includes(needle),
-      ).slice(0, 6)
-    : [];
-  const picked = INSTRUMENTS.find((i) => i.symbol === symbol);
+  // Search results. With the live feed on this is the provider's catalogue,
+  // which is the whole market; with it off it is the small built-in list, so the
+  // screen still works with no key and no network. A provider failure falls back
+  // to the list rather than showing an empty sheet.
+  const [results, setResults] = useState<Instrument[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const needle = q.trim();
+  useEffect(() => {
+    if (!needle) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+    // Filter the built-in list straight away, so something shows even while the
+    // provider call is in flight.
+    const local = INSTRUMENTS.filter(
+      (i) => i.symbol.toLowerCase().includes(needle.toLowerCase()) || i.name.toLowerCase().includes(needle.toLowerCase()),
+    ).slice(0, 8);
+    setResults(local);
+
+    if (!app.quotesEnabled) return;
+    let cancelled = false;
+    setSearching(true);
+    // Debounced: a search per keystroke would burn a rate-limited free tier.
+    const t = setTimeout(() => {
+      searchSymbols(needle, app.settings.quoteKey)
+        .then((found) => {
+          if (cancelled) return;
+          // The provider's list first, then any local match it did not return.
+          const seen = new Set(found.map((i) => `${i.symbol}:${i.exchange}`));
+          setResults([...found.slice(0, 12), ...local.filter((i) => !seen.has(`${i.symbol}:${i.exchange}`))]);
+        })
+        .catch(() => {
+          /* keep the local matches already shown */
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [needle, app.quotesEnabled, app.settings.quoteKey]);
+
+  const picked = pick;
 
   const num = (s: string) => {
     const v = Number.parseFloat(s.replace(/[^0-9.]/g, ''));
@@ -495,8 +536,8 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
       : app.addHolding({
           accountId: accId,
           kind: picked?.kind ?? 'Stock',
-          symbol: symbol || picked?.symbol || '',
-          name: picked?.name ?? symbol,
+          symbol: picked?.symbol ?? '',
+          name: picked?.name ?? '',
           qty: qv,
           avg: av,
           price: pv,
@@ -548,16 +589,26 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
           <Field label="Search">
             <TextField value={q} onChangeText={setQ} placeholder="Symbol or name" autoCapitalize="characters" autoFocus />
           </Field>
-          {matches.length > 0 ? (
-            <Field label="Results">
+          {results.length > 0 ? (
+            <Field label={searching ? 'Results · searching the market…' : 'Results'}>
               <Choice
-                options={matches.map((i) => ({ value: i.symbol, label: `${i.symbol} · ${i.kind}` }))}
-                value={symbol}
-                onChange={setSymbol}
+                options={results.map((i) => ({
+                  value: `${i.symbol}:${i.exchange}`,
+                  label: `${i.symbol} · ${i.name} · ${i.exchange}`,
+                }))}
+                value={pick ? `${pick.symbol}:${pick.exchange}` : ''}
+                onChange={(key) => setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null)}
               />
             </Field>
           ) : needle ? (
             <Text style={[s.locked, { color: p.text2 }]}>Nothing matches "{q}".</Text>
+          ) : null}
+          {picked ? (
+            <Field label="Selected">
+              <Text style={[s.locked, { color: p.text2 }]}>
+                {picked.symbol} · {picked.name} ({picked.kind}, {picked.currency}, {picked.exchange})
+              </Text>
+            </Field>
           ) : null}
           <Field label="Account">
             <Choice
@@ -586,7 +637,7 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
       <Button
         label={existing ? 'Save changes' : 'Add holding'}
         onPress={save}
-        disabled={!existing && !symbol}
+        disabled={!existing && !pick}
       />
       {existing ? <DeleteButton label="Delete holding" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />

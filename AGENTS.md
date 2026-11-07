@@ -524,6 +524,22 @@ Consequences to build to:
 - **Never say "live" unless it is.** Twelve Data's free tier is delayed; the UI
   must label the freshness the way the FX line already does. This is the
   documented expectation bug: Jeremy was told FX was real-time when it was daily.
+- **"Live" is a per-holding fact, not a setting.** A feed can be on and still have
+  no quote for a symbol (small LSE listings especially). The demo key prices
+  roughly one holding in eleven. So do not branch the copy on `quotesEnabled`
+  alone: `InvestScreen` counts `holdingPrice(data, h).live` and says "N of M
+  holdings priced live", and `HoldingScreen` has a third state — "Your price — no
+  quote for this symbol" — between live and feed-off. Saying "live feed not
+  connected" while the feed is connected and working is a lie the user catches.
+- **An instrument's identity is symbol + exchange, not symbol.** `VOD` is Vodafone
+  on LSE (GBP) and Vodacom on JSE (ZAC); the provider returns both, plus the same
+  symbol on NASDAQ, IEX, XETR and more. Key search results and the current pick on
+  `${symbol}:${exchange}` and hold the whole `Instrument`. Keying on `symbol`
+  alone silently swaps one company for another, and the currency with it.
+  Known limit, deliberate for now: `Holding` does not store the exchange, so quote
+  lookup is still symbol-keyed. Two holdings of the same symbol on different
+  exchanges would share one quote. Threading `exchange` through `Holding`, the
+  mutation layer and `Quotes` is the fix if that ever matters.
 
 ### Logo and icons
 The mark is hand-built vector art, not AI. `design/logo/src/make_logo.py` emits

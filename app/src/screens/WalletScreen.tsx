@@ -18,7 +18,7 @@ import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
-import { holdingValue, holdingsOf, pctChange } from '../logic/finance';
+import { allocationByKind as financeAllocationByKind } from '../logic/finance';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -164,21 +164,19 @@ export function WalletScreen({ id }: { id: string }) {
   );
 }
 
-/** Portfolio split by instrument kind, converted to one currency so the arcs add
-    up. The holdings themselves stay in their own currency. */
+/** Portfolio split by instrument kind, converted to the display currency so the
+    arcs add up. The holdings themselves stay in their own currency.
+
+    Uses the shared allocationByKind rather than its own copy, which had the same
+    bug the Invest screen had: it multiplied by the GBP rate without converting
+    to the display currency, so the pie was wrong for any display currency but
+    GBP. */
 function allocationByKind(data: ReturnType<typeof useApp>['data']): Part[] {
-  const byKind: Record<string, number> = {};
-  for (const h of data.holdings) {
-    const value = holdingValue(h) * (data.rates.gbpPerUnit[h.currency] ?? 1);
-    byKind[h.kind] = (byKind[h.kind] ?? 0) + value;
-  }
   const colors: Record<string, string> = {
     Stock: '#2f6bff', ETF: '#00c805', Fund: '#7b5cff',
     'Money market': '#00b8d9', Crypto: '#f5a524', Bond: '#e5484d',
   };
-  return Object.entries(byKind)
-    .sort((a, b) => b[1] - a[1])
-    .map(([kind, value]) => ({ name: kind, value, color: colors[kind] ?? '#98a2b3' }));
+  return financeAllocationByKind(data, colors);
 }
 
 /** The label style a Chip uses internally, so a chip whose text contains a
