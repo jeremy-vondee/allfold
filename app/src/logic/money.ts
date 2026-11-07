@@ -99,6 +99,29 @@ export function fmt(value: number, currency: CurrencyCode = 'GBP'): string {
     : `${sign}${symbol}${symbolSeparator(currency)}${n}`;
 }
 
+/** Convert a displayed amount into integer minor units — the form money is
+    stored in.
+
+    A double cannot hold 0.1 exactly, so a running balance built from stored
+    decimals drifts: add £0.10 ten times and you get 0.9999999999999999, which
+    prints as £1.00 but compares as less. Integers do not drift, so the stored
+    form is the smallest unit of the currency — pence, cents, kobo, satoshi-scale
+    for currencies with no minor unit. The currency's own decimal count decides
+    the scale, so ¥52,000 stores as 52000 and KWD 1.234 stores as 1234.
+
+    Rounding, not truncation: 1.005 is not representable and lands just under, so
+    truncating would drop a penny. */
+export function toMinor(value: number, currency: CurrencyCode = 'GBP'): number {
+  return Math.round(value * 10 ** decimalsFor(currency));
+}
+
+/** The inverse of toMinor: integer minor units back to a displayed amount.
+    Exact for any value that round-trips through toMinor, which is every value
+    the app stores. */
+export function fromMinor(minor: number, currency: CurrencyCode = 'GBP'): number {
+  return minor / 10 ** decimalsFor(currency);
+}
+
 /** Compact form for a figure with no room to breathe: 24.5m, 2.60m, 45.1k.
 
     Used by the hero cards, where a full NGN balance runs to 13 digits. */

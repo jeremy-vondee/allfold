@@ -18,6 +18,7 @@ import { TickerBadge } from './InvestScreen';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
+import { ymd } from '../logic/finance';
 import { Text, TextInput } from '../ui/Text';
 
 type Mode = 'transaction' | 'instrument';
@@ -61,17 +62,41 @@ function TransactionForm({ onClose }: { onClose: () => void }) {
 
   const [kind, setKind] = useState<'Expense' | 'Income'>('Expense');
   const [currency, setCurrency] = useState(app.primaryCurrency);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [cat, setCat] = useState(data.categories[0]?.id ?? '');
+  const [payee, setPayee] = useState('');
   const [amount, setAmount] = useState('');
+  const [saved, setSaved] = useState(false);
 
   const parsed = Number.parseFloat(amount.replace(/[^0-9.]/g, ''));
   const valid = Number.isFinite(parsed) && parsed > 0;
   const signed = kind === 'Expense' ? -parsed : parsed;
 
+  const accounts = data.accounts.filter((a) => a.currency === currency);
+  // Keep the chosen account valid as the currency changes: a GBP account is not
+  // an account to book a USD amount against.
+  const chosen = accounts.find((a) => a.id === accountId) ?? accounts[0] ?? null;
+  const canSave = valid && chosen !== null;
+
+  const save = () => {
+    if (!canSave || !chosen) return;
+    app.addTransaction({
+      accountId: chosen.id,
+      date: ymd(data.today),
+      amount: signed,
+      cat,
+      payee: payee.trim() || (kind === 'Expense' ? 'Expense' : 'Income'),
+    });
+    setSaved(true);
+    setAmount('');
+    setPayee('');
+  };
+
   return (
     <>
       <Text style={[s.h3, { color: p.text }]}>Add transaction</Text>
       <Text style={[s.sub, { color: p.text2 }]}>
-        Saving is not wired up yet — this shows the form and the arithmetic it would use.
+        Saved to this device. The account balance moves with it.
       </Text>
 
       <View style={s.modeRow}>
@@ -100,15 +125,36 @@ function TransactionForm({ onClose }: { onClose: () => void }) {
 
       <Field label="Account">
         <View style={s.chips}>
-          {data.accounts
-            .filter((a) => a.currency === currency)
-            .map((a) => (
-              <Chip key={a.id} label={`${a.emoji} ${a.name}`} />
-            ))}
+          {accounts.map((a) => (
+            <Chip
+              key={a.id}
+              label={`${a.emoji} ${a.name}`}
+              on={chosen?.id === a.id}
+              onPress={() => setAccountId(a.id)}
+            />
+          ))}
         </View>
-        {data.accounts.filter((a) => a.currency === currency).length === 0 ? (
+        {accounts.length === 0 ? (
           <Text style={[s.sub, { color: p.text2 }]}>No {currency} accounts.</Text>
         ) : null}
+      </Field>
+
+      <Field label="Category">
+        <View style={s.chips}>
+          {data.categories.map((c) => (
+            <Chip key={c.id} label={`${c.emoji} ${c.name}`} on={cat === c.id} onPress={() => setCat(c.id)} />
+          ))}
+        </View>
+      </Field>
+
+      <Field label="Payee">
+        <TextInput
+          value={payee}
+          onChangeText={setPayee}
+          placeholder={kind === 'Expense' ? 'e.g. Tesco' : 'e.g. Salary'}
+          placeholderTextColor={p.text3}
+          style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
+        />
       </Field>
 
       <View style={[s.preview, { backgroundColor: p.surface2, borderColor: p.border }]}>
@@ -124,6 +170,7 @@ function TransactionForm({ onClose }: { onClose: () => void }) {
          />
       </View>
 
+      <Button label={saved ? 'Saved — add another' : 'Save transaction'} onPress={save} disabled={!canSave} />
       <Button label="Close" ghost onPress={onClose} />
     </>
   );
@@ -218,12 +265,29 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Button({ label, onPress, ghost }: { label: string; onPress: () => void; ghost?: boolean }) {
+function Button({
+  label,
+  onPress,
+  ghost,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  ghost?: boolean;
+  disabled?: boolean;
+}) {
   const { palette: p } = useTheme();
   return (
     <Pressable
       onPress={onPress}
-      style={[s.btn, { backgroundColor: ghost ? p.surface2 : p.accent, borderColor: p.border }]}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      style={[
+        s.btn,
+        { backgroundColor: ghost ? p.surface2 : p.accent, borderColor: p.border },
+        disabled && s.btnDisabled,
+      ]}
     >
       <Text style={{ color: ghost ? p.text : p.accentInk, fontSize: type.body, fontFamily: font.bold }}>
         {label}
@@ -274,6 +338,7 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
   searchInput: { flex: 1, fontSize: type.body, outlineStyle: 'none' } as never,
+  btnDisabled: { opacity: 0.4 },
   btn: {
     minHeight: metric.tap,
     borderRadius: metric.radiusSm,

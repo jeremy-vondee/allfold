@@ -72,3 +72,30 @@ export function readChoice<T extends string>(
   const raw = store.get(key);
   return raw !== null && (allowed as readonly string[]).includes(raw) ? (raw as T) : fallback;
 }
+
+/** Read a stored JSON value, returning the fallback if it is missing or corrupt.
+
+    The data blob is written whole, so a half-written or hand-edited value must
+    not take the app down on open: a corrupt blob is treated as "no data yet" and
+    the seed is used, which loses edits but keeps the app usable. That is the
+    same trade-off as readChoice, for the same reason. */
+export function readJson<T>(store: KeyValueStore, key: string, fallback: T): T {
+  const raw = store.get(key);
+  if (raw === null) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Write a value as JSON. Returns false if the write failed, which is how a
+    caller learns that a full or read-only store rejected the data. */
+export function writeJson(store: KeyValueStore, key: string, value: unknown): boolean {
+  try {
+    store.set(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}

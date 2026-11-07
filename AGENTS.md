@@ -382,6 +382,8 @@ Expo + TypeScript + React Native Web. Preview by exporting and serving staticall
 - `src/logic/money.ts` — conversion and formatting. Pure; rates passed in, never imported.
 - `src/logic/rates.ts` — live FX fetch/normalise/cache. **The inversion happens here and only here.**
 - `src/logic/finance.ts` — totals and aggregations. Pure; takes a `FinanceData` snapshot.
+- `src/logic/store.ts` — the local dataset: stored<->domain conversion, minor units,
+  validation, seed, load/save. The only file that converts to minor units.
 - `src/data/currencyMeta.ts` — GENERATED. All 166 currencies. Do not hand-edit.
 - `scripts/gen-currencies.mjs` — regenerates the above from ICU. `node scripts/gen-currencies.mjs`
 - `src/state/AppState.tsx` — the one store, shared by context.
@@ -409,11 +411,35 @@ prototype has bugs, and copying them faithfully copies the bug:
   regression.
 
 ### Commands
-- `npm test` — 83 tests, no network. `node --test "tests/*.test.mjs"` also works.
+- `npm test` — 97 tests, no network. `node --test "tests/*.test.mjs"` also works.
 - `npx tsc --noEmit` — typecheck.
 - `npx expo export --platform web` — writes `dist/`.
 - Serve: `cd dist && python3 -m http.server 12001 --bind 0.0.0.0`
   (reachable through the workspace proxy, port 12001).
+
+### Storage (Phase 2 — done)
+The app used to open on `demoData()`: read-only, nothing saved. It now loads a
+dataset from `logic/store.ts`, which reads and writes one blob through the
+`KeyValueStore` seam (`logic/storage.ts`) under the key `allfold.data.v1`.
+
+- **Money is stored as integer minor units.** `toMinor`/`fromMinor` in `money.ts`
+  are the only conversion. Nothing outside `store.ts` should see a minor unit;
+  nothing inside it should see a decimal. This is what stops a balance built from
+  stored decimals drifting (ten stored 0.10s sum to 0.9999999999999999).
+- **The stored shape is flat** (`balanceMinor`, `amountMinor`, `avgMinor`), not the
+  domain shape. `toStored`/`fromStored` convert; `loadData` produces the domain
+  shape, `saveData` consumes it. A transaction's currency is looked up from its
+  account, never repeated, so the two cannot disagree.
+- **Everything read is validated.** A bad row is dropped, not trusted; a blob with
+  no wallets, a wrong `version`, or unparseable JSON falls back to the seed. Losing
+  edits beats a broken screen.
+- **The seed is written back on first run**, so the next load is a real read and
+  `seeded` (returned by `loadData`) distinguishes a fresh install from real data.
+- `withContext(loaded, displayCurrency, rates, today)` attaches the live rates and
+  the current day — rates are not stored, because a stored rate is a stale rate.
+
+When this grows past a few thousand rows, the swap is SQLite behind the same
+`KeyValueStore` shape — `store.ts` is the only file that changes.
 
 ### Things that will bite
 - **Rate direction.** The feed quotes *units per GBP*; the app stores *GBP per unit*.
@@ -425,6 +451,11 @@ prototype has bugs, and copying them faithfully copies the bug:
   device. The generated table exists for this reason.
 - **Symbol spacing.** Glyph symbols sit tight ("$950.00"); letter-like symbols need a
   space ("KWD 52,000.500"). `symbolSeparator` decides; do not pad-and-trim.
+- **`unused: undefined` is not the same as an absent key.** `deepStrictEqual` fails on
+  it, and so does a byte-for-byte round-trip. `toStored`/`fromStored` omit the field
+  rather than write `undefined`.
+- **A transaction with no account is dropped.** It has no currency, so it cannot be a
+  minor unit of anything, and guessing one is a silently wrong figure.
 - **Playwright is `playwright-core`**, not `playwright`. Launch with
   `executablePath: '/usr/bin/chromium'` and `--no-sandbox`. Run scripts from `app/`,
   or Node will not resolve the package.

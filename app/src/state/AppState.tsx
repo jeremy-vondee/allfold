@@ -12,12 +12,14 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 import type { CurrencyCode } from '../types';
-import { demoData } from '../data/demo';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
 import { ageLabel, isStale, loadRates, memoryCache, seedRates, type Rates } from '../logic/rates';
 import type { FinanceData } from '../logic/finance';
 import { defaultStore, readBool, readChoice, type KeyValueStore } from '../logic/storage';
+import {
+  clearData, loadData, saveData, withContext, type LoadedData,
+} from '../logic/store';
 
 /** The currencies the demo data actually uses, so the app opens on real figures. */
 const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
@@ -48,6 +50,23 @@ interface AppState {
   loadingRates: boolean;
   ratesError: string | null;
   refreshRates: () => void;
+
+  /** True when the store held no data and the seed was used — a fresh install. */
+  seeded: boolean;
+
+  /** Add a transaction to an account. `amount` is signed and in the account's
+      currency; it is converted to minor units for storage and the account
+      balance moves with it. */
+  addTransaction: (input: {
+    accountId: string;
+    date: string;
+    amount: number;
+    cat: string;
+    payee: string;
+  }) => void;
+
+  /** Erase all stored data and reload the seed. */
+  resetData: () => void;
 
   /** The currency the user thinks in. Exactly one, always. Wallets and the hero
       total use it. */
@@ -87,6 +106,13 @@ const Ctx = createContext<AppState | null>(null);
 export function AppProvider({ children, store }: { children: React.ReactNode; store?: KeyValueStore }) {
   // The store is injected so a test can drive persistence without a browser.
   const kv = useMemo(() => store ?? defaultStore(), [store]);
+
+  // Load the dataset once, seeding the store on a first run. `seeded` says the
+  // store was empty, so a screen can tell "the demo you have not touched" from
+  // "data you have entered".
+  const initial = useMemo(() => loadData(kv), [kv]);
+  const [loaded, setLoaded] = useState<LoadedData>(initial.data);
+  const [seeded, setSeeded] = useState(initial.seeded);
 
   const [rates, setRates] = useState<Rates>(() => seedRates());
   const [loadingRates, setLoadingRates] = useState(true);
@@ -149,8 +175,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   }, [cache, nonce]);
 
   const data = useMemo(
-    () => demoData(displayCurrency, rates),
-    [displayCurrency, rates],
+    () => withContext(loaded, displayCurrency, rates),
+    [loaded, displayCurrency, rates],
   );
 
   // Every setter writes through to the store. Kept as small named functions
@@ -182,6 +208,43 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     loadingRates,
     ratesError,
     refreshRates: () => setNonce((n) => n + 1),
+
+    seeded,
+
+    addTransaction: (input) => {
+      setLoaded((prev) => {
+        const account = prev.accounts.find((a) => a.id === input.accountId);
+        if (!account) return prev;
+        // The balance moves with the transaction, so a new expense is reflected
+        // in the account straight away rather than only in the ledger.
+        const next: LoadedData = {
+          ...prev,
+          accounts: prev.accounts.map((a) =>
+            a.id === input.accountId ? { ...a, balance: a.balance + input.amount } : a,
+          ),
+          transactions: [
+            {
+              id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              accountId: input.accountId,
+              date: input.date,
+              amount: input.amount,
+              cat: input.cat,
+              payee: input.payee,
+            },
+            ...prev.transactions,
+          ],
+        };
+        saveData(kv, next);
+        return next;
+      });
+    },
+
+    resetData: () => {
+      clearData(kv);
+      const fresh = loadData(kv);
+      setLoaded(fresh.data);
+      setSeeded(true);
+    },
 
     primaryCurrency,
     setPrimaryCurrency,

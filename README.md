@@ -9,8 +9,11 @@ App Store and Play Store from the same codebase.
 
 ## Status
 
-**Phase 0 — design prototype.** Clickable, no real data, no persistence. Open
-`prototype/index.html` in a browser (or via the dev server below).
+**Phase 2 — storage.** The app in `app/` reads and writes a local dataset. Wallets,
+accounts, holdings, transactions, budgets and planned payments persist across
+launches; money is stored as integer minor units so totals never drift. A corrupt
+or hand-edited blob falls back to the seed rather than failing to open.
+`prototype/index.html` is the Phase 0 design reference (clickable, no real data).
 
 ## Run the prototype
 
@@ -25,8 +28,9 @@ python3 -m http.server 12000
 | Phase | Scope | State |
 |-------|-------|-------|
 | 0 | Clickable design prototype — wallets, investments, budgets, reports, settings, lock | done |
-| 1 | App shell: Expo + TypeScript, navigation, theming, installable PWA, crypto seam | next |
-| 2 | Storage: SQLite schema, money as integer minor units, migrations, seed | |
+| 1 | App shell: Expo + TypeScript, navigation, theming, crypto seam | done (PWA install deferred) |
+| 2 | Storage: money as integer minor units, validation, seed, persistence | done |
+| 3 | Wallets, accounts, transactions, categories — real data entry | next |
 | 3 | Wallets, accounts, transactions, categories — real data entry | |
 | 4 | Multi-currency: rates, conversion, per-currency ledgers | |
 | 5 | Budgets and planned payments | |

@@ -196,7 +196,20 @@ export function SettingsScreen() {
           action="Not built"
         />
         <ReadOnlyRow title="Export & backup" sub="Encrypted file" action="Not built" />
-        <ReadOnlyRow title="Sync" sub="Automatic · end-to-end encrypted" action="Not built" last />
+        <ReadOnlyRow title="Sync" sub="Automatic · end-to-end encrypted" action="Not built" />
+        <Pressable
+          onPress={app.resetData}
+          accessibilityRole="button"
+          style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border, marginTop: 12 }]}
+        >
+          <View style={s.pickMeta}>
+            <Text style={[s.pickTitle, { color: p.neg }]}>Reset to demo data</Text>
+            <Text style={[s.pickSub, { color: p.text2 }]} numberOfLines={2}>
+              Replaces everything on this device with the sample dataset. Your entries are
+              lost, and there is no undo.
+            </Text>
+          </View>
+        </Pressable>
       </Card>
 
       <SectionHead title="ACCOUNT" />
