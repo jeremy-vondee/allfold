@@ -411,7 +411,7 @@ prototype has bugs, and copying them faithfully copies the bug:
   regression.
 
 ### Commands
-- `npm test` — 157 tests, no network. `node --test "tests/*.test.mjs"` also works.
+- `npm test` — 192 tests, no network. `node --test "tests/*.test.mjs"` also works.
 - `npx tsc --noEmit` — typecheck.
 - `npx expo export --platform web` — writes `dist/`.
 - Serve: `npm run preview` (runs `python3 -m http.server 12000 --bind 0.0.0.0
@@ -509,6 +509,29 @@ added, edited and deleted, each from the screen that shows it.
   screen beginning with one (Reports) sat flush against the app bar. The
   `contentContainerStyle` carries `paddingTop: 12` there. Check the first child
   when adding a screen.
+- **Deleting a category keeps its transactions.** A category is a label, not the
+  money, so `deleteCategory` re-points every transaction that used it at a
+  surviving category — its parent when it has one, otherwise the first remaining
+  category — rather than refusing (which trapped the user) or dropping them
+  (which lost history). The only refusal left is a subcategory still attached,
+  a budget still pointing at it, or the last category while transactions use it.
+  If you change this, the re-point must stay inside the mutation: a screen that
+  "cleans up" transactions first is not a guard, and the rule must hold for any
+  caller.
+- **A wallet can be pinned to one currency** (`Wallet.currency`). A pinned wallet
+  holds only that currency, so its total is an exact sum rather than a converted
+  estimate. Enforced in the mutations, not the picker: `addAccount` and
+  `updateAccount` refuse an off-currency account, and `updateWallet` refuses a
+  pin while the wallet already holds another currency. The account editor follows
+  the wallet into its pin so the common path never hits the refusal.
+- **A transfer moves both legs at once.** `addTransfer`/`editTransfer`/
+  `deleteTransfer` in `mutate.ts` adjust both account balances together, each in
+  its own currency. A cross-currency transfer stores `fromAmount` and `toAmount`
+  separately and records the achieved `rate` — the app never re-derives the
+  arriving amount from the market rate, because what the bank delivered is the
+  fact. `deleteAccount` removes any transfer with a leg in the account; half a
+  transfer would move one balance without the other. `FinanceData.transfers` is
+  optional so fixtures and stored blobs written before transfers still work.
 
 ### Investments and market data (Phase 7–8, decided)
 Jeremy's answers, 2026-11-06, to the four open questions:
