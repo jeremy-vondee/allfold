@@ -560,6 +560,57 @@ Consequences to build to:
   exchanges would share one quote. Threading `exchange` through `Holding`, the
   mutation layer and `Quotes` is the fix if that ever matters.
 
+### Categories: add is top-level, tap to go deeper (done)
+
+The rule Jeremy set: **"Add category" always makes a main category; to make a
+subcategory you tap the category first and add it there.** That is the whole
+flow, and it replaced the old one (a Parent picker on every add, plus inline
+"+ Sub"/"✕" buttons on the list).
+
+- `CategoryEditor` lives in `app/src/screens/CategoryEditor.tsx` (it outgrew
+  `Editors.tsx`, which still holds the account/wallet/transaction/holding
+  editors).
+- **Add category** (no id, no parent): Name, Icon, Colour only — no Parent
+  field. The sheet the user opened by tapping "Add category" cannot be used to
+  bury the thing they just made.
+- **Edit category** (an id): the same sheet adds a **Subcategories** section
+  listing the children, each tappable to edit/delete, with **Add subcategory**.
+  The Move field ("Parent") appears here only, and only on a main category with
+  no children — it exists to undo a mistake, not as part of the normal path.
+- **Add subcategory** (`new:<parentId>` route): Name/Icon/Colour, parent fixed
+  and named in the subtitle. No Parent field — one level deep means a
+  subcategory can have no children, so there is nothing to pick.
+- The Categories list is now tap-through only: a row opens the editor. No inline
+  delete; deleting happens on the sheet, behind its own confirm step.
+
+**Duplicate names are refused, among siblings.** `addCategory`/`updateCategory`
+reject a name that already exists under the same parent (case- and
+space-insensitive, via `sameName`). Two "Coffee" under two *different* parents is
+allowed — that is a real distinction — but two at the same level is the same
+thing twice. Renaming or moving is checked against the *destination* siblings,
+and a category is excluded from clashing with itself (saving an unchanged form
+must not error). Message names the parent when there is one:
+`"Coffee" already exists under Food & Dining.`
+
+### Icons: a dropdown, not a chip row (done)
+
+`EmojiField` (a fixed row of ~12 tiles plus a free-text box) is replaced by
+`IconPicker` in `app/src/ui/forms.tsx`. It is a dropdown that expands **in
+place** — the sheet is already a modal, and a modal-on-modal is fiddly on a
+phone — with:
+
+- a **search box** (matches the icon's keywords, or a group name),
+- **one tab per group**, the first being **Suggested** (the per-editor
+  shortlist: `ACCOUNT_ICONS` / `WALLET_ICONS` / `CATEGORY_ICONS`),
+- the group's icon grid, and a free-text box for any emoji not in the set.
+
+The catalogue is `app/src/data/icons.ts`: `ICON_GROUPS` (13 groups, ~180 icons),
+`ICON_WORDS` (the words each emoji means — an emoji carries no text, so without
+this "coffee" would find nothing), `searchIcons`, and `ALL_ICONS` (flattened and
+de-duplicated). An icon **may sit in two tabs on purpose** (📈 is in Work *and*
+Invest); a search still shows it once because `ALL_ICONS` is a `Set`. Icons are
+tintable text glyphs, not files — no bundle cost, no download.
+
 ### Logo and icons
 The mark is hand-built vector art, not AI. `design/logo/src/make_logo.py` emits
 plain SVG from coordinate geometry — the SVG is the source of truth and the PNGs

@@ -31,7 +31,7 @@ import {
   editTransaction as editTransactionOp, setBudget as setBudgetOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
-  type AccountInput, type AccountPatch, type CategoryInput, type HoldingInput, type HoldingPatch,
+  type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
   type Result, type TransactionInput, type TransactionPatch, type WalletInput,
 } from '../logic/mutate';
 
@@ -42,7 +42,6 @@ const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
     anything else on the origin. */
 const K = {
   primary: 'allfold.primary',
-  display: 'allfold.display',
   active: 'allfold.active',
   onboarded: 'allfold.onboarded',
   shortNumbers: 'allfold.shortNumbers',
@@ -120,7 +119,7 @@ interface AppState {
   deleteHolding: (id: string) => Result;
 
   addCategory: (input: CategoryInput) => Result;
-  updateCategory: (id: string, patch: Partial<CategoryInput>) => Result;
+  updateCategory: (id: string, patch: CategoryPatch) => Result;
   /** Remove a category. Refused while a transaction or budget still uses it. */
   deleteCategory: (id: string) => Result;
 
@@ -135,9 +134,16 @@ interface AppState {
   primaryCurrency: CurrencyCode;
   setPrimaryCurrency: (c: CurrencyCode) => void;
 
-  /** The currency the combined estimate is shown in. */
+  /** The currency converted estimates are shown in.
+
+      There is no longer a separate setting for this: it follows the primary
+      currency, because two currencies to reason about ("what I think in" and
+      "what estimates are shown in") was one decision too many, and in practice
+      they were always set to the same value. It stays a distinct field rather
+      than replacing every `data.displayCurrency` call site, so the finance
+      layer keeps one explicit pivot and this can diverge again if it ever needs
+      to. */
   displayCurrency: CurrencyCode;
-  setDisplayCurrency: (c: CurrencyCode) => void;
 
   /** Currencies the user has added, each with its own ledger. */
   activeCurrencies: CurrencyCode[];
@@ -184,9 +190,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [primaryCurrency, setPrimary] = useState<CurrencyCode>(() =>
     readChoice(kv, K.primary, DEFAULT_ACTIVE, 'GBP'),
   );
-  const [displayCurrency, setDisplay] = useState<CurrencyCode>(() =>
-    readChoice(kv, K.display, DEFAULT_ACTIVE, 'GBP'),
-  );
+  // Estimates follow the primary currency. The old `allfold.display` key is
+  // simply no longer read, so an existing install keeps its primary and its
+  // estimate follows it from now on.
+  const displayCurrency = primaryCurrency;
   const [activeCurrencies, setActive] = useState<CurrencyCode[]>(() => {
     const raw = kv.get(K.active);
     if (!raw) return DEFAULT_ACTIVE;
@@ -328,12 +335,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     });
   };
 
-  const setDisplayCurrency = (c: CurrencyCode) => {
-    if (!isKnownCurrency(c)) return;
-    setDisplay(c);
-    kv.set(K.display, c);
-  };
-
   const value: AppState = {
     data,
     rates,
@@ -377,7 +378,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     setPrimaryCurrency,
 
     displayCurrency,
-    setDisplayCurrency,
 
     activeCurrencies,
     addCurrency: (c) => {

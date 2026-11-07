@@ -80,12 +80,20 @@ export interface Instrument {
   exchange: string;
 }
 
-/** A category groups transactions for budgets and reports. */
+/** A category groups transactions for budgets and reports.
+
+    Categories nest one level deep: a top-level category may have
+    subcategories, but a subcategory cannot have its own children. That limit is
+    deliberate — the point of a subcategory is a finer label, not an arbitrary
+    tree, and one level keeps every screen (and the roll-up into reports) simple
+    enough to reason about at a glance. */
 export interface Category {
   id: string;
   name: string;
   emoji: string;
   color: string;
+  /** The category this one sits under. Absent means a top-level category. */
+  parentId?: string;
 }
 
 /** One money movement. `amount` is in the account's currency and is never converted. */

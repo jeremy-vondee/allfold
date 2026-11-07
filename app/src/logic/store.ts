@@ -204,7 +204,13 @@ export function parseStored(raw: unknown): StoredData | null {
     holdings: keep<StoredHolding>(d.holdings, okHolding),
     categories: keep<Category>(d.categories, (c) => {
       const x = c as Category;
-      return !!x && isStr(x.id) && isStr(x.name) && isStr(x.emoji) && isStr(x.color);
+      // `parentId` is optional, but when present it must be a string: a
+      // hand-edited blob with a number here would otherwise create a category
+      // whose parent can never be found.
+      return (
+        !!x && isStr(x.id) && isStr(x.name) && isStr(x.emoji) && isStr(x.color) &&
+        (x.parentId === undefined || isStr(x.parentId))
+      );
     }),
     transactions: keep<StoredTransaction>(d.transactions, okTransaction),
     budgets: keep<StoredBudget>(d.budgets, okBudget),

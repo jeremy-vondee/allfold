@@ -16,13 +16,14 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import type { Account, AccountType, Category, CurrencyCode, Holding, Instrument, Transaction, Wallet } from '../types';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
+import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
 import { ymd } from '../logic/finance';
 import { fromMinor, toMinor } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
 import { searchSymbols } from '../logic/quotes';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Button, Choice, DeleteButton, EmojiField, Field, Notice, Sheet, TextField,
+  Button, Choice, DeleteButton, Field, IconPicker, Notice, Sheet, TextField,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { StyleSheet, View } from 'react-native';
@@ -32,9 +33,6 @@ const ACCOUNT_TYPES: readonly AccountType[] = [
   'Bank', 'Cash', 'Credit card', 'Savings', 'Investment', 'Crypto', 'Loan', 'Asset', 'Other',
 ];
 
-const ACCOUNT_EMOJI = ['🏦', '💳', '💵', '🪙', '📈', '🟠', '🟣', '🔵', '💠', '🏛️', '🎟️', '💰'];
-const WALLET_EMOJI = ['💼', '💳', '🏦', '✈️', '🎯', '🏠', '📈', '🛒', '🎁', '💰'];
-const CATEGORY_EMOJI = ['🍽️', '🛒', '🚇', '💡', '🛍️', '💊', '📺', '🏠', '✈️', '🎁', '💷', '🏷️'];
 const WALLET_TINTS = ['#2f6bff', '#12a150', '#7b5cff', '#00c805', '#f5a524', '#ff6b9d', '#00b8d9', '#e5484d'];
 
 /** The ISO codes offered by the currency picker, in a sensible order. */
@@ -114,7 +112,7 @@ export function AccountEditor({
       </Field>
 
       <Field label="Icon">
-        <EmojiField value={emoji} onChange={setEmoji} choices={ACCOUNT_EMOJI} />
+        <IconPicker value={emoji} onChange={setEmoji} suggested={ACCOUNT_ICONS} />
       </Field>
 
       <Field label="Type">
@@ -202,7 +200,7 @@ export function WalletEditor({ id }: { id?: string }) {
       </Field>
 
       <Field label="Icon">
-        <EmojiField value={emoji} onChange={setEmoji} choices={WALLET_EMOJI} />
+        <IconPicker value={emoji} onChange={setEmoji} suggested={WALLET_ICONS} />
       </Field>
 
       <Field label="Colour">
@@ -243,78 +241,6 @@ export function WalletEditor({ id }: { id?: string }) {
 
       <Button label={existing ? 'Save changes' : 'Add wallet'} onPress={save} />
       {existing ? <DeleteButton label="Delete wallet" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
-    </Sheet>
-  );
-}
-
-/* ---------------- category ---------------- */
-
-export function CategoryEditor({ id }: { id?: string }) {
-  const app = useApp();
-  const nav = useNav();
-  const { palette: p } = useTheme();
-  const existing = id ? app.data.categories.find((c) => c.id === id) : undefined;
-
-  const [name, setName] = useState(existing?.name ?? '');
-  const [emoji, setEmoji] = useState(existing?.emoji ?? '🏷️');
-  const [color, setColor] = useState(existing?.color ?? '#2f6bff');
-  const [error, setError] = useState<string | null>(null);
-
-  const save = () => {
-    const result = existing
-      ? app.updateCategory(existing.id, { name, emoji, color })
-      : app.addCategory({ name, emoji, color });
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    nav.back();
-  };
-
-  const remove = () => {
-    if (!existing) return;
-    const result = app.deleteCategory(existing.id);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    nav.back();
-  };
-
-  return (
-    <Sheet
-      onClose={() => nav.back()}
-      title={existing ? 'Edit category' : 'Add category'}
-      subtitle="Categories group transactions, and budgets are set against them."
-    >
-      <Field label="Name">
-        <TextField value={name} onChangeText={setName} placeholder="e.g. Coffee" autoFocus={!existing} />
-      </Field>
-
-      <Field label="Icon">
-        <EmojiField value={emoji} onChange={setEmoji} choices={CATEGORY_EMOJI} />
-      </Field>
-
-      <Field label="Colour">
-        <View style={s.swatches}>
-          {WALLET_TINTS.map((c) => (
-            <View
-              key={c}
-              onTouchEnd={() => setColor(c)}
-              style={[
-                s.swatch,
-                { backgroundColor: c, borderColor: color === c ? p.text : 'transparent' },
-              ]}
-            />
-          ))}
-        </View>
-      </Field>
-
-      {error ? <Notice message={error} /> : null}
-
-      <Button label={existing ? 'Save changes' : 'Add category'} onPress={save} />
-      {existing ? <DeleteButton label="Delete category" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );

@@ -29,11 +29,13 @@ import { WalletScreen } from '../screens/WalletScreen';
 import { AccountScreen } from '../screens/AccountScreen';
 import { HoldingScreen } from '../screens/HoldingScreen';
 import { CurrencyScreen } from '../screens/CurrencyScreen';
+import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { AddSheet } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import {
-  AccountEditor, CategoryEditor, HoldingEditor, TransactionEditor, WalletEditor,
+  AccountEditor, HoldingEditor, TransactionEditor, WalletEditor,
 } from '../screens/Editors';
+import { CategoryEditor } from '../screens/CategoryEditor';
 import { TabBarLab } from './TabBarLab';
 
 /** Editors take a plain (name, id) route, so "new" is encoded in the id: an id
@@ -57,6 +59,7 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   account: { title: 'Account', sub: 'Balance and activity' },
   holding: { title: 'Holding', sub: 'Position and profit' },
   currency: { title: 'Currency', sub: 'One currency, its own books' },
+  categories: { title: 'Categories', sub: 'Labels for transactions and budgets' },
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
@@ -167,7 +170,7 @@ function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
     case 'editHolding':
       return <HoldingEditor id={existing} accountId={parent} />;
     case 'editCategory':
-      return <CategoryEditor id={existing} />;
+      return <CategoryEditor id={existing} parentId={parent} />;
     case 'editTransaction':
       return (
         <TransactionEditor
@@ -192,6 +195,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <HoldingScreen id={route.id} />;
     case 'currency':
       return <CurrencyScreen id={route.id} />;
+    case 'categories':
+      return <CategoriesScreen />;
   }
 }
 

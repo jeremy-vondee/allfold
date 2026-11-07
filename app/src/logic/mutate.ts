@@ -389,43 +389,136 @@ export interface CategoryInput {
   name: string;
   emoji: string;
   color: string;
+  /** The category to nest this one under. Omitted means top-level. */
+  parentId?: string;
+}
+
+/** Compare category names the way a person reads them: case- and
+    space-insensitive, so "Food" and " food " are the same name. */
+function sameName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/** Where a duplicate would clash: among siblings, not everywhere.
+
+    Two categories under different parents may share a name — "Coffee" under
+    both Food & Dining and Work is a real distinction — but two with the same
+    name under the same parent are the same thing twice, which is the mistake
+    worth catching. `undefined`/null parent means the top level. */
+function duplicateSibling(
+  d: LoadedData,
+  name: string,
+  parentId: string | null | undefined,
+  excludeId?: string,
+): Category | undefined {
+  const parent = parentId ?? null;
+  return d.categories.find(
+    (c) => c.id !== excludeId && (c.parentId ?? null) === parent && sameName(c.name, name),
+  );
+}
+
+/** The refusal to show when the name is taken, naming the parent when there is
+    one so the message says *where* the clash is, not just that there is one. */
+function duplicateMessage(d: LoadedData, clash: Category): string {
+  const parent = clash.parentId ? d.categories.find((c) => c.id === clash.parentId) : undefined;
+  return parent
+    ? `"${clash.name}" already exists under ${parent.name}.`
+    : `"${clash.name}" already exists.`;
 }
 
 export function addCategory(d: LoadedData, input: CategoryInput): Result {
   if (!isText(input.name)) return fail('Give the category a name.');
+  // Nesting is one level deep: a subcategory cannot itself have children, or the
+  // tree becomes arbitrary and every roll-up has to walk it. A parent that is
+  // already a child is therefore refused, not silently flattened.
+  if (input.parentId !== undefined) {
+    const parent = d.categories.find((c) => c.id === input.parentId);
+    if (!parent) return fail('That parent category does not exist.');
+    if (parent.parentId) return fail('A subcategory cannot have its own subcategories.');
+  }
+  const clash = duplicateSibling(d, input.name, input.parentId);
+  if (clash) return fail(duplicateMessage(d, clash));
   const cat: Category = {
     id: newId('c'),
     name: input.name.trim(),
     emoji: isText(input.emoji) ? input.emoji : '🏷️',
     color: isText(input.color) ? input.color : '#2f6bff',
   };
+  if (input.parentId) cat.parentId = input.parentId;
   return done({ ...d, categories: [...d.categories, cat] });
 }
 
-export function updateCategory(d: LoadedData, id: string, patch: Partial<CategoryInput>): Result {
-  if (!d.categories.some((c) => c.id === id)) return fail('That category no longer exists.');
+/** A patch for an existing category. `parentId` is widened to allow `null`,
+    which means "move it back to the top level" — omitting the key entirely means
+    "leave it where it is", and the two are not the same. */
+export interface CategoryPatch extends Omit<Partial<CategoryInput>, 'parentId'> {
+  parentId?: string | null;
+}
+
+export function updateCategory(d: LoadedData, id: string, patch: CategoryPatch): Result {
+  const existing = d.categories.find((c) => c.id === id);
+  if (!existing) return fail('That category no longer exists.');
+
+  // Moving and renaming are checked together against the destination: the name
+  // must be free among the siblings it will end up with, not the ones it has now.
+  if ('parentId' in patch || patch.name !== undefined) {
+    const destParent = 'parentId' in patch ? (patch.parentId ?? null) : existing.parentId;
+    const destName = patch.name !== undefined ? patch.name : existing.name;
+    if (isText(destName)) {
+      const clash = duplicateSibling(d, destName, destParent, id);
+      if (clash) return fail(duplicateMessage(d, clash));
+    }
+  }
+
+  if (patch.parentId) {
+    if (patch.parentId === id) return fail('A category cannot be its own parent.');
+    const parent = d.categories.find((c) => c.id === patch.parentId);
+    if (!parent) return fail('That parent category does not exist.');
+    if (parent.parentId) return fail('A subcategory cannot have its own subcategories.');
+    // A category that already has children cannot move under another one: its
+    // children would be two levels deep, which this model does not allow.
+    if (d.categories.some((c) => c.parentId === id)) {
+      return fail('Move its subcategories out first — a subcategory cannot have its own.');
+    }
+  }
+
   return done({
     ...d,
-    categories: d.categories.map((c) =>
-      c.id === id
-        ? {
-            ...c,
-            name: patch.name !== undefined ? patch.name.trim() || c.name : c.name,
-            emoji: patch.emoji !== undefined && isText(patch.emoji) ? patch.emoji : c.emoji,
-            color: patch.color !== undefined && isText(patch.color) ? patch.color : c.color,
-          }
-        : c,
-    ),
+    categories: d.categories.map((c) => {
+      if (c.id !== id) return c;
+      const next: Category = {
+        ...c,
+        name: patch.name !== undefined ? patch.name.trim() || c.name : c.name,
+        emoji: patch.emoji !== undefined && isText(patch.emoji) ? patch.emoji : c.emoji,
+        color: patch.color !== undefined && isText(patch.color) ? patch.color : c.color,
+      };
+      if (patch.parentId !== undefined) {
+        // Omit the key rather than store `undefined`: a present-but-undefined
+        // field is not the same as an absent one, and the store round-trips.
+        if (patch.parentId) next.parentId = patch.parentId;
+        else delete next.parentId;
+      }
+      return next;
+    }),
   });
 }
 
 /** Delete a category, unless something still points at it.
 
-    A transaction and a budget both name a category by id. Removing one that is
-    still referenced would leave a row whose label cannot be looked up, so the
-    refusal says what is in the way. */
+    A transaction, a budget, and a subcategory all name a category by id.
+    Removing one that is still referenced would leave a row whose label cannot
+    be looked up — or a subcategory with no parent — so the refusal says what is
+    in the way. */
 export function deleteCategory(d: LoadedData, id: string): Result {
   if (!d.categories.some((c) => c.id === id)) return fail('That category no longer exists.');
+  const children = d.categories.filter((c) => c.parentId === id);
+  if (children.length > 0) {
+    return fail(
+      children.length === 1
+        ? '1 subcategory still sits under this. Delete or move it first.'
+        : `${children.length} subcategories still sit under this. Delete or move them first.`,
+    );
+  }
   const used = d.transactions.filter((t) => t.cat === id).length;
   const budgeted = d.budgets.some((b) => b.cat === id);
   if (used > 0 || budgeted) {

@@ -321,6 +321,124 @@ test('updating a category renames it in place', () => {
   assert.equal(next.categories.find((c) => c.id === 'c_food').name, 'Eating out');
 });
 
+/* ---------------- subcategories ---------------- */
+
+test('a subcategory is added under its parent', () => {
+  const d = fixture();
+  const next = ok(addCategory(d, { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  const coffee = next.categories.find((c) => c.name === 'Coffee');
+  assert.equal(coffee.parentId, 'c_food');
+});
+
+test('a subcategory of a subcategory is refused', () => {
+  const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  const coffee = d.categories.find((c) => c.name === 'Coffee');
+  // One level only: nesting is a finer label, not an arbitrary tree.
+  const r = addCategory(d, { name: 'Flat white', emoji: '☕', color: '#8b5e3c', parentId: coffee.id });
+  assert.equal(r.ok, false);
+});
+
+test('a category with a subcategory is not deleted', () => {
+  const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  // Deleting the parent would leave the child pointing at a category that is
+  // gone, so the refusal names the children.
+  const r = deleteCategory(d, 'c_food');
+  assert.equal(r.ok, false);
+});
+
+test('a category cannot be moved under itself', () => {
+  const d = fixture();
+  const r = updateCategory(d, 'c_food', { parentId: 'c_food' });
+  assert.equal(r.ok, false);
+});
+
+test('a category with children cannot be moved under another', () => {
+  const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  // Moving c_food under c_pay would put Coffee two levels deep.
+  const r = updateCategory(d, 'c_food', { parentId: 'c_pay' });
+  assert.equal(r.ok, false);
+});
+
+test('a subcategory moves back to the top level with parentId null', () => {
+  const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  const coffee = d.categories.find((c) => c.name === 'Coffee');
+  const next = ok(updateCategory(d, coffee.id, { parentId: null })).data;
+  // Omitted means "leave it"; null means "make it top-level". The key is
+  // removed rather than stored as undefined, so the store round-trips exactly.
+  assert.equal('parentId' in next.categories.find((c) => c.id === coffee.id), false);
+});
+
+test('a subcategory survives a save and load round-trip', () => {
+  const store = memoryStore();
+  const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  saveData(store, d);
+  const back = loadData(store).data;
+  const coffee = back.categories.find((c) => c.name === 'Coffee');
+  assert.equal(coffee.parentId, 'c_food');
+});
+
+/* ---------------- duplicate names ---------------- */
+
+test('a duplicate top-level category is refused', () => {
+  const d = fixture();
+  // "Food" already exists at the top level.
+  const r = addCategory(d, { name: 'Food', emoji: '🍽️', color: '#8b5e3c' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /already exists/);
+});
+
+test('the duplicate check ignores case and surrounding space', () => {
+  const d = fixture();
+  const r = addCategory(d, { name: '  food  ', emoji: '🍽️', color: '#8b5e3c' });
+  assert.equal(r.ok, false);
+});
+
+test('a duplicate subcategory under the same parent is refused', () => {
+  const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  const r = addCategory(d, { name: 'coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /already exists under/);
+});
+
+test('the same name under two different parents is allowed', () => {
+  // "Coffee" under Food is a different thing from "Coffee" under Salary.
+  const once = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  const twice = addCategory(once, { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_pay' });
+  assert.equal(twice.ok, true);
+});
+
+test('a top-level name may also exist as a subcategory', () => {
+  const d = ok(addCategory(fixture(), { name: 'Food', emoji: '☕', color: '#8b5e3c', parentId: 'c_pay' })).data;
+  // Top-level "Food" already exists, but this one is under Salary.
+  const coffee = d.categories.filter((c) => c.name === 'Food');
+  assert.equal(coffee.length, 2);
+});
+
+test('renaming a category onto a sibling name is refused', () => {
+  const d = fixture();
+  // Renaming Salary to "Food" would leave two of the same at the top.
+  const r = updateCategory(d, 'c_pay', { name: 'Food' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /already exists/);
+});
+
+test('renaming a category to its own name is not a clash with itself', () => {
+  const d = fixture();
+  // Saving an unchanged form must not report the category as its own duplicate.
+  const r = updateCategory(d, 'c_food', { name: 'Food', emoji: '🍽️' });
+  assert.equal(r.ok, true);
+});
+
+test('moving a category under a parent that already has that name is refused', () => {
+  const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  // Adding a second Coffee at the top level, then trying to move it under Food
+  // where the first Coffee lives.
+  const two = ok(addCategory(d, { name: 'Coffee', emoji: '☕', color: '#8b5e3c' })).data;
+  const topCoffee = two.categories.find((c) => !c.parentId && c.name === 'Coffee');
+  const r = updateCategory(two, topCoffee.id, { parentId: 'c_food' });
+  assert.equal(r.ok, false);
+});
+
 /* ---------------- budgets ---------------- */
 
 test('setting a budget for a category adds it, then updates it', () => {
