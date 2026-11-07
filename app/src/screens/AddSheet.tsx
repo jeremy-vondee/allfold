@@ -13,6 +13,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useReducedMotion } from '../ui/a11y';
 import { Avatar, Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { capitalise } from '../ui/forms';
@@ -22,6 +23,7 @@ import { figure, ROW_ROOM } from '../logic/money';
 import { fxBetween, ymd } from '../logic/finance';
 import { decimalsFor } from '../data/currencies';
 import { Text, TextInput } from '../ui/Text';
+import { useNav } from '../state/nav';
 
 type Mode = 'transaction' | 'transfer' | 'instrument';
 /** The entry kind shown as one row of chips at the top of the sheet. Expense,
@@ -32,6 +34,7 @@ type Kind = 'Expense' | 'Income' | 'Transfer';
 export function AddSheet({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const { palette: p } = useTheme();
+  const reduceMotion = useReducedMotion();
   const [mode, setMode] = useState<Mode>('transaction');
   const [kind, setKind] = useState<Kind>('Expense');
 
@@ -51,7 +54,7 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose}>
         <Pressable
           style={[s.sheet, { backgroundColor: p.surface }]}
@@ -98,7 +101,6 @@ function TransactionForm({
   const { palette: p } = useTheme();
   const { data } = app;
 
-  const [currency, setCurrency] = useState(app.primaryCurrency);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [cat, setCat] = useState(data.categories[0]?.id ?? '');
   const [payee, setPayee] = useState('');
@@ -109,10 +111,14 @@ function TransactionForm({
   const valid = Number.isFinite(parsed) && parsed > 0;
   const signed = kind === 'Expense' ? -parsed : parsed;
 
-  const accounts = data.accounts.filter((a) => a.currency === currency);
-  // Keep the chosen account valid as the currency changes: a GBP account is not
-  // an account to book a USD amount against.
+  // Every account, in one list. There used to be a currency row above this that
+  // narrowed the list first, which meant two taps to reach an account and a
+  // currency chip that did nothing on its own. The account is the thing the
+  // transaction is booked against, so it carries its own currency on the chip
+  // and the currency row is gone.
+  const accounts = data.accounts;
   const chosen = accounts.find((a) => a.id === accountId) ?? accounts[0] ?? null;
+  const cur = chosen?.currency ?? app.primaryCurrency;
   const canSave = valid && chosen !== null;
 
   const save = () => {
@@ -153,27 +159,22 @@ function TransactionForm({
         />
       </Field>
 
-      <Field label="Currency">
-        <View style={s.chips}>
-          {app.activeCurrencies.map((c) => (
-            <Chip key={c} label={c} on={currency === c} onPress={() => setCurrency(c)} />
-          ))}
-        </View>
-      </Field>
-
       <Field label="Account">
         <View style={s.chips}>
           {accounts.map((a) => (
             <Chip
               key={a.id}
-              label={`${a.emoji} ${a.name}`}
+              label={`${a.emoji} ${a.name} (${a.currency})`}
               on={chosen?.id === a.id}
               onPress={() => setAccountId(a.id)}
             />
           ))}
         </View>
         {accounts.length === 0 ? (
-          <Text style={[s.sub, { color: p.text2 }]}>No {currency} accounts.</Text>
+          <Text style={[s.sub, { color: p.text2 }]}>
+            No accounts yet. Add one in Wallets first, then come back to record a
+            transaction against it.
+          </Text>
         ) : null}
       </Field>
 
@@ -197,7 +198,7 @@ function TransactionForm({
 
       <View style={[s.preview, { backgroundColor: p.surface2, borderColor: p.border }]}>
         <Text style={[s.sub, { color: p.text2 }]}>Will be recorded as</Text>
-        <Figure text={valid ? figure(signed, currency, ROW_ROOM) : '—'}
+        <Figure text={valid ? figure(signed, cur, ROW_ROOM) : '—'}
           style={{
             fontSize: 22,
             fontFamily: font.bold,
@@ -263,9 +264,31 @@ function TransferForm({
 
   // Which currencies each wallet holds. Shown on the wallet chips so a wallet
   // that can receive a foreign currency is visible before it is picked — the
-  // same reason the account chips carry their currency.
+  // same reason the account chips carry their currency. Joined with a comma: the
+  // currencies are a list, and "GBP AED" reads as one odd label where "GBP, AED"
+  // reads as two.
   const currenciesIn = (walletId: string) =>
-    [...new Set(data.accounts.filter((a) => a.walletId === walletId).map((a) => a.currency))].join(' ');
+    [...new Set(data.accounts.filter((a) => a.walletId === walletId).map((a) => a.currency))].join(', ');
+
+  // A transfer needs two accounts, and the destination currency may be one the
+  // user keeps but has no account in yet. Rather than refuse the save with no way
+  // forward, offer to create the account that is missing — prefilled with the
+  // currency that is missing, when there is one.
+  const nav = useNav();
+  const destWallet = data.wallets.find((w) => w.id === toWallet);
+  const missingCurrency =
+    app.activeCurrencies.find((c) => !data.accounts.some((a) => a.currency === c)) ??
+    destWallet?.currency ??
+    app.primaryCurrency;
+  const openNewAccount = () => {
+    const wallet = destWallet ?? data.wallets[0];
+    if (!wallet) {
+      // No wallet to put it in either: create the wallet first, then the account.
+      nav.push({ name: 'editWallet', id: `new::${missingCurrency}` });
+      return;
+    }
+    nav.push({ name: 'editAccount', id: `new:${wallet.id}:${missingCurrency}` });
+  };
 
   const impliedTo = (fromAmount: number): string => {
     if (!toAccount) return '';
@@ -324,49 +347,63 @@ function TransferForm({
       </View>
 
       <Field label="From">
-        <View style={s.chips}>
-          {data.accounts.map((a) => (
-            <Chip
-              key={a.id}
-              label={`${a.emoji} ${a.name} (${a.currency})`}
-              on={from === a.id}
-              onPress={() => {
-                setFrom(a.id);
-                setArrivesTouched(false);
-                if (a.id === to) {
-                  const next = data.accounts.find((x) => x.id !== a.id);
-                  setTo(next?.id ?? '');
-                  setToWallet(next?.walletId ?? '');
-                }
-              }}
-            />
-          ))}
-        </View>
+        {data.accounts.length === 0 ? (
+          <Text style={[s.sub, { color: p.text2 }]}>
+            A transfer moves money between two accounts, and there are none yet.
+          </Text>
+        ) : (
+          <View style={s.chips}>
+            {data.accounts.map((a) => (
+              <Chip
+                key={a.id}
+                label={`${a.emoji} ${a.name} (${a.currency})`}
+                on={from === a.id}
+                onPress={() => {
+                  setFrom(a.id);
+                  setArrivesTouched(false);
+                  if (a.id === to) {
+                    const next = data.accounts.find((x) => x.id !== a.id);
+                    setTo(next?.id ?? '');
+                    setToWallet(next?.walletId ?? '');
+                  }
+                }}
+              />
+            ))}
+          </View>
+        )}
       </Field>
 
       <Field label="To wallet">
-        <View style={s.chips}>
-          {data.wallets.map((w) => (
-            <Chip
-              key={w.id}
-              label={`${w.emoji} ${w.name} · ${currenciesIn(w.id)}`}
-              on={toWallet === w.id}
-              onPress={() => {
-                setToWallet(w.id);
-                setArrivesTouched(false);
-                // Follow the wallet to its first usable account, so the next
-                // step never sits on a stale account from the previous wallet.
-                setTo(data.accounts.find((a) => a.walletId === w.id && a.id !== from)?.id ?? '');
-              }}
-            />
-          ))}
-        </View>
+        {data.wallets.length === 0 ? (
+          <Text style={[s.sub, { color: p.text2 }]}>
+            No wallets yet. A transfer needs somewhere to land.
+          </Text>
+        ) : (
+          <View style={s.chips}>
+            {data.wallets.map((w) => (
+              <Chip
+                key={w.id}
+                label={`${w.emoji} ${w.name} · ${currenciesIn(w.id)}`}
+                on={toWallet === w.id}
+                onPress={() => {
+                  setToWallet(w.id);
+                  setArrivesTouched(false);
+                  // Follow the wallet to its first usable account, so the next
+                  // step never sits on a stale account from the previous wallet.
+                  setTo(data.accounts.find((a) => a.walletId === w.id && a.id !== from)?.id ?? '');
+                }}
+              />
+            ))}
+          </View>
+        )}
       </Field>
 
       <Field label="To account">
         {toAccountChoices.length === 0 ? (
           <Text style={[s.sub, { color: p.text2 }]}>
-            That wallet has no other account to receive the money.
+            {data.accounts.length === 0
+              ? 'Add an account to send money to.'
+              : 'That wallet has no other account to receive the money.'}
           </Text>
         ) : (
           <View style={s.chips}>
@@ -384,6 +421,21 @@ function TransferForm({
           </View>
         )}
       </Field>
+
+      {/* The way out of the dead end. A user who keeps a currency but has no
+          account in it cannot transfer into it; rather than a disabled Save and
+          no explanation, offer the account that is missing. */}
+      {toAccountChoices.length === 0 || data.accounts.length === 0 ? (
+        <Button
+          label={
+            data.accounts.length === 0
+              ? `Add an account${missingCurrency ? ` in ${missingCurrency}` : ''}`
+              : `Add an account in ${missingCurrency}`
+          }
+          onPress={openNewAccount}
+          ghost
+        />
+      ) : null}
 
       {/* The conversion, stated the moment the two sides differ in currency —
           not only after an amount is typed. Without it a cross-currency transfer

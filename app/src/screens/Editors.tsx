@@ -17,6 +17,7 @@ import { useNav } from '../state/nav';
 import type { Account, AccountType, Category, CurrencyCode, Holding, Instrument, Transaction, Wallet } from '../types';
 import { ALL_CURRENCIES, currencyInfo, decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
+import { remainingTemplates } from '../data/walletTemplates';
 import { fxBetween, ymd } from '../logic/finance';
 import { fromMinor, toMinor } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
@@ -26,7 +27,7 @@ import {
   Button, Choice, DeleteButton, Field, IconPicker, Notice, Sheet, TextField,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { font, type } from '../ui/theme';
 
 const ACCOUNT_TYPES: readonly AccountType[] = [
@@ -46,11 +47,14 @@ export function AccountEditor({
   id,
   walletId,
   currency: currencyPrefill,
+  type: typePrefill,
 }: {
   id?: string;
   walletId?: string;
   /** Opened from a currency ledger: pre-select that currency. */
   currency?: string;
+  /** Opened from the Invest empty state: pre-select the account type. */
+  type?: AccountType;
 }) {
   const app = useApp();
   const nav = useNav();
@@ -59,7 +63,7 @@ export function AccountEditor({
 
   const [name, setName] = useState(existing?.name ?? '');
   const [emoji, setEmoji] = useState(existing?.emoji ?? '🏦');
-  const [accType, setAccType] = useState<AccountType>(existing?.type ?? 'Bank');
+  const [accType, setAccType] = useState<AccountType>(existing?.type ?? typePrefill ?? 'Bank');
   const [currency, setCurrency] = useState<CurrencyCode>(
     existing?.currency ?? (currencyPrefill as CurrencyCode | undefined) ?? app.primaryCurrency,
   );
@@ -176,7 +180,7 @@ export function AccountEditor({
 
 /* ---------------- wallet ---------------- */
 
-export function WalletEditor({ id }: { id?: string }) {
+export function WalletEditor({ id, kind }: { id?: string; kind?: string }) {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -186,7 +190,7 @@ export function WalletEditor({ id }: { id?: string }) {
   const [emoji, setEmoji] = useState(existing?.emoji ?? '💼');
   const [tint, setTint] = useState(existing?.tint ?? '#2f6bff');
   const [note, setNote] = useState(existing?.note ?? '');
-  const [investment, setInvestment] = useState(!!existing?.investment);
+  const [investment, setInvestment] = useState(existing ? !!existing.investment : kind === 'Investment');
   // '' means multi-currency. A wallet that operates in one currency uses only
   // that currency, so the picker is a pin, not a preference.
   const [currency, setCurrency] = useState<CurrencyCode | ''>(existing?.currency ?? '');
@@ -223,6 +227,44 @@ export function WalletEditor({ id }: { id?: string }) {
       <Field label="Name">
         <TextField value={name} onChangeText={setName} placeholder="e.g. Travel" autoFocus={!existing} />
       </Field>
+
+      {/* A blank form asks the user to invent a name, an icon, a colour and a
+          note before they can save. One tap fills all four with a wallet for the
+          job; every field stays editable afterwards. Only offered on a new
+          wallet, and only for names not already taken. */}
+      {!existing ? (
+        <Field label="Start from">
+          <View style={s.templates}>
+            {remainingTemplates(app.data.wallets.map((w) => w.name)).map((t) => (
+              <Pressable
+                key={t.name}
+                onPress={() => {
+                  setName(t.name);
+                  setEmoji(t.emoji);
+                  setTint(t.tint);
+                  setNote(t.note);
+                  setInvestment(!!t.investment);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Use the ${t.name} wallet template`}
+                style={[
+                  s.template,
+                  {
+                    backgroundColor: name === t.name ? p.accentSoft : p.surface2,
+                    borderColor: name === t.name ? p.accent : p.border,
+                  },
+                ]}
+              >
+                <Text style={{ fontSize: 20 }}>{t.emoji}</Text>
+                <Text style={[s.templateName, { color: p.text }]}>{t.name}</Text>
+                <Text style={[s.templateNote, { color: p.text2 }]} numberOfLines={1}>
+                  {t.note}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </Field>
+      ) : null}
 
       <Field label="Icon">
         <IconPicker value={emoji} onChange={setEmoji} suggested={WALLET_ICONS} />
@@ -883,4 +925,16 @@ const s = StyleSheet.create({
   locked: { fontSize: type.label, marginTop: 6 },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   swatch: { width: 34, height: 34, borderRadius: 10, borderWidth: 3 },
+  templates: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  template: {
+    minWidth: 96,
+    flexGrow: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 2,
+  },
+  templateName: { fontSize: type.label, fontFamily: font.bold, marginTop: 2 },
+  templateNote: { fontSize: 11 },
 });

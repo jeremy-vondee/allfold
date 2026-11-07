@@ -28,6 +28,7 @@ import type {
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
+import { coreCategories } from '../data/categorySuggestions.ts';
 import { fromMinor, toMinor } from './money.ts';
 import { readJson, writeJson, type KeyValueStore } from './storage.ts';
 import type { Rates } from './rates.ts';
@@ -215,11 +216,21 @@ const okTransfer = (v: unknown): boolean => {
 
 /** Read a stored blob, validating every list. Returns null when there is nothing
     usable, so the caller can fall back to the seed rather than render an empty
-    app. */
+    app.
+
+    "Nothing usable" and "an empty ledger" are different states and must not be
+    conflated. A blob whose `wallets` is absent or not a list is corrupt — there is
+    nothing to trust — so it returns null and the caller decides what to do. A blob
+    whose `wallets` is a list that happens to be empty is a real, valid, empty
+    ledger and round-trips as one. Treating the two the same meant a user who
+    deleted everything got the demo data back on the next load, because an empty
+    ledger was indistinguishable from a broken one. */
 export function parseStored(raw: unknown): StoredData | null {
   if (!raw || typeof raw !== 'object') return null;
   const d = raw as StoredData;
   if (d.version !== 1) return null;
+  // Not a list at all is corrupt; an empty list is a valid empty ledger.
+  if (!Array.isArray(d.wallets)) return null;
   const wallets = keep<Wallet>(d.wallets, (w) => {
     const x = w as Wallet;
     return (
@@ -229,8 +240,6 @@ export function parseStored(raw: unknown): StoredData | null {
       (x.currency === undefined || isKnownCurrency(x.currency))
     );
   });
-  // A wallet list is the spine of the app; without it there is nothing to show.
-  if (wallets.length === 0) return null;
   return {
     version: 1,
     wallets,
@@ -376,17 +385,66 @@ export function seedData(): LoadedData {
 
 /* ---------------- load and save ---------------- */
 
-/** Load the dataset, seeding the store on first run. Returns the domain shape
-    plus whether it came from storage or the seed, so a caller can tell a fresh
-    install from an existing one. */
+/** An empty ledger: valid, saved, and deliberately empty. Used for a first run
+    where the user asked to start fresh rather than explore the sample data. */
+export function emptyData(): LoadedData {
+  return {
+    wallets: [],
+    accounts: [],
+    holdings: [],
+    categories: [],
+    transactions: [],
+    transfers: [],
+    budgets: [],
+    planned: [],
+  };
+}
+
+/** A fresh start with the core category labels already in place.
+
+    Categories are labels, not the user's money: an empty ledger with no
+    categories cannot label a transaction at all, so the picker renders blank and
+    the first thing a new user does is blocked. Seeding the handful of everyday
+    labels costs nothing and invents nothing — unlike seeding demo balances, there
+    is no figure here that could be mistaken for real. Wallets, accounts and
+    holdings are still empty, which is what "start fresh" has to mean. */
+export function starterData(): LoadedData {
+  return {
+    ...emptyData(),
+    categories: coreCategories().map((c) => ({
+      id: `c_${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+      name: c.name,
+      emoji: c.emoji,
+      color: c.color,
+    })),
+  };
+}
+
+/** Load the dataset, and say where it came from.
+
+    `seeded` means the sample data is on screen and has not been replaced. It is
+    what lets the Wallets banner say "this is not your money", and stop saying it
+    once the user has entered anything of their own. */
 export function loadData(store: KeyValueStore): { data: LoadedData; seeded: boolean } {
   const parsed = parseStored(readJson<unknown>(store, DATA_KEY, null));
+  // A valid blob is honoured even when it is empty: an empty ledger is a state
+  // the user can reach on purpose, and re-seeding it would make their deletions
+  // come back. Only a blob that is absent or unreadable seeds.
   if (parsed) return { data: fromStored(parsed), seeded: false };
   const data = seedData();
   // Write the seed back, so the first run is persisted and the next load is a
   // real read. A failed write is not fatal — the session works from memory.
   writeJson(store, DATA_KEY, toStored(data));
   return { data, seeded: true };
+}
+
+/** Start a fresh ledger and persist it, so a first run that chose "start fresh"
+    does not reseed on the next load. Carries the core category labels — see
+    `starterData`. */
+export function startEmpty(store: KeyValueStore): LoadedData {
+  const data = starterData();
+  writeJson(store, DATA_KEY, toStored(data));
+  return data;
 }
 
 /** Persist the dataset. Returns false if the store rejected it. */

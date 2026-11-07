@@ -15,13 +15,13 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Figure, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Chip, Divider, Figure, Row, SectionHead } from '../ui/components';
 import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import {
   type Scope,
-  categoryById, currenciesPresent, daysUntil, monthlyTrend, pctChange, periodRange, plannedAmount,
-  plannedFor, plannedLater, txInRange, totalsByCurrency, COMPARE_MODES, PERIODS, FORECAST_DAYS,
+  balanceOf, categoryById, currenciesPresent, daysUntil, monthlyTrend, pctChange, periodRange, plannedAmount,
+  plannedCurrencies, plannedFor, plannedLater, plannedTotal, txInRange, totalsByCurrency, COMPARE_MODES, PERIODS, FORECAST_DAYS,
   type PeriodName,
 } from '../logic/finance';
 import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
@@ -67,11 +67,12 @@ export function ReportsScreen() {
 
   const forecast = plannedFor(data, cur);
   const later = plannedLater(data, cur);
-  const upcoming = forecast.reduce((sum, pl) => sum + plannedAmount(data, pl, !!cur), 0);
-
-  const primaryBalance = data.accounts
-    .filter((a) => a.currency === (cur ?? app.primaryCurrency))
-    .reduce((sum, a) => sum + a.balance, 0);
+  // The forecast is reported one currency at a time. When the filter is "All
+  // currencies" a single combined total would add pounds to naira and then label
+  // the sum with one sign — a converted estimate presented as a balance, which is
+  // the one thing this app exists not to do. So each currency gets its own block,
+  // with its own balance and its own total, in its own currency.
+  const forecastCurrencies = plannedCurrencies(data, forecast);
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -102,56 +103,73 @@ export function ReportsScreen() {
           </Text>
         ) : (
           <>
-            <Row
-              title="Upcoming in 30 days"
-              subtitle={`${forecast.length} planned ${forecast.length === 1 ? 'payment' : 'payments'}`}
-              amount={
-                <Figure text={signFmt(upcoming, cur ?? 'GBP')} style={{ fontFamily: font.bold, fontSize: type.body, color: upcoming < 0 ? p.neg : p.pos }} />
-              }
-            />
-            <Row
-              title="Projected balance"
-              subtitle="after planned payments"
-              amount={
-                <Figure text={signFmt(primaryBalance + upcoming, cur ?? 'GBP')}
-                  style={{
-                    fontFamily: font.bold,
-                    fontSize: type.body,
-                    color: primaryBalance + upcoming < 0 ? p.neg : p.pos,
-                  }}
-                 />
-              }
-            />
-            <View style={[s.dueHead]}>
-              <Text style={[s.headTitle, { color: p.text }]}>WHAT IS DUE</Text>
-            </View>
-            {forecast.map((pl, i) => {
-              const c = categoryById(data, pl.cat);
-              const d = daysUntil(pl.next, data.today);
-              const amount = plannedAmount(data, pl, !!cur);
+            {forecastCurrencies.map((fc, gi) => {
+              // One currency's payments, totalled in that currency. Nothing is
+              // converted here: a figure carries the symbol of the money it is.
+              const rows = forecast.filter((pl) => pl.currency === fc);
+              const upcoming = plannedTotal(data, rows, true);
+              const projected = balanceOf(data, fc) + upcoming;
               return (
-                <Row
-                  key={pl.id}
-                  last={i === forecast.length - 1}
-                  avatar={<Avatar label={c.emoji} />}
-                  title={pl.payee}
-                  subtitle={`${c.name} · ${pl.freq} · ${pl.next}`}
-                  amount={
-                    <Figure text={signFmt(amount, cur ?? pl.currency)}
-                      style={{
-                        fontFamily: font.bold,
-                        fontSize: type.body,
-                        color: amount < 0 ? p.neg : p.pos,
-                        fontVariant: ['tabular-nums'],
-                      }}
-                     />
-                  }
-                  amountSub={
-                    <Text style={{ fontSize: 11, color: p.text2, marginTop: 2 }}>
-                      {d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`}
-                    </Text>
-                  }
-                />
+                <React.Fragment key={fc}>
+                  {gi > 0 ? <Divider /> : null}
+                  {forecastCurrencies.length > 1 ? (
+                    <View style={s.dueHead}>
+                      <Text style={[s.headTitle, { color: p.text }]}>{fc}</Text>
+                    </View>
+                  ) : null}
+                  <Row
+                    title="Upcoming in 30 days"
+                    subtitle={`${rows.length} planned ${rows.length === 1 ? 'payment' : 'payments'}`}
+                    amount={
+                      <Figure text={signFmt(upcoming, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: upcoming < 0 ? p.neg : p.pos }} />
+                    }
+                  />
+                  <Row
+                    title="Projected balance"
+                    subtitle="after planned payments"
+                    amount={
+                      <Figure text={signFmt(projected, fc)}
+                        style={{
+                          fontFamily: font.bold,
+                          fontSize: type.body,
+                          color: projected < 0 ? p.neg : p.pos,
+                        }}
+                       />
+                    }
+                  />
+                  <View style={[s.dueHead]}>
+                    <Text style={[s.headTitle, { color: p.text }]}>WHAT IS DUE</Text>
+                  </View>
+                  {rows.map((pl, i) => {
+                    const c = categoryById(data, pl.cat);
+                    const d = daysUntil(pl.next, data.today);
+                    const amount = plannedAmount(data, pl, true);
+                    return (
+                      <Row
+                        key={pl.id}
+                        last={i === rows.length - 1}
+                        avatar={<Avatar label={c.emoji} />}
+                        title={pl.payee}
+                        subtitle={`${c.name} · ${pl.freq} · ${pl.next}`}
+                        amount={
+                          <Figure text={signFmt(amount, fc)}
+                            style={{
+                              fontFamily: font.bold,
+                              fontSize: type.body,
+                              color: amount < 0 ? p.neg : p.pos,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                           />
+                        }
+                        amountSub={
+                          <Text style={{ fontSize: 11, color: p.text2, marginTop: 2 }}>
+                            {d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`}
+                          </Text>
+                        }
+                      />
+                    );
+                  })}
+                </React.Fragment>
               );
             })}
             {later.length > 0 ? (

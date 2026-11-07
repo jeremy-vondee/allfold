@@ -10,9 +10,9 @@
    per-currency ledgers underneath, rather than one blended number. */
 
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Pill, Row, SectionHead } from '../ui/components';
 import { RateNote } from '../ui/RateNote';
@@ -58,6 +58,39 @@ export function WalletsScreen() {
         />
       </Hero>
 
+      {/* The sample data is labelled, not hidden. A first-time user must never
+          wonder whether £31k of invented balances is their money. Dismissible,
+          because once read it is noise — but it says the truth until then. */}
+      {app.seeded && !app.demoDismissed ? (
+        <View style={[s.demoBanner, { backgroundColor: p.accentSoft, borderColor: p.accent }]}>
+          <View style={s.demoMeta}>
+            <Text style={[s.demoTitle, { color: p.text }]}>Sample data</Text>
+            <Text style={[s.demoSub, { color: p.text2 }]}>
+              These wallets, balances and transactions are examples, not your
+              money. Start fresh to clear them.
+            </Text>
+          </View>
+          <View style={s.demoActions}>
+            <Pressable
+              onPress={app.startEmpty}
+              accessibilityRole="button"
+              accessibilityLabel="Start fresh with an empty app"
+              style={[s.demoBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
+            >
+              <Text style={[s.demoBtnText, { color: p.accentInk }]}>Start fresh</Text>
+            </Pressable>
+            <Pressable
+              onPress={app.dismissDemo}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss sample data notice"
+              style={[s.demoBtn, { backgroundColor: 'transparent', borderColor: p.border }]}
+            >
+              <Text style={[s.demoBtnText, { color: p.text }]}>Keep it</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       <RateNote age={app.ratesAge} stale={app.ratesAreStale} onRetry={app.refreshRates} />
 
       <Card>
@@ -99,7 +132,12 @@ export function WalletsScreen() {
 
       {ledgers.length === 0 ? (
         <Card>
-          <Empty title="No currencies yet" hint="Add one to start." />
+          <Empty
+            title="No currencies yet"
+            hint={`Add ${primary} to start, or add another currency to keep a second ledger.`}
+            action="Add a currency"
+            onAction={() => nav.push({ name: 'currency', id: '__add__' })}
+          />
         </Card>
       ) : (
         ledgers.map((l) => {
@@ -133,7 +171,17 @@ export function WalletsScreen() {
         onAction={() => nav.push({ name: 'editWallet', id: 'new' })}
       />
 
-      {wallets.map((w) => {
+      {wallets.length === 0 ? (
+        <Card>
+          <Empty
+            title="No wallets yet"
+            hint="A wallet groups the accounts that belong together — day to day, savings, a trip."
+            action="Create a wallet"
+            onAction={() => nav.push({ name: 'editWallet', id: 'new' })}
+          />
+        </Card>
+      ) : (
+        wallets.map((w) => {
         const list = data.accounts.filter((a) => a.walletId === w.id && a.currency === primary);
         const otherCount = data.accounts.filter((a) => a.walletId === w.id && a.currency !== primary).length;
         const total = list.reduce((sum, a) => sum + a.balance, 0);
@@ -158,7 +206,8 @@ export function WalletsScreen() {
             />
           </Card>
         );
-      })}
+      })
+      )}
     </ScrollView>
   );
 }
@@ -192,6 +241,25 @@ const s = StyleSheet.create({
   combinedHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   combinedTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   combinedNote: { fontSize: type.label, marginTop: 4, marginBottom: 4 },
+  demoBanner: {
+    borderRadius: metric.radiusSm,
+    borderWidth: 1,
+    padding: 14,
+    marginTop: 14,
+  },
+  demoMeta: { gap: 2 },
+  demoTitle: { fontSize: 14, fontFamily: font.bold },
+  demoSub: { fontSize: type.label, lineHeight: 17 },
+  demoActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  demoBtn: {
+    borderRadius: metric.radiusSm,
+    borderWidth: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    minHeight: metric.tap,
+    justifyContent: 'center',
+  },
+  demoBtnText: { fontSize: type.small, fontFamily: font.bold },
   conv: { fontSize: 11, marginTop: 2 },
   chev: { fontSize: 18 },
 });

@@ -14,10 +14,10 @@ import { conv } from '../src/logic/money.ts';
 import { seedRates } from '../src/logic/rates.ts';
 import {
   accountById, activeCurrencies, allocationByHolding, allocationByKind, categoryById,
-  currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost, holdingValue,
-  holdingsOf, monthSpendByCurrency, netWorth, pctChange, periodRange, plannedFor, plannedLater,
-  portfolioCost, portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat,
-  totalsByCurrency, txInRange, walletTotal,
+  chosenCurrencies, currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost,
+  holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
+  periodRange, plannedFor, plannedLater, portfolioCost, portfolioDayChange,
+  portfolioDayChangePct, portfolioValue, spendByCat, totalsByCurrency, txInRange, walletTotal,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
@@ -319,4 +319,52 @@ test('plannedFor can filter to one currency', () => {
 
 test('activeCurrencies drops codes the app cannot label', () => {
   assert.deepEqual(activeCurrencies(['GBP', 'XYZ', 'USD']), ['GBP', 'USD']);
+});
+
+/* ---------------- first-run currency choice ---------------- */
+
+test('chosenCurrencies opens on exactly the currencies the user picked', () => {
+  // The bug this pins: picking only GBP used to leave the demo defaults
+  // (USD, EUR, NGN, JPY) on screen, so a first run showed four empty ledgers
+  // the user never asked for.
+  assert.deepEqual(chosenCurrencies('GBP'), ['GBP']);
+  assert.deepEqual(chosenCurrencies('GBP', []), ['GBP']);
+});
+
+test('chosenCurrencies keeps the primary first and de-duplicates', () => {
+  assert.deepEqual(chosenCurrencies('GBP', ['USD', 'EUR']), ['GBP', 'USD', 'EUR']);
+  // The primary must not appear twice when it is also in the extras.
+  assert.deepEqual(chosenCurrencies('GBP', ['GBP', 'USD']), ['GBP', 'USD']);
+});
+
+test('chosenCurrencies drops extras the app cannot label but never the primary', () => {
+  assert.deepEqual(chosenCurrencies('GBP', ['XYZ', 'USD']), ['GBP', 'USD']);
+  // A primary the app cannot label is still returned: a first run always needs
+  // a currency to lead with, and onboarding only offers real ones anyway.
+  assert.deepEqual(chosenCurrencies('XYZ', ['GBP']), ['XYZ', 'GBP']);
+});
+
+/* ---------------- the Invest empty state's prerequisite ---------------- */
+
+test('investPrerequisite asks for a wallet before anything else', () => {
+  // A brand-new install: no wallets, so there is nothing to hold an account,
+  // and no account to hold a holding. "Add a holding" would open a dead end.
+  const empty = { ...data, wallets: [], accounts: [], holdings: [] };
+  assert.equal(investPrerequisite(empty), 'wallet');
+});
+
+test('investPrerequisite asks for an investment account once a wallet exists', () => {
+  // Wallets exist, but none of the accounts is typed Investment.
+  const noInvest = { ...data, accounts: data.accounts.map((a) => ({ ...a, type: 'Bank' })) };
+  assert.equal(investPrerequisite(noInvest), 'account');
+});
+
+test('investPrerequisite only offers a holding when both prerequisites are met', () => {
+  const withInvest = {
+    ...data,
+    accounts: [...data.accounts, { ...data.accounts[0], id: 'a_invest', type: 'Investment' }],
+  };
+  assert.equal(investPrerequisite(withInvest), 'holding');
+  // The demo data has an investment account already, so it lands on 'holding'.
+  assert.equal(investPrerequisite(data), 'holding');
 });

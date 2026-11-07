@@ -1,7 +1,14 @@
 /* Allfold — app entry.
 
    Fonts load before the first render, so a figure is never drawn in a fallback
-   face and then reflowed. The prototype self-hosts Satoshi; so does the app. */
+   face and then reflowed. The prototype self-hosts Satoshi; so does the app.
+
+   But a font that fails to load must not brick the app. `useFonts` reports an
+   error as well as a loaded flag, and if the asset 404s — a bad build, a blocked
+   request — the old code sat on the spinner forever with no message and no way
+   out. Now a failure (or a load that overruns the timeout) renders the app in
+   the system face instead: the type looks different, but every number is still
+   on screen and usable. */
 
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -12,15 +19,28 @@ import { NavProvider } from './src/state/nav';
 import { ThemeProvider } from './src/ui/ThemeProvider';
 import { Root } from './src/ui/Root';
 
+/** How long to wait for the fonts before giving up and using the system face.
+    Long enough that a normal load never trips it, short enough that a broken
+    asset does not feel like a hang. */
+const FONT_TIMEOUT_MS = 4000;
+
 export default function App() {
-  const [loaded] = useFonts({
+  const [loaded, error] = useFonts({
     Satoshi_400Regular: require('./assets/fonts/satoshi-400.woff2'),
     Satoshi_500Medium: require('./assets/fonts/satoshi-500.woff2'),
     Satoshi_700Bold: require('./assets/fonts/satoshi-700.woff2'),
     Satoshi_900Black: require('./assets/fonts/satoshi-900.woff2'),
   });
+  const [timedOut, setTimedOut] = React.useState(false);
 
-  if (!loaded) {
+  React.useEffect(() => {
+    if (loaded || error) return;
+    const t = setTimeout(() => setTimedOut(true), FONT_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [loaded, error]);
+
+  // Render once the fonts are ready, or once we know they never will be.
+  if (!loaded && !error && !timedOut) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator />
