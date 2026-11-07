@@ -5,17 +5,25 @@
    report is grouped by, so they get a page of their own rather than a card of
    rows buried among switches.
 
-   The shape on screen is the shape in the data: a top-level category, then its
-   subcategories indented beneath it. Nesting is one level deep — a subcategory
-   is a finer label, not a branch — so the tree is always two deep and never
-   needs a disclosure triangle.
+   The shape on screen is the shape in the data: a flat list of top-level
+   categories, each a tap-through to its own editor. Subcategories are *not*
+   listed here — a child is only shown once you tap its parent, which is where
+   you create and edit it. That keeps the list to the handful of things you
+   actually label against, instead of every leaf, and it matches where the child
+   is made: inside the parent.
+
+   Nesting is one level deep — a subcategory is a finer label, not a branch — so
+   there is never a disclosure triangle or a tree to walk.
 
    Every change goes through the same mutation layer as the rest of the app, so a
-   refusal (a category still in use, a subcategory that would go two levels
-   deep) is shown in place rather than the tap appearing to do nothing. */
+   refusal (a subcategory that would go two levels deep, a budget still pointing
+   at the category) is shown in place rather than the tap appearing to do
+   nothing. Deleting a category is *not* refused when transactions use it: the
+   label goes and those transactions are re-pointed at a surviving category, so
+   the user keeps their history. */
 
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
 import { type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -65,36 +73,24 @@ export function CategoriesScreen() {
           {[...top, ...orphans].map((c, i, arr) => {
             const kids = childrenOf(c.id);
             return (
-              <View key={c.id}>
-                <Row
-                  last={i === arr.length - 1 && kids.length === 0}
-                  onPress={() => nav.push({ name: 'editCategory', id: c.id })}
-                  avatar={<Avatar label={c.emoji} />}
-                  title={c.name}
-                  subtitle={`${countFor(c.id)} transactions${kids.length ? ` · ${kids.length} subcategor${kids.length === 1 ? 'y' : 'ies'}` : ''}`}
-                  right={<Text style={[s.chevron, { color: p.text3 }]}>›</Text>}
-                />
-                {kids.map((k, j) => (
-                  <Row
-                    key={k.id}
-                    last={i === arr.length - 1 && j === kids.length - 1}
-                    onPress={() => nav.push({ name: 'editCategory', id: k.id })}
-                    avatar={<Avatar label={k.emoji} size={32} />}
-                    title={`↳ ${k.name}`}
-                    subtitle={`${countFor(k.id)} transactions`}
-                    right={<Text style={[s.chevron, { color: p.text3 }]}>›</Text>}
-                  />
-                ))}
-              </View>
+              <Row
+                key={c.id}
+                last={i === arr.length - 1}
+                onPress={() => nav.push({ name: 'editCategory', id: c.id })}
+                avatar={<Avatar label={c.emoji} />}
+                title={c.name}
+                subtitle={`${countFor(c.id)} transactions${kids.length ? ` · ${kids.length} subcategor${kids.length === 1 ? 'y' : 'ies'}` : ''}`}
+                right={<Text style={[s.chevron, { color: p.text3 }]}>›</Text>}
+              />
             );
           })}
         </Card>
       )}
 
       <Text style={[s.note, { color: p.text3 }]}>
-        A category that is still used by a transaction or a budget cannot be deleted, and
-        neither can one that still has subcategories. Move or clear those first — the reason
-        appears above.
+        A category that still has subcategories cannot be deleted — remove those first. Deleting
+        a category that transactions use keeps the transactions: they move to another category,
+        and the reason appears above if a delete is refused.
       </Text>
     </ScrollView>
   );

@@ -15,6 +15,7 @@ import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
+import { capitalise } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -150,7 +151,7 @@ function TransactionForm({ onClose }: { onClose: () => void }) {
       <Field label="Payee">
         <TextInput
           value={payee}
-          onChangeText={setPayee}
+          onChangeText={(v) => setPayee(capitalise(v))}
           placeholder={kind === 'Expense' ? 'e.g. Tesco' : 'e.g. Salary'}
           placeholderTextColor={p.text3}
           style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}

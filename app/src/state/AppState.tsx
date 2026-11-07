@@ -25,14 +25,16 @@ import {
 } from '../logic/store';
 import {
   addAccount as addAccountOp, addCategory as addCategoryOp, addHolding as addHoldingOp,
-  addTransaction as addTransactionOp, addWallet as addWalletOp,
+  addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
-  deleteHolding as deleteHoldingOp, deleteTransaction as deleteTransactionOp, deleteWallet as deleteWalletOp,
-  editTransaction as editTransactionOp, setBudget as setBudgetOp,
+  deleteHolding as deleteHoldingOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
+  deleteWallet as deleteWalletOp,
+  editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
-  type Result, type TransactionInput, type TransactionPatch, type WalletInput,
+  type Result, type TransactionInput, type TransactionPatch, type TransferInput, type TransferPatch,
+  type WalletInput,
 } from '../logic/mutate';
 
 /** The currencies the demo data actually uses, so the app opens on real figures. */
@@ -102,6 +104,14 @@ interface AppState {
 
   /** Remove a transaction and reverse it from the balance. */
   deleteTransaction: (id: string) => Result;
+
+  /** Move money between two accounts, possibly across currencies. Both legs move
+      together; each is stored in its own account's currency. */
+  addTransfer: (input: TransferInput) => Result;
+  /** Change a transfer's amounts, date or note. The accounts cannot be changed. */
+  editTransfer: (id: string, patch: TransferPatch) => Result;
+  /** Remove a transfer and reverse both legs. */
+  deleteTransfer: (id: string) => Result;
 
   /** Add an account to a wallet. Starts at zero unless a balance is given. */
   addAccount: (input: AccountInput) => Result;
@@ -347,6 +357,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     addTransaction: (input) => apply((d) => addTransactionOp(d, input)),
     editTransaction: (id, patch) => apply((d) => editTransactionOp(d, id, patch)),
     deleteTransaction: (id) => apply((d) => deleteTransactionOp(d, id)),
+
+    addTransfer: (input) => apply((d) => addTransferOp(d, input)),
+    editTransfer: (id, patch) => apply((d) => editTransferOp(d, id, patch)),
+    deleteTransfer: (id) => apply((d) => deleteTransferOp(d, id)),
 
     addAccount: (input) => apply((d) => addAccountOp(d, input)),
     updateAccount: (id, patch) => apply((d) => updateAccountOp(d, id, patch)),

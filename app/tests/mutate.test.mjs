@@ -17,9 +17,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  addAccount, addCategory, addHolding, addTransaction, addWallet,
-  deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteWallet,
-  editTransaction, setBudget, updateAccount, updateCategory, updateHolding,
+  addAccount, addCategory, addHolding, addTransaction, addTransfer, addWallet,
+  deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteTransfer, deleteWallet,
+  editTransaction, editTransfer, setBudget, updateAccount, updateCategory, updateHolding,
   updateWallet,
 } from '../src/logic/mutate.ts';
 import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
@@ -35,6 +35,7 @@ function fixture() {
   ];
   const accounts = [
     { id: 'a_gbp', walletId: 'w_a', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balance: 100 },
+    { id: 'a_gbp2', walletId: 'w_a', name: 'Second current', emoji: '🏦', type: 'Bank', currency: 'GBP', balance: 0 },
     { id: 'a_usd', walletId: 'w_a', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD', balance: 50 },
     { id: 'a_inv', walletId: 'w_inv', name: 'Stocks', emoji: '📈', type: 'Investment', currency: 'GBP', balance: 0 },
   ];
@@ -49,7 +50,7 @@ function fixture() {
   const holdings = [
     { id: 'h_1', accountId: 'a_inv', kind: 'Stock', symbol: 'AAPL', name: 'Apple', qty: 2, avg: 100, price: 120, currency: 'GBP' },
   ];
-  return { wallets, accounts, categories, transactions, holdings, budgets: [], planned: [] };
+  return { wallets, accounts, categories, transactions, holdings, transfers: [], budgets: [], planned: [] };
 }
 
 const bal = (d, id) => d.accounts.find((a) => a.id === id).balance;
@@ -197,7 +198,7 @@ test('a hundred add/delete cycles do not drift the balance', () => {
 test('adding an account puts it in the wallet and starts it at zero', () => {
   const d = fixture();
   const next = ok(addAccount(d, { walletId: 'w_a', name: 'Monzo', emoji: '💳', type: 'Bank', currency: 'GBP' })).data;
-  assert.equal(next.accounts.length, 4);
+  assert.equal(next.accounts.length, 5);
   const made = next.accounts.find((a) => a.name === 'Monzo');
   assert.equal(made.balance, 0);
   assert.equal(made.walletId, 'w_a');
@@ -254,10 +255,45 @@ test('a wallet still holding accounts is not deleted', () => {
 test('an empty wallet is deleted', () => {
   const d = fixture();
   const emptied = ok(deleteAccount(d, 'a_gbp')).data;
-  const emptied2 = ok(deleteAccount(emptied, 'a_usd')).data;
-  const r = deleteWallet(emptied2, 'w_a');
+  const emptied2 = ok(deleteAccount(emptied, 'a_gbp2')).data;
+  const emptied3 = ok(deleteAccount(emptied2, 'a_usd')).data;
+  const r = deleteWallet(emptied3, 'w_a');
   assert.equal(r.ok, true);
   assert.equal(r.ok === true ? r.data.wallets.find((w) => w.id === 'w_a') : null, undefined);
+});
+
+test('a wallet can be pinned to one currency', () => {
+  const d = fixture();
+  // w_b holds nothing, so pinning it is uncontested.
+  const next = ok(updateWallet(d, 'w_b', { currency: 'GBP' })).data;
+  assert.equal(next.wallets.find((w) => w.id === 'w_b').currency, 'GBP');
+});
+
+test('a wallet cannot be pinned to a currency it does not hold', () => {
+  const d = fixture();
+  // w_a holds USD as well as GBP, so a GBP pin would strand the dollar account.
+  const r = updateWallet(d, 'w_a', { currency: 'GBP' });
+  assert.equal(r.ok, false);
+  assert.match(r.ok === false ? r.error : '', /another currency/);
+});
+
+test('clearing a wallet pin makes it multi-currency again', () => {
+  const d = ok(updateWallet(fixture(), 'w_b', { currency: 'GBP' })).data;
+  const next = ok(updateWallet(d, 'w_b', { currency: null })).data;
+  assert.equal(next.wallets.find((w) => w.id === 'w_b').currency, undefined);
+});
+
+test('an account cannot be added to a wallet pinned to another currency', () => {
+  const d = ok(updateWallet(fixture(), 'w_b', { currency: 'GBP' })).data;
+  const r = addAccount(d, { walletId: 'w_b', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD' });
+  assert.equal(r.ok, false);
+  assert.match(r.ok === false ? r.error : '', /only GBP/);
+});
+
+test('an account in the pinned currency is accepted', () => {
+  const d = ok(updateWallet(fixture(), 'w_b', { currency: 'GBP' })).data;
+  const next = ok(addAccount(d, { walletId: 'w_b', name: 'Rainy day', emoji: '🏦', type: 'Savings', currency: 'GBP' })).data;
+  assert.equal(next.accounts.length, 5);
 });
 
 /* ---------------- holdings ---------------- */
@@ -302,11 +338,25 @@ test('adding a category adds it', () => {
   assert.equal(next.categories.length, 3);
 });
 
-test('a category still used by a transaction is not deleted', () => {
+test('a category still used by a transaction is deleted, and the transaction is re-pointed', () => {
   const d = fixture();
-  const r = deleteCategory(d, 'c_food');
-  // Deleting it would leave t_1 and t_2 pointing at a category that is gone.
-  assert.equal(r.ok, false);
+  const next = ok(deleteCategory(d, 'c_food')).data;
+  // The label goes, the money stays: both transactions survive and land on a
+  // surviving category rather than being refused or dropped.
+  assert.equal(next.categories.find((c) => c.id === 'c_food'), undefined);
+  assert.equal(next.transactions.length, 2);
+  assert.ok(next.transactions.every((t) => t.cat !== 'c_food'));
+  assert.ok(next.transactions.every((t) => next.categories.some((c) => c.id === t.cat)));
+});
+
+test('deleting a subcategory moves its transactions up to the parent', () => {
+  const d = fixture();
+  const withSub = ok(addCategory(d, { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  const sub = withSub.categories.find((c) => c.name === 'Coffee');
+  const moved = ok(addTransaction(withSub, { accountId: 'a_gbp', date: '2026-01-06', amount: -3, cat: sub.id, payee: 'Cafe' })).data;
+  const next = ok(deleteCategory(moved, sub.id)).data;
+  assert.equal(next.categories.find((c) => c.id === sub.id), undefined);
+  assert.equal(next.transactions.find((t) => t.payee === 'Cafe').cat, 'c_food');
 });
 
 test('an unused category is deleted', () => {
@@ -437,6 +487,76 @@ test('moving a category under a parent that already has that name is refused', (
   const topCoffee = two.categories.find((c) => !c.parentId && c.name === 'Coffee');
   const r = updateCategory(two, topCoffee.id, { parentId: 'c_food' });
   assert.equal(r.ok, false);
+});
+
+/* ---------------- transfers ---------------- */
+
+test('a same-currency transfer moves both balances by the same amount', () => {
+  const d = fixture();
+  const next = ok(addTransfer(d, {
+    date: '2026-01-07', fromAccountId: 'a_gbp', toAccountId: 'a_gbp2', fromAmount: 25, toAmount: 25,
+  })).data;
+  assert.equal(bal(next, 'a_gbp'), 75);
+  assert.equal(bal(next, 'a_gbp2'), 25);
+});
+
+test('a cross-currency transfer stores each leg in its own currency, never converted', () => {
+  const d = fixture();
+  const next = ok(addTransfer(d, {
+    date: '2026-01-07', fromAccountId: 'a_gbp', toAccountId: 'a_usd', fromAmount: 100, toAmount: 130,
+  })).data;
+  // GBP side falls by pounds, USD side rises by dollars: 50 -> 180, no rate applied.
+  assert.equal(bal(next, 'a_gbp'), 0);
+  assert.equal(bal(next, 'a_usd'), 180);
+  const x = next.transfers[0];
+  assert.equal(x.rate, 1.3);
+});
+
+test('a transfer to the same account is refused', () => {
+  const d = fixture();
+  const r = addTransfer(d, {
+    date: '2026-01-07', fromAccountId: 'a_gbp', toAccountId: 'a_gbp', fromAmount: 10, toAmount: 10,
+  });
+  assert.equal(r.ok, false);
+});
+
+test('editing a transfer reverses the old legs and applies the new ones', () => {
+  const d = ok(addTransfer(fixture(), {
+    date: '2026-01-07', fromAccountId: 'a_gbp', toAccountId: 'a_usd', fromAmount: 100, toAmount: 130,
+  })).data;
+  const next = ok(editTransfer(d, d.transfers[0].id, { fromAmount: 40, toAmount: 52 })).data;
+  // 100 -> 0 on GBP then -40 -> 60; 180 on USD then -130 -> 50, then +52 -> 102.
+  assert.equal(bal(next, 'a_gbp'), 60);
+  assert.equal(bal(next, 'a_usd'), 102);
+});
+
+test('deleting a transfer reverses both legs exactly', () => {
+  const d = ok(addTransfer(fixture(), {
+    date: '2026-01-07', fromAccountId: 'a_gbp', toAccountId: 'a_usd', fromAmount: 100, toAmount: 130,
+  })).data;
+  const next = ok(deleteTransfer(d, d.transfers[0].id)).data;
+  assert.equal(bal(next, 'a_gbp'), 100);
+  assert.equal(bal(next, 'a_usd'), 50);
+  assert.equal(next.transfers.length, 0);
+});
+
+test('deleting an account takes any transfer with a leg in it', () => {
+  const d = ok(addTransfer(fixture(), {
+    date: '2026-01-07', fromAccountId: 'a_gbp', toAccountId: 'a_usd', fromAmount: 100, toAmount: 130,
+  })).data;
+  const next = ok(deleteAccount(d, 'a_gbp')).data;
+  // Half a transfer would move one balance without the other.
+  assert.equal(next.transfers.length, 0);
+});
+
+test('transfers survive a save and load round-trip', () => {
+  const d = ok(addTransfer(fixture(), {
+    date: '2026-01-07', fromAccountId: 'a_gbp', toAccountId: 'a_usd', fromAmount: 100, toAmount: 130,
+  })).data;
+  const back = fromStored(toStored(d));
+  assert.equal(back.transfers.length, 1);
+  assert.equal(back.transfers[0].fromAmount, 100);
+  assert.equal(back.transfers[0].toAmount, 130);
 });
 
 /* ---------------- budgets ---------------- */

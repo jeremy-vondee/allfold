@@ -30,7 +30,10 @@ export type Route =
   | { name: 'editAccount'; id: string }
   | { name: 'editHolding'; id: string }
   | { name: 'editCategory'; id: string }
-  | { name: 'editTransaction'; id: string };
+  | { name: 'editTransaction'; id: string }
+  /** A move between two accounts. `id` is the transfer, or `new:<accountId>`
+      for one starting in that account. */
+  | { name: 'editTransfer'; id: string };
 
 interface Nav {
   tab: Tab;

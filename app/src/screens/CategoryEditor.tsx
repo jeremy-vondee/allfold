@@ -17,11 +17,12 @@
    main one minus the subcategory section: one level deep means a subcategory
    cannot hold children of its own.
 
-   The Parent field appears only while editing a main category. It is there to
-   undo a mistake — moving something back to the top level, or under the right
-   parent — and it offers only top-level categories, because a subcategory
-   cannot be a parent. When a category already has children it is offered no
-   parents at all: moving it would push its children two levels deep. */
+   There is no Parent field at all. Parenting is decided by *where* you add a
+   thing, never by a dropdown: a main category stays main, and a subcategory is
+   born under the parent you tapped. A "Top level (no parent)" picker only ever
+   offered a way to contradict that, so it is gone — moving a category is a
+   thing you do by deleting it and re-adding it where it belongs, which is also
+   the only way that cannot leave children stranded two levels deep. */
 
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -31,7 +32,7 @@ import { useNav } from '../state/nav';
 import type { Category } from '../types';
 import { CATEGORY_ICONS } from '../data/icons';
 import { useTheme } from '../ui/ThemeProvider';
-import { Button, Choice, DeleteButton, Field, IconPicker, Notice, Sheet, TextField } from '../ui/forms';
+import { Button, DeleteButton, Field, IconPicker, Notice, Sheet, TextField } from '../ui/forms';
 import { Row, Avatar } from '../ui/components';
 import { Text } from '../ui/Text';
 import { font, type } from '../ui/theme';
@@ -53,21 +54,11 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
   const [name, setName] = useState(existing?.name ?? '');
   const [emoji, setEmoji] = useState(existing?.emoji ?? '🏷️');
   const [color, setColor] = useState(existing?.color ?? '#2f6bff');
-  const [parent, setParent] = useState<string>(existing?.parentId ?? '');
   const [error, setError] = useState<string | null>(null);
 
   const children = existing
     ? app.data.categories.filter((c) => c.parentId === existing.id)
     : [];
-
-  // Moving is offered only while editing a main category that has no children.
-  const canMove = !!existing && !existing.parentId && children.length === 0;
-  const parentChoices = [
-    { value: '', label: 'Top level (no parent)' },
-    ...app.data.categories
-      .filter((c) => !c.parentId && c.id !== existing?.id)
-      .map((c) => ({ value: c.id, label: `${c.emoji} ${c.name}` })),
-  ];
 
   const title = existing
     ? 'Edit category'
@@ -77,12 +68,7 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
 
   const save = () => {
     const result = existing
-      ? app.updateCategory(existing.id, {
-          name,
-          emoji,
-          color,
-          ...(canMove ? { parentId: parent || null } : {}),
-        })
+      ? app.updateCategory(existing.id, { name, emoji, color })
       : app.addCategory({ name, emoji, color, parentId: fixedParent?.id });
     if (!result.ok) {
       setError(result.error);
@@ -131,15 +117,6 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
           ))}
         </View>
       </Field>
-
-      {canMove ? (
-        <Field label="Parent">
-          <Choice options={parentChoices} value={parent} onChange={setParent} />
-          <Text style={[s.hint, { color: p.text2 }]}>
-            Leave it as “Top level”, or move it under another category.
-          </Text>
-        </Field>
-      ) : null}
 
       {existing && !existing.parentId ? (
         <Field label="Subcategories">

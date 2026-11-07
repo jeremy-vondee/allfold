@@ -68,7 +68,16 @@ export function Field({ label, children }: { label: string; children: React.Reac
   );
 }
 
-/** A single-line text field. */
+/** A single-line text field.
+
+    Free-text fields capitalise their first letter by default. The keyboard's own
+    `autoCapitalize` does nothing in the web build, and a name or a payee typed
+    in lower case looks wrong everywhere it is shown afterwards, so the letter is
+    raised here rather than left to the platform. Two kinds of field opt out: a
+    numeric one has no letters to raise, and one that passes `autoCapitalize`
+    itself (a `YYYY-MM-DD` date, a `VUSA` symbol search) has said what it wants.
+    Only the *first* letter is touched — the rest of the string is left exactly
+    as typed, so a deliberate lower-case remains possible after the first key. */
 export function TextField({
   value,
   onChangeText,
@@ -85,10 +94,12 @@ export function TextField({
   autoFocus?: boolean;
 }) {
   const { palette: p } = useTheme();
+  const caps = autoCapitalize ?? (keyboardType ? undefined : 'words');
+  const handle = (v: string) => onChangeText(caps ? capitalise(v) : v);
   return (
     <TextInput
       value={value}
-      onChangeText={onChangeText}
+      onChangeText={handle}
       placeholder={placeholder}
       placeholderTextColor={p.text3}
       keyboardType={keyboardType}
@@ -97,6 +108,16 @@ export function TextField({
       style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
     />
   );
+}
+
+/** Raise the first letter of a string, leaving the rest untouched. A leading
+    non-letter (a space, a quote) is skipped so `'a boat'` becomes `'A boat'`
+    rather than staying flat. Exported for the few inputs built by hand rather
+    than through `TextField`. */
+export function capitalise(v: string): string {
+  const i = v.search(/[a-z]/);
+  if (i === -1) return v;
+  return v.slice(0, i) + v[i].toUpperCase() + v.slice(i + 1);
 }
 
 /** A row of single-choice chips. The generic behind every picker in the app. */

@@ -10,7 +10,7 @@
    run. */
 
 import type {
-  Account, Budget, Category, Holding, Instrument, Planned, Transaction, Wallet,
+  Account, Budget, Category, Holding, Instrument, Planned, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { seedRates } from '../logic/rates.ts';
 import type { Rates } from '../logic/rates.ts';
@@ -200,6 +200,19 @@ function buildHistory(): Transaction[] {
 
 export const TRANSACTIONS: Transaction[] = [...CURATED_TX, ...buildHistory()];
 
+/* ---- Transfers: the same history, seen as moves between accounts.
+
+   Two of these cross a currency on purpose, so the app opens on the case that
+   is easiest to get wrong: pounds leave one account and euros or yen arrive in
+   another, each leg stored in its own currency. The account balances above
+   already account for these, so they are history rather than something the
+   demo data applies on top. ---- */
+export const TRANSFERS: Transfer[] = [
+  { id: 'x1', date: '2026-10-01', fromAccountId: 'a_monzo', toAccountId: 'a_isa', fromAmount: 1000, toAmount: 1000, rate: 1, note: 'Monthly saving' },
+  { id: 'x2', date: '2026-10-15', fromAccountId: 'a_monzo', toAccountId: 'a_revolut', fromAmount: 500, toAmount: 575, rate: 1.15, note: 'Top up for Berlin' },
+  { id: 'x3', date: '2026-10-20', fromAccountId: 'a_monzo', toAccountId: 'a_jpy', fromAmount: 300, toAmount: 58000, rate: 193.3333, note: 'Japan pot' },
+];
+
 export const BUDGETS: Budget[] = [
   { id: 'b1', cat: 'c_groc', limit: 320, spent: 184.22 },
   { id: 'b2', cat: 'c_food', limit: 200, spent: 196.85 },
@@ -238,6 +251,7 @@ export function demoData(displayCurrency = 'GBP', rates: Rates = seedRates()) {
     holdings: HOLDINGS,
     categories: CATEGORIES,
     transactions: TRANSACTIONS,
+    transfers: TRANSFERS,
     budgets: BUDGETS,
     planned: PLANNED,
     displayCurrency,

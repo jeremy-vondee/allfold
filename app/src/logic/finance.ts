@@ -10,7 +10,7 @@
 
 import type {
   Account, Budget, Category, CurrencyCode, CurrencyTotals, DateRange,
-  Holding, LedgerTotals, PeriodRange, Planned, Transaction, Wallet,
+  Holding, LedgerTotals, PeriodRange, Planned, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { conv } from './money.ts';
 import type { Rates } from './rates.ts';
@@ -27,6 +27,10 @@ export interface FinanceData {
   holdings: Holding[];
   categories: Category[];
   transactions: Transaction[];
+  /** Moves between accounts. Optional so a snapshot built before transfers
+      existed — and every test fixture that predates them — still type-checks;
+      with none, every transfer figure is simply zero. */
+  transfers?: Transfer[];
   budgets: Budget[];
   planned: Planned[];
   /** The currency a single figure is shown in, and the pivot for conversions. */
@@ -87,11 +91,56 @@ export function txCurrency(data: FinanceData, t: Transaction): CurrencyCode {
 /** A wallet's total, converted into the display currency for the one figure.
 
     Accounts of different currencies are summed only after conversion, because a
-    wallet total is a display convenience, not a stored value. */
+    wallet total is a display convenience, not a stored value. A wallet pinned to
+    a single currency holds only that currency, so its total is an exact sum and
+    the conversion is the identity. */
 export function walletTotal(data: FinanceData, wallet: Wallet): number {
   return data.accounts
     .filter((a) => a.walletId === wallet.id)
     .reduce((sum, a) => sum + conv(a.balance, a.currency, data.displayCurrency, data.rates.gbpPerUnit), 0);
+}
+
+/* ---------------- transfers ---------------- */
+
+/** Every transfer with a leg in this account, newest first. */
+export function transfersOf(data: FinanceData, accountId: string): Transfer[] {
+  return (data.transfers ?? [])
+    .filter((t) => t.fromAccountId === accountId || t.toAccountId === accountId)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+/** What one account's leg of a transfer is worth, in that account's currency,
+    and which way it moved. A transfer is the one place a currency changes, so
+    the caller is told the leg's own currency rather than a converted figure. */
+export function transferLeg(
+  data: FinanceData,
+  t: Transfer,
+  accountId: string,
+): { amount: number; currency: CurrencyCode; outgoing: boolean } {
+  const outgoing = t.fromAccountId === accountId;
+  const account = accountById(data, accountId);
+  return {
+    amount: outgoing ? t.fromAmount : t.toAmount,
+    currency: account?.currency ?? data.displayCurrency,
+    outgoing,
+  };
+}
+
+/** The other side of a transfer, as a name and the amount that landed there, for
+    the note under a transfer row: "to Cash ISA · £1,000.00". */
+export function transferCounterpart(
+  data: FinanceData,
+  t: Transfer,
+  accountId: string,
+): { name: string; amount: number; currency: CurrencyCode } {
+  const otherId = t.fromAccountId === accountId ? t.toAccountId : t.fromAccountId;
+  const other = accountById(data, otherId);
+  const amount = t.fromAccountId === accountId ? t.toAmount : t.fromAmount;
+  return {
+    name: other?.name ?? 'another account',
+    amount,
+    currency: other?.currency ?? data.displayCurrency,
+  };
 }
 
 export function holdingsOf(data: FinanceData, accountId: string): Holding[] {

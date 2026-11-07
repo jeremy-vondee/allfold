@@ -33,7 +33,7 @@ import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { AddSheet } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import {
-  AccountEditor, HoldingEditor, TransactionEditor, WalletEditor,
+  AccountEditor, HoldingEditor, TransactionEditor, TransferEditor, WalletEditor,
 } from '../screens/Editors';
 import { CategoryEditor } from '../screens/CategoryEditor';
 import { TabBarLab } from './TabBarLab';
@@ -65,6 +65,7 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
   editCategory: { title: 'Category', sub: 'Groups transactions' },
   editTransaction: { title: 'Transaction', sub: 'One money movement' },
+  editTransfer: { title: 'Transfer', sub: 'Move money between accounts' },
 };
 
 const TAB_TITLES: Record<string, { title: string; sub: string }> = {
@@ -152,7 +153,7 @@ export function Root() {
 }
 
 const EDITOR_ROUTES = [
-  'editWallet', 'editAccount', 'editHolding', 'editCategory', 'editTransaction',
+  'editWallet', 'editAccount', 'editHolding', 'editCategory', 'editTransaction', 'editTransfer',
 ] as const;
 
 function isEditorRoute(name: string): boolean {
@@ -179,6 +180,8 @@ function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
           currency={currency as CurrencyCode | undefined}
         />
       );
+    case 'editTransfer':
+      return <TransferEditor id={existing} fromAccountId={parent} />;
     default:
       return null;
   }
