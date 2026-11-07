@@ -4,7 +4,7 @@
    currency, any holdings it contains, and its transactions. */
 
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -40,7 +40,12 @@ export function AccountScreen({ id }: { id: string }) {
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
-        <Text style={[s.label, { color: p.text2 }]}>BALANCE</Text>
+        <View style={s.headRow}>
+          <Text style={[s.label, { color: p.text2 }]}>BALANCE</Text>
+          <Pressable onPress={() => nav.push({ name: 'editAccount', id: account.id })} hitSlop={8}>
+            <Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Edit</Text>
+          </Pressable>
+        </View>
         <Figure text={figure(account.balance, account.currency, HERO_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
         {showConv ? (
           <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
@@ -54,38 +59,52 @@ export function AccountScreen({ id }: { id: string }) {
         ) : null}
       </Card>
 
-      {holdings.length > 0 ? (
+      {/* Holdings live only in an investment account, and the section shows even
+          when empty so the first one can be added. */}
+      {account.type === 'Investment' ? (
         <>
-          <SectionHead title="HOLDINGS" />
+          <SectionHead
+            title="HOLDINGS"
+            action="+ Add"
+            onAction={() => nav.push({ name: 'editHolding', id: `new:${account.id}` })}
+          />
           <Card>
-            {holdings.map((h, i) => {
-              const value = holdingValue(h);
-              const c = holdingCost(h);
-              const gain = value - c;
-              return (
-                <Row
-                  key={h.id}
-                  last={i === holdings.length - 1}
-                  onPress={() => nav.push({ name: 'holding', id: h.id })}
-                  avatar={<Avatar label={h.kind === 'Crypto' ? '₿' : h.kind === 'ETF' ? '📊' : '🏢'} />}
-                  title={`${h.symbol} · ${h.name}`}
-                  subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${h.kind}`}
-                  amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
-                  amountSub={
-                    <MaybeHidden><Text style={{ fontSize: 11, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
-                      {gain >= 0 ? '+' : ''}
-                      {figure(gain, h.currency, ROW_ROOM)} ({pctChange(value, c).toFixed(1)}%)
-                    </Text></MaybeHidden>
-                  }
-                  right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-                />
-              );
-            })}
+            {holdings.length === 0 ? (
+              <Text style={[s.hint, { color: p.text2 }]}>No holdings yet.</Text>
+            ) : (
+              holdings.map((h, i) => {
+                const value = holdingValue(h);
+                const c = holdingCost(h);
+                const gain = value - c;
+                return (
+                  <Row
+                    key={h.id}
+                    last={i === holdings.length - 1}
+                    onPress={() => nav.push({ name: 'holding', id: h.id })}
+                    avatar={<Avatar label={h.kind === 'Crypto' ? '₿' : h.kind === 'ETF' ? '📊' : '🏢'} />}
+                    title={`${h.symbol} · ${h.name}`}
+                    subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${h.kind}`}
+                    amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
+                    amountSub={
+                      <MaybeHidden><Text style={{ fontSize: 11, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                        {gain >= 0 ? '+' : ''}
+                        {figure(gain, h.currency, ROW_ROOM)} ({pctChange(value, c).toFixed(1)}%)
+                      </Text></MaybeHidden>
+                    }
+                    right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+                  />
+                );
+              })
+            )}
           </Card>
         </>
       ) : null}
 
-      <SectionHead title="TRANSACTIONS" />
+      <SectionHead
+        title="TRANSACTIONS"
+        action="+ Add"
+        onAction={() => nav.push({ name: 'editTransaction', id: `new:${account.id}` })}
+      />
       <Card>
         {tx.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>No transactions yet.</Text>
@@ -96,6 +115,7 @@ export function AccountScreen({ id }: { id: string }) {
               <Row
                 key={t.id}
                 last={i === tx.length - 1}
+                onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
                 avatar={<Avatar label={c.emoji} />}
                 title={t.payee}
                 subtitle={`${c.name} · ${t.date}`}
@@ -110,6 +130,7 @@ export function AccountScreen({ id }: { id: string }) {
                     }}
                    />
                 }
+                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
               />
             );
           })
@@ -123,6 +144,7 @@ const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: 16, paddingBottom: 96 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  headRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
   conv: { fontSize: type.label, marginTop: 4 },

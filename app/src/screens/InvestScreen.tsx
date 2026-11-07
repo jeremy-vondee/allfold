@@ -90,7 +90,11 @@ export function InvestScreen() {
         </View>
       </Card>
 
-      <SectionHead title="BY HOLDING" />
+      <SectionHead
+        title="BY HOLDING"
+        action="+ Add"
+        onAction={() => nav.push({ name: 'editHolding', id: 'new' })}
+      />
 
       <View style={s.chips}>
         {kinds.map((k) => (

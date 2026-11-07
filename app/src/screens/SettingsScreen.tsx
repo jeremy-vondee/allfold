@@ -19,7 +19,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Card, Chip, SectionHead } from '../ui/components';
+import { Avatar, Card, Chip, Row, SectionHead } from '../ui/components';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { CURRENCY_CODES, currencyInfo } from '../data/currencies';
@@ -148,6 +148,25 @@ export function SettingsScreen() {
             );
           })}
         </View>
+      </Card>
+
+      <SectionHead
+        title="CATEGORIES"
+        action="+ Add"
+        onAction={() => nav.push({ name: 'editCategory', id: 'new' })}
+      />
+      <Card>
+        {data.categories.map((c, i) => (
+          <Row
+            key={c.id}
+            last={i === data.categories.length - 1}
+            onPress={() => nav.push({ name: 'editCategory', id: c.id })}
+            avatar={<Avatar label={c.emoji} />}
+            title={c.name}
+            subtitle={`${data.transactions.filter((t) => t.cat === c.id).length} transactions`}
+            right={<Text style={[s.statValue, { color: p.text3 }]}>›</Text>}
+          />
+        ))}
       </Card>
 
       <SectionHead title="PRIVACY" />

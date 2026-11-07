@@ -30,7 +30,19 @@ import { HoldingScreen } from '../screens/HoldingScreen';
 import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { AddSheet } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
+import {
+  AccountEditor, CategoryEditor, HoldingEditor, TransactionEditor, WalletEditor,
+} from '../screens/Editors';
 import { TabBarLab } from './TabBarLab';
+
+/** Editors take a plain (name, id) route, so "new" is encoded in the id: an id
+    beginning `new:` means create, and anything after the colon is the parent to
+    pre-fill (the wallet a new account goes in, the account a holding goes in). */
+function editorTarget(id: string): { existing?: string; parent?: string } {
+  if (id.startsWith('new:')) return { parent: id.slice(4) || undefined };
+  if (id === 'new') return {};
+  return { existing: id };
+}
 
 /** Titles for the pushed screens, keyed by route name. */
 const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
@@ -38,6 +50,11 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   account: { title: 'Account', sub: 'Balance and activity' },
   holding: { title: 'Holding', sub: 'Position and profit' },
   currency: { title: 'Currency', sub: 'One currency, its own books' },
+  editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
+  editAccount: { title: 'Account', sub: 'Where the money sits' },
+  editHolding: { title: 'Holding', sub: 'A position in an instrument' },
+  editCategory: { title: 'Category', sub: 'Groups transactions' },
+  editTransaction: { title: 'Transaction', sub: 'One money movement' },
 };
 
 const TAB_TITLES: Record<string, { title: string; sub: string }> = {
@@ -50,11 +67,17 @@ const TAB_TITLES: Record<string, { title: string; sub: string }> = {
 
 export function Root() {
   const { palette: p } = useTheme();
-  const { tab, route } = useNav();
+  const { tab, route, stack } = useNav();
   const { onboarded } = useApp();
   const [adding, setAdding] = React.useState(false);
 
-  const pushed = route ? renderPushed(route) : null;
+  // Editors are modal sheets. The screen they were opened from is the one below
+  // them on the stack, so it stays visible behind the sheet and closing the
+  // editor returns to it rather than to the tab.
+  const editorOnTop = !!route && isEditorRoute(route.name);
+  const baseRoute = editorOnTop ? (stack.length > 1 ? stack[stack.length - 2] : null) : route;
+  const pushed = baseRoute && !isEditorRoute(baseRoute.name) ? renderPushed(baseRoute) : null;
+  const editor = editorOnTop && route ? renderEditor(route) : null;
 
   // A temporary comparison page, reachable at ?lab=tabbar and nowhere else, so
   // the two tab-bar methods can be judged in the running app. Delete with
@@ -70,13 +93,14 @@ export function Root() {
     );
   }
 
-  // A pushed screen is titled after what it shows; a tab after the tab.
-  const meta = route
-    ? route.name === 'currency' && route.id === '__add__'
+  // A pushed screen is titled after what it shows; a tab after the tab. An
+  // editor is a sheet, so it carries its own title and needs none here.
+  const meta = pushed
+    ? baseRoute!.name === 'currency' && baseRoute!.id === '__add__'
       ? { title: 'Add currency', sub: 'Pick a currency to keep a ledger in' }
-      : route.name === 'currency' && route.id === '__primary__'
+      : baseRoute!.name === 'currency' && baseRoute!.id === '__primary__'
         ? { title: 'Primary currency', sub: 'The one you think in' }
-        : PUSHED_TITLES[route.name]
+        : PUSHED_TITLES[baseRoute!.name]
     : TAB_TITLES[tab];
 
   // First run replaces the app rather than sitting on top of it: there is no
@@ -111,9 +135,37 @@ export function Root() {
         </Screen>
         <TabBar onAdd={() => setAdding(true)} />
         {adding ? <AddSheet onClose={() => setAdding(false)} /> : null}
+        {editor}
       </View>
     </View>
   );
+}
+
+const EDITOR_ROUTES = [
+  'editWallet', 'editAccount', 'editHolding', 'editCategory', 'editTransaction',
+] as const;
+
+function isEditorRoute(name: string): boolean {
+  return (EDITOR_ROUTES as readonly string[]).includes(name);
+}
+
+/** The editor sheets, each built from its route. */
+function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
+  const { existing, parent } = editorTarget(route.id);
+  switch (route.name) {
+    case 'editWallet':
+      return <WalletEditor id={existing} />;
+    case 'editAccount':
+      return <AccountEditor id={existing} walletId={parent} />;
+    case 'editHolding':
+      return <HoldingEditor id={existing} accountId={parent} />;
+    case 'editCategory':
+      return <CategoryEditor id={existing} />;
+    case 'editTransaction':
+      return <TransactionEditor id={existing} accountId={parent} />;
+    default:
+      return null;
+  }
 }
 
 /** The pushed screens. Each gets a back button, because it was pushed. */

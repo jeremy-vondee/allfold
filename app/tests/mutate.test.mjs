@@ -1,0 +1,346 @@
+/* Allfold — dataset mutation tests.
+
+   Phase 3 is "real data entry": the user adds, edits and deletes their own
+   wallets, accounts, holdings, transactions and categories.
+
+   The rule these pin down is the one that is easiest to get wrong and worst to
+   miss: **an account balance is a stored running total, not a figure derived
+   from its transactions.** So editing or deleting a transaction has to undo the
+   old amount and apply the new one. Recompute the balance from scratch instead,
+   or apply a delta of the wrong sign, and the money silently drifts — the screen
+   still renders, the number is just wrong. That is the failure this file exists
+   to catch.
+
+   Run with: npm test */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  addAccount, addCategory, addHolding, addTransaction, addWallet,
+  deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteWallet,
+  editTransaction, setBudget, updateAccount, updateCategory, updateHolding,
+  updateWallet,
+} from '../src/logic/mutate.ts';
+import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
+import { memoryStore } from '../src/logic/storage.ts';
+
+/* ---------------- a small, exact fixture ---------------- */
+
+function fixture() {
+  const wallets = [
+    { id: 'w_a', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '' },
+    { id: 'w_b', name: 'Savings', emoji: '🏦', tint: '#12a150', note: '' },
+    { id: 'w_inv', name: 'Investments', emoji: '📈', tint: '#00c805', note: '', investment: true },
+  ];
+  const accounts = [
+    { id: 'a_gbp', walletId: 'w_a', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balance: 100 },
+    { id: 'a_usd', walletId: 'w_a', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD', balance: 50 },
+    { id: 'a_inv', walletId: 'w_inv', name: 'Stocks', emoji: '📈', type: 'Investment', currency: 'GBP', balance: 0 },
+  ];
+  const categories = [
+    { id: 'c_food', name: 'Food', emoji: '🍽️', color: '#f5a524' },
+    { id: 'c_pay', name: 'Salary', emoji: '💷', color: '#12a150' },
+  ];
+  const transactions = [
+    { id: 't_1', accountId: 'a_gbp', date: '2026-01-02', amount: -10, cat: 'c_food', payee: 'Cafe' },
+    { id: 't_2', accountId: 'a_gbp', date: '2026-01-05', amount: -4.5, cat: 'c_food', payee: 'Bakery' },
+  ];
+  const holdings = [
+    { id: 'h_1', accountId: 'a_inv', kind: 'Stock', symbol: 'AAPL', name: 'Apple', qty: 2, avg: 100, price: 120, currency: 'GBP' },
+  ];
+  return { wallets, accounts, categories, transactions, holdings, budgets: [], planned: [] };
+}
+
+const bal = (d, id) => d.accounts.find((a) => a.id === id).balance;
+
+/** Unwrap an ok result, failing loudly on a refusal. */
+function ok(r) {
+  assert.equal(r.ok, true, `expected success, got: ${JSON.stringify(r)}`);
+  return r;
+}
+
+/* ---------------- add: the balance moves ---------------- */
+
+test('adding an expense moves the balance down by exactly the amount', () => {
+  const d = fixture();
+  const next = ok(addTransaction(d, { accountId: 'a_gbp', date: '2026-01-06', amount: -12.34, cat: 'c_food', payee: 'Tesco' })).data;
+  assert.equal(bal(next, 'a_gbp'), 87.66);
+});
+
+test('adding income moves the balance up', () => {
+  const d = fixture();
+  const next = ok(addTransaction(d, { accountId: 'a_gbp', date: '2026-01-06', amount: 250, cat: 'c_pay', payee: 'Work' })).data;
+  assert.equal(bal(next, 'a_gbp'), 350);
+});
+
+test('a transaction against an unknown account is refused, not silently dropped', () => {
+  const d = fixture();
+  const r = addTransaction(d, { accountId: 'a_nope', date: '2026-01-06', amount: -1, cat: 'c_food', payee: 'x' });
+  assert.equal(r.ok, false);
+  // The original is untouched, so a refused write cannot half-apply.
+  assert.equal(bal(d, 'a_gbp'), 100);
+  assert.equal(d.transactions.length, 2);
+});
+
+/* ---------------- edit: undo the old, apply the new ---------------- */
+
+test('editing an amount applies the difference, not the new amount again', () => {
+  const d = fixture();
+  // The balance is a running total that already reflects t_1 (-10). Editing it
+  // to -25 reverses the old amount (100 -> 110) and then applies the new one
+  // (110 -> 85). Applying the new amount *without* reversing the old would give
+  // 75, and applying it twice would give 60; 85 is the only correct figure.
+  const next = ok(editTransaction(d, 't_1', { amount: -25 })).data;
+  assert.equal(bal(next, 'a_gbp'), 85);
+  assert.equal(next.transactions.find((t) => t.id === 't_1').amount, -25);
+});
+
+test('editing an expense into income moves the balance the other way', () => {
+  const d = fixture();
+  // t_2 was -4.5; flipping it to +4.5 must add 9 back, giving 109.
+  const next = ok(editTransaction(d, 't_2', { amount: 4.5 })).data;
+  assert.equal(bal(next, 'a_gbp'), 109);
+});
+
+test('editing the amount to the same value changes nothing', () => {
+  const d = fixture();
+  const next = ok(editTransaction(d, 't_1', { amount: -10 })).data;
+  assert.equal(bal(next, 'a_gbp'), 100);
+});
+
+test('editing a non-amount field leaves the balance alone', () => {
+  const d = fixture();
+  const next = ok(editTransaction(d, 't_1', { payee: 'Pret', cat: 'c_pay' })).data;
+  assert.equal(bal(next, 'a_gbp'), 100);
+  assert.equal(next.transactions.find((t) => t.id === 't_1').payee, 'Pret');
+});
+
+test('moving a transaction to another account moves the money with it', () => {
+  const d = fixture();
+  const next = ok(editTransaction(d, 't_1', { accountId: 'a_usd' })).data;
+  // -10 leaves GBP (back to 110) and lands on USD (50 - 10 = 40).
+  assert.equal(bal(next, 'a_gbp'), 110);
+  assert.equal(bal(next, 'a_usd'), 40);
+});
+
+test('moving a transaction to another account and changing its amount does both', () => {
+  const d = fixture();
+  const next = ok(editTransaction(d, 't_1', { accountId: 'a_usd', amount: -3 })).data;
+  assert.equal(bal(next, 'a_gbp'), 110);   // the old -10 reversed
+  assert.equal(bal(next, 'a_usd'), 47);    // the new -3 applied
+});
+
+test('editing a transaction that does not exist is refused', () => {
+  const d = fixture();
+  assert.equal(editTransaction(d, 't_nope', { amount: -1 }).ok, false);
+});
+
+/* ---------------- delete: reverse exactly ---------------- */
+
+test('deleting an expense puts the money back', () => {
+  const d = fixture();
+  const next = ok(deleteTransaction(d, 't_1')).data;
+  assert.equal(bal(next, 'a_gbp'), 110);
+  assert.equal(next.transactions.length, 1);
+});
+
+test('deleting income takes the money back out', () => {
+  const d = fixture();
+  const withIncome = ok(addTransaction(d, { accountId: 'a_gbp', date: '2026-01-07', amount: 30, cat: 'c_pay', payee: 'Refund' })).data;
+  const next = ok(deleteTransaction(withIncome, withIncome.transactions[0].id)).data;
+  assert.equal(bal(next, 'a_gbp'), 100);
+});
+
+test('adding then deleting the same transaction leaves the balance exactly where it was', () => {
+  const d = fixture();
+  // The round-trip that a sign error breaks: add -7, delete it, expect the
+  // original 100 back — not 93 and not 107.
+  const added = ok(addTransaction(d, { accountId: 'a_gbp', date: '2026-01-08', amount: -7, cat: 'c_food', payee: 'Kiosk' })).data;
+  assert.equal(bal(added, 'a_gbp'), 93);
+  const removed = ok(deleteTransaction(added, added.transactions[0].id)).data;
+  assert.equal(bal(removed, 'a_gbp'), 100);
+});
+
+test('a hundred add/delete cycles do not drift the balance', () => {
+  // 0.10 is the classic value that will not round-trip through a float. If the
+  // balance were rebuilt from decimals rather than adjusted by delta, this is
+  // where the missing penny would show up.
+  let d = fixture();
+  for (let i = 0; i < 100; i++) {
+    const added = ok(addTransaction(d, { accountId: 'a_gbp', date: '2026-01-09', amount: -0.1, cat: 'c_food', payee: 'x' })).data;
+    d = ok(deleteTransaction(added, added.transactions[0].id)).data;
+  }
+  assert.equal(bal(d, 'a_gbp'), 100);
+});
+
+/* ---------------- accounts ---------------- */
+
+test('adding an account puts it in the wallet and starts it at zero', () => {
+  const d = fixture();
+  const next = ok(addAccount(d, { walletId: 'w_a', name: 'Monzo', emoji: '💳', type: 'Bank', currency: 'GBP' })).data;
+  assert.equal(next.accounts.length, 4);
+  const made = next.accounts.find((a) => a.name === 'Monzo');
+  assert.equal(made.balance, 0);
+  assert.equal(made.walletId, 'w_a');
+});
+
+test('an account with an unknown currency is refused', () => {
+  const d = fixture();
+  assert.equal(addAccount(d, { walletId: 'w_a', name: 'X', emoji: '💳', type: 'Bank', currency: 'NOTACURRENCY' }).ok, false);
+});
+
+test('an account in a wallet that does not exist is refused', () => {
+  const d = fixture();
+  assert.equal(addAccount(d, { walletId: 'w_nope', name: 'X', emoji: '💳', type: 'Bank', currency: 'GBP' }).ok, false);
+});
+
+test('updating an account changes its fields but never its balance by accident', () => {
+  const d = fixture();
+  const next = ok(updateAccount(d, 'a_gbp', { name: 'Main current', emoji: '🏛️' })).data;
+  assert.equal(next.accounts.find((a) => a.id === 'a_gbp').name, 'Main current');
+  assert.equal(bal(next, 'a_gbp'), 100);
+});
+
+test('deleting an account removes its transactions and holdings with it', () => {
+  const d = fixture();
+  const next = ok(deleteAccount(d, 'a_inv')).data;
+  assert.equal(next.accounts.find((a) => a.id === 'a_inv'), undefined);
+  // h_1 belonged to a_inv; leaving it would be a holding with no account.
+  assert.equal(next.holdings.length, 0);
+});
+
+test('deleting an account takes its transactions out of the ledger too', () => {
+  const d = fixture();
+  const next = ok(deleteAccount(d, 'a_gbp')).data;
+  assert.equal(next.transactions.length, 0);
+});
+
+/* ---------------- wallets ---------------- */
+
+test('adding a wallet adds it', () => {
+  const d = fixture();
+  const next = ok(addWallet(d, { name: 'Travel', emoji: '✈️', tint: '#7b5cff' })).data;
+  assert.equal(next.wallets.length, 4);
+});
+
+test('a wallet still holding accounts is not deleted', () => {
+  const d = fixture();
+  const r = deleteWallet(d, 'w_a');
+  // Deleting a group must not silently delete the money inside it. The caller
+  // is told why so the screen can say what to do first.
+  assert.equal(r.ok, false);
+  assert.match(r.ok === false ? r.error : '', /account/i);
+});
+
+test('an empty wallet is deleted', () => {
+  const d = fixture();
+  const emptied = ok(deleteAccount(d, 'a_gbp')).data;
+  const emptied2 = ok(deleteAccount(emptied, 'a_usd')).data;
+  const r = deleteWallet(emptied2, 'w_a');
+  assert.equal(r.ok, true);
+  assert.equal(r.ok === true ? r.data.wallets.find((w) => w.id === 'w_a') : null, undefined);
+});
+
+/* ---------------- holdings ---------------- */
+
+test('adding a holding puts it in the account', () => {
+  const d = fixture();
+  const next = ok(addHolding(d, { accountId: 'a_inv', kind: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500', qty: 3, avg: 60, price: 72, currency: 'GBP' })).data;
+  assert.equal(next.holdings.length, 2);
+  assert.equal(next.holdings.find((h) => h.symbol === 'VUSA').qty, 3);
+});
+
+test('a holding with a zero or negative quantity is refused', () => {
+  const d = fixture();
+  assert.equal(addHolding(d, { accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 0, avg: 1, price: 1, currency: 'GBP' }).ok, false);
+});
+
+test('a holding in a non-investment account is refused', () => {
+  const d = fixture();
+  // a_gbp is a Bank account; a position belongs in an Investment account.
+  assert.equal(addHolding(d, { accountId: 'a_gbp', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP' }).ok, false);
+});
+
+test('updating a holding changes the price without touching the quantity', () => {
+  const d = fixture();
+  const next = ok(updateHolding(d, 'h_1', { price: 150 })).data;
+  const h = next.holdings.find((x) => x.id === 'h_1');
+  assert.equal(h.price, 150);
+  assert.equal(h.qty, 2);
+});
+
+test('deleting a holding removes it', () => {
+  const d = fixture();
+  const next = ok(deleteHolding(d, 'h_1')).data;
+  assert.equal(next.holdings.length, 0);
+});
+
+/* ---------------- categories ---------------- */
+
+test('adding a category adds it', () => {
+  const d = fixture();
+  const next = ok(addCategory(d, { name: 'Coffee', emoji: '☕', color: '#8b5e3c' })).data;
+  assert.equal(next.categories.length, 3);
+});
+
+test('a category still used by a transaction is not deleted', () => {
+  const d = fixture();
+  const r = deleteCategory(d, 'c_food');
+  // Deleting it would leave t_1 and t_2 pointing at a category that is gone.
+  assert.equal(r.ok, false);
+});
+
+test('an unused category is deleted', () => {
+  const d = fixture();
+  const next = ok(deleteCategory(d, 'c_pay')).data;
+  assert.equal(next.categories.find((c) => c.id === 'c_pay'), undefined);
+});
+
+test('updating a category renames it in place', () => {
+  const d = fixture();
+  const next = ok(updateCategory(d, 'c_food', { name: 'Eating out' })).data;
+  assert.equal(next.categories.find((c) => c.id === 'c_food').name, 'Eating out');
+});
+
+/* ---------------- budgets ---------------- */
+
+test('setting a budget for a category adds it, then updates it', () => {
+  const d = fixture();
+  const once = ok(setBudget(d, 'c_food', 200)).data;
+  assert.equal(once.budgets.length, 1);
+  assert.equal(once.budgets[0].limit, 200);
+  const twice = ok(setBudget(once, 'c_food', 250)).data;
+  assert.equal(twice.budgets.length, 1);
+  assert.equal(twice.budgets[0].limit, 250);
+});
+
+/* ---------------- persistence: the edits survive a reload ---------------- */
+
+test('edits survive a save and load round-trip', () => {
+  const store = memoryStore();
+  let d = fixture();
+  d = ok(addTransaction(d, { accountId: 'a_gbp', date: '2026-01-10', amount: -12.34, cat: 'c_food', payee: 'Tesco' })).data;
+  d = ok(editTransaction(d, 't_1', { amount: -25 })).data;
+  d = ok(addAccount(d, { walletId: 'w_b', name: 'Rainy day', emoji: '☔', type: 'Savings', currency: 'GBP' })).data;
+  saveData(store, d);
+
+  const reloaded = loadData(store).data;
+  // 100, less the new -12.34, then t_1 moved from -10 to -25 (+10, -25).
+  assert.equal(bal(reloaded, 'a_gbp'), 72.66);
+  assert.equal(reloaded.accounts.find((a) => a.name === 'Rainy day').balance, 0);
+  assert.equal(reloaded.transactions.find((t) => t.id === 't_1').amount, -25);
+});
+
+test('a balance adjusted by deltas round-trips through minor units without drift', () => {
+  // The balance is a decimal in the domain but minor units on disk. A sequence
+  // of edits must not lose a penny when it is written and read back.
+  const store = memoryStore();
+  let d = fixture();
+  for (const amt of [-0.1, -0.2, 0.3, -12.34, 0.04]) {
+    d = ok(addTransaction(d, { accountId: 'a_gbp', date: '2026-01-11', amount: amt, cat: 'c_food', payee: 'x' })).data;
+  }
+  saveData(store, d);
+  const reloaded = loadData(store).data;
+  assert.equal(bal(reloaded, 'a_gbp'), fromStored(toStored(reloaded)).accounts.find((a) => a.id === 'a_gbp').balance);
+});

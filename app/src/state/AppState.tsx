@@ -11,7 +11,7 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
-import type { CurrencyCode } from '../types';
+import type { AccountType, CurrencyCode, HoldingKind } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
 import { ageLabel, isStale, loadRates, memoryCache, seedRates, type Rates } from '../logic/rates';
@@ -20,6 +20,17 @@ import { defaultStore, readBool, readChoice, type KeyValueStore } from '../logic
 import {
   clearData, loadData, saveData, withContext, type LoadedData,
 } from '../logic/store';
+import {
+  addAccount as addAccountOp, addCategory as addCategoryOp, addHolding as addHoldingOp,
+  addTransaction as addTransactionOp, addWallet as addWalletOp,
+  deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
+  deleteHolding as deleteHoldingOp, deleteTransaction as deleteTransactionOp, deleteWallet as deleteWalletOp,
+  editTransaction as editTransactionOp, setBudget as setBudgetOp,
+  updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
+  updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
+  type AccountInput, type AccountPatch, type CategoryInput, type HoldingInput, type HoldingPatch,
+  type Result, type TransactionInput, type TransactionPatch, type WalletInput,
+} from '../logic/mutate';
 
 /** The currencies the demo data actually uses, so the app opens on real figures. */
 const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
@@ -55,15 +66,39 @@ interface AppState {
   seeded: boolean;
 
   /** Add a transaction to an account. `amount` is signed and in the account's
-      currency; it is converted to minor units for storage and the account
-      balance moves with it. */
-  addTransaction: (input: {
-    accountId: string;
-    date: string;
-    amount: number;
-    cat: string;
-    payee: string;
-  }) => void;
+      currency; the account balance moves with it. Returns a refusal when the
+      account is unknown or the amount is zero. */
+  addTransaction: (input: TransactionInput) => Result;
+
+  /** Change a transaction. The balance is adjusted by the difference, so an
+      edit of the amount does not double-count. */
+  editTransaction: (id: string, patch: TransactionPatch) => Result;
+
+  /** Remove a transaction and reverse it from the balance. */
+  deleteTransaction: (id: string) => Result;
+
+  /** Add an account to a wallet. Starts at zero unless a balance is given. */
+  addAccount: (input: AccountInput) => Result;
+  updateAccount: (id: string, patch: AccountPatch) => Result;
+  /** Remove an account, taking its transactions and holdings with it. */
+  deleteAccount: (id: string) => Result;
+
+  addWallet: (input: WalletInput) => Result;
+  updateWallet: (id: string, patch: Partial<WalletInput>) => Result;
+  /** Remove a wallet. Refused while it still holds accounts. */
+  deleteWallet: (id: string) => Result;
+
+  addHolding: (input: HoldingInput) => Result;
+  updateHolding: (id: string, patch: HoldingPatch) => Result;
+  deleteHolding: (id: string) => Result;
+
+  addCategory: (input: CategoryInput) => Result;
+  updateCategory: (id: string, patch: Partial<CategoryInput>) => Result;
+  /** Remove a category. Refused while a transaction or budget still uses it. */
+  deleteCategory: (id: string) => Result;
+
+  setBudget: (cat: string, limit: number) => Result;
+  deleteBudget: (cat: string) => Result;
 
   /** Erase all stored data and reload the seed. */
   resetData: () => void;
@@ -179,6 +214,22 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     [loaded, displayCurrency, rates],
   );
 
+  /* Every dataset change goes through here: run the pure mutation against the
+     current data, and only if it succeeded persist and adopt the result. A
+     refusal leaves the dataset exactly as it was, so a screen can show the
+     reason without the state having half-moved. */
+  const apply = (op: (d: LoadedData) => Result): Result => {
+    const result = op(loaded);
+    if (result.ok) {
+      saveData(kv, result.data);
+      setLoaded(result.data);
+      // The seed is no longer what is on screen the moment the user changes
+      // anything, so stop calling it untouched data.
+      setSeeded(false);
+    }
+    return result;
+  };
+
   // Every setter writes through to the store. Kept as small named functions
   // rather than a generic persist(), so the key each value uses is visible at
   // the point the value changes.
@@ -211,33 +262,28 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     seeded,
 
-    addTransaction: (input) => {
-      setLoaded((prev) => {
-        const account = prev.accounts.find((a) => a.id === input.accountId);
-        if (!account) return prev;
-        // The balance moves with the transaction, so a new expense is reflected
-        // in the account straight away rather than only in the ledger.
-        const next: LoadedData = {
-          ...prev,
-          accounts: prev.accounts.map((a) =>
-            a.id === input.accountId ? { ...a, balance: a.balance + input.amount } : a,
-          ),
-          transactions: [
-            {
-              id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-              accountId: input.accountId,
-              date: input.date,
-              amount: input.amount,
-              cat: input.cat,
-              payee: input.payee,
-            },
-            ...prev.transactions,
-          ],
-        };
-        saveData(kv, next);
-        return next;
-      });
-    },
+    addTransaction: (input) => apply((d) => addTransactionOp(d, input)),
+    editTransaction: (id, patch) => apply((d) => editTransactionOp(d, id, patch)),
+    deleteTransaction: (id) => apply((d) => deleteTransactionOp(d, id)),
+
+    addAccount: (input) => apply((d) => addAccountOp(d, input)),
+    updateAccount: (id, patch) => apply((d) => updateAccountOp(d, id, patch)),
+    deleteAccount: (id) => apply((d) => deleteAccountOp(d, id)),
+
+    addWallet: (input) => apply((d) => addWalletOp(d, input)),
+    updateWallet: (id, patch) => apply((d) => updateWalletOp(d, id, patch)),
+    deleteWallet: (id) => apply((d) => deleteWalletOp(d, id)),
+
+    addHolding: (input) => apply((d) => addHoldingOp(d, input)),
+    updateHolding: (id, patch) => apply((d) => updateHoldingOp(d, id, patch)),
+    deleteHolding: (id) => apply((d) => deleteHoldingOp(d, id)),
+
+    addCategory: (input) => apply((d) => addCategoryOp(d, input)),
+    updateCategory: (id, patch) => apply((d) => updateCategoryOp(d, id, patch)),
+    deleteCategory: (id) => apply((d) => deleteCategoryOp(d, id)),
+
+    setBudget: (cat, limit) => apply((d) => setBudgetOp(d, cat, limit)),
+    deleteBudget: (cat) => apply((d) => deleteBudgetOp(d, cat)),
 
     resetData: () => {
       clearData(kv);

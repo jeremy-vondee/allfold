@@ -3,11 +3,13 @@
    The prototype has five tabs, a centre add button, and pushed screens (a wallet,
    an account, a holding, a currency). That is a small enough graph to model
    directly rather than pull in a navigation library — a router would add a
-   dependency and a config file for four routes.
+   dependency and a config file for a handful of routes.
 
-   Modelled as data: the current tab plus an optional pushed route. A route
-   carries a name and an id, exactly as the prototype's S.route does, so the two
-   read the same. */
+   Modelled as a **stack** rather than a single route. A single route was enough
+   while every pushed screen was reached from a tab, but the editors changed
+   that: an account editor is opened *from* an account screen, and closing it has
+   to return to that account, not drop the user back on the tab. `route` is the
+   top of the stack; `push` adds, `back` pops. */
 
 import { createContext, useContext, useMemo, useState } from 'react';
 import React from 'react';
@@ -18,11 +20,23 @@ export type Route =
   | { name: 'wallet'; id: string }
   | { name: 'account'; id: string }
   | { name: 'holding'; id: string }
-  | { name: 'currency'; id: string };
+  | { name: 'currency'; id: string }
+  /** Editors. `id` is the thing being edited, or a sentinel for "new": the
+      editors read it, so the route stays a plain (name, id) pair. */
+  | { name: 'editWallet'; id: string }
+  | { name: 'editAccount'; id: string }
+  | { name: 'editHolding'; id: string }
+  | { name: 'editCategory'; id: string }
+  | { name: 'editTransaction'; id: string };
 
 interface Nav {
   tab: Tab;
+  /** The top of the stack, or null when a tab is showing on its own. */
   route: Route | null;
+  /** The whole stack, bottom first. Exposed so the frame can render the screen
+      *under* a modal editor: the editor sits on top, but what it was opened from
+      must stay visible behind it. */
+  stack: Route[];
   setTab: (t: Tab) => void;
   push: (r: Route) => void;
   back: () => void;
@@ -32,22 +46,23 @@ const Ctx = createContext<Nav | null>(null);
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [tab, setTabState] = useState<Tab>('wallets');
-  const [route, setRoute] = useState<Route | null>(null);
+  const [stack, setStack] = useState<Route[]>([]);
 
   const value = useMemo<Nav>(
     () => ({
       tab,
-      route,
-      // Switching tabs clears the pushed route: landing on a tab and still being
+      route: stack.length ? stack[stack.length - 1] : null,
+      stack,
+      // Switching tabs clears the stack: landing on a tab and still being
       // inside a wallet from the other tab would be disorienting.
       setTab: (t) => {
-        setRoute(null);
+        setStack([]);
         setTabState(t);
       },
-      push: (r) => setRoute(r),
-      back: () => setRoute(null),
+      push: (r) => setStack((s) => [...s, r]),
+      back: () => setStack((s) => s.slice(0, -1)),
     }),
-    [tab, route],
+    [tab, stack],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

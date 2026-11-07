@@ -130,21 +130,30 @@ export function WalletsScreen() {
       <SectionHead
         title={`WALLETS IN ${primary}`}
         action="+ New"
-        onAction={() => nav.push({ name: 'wallet', id: '__add__' })}
+        onAction={() => nav.push({ name: 'editWallet', id: 'new' })}
       />
 
       {wallets.map((w) => {
         const list = data.accounts.filter((a) => a.walletId === w.id && a.currency === primary);
-        if (list.length === 0) return null;
+        const otherCount = data.accounts.filter((a) => a.walletId === w.id && a.currency !== primary).length;
         const total = list.reduce((sum, a) => sum + a.balance, 0);
+        // Every wallet is shown, including a new one with nothing in it yet —
+        // otherwise a wallet would vanish the moment it was created, with no way
+        // back to it to add the first account.
+        const subtitle =
+          list.length === 0
+            ? otherCount > 0
+              ? `${otherCount} in other currencies`
+              : 'No accounts yet'
+            : `${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${primary}`;
         return (
           <Card key={w.id} onPress={() => nav.push({ name: 'wallet', id: w.id })}>
             <Row
               last
               avatar={<Avatar label={w.emoji} />}
               title={w.name}
-              subtitle={`${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${primary}`}
-              amount={<AmountText text={figure(total, primary, ROW_ROOM)} />}
+              subtitle={subtitle}
+              amount={list.length > 0 ? <AmountText text={figure(total, primary, ROW_ROOM)} /> : undefined}
               right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
             />
           </Card>

@@ -66,6 +66,12 @@ export function WalletScreen({ id }: { id: string }) {
         <Text style={s.note}>{wallet.note}</Text>
       </Hero>
 
+      <SectionHead
+        title="THIS WALLET"
+        action="Edit"
+        onAction={() => nav.push({ name: 'editWallet', id: wallet.id })}
+      />
+
       {currencies.length > 1 ? (
         <>
           <SectionHead title="CURRENCY IN THIS WALLET" />
@@ -119,6 +125,14 @@ export function WalletScreen({ id }: { id: string }) {
             />
           ))
         )}
+        <Row
+          last
+          onPress={() => nav.push({ name: 'editAccount', id: `new:${wallet.id}` })}
+          avatar={<Avatar label="＋" />}
+          title="Add an account"
+          subtitle={`A place money sits, in one currency`}
+          right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+        />
       </Card>
 
       {all.length > list.length ? (

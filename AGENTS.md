@@ -441,6 +441,39 @@ dataset from `logic/store.ts`, which reads and writes one blob through the
 When this grows past a few thousand rows, the swap is SQLite behind the same
 `KeyValueStore` shape — `store.ts` is the only file that changes.
 
+### Editing (Phase 3 — done)
+The app was read-only in practice: you could look at the seeded data but not
+change it. Accounts, wallets, categories, transactions and holdings can now be
+added, edited and deleted, each from the screen that shows it.
+
+- **Mutations are pure and live in `logic/mutate.ts`.** Every function takes the
+  domain data and returns new data plus a `Result` (`{ ok }` or `{ ok: false,
+  error }`). They do no I/O and read no React state, so they are tested directly
+  in `tests/mutate.test.mjs` without a renderer or a store.
+- **`AppState` owns one `apply` helper.** It runs a mutation, and on success
+  writes the result through `saveData` and updates state. Every editor goes
+  through this, so no screen can save without persisting.
+- **An account `balance` is a stored running total, not derived from its
+  transactions.** Nothing recomputes it from the ledger. So editing or deleting
+  a transaction must **reverse the old amount and then apply the new one** —
+  `editTransaction` applies `new − old` to the account. Skipping the reversal, or
+  recomputing the balance from transactions, silently drifts it away from the
+  stored figure the user sees.
+- **A budget `spent` is its own figure, not `spendByCat`.** The stored value and
+  the computed spend do not agree (the seed's `spent` is a snapshot). Do not
+  "fix" a budget by recomputing `spent` from transactions; it is a separate
+  number the user owns.
+- **Editors are modal sheets over the screen that opened them**, and navigation
+  is a real back-stack (`state/nav.tsx`). Opening an editor pushes; saving or
+  cancelling pops back to the exact screen underneath. An editor is reachable
+  from more than one screen (a holding from Invest *and* from an account), so it
+  must not assume where it came from.
+- **A new wallet with no accounts still shows.** The wallet list renders every
+  wallet and labels an empty one "No accounts yet" — filtering empty wallets out
+  made a freshly created wallet vanish with no way back to add its first account.
+- **Holdings show for an Investment account even when it is empty**, otherwise
+  there is no entry point to add the first holding to a new investment account.
+
 ### Logo and icons
 The mark is hand-built vector art, not AI. `design/logo/src/make_logo.py` emits
 plain SVG from coordinate geometry — the SVG is the source of truth and the PNGs
