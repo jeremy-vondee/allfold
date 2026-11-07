@@ -441,6 +441,24 @@ dataset from `logic/store.ts`, which reads and writes one blob through the
 When this grows past a few thousand rows, the swap is SQLite behind the same
 `KeyValueStore` shape — `store.ts` is the only file that changes.
 
+### Logo and icons
+The mark is hand-built vector art, not AI. `design/logo/src/make_logo.py` emits
+plain SVG from coordinate geometry — the SVG is the source of truth and the PNGs
+are rasterised from it, so a colour or angle change is one edit and a re-render.
+Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships**.
+- Regenerate: `python3 design/logo/src/make_logo.py` -> `design/logo/out/*.svg`.
+- Rasterise with headless Chromium (`omitBackground: true` for transparency),
+  run from `app/` so `playwright-core` resolves.
+- `assets/icon.png` is full-bleed and square on purpose: the OS applies its own
+  rounded mask, so a pre-rounded icon gets double-masked on iOS.
+- `assets/adaptive-icon.png` is Android's transparent foreground; the mark is
+  smaller there because Android crops the outer third. Background is in `app.json`.
+- Brand blue is `#2f6bff` (light) / `#5b8cff` (dark) — see `src/ui/theme.ts`.
+- AI image models were tried and rejected for this: the free tier exposes one
+  small model, ignores styling instructions, gives a near-white rather than
+  transparent background, and is rate-limited to one image per 45 seconds.
+  Use them for mood art, never for a mark.
+
 ### Things that will bite
 - **Rate direction.** The feed quotes *units per GBP*; the app stores *GBP per unit*.
   Invert once, on ingest. A double inversion gives a plausible-looking wrong number
