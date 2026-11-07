@@ -38,7 +38,7 @@ python3 -m http.server 12000
 | 5 | Budgets and planned payments | |
 | 6 | Reports and charts | |
 | 7 | Investments: holdings, instrument search, allocation pie | |
-| 8 | Live prices (Twelve Data + CoinGecko + Frankfurter) | |
+| 8 | Prices: delayed quotes behind one seam, needs our own CORS proxy | |
 | 9 | Sync: auth, zero-knowledge E2EE, push/pull | |
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON) | |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | |

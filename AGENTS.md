@@ -494,6 +494,37 @@ added, edited and deleted, each from the screen that shows it.
   `contentContainerStyle` carries `paddingTop: 12` there. Check the first child
   when adding a screen.
 
+### Investments and market data (Phase 7–8, decided)
+Jeremy's answers, 2026-11-06, to the four open questions:
+1. **Provider:** the free/fast one with the shortest delay, accepting that a
+   swappable adapter can be replaced later if it disappoints.
+2. **Search:** full symbol lookup, not a fixed list.
+3. **Pie:** one allocation pie covering stocks *and* ETFs together, and holdings
+   may sit in different currencies inside it.
+4. **Approach:** start with the established REST option; change it only if the
+   data is not good enough.
+
+Consequences to build to:
+- **Trading 212 has no public portfolio API.** Holdings are entered by hand or
+  imported; the app does not pretend to read the broker. A "pie" is therefore an
+  allocation the user builds, which is exactly what the allocation donut already
+  is — no broker link is needed for the pie feature.
+- **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
+  `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
+  module, so swapping providers touches one file. `Holding.price` stays the
+  in-memory figure and stands in when a quote is missing, exactly as
+  `Holding.avg` does for cost.
+- **A holding already carries its own `currency`** (`types.ts`), so a
+  multi-currency pie needs no schema change: convert each slice to the display
+  currency with the rates already in `data.rates`.
+- **CORS is the same wall FX hit.** Every candidate stock/ETF feed needs a
+  server-side proxy from a browser (Twelve Data, Finnhub, Yahoo all lack CORS).
+  CoinGecko (crypto) and the FX feeds do send CORS. So Phase 8 needs a small
+  proxy we control (Cloudflare Worker, free tier) before any of it is "live".
+- **Never say "live" unless it is.** Twelve Data's free tier is delayed; the UI
+  must label the freshness the way the FX line already does. This is the
+  documented expectation bug: Jeremy was told FX was real-time when it was daily.
+
 ### Logo and icons
 The mark is hand-built vector art, not AI. `design/logo/src/make_logo.py` emits
 plain SVG from coordinate geometry — the SVG is the source of truth and the PNGs
