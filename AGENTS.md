@@ -517,10 +517,13 @@ Consequences to build to:
 - **A holding already carries its own `currency`** (`types.ts`), so a
   multi-currency pie needs no schema change: convert each slice to the display
   currency with the rates already in `data.rates`.
-- **CORS is the same wall FX hit.** Every candidate stock/ETF feed needs a
-  server-side proxy from a browser (Twelve Data, Finnhub, Yahoo all lack CORS).
-  CoinGecko (crypto) and the FX feeds do send CORS. So Phase 8 needs a small
-  proxy we control (Cloudflare Worker, free tier) before any of it is "live".
+- **CORS is not the wall it looked like for Twelve Data.** The earlier note that
+  every stock feed lacks CORS was wrong for this one: `api.twelvedata.com` sends
+  `access-control-allow-origin: *`, so the browser calls it directly and no proxy
+  is needed (verified 2026-11-06, `curl -D -` on `/quote?symbol=AAPL`). Yahoo
+  still has no CORS header, and that remains the case for FX. Keep the provider
+  behind the seam so a swap to a CORS-less feed only means adding a proxy in one
+  module.
 - **Never say "live" unless it is.** Twelve Data's free tier is delayed; the UI
   must label the freshness the way the FX line already does. This is the
   documented expectation bug: Jeremy was told FX was real-time when it was daily.
