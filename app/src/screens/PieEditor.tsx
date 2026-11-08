@@ -19,12 +19,12 @@
    every slice the same, with the remainder on the first so the total is exactly
    100 rather than 99.99. */
 
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Button, Choice, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
+import { Button, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
 import { Avatar, Divider } from '../ui/components';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -36,7 +36,6 @@ import { Text } from '../ui/Text';
 export function PieEditor({ id }: { id?: string }) {
   const app = useApp();
   const nav = useNav();
-  const { palette: p } = useTheme();
 
   const wallet = id ? app.data.wallets.find((w) => w.id === id) : undefined;
 
@@ -61,8 +60,6 @@ function CreatePie({ onClose }: { onClose: () => void }) {
     () => remainingPieTemplates(app.data.wallets.map((w) => w.name)),
     [app.data.wallets],
   );
-
-  const slices = template?.slices ?? [];
 
   const save = () => {
     if (!template) {

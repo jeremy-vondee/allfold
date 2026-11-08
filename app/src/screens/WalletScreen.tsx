@@ -7,7 +7,6 @@
    so each account is shown in its own currency and the hero and donut convert
    them into the wallet's reporting one. */
 
-import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { type } from '../ui/theme';

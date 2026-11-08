@@ -14,8 +14,7 @@
      that admits it is not built.
    - Short numbers and flip-to-hide are real, and persisted. */
 
-import React from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -349,15 +348,6 @@ const s = StyleSheet.create({
   pickMeta: { flex: 1, minWidth: 0 },
   pickTitle: { fontSize: 15, fontFamily: font.bold },
   pickSub: { fontSize: type.label, marginTop: 1 },
-  ledgerChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
   statRow: {
     flexDirection: 'row',
     alignItems: 'center',

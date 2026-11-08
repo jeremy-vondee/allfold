@@ -65,7 +65,7 @@ export const SEED_GBP_PER_UNIT: Record<CurrencyCode, number> = {
 
 /** GBP per 1 unit, seeded. Used before the first fetch and when offline with no
     cache. */
-export function seedRates(now: number = Date.now()): Rates {
+export function seedRates(): Rates {
   return { gbpPerUnit: { ...SEED_GBP_PER_UNIT }, fetchedAt: 0, source: 'seed' };
 }
 
@@ -209,7 +209,7 @@ export async function loadRates(
   } catch {
     // Offline, or the feed is down. An old rate beats no rate, and its age is
     // carried with it so the UI can say so.
-    return cached ?? seedRates(now);
+    return cached ?? seedRates();
   }
 }
 

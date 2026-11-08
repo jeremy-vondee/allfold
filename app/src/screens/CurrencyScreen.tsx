@@ -4,7 +4,7 @@
    "each currency is its own book" idea concrete: only this currency's accounts
    and transactions, nothing converted, nothing mixed in from another currency. */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';

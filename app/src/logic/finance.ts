@@ -586,7 +586,6 @@ export const PERIODS = [
 export type PeriodName = (typeof PERIODS)[number];
 
 export const COMPARE_MODES = ['Previous period', 'Previous year'] as const;
-export type CompareMode = (typeof COMPARE_MODES)[number];
 
 /** The window for a named period, plus the equivalent earlier window.
 

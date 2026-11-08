@@ -539,7 +539,6 @@ export function DeleteButton({
   onConfirm: () => void;
   disabled?: boolean;
 }) {
-  const { palette: p } = useTheme();
   const [confirming, setConfirming] = useState(false);
 
   if (!confirming) {

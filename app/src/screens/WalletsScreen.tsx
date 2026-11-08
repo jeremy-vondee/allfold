@@ -9,7 +9,6 @@
    That is why the screen leads with the primary currency's balance and shows the
    per-currency ledgers underneath, rather than one blended number. */
 
-import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
@@ -19,7 +18,7 @@ import { RateNote } from '../ui/RateNote';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
-  activeCurrencies, currencyTotals, netWorth, portfolioValue, totalsByCurrency, periodRange, walletValue,
+  activeCurrencies, currencyTotals, netWorth, portfolioValue, walletValue,
 } from '../logic/finance';
 import { conv, figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { currencyInfo, isKnownCurrency } from '../data/currencies';

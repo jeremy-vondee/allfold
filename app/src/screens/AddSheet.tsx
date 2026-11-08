@@ -14,12 +14,12 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useReducedMotion } from '../ui/a11y';
-import { Avatar, Chip, Figure, Row } from '../ui/components';
+import { Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
 import { capitalise, CategoryField, Choice, ListPicker } from '../ui/forms';
 import { useApp } from '../state/AppState';
-import { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo';
+import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
 import { isTermKind } from '../logic/term';
 import { fxBetween, investPrerequisite, transferDestination, ymd } from '../logic/finance';
@@ -349,7 +349,7 @@ function TransferForm({
   // testable without a browser.
   const dest = transferDestination(data, from, destCurrency, toWallet);
   const destCurrencyHasWallet = !dest.needsWallet;
-  const destCurrencyHasAccount = !dest.needsAccount;
+
   // Currencies offered in the "to" step: the source's own first, then every
   // active currency, then any an account already uses (so a ledger currency is
   // never un-reachable). Deduped, source first.

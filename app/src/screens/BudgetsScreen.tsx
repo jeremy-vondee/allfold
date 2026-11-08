@@ -3,7 +3,6 @@
    Ported from the prototype's screenBudgets. The bar turns amber near the limit
    and red past it, so the state is readable before the number is. */
 
-import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
@@ -11,7 +10,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress } from '../ui/components';
 import { useApp } from '../state/AppState';
 import { categoryById } from '../logic/finance';
-import { figure, heroStr, HERO_ROOM, ROW_ROOM } from '../logic/money';
+import { figure, HERO_ROOM, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
 export function BudgetsScreen() {

@@ -14,7 +14,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useNav, type Tab } from '../state/nav';
-import { MaybeHidden } from './components';
+
 import { useApp } from '../state/AppState';
 import { Text } from './Text';
 

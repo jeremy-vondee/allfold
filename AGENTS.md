@@ -58,8 +58,8 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 338 tests, no network. `node --test "tests/*.test.mjs"` also works. |
-| `npm run typecheck` | `tsc --noEmit`. No output means clean. |
+| `npm test` | 405 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
 | `npm run preview` | Serves `dist/` on port 12000 via `serve.py` (no-store). |
@@ -98,7 +98,7 @@ so a reload always picks up the current bundle.
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
 | `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template), `manifest.json` (PWA), and stable icon URLs. |
-| `app/tests/` | 244 tests across 12 files, `node --test`, no network. |
+| `app/tests/` | 405 tests across 16 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -110,6 +110,12 @@ Conventions:
   app.
 - New rules go in `logic/`, not in a screen. A screen is not a guard: if a rule
   matters, the mutation enforces it too.
+- **Keep the tree free of dead code.** The project holds at zero unused imports,
+  locals, parameters and exports: `tsc --noEmit --noUnusedLocals --noUnusedParameters`
+  is clean, and no exported symbol is unreferenced. When you remove a feature,
+  remove what it left behind — an orphaned export, a style key nothing reads, an
+  asset no code imports (the bundle only ships `assets/icon.png`; a folder of
+  images no `require` reaches is dead weight, not a fallback).
 
 ## Frameworks — considered and settled
 

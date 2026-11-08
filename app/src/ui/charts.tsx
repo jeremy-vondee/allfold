@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { donutFigureSize } from '../logic/money';
 import { font, type } from './theme';
@@ -285,37 +285,6 @@ export function TrendChart({
         </SvgText>
       ))}
     </Svg>
-    </MaybeHidden>
-  );
-}
-
-/** A small line with no fill, for a holding's price history. */
-export function MiniLine({
-  points,
-  color,
-  height = 40,
-}: {
-  points: number[];
-  color?: string;
-  height?: number;
-}) {
-  const { palette: p } = useTheme();
-  const width = 100;
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  const range = max - min || 1;
-  const d = points
-    .map((pt, i) => {
-      const x = (i / (points.length - 1)) * width;
-      const y = height - ((pt - min) / range) * (height - 6) - 3;
-      return `${i ? 'L' : 'M'}${x},${y}`;
-    })
-    .join(' ');
-  return (
-    <MaybeHidden>
-      <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
-        <Path d={d} fill="none" stroke={color ?? p.accent} strokeWidth={2} strokeLinejoin="round" />
-      </Svg>
     </MaybeHidden>
   );
 }
