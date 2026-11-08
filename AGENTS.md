@@ -944,6 +944,27 @@ sum of the demo seed converted. Two consequences worth remembering:
   counted twice (once as cash, again as its holdings). Do not reintroduce an
   id-prefix test for this.
 
+### Trade form: the amount is in the account's currency, the price is not
+
+`TradeEditor` has three sizing fields — Amount, Quantity, Price per unit — and
+`logic/orderSize.ts#resolveSize` keeps them consistent. The one non-obvious rule:
+**Amount is in the account's currency, Price per unit is in the instrument's**,
+and `resolveSize` takes the FX rate so that `amount = qty × price × rate`. Skip
+the rate and a £200 order of a $100 share yields 2 units (£50 too much). The
+rate passed is `usedRate` (the dated one when the fetch found it, else live).
+
+`resolveSize`'s second argument is an *anchor* (`'amount' | 'qty'`), not
+"last edited": the anchor is the figure the user is fixing, and correcting the
+price moves the other side of it. The price is never an anchor.
+
+The FX fee is Trading 212's 0.15% (`T212_FX_FEE_RATE`), on the *converted*
+amount, and is **recorded on the trade as `fxFee`, separate from `fee`** — it
+moves real cash, so it is persisted through `store.ts` (optional field; an old
+blob without it loads unchanged) and shown in the holding's trade history. A
+`fetchPriceOn` (Twelve Data `/eod`) and `fxOn` (Frankfurter/ECB) pre-fill the
+price and rate for a back-dated trade; both return undefined on a day the market
+was shut and leave the user's own figures untouched.
+
 ### Known gaps
 
 - **No budgets or planned-payment editor.** The data displays but cannot be edited

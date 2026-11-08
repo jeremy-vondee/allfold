@@ -238,6 +238,13 @@ export function HoldingScreen({ id }: { id: string }) {
                   ) : t.fxRate !== 1 ? (
                     <Text style={{ fontSize: 11, color: p.text3, marginTop: 2 }}>
                       at {t.fxRate.toFixed(4)} {account?.currency}/{t.currency}
+                      {t.fxFee !== undefined
+                        ? ` · FX fee ${figure(t.fxFee, account?.currency ?? t.currency, ROW_ROOM)}`
+                        : ''}
+                    </Text>
+                  ) : t.fxFee !== undefined ? (
+                    <Text style={{ fontSize: 11, color: p.text3, marginTop: 2 }}>
+                      FX fee {figure(t.fxFee, account?.currency ?? t.currency, ROW_ROOM)}
                     </Text>
                   ) : undefined
                 }

@@ -439,6 +439,47 @@ test('selling everything removes the position but keeps the trade history', () =
   assert.equal(bal(next, 'a_inv'), 300);
 });
 
+test('the FX conversion fee is charged on top of the commission and recorded apart', () => {
+  const d = fixture();
+  // A USD instrument in a GBP account. 2 x 100 USD at 0.8 = 160 GBP converted;
+  // commission 1.50 and an FX fee of 0.24 (0.15% of 160).
+  const next = ok(recordTrade(d, {
+    accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 2, price: 100,
+    fee: 1.5, fxFee: 0.24, fxRate: 0.8,
+    instrument: { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'USD' },
+  })).data;
+  assert.equal(next.trades[0].cash, -161.74, 'converted cost plus both charges');
+  assert.equal(next.trades[0].fee, 1.5, 'commission recorded on its own');
+  assert.equal(next.trades[0].fxFee, 0.24, 'the FX fee is a separate charge, not folded in');
+});
+
+test('a trade with no FX fee omits the field rather than storing a zero', () => {
+  const d = fixture();
+  const next = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy', qty: 1, price: 10,
+  })).data;
+  assert.equal(next.trades[0].fxFee, undefined);
+});
+
+test('a sell takes the FX fee off the proceeds and the realised gain', () => {
+  const d = fixture();
+  const next = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-02', side: 'Sell', qty: 1, price: 150,
+    fee: 1, fxFee: 0.5,
+  })).data;
+  assert.equal(bal(next, 'a_inv'), 148.5, 'proceeds less both charges');
+  // (150 - 100) * 1 - 1.5 in charges.
+  assert.equal(next.trades[0].realised, 48.5);
+});
+
+test('a negative FX fee is refused', () => {
+  const d = fixture();
+  assert.equal(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy', qty: 1, price: 10,
+    fxFee: -1,
+  }).ok, false);
+});
+
 test('a sell cannot exceed what is held', () => {
   const d = fixture();
   const r = recordTrade(d, {

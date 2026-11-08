@@ -324,6 +324,35 @@ export async function fetchQuote(
   return parseQuoteResponse(await res.json(), symbol);
 }
 
+/** Fetch the closing price for one symbol on one date.
+
+    Used by the trade form to pre-fill the price for a back-dated trade: a trade
+    recorded today at a price from three weeks ago is wrong, and typing the price
+    from memory is worse. Twelve Data's free tier serves this from `/eod`, which
+    takes an explicit date and returns that session's close.
+
+    Returns undefined rather than throwing when the date has no session — a
+    weekend, a holiday, or a symbol the free tier does not cover — because the
+    caller's job is to leave the field as the user had it, not to show an error
+    for a day the market was shut. */
+export async function fetchPriceOn(
+  symbol: string,
+  date: string,
+  apiKey: string,
+  fetchImpl: typeof fetch = fetch,
+  endpoint: string = QUOTES_ENDPOINT,
+): Promise<number | undefined> {
+  if (!symbol || !date) return undefined;
+  const url =
+    `${endpoint}/eod?symbol=${encodeURIComponent(symbol)}` +
+    `&date=${encodeURIComponent(date)}&apikey=${encodeURIComponent(apiKey)}`;
+  const res = await fetchImpl(url);
+  if (!res.ok) return undefined;
+  const body = (await res.json()) as { close?: string; status?: string };
+  if (body.status === 'error') return undefined;
+  return num(body.close);
+}
+
 /** Fetch several quotes, one request each.
 
     Twelve Data's free tier refuses a multi-symbol request, so this is a small

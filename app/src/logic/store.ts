@@ -112,6 +112,10 @@ interface StoredTrade {
   priceMinor: number;
   currency: CurrencyCode;
   feeMinor: number;
+  /** The FX conversion fee, in the account's currency. Absent on a trade that
+      converted nothing, which is what keeps an old blob without this field
+      loading unchanged. */
+  fxFeeMinor?: number;
   fxRate: number;
   cashMinor: number;
   realisedMinor?: number;
@@ -215,6 +219,7 @@ const okTrade = (v: unknown): boolean => {
     !!t && isStr(t.id) && isStr(t.holdingId) && isStr(t.date) &&
     TRADE_SIDES.includes(t.side) && isNum(t.qty) && isNum(t.priceMinor) &&
     isKnownCurrency(t.currency) && isNum(t.feeMinor) && isNum(t.fxRate) &&
+    (t.fxFeeMinor === undefined || isNum(t.fxFeeMinor)) &&
     isNum(t.cashMinor) && (t.realisedMinor === undefined || isNum(t.realisedMinor)) &&
     isStr(t.note)
   );
@@ -418,6 +423,9 @@ export function toStored(data: LoadedData): StoredData {
         id: t.id, holdingId: t.holdingId, date: t.date, side: t.side, qty: t.qty,
         priceMinor: toMinor(t.price, t.currency), currency: t.currency,
         feeMinor: toMinor(t.fee, account?.currency ?? t.currency),
+        ...(t.fxFee !== undefined
+          ? { fxFeeMinor: toMinor(t.fxFee, account?.currency ?? t.currency) }
+          : {}),
         fxRate: t.fxRate,
         cashMinor: toMinor(t.cash, account?.currency ?? t.currency),
         note: t.note,
@@ -484,6 +492,7 @@ export function fromStored(s: StoredData): LoadedData {
           id: t.id, holdingId: t.holdingId, date: t.date, side: t.side, qty: t.qty,
           price: fromMinor(t.priceMinor, t.currency), currency: t.currency,
           fee: fromMinor(t.feeMinor, currency),
+          ...(t.fxFeeMinor !== undefined ? { fxFee: fromMinor(t.fxFeeMinor, currency) } : {}),
           fxRate: t.fxRate,
           cash: fromMinor(t.cashMinor, currency),
           note: t.note,

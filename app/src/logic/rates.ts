@@ -144,6 +144,38 @@ export interface RatesCache {
   save(rates: Rates): Promise<void>;
 }
 
+/** A dated rate feed, for a trade recorded on a past day.
+
+    The live feed publishes only today's rate, which is the wrong one for a trade
+    that happened three weeks ago. Frankfurter serves the European Central Bank's
+    published rates by date, needs no key, and sends CORS headers, so the web
+    build can read it directly. */
+export const HISTORY_ENDPOINT = 'https://api.frankfurter.dev/v1';
+
+/** The rate from one currency to another on a given date, or undefined when the
+    feed has nothing for that day.
+
+    Returns the from->to rate, the same direction `fxBetween` produces, so a
+    dated figure and a live one are interchangeable at the call site. Undefined
+    on a weekend or holiday, when the ECB publishes nothing: the caller keeps the
+    live rate and says which one it used, rather than inventing a number. */
+export async function fxOn(
+  from: CurrencyCode,
+  to: CurrencyCode,
+  date: string,
+  fetchImpl: typeof fetch = fetch,
+  endpoint: string = HISTORY_ENDPOINT,
+): Promise<number | undefined> {
+  if (from === to) return 1;
+  if (!date) return undefined;
+  const url = `${endpoint}/${encodeURIComponent(date)}?base=${from}&symbols=${to}`;
+  const res = await fetchImpl(url);
+  if (!res.ok) return undefined;
+  const body = (await res.json()) as { rates?: Record<string, number> };
+  const rate = body.rates?.[to];
+  return Number.isFinite(rate) ? rate : undefined;
+}
+
 /** Fetch fresh rates. The network call is injected so this is testable without
     one, and so a caller can supply a different feed. */
 export async function fetchRates(

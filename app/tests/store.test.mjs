@@ -360,7 +360,33 @@ test('every demo trade stores the cash its own formula implies', () => {
   const data = demoData('GBP');
   for (const t of data.trades) {
     const gross = t.qty * t.price * t.fxRate;
-    const expected = t.side === 'Buy' ? -(gross + t.fee) : gross - t.fee;
+    const charges = t.fee + (t.fxFee ?? 0);
+    const expected = t.side === 'Buy' ? -(gross + charges) : gross - charges;
     assert.ok(Math.abs(expected - t.cash) < 0.01, `${t.id} cash is ${t.cash}, formula gives ${expected}`);
   }
+});
+
+test('the FX fee survives a save and load', () => {
+  // The fee moves real cash, so losing it on reload would silently change a
+  // balance. Round-trip a trade that carries one, and one that does not.
+  const seed = seedData();
+  const withFee = {
+    ...seed,
+    trades: [
+      {
+        id: 'tr_fee', holdingId: seed.holdings[0].id, date: '2026-02-01', side: 'Buy',
+        qty: 2, price: 100, currency: 'USD', fee: 1.5, fxFee: 0.24, fxRate: 0.8,
+        cash: -161.74, note: '',
+      },
+      {
+        id: 'tr_plain', holdingId: seed.holdings[0].id, date: '2026-02-01', side: 'Buy',
+        qty: 1, price: 10, currency: 'GBP', fee: 0, fxRate: 1, cash: -10, note: '',
+      },
+    ],
+  };
+  const back = fromStored(toStored(withFee));
+  const fee = back.trades.find((t) => t.id === 'tr_fee');
+  const plain = back.trades.find((t) => t.id === 'tr_plain');
+  assert.equal(fee.fxFee, 0.24);
+  assert.equal(plain.fxFee, undefined, 'a trade that converted nothing carries no fee');
 });

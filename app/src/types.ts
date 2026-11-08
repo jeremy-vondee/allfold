@@ -115,6 +115,12 @@ export interface Trade {
   currency: CurrencyCode;
   /** Commission, in the account's currency — the currency the cash moves in. */
   fee: number;
+  /** The FX conversion fee on a cross-currency trade, in the account's currency.
+      Held apart from `fee` rather than folded in, because they are different
+      charges: one is the broker's commission, the other is the cost of the
+      currency conversion, and a statement lists them separately. Absent on a
+      same-currency trade, where nothing was converted. */
+  fxFee?: number;
   /** Instrument currency -> account currency, at the time of the trade. 1 when
       they are the same. Shown so a converted trade can be traced. */
   fxRate: number;

@@ -10,7 +10,7 @@
    A refusal is shown in place, so a rule (a wallet still holds accounts, a
    category is still in use) explains itself rather than the button doing nothing. */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -21,7 +21,9 @@ import { remainingTemplates } from '../data/walletTemplates';
 import { fxBetween, transferDestination, ymd } from '../logic/finance';
 import { figure, fromMinor, ROW_ROOM, toMinor } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
-import { searchSymbols } from '../logic/quotes';
+import { searchSymbols, fetchPriceOn } from '../logic/quotes';
+import { fxOn } from '../logic/rates';
+import { resolveSize, fxFee, T212_FX_FEE_RATE, type SizeAnchor } from '../logic/orderSize';
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Button, Choice, DeleteButton, Field, IconPicker, ListPicker, Notice, Sheet, TextField,
@@ -1051,12 +1053,25 @@ export function TradeEditor({
   const [side, setSide] = useState<'Buy' | 'Sell'>(sidePrefill ?? 'Buy');
   const [pick, setPick] = useState<Instrument | null>(null);
   const [q, setQ] = useState('');
+  const [amount, setAmount] = useState('');
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
   const [fee, setFee] = useState('');
   const [date, setDate] = useState(ymd(app.data.today));
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  // Which of amount/quantity the user is fixing. The price is never the anchor,
+  // so correcting it moves the other side of whatever is fixed.
+  const [anchor, setAnchor] = useState<SizeAnchor>('amount');
+  // Set once the user types a price by hand. After that the date-driven fetch
+  // stops overwriting it — a price the user entered is a fact, and the feed is
+  // only a convenience.
+  const [priceTouched, setPriceTouched] = useState(false);
+  // The rate actually used for the dated trade, and where it came from, so a
+  // back-dated conversion is not silently done at today's rate.
+  const [histRate, setHistRate] = useState<number | null>(null);
+  const [histNote, setHistNote] = useState<string | null>(null);
 
   // The positions in the chosen account. A sell picks one of these; a buy either
   // adds to one of them or opens a new one from the search.
@@ -1115,15 +1130,109 @@ export function TradeEditor({
   const targetQty = held?.qty ?? 0;
   const canSubmit = side === 'Sell' ? !!held : !!held || !!pick;
 
+  // The rate actually used: the dated one when the feed found one for this
+  // trade's day, the live one otherwise. Defined here, before the cash preview,
+  // so the preview and the saved trade cannot disagree about the rate.
+  const usedRate = histRate ?? fxRate;
+
   const qv = num(qty);
   const pv = num(price);
   const fv = num(fee) || 0;
-  const gross = Number.isFinite(qv) && Number.isFinite(pv) ? qv * pv * fxRate : 0;
-  const cash = side === 'Buy' ? -(gross + fv) : gross - fv;
+
+  // The FX conversion fee, on the converted amount, when the instrument's
+  // currency differs from the account's. Trading 212's rate; shown so the user
+  // sees the real cost of a cross-currency trade before saving.
+  const converted = Number.isFinite(qv) && Number.isFinite(pv) ? qv * pv * usedRate : 0;
+  const conversionFee = crossCurrency ? fxFee(converted) : 0;
+  const charges = fv + conversionFee;
+  const cash = side === 'Buy' ? -(converted + charges) : converted - charges;
+
+  // The three sizing fields, kept consistent as the user types. Each handler
+  // records what the user is fixing, then derives what it can.
+  const onAmount = (v: string) => {
+    const next = resolveSize({ amount: v, qty, price }, 'amount', usedRate);
+    setAnchor('amount');
+    setAmount(next.amount);
+    setQty(next.qty);
+    setPrice(next.price);
+  };
+  const onQty = (v: string) => {
+    const next = resolveSize({ amount, qty: v, price }, 'qty', usedRate);
+    setAnchor('qty');
+    setAmount(next.amount);
+    setQty(next.qty);
+    setPrice(next.price);
+  };
+  const onPrice = (v: string) => {
+    setPriceTouched(true);
+    const next = resolveSize({ amount, qty, price: v }, anchor, usedRate);
+    setAmount(next.amount);
+    setQty(next.qty);
+    setPrice(next.price);
+  };
+
   const valid =
     !!account && canSubmit && Number.isFinite(qv) && qv > 0 && Number.isFinite(pv) && pv >= 0 &&
     (side === 'Buy' || qv <= targetQty + 1e-9);
 
+  // The date-driven price and rate. When a trade is back-dated, the price from
+  // that day is the honest one, so it is fetched and used unless the user has
+  // typed a price of their own. The rate for that date is fetched too, so a
+  // cross-currency trade converts at the rate that applied rather than today's.
+  //
+  // Keyed on the date and the chosen instrument, not on every keystroke: one
+  // request per date, not one per character, which matters on a rate-limited
+  // free tier. Any failure leaves the fields exactly as the user had them.
+  //
+  // Latest sizing values, read when the fetch resolves: the effect does not
+  // re-run on each keystroke, so the fields as they are *now* are what a derived
+  // figure must be built from.
+  const sizeRef = useRef({ amount, qty, price, anchor, rate: usedRate });
+  const priceTouchedRef = useRef(priceTouched);
+  useEffect(() => {
+    sizeRef.current = { amount, qty, price, anchor, rate: usedRate };
+    priceTouchedRef.current = priceTouched;
+  });
+
+  const histSymbol = held?.symbol ?? pick?.symbol ?? '';
+  useEffect(() => {
+    setHistRate(null);
+    setHistNote(null);
+    if (!app.quotesEnabled || !histSymbol) return;
+    let cancelled = false;
+    (async () => {
+      if (!priceTouchedRef.current) {
+        const p = await fetchPriceOn(histSymbol, date, app.settings.quoteKey).catch(() => undefined);
+        if (cancelled || p === undefined) return;
+        // The user may have typed a price while the request was in flight; if so
+        // theirs is the fact and the fetched one is dropped.
+        if (priceTouchedRef.current) return;
+        const cur = sizeRef.current;
+        const next = resolveSize(
+          { amount: cur.amount, qty: cur.qty, price: String(p) },
+          cur.anchor,
+          cur.rate,
+        );
+        setPrice(next.price);
+        setAmount(next.amount);
+        setQty(next.qty);
+        setHistNote(`Price on ${date} from the feed`);
+      }
+      if (crossCurrency && account) {
+        const r = await fxOn(currency, account.currency, date).catch(() => undefined);
+        if (cancelled || r === undefined) return;
+        setHistRate(r);
+        setHistNote((n) => `${n ? `${n} · ` : ''}Rate on ${date}`);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, histSymbol, app.quotesEnabled, app.settings.quoteKey, crossCurrency, currency, account?.currency]);
+
+  // The rate actually used: the dated one when it was found, the live one
+  // otherwise. Kept in one place so the cash preview and the saved trade agree.
   const save = () => {
     if (!account || !canSubmit) return;
     const result = app.recordTrade({
@@ -1143,7 +1252,8 @@ export function TradeEditor({
       qty: qv,
       price: pv,
       fee: fv,
-      fxRate,
+      fxFee: conversionFee,
+      fxRate: usedRate,
       note,
     });
     if (!result.ok) {
@@ -1275,13 +1385,29 @@ export function TradeEditor({
         <TextField value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" />
       </Field>
 
+      {/* Three fields that stay consistent: type any two, the third follows.
+          The amount is the one people think in ("invest £500"), so it comes
+          first and the quantity is worked out from it. */}
+      <Field label={`Amount · ${account?.currency ?? 'GBP'}`}>
+        <TextField
+          value={amount}
+          onChangeText={onAmount}
+          keyboardType="decimal-pad"
+          placeholder="e.g. 500"
+        />
+      </Field>
+
       <Field label={`Quantity${held ? ` · ${held.qty} held` : ''}`}>
-        <TextField value={qty} onChangeText={setQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
+        <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
       </Field>
 
       <Field label={`Price per unit · ${currency}`}>
-        <TextField value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
+        <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
       </Field>
+
+      {histNote ? (
+        <Text style={[s.locked, { color: p.text2 }]}>{histNote}</Text>
+      ) : null}
 
       <Field label={account ? `Fee · ${account.currency}` : 'Fee'}>
         <TextField value={fee} onChangeText={setFee} keyboardType="decimal-pad" placeholder="optional" />
@@ -1293,15 +1419,23 @@ export function TradeEditor({
 
       {/* A converted trade says so, and at what rate, before it is saved. The
           account's cash moves in its own currency, so a dollar price in a
-          sterling account is a sterling cost — never a silent swap. */}
+          sterling account is a sterling cost — never a silent swap. When the
+          trade is back-dated the rate is the one for that day, and the line
+          says so rather than passing off today's rate as that day's. */}
       {crossCurrency && account ? (
         <View style={[s.convBox, { backgroundColor: p.accentSoft, borderColor: p.accent }]}>
           <Text style={[s.convText, { color: p.text }]}>
-            {currency} → {account.currency} · 1 {currency} = {fxRate.toFixed(4)} {account.currency}
+            {currency} → {account.currency} · 1 {currency} = {usedRate.toFixed(4)} {account.currency}
           </Text>
           <Text style={[s.convSub, { color: p.text2 }]}>
-            {app.ratesAge} · the cash moves in {account.currency}
+            {histRate !== null ? `Rate for ${date} · ` : `${app.ratesAge} · `}
+            the cash moves in {account.currency}
           </Text>
+          {conversionFee > 0 ? (
+            <Text style={[s.convSub, { color: p.text2 }]}>
+              FX fee {(T212_FX_FEE_RATE * 100).toFixed(2)}% · {figure(conversionFee, account.currency, ROW_ROOM)}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 

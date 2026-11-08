@@ -649,6 +649,10 @@ export interface TradeInput {
   price: number;
   /** Commission, in the account's currency. */
   fee?: number;
+  /** The broker's FX conversion fee, in the account's currency. Charged on a
+      cross-currency trade, on top of any commission, and moves the cash with the
+      rest of the cost. Omitted or 0 when nothing was converted. */
+  fxFee?: number;
   /** Instrument currency -> account currency, at the time of the trade. 1 when
       they match. Passed in rather than read from a rate table, so this stays
       pure and the rate used is the one the user saw. */
@@ -683,6 +687,8 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
   if (!isNum(input.price) || input.price < 0) return fail('Enter a valid price.');
   const fee = input.fee ?? 0;
   if (!isNum(fee) || fee < 0) return fail('Enter a valid fee.');
+  const extraFxFee = input.fxFee ?? 0;
+  if (!isNum(extraFxFee) || extraFxFee < 0) return fail('Enter a valid conversion fee.');
   const fxRate = input.fxRate ?? 1;
   if (!isNum(fxRate) || fxRate <= 0) return fail('That exchange rate is not usable.');
 
@@ -705,9 +711,11 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
   if (!existing && !isText(instrument!.symbol)) return fail('Pick an instrument first.');
 
   const gross = input.qty * input.price * fxRate;
-  // A buy takes cash and a sell adds it; the commission always reduces cash, so
-  // it is subtracted on a buy and on a sell alike.
-  const cash = input.side === 'Buy' ? -(gross + fee) : gross - fee;
+  // A buy takes cash and a sell adds it; the charges always reduce cash, so they
+  // are subtracted on a buy and on a sell alike. The FX conversion fee sits
+  // beside the commission rather than inside it, so the two can be told apart.
+  const charges = fee + extraFxFee;
+  const cash = input.side === 'Buy' ? -(gross + charges) : gross - charges;
 
   if (input.side === 'Sell') {
     if (!existing) return fail('There is nothing to sell.');
@@ -759,13 +767,14 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
     price: input.price,
     currency,
     fee,
+    ...(extraFxFee > 0 ? { fxFee: fromMinor(toMinor(extraFxFee, account.currency), account.currency) } : {}),
     fxRate,
     cash: fromMinor(toMinor(cash, account.currency), account.currency),
     ...(input.side === 'Sell' && existing
-      // Average-cost basis, converted into the account's currency, with the
-      // commission taken off — what the sale actually made.
+      // Average-cost basis, converted into the account's currency, with both
+      // charges taken off — what the sale actually made.
       ? { realised: fromMinor(
-          toMinor((input.price - existing.avg) * input.qty * fxRate - fee, account.currency),
+          toMinor((input.price - existing.avg) * input.qty * fxRate - charges, account.currency),
           account.currency,
         ) }
       : {}),
