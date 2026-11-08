@@ -16,13 +16,13 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, ymd } from '../logic/finance';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -87,11 +87,13 @@ export function HoldingScreen({ id }: { id: string }) {
     .filter((t) => t.holdingId === h.id)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 
-  // A representative curve. The demo has no real history, so this is drawn from
-  // the average cost to the current price and is labelled as indicative.
-  const curve = [1, 1.01, 1.005, 1.03, 1.02, 1.05, 1.04, 1.07, 1.06, 1.09, 1.085, 1.11, 1.1, 1.12].map(
-    (x) => x * h.avg,
-  );
+  // This holding's value over time, rebuilt from its own trades (each carries
+  // the price at its date) and today's price. A holding with no trades has no
+  // recorded history, so the curve is a single point and the card says so rather
+  // than drawing an invented shape. See performanceSeries in logic/finance.
+  const series = performanceSeries(data, [h]);
+  const curve = series.map((pt) => pt.value);
+  const hasCurve = curve.length >= 2;
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -108,12 +110,20 @@ export function HoldingScreen({ id }: { id: string }) {
             {day >= 0 ? '▲' : '▼'} {figure(Math.abs(day), h.currency, ROW_ROOM)} ({dayPct >= 0 ? '+' : ''}{dayPct.toFixed(2)}%) today
           </Text></MaybeHidden>
         ) : null}
-        <View style={{ marginTop: 10 }}>
-          <Sparkline points={curve} up={up} />
-        </View>
-        <Text style={[s.indicator, { color: p.text3 }]}>
-          Indicative curve — the free feed does not return price history.
-        </Text>
+        {hasCurve ? (
+          <>
+            <View style={{ marginTop: 10 }}>
+              <Sparkline points={curve} up={up} />
+            </View>
+            <Text style={[s.indicator, { color: p.text3 }]}>
+              Rebuilt from the prices on your trades and today's price — the free feed returns no price history.
+            </Text>
+          </>
+        ) : (
+          <Text style={[s.indicator, { color: p.text3, marginTop: 10 }]}>
+            No recorded history yet — record a trade and the value over time is rebuilt here.
+          </Text>
+        )}
       </Card>
 
       <Card>
@@ -379,7 +389,7 @@ function Stat({
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
@@ -390,7 +400,7 @@ const s = StyleSheet.create({
   beHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   beTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   beLink: { fontSize: type.label },
-  beHero: { alignItems: 'center', paddingTop: 10, paddingBottom: 14 },
+  beHero: { alignItems: 'center', paddingTop: 12, paddingBottom: 16 },
   beLabel: { fontSize: type.label, marginBottom: 4 },
   beBig: { fontSize: type.beBig, fontFamily: font.bold, letterSpacing: -1.4 },
   beSub: { fontSize: type.label, marginTop: 4, textAlign: 'center' },
@@ -399,13 +409,13 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 13,
+    paddingVertical: 15,
   },
   statMeta: { flex: 1, minWidth: 0 },
   statTitle: { fontSize: 14, fontFamily: font.bold },
   statSub: { fontSize: type.label, marginTop: 2 },
   statValue: { fontSize: 14, fontFamily: font.bold, maxWidth: '52%', textAlign: 'right' },
-  actions: { flexDirection: 'row', gap: 10 },
+  actions: { flexDirection: 'row', gap: 12 },
   action: {
     flex: 1,
     textAlign: 'center',

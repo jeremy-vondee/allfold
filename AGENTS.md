@@ -58,7 +58,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 405 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 409 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -98,7 +98,7 @@ so a reload always picks up the current bundle.
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
 | `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template), `manifest.json` (PWA), and stable icon URLs. |
-| `app/tests/` | 405 tests across 16 files, `node --test`, no network. |
+| `app/tests/` | 409 tests across 16 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -274,8 +274,13 @@ Two gotchas found while testing:
   form; `remainingTemplates()` hides names the user already has.
 - `src/state/AppState.tsx` — the one store, shared by context.
 - `src/state/nav.tsx` — tab + pushed-route navigation.
-- `src/ui/theme.ts` — design tokens (light/dark/system), copied from the
-  prototype.
+- `src/ui/theme.ts` — design tokens (light/dark/system). Colours are copied from
+  the prototype; **spacing is not.** The prototype's 16px insets and 12px gaps
+  read as cramped on a phone, so `metric.pad` (18) and the card/hero gaps are
+  lifted a notch on the product owner's request. The token is the single source:
+  a card's padding, the app bar, the sheet and a screen's side margin all read
+  `metric.pad`, so every left edge in the app lines up — do not reintroduce a
+  literal `16` for a horizontal inset.
 - `src/ui/shell.tsx` — status bar, app bar, tab bar, and `Screen` (bar + body).
 - `src/ui/Text.tsx` — **the only place `Text`/`TextInput` may be imported from.**
 - `src/ui/RateNote.tsx` — the rate line under converted totals.
@@ -419,6 +424,10 @@ prototype has bugs, and copying them faithfully copies the bug:
   line, raised so it straddles the bar inside a painted notch, with gutters on the
   two adjacent tabs. The app **does not** copy this — see the floating-button trap
   below. Do not port the notch or the gutters back in.
+- **Spacing is loosened, not copied.** The prototype's 16px insets and 12px gaps
+  are tight on a phone; the app uses `metric.pad` (18) and slightly larger
+  card/row/hero gaps. This is deliberate. Colours are still the prototype's
+  verbatim — only the air differs.
 
 ## Traps
 
@@ -614,6 +623,34 @@ Consequences built to:
   `finance.ts` (`allocationByKind` / `allocationByHolding` / `allocationBySector`).
   This is the *whole portfolio* and covers every kind. It is not the pie: a pie
   (below) is one investment wallet's stocks and nothing else.
+- **Performance and allocation share one card, switched by a toggle.** They are
+  the two readings of the same portfolio — how it has done and what it is — and
+  stacking them cost the holdings list half a screen for nothing. Do not split
+  them back into two cards. The card carries **two switches at two levels**, on
+  purpose: the Performance↔Allocation chips are the card's identity, so they sit
+  in the header; Kind/Sector only mean anything inside Allocation and only redraw
+  the donut, so they sit centred **over the donut**, not in the header where they
+  would crowd the view switch and read as its peer.
+- **The card's gain is labelled, and shown once.** It sits in the body under
+  "GAIN SINCE YOU STARTED", which is the only place it appears. A bare
+  `+£2,358.94` used to sit in the header beside the Allocation chip with nothing
+  to say what it was, and it read as if it belonged to the chip; do not put an
+  unlabelled figure back in that header. The header is the toggle and nothing
+  else.
+- **The performance curve is reconstructed, never invented.** The free feed
+  returns a price *now*, never a series, so there is no price history to plot.
+  `performanceSeries` in `finance.ts` rebuilds one from what the app did record:
+  each trade's price at its date (a real observation), a fixed term's accrual, and
+  today's price for the final point. Between two trades the last known price is
+  held flat — honest, because the price moved but nothing recorded it. Each point
+  carries `value` and `cost`, and the card plots the **gain** (`value - cost`), not
+  the value: the value rises whenever money is added, so a percentage against it
+  reads as growth when it is mostly contributions. The gain starts at nothing
+  invested and ends on today's P/L — the same figure the hero shows — so the curve
+  says what the portfolio earned, not what was put in. `HoldingScreen` uses the
+  same function on one holding; a holding with no trades has no history, so it
+  says so rather than drawing a shape. Never reintroduce a hardcoded "indicative"
+  curve.
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
   module, so swapping providers touches one file. `Holding.price` stays the
@@ -1109,6 +1146,18 @@ a private fund or an unlisted holding can still record it. A hand-entered
 instrument has no sector unless one is typed, so it lands in
 `UNCLASSIFIED_SECTOR` (see the allocation note above).
 
+**The holding form is grouped, and the kind leads.** The editor's fields sit in
+labelled blocks — `Find it` (the catalogue search), `The instrument`,
+`Where it lives`, and then `The position` or `The terms` — via `FieldGroup` in
+`ui/forms.tsx`. Two reasons, both from the same confusion: a dozen flat inputs
+read as one undifferentiated list, and the kind is what decides the shape of the
+whole form, so burying it under the name made hand-entry read as "the stock form
+with an odd field in it". Kind comes **first** in the instrument block; pick a
+fixed deposit and `The position`'s quantity and price give way to `The terms`'s
+principal, rate and dates. The group label is a real heading (`aria-level`), so
+screen readers get the same landmarks a screen gives. Contrast of the label
+(`text3` on surface) is measured: 6.12:1 dark, 5.43:1 light.
+
 **The save button gates on `picked`, not `pick`.** `pick` is the catalogue
 selection and stays null on the hand-entry path, so gating on it disabled "Add
 holding" for exactly the users the manual path exists for. `picked` is the
@@ -1152,6 +1201,30 @@ filed into — and the sheet's title says which kind is being added.
 null until the required fields are typed, so `activeKind` falls back to the typed
 kind (`mKind`) rather than to `'Stock'` — otherwise "add a fixed deposit" opened
 on the sizing fields and only became a term once a symbol was filled in.
+
+**The holding form sizes the cost basis, not the trade.** The four boxes are
+Amount invested, Quantity, Average price paid and Current price. Two facts at
+once: what the position **cost** (`amount = quantity × average paid`) and what it
+is **worth** (`quantity × current price`). So the pair that must agree is
+amount/quantity/**average**, and the current price is independent — it never moves
+the amount. `logic/orderSize.ts#resolvePosition` keeps the cost basis consistent
+as the user types (the edited figure is the anchor, one other follows, a figure
+with no partner is left as typed); `reconcilePosition` finishes at save, filling
+what is blank. The earlier form reused the trade's `resolveSize`, which derives
+the quantity from the *current* price and never fills the average, so an amount on
+its own could not complete a cost basis and "Add holding" was refused with
+"Enter a quantity greater than zero". That is the bug this replaces.
+
+The save-time rules, in order, so the outcome is never ambiguous: (1) quantity and
+average both given; (2) amount and quantity → average = amount / quantity;
+(3) amount and average → quantity = amount / average; (4) amount and current price
+→ bought at today's price; (5) **amount alone → one unit whose price is the
+amount** (there is no way to split an amount into units without a price, and
+inventing a share count would be a fiction — one unit that cost the amount keeps
+the cost basis exact, the same shape a fixed-term investment is stored in);
+(6) quantity and current price → average = the price. A blank current price falls
+back to the average, so a fresh position shows no invented gain. Anything less than
+an amount, or a quantity and a price, is refused by name.
 
 ### Known gaps
 

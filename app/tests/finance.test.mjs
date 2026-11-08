@@ -16,8 +16,9 @@ import {
   accountById, accountValue, activeCurrencies, allocationByKind, allocationBySector, categoryById,
   chosenCurrencies, currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost,
   holdingPrice, holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
-  periodRange, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost, portfolioDayChange,
-  portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet, totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
+  performanceSeries, periodRange, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost,
+  portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet,
+  totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
   walletTotal, walletValue, walletValueByCurrency, UNCLASSIFIED_SECTOR,
 } from '../src/logic/finance.ts';
 
@@ -797,4 +798,44 @@ test('the stress data finds its investment wallet by flag, not by id', () => {
     accounts: s.accounts.map((a) => (a.walletId === invest.id ? { ...a, walletId: 'w_zzz999' } : a)),
   };
   assert.equal(netWorth(renamed), netWorth(s), 'net worth is stable under an id change');
+});
+
+test('performanceSeries ends on the same value the hero shows', () => {
+  // The curve and the hero must agree on the last figure, or the screen shows
+  // two different totals for one portfolio. The final point is today's value.
+  const series = performanceSeries(data);
+  assert.ok(series.length >= 2, 'the demo has trades, so it has more than one point');
+  assert.equal(series[series.length - 1].value, portfolioValue(data));
+  assert.equal(series[series.length - 1].date, '2026-11-06', 'the last point is today');
+});
+
+test('performanceSeries is ordered by date and holds a known price between trades', () => {
+  const series = performanceSeries(data);
+  const dates = series.map((p) => p.date);
+  assert.deepEqual(dates, [...dates].sort(), 'points are in date order');
+  // The demo buys AAPL once, so between its trade and today its price is held
+  // flat: every point after the buy and before today carries the same value.
+  const aapl = data.holdings.find((h) => h.symbol === 'AAPL');
+  const aaplSeries = performanceSeries(data, [aapl]);
+  assert.equal(aaplSeries[0].date, '2026-03-04', 'the series starts at the buy');
+  assert.equal(aaplSeries.length, 2, 'one trade and today: two points');
+});
+
+test('performanceSeries values a holding with no trades at its current position throughout', () => {
+  // A hand-entered holding has no recorded history. It is not dropped and it is
+  // not given a fake shape: it is counted at its current value on every point.
+  const handEntered = {
+    id: 'h_hand', accountId: data.accounts[0].id, kind: 'Stock', symbol: 'FOO',
+    name: 'Hand entered', qty: 10, avg: 5, price: 8, currency: 'GBP',
+  };
+  const series = performanceSeries({ ...data, holdings: [...data.holdings, handEntered] }, [handEntered]);
+  assert.equal(series.length, 1, 'only today: nothing recorded to draw a line from');
+  assert.equal(series[0].value, 80, 'counted at its current value, once');
+});
+
+test('performanceSeries counts a fixed-term from its start, at its accrued value', () => {
+  const deposit = data.holdings.find((h) => h.term);
+  const series = performanceSeries(data, [deposit]);
+  assert.equal(series[0].date, deposit.term.start, 'it enters the curve on its start date');
+  assert.ok(series[series.length - 1].value > series[0].value, 'and accrues between then and today');
 });

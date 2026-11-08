@@ -54,5 +54,12 @@ Thumbs.db
 .agent_tmp/
 .openhands/
 
+# --- vendored third-party skills ---
+# Installed with `npx skills add`, pinned by skills-lock.json. Reinstall rather
+# than commit: ~40 MB of media, and the photos/logos carry their own licences
+# (Unsplash, CC BY/BY-SA, CC0, MIT) that vendoring into this repo would oblige
+# us to reproduce. The project's own skills under .agents/skills/ stay tracked.
+.agents/skills/design-taste-frontend/
+
 # --- verification scratch ---
 .probe/

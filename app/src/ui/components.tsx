@@ -50,7 +50,7 @@ export function Card({
     borderWidth: 1,
     borderRadius: metric.radius,
     padding: metric.pad,
-    marginBottom: 12,
+    marginBottom: 16,
   };
   if (!onPress) return <View style={[base, style]}>{children}</View>;
   return (
@@ -343,7 +343,7 @@ export function Empty({
 /** A hairline rule between blocks inside a card. */
 export function Divider() {
   const { palette: p } = useTheme();
-  return <View style={{ height: 1, backgroundColor: p.border, marginVertical: 4 }} />;
+  return <View style={{ height: 1, backgroundColor: p.border, marginVertical: 6 }} />;
 }
 
 /** A progress bar, for a budget. Turns amber near the limit and red past it. */
@@ -417,19 +417,19 @@ export function MaybeHidden({ children }: { children: React.ReactNode }) {
 const s = StyleSheet.create({
   hero: {
     borderRadius: metric.radius,
-    padding: 20,
-    marginBottom: 12,
+    padding: 22,
+    marginBottom: 16,
   },
   heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2 },
   heroLabel: { color: 'rgba(255,255,255,.8)', fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
-  heroRow: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  heroRow: { flexDirection: 'row', gap: 12, marginTop: 18 },
   heroCell: { flex: 1, minWidth: 0 },
   heroCellLabel: { color: 'rgba(255,255,255,.75)', fontSize: type.label, fontFamily: font.bold },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 12,
+    paddingVertical: 14,
     borderBottomWidth: 1,
   },
   rowLast: { borderBottomWidth: 0 },
@@ -457,15 +457,15 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    marginTop: 18,
-    marginBottom: 8,
+    marginTop: 22,
+    marginBottom: 10,
     paddingHorizontal: 2,
   },
   sheadTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   sheadLink: { fontSize: type.label, fontFamily: font.bold },
-  empty: { padding: 24, alignItems: 'center', gap: 4 },
-  emptyBtn: { marginTop: 12, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 999 },
-  progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 8 },
+  empty: { padding: 28, alignItems: 'center', gap: 6 },
+  emptyBtn: { marginTop: 14, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 999 },
+  progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 10 },
   progressFill: { height: '100%', borderRadius: 999 },
   /* The blurred figure. `filter` blurs the glyphs, so no overflow clip and no
      border radius: those were what turned the blur into a rectangle. alignSelf

@@ -13,7 +13,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Figure, Row, SectionHead } from '../ui/components';
 import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
@@ -372,7 +372,7 @@ function Compare({
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   headTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   note: { fontSize: type.label, marginTop: 6 },

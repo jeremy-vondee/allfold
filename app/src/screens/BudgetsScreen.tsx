@@ -5,7 +5,7 @@
 
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress } from '../ui/components';
 import { useApp } from '../state/AppState';
@@ -75,7 +75,7 @@ export function BudgetsScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   meta: { flex: 1, minWidth: 0 },
   title: { fontSize: type.body, fontFamily: font.bold },

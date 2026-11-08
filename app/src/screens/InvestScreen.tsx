@@ -18,7 +18,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
@@ -27,8 +27,8 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
-  holdingValue, investPrerequisite, pctChange, pieSlicesForWallet, portfolioCost, portfolioDayChange,
-  portfolioDayChangePct, portfolioValue,
+  holdingValue, investPrerequisite, pctChange, performanceSeries, pieSlicesForWallet, portfolioCost,
+  portfolioDayChange, portfolioDayChangePct, portfolioValue,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
@@ -43,6 +43,10 @@ export function InvestScreen() {
 
   const [kind, setKind] = useState<string>('All');
   const [group, setGroup] = useState<'Kind' | 'Sector'>('Kind');
+  // Performance and allocation answer two halves of one question — how the
+  // portfolio has done, and what it is made of — so they share one card with a
+  // toggle rather than stacking two cards and pushing the holdings list down.
+  const [view, setView] = useState<'Performance' | 'Allocation'>('Performance');
 
   const value = portfolioValue(data);
   const cost = portfolioCost(data);
@@ -103,7 +107,15 @@ export function InvestScreen() {
   const ranked = [...rankable].sort((a, b) => rankOf(b) - rankOf(a));
   const movers = ranked.length <= 4 ? ranked : [...ranked.slice(0, 2), ...ranked.slice(-2)];
 
-  const curve = [100, 101.5, 100.8, 103, 102.4, 105.1, 104.2, 107, 106.3, 108.9, 108.1, 110.4, 109.8, 112.2];
+  // The performance curve is reconstructed from what the app actually recorded
+  // — each trade's price at its date, a fixed-term's accrual, today's price —
+  // and plots the *gain* (value minus cost), not the value. The value rises
+  // whenever money is added, so a chart of it says more about contributions than
+  // about performance; the gain starts at nothing invested and ends on today's
+  // profit or loss, the same figure the hero shows. See performanceSeries.
+  const series = performanceSeries(data);
+  const curve = series.map((pt) => pt.value - pt.cost);
+  const perfEnd = curve.length ? curve[curve.length - 1] : 0;
 
   // What the freshness line should say. An error leads only when there is no
   // usable batch: a rejected key or a rate-limited feed otherwise looks exactly
@@ -170,32 +182,62 @@ export function InvestScreen() {
         </Pressable>
       </Hero>
 
-      <Card>
-        <View style={s.cardHead}>
-          <Text style={[s.cardTitle, { color: p.text }]}>PERFORMANCE</Text>
-          <Text style={[s.cardLink, { color: p.text2 }]}>indicative</Text>
-        </View>
-        <Sparkline points={curve} up={up} />
-        <Text style={[s.note, { color: p.text3 }]}>
-          A representative curve, not a real price history — the free feed does not return one.
-        </Text>
-      </Card>
+      {/* Performance and allocation in one card, switched by a toggle. They are
+          the two readings of the same thing — how it has done, and what it is —
+          and stacking them cost the holdings list half a screen for no gain.
 
+          The card's two switches sit at different levels on purpose. The
+          Performance/Allocation chips are the card's identity, so they sit in
+          the header. Kind/Sector only mean anything inside the Allocation view
+          and only change the donut, so they sit on the donut, centred over the
+          chart they redraw — not in the header, where they would crowd the view
+          switch and read as peers of it.
+
+          The gain lives once, in the body, under its own label. It used to be
+          repeated in the header beside the chips, where a bare "+£2,358.94"
+          landed next to the Allocation chip with nothing to say what it was. */}
       <Card>
         <View style={s.cardHead}>
-          <Text style={[s.cardTitle, { color: p.text }]}>ALLOCATION</Text>
           <View style={s.seg}>
-            {(['Kind', 'Sector'] as const).map((g) => (
-              <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
+            {(['Performance', 'Allocation'] as const).map((v) => (
+              <Chip key={v} label={v} on={view === v} onPress={() => setView(v)} />
             ))}
           </View>
         </View>
+
         {total === 0 ? (
-          <Empty title="Nothing to allocate yet" hint="Add a holding to see the split." />
-        ) : (
+          <Empty title="Nothing to show yet" hint="Add a holding to see its performance and split." />
+        ) : view === 'Allocation' ? (
           <View style={s.donutWrap}>
+            <View style={s.donutSeg}>
+              {(['Kind', 'Sector'] as const).map((g) => (
+                <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
+              ))}
+            </View>
             <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
             <Legend parts={parts} stacked />
+          </View>
+        ) : curve.length < 2 ? (
+          <View style={s.perfWrap}>
+            <Text style={[s.note, { color: p.text3 }]}>
+              No recorded history yet. Add a holding with a trade and its value over time is rebuilt here.
+            </Text>
+          </View>
+        ) : (
+          <View style={s.perfWrap}>
+            <View style={s.perfHead}>
+              <Text style={[s.perfLabel, { color: p.text2 }]}>GAIN SINCE YOU STARTED</Text>
+              <MaybeHidden>
+                <Text style={[s.perfValue, { color: perfEnd >= 0 ? p.pos : p.neg }]}>
+                  {perfEnd >= 0 ? '+' : ''}{figure(perfEnd, app.displayCurrency, ROW_ROOM)}
+                </Text>
+              </MaybeHidden>
+            </View>
+            <Sparkline points={curve} up={perfEnd >= 0} />
+            <Text style={[s.note, { color: p.text3 }]}>
+              Rebuilt from the prices recorded on your trades, a fixed term's accrual, and today's price — the free
+              feed returns no price history, so between trades the last known price is held flat.
+            </Text>
           </View>
         )}
       </Card>
@@ -394,15 +436,19 @@ export function TickerBadge({ symbol, size = 40 }: { symbol: string; size?: numb
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   cardTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
-  cardLink: { fontSize: type.label },
-  note: { fontSize: type.tiny, marginTop: 6 },
-  heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 10 },
+  note: { fontSize: type.tiny, marginTop: 8 },
+  heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 12 },
   heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 10 },
-  donutWrap: { alignItems: 'center', marginTop: 10 },
+  heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 12 },
+  donutWrap: { alignItems: 'center', marginTop: 12 },
+  donutSeg: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  perfWrap: { marginTop: 14 },
+  perfHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 2 },
+  perfLabel: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
+  perfValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 10 },

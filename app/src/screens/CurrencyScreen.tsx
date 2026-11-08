@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
@@ -259,7 +259,7 @@ function CurrencyPicker({ mode }: { mode: 'add' | 'primary' }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
   monthRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 8 },
@@ -272,7 +272,7 @@ const s = StyleSheet.create({
   primaryNote: { fontSize: type.label, textAlign: 'center', paddingVertical: 14, paddingHorizontal: 12 },
   removeBtn: { alignItems: 'center', paddingVertical: 14 },
   removeText: { fontSize: type.body, fontFamily: font.bold },
-  searchWrap: { paddingHorizontal: 16, paddingTop: 8 },
+  searchWrap: { paddingHorizontal: metric.pad, paddingTop: 8 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',

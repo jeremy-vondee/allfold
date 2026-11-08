@@ -9,7 +9,7 @@
 
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { type } from '../ui/theme';
+import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Avatar, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead,
@@ -194,7 +194,7 @@ export function WalletScreen({ id }: { id: string }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 4 },
   /** The per-currency lines on a multi-currency hero. Left-aligned and stacked,
@@ -209,7 +209,7 @@ const s = StyleSheet.create({
   },
   heroLineAmt: { color: '#fff', fontSize: type.body, fontWeight: '600' },
   hint: { fontSize: type.label, marginTop: 6 },
-  donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 20 },
   conv: { fontSize: 11, marginTop: 2 },
   chev: { fontSize: 18 },
 });

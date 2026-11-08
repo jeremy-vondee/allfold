@@ -23,15 +23,15 @@ import { figure, ROW_ROOM } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
 import { searchSymbols, fetchPriceOn } from '../logic/quotes';
 import { fxOn } from '../logic/rates';
-import { resolveSize, fxFee, T212_FX_FEE_RATE, type SizeAnchor } from '../logic/orderSize';
+import { resolveSize, resolvePosition, reconcilePosition, fxFee, T212_FX_FEE_RATE, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
 import {
   daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Button, CategoryField, Choice, DeleteButton, Field, IconPicker, ListPicker, Notice, Sheet, TextField,
-  currencyOptions,
+  Button, CategoryField, Choice, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
+  TextField, currencyOptions,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { StyleSheet, View } from 'react-native';
@@ -909,14 +909,16 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   const [avg, setAvg] = useState(existing ? String(existing.avg) : '');
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
   // The figure people actually think in: "I put £500 in". Typing it works out the
-  // quantity from the price, and typing a quantity works out the amount — the
-  // same three-field sizing the trade form uses, from the same logic/orderSize.ts,
-  // so a holding and a trade cannot do the arithmetic differently. An existing
-  // holding arrives with its own amount reconstructed from quantity × average.
+  // quantity and the average paid from whichever of them the user also gave, and
+  // typing a quantity or an average works out the amount — the same coupling the
+  // trade form uses, but over the cost basis (amount = quantity × average paid),
+  // not the trade's own price, because a holding has a cost and a market value at
+  // once and it is the cost that the amount has to agree with. An existing holding
+  // arrives with its own amount reconstructed from quantity × average.
   const [amount, setAmount] = useState(
     existing ? String(round2(existing.qty * existing.avg)) : '',
   );
-  const [anchor, setAnchor] = useState<SizeAnchor>('amount');
+  const [anchor, setAnchor] = useState<PositionAnchor>('amount');
   const [error, setError] = useState<string | null>(null);
   // Entering an instrument by hand. The search is a catalogue, and a catalogue is
   // never complete: a small fund, a private holding, a bond the provider does not
@@ -1087,37 +1089,44 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   const termGain = builtTerm ? termInterest(builtTerm) : NaN;
   const termSpanDays = builtTerm ? daysBetween(builtTerm.start, builtTerm.maturity) : undefined;
 
-  // The three sizing fields, kept consistent as the user types — the same rule
-  // the trade form uses. Type an amount and the quantity follows from the price;
-  // type a quantity and the amount follows; correct the price and the side that
-  // was fixed moves. The rate is 1: a holding's amount and price share a currency,
-  // so there is nothing to convert here.
+  // The four sizing fields, kept consistent as the user types. The coupling is
+  // over the cost basis: the amount, the quantity and the average paid, of which
+  // the one the user is fixing (the anchor) stays and one other follows. The
+  // current price is left alone — it is what the position is worth, not what it
+  // cost, so it never moves the amount. `reconcilePosition` finishes the job at
+  // save, filling any figure still blank.
   const onAmount = (v: string) => {
-    const next = resolveSize({ amount: v, qty, price }, 'amount');
+    const next = resolvePosition({ amount: v, qty, avg, price }, 'amount');
     setAnchor('amount');
     setAmount(next.amount);
     setQty(next.qty);
+    setAvg(next.avg);
     setPrice(next.price);
   };
   const onQty = (v: string) => {
-    const next = resolveSize({ amount, qty: v, price }, 'qty');
+    const next = resolvePosition({ amount, qty: v, avg, price }, 'qty');
     setAnchor('qty');
     setAmount(next.amount);
     setQty(next.qty);
+    setAvg(next.avg);
     setPrice(next.price);
   };
-  // The average price paid is the anchor's twin: editing it re-averages against
-  // the quantity, which is the only honest way to restate what a position cost.
+  // The average paid is its own anchor, not the quantity's twin: with a quantity
+  // it re-derives the amount, and with an amount it re-derives the quantity, so
+  // "I paid £12.50 for 40" and "£500 at £12.50" both settle.
   const onAvg = (v: string) => {
-    setAvg(v);
-    const av = num(v);
-    const qv = num(qty);
-    if (Number.isFinite(av) && Number.isFinite(qv)) setAmount(String(round2(av * qv)));
-  };
-  const onPrice = (v: string) => {
-    const next = resolveSize({ amount, qty, price: v }, anchor);
+    const next = resolvePosition({ amount, qty, avg: v, price }, 'avg');
+    setAnchor('avg');
     setAmount(next.amount);
     setQty(next.qty);
+    setAvg(next.avg);
+    setPrice(next.price);
+  };
+  const onPrice = (v: string) => {
+    const next = resolvePosition({ amount, qty, avg, price: v }, anchor);
+    setAmount(next.amount);
+    setQty(next.qty);
+    setAvg(next.avg);
     setPrice(next.price);
   };
 
@@ -1179,14 +1188,18 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   };
 
   const save = () => {
-    const qv = num(qty);
-    const av = num(avg);
-    const pv = num(price);
+    // Fill in whatever the user left blank — the amount alone is enough — before
+    // handing the three stored numbers to the mutation.
+    const rec = reconcilePosition({ amount, qty, avg, price });
+    if (!rec.ok) {
+      setError(rec.error);
+      return;
+    }
     const result = existing
       ? app.updateHolding(existing.id, {
-          qty: termMode ? existing.qty : qv,
-          avg: termMode ? existing.avg : av,
-          price: termMode ? existing.price : pv,
+          qty: termMode ? existing.qty : rec.qty,
+          avg: termMode ? existing.avg : rec.avg,
+          price: termMode ? existing.price : rec.price,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
         })
       : app.addHolding({
@@ -1197,9 +1210,9 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           // A fixed-term investment is one whole thing, not units: it is saved as
           // a single unit whose price is the principal, and its value is accrued
           // from the terms from there on. A quantity is meaningless for a deposit.
-          qty: termMode ? 1 : qv,
-          avg: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : av,
-          price: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : pv,
+          qty: termMode ? 1 : rec.qty,
+          avg: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : rec.avg,
+          price: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : rec.price,
           currency: picked?.currency ?? app.primaryCurrency,
           sector: picked?.sector,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
@@ -1244,18 +1257,20 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
       }
     >
       {existing ? (
-        <Field label="Instrument">
-          <Text style={[s.locked, { color: p.text2 }]}>
-            {existing.symbol} · {existing.name} ({existing.kind}, {existing.currency})
-          </Text>
-        </Field>
+        <FieldGroup label="The instrument">
+          <Field label="Instrument">
+            <Text style={[s.locked, { color: p.text2 }]}>
+              {existing.symbol} · {existing.name} ({existing.kind}, {existing.currency})
+            </Text>
+          </Field>
+        </FieldGroup>
       ) : (
         <>
           {/* Search first, by hand second. The search is the fast path and stays
               on screen; the hand-entry fields only appear when the user asks for
               them, so the common case is not buried under five more inputs. */}
           {!manual ? (
-            <>
+            <FieldGroup label="Find it">
               <Field label="Search">
                 <TextField value={q} onChangeText={setQ} placeholder="Symbol or name" autoCapitalize="characters" autoFocus />
               </Field>
@@ -1287,9 +1302,17 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               {needle && results.length === 0 ? (
                 <Button label="Enter it by hand" onPress={() => setManual(true)} />
               ) : null}
-            </>
+            </FieldGroup>
           ) : (
-            <>
+            <FieldGroup label="The instrument">
+              {/* The kind comes first when entering by hand, because it decides
+                  the shape of everything below: pick a fixed deposit and the
+                  quantity and price give way to a principal, a rate and dates.
+                  Buried under the name it read as a stock form with an odd field
+                  in it, which is exactly the confusion this order removes. */}
+              <Field label="Kind">
+                <KindPicker value={mKind} onChange={setMKind} />
+              </Field>
               {/* A fixed-term investment has no ticker: a deposit or a bill is
                   named, not quoted, so the Symbol field is not asked for. The
                   mutation already falls back to the name when a symbol is
@@ -1306,9 +1329,6 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   placeholder={termMode ? 'e.g. 1-year Fixed Deposit' : 'e.g. Vanguard S&P 500'}
                   autoFocus={termMode}
                 />
-              </Field>
-              <Field label="Kind">
-                <KindPicker value={mKind} onChange={setMKind} />
               </Field>
               <Field label="Priced in">
                 <ListPicker
@@ -1331,20 +1351,21 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               {!termMode ? (
                 <Button label="Search instead" variant="ghost" onPress={() => setManual(false)} />
               ) : null}
-            </>
+            </FieldGroup>
           )}
-          <Field label="Account">
-            <Choice
-              options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name}` }))}
-              value={accId}
-              onChange={setAccId}
-            />
-          </Field>
+          <FieldGroup label="Where it lives">
+            <Field label="Account">
+              <Choice
+                options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name}` }))}
+                value={accId}
+                onChange={setAccId}
+              />
+            </Field>
+          </FieldGroup>
         </>
       )}
-
       {termMode ? (
-        <>
+        <FieldGroup label="The terms">
           {/* A fixed-term investment has no quantity and no market price. What it
               has is what went in, what comes out, and the dates between. The
               form takes its shape from the kind: a fixed deposit is sold by its
@@ -1409,12 +1430,15 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               </Text>
             </View>
           ) : null}
-        </>
+        </FieldGroup>
       ) : (
-        <>
-          {/* The three fields that stay consistent: type any two, the third
-              follows. The amount is the one people think in ("I invested £500"),
-              so it comes first and the quantity is worked out from it. */}
+        <FieldGroup label="The position">
+          {/* Four fields, two of them the cost basis. The amount is the one people
+              think in ("I invested £500"), so it comes first; fill in either the
+              quantity or the average paid beside it and the other follows. The
+              current price is separate — what the position is worth, not what it
+              cost — and a position with only an amount is saved as one unit that
+              cost it. */}
           <Field label={`Amount invested · ${picked?.currency ?? app.primaryCurrency}`}>
             <TextField value={amount} onChangeText={onAmount} keyboardType="decimal-pad" placeholder="e.g. 500" />
           </Field>
@@ -1430,7 +1454,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           <Field label="Current price">
             <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 14.00" />
           </Field>
-        </>
+        </FieldGroup>
       )}
 
       {error ? <Notice message={error} /> : null}
@@ -1960,12 +1984,12 @@ export function TradeEditor({
 
 const s = StyleSheet.create({
   locked: { fontSize: type.label, marginTop: 6 },
-  preview: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 12 },
-  convBox: { borderRadius: 10, borderWidth: 1, padding: 12, marginBottom: 12 },
+  preview: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
+  convBox: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 14 },
   convText: { fontSize: type.body, fontFamily: font.bold },
   convSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 15 },
   cashBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
-  termBox: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 12 },
+  termBox: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
   termBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   swatch: { width: 34, height: 34, borderRadius: 10, borderWidth: 3 },

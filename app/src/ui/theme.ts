@@ -94,11 +94,20 @@ export const dark: Palette = {
 export const HERO_POS = '#7ff2b3';
 export const HERO_NEG = '#ffb3b8';
 
-/** Spacing, radii and type, taken from the prototype's values. */
+/** Spacing, radii and type, taken from the prototype's values.
+
+    The prototype is tight: 16px insets and 12px between blocks read as cramped
+    once the app is on a phone. These are lifted a notch from the prototype on
+    purpose — the product owner asked for more breathing room — and kept as
+    tokens so the air is one edit, not thirty. The values below are the single
+    source: a card's inset, the app bar's, the sheet's and a screen's side
+    margin are all `pad`, so every left edge in the app lines up. */
 export const metric = {
   radius: 16,
   radiusSm: 10,
-  pad: 16,
+  /** The inset used for a card's padding, the app bar and a screen's side
+      margin. One value, so a screen's content and its title share a left edge. */
+  pad: 18,
   tap: 44,
   /** Tab bar height, including the home-indicator allowance. */
   tabbar: 74,

@@ -27,7 +27,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow,
@@ -312,7 +312,7 @@ function driftTone(drift: number, funded: boolean, p: { pos: string; neg: string
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 6 },
   seg: { flexDirection: 'row', gap: 8, paddingBottom: 10 },
