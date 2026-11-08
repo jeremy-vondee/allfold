@@ -75,10 +75,19 @@ export const KIND_LABELS: Record<HoldingKind, string> = {
   'Treasury bill': 'Treasury bill',
 };
 
-/** The kinds that are not quoted instruments, offered by the add sheet so a
-    deposit or a bill can be added straight from the FAB rather than only by
-    hand. Kept beside the labels so the two lists cannot drift. */
-export const TERM_KIND_OPTIONS = HOLDING_KINDS.filter(isTermKind);
+/** A distinct glyph per kind. Two glyphs for seven kinds (one for the quoted
+    instruments, one for the fixed-term ones) made the dropdown read as two
+    choices, not seven; a share and a coin looked identical. Shared by the
+    editor's kind picker and the add sheet's catalogue filter, so they agree. */
+export const KIND_ICONS: Record<HoldingKind, string> = {
+  Stock: '📈',
+  ETF: '🧺',
+  Fund: '🏛️',
+  'Money market': '💵',
+  Crypto: '🪙',
+  'Fixed deposit': '🏦',
+  'Treasury bill': '🧾',
+};
 
 function KindPicker({ value, onChange }: { value: HoldingKind; onChange: (k: HoldingKind) => void }) {
   return (
@@ -86,7 +95,7 @@ function KindPicker({ value, onChange }: { value: HoldingKind; onChange: (k: Hol
       options={HOLDING_KINDS.map((k) => ({
         value: k,
         label: KIND_LABELS[k],
-        lead: isTermKind(k) ? '🏦' : '📈',
+        lead: KIND_ICONS[k],
       }))}
       value={value}
       onChange={(v) => onChange(v as HoldingKind)}
@@ -995,11 +1004,17 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // What the form will save as the instrument. Either a catalogue hit or, when
   // the user is entering one by hand, the fields they typed. One value, so the
   // save path below does not have to know which door was used.
+  //
+  // A fixed-term investment is not quoted, so it has no ticker: a name alone is
+  // enough, and the symbol falls back to the name so the holding still has the
+  // identifier the rest of the app keys on. Everything else still needs both.
+  const manualName = mName.trim();
+  const manualSymbol = mSymbol.trim() || (isTermKind(mKind) ? manualName : '');
   const manualInstrument: Instrument | null =
-    manual && mSymbol.trim() && mName.trim()
+    manual && manualSymbol && manualName
       ? {
-          symbol: mSymbol.trim().toUpperCase(),
-          name: mName.trim(),
+          symbol: manualSymbol.toUpperCase(),
+          name: manualName,
           kind: mKind,
           currency: mCurrency,
           exchange: 'By hand',
@@ -1129,20 +1144,28 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
     setTAnchor('terms');
     if (bill) setTPrice(v);
     else setTRate(v);
+    // The coupled half has to be written back into its box, or the form only
+    // works one way: typing the rate would move the stored value but leave the
+    // face field looking untouched.
+    setTFace(faceFromTermsString(v, tStart, tMaturity));
+  };
+
+  // The face value worked out from a just-typed rate (a deposit) or discount (a
+  // bill), over a run of dates, as text. `v` is passed in rather than read from
+  // state because the caller is handling the change that sets it.
+  const faceFromTermsString = (v: string, start: string, maturity: string): string => {
+    if (!Number.isFinite(tPrincipalV) || tPrincipalV <= 0) return '';
+    const t = num(v);
+    if (!Number.isFinite(t) || t <= 0) return '';
+    if (bill) return String(round2((tPrincipalV * 100) / t));
+    const fv = faceValueFromRate(tPrincipalV, t, start, maturity);
+    return Number.isFinite(fv) ? String(round2(fv)) : '';
   };
 
   // The face value as text for a given date range, or '' when it cannot be worked
   // out. Kept as a helper so the two date handlers stay identical.
-  const faceFromRateString = (start: string, maturity: string): string => {
-    if (!Number.isFinite(tPrincipalV) || tPrincipalV <= 0) return '';
-    if (bill) {
-      if (!Number.isFinite(tPriceV) || tPriceV <= 0) return '';
-      return String(round2((tPrincipalV * 100) / tPriceV));
-    }
-    if (!Number.isFinite(tRateV)) return '';
-    const fv = faceValueFromRate(tPrincipalV, tRateV, start, maturity);
-    return Number.isFinite(fv) ? String(round2(fv)) : '';
-  };
+  const faceFromRateString = (start: string, maturity: string): string =>
+    faceFromTermsString(bill ? tPrice : tRate, start, maturity);
 
   // Moving either date changes the years, so the derived side is restated even
   // though the user did not retype it — the same reason the transfer recomputes
@@ -1214,8 +1237,12 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? 'Edit holding' : 'Add holding'}
-      subtitle="A position in an instrument. Prices are what you enter until a quote feed is connected."
+      title={existing ? 'Edit holding' : termMode ? `Add ${KIND_LABELS[activeKind].toLowerCase()}` : 'Add holding'}
+      subtitle={
+        termMode
+          ? 'What went in, what comes out, and the dates between. Its value accrues rather than being quoted.'
+          : 'A position in an instrument. Prices are what you enter until a quote feed is connected.'
+      }
     >
       {existing ? (
         <Field label="Instrument">
@@ -1264,11 +1291,22 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
             </>
           ) : (
             <>
-              <Field label="Symbol">
-                <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
-              </Field>
+              {/* A fixed-term investment has no ticker: a deposit or a bill is
+                  named, not quoted, so the Symbol field is not asked for. The
+                  mutation already falls back to the name when a symbol is
+                  blank, so a term saved without one is stored correctly. */}
+              {!termMode ? (
+                <Field label="Symbol">
+                  <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
+                </Field>
+              ) : null}
               <Field label="Name">
-                <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" />
+                <TextField
+                  value={mName}
+                  onChangeText={setMName}
+                  placeholder={termMode ? 'e.g. 1-year Fixed Deposit' : 'e.g. Vanguard S&P 500'}
+                  autoFocus={termMode}
+                />
               </Field>
               <Field label="Kind">
                 <KindPicker value={mKind} onChange={setMKind} />
@@ -1283,10 +1321,17 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   accessibilityLabel="Instrument currency"
                 />
               </Field>
-              <Field label="Sector">
-                <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
-              </Field>
-              <Button label="Search instead" variant="ghost" onPress={() => setManual(false)} />
+              {/* Sector drives the allocation pie, which is stocks only, so a
+                  fixed-term investment has no slice to be filed into. Asking for
+                  one would be a field with nowhere to go. */}
+              {!termMode ? (
+                <Field label="Sector">
+                  <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
+                </Field>
+              ) : null}
+              {!termMode ? (
+                <Button label="Search instead" variant="ghost" onPress={() => setManual(false)} />
+              ) : null}
             </>
           )}
           <Field label="Account">

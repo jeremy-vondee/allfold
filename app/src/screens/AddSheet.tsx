@@ -16,11 +16,12 @@ import { useTheme } from '../ui/ThemeProvider';
 import { useReducedMotion } from '../ui/a11y';
 import { Avatar, Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
-import { KIND_LABELS, TERM_KIND_OPTIONS } from './Editors';
+import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
 import { capitalise, CategoryField, Choice, ListPicker } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
+import { isTermKind } from '../logic/term';
 import { fxBetween, investPrerequisite, transferDestination, ymd } from '../logic/finance';
 import { articleFor, decimalsFor } from '../data/currencies';
 import { Text, TextInput } from '../ui/Text';
@@ -658,22 +659,16 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
   const app = useApp();
   const { palette: p } = useTheme();
   const [q, setQ] = useState('');
-  // A dropdown rather than the row of chips this used to be: the kinds now run to
-  // seven and the chips wrapped onto a second line and crowded the search box.
-  const [kind, setKind] = useState<string>('All');
-
-  const kindOptions = [
-    { value: 'All', label: 'All kinds', lead: '🔎' },
-    { value: 'Stock', label: 'Stock', lead: '📈' },
-    { value: 'ETF', label: 'ETF', lead: '🧺' },
-    { value: 'Fund', label: KIND_LABELS.Fund, lead: '🏛️' },
-    { value: 'Money market', label: 'Money market', lead: '💵' },
-    { value: 'Crypto', label: 'Crypto', lead: '🪙' },
-  ];
+  // No "All kinds" and no default dump of the whole catalogue: the kinds are
+  // different shapes of thing (a share, a fund, a deposit) and the first real
+  // choice is which one is being added. Until a kind is picked the catalogue
+  // stays out of the way, so the list is never a wall of everything at once.
+  const [kind, setKind] = useState<string>('');
+  const term = isTermKind(kind as HoldingKind);
   const needle = q.trim().toLowerCase();
 
   const results = INSTRUMENTS.filter((i) => {
-    if (kind !== 'All' && i.kind !== kind) return false;
+    if (i.kind !== kind) return false;
     if (!needle) return true;
     return (
       i.symbol.toLowerCase().includes(needle) ||
@@ -689,86 +684,90 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
     <>
       <Text style={[s.h3, { color: p.text }]}>Add investment</Text>
       <Text style={[s.sub, { color: p.text2 }]}>
-        A local catalogue, not a live market search. Connecting a provider is what makes
-        prices move.
+        Pick the kind of investment first, then find it. A local catalogue, not a
+        live market search.
       </Text>
 
-      <View style={[s.search, { backgroundColor: p.surface2, borderColor: p.border }]}>
-        <Text style={{ color: p.text3 }}>🔍</Text>
-        <TextInput
-          value={q}
-          onChangeText={setQ}
-          placeholder="Search symbol or name"
-          placeholderTextColor={p.text3}
-          autoCapitalize="characters"
-          style={[s.searchInput, { color: p.text }]}
-        />
-      </View>
-
       <ListPicker
-        options={kindOptions}
+        options={HOLDING_KINDS.map((k) => ({
+          value: k,
+          label: KIND_LABELS[k],
+          lead: KIND_ICONS[k],
+        }))}
         value={kind}
         onChange={setKind}
-        placeholder="All kinds"
+        placeholder="Pick a kind"
         searchPlaceholder="Search kinds"
-        accessibilityLabel="Filter by kind"
+        accessibilityLabel="Kind of investment"
       />
 
-      <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
-        {/* Fixed-term investments are not quoted, so they are not in the
-            catalogue — but they are investments all the same. They sit at the
-            top, as their own rows, so adding one is a tap rather than a trip
-            through the hand-entry fields. Each opens the editor already in term
-            mode, so the deposit form is what the user lands on. */}
-        {kind === 'All' && !needle ? (
-          <>
-            {TERM_KIND_OPTIONS.map((k) => (
-              <Row
-                key={k}
-                onPress={() => onOffMarket(k)}
-                avatar={<Text style={{ fontSize: 20 }}>{'🏦'}</Text>}
-                title={KIND_LABELS[k]}
-                subtitle="Not quoted — add the terms by hand"
-                amount={<Text style={{ color: p.text3, fontSize: type.label }}>add</Text>}
-              />
-            ))}
-          </>
-        ) : null}
-        {results.length === 0 && !(kind === 'All' && !needle) ? (
-          <Text style={[s.sub, { color: p.text2, paddingVertical: 16 }]}>
-            Nothing in the catalogue matches "{q}".
-          </Text>
-        ) : (
-          results.map((i, idx) => (
-            <Row
-              key={i.symbol}
-              last={idx === results.length - 1}
-              onPress={() => {
-                const existing = heldBy.get(i.symbol);
-                if (existing) onOpen(existing);
-                else onPick(i);
-              }}
-              avatar={
-                <TickerBadge symbol={i.symbol} />
-              }
-              title={i.symbol}
-              subtitle={`${i.name} · ${KIND_LABELS[i.kind]} · ${i.currency}`}
-              amount={
-                heldBy.has(i.symbol) ? (
-                  <Text style={{ color: p.pos, fontSize: type.label, fontFamily: font.bold }}>held</Text>
-                ) : (
-                  <Text style={{ color: p.text3, fontSize: type.label }}>add</Text>
-                )
-              }
+      {term ? (
+        // A deposit or a bill is not quoted, so there is nothing to search for:
+        // it is named and its terms typed. Offer that straight away rather than
+        // an empty search box.
+        <Row
+          onPress={() => onOffMarket(kind as HoldingKind)}
+          avatar={<Text style={{ fontSize: 22 }}>{KIND_ICONS[kind as HoldingKind]}</Text>}
+          title={`Add a ${KIND_LABELS[kind as HoldingKind].toLowerCase()}`}
+          subtitle="Not quoted — name it and enter the terms"
+          amount={<Text style={{ color: p.text3, fontSize: type.label }}>add</Text>}
+        />
+      ) : kind ? (
+        <>
+          <View style={[s.search, { backgroundColor: p.surface2, borderColor: p.border }]}>
+            <Text style={{ color: p.text3 }}>🔍</Text>
+            <TextInput
+              value={q}
+              onChangeText={setQ}
+              placeholder="Search symbol or name"
+              placeholderTextColor={p.text3}
+              autoCapitalize="characters"
+              style={[s.searchInput, { color: p.text }]}
             />
-          ))
-        )}
-      </ScrollView>
+          </View>
 
-      {/* The way out of the catalogue. Always on screen, not only when a search
-          comes back empty: the catalogue is a subset of the market, so a search
-          that returns something can still be missing the exact thing held. */}
-      <Button label="Not listed? Add it by hand" ghost onPress={onOffMarket} />
+          <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
+            {results.length === 0 ? (
+              <Text style={[s.sub, { color: p.text2, paddingVertical: 16 }]}>
+                {needle
+                  ? `Nothing in the catalogue matches "${q}".`
+                  : `No ${KIND_LABELS[kind as HoldingKind].toLowerCase()} in the catalogue.`}
+              </Text>
+            ) : (
+              results.map((i, idx) => (
+                <Row
+                  key={i.symbol}
+                  last={idx === results.length - 1}
+                  onPress={() => {
+                    const existing = heldBy.get(i.symbol);
+                    if (existing) onOpen(existing);
+                    else onPick(i);
+                  }}
+                  avatar={<TickerBadge symbol={i.symbol} />}
+                  title={i.symbol}
+                  subtitle={`${i.name} · ${KIND_LABELS[i.kind]} · ${i.currency}`}
+                  amount={
+                    heldBy.has(i.symbol) ? (
+                      <Text style={{ color: p.pos, fontSize: type.label, fontFamily: font.bold }}>held</Text>
+                    ) : (
+                      <Text style={{ color: p.text3, fontSize: type.label }}>add</Text>
+                    )
+                  }
+                />
+              ))
+            )}
+          </ScrollView>
+        </>
+      ) : null}
+
+      {/* The way out of the catalogue. The catalogue is a subset of the market,
+          so even a good search can miss the exact thing held — this is always on
+          screen, carrying the chosen kind so the form opens in the right shape. */}
+      <Button
+        label="Not listed? Add it by hand"
+        ghost
+        onPress={() => onOffMarket(kind ? (kind as HoldingKind) : undefined)}
+      />
 
       <Button label="Close" ghost onPress={onClose} />
     </>
