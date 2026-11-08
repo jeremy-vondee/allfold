@@ -24,7 +24,7 @@
    about — so the screen says "not funded" rather than scoring it 0, which would
    read as "as wrong as possible" and is the opposite of the truth. */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
@@ -33,7 +33,7 @@ import {
   Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow,
   MaybeHidden, Row, SectionHead,
 } from '../ui/components';
-import { AmountText } from './WalletsScreen';
+
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';

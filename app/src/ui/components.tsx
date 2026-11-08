@@ -305,11 +305,6 @@ export function SectionHead({
   );
 }
 
-export function Muted({ children, size = type.label }: { children: React.ReactNode; size?: number }) {
-  const { palette: p } = useTheme();
-  return <Text style={{ color: p.text2, fontSize: size }}>{children}</Text>;
-}
-
 export function Empty({
   title,
   hint,

@@ -10,29 +10,28 @@
    A refusal is shown in place, so a rule (a wallet still holds accounts, a
    category is still in use) explains itself rather than the button doing nothing. */
 
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import type { Account, AccountType, Category, CurrencyCode, Holding, HoldingKind, Instrument, Term, Transaction, Wallet } from '../types';
-import { ALL_CURRENCIES, currencyInfo, decimalsFor } from '../data/currencies';
+import type { AccountType, CurrencyCode, HoldingKind, Instrument, Term } from '../types';
+import { decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
 import { remainingTemplates } from '../data/walletTemplates';
 import { fxBetween, transferDestination, ymd } from '../logic/finance';
-import { figure, fromMinor, ROW_ROOM, toMinor } from '../logic/money';
+import { figure, ROW_ROOM } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
 import { searchSymbols, fetchPriceOn } from '../logic/quotes';
 import { fxOn } from '../logic/rates';
 import { resolveSize, fxFee, T212_FX_FEE_RATE, type SizeAnchor } from '../logic/orderSize';
 import {
   daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue, rateFromFaceValue,
-  termAccruedInterest, termAccruedValue, termInterest, termPricePct, termRate,
+  termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Button, CategoryField, Choice, DeleteButton, Field, IconPicker, ListPicker, Notice, Sheet, TextField,
   currencyOptions,
-  type ListOption,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { StyleSheet, View } from 'react-native';
@@ -1465,12 +1464,10 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
       position, and the mutation refuses it too, so a fat-fingered sell cannot
       invent units the user does not own. */
 export function TradeEditor({
-  id,
   accountId,
   holdingId,
   side: sidePrefill,
 }: {
-  id?: string;
   /** Pre-selected account, from the route. */
   accountId?: string;
   /** Pre-selected position, when opened from a holding. */
@@ -1959,11 +1956,6 @@ export function TradeEditor({
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
-}
-
-/** A price to 2dp, used where a raw figure would show float noise. */
-export function money2(v: number): string {
-  return (Math.round(v * 100) / 100).toFixed(2);
 }
 
 const s = StyleSheet.create({

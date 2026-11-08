@@ -20,8 +20,8 @@
    half-applied. */
 
 import type {
-  Account, AccountType, Budget, Category, Holding, HoldingKind, Instrument,
-  Planned, Term, Trade, TradeSide, Transaction, Transfer, Wallet,
+  Account, AccountType, Budget, Category, Holding, HoldingKind,
+  Term, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
@@ -416,16 +416,6 @@ export interface AccountInput {
   type: AccountType;
   currency: CurrencyCode;
   balance?: number;
-}
-
-/** The currency a wallet reports in. Every wallet has one; this exists so the
-    rule is read from a single place rather than repeated at each call site.
-
-    For a plain wallet this is also the only currency it may hold. For an
-    investment wallet it is the *reporting* currency — the one its total and its
-    pie are shown in — and the accounts inside it may be in others. */
-export function walletCurrency(d: LoadedData, walletId: string): CurrencyCode | undefined {
-  return d.wallets.find((w) => w.id === walletId)?.currency;
 }
 
 /** Refuse an account whose currency does not match its wallet's.

@@ -510,7 +510,8 @@ export function holdingDayChangePct(data: FinanceData, h: Holding): number | und
   return dayChangePct(holdingPrice(data, h));
 }
 
-/** What an account is worth, in its own currency: its cash plus its holdings.
+/** What an account is worth, in its own currency: its cash plus its holdings,
+    each holding converted from its own currency into the account's.
 
     An account's stored balance is the **uninvested cash** sitting in it, not the
     value of its holdings — the holdings are counted separately, from the
@@ -522,12 +523,21 @@ export function holdingDayChangePct(data: FinanceData, h: Holding): number | und
     balance from net worth on the grounds that it would be counted twice, but the
     balance and the holdings are different money: the balance is what has not been
     invested yet. Excluding it dropped the uninvested cash out of net worth
-    entirely — £412.60 on the demo's Stocks & Shares account alone. */
+    entirely — £412.60 on the demo's Stocks & Shares account alone.
+
+    The conversion matters as much as the addition: an account may hold an
+    instrument priced in another currency (a USD stock from a GBP account), and
+    adding the two at par is a number of no currency. The wallet row and the
+    account screen both read this, so they cannot disagree. */
 export function accountValue(data: FinanceData, account: Account): number {
   const holdings = holdingsOf(data, account.id);
   return (
     account.balance +
-    holdings.reduce((s, h) => s + holdingValue(h, holdingPrice(data, h).price), 0)
+    holdings.reduce(
+      (s, h) =>
+        s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, account.currency, data.rates.gbpPerUnit),
+      0,
+    )
   );
 }
 
@@ -576,7 +586,6 @@ export const PERIODS = [
 export type PeriodName = (typeof PERIODS)[number];
 
 export const COMPARE_MODES = ['Previous period', 'Previous year'] as const;
-export type CompareMode = (typeof COMPARE_MODES)[number];
 
 /** The window for a named period, plus the equivalent earlier window.
 

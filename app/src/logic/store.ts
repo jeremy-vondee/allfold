@@ -23,8 +23,8 @@
    `loadData` produces the domain shape, `saveData` consumes it. */
 
 import type {
-  Account, AccountType, Budget, Category, Holding, HoldingKind, Instrument, Planned,
-  Term, Trade, TradeSide, Transaction, Transfer, Wallet,
+  Account, AccountType, Budget, Category, Holding, HoldingKind, Planned,
+  Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
@@ -754,9 +754,3 @@ export function withContext(
 ) {
   return { ...data, displayCurrency, rates, today, quotes };
 }
-
-/** Re-exported so callers get the instrument catalogue and the logo set without
-    importing demo.ts directly — once instruments come from a provider, this is
-    the only import that changes. */
-export { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo.ts';
-export type { Instrument };

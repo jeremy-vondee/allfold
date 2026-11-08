@@ -19,8 +19,7 @@
    label goes and those transactions are re-pointed at a surviving category, so
    the user keeps their history. */
 
-import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
 import { type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';

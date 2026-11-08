@@ -82,12 +82,6 @@ export const DELAY_NOTE = 'Free feeds are delayed, not tick-by-tick.';
     It is keyed and delayed on the free tier; both are surfaced in the UI. */
 export const QUOTES_ENDPOINT = 'https://api.twelvedata.com';
 
-/** The key is the user's, not the app's. A keyed feed cannot ship a secret in a
-    client bundle, and a personal finance app has no server to hide one behind —
-    so the key is entered by the user, kept in local storage, and sent only to
-    the provider it belongs to. An empty key means the feature is off. */
-export const DEFAULT_API_KEY = '';
-
 /** The age at which a quote is worth refreshing. A quote with no timestamp is
     always stale, exactly as a seed rate is. */
 export function isQuoteStale(

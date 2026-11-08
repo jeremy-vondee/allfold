@@ -24,18 +24,18 @@
    thing you do by deleting it and re-adding it where it belongs, which is also
    the only way that cannot leave children stranded two levels deep. */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import type { Category } from '../types';
+
 import { CATEGORY_ICONS } from '../data/icons';
 import { useTheme } from '../ui/ThemeProvider';
 import { Button, DeleteButton, Field, IconPicker, Notice, Sheet, TextField } from '../ui/forms';
 import { Row, Avatar } from '../ui/components';
 import { Text } from '../ui/Text';
-import { font, type } from '../ui/theme';
+import { type } from '../ui/theme';
 
 const TINTS = ['#2f6bff', '#12a150', '#7b5cff', '#00c805', '#f5a524', '#ff6b9d', '#00b8d9', '#e5484d'];
 

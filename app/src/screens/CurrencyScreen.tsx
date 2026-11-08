@@ -4,7 +4,7 @@
    "each currency is its own book" idea concrete: only this currency's accounts
    and transactions, nothing converted, nothing mixed in from another currency. */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
@@ -14,7 +14,7 @@ import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { currencyInfo, CURRENCY_CODES, currencyPickerOrder } from '../data/currencies';
-import { categoryById, currencyAccounts, currencyTotals, txInRange, periodRange } from '../logic/finance';
+import { accountValue, categoryById, currencyAccounts, currencyTotals, txInRange, periodRange } from '../logic/finance';
 import { figure, fmt, HERO_ROOM, ROW_ROOM } from '../logic/money';
 import type { CurrencyCode } from '../types';
 import { Text, TextInput } from '../ui/Text';
@@ -44,7 +44,18 @@ export function CurrencyScreen({ id }: { id: string }) {
         <Text style={[s.label, { color: p.text2 }]}>
           {info?.flag} {cur} · {info?.name}
         </Text>
-        <Figure text={figure(totals.balance, cur, HERO_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
+        <Figure text={figure(totals.value, cur, HERO_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
+        {/* A ledger's figure is cash *plus* the investments held in it — the
+            same `value` the Wallets tab's combined view shows for this currency,
+            and the same total the account rows below add up to. Leading with the
+            cash balance alone made the ledger read £21,479 against a £52,732
+            combined-view row. The cash and the invested part are named beneath,
+            so the one figure is never a mystery. */}
+        {totals.invested > 0 ? (
+          <MaybeHidden><Text style={[s.monthCell, { color: p.text2, marginTop: 6 }]}>
+            {figure(totals.balance, cur, ROW_ROOM)} cash · {figure(totals.invested, cur, ROW_ROOM)} invested
+          </Text></MaybeHidden>
+        ) : null}
         <View style={s.monthRow}>
           <MaybeHidden><Text style={[s.monthCell, { color: p.pos }]}>+{figure(totals.income, cur, ROW_ROOM)} in</Text></MaybeHidden>
           <MaybeHidden><Text style={[s.monthCell, { color: p.neg }]}>-{figure(totals.expense, cur, ROW_ROOM)} out</Text></MaybeHidden>
@@ -54,8 +65,9 @@ export function CurrencyScreen({ id }: { id: string }) {
           </Text></MaybeHidden>
         </View>
         <Text style={[s.note, { color: p.text3 }]}>
-          This ledger holds only {cur}. Amounts here are never converted or mixed with
-          another currency.
+          This ledger holds only {cur}: every account and amount here is {cur}, and
+          nothing is mixed with another currency. A holding priced abroad is
+          converted into {cur} for the total above.
         </Text>
       </Card>
 
@@ -76,7 +88,11 @@ export function CurrencyScreen({ id }: { id: string }) {
               avatar={<Avatar label={a.emoji} />}
               title={a.name}
               subtitle={`${a.type} · ${a.currency}`}
-              amount={<AmountText text={figure(a.balance, cur, ROW_ROOM)} />}
+              // What the account is *worth* — cash plus holdings — not its
+              // stored balance, which is only the uninvested cash. The row and
+              // the account's own screen read the same `accountValue`, so a
+              // funded account no longer reads as nearly empty here.
+              amount={<AmountText text={figure(accountValue(data, a), cur, ROW_ROOM)} />}
               right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
             />
           ))

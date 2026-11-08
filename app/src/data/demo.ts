@@ -142,13 +142,6 @@ export const INSTRUMENTS: Instrument[] = [
   { symbol: 'SOL', name: 'Solana', kind: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
 ];
 
-/* Tickers with a real logo in the prototype's asset set. Anything else falls
-   back to a monogram badge, which is the common case, not an error. */
-export const LOGO_SYMBOLS = new Set([
-  'AAPL', 'AMZN', 'ASML', 'AZN', 'BP', 'BTC', 'GOOGL', 'META',
-  'MSFT', 'NVDA', 'SAP', 'SHEL', 'SOL', 'TSLA', 'VOD',
-]);
-
 /* The full category catalogue, so the demo opens on the same labels a fresh
    start seeds. Ids are derived from the name, so a demo transaction and a seeded
    one point at the same category. */

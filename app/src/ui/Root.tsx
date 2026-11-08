@@ -233,5 +233,4 @@ const s = StyleSheet.create({
     borderWidth: Platform.OS === 'web' ? 1 : 0,
     borderRadius: Platform.OS === 'web' ? 44 : 0,
   },
-  fill: { flex: 1 },
 });

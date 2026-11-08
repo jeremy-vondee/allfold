@@ -9,7 +9,6 @@
    That is why the screen leads with the primary currency's balance and shows the
    per-currency ledgers underneath, rather than one blended number. */
 
-import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
@@ -19,7 +18,7 @@ import { RateNote } from '../ui/RateNote';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
-  activeCurrencies, currencyTotals, netWorth, portfolioValue, totalsByCurrency, periodRange, walletValue,
+  activeCurrencies, currencyTotals, netWorth, portfolioValue, walletValue,
 } from '../logic/finance';
 import { conv, figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { currencyInfo, isKnownCurrency } from '../data/currencies';
@@ -171,7 +170,11 @@ export function WalletsScreen() {
                 title={l.cur}
                 titlePill={isPrimary ? <Pill label="Primary" /> : undefined}
                 subtitle={`${info?.name ?? l.cur} · ${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
-                amount={<AmountText text={figure(l.balance, l.cur, ROW_ROOM)} />}
+                // The ledger's worth, not its cash: this row opens the currency
+                // screen, which leads with the same `value`. Showing the cash
+                // here made a tap change £21,479 into £52,708 for no visible
+                // reason — the investments inside the ledger were the gap.
+                amount={<AmountText text={figure(l.value, l.cur, ROW_ROOM)} />}
                 amountSub={
                   <MaybeHidden><Text style={[s.conv, { color: l.net >= 0 ? p.pos : p.neg }]}>
                     {l.net >= 0 ? '+' : '-'}

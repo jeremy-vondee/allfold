@@ -3,7 +3,6 @@
    Balance, the converted equivalent when the account is not in the display
    currency, any holdings it contains, and its transactions. */
 
-import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
@@ -107,7 +106,7 @@ export function AccountScreen({ id }: { id: string }) {
             {holdings.length === 0 ? (
               <Text style={[s.hint, { color: p.text2 }]}>No holdings yet.</Text>
             ) : (
-              holdings.map((h, i) => {
+              holdings.map((h) => {
                 const value = holdingValue(h, holdingPrice(data, h).price);
                 const c = holdingCost(h);
                 const gain = value - c;

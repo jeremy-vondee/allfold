@@ -15,7 +15,7 @@
    line under the hero says which of the two is on screen, because a delayed
    figure presented as live is the mistake this app exists not to make. */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';

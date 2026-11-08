@@ -13,7 +13,7 @@ import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import { seedRates } from '../src/logic/rates.ts';
 import {
-  accountById, activeCurrencies, allocationByKind, allocationBySector, categoryById,
+  accountById, accountValue, activeCurrencies, allocationByKind, allocationBySector, categoryById,
   chosenCurrencies, currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost,
   holdingPrice, holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
   periodRange, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost, portfolioDayChange,
@@ -291,6 +291,73 @@ test('walletValue counts an investment wallet\'s cash and its holdings', () => {
 test('walletValue on a cash wallet is just its balance', () => {
   const everyday = data.wallets.find((w) => w.id === 'w_everyday');
   assert.ok(Math.abs(walletValue(data, everyday) - walletTotal(data, everyday)) < 0.01);
+});
+
+/* ---------------- what an account is worth ---------------- */
+
+test('accountValue is cash plus holdings, not the cash balance alone', () => {
+  // The regression the user hit: the wallet's account row showed `balance` —
+  // the uninvested cash — so the demo's Stocks & Shares account read £412.60
+  // while its own screen read the full total. The row now reads `accountValue`,
+  // the same definition the account screen uses.
+  const acct = data.accounts.find((a) => a.id === 'a_stocks');
+  const holdings = holdingsOf(data, acct.id);
+  assert.ok(holdings.length > 0, 'the account has positions, so the two figures differ');
+  const value = accountValue(data, acct);
+  assert.ok(value > acct.balance * 10, 'the holdings dominate; the balance alone is not the account');
+  const expected = acct.balance + holdings.reduce(
+    (s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, acct.currency, data.rates.gbpPerUnit),
+    0,
+  );
+  assert.ok(Math.abs(value - expected) < 0.01);
+});
+
+test('accountValue converts a foreign-currency holding into the account currency', () => {
+  // A GBP account holds USD stocks. Adding a dollar value to a sterling balance
+  // at par is a number of no currency, so each holding is converted first.
+  const acct = data.accounts.find((a) => a.id === 'a_stocks');
+  const foreign = holdingsOf(data, acct.id).filter((h) => h.currency !== acct.currency);
+  assert.ok(foreign.length > 0, 'the demo exercises a cross-currency holding');
+  const atPar = acct.balance + holdingsOf(data, acct.id).reduce(
+    (s, h) => s + holdingValue(h, holdingPrice(data, h).price),
+    0,
+  );
+  assert.notEqual(accountValue(data, acct), atPar, 'the foreign holdings are converted, not summed at par');
+});
+
+test('an account with no holdings is worth exactly its balance', () => {
+  const everyday = data.accounts.find((a) => a.walletId === 'w_everyday');
+  assert.ok(holdingsOf(data, everyday.id).length === 0);
+  assert.ok(Math.abs(accountValue(data, everyday) - everyday.balance) < 0.01);
+});
+
+test('a plain wallet holding an investment account is worth cash plus holdings', () => {
+  // A plain wallet may still hold an `Investment`-type account, and the account
+  // carries positions. The wallet hero and its donut must count those positions,
+  // or the wallet reads as cash only while the account inside it reads as a
+  // funded portfolio. This builds that case rather than trusting the demo, which
+  // keeps its positions in the investment-flagged wallet.
+  const base = demoData('GBP');
+  const wallet = base.wallets.find((w) => w.id === 'w_everyday');
+  const withAcct = {
+    ...base,
+    accounts: [
+      ...base.accounts,
+      { id: 'a_isa', walletId: wallet.id, name: 'ISA', emoji: '📈', type: 'Investment', currency: 'GBP', balance: 100 },
+    ],
+    holdings: [
+      ...base.holdings,
+      { id: 'h_test', accountId: 'a_isa', symbol: 'VUSA', name: 'VUSA', kind: 'Stock', currency: 'GBP', qty: 10, avg: 80, price: 90 },
+    ],
+  };
+  const value = walletValue(withAcct, wallet);
+  assert.ok(value > 100, 'the position is counted, not just the £100 cash');
+  // The donut slices the wallet's own accounts, at what each is worth — so the
+  // plain wallet's arcs close against the same figure the hero leads with.
+  const rowSum = withAcct.accounts
+    .filter((a) => a.walletId === wallet.id)
+    .reduce((s, a) => s + accountValue(withAcct, a), 0);
+  assert.ok(Math.abs(rowSum - value) < 0.01, `rows ${rowSum} vs wallet ${value}`);
 });
 
 /* ---------------- per-currency breakdown ---------------- */

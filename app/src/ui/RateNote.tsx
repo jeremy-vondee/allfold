@@ -14,10 +14,9 @@
    Genuinely intraday rates need a server-side proxy (see AGENTS.md), because
    the intraday feeds do not send CORS headers. Until then, this says so. */
 
-import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { font, type } from './theme';
+import { font } from './theme';
 import { useTheme } from './ThemeProvider';
 import { Text } from './Text';
 
