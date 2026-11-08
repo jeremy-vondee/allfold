@@ -954,15 +954,44 @@ was live; that expectation is the bug to avoid repeating.
   `new:::Investment`, pre-filling the type. On a fresh install there is not even a
   wallet, so the first tap asks for one. Unit-tested.
 
+### An account is worth its cash *plus* its holdings — everywhere it is shown
+
+An account's stored `balance` is its **uninvested cash**, not what it is worth.
+The holdings inside it are counted from the positions, so the two are different
+money and the worth is the sum. `accountValue(data, account)` in
+`logic/finance.ts` is the one definition of that sum — cash plus each holding,
+each holding converted from its own currency into the account's, because a GBP
+account can hold a USD stock and adding the two at par is a number of no currency.
+
+Every account row reads `accountValue`, not `balance`, and so does the account's
+own screen. The bug this pins: the wallet's account rows, the currency ledger's
+rows and the "Your currencies" rows all showed `balance` alone, so the demo's
+Stocks & Shares account read **£412.60** in three lists while its own screen read
+**£30,131.69**. It looked like a calculation error, and it was — the same account
+had two values because two code paths disagreed on what an account is worth.
+`accountValue` existed for exactly this and was never called. If you add a screen
+that lists accounts, read `accountValue`; a bare `a.balance` there is the bug
+returning. Three regression tests pin it (`finance.test.mjs`).
+
+The same shape holds one level up. A ledger's figure and a wallet's figure are
+cash plus the investments in them (`currencyTotals().value`, `walletValue()`),
+and the rows beneath each must reconcile with the figure above. A plain wallet
+may still hold an `Investment`-type account — the wallet's `investment` flag is
+separate from an account's `type` — so `walletValue` (not the cash sum) is what
+the wallet hero, its donut and its account rows all read.
+
 ### "Estimated total" is a converted estimate, not a balance
 
 The Wallets "Combined view → Estimated total" row shows `netWorth()`, which is
-every non-investment account **converted into the display currency** and then the
-portfolio added on top. It is deliberately not one of the ledger figures and it
-changes with the primary currency, so it looks like a large odd number
-(`$49,044.18` for the demo data with a USD primary). That is the number to explain
-when someone asks "where is this figure coming from" — it is not a bug, it is the
-sum of the demo seed converted. Three consequences worth remembering:
+**every account's worth, each converted into the display currency** — every
+account, including the ones in investment wallets, because `netWorth` sums
+`accountValueInDisplay` over all accounts and an investment account's `balance`
+is its cash, not a restatement of its holdings (see the section above). It is
+deliberately not one of the ledger figures and it changes with the primary
+currency, so it looks like a large odd number (`$49,044.18` for the demo data
+with a USD primary). That is the number to explain when someone asks "where is
+this figure coming from" — it is not a bug, it is the sum of the demo seed
+converted. Two consequences worth remembering:
 
 - the demo data ships 14 accounts across GBP/USD/EUR/NGN/JPY and 13 holdings, so
   the estimate is five figures whatever the primary is;
@@ -971,13 +1000,13 @@ sum of the demo seed converted. Three consequences worth remembering:
   the rows are every currency an account sits in, not only the user's chosen
   ledgers. Showing cash alone (`balance`) left the rows short by the whole
   portfolio — GBP read £21,479 against a £46,856 estimate. A regression test
-  ("the per-currency values sum to net worth") pins the sum;
-- `netWorth` excludes accounts in investment wallets, found by the wallet's
-  `investment` flag — **not** by an id prefix. An earlier version tested
-  `walletId.startsWith('w_invest')`, which only worked because the seed wallet
-  happens to carry that id; a wallet the user creates has a generated id and was
-  counted twice (once as cash, again as its holdings). Do not reintroduce an
-  id-prefix test for this.
+  ("the per-currency values sum to net worth") pins the sum.
+
+An earlier `netWorth` excluded accounts in investment wallets, found by the
+wallet's `investment` flag — **not** by an id prefix, since a wallet the user
+creates has a generated id. That exclusion is gone: it dropped each investment
+account's uninvested cash out of the total, the same money `accountValue` puts
+back. Do not reintroduce it.
 
 ### Trade form: the amount is in the account's currency, the price is not
 

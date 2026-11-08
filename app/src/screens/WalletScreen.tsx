@@ -19,7 +19,7 @@ import { AmountText } from './WalletsScreen';
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { walletAllocationByKind, walletValueByCurrency } from '../logic/finance';
+import { accountValue, walletAllocationByKind, walletValue, walletValueByCurrency } from '../logic/finance';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -52,17 +52,16 @@ export function WalletScreen({ id }: { id: string }) {
   // exactly one (its own); an investment wallet may hold several, and then the
   // heading names them rather than claiming a currency some accounts are not in.
   const heldCurrencies = [...new Set(list.map((a) => a.currency))];
-  const cash = list.reduce((sum, a) => sum + conv(a.balance, a.currency, cur, data.rates.gbpPerUnit), 0);
 
-  // The donut, and the figure above it, must describe the same money.
-  //
-  // A plain wallet holds cash, so its total is the sum of its accounts and each
-  // slice is one account. An investment wallet holds *investments*, whose value
-  // is the holdings inside it — not the cash balance sitting beside them — so the
-  // hero adds the two and the pie splits the holdings by instrument kind, with a
-  // slice for any uninvested cash. Everything is valued in the wallet's own
-  // currency, so a USD stock in a GBP wallet contributes its sterling value and
-  // the arcs close against the hero.
+  // The donut, and the figure above it, must describe the same money — and that
+  // money is `walletValue`, the same figure the Wallets tab shows for this
+  // wallet. An investment wallet's slices are its holdings by instrument kind
+  // (with a slice for any uninvested cash). A plain wallet's slices are its
+  // accounts, but each is what the account is *worth* — cash plus holdings — not
+  // its balance: a plain wallet may still hold an Investment account, and a
+  // balance-only slice would leave the arcs short of the hero by the whole
+  // portfolio inside it. Everything is valued in the wallet's own currency, so a
+  // USD stock in a GBP wallet contributes its sterling value.
   //
   // The old code drew every holding in the app, converted to the *display*
   // currency — a different number of a different currency than the hero, in a
@@ -74,10 +73,10 @@ export function WalletScreen({ id }: { id: string }) {
       }))
     : list.map((a, i) => ({
         name: a.name,
-        value: Math.abs(a.balance),
+        value: Math.abs(accountValue(data, a)),
         color: CHART_COLORS[i % CHART_COLORS.length],
       }));
-  const total = wallet.investment ? parts.reduce((sum, pt) => sum + pt.value, 0) : cash;
+  const total = walletValue(data, wallet);
   // What the wallet holds, per currency. When there is more than one, the hero
   // leads with these lines rather than a single converted sum: each is a real
   // figure in the currency it is actually held in.
@@ -136,7 +135,17 @@ export function WalletScreen({ id }: { id: string }) {
         {list.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>No {cur} accounts in this wallet.</Text>
         ) : (
-          list.map((a, i) => (
+          list.map((a, i) => {
+            // Each account is shown in its OWN currency, and at what it is
+            // *worth* — cash plus holdings — not at its stored balance, which is
+            // only the uninvested cash. The two differ on any account holding a
+            // position: the demo's Stocks & Shares account has £412.60 of cash
+            // and £29,700-odd of stock, and showing the balance alone made it
+            // look almost empty while its own screen showed the full figure.
+            // `accountValue` is the one definition both read, so the row and the
+            // account screen cannot disagree.
+            const worth = accountValue(data, a);
+            return (
             <Row
               key={a.id}
               last={i === list.length - 1 && !wallet.investment}
@@ -144,20 +153,18 @@ export function WalletScreen({ id }: { id: string }) {
               avatar={<Avatar label={a.emoji} />}
               title={a.name}
               subtitle={`${a.type} · ${a.currency}`}
-              // Each account is shown in its OWN currency: its balance is a fact
-              // of that currency, and restating it in the wallet's reporting one
-              // would print a converted number as though it were the balance.
-              amount={<AmountText text={figure(a.balance, a.currency, ROW_ROOM)} />}
+              amount={<AmountText text={figure(worth, a.currency, ROW_ROOM)} />}
               amountSub={
                 a.currency !== cur ? (
                   <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
-                    ≈ {figure(conv(a.balance, a.currency, cur, data.rates.gbpPerUnit), cur, ROW_ROOM)}
+                    ≈ {figure(conv(worth, a.currency, cur, data.rates.gbpPerUnit), cur, ROW_ROOM)}
                   </Text></MaybeHidden>
                 ) : undefined
               }
               right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
             />
-          ))
+            );
+          })
         )}
         {/* An investment wallet is a pie, and the thing you do with a pie is
             check it against its target. That door sits inside the accounts card
