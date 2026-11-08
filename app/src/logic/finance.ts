@@ -252,19 +252,6 @@ export function allocationByKind(data: FinanceData, colors: Record<string, strin
     .map(([name, value]) => ({ name, value, color: colors[name] ?? '#98a2b3' }));
 }
 
-/** The allocation pie, grouped by holding, largest first. Colours cycle through
-    the chart palette so each slice is distinct even when several holdings share
-    an instrument kind. */
-export function allocationByHolding(data: FinanceData, colors: readonly string[]): AllocationSlice[] {
-  return [...data.holdings]
-    .map((h, i) => ({
-      name: h.symbol,
-      value: holdingValueInDisplay(data, h),
-      color: colors[i % colors.length] ?? '#98a2b3',
-    }))
-    .sort((a, b) => b.value - a.value);
-}
-
 /** The name a holding with no sector falls under. A hand-entered instrument has
     no catalogue entry to take a sector from, and guessing one would be worse
     than admitting the gap, so those holdings are grouped honestly under a label

@@ -22,11 +22,11 @@ import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
-import { Donut, Legend, Sparkline, CHART_COLORS, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
+import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
-  allocationByHolding, allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
+  allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, investPrerequisite, pctChange, portfolioCost, portfolioDayChange,
   portfolioDayChangePct, portfolioValue,
 } from '../logic/finance';
@@ -41,7 +41,7 @@ export function InvestScreen() {
   const { data } = app;
 
   const [kind, setKind] = useState<string>('All');
-  const [group, setGroup] = useState<'Kind' | 'Holding' | 'Sector'>('Kind');
+  const [group, setGroup] = useState<'Kind' | 'Sector'>('Kind');
 
   const value = portfolioValue(data);
   const cost = portfolioCost(data);
@@ -74,13 +74,14 @@ export function InvestScreen() {
         ? 'A holding needs an investment account to sit in. Add one, then add holdings to it.'
         : 'Add a stock, ETF, fund or coin to start tracking it.';
 
-  // The allocation pie. By kind it answers "what am I exposed to", by holding
-  // "what do I own", and by sector "which industries" — all three are useful, so
-  // it switches rather than picking one.
+  // The allocation pie. By kind it answers "what am I exposed to", by sector
+  // "which industries" — the Trading 212 split. Grouping by individual holding
+  // was a third option and is gone: with a handful of positions the pie and the
+  // holdings list below it say the same thing twice, so the ring is left to
+  // answer a question the list cannot.
   const allocation =
     group === 'Kind' ? allocationByKind(data, KIND_COLORS)
-      : group === 'Holding' ? allocationByHolding(data, CHART_COLORS)
-        : allocationBySector(data, SECTOR_COLORS);
+      : allocationBySector(data, SECTOR_COLORS);
   const parts: Part[] = allocation.map((a) => ({ name: a.name, value: a.value, color: a.color }));
 
   const hasDay = day !== undefined;
@@ -167,7 +168,7 @@ export function InvestScreen() {
         <View style={s.cardHead}>
           <Text style={[s.cardTitle, { color: p.text }]}>ALLOCATION</Text>
           <View style={s.seg}>
-            {(['Kind', 'Holding', 'Sector'] as const).map((g) => (
+            {(['Kind', 'Sector'] as const).map((g) => (
               <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
             ))}
           </View>
@@ -177,7 +178,7 @@ export function InvestScreen() {
         ) : (
           <View style={s.donutWrap}>
             <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
-            <Legend parts={parts} />
+            <Legend parts={parts} stacked />
           </View>
         )}
       </Card>
@@ -341,7 +342,7 @@ const s = StyleSheet.create({
   heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 10 },
   heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 10 },
-  donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
+  donutWrap: { alignItems: 'center', marginTop: 10 },
   tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 10 },

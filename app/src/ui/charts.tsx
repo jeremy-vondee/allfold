@@ -125,11 +125,11 @@ export function Donut({
   );
 }
 
-export function Legend({ parts }: { parts: Part[] }) {
+export function Legend({ parts, stacked = false }: { parts: Part[]; stacked?: boolean }) {
   const { palette: p } = useTheme();
   const total = parts.reduce((s, x) => s + x.value, 0) || 1;
   return (
-    <View style={s.legend}>
+    <View style={[s.legend, stacked && s.legendStacked]}>
       {parts.map((part, i) => (
         <View key={i} style={s.legendRow}>
           <View style={[s.legendDot, { backgroundColor: part.color }]} />
@@ -137,7 +137,10 @@ export function Legend({ parts }: { parts: Part[] }) {
             {part.name}
           </Text>
           <MaybeHidden>
-            <Text style={[s.legendPct, { color: p.text2 }]}>
+            {/* Stacked is the Trading 212 layout: the ring on top, the weights
+                listed underneath, with the percentage carrying the weight the
+                muted side-by-side legend does not. */}
+            <Text style={[s.legendPct, stacked && s.legendPctStrong, { color: stacked ? p.text : p.text2 }]}>
               {((part.value / total) * 100).toFixed(0)}%
             </Text>
           </MaybeHidden>
@@ -328,8 +331,10 @@ const s = StyleSheet.create({
   donutValue: { fontSize: 18, fontFamily: font.bold, textAlign: 'center' },
   donutLabel: { fontSize: type.tiny, marginTop: 1 },
   legend: { flex: 1, minWidth: 0 },
+  legendStacked: { flex: 0, width: '100%', marginTop: 14 },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 3 },
   legendName: { flex: 1, fontSize: type.small },
   legendPct: { fontSize: type.small, fontVariant: ['tabular-nums'] },
+  legendPctStrong: { fontFamily: font.bold },
 });

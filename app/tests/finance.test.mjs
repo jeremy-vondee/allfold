@@ -13,7 +13,7 @@ import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import { seedRates } from '../src/logic/rates.ts';
 import {
-  accountById, activeCurrencies, allocationByHolding, allocationByKind, allocationBySector, categoryById,
+  accountById, activeCurrencies, allocationByKind, allocationBySector, categoryById,
   chosenCurrencies, currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost,
   holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
   periodRange, plannedFor, plannedLater, portfolioCost, portfolioDayChange,
@@ -242,12 +242,6 @@ test('allocation by kind groups and sorts largest first', () => {
   for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].value >= rows[i].value);
   // Every holding is represented: the slice values sum to the portfolio.
   assert.ok(Math.abs(rows.reduce((s, r) => s + r.value, 0) - portfolioValue(data)) < 1e-6);
-});
-
-test('allocation by holding has one slice per position', () => {
-  const rows = allocationByHolding(data, ['#1', '#2', '#3']);
-  assert.equal(rows.length, data.holdings.length);
-  for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].value >= rows[i].value);
 });
 
 test('allocation by sector groups every holding and sums to the portfolio', () => {
