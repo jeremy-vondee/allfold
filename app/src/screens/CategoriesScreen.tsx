@@ -12,9 +12,6 @@
    actually label against, instead of every leaf, and it matches where the child
    is made: inside the parent.
 
-   Nesting is one level deep — a subcategory is a finer label, not a branch — so
-   there is never a disclosure triangle or a tree to walk.
-
    Every change goes through the same mutation layer as the rest of the app, so a
    refusal (a subcategory that would go two levels deep, a budget still pointing
    at the category) is shown in place rather than the tap appearing to do
@@ -27,10 +24,9 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Row, SectionHead } from '../ui/components';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { remainingSuggestions } from '../data/categorySuggestions';
 import { Text } from '../ui/Text';
 
 export function CategoriesScreen() {
@@ -49,10 +45,6 @@ export function CategoriesScreen() {
   );
 
   const countFor = (id: string) => data.transactions.filter((t) => t.cat === id).length;
-
-  // Only top-level names count as "already have": a Coffee subcategory does not
-  // mean the top-level Coffee suggestion is redundant.
-  const suggestions = remainingSuggestions(top.map((c) => c.name));
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -92,28 +84,6 @@ export function CategoriesScreen() {
         </Card>
       )}
 
-      {/* Suggestions, not a wall. Only the ones the user does not already have
-          are offered, and each is one tap to add — thinking up names and hunting
-          for an icon is the slow part of setting a category up. */}
-      {suggestions.length > 0 ? (
-        <>
-          <SectionHead title="SUGGESTED" />
-          <Text style={[s.suggestLede, { color: p.text2 }]}>
-            Common categories you do not have yet. Tap one to add it.
-          </Text>
-          <View style={s.suggestWrap}>
-            {suggestions.map((c) => (
-              <Chip
-                key={c.name}
-                label={`${c.emoji} ${c.name}`}
-                on={false}
-                onPress={() => app.addCategory({ name: c.name, emoji: c.emoji, color: c.color })}
-              />
-            ))}
-          </View>
-        </>
-      ) : null}
-
       <Text style={[s.note, { color: p.text3 }]}>
         A category that still has subcategories cannot be deleted — remove those first. Deleting
         a category that transactions use keeps the transactions: they move to another category,
@@ -128,7 +98,5 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 96 },
   lede: { fontSize: type.label, lineHeight: 18, marginBottom: 12 },
   chevron: { fontSize: 20 },
-  suggestLede: { fontSize: type.tiny, lineHeight: 16, marginBottom: 8 },
-  suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   note: { fontSize: type.tiny, marginTop: 12, lineHeight: 16 },
 });

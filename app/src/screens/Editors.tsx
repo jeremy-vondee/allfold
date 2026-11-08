@@ -10,7 +10,7 @@
    A refusal is shown in place, so a rule (a wallet still holds accounts, a
    category is still in use) explains itself rather than the button doing nothing. */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -18,16 +18,19 @@ import type { Account, AccountType, Category, CurrencyCode, Holding, Instrument,
 import { ALL_CURRENCIES, currencyInfo, decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
 import { remainingTemplates } from '../data/walletTemplates';
-import { fxBetween, ymd } from '../logic/finance';
-import { fromMinor, toMinor } from '../logic/money';
+import { fxBetween, transferDestination, ymd } from '../logic/finance';
+import { figure, fromMinor, ROW_ROOM, toMinor } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
-import { searchSymbols } from '../logic/quotes';
+import { searchSymbols, fetchPriceOn } from '../logic/quotes';
+import { fxOn } from '../logic/rates';
+import { resolveSize, fxFee, T212_FX_FEE_RATE, type SizeAnchor } from '../logic/orderSize';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Button, Choice, DeleteButton, Field, IconPicker, Notice, Sheet, TextField,
+  Button, Choice, DeleteButton, Field, IconPicker, ListPicker, Notice, Sheet, TextField,
+  type ListOption,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { font, type } from '../ui/theme';
 
 const ACCOUNT_TYPES: readonly AccountType[] = [
@@ -36,9 +39,14 @@ const ACCOUNT_TYPES: readonly AccountType[] = [
 
 const WALLET_TINTS = ['#2f6bff', '#12a150', '#7b5cff', '#00c805', '#f5a524', '#ff6b9d', '#00b8d9', '#e5484d'];
 
-/** The ISO codes offered by the currency picker, in a sensible order. */
-function currencyChoices(): readonly { value: CurrencyCode; label: string }[] {
-  return ALL_CURRENCIES.map((c) => ({ value: c, label: c }));
+/** The ISO codes offered by the currency picker, as dropdown rows: flag, code,
+    and the name as the hint. A list, not a chip row — a wallet has one currency,
+    and the account form follows it. */
+function currencyOptions(): readonly ListOption[] {
+  return ALL_CURRENCIES.map((c) => {
+    const info = currencyInfo(c);
+    return { value: c, label: c, hint: info?.name, lead: info?.flag ?? '🏳️' };
+  });
 }
 
 /* ---------------- account ---------------- */
@@ -67,28 +75,45 @@ export function AccountEditor({
   const [currency, setCurrency] = useState<CurrencyCode>(
     existing?.currency ?? (currencyPrefill as CurrencyCode | undefined) ?? app.primaryCurrency,
   );
-  const [wallet, setWallet] = useState(existing?.walletId ?? walletId ?? app.data.wallets[0]?.id ?? '');
+  const [wallet, setWallet] = useState(() => {
+    if (existing?.walletId) return existing.walletId;
+    if (walletId) return walletId;
+    // A new account opens on a wallet in its own currency when one exists, and
+    // on no wallet when none does — the mutation then creates one. It must not
+    // fall back to the first wallet in the dataset, which may hold a different
+    // currency and is what let an AED account be saved into the GBP wallet.
+    const wanted = (currencyPrefill as CurrencyCode | undefined) ?? app.primaryCurrency;
+    return app.data.wallets.find((w) => w.currency === wanted)?.id ?? '';
+  });
   const [balance, setBalance] = useState(existing ? String(existing.balance) : '0');
   const [error, setError] = useState<string | null>(null);
 
-  const walletChoices = app.data.wallets.map((w) => ({ value: w.id, label: `${w.emoji} ${w.name}` }));
-  // A wallet pinned to one currency can only hold that currency, so the picker
-  // offers exactly that one rather than letting the save be refused.
-  const walletPin = app.data.wallets.find((w) => w.id === wallet)?.currency;
-  const addCurrencyChoices = walletPin
-    ? [{ value: walletPin, label: walletPin }]
-    : currencyChoices();
+  // Only the currencies the user keeps, plus the one this account is already in
+  // (when editing), so the picker never offers a ledger they do not have.
+  const currencyChoices = [...new Set([
+    ...app.activeCurrencies,
+    ...(existing ? [existing.currency] : []),
+    currency,
+  ])];
+
+  const walletsInCurrency = app.data.wallets.filter((w) => w.currency === currency);
 
   const save = () => {
     const parsed = Number.parseFloat(balance.replace(/[^0-9.\-]/g, ''));
+    const value = Number.isFinite(parsed) ? parsed : 0;
+    // A new account carries its currency explicitly and lets the mutation find or
+    // create the wallet for it. That is what stops the wallet falling back to the
+    // first in the dataset — the path that put an AED account in the GBP wallet.
+    // An existing account is edited in place, so its wallet stays authoritative.
     const result = existing
       ? app.updateAccount(existing.id, {
           name, emoji, type: accType, walletId: wallet,
           balance: Number.isFinite(parsed) ? parsed : existing.balance,
         })
-      : app.addAccount({
-          walletId: wallet, name, emoji, type: accType, currency,
-          balance: Number.isFinite(parsed) ? parsed : 0,
+      : app.addAccountWithWallet({
+          walletId: wallet || undefined,
+          name, emoji, type: accType, currency,
+          balance: value,
         });
     if (!result.ok) {
       setError(result.error);
@@ -133,37 +158,48 @@ export function AccountEditor({
         />
       </Field>
 
+      <Field label="Currency">
+        {existing ? (
+          <Text style={[s.locked, { color: p.text2 }]}>
+            {`${existing.currency} — fixed. Changing it would re-read the same number as a different amount of money. Add a new account for another currency.`}
+          </Text>
+        ) : (
+          <Choice
+            options={currencyChoices.map((c) => ({ value: c, label: c }))}
+            value={currency}
+            onChange={(c) => {
+              setCurrency(c);
+              // The wallet follows the currency: a wallet holds exactly one, so
+              // a wallet of the old currency can no longer receive this account.
+              setWallet(app.data.wallets.find((w) => w.currency === c)?.id ?? '');
+            }}
+          />
+        )}
+      </Field>
+
       <Field label="Wallet">
         <Choice
-          options={walletChoices}
+          options={[
+            ...(existing || walletsInCurrency.length
+              ? []
+              : [{ value: '', label: `➕ New ${currency} wallet` }]),
+            ...walletsInCurrency.map((w) => ({ value: w.id, label: `${w.emoji} ${w.name} (${w.currency})` })),
+          ]}
           value={wallet}
           onChange={(v) => {
             setWallet(v);
-            // Following the wallet into a pinned one adopts its currency, so the
-            // form cannot be left offering a currency the wallet will refuse.
-            const pin = app.data.wallets.find((w) => w.id === v)?.currency;
-            if (pin) setCurrency(pin);
+            // Following the wallet adopts its currency, so the form cannot be
+            // left offering a currency the wallet will refuse.
+            const cur = app.data.wallets.find((w) => w.id === v)?.currency;
+            if (cur) setCurrency(cur);
           }}
         />
-      </Field>
-
-      {existing ? (
-        <Field label="Currency">
+        {!existing && !wallet ? (
           <Text style={[s.locked, { color: p.text2 }]}>
-            {existing.currency} — fixed. Changing it would re-read the same number as a
-            different amount of money. Add a new account for another currency.
+            {`No ${currency} wallet yet. Saving creates one named "${currency} wallet" and puts this account in it.`}
           </Text>
-        </Field>
-      ) : (
-        <Field label="Currency">
-          <Choice options={addCurrencyChoices} value={currency} onChange={setCurrency} />
-          {walletPin ? (
-            <Text style={[s.locked, { color: p.text2 }]}>
-              {walletPin} — this wallet is pinned to one currency.
-            </Text>
-          ) : null}
-        </Field>
-      )}
+        ) : null}
+      </Field>
 
       <Field label={existing ? 'Balance' : 'Starting balance'}>
         <TextField value={balance} onChangeText={setBalance} keyboardType="decimal-pad" placeholder="0.00" />
@@ -180,7 +216,7 @@ export function AccountEditor({
 
 /* ---------------- wallet ---------------- */
 
-export function WalletEditor({ id, kind }: { id?: string; kind?: string }) {
+export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: string; kind?: string; currency?: string }) {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -191,13 +227,18 @@ export function WalletEditor({ id, kind }: { id?: string; kind?: string }) {
   const [tint, setTint] = useState(existing?.tint ?? '#2f6bff');
   const [note, setNote] = useState(existing?.note ?? '');
   const [investment, setInvestment] = useState(existing ? !!existing.investment : kind === 'Investment');
-  // '' means multi-currency. A wallet that operates in one currency uses only
-  // that currency, so the picker is a pin, not a preference.
-  const [currency, setCurrency] = useState<CurrencyCode | ''>(existing?.currency ?? '');
+  // Every wallet has one currency. A wallet that operates in one currency uses
+  // only that currency, so the picker is a fact about the wallet, not a
+  // preference — there is no "any currency".
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    existing?.currency ??
+      (currencyPrefill as CurrencyCode | undefined) ??
+      (kind && kind !== 'Investment' ? (kind as CurrencyCode) : app.primaryCurrency),
+  );
   const [error, setError] = useState<string | null>(null);
 
   const save = () => {
-    const patch = { name, emoji, tint, note, investment, currency: currency || null };
+    const patch = { name, emoji, tint, note, investment, currency };
     const result = existing
       ? app.updateWallet(existing.id, patch)
       : app.addWallet(patch);
@@ -222,47 +263,42 @@ export function WalletEditor({ id, kind }: { id?: string; kind?: string }) {
     <Sheet
       onClose={() => nav.back()}
       title={existing ? 'Edit wallet' : 'Add wallet'}
-      subtitle="A wallet groups accounts and shows one converted total."
+      subtitle="A wallet groups accounts of one currency, and shows their exact total."
     >
       <Field label="Name">
         <TextField value={name} onChangeText={setName} placeholder="e.g. Travel" autoFocus={!existing} />
       </Field>
 
       {/* A blank form asks the user to invent a name, an icon, a colour and a
-          note before they can save. One tap fills all four with a wallet for the
-          job; every field stays editable afterwards. Only offered on a new
-          wallet, and only for names not already taken. */}
+          note before they can save. Picking a template fills all four with a
+          wallet for the job; every field stays editable afterwards. A dropdown,
+          not a card of chips — it holds the name, the icon, the tint and the note,
+          which is too much to read as a chip, and the icon picker above already
+          works this way. Only offered on a new wallet, and only for names not
+          already taken. */}
       {!existing ? (
         <Field label="Start from">
-          <View style={s.templates}>
-            {remainingTemplates(app.data.wallets.map((w) => w.name)).map((t) => (
-              <Pressable
-                key={t.name}
-                onPress={() => {
-                  setName(t.name);
-                  setEmoji(t.emoji);
-                  setTint(t.tint);
-                  setNote(t.note);
-                  setInvestment(!!t.investment);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Use the ${t.name} wallet template`}
-                style={[
-                  s.template,
-                  {
-                    backgroundColor: name === t.name ? p.accentSoft : p.surface2,
-                    borderColor: name === t.name ? p.accent : p.border,
-                  },
-                ]}
-              >
-                <Text style={{ fontSize: 20 }}>{t.emoji}</Text>
-                <Text style={[s.templateName, { color: p.text }]}>{t.name}</Text>
-                <Text style={[s.templateNote, { color: p.text2 }]} numberOfLines={1}>
-                  {t.note}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <ListPicker
+            options={remainingTemplates(app.data.wallets.map((w) => w.name)).map((t) => ({
+              value: t.name,
+              label: t.name,
+              hint: t.note,
+              lead: t.emoji,
+            }))}
+            value={name}
+            onChange={(v) => {
+              const t = remainingTemplates(app.data.wallets.map((w) => w.name)).find((x) => x.name === v);
+              if (!t) return;
+              setName(t.name);
+              setEmoji(t.emoji);
+              setTint(t.tint);
+              setNote(t.note);
+              setInvestment(!!t.investment);
+            }}
+            placeholder="Choose a template"
+            searchPlaceholder="Search templates"
+            accessibilityLabel="Start from a wallet template"
+          />
         </Field>
       ) : null}
 
@@ -291,18 +327,16 @@ export function WalletEditor({ id, kind }: { id?: string; kind?: string }) {
       </Field>
 
       <Field label="Currency">
-        <Choice
-          options={[
-            { value: '', label: 'Any currency' },
-            ...ALL_CURRENCIES.map((c) => ({ value: c, label: c })),
-          ]}
-          value={currency}
-          onChange={(v) => setCurrency(v as CurrencyCode | '')}
+        <ListPicker
+          options={currencyOptions()}
+          value={currency || app.primaryCurrency}
+          onChange={(v) => setCurrency(v as CurrencyCode)}
+          placeholder="Pick a currency"
+          searchPlaceholder="Search currencies"
+          accessibilityLabel="Wallet currency"
         />
         <Text style={[s.locked, { color: p.text2 }]}>
-          {currency
-            ? `This wallet holds ${currency} accounts only, and its total is an exact ${currency} sum.`
-            : 'Holds accounts of any currency, summed as one converted estimate.'}
+          {`This wallet holds ${currency || app.primaryCurrency} accounts only, and its total is an exact ${currency || app.primaryCurrency} sum.`}
         </Text>
       </Field>
 
@@ -439,10 +473,17 @@ export function TransactionEditor({
       </Field>
 
       <Field label="Category">
-        <Choice
-          options={app.data.categories.map((c) => ({ value: c.id, label: `${c.emoji} ${c.name}` }))}
+        <ListPicker
+          options={app.data.categories.map((c) => ({
+            value: c.id,
+            label: c.name,
+            lead: c.emoji,
+          }))}
           value={cat}
           onChange={setCat}
+          placeholder="Pick a category"
+          searchPlaceholder="Search categories"
+          accessibilityLabel="Transaction category"
         />
       </Field>
 
@@ -486,13 +527,18 @@ export function TransferEditor({
 
   const first = app.data.accounts[0]?.id ?? '';
   const [from, setFrom] = useState(existing?.fromAccountId ?? fromAccountId ?? first);
-  // The destination starts on the first account that is not the source, so the
-  // form never opens on an invalid pair.
+  const firstFrom = app.data.accounts.find((a) => a.id === (existing?.fromAccountId ?? fromAccountId ?? first));
+  // The destination starts on an account in the source's own currency when one
+  // exists, so the form never opens on a cross-currency pair by accident.
   const initialTo =
-    existing?.toAccountId ?? app.data.accounts.find((a) => a.id !== (fromAccountId ?? first))?.id ?? '';
-  // The destination is chosen in two steps — wallet first, then the account
-  // inside it — because an account name alone is ambiguous once you hold several
-  // in different wallets.
+    existing?.toAccountId
+    ?? app.data.accounts.find((a) => a.id !== firstFrom?.id && a.currency === firstFrom?.currency)?.id
+    ?? app.data.accounts.find((a) => a.id !== (fromAccountId ?? first))?.id ?? '';
+  // The destination is chosen in currency, then wallet, then the account inside
+  // it — a wallet alone cannot express "a currency I have no wallet in yet".
+  const [toCurrency, setToCurrency] = useState<CurrencyCode | null>(
+    existing ? (app.data.accounts.find((a) => a.id === initialTo)?.currency ?? null) : null,
+  );
   const [toWallet, setToWallet] = useState(
     app.data.accounts.find((a) => a.id === initialTo)?.walletId ?? app.data.wallets[0]?.id ?? '',
   );
@@ -526,12 +572,32 @@ export function TransferEditor({
     label: `${a.emoji} ${a.name} (${a.currency})`,
   }));
 
-  const walletChoices = app.data.wallets.map((w) => ({ value: w.id, label: `${w.emoji} ${w.name}` }));
-  // Only the destination wallet's accounts, minus the source: an account cannot
-  // be its own counterpart.
-  const toAccountChoices = app.data.accounts
-    .filter((a) => a.walletId === toWallet && a.id !== from)
-    .map((a) => ({ value: a.id, label: `${a.emoji} ${a.name} (${a.currency})` }));
+  // The one place that decides where a transfer can land, shared with the add
+  // sheet, so the rule is not re-derived in the UI.
+  const destCurrency = toCurrency ?? fromAccount?.currency ?? '';
+  const dest = transferDestination(app.data, from, destCurrency, toWallet);
+  const destCurrencyChoices = [...new Set([
+    ...(fromAccount ? [fromAccount.currency] : []),
+    ...app.activeCurrencies,
+    ...app.data.accounts.map((a) => a.currency),
+  ])];
+  const walletChoices = dest.wallets.map((w) => ({ value: w.id, label: `${w.emoji} ${w.name}` }));
+  // Only accounts in the chosen wallet and currency, minus the source: an
+  // account cannot be its own counterpart, and one of another currency can never
+  // be the destination of this transfer.
+  const toAccountChoices = dest.accounts.map((a) => ({
+    value: a.id,
+    label: `${a.emoji} ${a.name} (${a.currency})`,
+  }));
+
+  /** Move the destination to a currency and clear anything that no longer fits. */
+  const chooseDestCurrency = (c: CurrencyCode) => {
+    const next = transferDestination(app.data, from, c);
+    setToCurrency(c);
+    setArrivesTouched(false);
+    setToWallet(next.wallets[0]?.id ?? '');
+    setTo(next.accounts[0]?.id ?? '');
+  };
 
   /** The arriving figure the live rate implies, to two decimals of that
       currency. Rounded, because that is what actually lands — a bank does not
@@ -624,10 +690,21 @@ export function TransferEditor({
               onChange={(v) => {
                 setFrom(v);
                 setArrivesTouched(false);
-                // Moving the source onto the destination would leave the same
-                // account on both sides, which the save refuses anyway.
-                if (v === to) {
-                  const next = app.data.accounts.find((a) => a.id !== v);
+                if (toCurrency) {
+                  // Keep the chosen destination currency; drop a destination
+                  // account that no longer fits, or was the new source.
+                  const ok = app.data.accounts.find(
+                    (x) => x.id === to && x.id !== v && x.currency === toCurrency,
+                  );
+                  if (!ok) {
+                    const w = app.data.wallets.find((x) => x.currency === toCurrency);
+                    setToWallet(w?.id ?? '');
+                    setTo(app.data.accounts.find((x) => x.walletId === w?.id && x.currency === toCurrency && x.id !== v)?.id ?? '');
+                  }
+                } else {
+                  // No explicit choice: the destination follows the source.
+                  const next = app.data.accounts.find((x) => x.id !== v && x.currency === app.data.accounts.find((a) => a.id === v)?.currency)
+                    ?? app.data.accounts.find((x) => x.id !== v);
                   setTo(next?.id ?? '');
                   setToWallet(next?.walletId ?? '');
                 }
@@ -635,19 +712,33 @@ export function TransferEditor({
             />
           </Field>
 
-          <Field label="To wallet">
+          {/* The currency before the wallet. A transfer can land in any currency
+              the user keeps, not only one that already has a wallet — otherwise a
+              currency with no wallet yet is invisible and the money has nowhere
+              to go. */}
+          <Field label="To currency">
             <Choice
-              options={walletChoices}
-              value={toWallet}
-              onChange={(v) => {
-                setToWallet(v);
-                setArrivesTouched(false);
-                // Follow the wallet to its first usable account, so the next
-                // step never sits on a stale account from the previous wallet.
-                setTo(app.data.accounts.find((a) => a.walletId === v && a.id !== from)?.id ?? '');
-              }}
+              options={destCurrencyChoices.map((c) => ({ value: c, label: c }))}
+              value={destCurrency}
+              onChange={chooseDestCurrency}
             />
           </Field>
+
+          {dest.wallets.length ? (
+            <Field label="To wallet">
+              <Choice
+                options={walletChoices}
+                value={toWallet}
+                onChange={(v) => {
+                  setToWallet(v);
+                  setArrivesTouched(false);
+                  // Follow the wallet to its first usable account, so the next
+                  // step never sits on a stale account from the previous wallet.
+                  setTo(app.data.accounts.find((a) => a.walletId === v && a.currency === destCurrency && a.id !== from)?.id ?? '');
+                }}
+              />
+            </Field>
+          ) : null}
 
           <Field label="To account">
             <Choice
@@ -660,7 +751,9 @@ export function TransferEditor({
             />
             {toAccountChoices.length === 0 ? (
               <Text style={[s.locked, { color: p.text2 }]}>
-                That wallet has no other account to receive the money.
+                {dest.needsWallet
+                  ? `You have no ${destCurrency} wallet yet. Add one, and an account in it, before sending.`
+                  : `That wallet has no other ${destCurrency} account to receive the money.`}
               </Text>
             ) : null}
           </Field>
@@ -916,6 +1009,453 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
   );
 }
 
+/* ---------------- trade ---------------- */
+
+/** Record a buy or a sell.
+
+    This is the form that makes a position move. A holding on its own is a
+    snapshot; a trade is what happened, and it moves the cash in the account as
+    well as the units in the position, so the two cannot drift apart.
+
+    The two things the form has to get right, and how it does:
+
+    - **Where the money comes from.** A trade names the account it is booked in,
+      and that account's currency is what the cash moves in. When the instrument
+      is priced in something else — a US stock in a sterling account — the form
+      says so and shows the rate it will use, rather than silently converting.
+    - **A sell is bounded by what is held.** The quantity cannot exceed the
+      position, and the mutation refuses it too, so a fat-fingered sell cannot
+      invent units the user does not own. */
+export function TradeEditor({
+  id,
+  accountId,
+  holdingId,
+  side: sidePrefill,
+}: {
+  id?: string;
+  /** Pre-selected account, from the route. */
+  accountId?: string;
+  /** Pre-selected position, when opened from a holding. */
+  holdingId?: string;
+  /** Pre-selected side, so "Sell" from a holding opens on Sell. */
+  side?: 'Buy' | 'Sell';
+}) {
+  const app = useApp();
+  const nav = useNav();
+  const { palette: p } = useTheme();
+
+  const investAccounts = app.data.accounts.filter((a) => a.type === 'Investment');
+  const preHolding = holdingId ? app.data.holdings.find((h) => h.id === holdingId) : undefined;
+
+  const [accId, setAccId] = useState(
+    preHolding?.accountId ?? accountId ?? investAccounts[0]?.id ?? '',
+  );
+  const [side, setSide] = useState<'Buy' | 'Sell'>(sidePrefill ?? 'Buy');
+  const [pick, setPick] = useState<Instrument | null>(null);
+  const [q, setQ] = useState('');
+  const [amount, setAmount] = useState('');
+  const [qty, setQty] = useState('');
+  const [price, setPrice] = useState('');
+  const [fee, setFee] = useState('');
+  const [date, setDate] = useState(ymd(app.data.today));
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  // Which of amount/quantity the user is fixing. The price is never the anchor,
+  // so correcting it moves the other side of whatever is fixed.
+  const [anchor, setAnchor] = useState<SizeAnchor>('amount');
+  // Set once the user types a price by hand. After that the date-driven fetch
+  // stops overwriting it — a price the user entered is a fact, and the feed is
+  // only a convenience.
+  const [priceTouched, setPriceTouched] = useState(false);
+  // The rate actually used for the dated trade, and where it came from, so a
+  // back-dated conversion is not silently done at today's rate.
+  const [histRate, setHistRate] = useState<number | null>(null);
+  const [histNote, setHistNote] = useState<string | null>(null);
+
+  // The positions in the chosen account. A sell picks one of these; a buy either
+  // adds to one of them or opens a new one from the search.
+  const positions = app.data.holdings.filter((h) => h.accountId === accId);
+  const [heldId, setHeldId] = useState(preHolding?.id ?? '');
+
+  const [results, setResults] = useState<Instrument[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const account = app.data.accounts.find((a) => a.id === accId);
+  const needle = q.trim();
+  useEffect(() => {
+    if (!needle) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+    const local = INSTRUMENTS.filter(
+      (i) => i.symbol.toLowerCase().includes(needle.toLowerCase()) || i.name.toLowerCase().includes(needle.toLowerCase()),
+    ).slice(0, 8);
+    setResults(local);
+    if (!app.quotesEnabled) return;
+    let cancelled = false;
+    setSearching(true);
+    const t = setTimeout(() => {
+      searchSymbols(needle, app.settings.quoteKey)
+        .then((found) => {
+          if (cancelled) return;
+          const seen = new Set(found.map((i) => `${i.symbol}:${i.exchange}`));
+          setResults([...found.slice(0, 12), ...local.filter((i) => !seen.has(`${i.symbol}:${i.exchange}`))]);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [needle, app.quotesEnabled, app.settings.quoteKey]);
+
+  const num = (s: string) => {
+    const v = Number.parseFloat(s.replace(/[^0-9.]/g, ''));
+    return Number.isFinite(v) ? v : NaN;
+  };
+
+  // What the trade acts on. A position already held (add to it, or sell from it)
+  // is a `Holding`; a new position is an `Instrument` from the search. Keeping
+  // the two apart is what makes "add to what I own" and "open something new"
+  // different actions rather than one ambiguous one.
+  const held = positions.find((h) => h.id === heldId);
+  const currency = held?.currency ?? pick?.currency ?? account?.currency ?? 'GBP';
+  const crossCurrency = !!account && currency !== account.currency;
+  const fxRate = account ? fxBetween(app.data.rates, currency, account.currency) : 1;
+  const targetQty = held?.qty ?? 0;
+  const canSubmit = side === 'Sell' ? !!held : !!held || !!pick;
+
+  // The rate actually used: the dated one when the feed found one for this
+  // trade's day, the live one otherwise. Defined here, before the cash preview,
+  // so the preview and the saved trade cannot disagree about the rate.
+  const usedRate = histRate ?? fxRate;
+
+  const qv = num(qty);
+  const pv = num(price);
+  const fv = num(fee) || 0;
+
+  // The FX conversion fee, on the converted amount, when the instrument's
+  // currency differs from the account's. Trading 212's rate; shown so the user
+  // sees the real cost of a cross-currency trade before saving.
+  const converted = Number.isFinite(qv) && Number.isFinite(pv) ? qv * pv * usedRate : 0;
+  const conversionFee = crossCurrency ? fxFee(converted) : 0;
+  const charges = fv + conversionFee;
+  const cash = side === 'Buy' ? -(converted + charges) : converted - charges;
+
+  // The three sizing fields, kept consistent as the user types. Each handler
+  // records what the user is fixing, then derives what it can.
+  const onAmount = (v: string) => {
+    const next = resolveSize({ amount: v, qty, price }, 'amount', usedRate);
+    setAnchor('amount');
+    setAmount(next.amount);
+    setQty(next.qty);
+    setPrice(next.price);
+  };
+  const onQty = (v: string) => {
+    const next = resolveSize({ amount, qty: v, price }, 'qty', usedRate);
+    setAnchor('qty');
+    setAmount(next.amount);
+    setQty(next.qty);
+    setPrice(next.price);
+  };
+  const onPrice = (v: string) => {
+    setPriceTouched(true);
+    const next = resolveSize({ amount, qty, price: v }, anchor, usedRate);
+    setAmount(next.amount);
+    setQty(next.qty);
+    setPrice(next.price);
+  };
+
+  const valid =
+    !!account && canSubmit && Number.isFinite(qv) && qv > 0 && Number.isFinite(pv) && pv >= 0 &&
+    (side === 'Buy' || qv <= targetQty + 1e-9);
+
+  // The date-driven price and rate. When a trade is back-dated, the price from
+  // that day is the honest one, so it is fetched and used unless the user has
+  // typed a price of their own. The rate for that date is fetched too, so a
+  // cross-currency trade converts at the rate that applied rather than today's.
+  //
+  // Keyed on the date and the chosen instrument, not on every keystroke: one
+  // request per date, not one per character, which matters on a rate-limited
+  // free tier. Any failure leaves the fields exactly as the user had them.
+  //
+  // Latest sizing values, read when the fetch resolves: the effect does not
+  // re-run on each keystroke, so the fields as they are *now* are what a derived
+  // figure must be built from.
+  const sizeRef = useRef({ amount, qty, price, anchor, rate: usedRate });
+  const priceTouchedRef = useRef(priceTouched);
+  useEffect(() => {
+    sizeRef.current = { amount, qty, price, anchor, rate: usedRate };
+    priceTouchedRef.current = priceTouched;
+  });
+
+  const histSymbol = held?.symbol ?? pick?.symbol ?? '';
+  useEffect(() => {
+    setHistRate(null);
+    setHistNote(null);
+    if (!app.quotesEnabled || !histSymbol) return;
+    let cancelled = false;
+    (async () => {
+      if (!priceTouchedRef.current) {
+        const p = await fetchPriceOn(histSymbol, date, app.settings.quoteKey).catch(() => undefined);
+        if (cancelled || p === undefined) return;
+        // The user may have typed a price while the request was in flight; if so
+        // theirs is the fact and the fetched one is dropped.
+        if (priceTouchedRef.current) return;
+        const cur = sizeRef.current;
+        const next = resolveSize(
+          { amount: cur.amount, qty: cur.qty, price: String(p) },
+          cur.anchor,
+          cur.rate,
+        );
+        setPrice(next.price);
+        setAmount(next.amount);
+        setQty(next.qty);
+        setHistNote(`Price on ${date} from the feed`);
+      }
+      if (crossCurrency && account) {
+        const r = await fxOn(currency, account.currency, date).catch(() => undefined);
+        if (cancelled || r === undefined) return;
+        setHistRate(r);
+        setHistNote((n) => `${n ? `${n} · ` : ''}Rate on ${date}`);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, histSymbol, app.quotesEnabled, app.settings.quoteKey, crossCurrency, currency, account?.currency]);
+
+  // The rate actually used: the dated one when it was found, the live one
+  // otherwise. Kept in one place so the cash preview and the saved trade agree.
+  const save = () => {
+    if (!account || !canSubmit) return;
+    const result = app.recordTrade({
+      accountId: account.id,
+      holdingId: held?.id,
+      instrument: held
+        ? undefined
+        : {
+            kind: pick!.kind,
+            symbol: pick!.symbol,
+            name: pick!.name,
+            currency: pick!.currency,
+            sector: pick!.sector,
+          },
+      date,
+      side,
+      qty: qv,
+      price: pv,
+      fee: fv,
+      fxFee: conversionFee,
+      fxRate: usedRate,
+      note,
+    });
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    nav.back();
+  };
+
+  if (investAccounts.length === 0) {
+    return (
+      <Sheet onClose={() => nav.back()} title="Record a trade">
+        <Text style={[s.locked, { color: p.text2 }]}>
+          You need an investment account first. Add one, or set an account's type to
+          Investment.
+        </Text>
+        <Button label="Close" variant="ghost" onPress={() => nav.back()} />
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet
+      onClose={() => nav.back()}
+      title="Record a trade"
+      subtitle="A buy adds to a position and takes cash; a sell reduces it and returns cash."
+    >
+      <Field label="Side">
+        <Choice
+          options={[{ value: 'Buy', label: 'Buy' }, { value: 'Sell', label: 'Sell' }]}
+          value={side}
+          onChange={(v) => {
+            setSide(v);
+            setError(null);
+          }}
+        />
+      </Field>
+
+      <Field label="Account">
+        <Choice
+          options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name} (${a.currency})` }))}
+          value={accId}
+          onChange={(v) => {
+            setAccId(v);
+            setHeldId('');
+            setPick(null);
+            setError(null);
+          }}
+        />
+      </Field>
+
+      {side === 'Buy' ? (
+        <>
+          {positions.length > 0 ? (
+            <Field label="Add to a position you hold">
+              <Choice
+                options={[
+                  { value: '', label: 'Something new' },
+                  ...positions.map((h) => ({ value: h.id, label: `${h.symbol} · ${h.qty} held` })),
+                ]}
+                value={heldId}
+                onChange={(v) => {
+                  setHeldId(v);
+                  setError(null);
+                }}
+              />
+            </Field>
+          ) : null}
+          {held ? null : (
+            <>
+              <Field label="Instrument">
+                <TextField
+                  value={q}
+                  onChangeText={setQ}
+                  placeholder="Search symbol or name"
+                  autoCapitalize="characters"
+                />
+              </Field>
+              {results.length > 0 ? (
+                <Field label={searching ? 'Results · searching the market…' : 'Results'}>
+                  <Choice
+                    options={results.map((i) => ({
+                      value: `${i.symbol}:${i.exchange}`,
+                      label: `${i.symbol} · ${i.name} · ${i.currency}`,
+                    }))}
+                    value={pick ? `${pick.symbol}:${pick.exchange}` : ''}
+                    onChange={(key) => {
+                      setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null);
+                      setError(null);
+                    }}
+                  />
+                </Field>
+              ) : needle ? (
+                <Text style={[s.locked, { color: p.text2 }]}>Nothing matches "{q}".</Text>
+              ) : null}
+              {pick ? (
+                <Field label="Selected">
+                  <Text style={[s.locked, { color: p.text2 }]}>
+                    {pick.symbol} · {pick.name} ({pick.kind}, {pick.currency})
+                  </Text>
+                </Field>
+              ) : null}
+            </>
+          )}
+        </>
+      ) : (
+        <Field label="Position">
+          {positions.length === 0 ? (
+            <Text style={[s.locked, { color: p.text2 }]}>
+              This account holds nothing to sell yet.
+            </Text>
+          ) : (
+            <Choice
+              options={positions.map((h) => ({
+                value: h.id,
+                label: `${h.symbol} · ${h.qty} held`,
+              }))}
+              value={heldId}
+              onChange={(v) => {
+                setHeldId(v);
+                setError(null);
+              }}
+            />
+          )}
+        </Field>
+      )}
+
+      <Field label="Date">
+        <TextField value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+      </Field>
+
+      {/* Three fields that stay consistent: type any two, the third follows.
+          The amount is the one people think in ("invest £500"), so it comes
+          first and the quantity is worked out from it. */}
+      <Field label={`Amount · ${account?.currency ?? 'GBP'}`}>
+        <TextField
+          value={amount}
+          onChangeText={onAmount}
+          keyboardType="decimal-pad"
+          placeholder="e.g. 500"
+        />
+      </Field>
+
+      <Field label={`Quantity${held ? ` · ${held.qty} held` : ''}`}>
+        <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
+      </Field>
+
+      <Field label={`Price per unit · ${currency}`}>
+        <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
+      </Field>
+
+      {histNote ? (
+        <Text style={[s.locked, { color: p.text2 }]}>{histNote}</Text>
+      ) : null}
+
+      <Field label={account ? `Fee · ${account.currency}` : 'Fee'}>
+        <TextField value={fee} onChangeText={setFee} keyboardType="decimal-pad" placeholder="optional" />
+      </Field>
+
+      <Field label="Note">
+        <TextField value={note} onChangeText={setNote} placeholder="optional" />
+      </Field>
+
+      {/* A converted trade says so, and at what rate, before it is saved. The
+          account's cash moves in its own currency, so a dollar price in a
+          sterling account is a sterling cost — never a silent swap. When the
+          trade is back-dated the rate is the one for that day, and the line
+          says so rather than passing off today's rate as that day's. */}
+      {crossCurrency && account ? (
+        <View style={[s.convBox, { backgroundColor: p.accentSoft, borderColor: p.accent }]}>
+          <Text style={[s.convText, { color: p.text }]}>
+            {currency} → {account.currency} · 1 {currency} = {usedRate.toFixed(4)} {account.currency}
+          </Text>
+          <Text style={[s.convSub, { color: p.text2 }]}>
+            {histRate !== null ? `Rate for ${date} · ` : `${app.ratesAge} · `}
+            the cash moves in {account.currency}
+          </Text>
+          {conversionFee > 0 ? (
+            <Text style={[s.convSub, { color: p.text2 }]}>
+              FX fee {(T212_FX_FEE_RATE * 100).toFixed(2)}% · {figure(conversionFee, account.currency, ROW_ROOM)}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={[s.preview, { backgroundColor: p.surface2, borderColor: p.border }]}>
+        <Text style={[s.locked, { color: p.text2 }]}>Cash impact</Text>
+        <Text style={[s.cashBig, { color: cash < 0 ? p.neg : p.pos }]}>
+          {account && Number.isFinite(qv) && Number.isFinite(pv)
+            ? `${cash < 0 ? '−' : '+'}${figure(Math.abs(cash), account.currency, ROW_ROOM)}`
+            : '—'}
+        </Text>
+      </View>
+
+      {error ? <Notice message={error} /> : null}
+
+      <Button label={side === 'Buy' ? 'Record buy' : 'Record sell'} onPress={save} disabled={!valid} />
+      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+    </Sheet>
+  );
+}
+
 /** A price to 2dp, used where a raw figure would show float noise. */
 export function money2(v: number): string {
   return (Math.round(v * 100) / 100).toFixed(2);
@@ -923,18 +1463,11 @@ export function money2(v: number): string {
 
 const s = StyleSheet.create({
   locked: { fontSize: type.label, marginTop: 6 },
+  preview: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 12 },
+  convBox: { borderRadius: 10, borderWidth: 1, padding: 12, marginBottom: 12 },
+  convText: { fontSize: type.body, fontFamily: font.bold },
+  convSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 15 },
+  cashBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   swatch: { width: 34, height: 34, borderRadius: 10, borderWidth: 3 },
-  templates: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  template: {
-    minWidth: 96,
-    flexGrow: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 2,
-  },
-  templateName: { fontSize: type.label, fontFamily: font.bold, marginTop: 2 },
-  templateNote: { fontSize: 11 },
 });

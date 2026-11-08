@@ -166,7 +166,7 @@ export function WalletsScreen() {
       )}
 
       <SectionHead
-        title={`WALLETS IN ${primary}`}
+        title="WALLETS"
         action="+ New"
         onAction={() => nav.push({ name: 'editWallet', id: 'new' })}
       />
@@ -175,25 +175,24 @@ export function WalletsScreen() {
         <Card>
           <Empty
             title="No wallets yet"
-            hint="A wallet groups the accounts that belong together — day to day, savings, a trip."
+            hint="A wallet groups the accounts that belong together — day to day, savings, a trip. Each wallet holds one currency."
             action="Create a wallet"
             onAction={() => nav.push({ name: 'editWallet', id: 'new' })}
           />
         </Card>
       ) : (
         wallets.map((w) => {
-        const list = data.accounts.filter((a) => a.walletId === w.id && a.currency === primary);
-        const otherCount = data.accounts.filter((a) => a.walletId === w.id && a.currency !== primary).length;
+        // A wallet holds one currency, so its total is that currency's sum — no
+        // conversion, and no "other currencies" to count separately.
+        const list = data.accounts.filter((a) => a.walletId === w.id);
         const total = list.reduce((sum, a) => sum + a.balance, 0);
         // Every wallet is shown, including a new one with nothing in it yet —
         // otherwise a wallet would vanish the moment it was created, with no way
         // back to it to add the first account.
         const subtitle =
           list.length === 0
-            ? otherCount > 0
-              ? `${otherCount} in other currencies`
-              : 'No accounts yet'
-            : `${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${primary}`;
+            ? `${w.currency} · no accounts yet`
+            : `${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${w.currency}`;
         return (
           <Card key={w.id} onPress={() => nav.push({ name: 'wallet', id: w.id })}>
             <Row
@@ -201,7 +200,7 @@ export function WalletsScreen() {
               avatar={<Avatar label={w.emoji} />}
               title={w.name}
               subtitle={subtitle}
-              amount={list.length > 0 ? <AmountText text={figure(total, primary, ROW_ROOM)} /> : undefined}
+              amount={list.length > 0 ? <AmountText text={figure(total, w.currency, ROW_ROOM)} /> : undefined}
               right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
             />
           </Card>

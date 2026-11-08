@@ -26,6 +26,7 @@ import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
+import { DELAY_NOTE } from '../logic/quotes';
 
 const THEMES: { id: ThemeName; label: string }[] = [
   { id: 'light', label: 'Light' },
@@ -259,10 +260,10 @@ export function SettingsScreen() {
         ) : null}
 
         <Text style={[s.note, { color: p.text3 }]}>
-          Free market feeds are delayed, and the delay varies by exchange — so this screen says
-          "live prices", never "live". Trading 212 is a broker, not a price API: it does not
-          publish one, so the app reads a market-data provider instead. The provider sits behind
-          one swappable module, so changing it later is one file, not a rewrite.
+          {DELAY_NOTE} The delay varies by exchange, which is why this screen says "live
+          prices", never "live". Trading 212 is a broker, not a price API: it does not publish
+          one, so the app reads a market-data provider instead. The provider sits behind one
+          swappable module, so changing it later is one file, not a rewrite.
         </Text>
       </Card>
 

@@ -10,7 +10,7 @@
 
 import type {
   Account, Budget, Category, CurrencyCode, CurrencyTotals, DateRange,
-  Holding, LedgerTotals, PeriodRange, Planned, Transaction, Transfer, Wallet,
+  Holding, LedgerTotals, PeriodRange, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { conv } from './money.ts';
 import type { Rates } from './rates.ts';
@@ -31,6 +31,10 @@ export interface FinanceData {
       existed — and every test fixture that predates them — still type-checks;
       with none, every transfer figure is simply zero. */
   transfers?: Transfer[];
+  /** Buys and sells. Optional for the same reason as transfers: a snapshot from
+      before trades existed still type-checks, and with none a holding simply has
+      no history behind it. */
+  trades?: Trade[];
   budgets: Budget[];
   planned: Planned[];
   /** The currency a single figure is shown in, and the pivot for conversions. */
@@ -86,18 +90,71 @@ export function txCurrency(data: FinanceData, t: Transaction): CurrencyCode {
   return accountById(data, t.accountId)?.currency ?? data.displayCurrency;
 }
 
+/* ---------------- transfer destinations ---------------- */
+
+/** Where a transfer can land, for a given destination currency.
+
+    The rule: a wallet holds exactly one currency, so only wallets in the chosen
+    currency are candidates, and only their accounts in that currency can
+    receive. A currency the user keeps but has not given a wallet is still a real
+    destination — it just has nothing to land in yet, which `needsWallet` /
+    `needsAccount` report so the UI can offer to create it instead of hiding it.
+
+    Passing `destCurrency` equal to the source account's currency gives the
+    ordinary same-currency transfer. Passing a different one is the cross-
+    currency case, and it must never fall back to a wallet of another currency. */
+export interface TransferDestination {
+  currency: CurrencyCode;
+  /** Wallets that could receive: same currency only. */
+  wallets: Wallet[];
+  /** Accounts that could receive: in `walletId`, in `currency`, not the source. */
+  accounts: Account[];
+  /** No wallet in this currency exists yet. */
+  needsWallet: boolean;
+  /** No account in this currency (other than the source) exists yet. */
+  needsAccount: boolean;
+}
+
+export function transferDestination(
+  data: FinanceData,
+  fromAccountId: string,
+  destCurrency: CurrencyCode,
+  walletId?: string,
+): TransferDestination {
+  const wallets = data.wallets.filter((w) => w.currency === destCurrency);
+  const chosenWallet = walletId && wallets.some((w) => w.id === walletId)
+    ? walletId
+    : wallets[0]?.id;
+  const accounts = data.accounts.filter(
+    (a) => a.currency === destCurrency && a.id !== fromAccountId
+      && (!chosenWallet || a.walletId === chosenWallet),
+  );
+  const anyAccount = data.accounts.some(
+    (a) => a.currency === destCurrency && a.id !== fromAccountId,
+  );
+  return {
+    currency: destCurrency,
+    wallets,
+    accounts,
+    needsWallet: wallets.length === 0,
+    // A same-currency transfer whose only account is the source is a genuine
+    // dead end too, so this is not special-cased away.
+    needsAccount: !anyAccount,
+  };
+}
+
 /* ---------------- wallet and portfolio totals ---------------- */
 
-/** A wallet's total, converted into the display currency for the one figure.
+/** A wallet's total, in the wallet's own currency.
 
-    Accounts of different currencies are summed only after conversion, because a
-    wallet total is a display convenience, not a stored value. A wallet pinned to
-    a single currency holds only that currency, so its total is an exact sum and
-    the conversion is the identity. */
+    A wallet holds one currency, so this is a plain sum — nothing is converted,
+    and the figure is exact. It used to convert each account into the display
+    currency, because a wallet could hold several currencies at once; that is no
+    longer a state the model allows. */
 export function walletTotal(data: FinanceData, wallet: Wallet): number {
   return data.accounts
     .filter((a) => a.walletId === wallet.id)
-    .reduce((sum, a) => sum + conv(a.balance, a.currency, data.displayCurrency, data.rates.gbpPerUnit), 0);
+    .reduce((sum, a) => sum + a.balance, 0);
 }
 
 /* ---------------- transfers ---------------- */
@@ -195,17 +252,64 @@ export function allocationByKind(data: FinanceData, colors: Record<string, strin
     .map(([name, value]) => ({ name, value, color: colors[name] ?? '#98a2b3' }));
 }
 
-/** The allocation pie, grouped by holding, largest first. Colours cycle through
-    the chart palette so each slice is distinct even when several holdings share
-    an instrument kind. */
-export function allocationByHolding(data: FinanceData, colors: readonly string[]): AllocationSlice[] {
-  return [...data.holdings]
-    .map((h, i) => ({
-      name: h.symbol,
-      value: holdingValueInDisplay(data, h),
-      color: colors[i % colors.length] ?? '#98a2b3',
-    }))
-    .sort((a, b) => b.value - a.value);
+/** The name a holding with no sector falls under. A hand-entered instrument has
+    no catalogue entry to take a sector from, and guessing one would be worse
+    than admitting the gap, so those holdings are grouped honestly under a label
+    that says so rather than being dropped from the pie. */
+export const UNCLASSIFIED_SECTOR = 'Unclassified';
+
+/** The allocation pie, grouped by sector — the Trading 212 view.
+
+    Answers "what industries am I exposed to", which is a different question from
+    "what do I own" (by holding) or "what instrument types" (by kind). Every
+    holding contributes, so the slices sum to the portfolio value exactly as the
+    other two groupings do; a holding without a sector is not lost, it lands in
+    `UNCLASSIFIED_SECTOR`. */
+export function allocationBySector(data: FinanceData, colors: Record<string, string>): AllocationSlice[] {
+  const acc: Record<string, number> = {};
+  for (const h of data.holdings) {
+    const sector = h.sector || UNCLASSIFIED_SECTOR;
+    acc[sector] = (acc[sector] ?? 0) + holdingValueInDisplay(data, h);
+  }
+  return Object.entries(acc)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, value]) => ({ name, value, color: colors[name] ?? '#98a2b3' }));
+}
+
+/** One wallet's holdings split by instrument kind, valued in the wallet's own
+    currency, plus a slice for its uninvested cash.
+
+    A wallet holds one currency, so its slices must add up to its own total —
+    never to a cross-currency conversion of the whole portfolio. Each holding is
+    valued at its own currency's price converted into the wallet currency, so a
+    USD stock in a GBP wallet contributes its sterling value. The cash sitting in
+    the wallet's accounts is its own slice, so nothing the wallet total counts is
+    missing from the pie.
+
+    Returns slices largest-first; the caller maps the names to colours. */
+export function walletAllocationByKind(
+  data: FinanceData,
+  walletId: string,
+): AllocationSlice[] {
+  const accounts = data.accounts.filter((a) => a.walletId === walletId);
+  const accountIds = new Set(accounts.map((a) => a.id));
+  const byKind: Record<string, number> = {};
+  for (const h of data.holdings) {
+    if (!accountIds.has(h.accountId)) continue;
+    const value = conv(
+      holdingValue(h, holdingPrice(data, h).price),
+      h.currency,
+      data.wallets.find((w) => w.id === walletId)?.currency ?? data.displayCurrency,
+      data.rates.gbpPerUnit,
+    );
+    byKind[h.kind] = (byKind[h.kind] ?? 0) + value;
+  }
+  const cash = accounts.reduce((sum, a) => sum + a.balance, 0);
+  if (cash !== 0) byKind.Cash = (byKind.Cash ?? 0) + cash;
+  return Object.entries(byKind)
+    .filter(([, value]) => value !== 0)
+    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+    .map(([name, value]) => ({ name, value: Math.abs(value), color: '#98a2b3' }));
 }
 
 /** What a holding is worth now, in its own currency.
@@ -279,20 +383,53 @@ export function holdingDayChangePct(data: FinanceData, h: Holding): number | und
   return dayChangePct(holdingPrice(data, h));
 }
 
-/** Net worth: cash accounts plus the portfolio.
+/** What an account is worth, in its own currency: its cash plus its holdings.
 
-    Investment accounts are excluded from the cash side because their balance
-    would otherwise be counted twice — once as the account balance and again as
-    the holdings it contains. */
-export function netWorth(data: FinanceData): number {
-  const cash = data.accounts
-    .filter((a) => !a.walletId.startsWith('w_invest'))
-    .reduce((s, a) => s + conv(a.balance, a.currency, data.displayCurrency, data.rates.gbpPerUnit), 0);
-  return cash + portfolioValue(data);
+    An account's stored balance is the **uninvested cash** sitting in it, not the
+    value of its holdings — the holdings are counted separately, from the
+    positions themselves. So the two add up rather than one standing in for the
+    other. This holds for any account that can carry positions, not just the ones
+    typed `Investment`: a Crypto account holds coins the same way.
+
+    This is the fix for a real bug. The old code excluded an investment account's
+    balance from net worth on the grounds that it would be counted twice, but the
+    balance and the holdings are different money: the balance is what has not been
+    invested yet. Excluding it dropped the uninvested cash out of net worth
+    entirely — £412.60 on the demo's Stocks & Shares account alone. */
+export function accountValue(data: FinanceData, account: Account): number {
+  const holdings = holdingsOf(data, account.id);
+  return (
+    account.balance +
+    holdings.reduce((s, h) => s + holdingValue(h, holdingPrice(data, h).price), 0)
+  );
 }
 
-/** Total spent per category, for the budgets screen. Kept per currency so a
-    budget in one currency is never compared against spend in another. */
+/** One account's worth, converted into the display currency. */
+export function accountValueInDisplay(data: FinanceData, account: Account): number {
+  const holdings = holdingsOf(data, account.id);
+  return (
+    conv(account.balance, account.currency, data.displayCurrency, data.rates.gbpPerUnit) +
+    holdings.reduce((s, h) => s + holdingValueInDisplay(data, h), 0)
+  );
+}
+
+/** Net worth: every account's cash plus every holding, each converted once.
+
+    Every account is counted, including investment ones, because an investment
+    account's balance is cash rather than a restatement of its holdings — see
+    `accountValue`. There is no longer a special case for an investment wallet:
+    the previous version skipped those accounts' balances entirely, which quietly
+    removed their uninvested cash from the total. */
+export function netWorth(data: FinanceData): number {
+  return data.accounts.reduce((s, a) => s + accountValueInDisplay(data, a), 0);
+}
+
+/** Total spent per category, as positive numbers.
+
+    This sums across every currency into one figure per category, so it is only
+    meaningful for a single-currency ledger. It is not what the Budgets screen
+    shows — that reads each budget's stored `spent`. Do not wire it to a screen
+    that spans currencies without grouping by currency first. */
 export function spendByCat(data: FinanceData): Record<string, number> {
   const out: Record<string, number> = {};
   for (const t of data.transactions) {

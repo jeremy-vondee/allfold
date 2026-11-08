@@ -53,11 +53,11 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 224 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 227 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
-| `npm run preview` | Serves `dist/` on port 12000. |
+| `npm run preview` | Serves `dist/` on port 12000 via `serve.py` (no-store). |
 | `node scripts/gen-currencies.mjs` | Regenerates `src/data/currencyMeta.ts`. |
 | `cd prototype && node test.js` | The prototype's own suite (61 checks). |
 
@@ -76,6 +76,12 @@ forward to. A dead or restarted server does the same, so re-check with
 nothing is listening. `http.server` is not supervised here, so restart it after a
 workspace restart. `nohup ... &` and confirm a `200` before sharing the link.
 
+Serve the built app with `npm run preview` (`app/serve.py`), never plain
+`python -m http.server`. Plain `http.server` lets the browser cache `index.html`,
+which then keeps loading an old JS bundle after `npm run build:web` — a change
+appears not to land when it is really just cached. `serve.py` sends `no-store`,
+so a reload always picks up the current bundle.
+
 ## Repo layout
 
 | Path | Holds |
@@ -85,9 +91,9 @@ workspace restart. `nohup ... &` and confirm a `200` before sharing the link.
 | `app/src/logic/` | Money, conversion, rates, quotes, mutations, persistence. Pure, no UI — this is the tested part. |
 | `app/src/ui/` | Shell (status/app/tab bars), shared components, charts, theming. |
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
-| `app/src/data/` | `demo.ts` seed, `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
+| `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
 | `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template), `manifest.json` (PWA), and stable icon URLs. |
-| `app/tests/` | 224 tests across 11 files, `node --test`, no network. |
+| `app/tests/` | 244 tests across 12 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -286,6 +292,24 @@ Two gotchas found while testing:
   longer read.
 - When this grows past a few thousand rows, the swap is SQLite behind the same
   `KeyValueStore` shape — `store.ts` is the only file that changes.
+
+### Transfer destinations
+
+- **A transfer's destination is decided by currency first.** `transferDestination`
+  in `finance.ts` is the one place that says where money can land: only wallets in
+  the chosen currency, only their accounts in that currency. Both transfer editors
+  read it rather than re-filtering, so the rule cannot drift between them.
+- **A currency with no wallet is a real destination, not an error.** The flow
+  offers to create the wallet (`new::{CUR}`) and then the account
+  (`new:{walletId}:{CUR}`). It must never fall back to a wallet of another
+  currency — that is how an AED account was once created inside the GBP wallet.
+- **The default destination stays same-currency**, so the ordinary transfer opens
+  ready to save and a cross-currency one is a deliberate choice.
+- **The seed hides three bugs, so there is a second one.** `stressDemo()` renames
+  the investment wallet to a generated id, adds a second EUR wallet, and adds a
+  second EUR account. Test rules about investment-wallet identity, per-currency
+  wallet grouping, and transfer destinations against `stressDemo()`, not
+  `demoData()` — the seeded ids make an id-prefix test pass by luck.
 
 ## Editing rules (Phase 3)
 
@@ -549,6 +573,12 @@ Consequences built to:
   app does not pretend to read the broker. A "pie" is therefore an allocation the
   user builds, which is exactly what the allocation donut already is — no broker
   link is needed for the pie feature.
+- **The allocation pie groups three ways.** By kind (instrument type), by holding
+  (what you own), and by sector (the Trading 212 exposure view). A holding with no
+  sector — a hand-entered instrument has no catalogue entry to take one from —
+  lands in `UNCLASSIFIED_SECTOR` rather than being dropped, so every grouping's
+  slices still sum to the portfolio value. All three live in `finance.ts`
+  (`allocationByKind` / `allocationByHolding` / `allocationBySector`).
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
   module, so swapping providers touches one file. `Holding.price` stays the
@@ -566,6 +596,11 @@ Consequences built to:
 - **Never say "live" unless it is.** Twelve Data's free tier is delayed; the UI
   must label freshness the way the FX line does. This is the documented expectation
   bug: Jeremy was told FX was real-time when it was daily.
+- **One delay sentence, in `logic/quotes.ts`.** `DELAY_NOTE` ("Free feeds are
+  delayed, not tick-by-tick.") is the single wording; Invest (full and partial),
+  the holding sub-line and Settings all read it. A test asserts it says "delayed"
+  and never "live"/"real-time". Do not retype the caveat in a screen — the three
+  copies drifted and the holding screen ended up with none.
 - **"Live" is a per-holding fact, not a setting.** A feed can be on and still have
   no quote for a symbol (small LSE listings especially). The demo key prices
   roughly one holding in eleven. So do not branch the copy on `quotesEnabled`
@@ -573,6 +608,16 @@ Consequences built to:
   holdings priced live", and `HoldingScreen` has a third state — "Your price — no
   quote for this symbol" — between live and feed-off. Saying "live feed not
   connected" while the feed is connected and working is a lie the user catches.
+- **The feed tracks on its own, and a failure is not an empty wait.** `AppState`
+  re-polls on a timer at `QUOTES_TTL_MS` and again whenever the app returns to
+  the foreground (a phone locked for an hour must not show an hour-old price as
+  current). The timer skips a fetch when the batch on screen is younger than the
+  TTL — that policy is `wantsRefresh` in `logic/quotes.ts`, not inline in the
+  effect, so a test can pin it. The hero note checks `quotesError` *before* the
+  loading states: a rejected key and "still loading" look identical otherwise,
+  and the user waits for a figure that is never coming. The error leads only when
+  no usable batch is on screen; with one, the age of the prices shown is the
+  more useful truth.
 - **An instrument's identity is symbol + exchange, not symbol.** `VOD` is Vodafone
   on LSE (GBP) and Vodacom on JSE (ZAC); the provider returns both, plus the same
   symbol on NASDAQ, IEX, XETR and more. Key search results and the current pick on
@@ -789,23 +834,51 @@ was live; that expectation is the bug to avoid repeating.
 
 ### Bugs fixed this session (keep the fixes)
 
-- **A transfer into a currency you have no account in offers to create one.**
-  The transfer form's "To account" list came from accounts in the chosen wallet,
-  so a user keeping GBP and AED with no AED account hit a dead end: Save stayed
-  disabled with only "That wallet has no other account to receive the money."
-  `TransferForm` now computes the currency that is missing (the first active
-  currency with no account, else the wallet's pin, else the primary) and offers
-  "Add an account in AED", which pushes the account editor prefilled with that
-  currency. The editor renders **above** the sheet's `Modal` (it is the root
-  editor route, rendered after the sheet), so the user returns to the transfer
-  with the new account already selectable. From and To-wallet also have empty
-  states now. The wallet chip's currency list is comma-joined — "GBP, AED", not
-  "GBP AED", which read as one odd label.
-- **The transfer form's wallet chip no longer misleads.** `currenciesIn(walletId)`
-  lists the currencies of the accounts *actually in* that wallet, so a wallet
-  holding only a GBP account shows "GBP" — the AED in the example above was a
-  *kept* currency with no account, not a currency the wallet held. That is
-  correct, and the fix above is the way to get an AED account into the wallet.
+- **A transfer's destination is chosen by currency first, and never lands in a
+  wallet of another currency.** The form used to build its wallet list from
+  *every* wallet and default the destination to the source's own wallet, and it
+  computed the "missing" currency as the first *active* currency with no account,
+  falling back to the selected wallet's pin. So a GBP user keeping AED and asking
+  for an AED account got one created inside the **GBP** wallet — the currency came
+  from the wallet, which was GBP. Now `finance.transferDestination(data, from, destCurrency, walletId?)`
+  returns the wallets and accounts that can receive, both filtered to
+  `destCurrency`, and both editors read it rather than re-filtering. A currency
+  step precedes the wallet step, listing every currency the user keeps (source
+  first). The default stays same-currency, so the ordinary transfer is unchanged.
+  The wallet chip still names its currency (`currenciesIn`), which now always
+  equals the chosen one — a wallet only ever offers its own currency.
+- **A wallet the account needs is created with the account, not before it.**
+  The dead end — a destination currency with no wallet — used to route through
+  the *wallet* editor and then back to the account editor, so the user had to
+  make a wallet first and come back, and abandoning it half way left a wallet
+  with nothing in it. Worse, the account editor defaulted its wallet to
+  `wallets[0]` when the chosen currency had no wallet, which is the *other* way an
+  AED account ended up in the GBP wallet — reachable from the AED currency
+  ledger's own "+ Add", not just the transfer form. Now `mutate.addAccountWithWallet`
+  finds a wallet in the account's currency or creates one in the same step, so
+  the wallet an account lands in is always one of its own currency. The account
+  editor passes the currency and leaves the wallet unset; a "➕ New {CUR} wallet"
+  chip appears only when the user has none in that currency, and saving creates
+  it. `AccountEditor`'s wallet no longer falls back to `wallets[0]`.
+- **The transfer dead end is one step, not two.** Sending to a currency with no
+  wallet offers "Add an {CUR} account", which opens the account editor with the
+  currency pre-set; saving creates the wallet and the account together. There is
+  no longer a separate "Create a {CUR} wallet" CTA.
+- **Recording an income or expense chooses the currency first, like a transfer.**
+  The transaction form listed *every* account and nothing else, so a currency the
+  user keeps but has no account in could not be reached — the only way was to
+  leave the sheet, open Wallets, add an account, and start again. It now has a
+  currency step (every currency the user keeps, plus any an account already uses),
+  the account list is filtered to the chosen currency, and an empty list offers
+  "Add an {CUR} account", which opens the account editor pre-set to that currency.
+  Saving creates the wallet and the account together, exactly as the transfer CTA
+  does, and the account then appears as a chip on the form. This is the same fix
+  the transfer form got, applied to income and expenses. Nothing is created until
+  the user saves.
+- **Two wallets of one currency are both offered.** Because the destination is
+  grouped by currency rather than assuming one wallet per currency, a second EUR
+  wallet appears as its own row with its own accounts, not merged into the first.
+  This was the "To wallet grouping was wrongly merging it" report.
 - **A new wallet starts from a template, not a blank form.** `WalletEditor` asked
   for a name, an icon from a grid, a colour and a note before anything could be
   saved. `data/walletTemplates.ts` holds four (Everyday, Savings, Travel,
@@ -864,11 +937,61 @@ sum of the demo seed converted. Two consequences worth remembering:
 
 - the demo data ships 13 accounts across GBP/USD/EUR/NGN/JPY and 10 holdings, so
   the estimate is five figures whatever the primary is;
-- `netWorth` excludes accounts whose `walletId` starts with `w_invest`, because
-  their balance would otherwise be counted once as the account and again as the
-  holdings inside it. **The `startsWith` test is fragile** — it depends on the seed
-  wallet id — so if the investment wallet is ever renamed, fix that filter to use
-  the wallet's `investment` flag instead.
+- `netWorth` excludes accounts in investment wallets, found by the wallet's
+  `investment` flag — **not** by an id prefix. An earlier version tested
+  `walletId.startsWith('w_invest')`, which only worked because the seed wallet
+  happens to carry that id; a wallet the user creates has a generated id and was
+  counted twice (once as cash, again as its holdings). Do not reintroduce an
+  id-prefix test for this.
+
+### Trade form: the amount is in the account's currency, the price is not
+
+`TradeEditor` has three sizing fields — Amount, Quantity, Price per unit — and
+`logic/orderSize.ts#resolveSize` keeps them consistent. The one non-obvious rule:
+**Amount is in the account's currency, Price per unit is in the instrument's**,
+and `resolveSize` takes the FX rate so that `amount = qty × price × rate`. Skip
+the rate and a £200 order of a $100 share yields 2 units (£50 too much). The
+rate passed is `usedRate` (the dated one when the fetch found it, else live).
+
+`resolveSize`'s second argument is an *anchor* (`'amount' | 'qty'`), not
+"last edited": the anchor is the figure the user is fixing, and correcting the
+price moves the other side of it. The price is never an anchor.
+
+The FX fee is Trading 212's 0.15% (`T212_FX_FEE_RATE`), on the *converted*
+amount, and is **recorded on the trade as `fxFee`, separate from `fee`** — it
+moves real cash, so it is persisted through `store.ts` (optional field; an old
+blob without it loads unchanged) and shown in the holding's trade history. A
+`fetchPriceOn` (Twelve Data `/eod`) and `fxOn` (Frankfurter/ECB) pre-fill the
+price and rate for a back-dated trade; both return undefined on a day the market
+was shut and leave the user's own figures untouched.
+
+### A pie is an investment wallet, not a separate record
+
+Trading 212's "pie" is modelled as the investment wallet the app already has:
+`investment: true` makes a wallet a pie, its holdings are the slices, and
+`Holding.targetWeight` (percent, optional) is the target weight. There is
+deliberately **no separate `Pie` record** — a parallel object would have to be
+kept in step with the wallets, and the wallet already groups accounts and shows
+one total, which is exactly what a pie is.
+
+`logic/pie.ts` holds the arithmetic and the vocabulary:
+
+- **target weight** — `Holding.targetWeight`, or an even split when absent. A
+  fresh pie is therefore equal-weight, and a holding added before pies existed
+  needs no migration. `targetsBalanced` requires the targets to sum to 100
+  (tolerance 0.01, because 33.33+33.33+33.34 floats to 99.99999999999999); an
+  unbalanced pie cannot be rebalanced, so the editor must say so rather than
+  normalising a figure the user set.
+- **actual weight** — the slice's value as a share of the pie, converted into
+  the *pie's* currency. Instruments may be in other currencies even though the
+  wallet is single-currency, so a USD stock in a GBP pie is converted here.
+- **drift** — `actual - target`, in percentage points.
+- **balance score** — `10 - totalDrift/10`, clamped at 0. A perfect match is 10.
+
+`rebalanceMoves` computes the buys and sells to return to target and is
+**advisory only**: it returns a list, and nothing in it touches the dataset.
+Auto-executing trades is the kind of feature where a bug spends real money, so
+the app shows the moves and the user records them.
 
 ### Known gaps
 

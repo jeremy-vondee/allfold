@@ -67,6 +67,14 @@ export interface Quotes {
     rate-limited feed. */
 export const QUOTES_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
+/** The one sentence every screen uses to say a quote is not tick-by-tick.
+
+    Twelve Data's free tier is delayed and the delay varies by exchange, so the
+    app never shows a price without this caveat beside it. It lives here, next to
+    the provider choice that causes it, so the Invest tab, a holding and Settings
+    cannot drift into three different ways of saying the same thing. */
+export const DELAY_NOTE = 'Free feeds are delayed, not tick-by-tick.';
+
 /** The default provider. Chosen over the alternatives because it is the only one
     that returns a usable answer to a browser without a proxy: Yahoo has no CORS
     header at all, and Stooq's plain-quote endpoint no longer resolves. Twelve
@@ -100,6 +108,16 @@ export function quoteAgeLabel(quotes: Quotes | null, now: number = Date.now()): 
   const hours = Math.round(mins / 60);
   if (hours < 24) return `${hours}h ago`;
   return `${Math.round(hours / 24)}d ago`;
+}
+
+/** Whether the tracker should fetch again now.
+
+    A batch younger than the TTL is still current, so re-polling it would spend a
+    rate-limited free tier's quota on figures already on screen. This is the
+    policy the background timer asks on every tick, pulled out of the effect so
+    it can be pinned by a test rather than only observed. */
+export function wantsRefresh(quotes: Quotes | null, now: number = Date.now()): boolean {
+  return !quotes || isQuoteStale(quotes, now);
 }
 
 /** The price to use for a holding: the live quote when there is one, otherwise
@@ -304,6 +322,35 @@ export async function fetchQuote(
   const res = await fetchImpl(url);
   if (!res.ok) throw new Error(`Quote feed returned HTTP ${res.status}`);
   return parseQuoteResponse(await res.json(), symbol);
+}
+
+/** Fetch the closing price for one symbol on one date.
+
+    Used by the trade form to pre-fill the price for a back-dated trade: a trade
+    recorded today at a price from three weeks ago is wrong, and typing the price
+    from memory is worse. Twelve Data's free tier serves this from `/eod`, which
+    takes an explicit date and returns that session's close.
+
+    Returns undefined rather than throwing when the date has no session — a
+    weekend, a holiday, or a symbol the free tier does not cover — because the
+    caller's job is to leave the field as the user had it, not to show an error
+    for a day the market was shut. */
+export async function fetchPriceOn(
+  symbol: string,
+  date: string,
+  apiKey: string,
+  fetchImpl: typeof fetch = fetch,
+  endpoint: string = QUOTES_ENDPOINT,
+): Promise<number | undefined> {
+  if (!symbol || !date) return undefined;
+  const url =
+    `${endpoint}/eod?symbol=${encodeURIComponent(symbol)}` +
+    `&date=${encodeURIComponent(date)}&apikey=${encodeURIComponent(apiKey)}`;
+  const res = await fetchImpl(url);
+  if (!res.ok) return undefined;
+  const body = (await res.json()) as { close?: string; status?: string };
+  if (body.status === 'error') return undefined;
+  return num(body.close);
 }
 
 /** Fetch several quotes, one request each.

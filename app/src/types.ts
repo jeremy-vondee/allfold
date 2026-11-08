@@ -20,13 +20,17 @@ export interface CurrencyInfo {
   symbolAfter?: boolean;
 }
 
-/** A wallet groups accounts and shows one converted total.
+/** A wallet groups accounts and shows one total.
 
-    A wallet may be **pinned to one currency**. A pinned wallet holds only
-    accounts in that currency, and its total is a plain sum — no conversion, so
-    the figure is exact rather than an estimate. A wallet with no `currency` is
-    multi-currency: it may hold accounts of several currencies, and its total is
-    the converted estimate it always was. */
+    A wallet holds **exactly one currency**. Every account inside it is in that
+    currency, so its total is a plain sum — no conversion, so the figure is exact
+    rather than an estimate. There is no multi-currency wallet: a pound wallet and
+    a euro wallet are two wallets, which is what "each currency is its own book"
+    means once it is a wallet and not just a ledger.
+
+    The currency is the wallet's, and the account follows it. That ordering is the
+    point: it is impossible for a wallet to display one currency while holding an
+    account in another, because the account form offers only the wallet's. */
 export interface Wallet {
   id: string;
   name: string;
@@ -35,8 +39,8 @@ export interface Wallet {
   note: string;
   /** Investment wallets are shown in the Invest tab rather than the Wallets tab. */
   investment?: boolean;
-  /** The one currency this wallet holds, or absent for a multi-currency wallet. */
-  currency?: CurrencyCode;
+  /** The one currency this wallet holds. Required: a wallet is always single-currency. */
+  currency: CurrencyCode;
 }
 
 /** An account is where money actually sits. Its balance is always in its own currency. */
@@ -77,6 +81,62 @@ export interface Holding {
   /** Current price per unit, in the holding's currency. Stands in for a live quote. */
   price: number;
   currency: CurrencyCode;
+  /** The industry the instrument belongs to, e.g. Technology. Optional because a
+      hand-entered instrument — a money market fund, an unlisted fund — has no
+      catalogue entry to take one from, and a wrong sector is worse than none.
+      Drives the sector view of the allocation pie. */
+  sector?: string;
+  /** The share of its pie this holding is meant to be, in percent — the target
+      weight in Trading 212's terms. Absent means "even split", which is what a
+      fresh pie is, so a holding added before pies existed needs no migration and
+      a holding moved between pies carries no weight that no longer means
+      anything. */
+  targetWeight?: number;
+}
+
+/** Which way a trade went. A buy adds units and takes cash; a sell removes units
+    and adds cash. */
+export type TradeSide = 'Buy' | 'Sell';
+
+/** One recorded trade — the history behind a holding.
+
+    A holding is the *position* (what is held now); a trade is the *event* (what
+    was done, when). They are separate records because the position is a moving
+    total that an edit can change, while a trade is a fact that happened and must
+    not move when a price is corrected.
+
+    The cash impact is stored, not derived. A USD stock bought in a GBP account
+    is converted at the trade's own rate, and storing the resulting cash figure
+    means a later rate change cannot silently rewrite what the trade cost. */
+export interface Trade {
+  id: string;
+  holdingId: string;
+  date: string;
+  side: TradeSide;
+  /** Units traded. */
+  qty: number;
+  /** Price per unit, in the instrument's currency. */
+  price: number;
+  /** The instrument's currency, which may differ from the account's. */
+  currency: CurrencyCode;
+  /** Commission, in the account's currency — the currency the cash moves in. */
+  fee: number;
+  /** The FX conversion fee on a cross-currency trade, in the account's currency.
+      Held apart from `fee` rather than folded in, because they are different
+      charges: one is the broker's commission, the other is the cost of the
+      currency conversion, and a statement lists them separately. Absent on a
+      same-currency trade, where nothing was converted. */
+  fxFee?: number;
+  /** Instrument currency -> account currency, at the time of the trade. 1 when
+      they are the same. Shown so a converted trade can be traced. */
+  fxRate: number;
+  /** Signed cash impact in the ACCOUNT's currency, fee included: negative for a
+      buy, positive for a sell. Stored so history is exact and rate-independent. */
+  cash: number;
+  /** Realised gain on a sell, in the account's currency; undefined for a buy.
+      Average-cost basis, fee included as a cost. */
+  realised?: number;
+  note: string;
 }
 
 /** A searchable instrument. A stand-in for a real quote/search API. */
@@ -86,6 +146,8 @@ export interface Instrument {
   kind: HoldingKind;
   currency: CurrencyCode;
   exchange: string;
+  /** The industry this instrument sits in, for the sector view of the pie. */
+  sector?: string;
 }
 
 /** A category groups transactions for budgets and reports.

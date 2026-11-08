@@ -9,41 +9,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { demoData } from '../src/data/demo.ts';
+import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import { seedRates } from '../src/logic/rates.ts';
 import {
-  accountById, activeCurrencies, allocationByHolding, allocationByKind, categoryById,
+  accountById, activeCurrencies, allocationByKind, allocationBySector, categoryById,
   chosenCurrencies, currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost,
   holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
   periodRange, plannedFor, plannedLater, portfolioCost, portfolioDayChange,
-  portfolioDayChangePct, portfolioValue, spendByCat, totalsByCurrency, txInRange, walletTotal,
+  portfolioDayChangePct, portfolioValue, spendByCat, totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
+  walletTotal, UNCLASSIFIED_SECTOR,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
 
 /* ---------------- the currency rule ---------------- */
 
-test('a wallet total converts each account into the display currency', () => {
-  // Everyday holds GBP, EUR and USD accounts, so the total only makes sense
-  // after conversion — and must not be a plain sum of the raw balances.
+test('a wallet total is an exact sum in the wallet\'s own currency', () => {
+  // Everyday holds only GBP accounts, so its total is a plain sum — no
+  // conversion, because there is nothing of another currency inside it.
   const everyday = data.wallets.find((w) => w.id === 'w_everyday');
   const total = walletTotal(data, everyday);
 
   const raw = data.accounts
     .filter((a) => a.walletId === 'w_everyday')
     .reduce((s, a) => s + a.balance, 0);
-  assert.notEqual(total, raw, 'the total must be converted, not a raw sum');
+  assert.equal(total, raw, 'a single-currency wallet sums exactly');
   assert.ok(total > 0);
 });
 
-test('a wallet total follows the live rate it was given', () => {
-  // The same accounts, at a different dollar rate, must give a different total.
-  const everyday = data.wallets.find((w) => w.id === 'w_everyday');
-  const seeded = walletTotal(data, everyday);
-
-  const dearer = demoData('GBP', { ...seedRates(), gbpPerUnit: { ...seedRates().gbpPerUnit, USD: 0.9 } });
-  assert.notEqual(walletTotal(dearer, everyday), seeded);
+test('a wallet in another currency sums in that currency', () => {
+  // The Naira wallet's total is a naira figure, not converted to the display
+  // currency — the wallet is the book, and the book is in NGN.
+  const naira = data.wallets.find((w) => w.id === 'w_naira');
+  const total = walletTotal(data, naira);
+  const raw = data.accounts
+    .filter((a) => a.walletId === 'w_naira')
+    .reduce((s, a) => s + a.balance, 0);
+  assert.equal(total, raw);
+  assert.ok(total > 1_000_000, 'a naira balance is large in its own units');
 });
 
 test('a currency ledger sums only its own currency', () => {
@@ -93,13 +97,72 @@ test('holdingsOf returns only that account positions', () => {
   assert.ok(coinbase.every((h) => h.accountId === 'a_coinbase'));
 });
 
-test('net worth does not double-count investment accounts', () => {
-  // Investment account balances are excluded from the cash side, because the
-  // holdings inside them are added separately.
+test('net worth counts every account once, cash and holdings alike', () => {
+  // An investment account's balance is its uninvested cash, and its holdings are
+  // counted separately. The two add up; neither stands in for the other. The old
+  // version excluded investment balances from the cash side, which dropped that
+  // uninvested cash out of net worth entirely.
+  const cash = data.accounts.reduce(
+    (s, a) => s + conv(a.balance, a.currency, 'GBP', data.rates.gbpPerUnit),
+    0,
+  );
+  assert.ok(
+    Math.abs(netWorth(data) - (cash + portfolioValue(data))) < 0.01,
+    'net worth is the accounts plus the portfolio',
+  );
+  // And the investment account's cash really is in there, not silently dropped.
+  const stocks = data.accounts.find((a) => a.id === 'a_stocks');
+  assert.ok(stocks.balance > 0, 'the fixture needs uninvested cash to be meaningful');
+  assert.ok(netWorth(data) > portfolioValue(data), 'net worth must exceed the portfolio alone');
+});
+
+test('net worth does not double-count a position as both cash and holdings', () => {
+  // The failure this guards against: an investment account whose balance was the
+  // *value* of its holdings, so net worth counted the same money twice. Here the
+  // holdings are emptied, and net worth must drop by exactly the portfolio — the
+  // account's own cash is untouched.
+  const emptied = { ...data, holdings: [] };
+  assert.ok(
+    Math.abs(netWorth(emptied) - (netWorth(data) - portfolioValue(data))) < 0.01,
+    'emptying the holdings removes exactly the portfolio, no more',
+  );
+});
+
+test('a user-created investment wallet is not counted as cash too', () => {
+  // The regression: an investment wallet whose id does not start `w_invest`.
+  // Its balance was summed as cash *and* its holdings as portfolio, inflating
+  // net worth by the account balance.
+  const moved = {
+    ...data,
+    wallets: data.wallets.map((w) => (w.investment ? { ...w, id: 'w_ab12cd' } : w)),
+    accounts: data.accounts.map((a) => (a.walletId === 'w_invest' ? { ...a, walletId: 'w_ab12cd' } : a)),
+  };
+  assert.equal(netWorth(moved), netWorth(data), 'net worth must not change when an id changes');
+});
+
+/* ---------------- an investment wallet's pie ---------------- */
+
+test('an investment wallet\'s slices sum to the same money its hero shows', () => {
+  // The regression: the pie drew every holding in the app converted to the
+  // display currency, while the hero showed only the wallet's cash. The two
+  // described different money in different currencies.
+  const parts = walletAllocationByKind(data, 'w_invest');
+  const sliceSum = parts.reduce((s, pt) => s + pt.value, 0);
+  const wallet = data.wallets.find((w) => w.id === 'w_invest');
   const cash = data.accounts
-    .filter((a) => !a.walletId.startsWith('w_invest'))
-    .reduce((s, a) => s + conv(a.balance, a.currency, 'GBP', data.rates.gbpPerUnit), 0);
-  assert.equal(netWorth(data), cash + portfolioValue(data));
+    .filter((a) => a.walletId === 'w_invest')
+    .reduce((s, a) => s + a.balance, 0);
+  const holdingsValue = data.holdings
+    .filter((h) => data.accounts.some((a) => a.id === h.accountId && a.walletId === 'w_invest'))
+    .reduce((s, h) => s + conv(holdingValue(h, h.price), h.currency, wallet.currency, data.rates.gbpPerUnit), 0);
+  assert.ok(Math.abs(sliceSum - (cash + holdingsValue)) < 0.01, 'the arcs must close against the hero');
+  assert.ok(parts.some((pt) => pt.name === 'Cash'), 'uninvested cash is a slice of its own');
+});
+
+test('an investment wallet shows only its own holdings, not the whole portfolio', () => {
+  const parts = walletAllocationByKind(data, 'w_invest');
+  const sum = parts.reduce((s, pt) => s + pt.value, 0);
+  assert.notEqual(sum, portfolioValue(data), 'the wallet pie is not the app-wide portfolio');
 });
 
 /* ---------------- live quotes in the derived figures ---------------- */
@@ -181,10 +244,45 @@ test('allocation by kind groups and sorts largest first', () => {
   assert.ok(Math.abs(rows.reduce((s, r) => s + r.value, 0) - portfolioValue(data)) < 1e-6);
 });
 
-test('allocation by holding has one slice per position', () => {
-  const rows = allocationByHolding(data, ['#1', '#2', '#3']);
-  assert.equal(rows.length, data.holdings.length);
+test('allocation by sector groups every holding and sums to the portfolio', () => {
+  const colors = { Technology: '#1', Energy: '#2', Diversified: '#3' };
+  const rows = allocationBySector(data, colors);
+  // Every holding is represented: the slices sum to the portfolio value.
+  assert.ok(Math.abs(rows.reduce((s, r) => s + r.value, 0) - portfolioValue(data)) < 1e-6);
+  // Sorted largest first, one slice per sector.
+  const names = rows.map((r) => r.name);
+  assert.equal(new Set(names).size, names.length, 'each sector once');
   for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].value >= rows[i].value);
+  // The demo's AAPL/MSFT are Technology, so that sector must appear.
+  assert.ok(names.includes('Technology'));
+});
+
+test('a holding with no sector lands under Unclassified, not dropped', () => {
+  // A hand-entered instrument has no catalogue entry, so no sector. It must
+  // still be counted — silently dropping it would shrink the pie below the
+  // portfolio total. The demo already has one such holding (HSBC-G, a fund with
+  // no catalogue entry), so this checks the delta rather than an absolute.
+  const before = allocationBySector(data, {}).find((r) => r.name === UNCLASSIFIED_SECTOR)?.value ?? 0;
+  const withUnclassified = {
+    ...data,
+    holdings: [...data.holdings, {
+      id: 'h_manual', accountId: 'a_stocks', kind: 'Stock', symbol: 'PRIVATE',
+      name: 'Unlisted Co', qty: 10, avg: 100, price: 100, currency: 'GBP',
+    }],
+  };
+  const rows = allocationBySector(withUnclassified, {});
+  const unclassified = rows.find((r) => r.name === UNCLASSIFIED_SECTOR);
+  assert.ok(unclassified, 'an unsectored holding is grouped, not dropped');
+  assert.ok(Math.abs(unclassified.value - (before + 1000)) < 1e-6);
+  assert.ok(Math.abs(rows.reduce((s, r) => s + r.value, 0) - portfolioValue(withUnclassified)) < 1e-6);
+});
+
+test('sector slices follow the display currency like the other groupings', () => {
+  const inGbp = allocationBySector({ ...data, displayCurrency: 'GBP' }, {});
+  const inUsd = allocationBySector({ ...data, displayCurrency: 'USD' }, {});
+  const total = (rows) => rows.reduce((s, r) => s + r.value, 0);
+  assert.ok(total(inGbp) > 0);
+  assert.notEqual(total(inGbp), total(inUsd));
 });
 
 
@@ -270,7 +368,7 @@ test('pctChange reports growth from nothing as +100%', () => {
 
 test('spendByCat totals only outgoings, as positive numbers', () => {
   const spend = spendByCat(data);
-  assert.ok(spend.c_groc > 0);
+  assert.ok(spend.c_groceries > 0);
   assert.ok(Object.values(spend).every((v) => v > 0));
 });
 
@@ -367,4 +465,64 @@ test('investPrerequisite only offers a holding when both prerequisites are met',
   assert.equal(investPrerequisite(withInvest), 'holding');
   // The demo data has an investment account already, so it lands on 'holding'.
   assert.equal(investPrerequisite(data), 'holding');
+});
+
+/* ---------------- transfer destinations ---------------- */
+
+test('a transfer to a currency with no wallet offers to create one, not a GBP wallet', () => {
+  // The bug this pins: sending from GBP to a currency the user keeps but has no
+  // wallet for. The old flow listed every wallet regardless of currency and
+  // defaulted the destination to the source's own wallet, so an AED transfer
+  // put the money in the GBP wallet.
+  const gbp = data.accounts.find((a) => a.currency === 'GBP');
+  const dest = transferDestination(data, gbp.id, 'AED');
+  assert.equal(dest.needsWallet, true, 'there is no AED wallet yet');
+  assert.equal(dest.needsAccount, true, 'and so no AED account either');
+  assert.equal(dest.wallets.length, 0, 'no wallet of another currency is offered');
+  assert.equal(dest.accounts.length, 0, 'no account of another currency is offered');
+});
+
+test('a transfer destination never falls back to a wallet of another currency', () => {
+  const gbp = data.accounts.find((a) => a.currency === 'GBP');
+  const dest = transferDestination(data, gbp.id, 'EUR');
+  assert.ok(dest.wallets.length > 0, 'the EUR wallet is offered');
+  assert.ok(dest.wallets.every((w) => w.currency === 'EUR'), 'every offered wallet is EUR');
+  assert.ok(dest.accounts.every((a) => a.currency === 'EUR'), 'every offered account is EUR');
+  assert.equal(dest.needsWallet, false);
+  assert.equal(dest.needsAccount, false);
+});
+
+test('a same-currency transfer only offers accounts of that currency', () => {
+  const monzo = data.accounts.find((a) => a.id === 'a_monzo');
+  const dest = transferDestination(data, monzo.id, 'GBP');
+  assert.ok(dest.accounts.length > 0);
+  assert.ok(dest.accounts.every((a) => a.currency === 'GBP' && a.id !== monzo.id));
+  // Every GBP wallet is a candidate, not just the source's.
+  assert.ok(dest.wallets.every((w) => w.currency === 'GBP'));
+});
+
+test('two wallets of the same currency are both offered as a destination', () => {
+  // The stress data adds a second EUR wallet; both must appear, or the user is
+  // silently denied half their accounts.
+  const s = stressDemo('GBP');
+  const gbp = s.accounts.find((a) => a.currency === 'GBP');
+  const dest = transferDestination(s, gbp.id, 'EUR');
+  assert.ok(dest.wallets.length >= 2, 'both euro wallets are offered');
+  assert.ok(dest.wallets.every((w) => w.currency === 'EUR'));
+});
+
+test('the stress data finds its investment wallet by flag, not by id', () => {
+  const s = stressDemo('GBP');
+  const invest = s.wallets.find((w) => w.investment);
+  assert.ok(invest, 'an investment wallet exists');
+  assert.ok(!invest.id.startsWith('w_invest'), 'and its id is not the seeded prefix');
+  // Renaming it *again* must not move net worth: the rule keys off the flag, so
+  // no id can change the figure. (The stress set also adds a euro account, so its
+  // total differs from the base demo — the point is that the id does not matter.)
+  const renamed = {
+    ...s,
+    wallets: s.wallets.map((w) => (w.id === invest.id ? { ...w, id: 'w_zzz999' } : w)),
+    accounts: s.accounts.map((a) => (a.walletId === invest.id ? { ...a, walletId: 'w_zzz999' } : a)),
+  };
+  assert.equal(netWorth(renamed), netWorth(s), 'net worth is stable under an id change');
 });

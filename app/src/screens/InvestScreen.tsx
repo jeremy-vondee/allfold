@@ -16,21 +16,22 @@
    figure presented as live is the mistake this app exists not to make. */
 
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
-import { Donut, Legend, Sparkline, CHART_COLORS, KIND_COLORS, type Part } from '../ui/charts';
+import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
-  allocationByHolding, allocationByKind, holdingCost, holdingDayChangePct, holdingPrice,
+  allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, investPrerequisite, pctChange, portfolioCost, portfolioDayChange,
   portfolioDayChangePct, portfolioValue,
 } from '../logic/finance';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { DELAY_NOTE } from '../logic/quotes';
 import { Text } from '../ui/Text';
 
 export function InvestScreen() {
@@ -40,7 +41,7 @@ export function InvestScreen() {
   const { data } = app;
 
   const [kind, setKind] = useState<string>('All');
-  const [group, setGroup] = useState<'Kind' | 'Holding'>('Kind');
+  const [group, setGroup] = useState<'Kind' | 'Sector'>('Kind');
 
   const value = portfolioValue(data);
   const cost = portfolioCost(data);
@@ -73,9 +74,14 @@ export function InvestScreen() {
         ? 'A holding needs an investment account to sit in. Add one, then add holdings to it.'
         : 'Add a stock, ETF, fund or coin to start tracking it.';
 
-  // The allocation pie. By kind it answers "what am I exposed to", by holding
-  // "what do I own" — both are useful, so it switches rather than picking one.
-  const allocation = group === 'Kind' ? allocationByKind(data, KIND_COLORS) : allocationByHolding(data, CHART_COLORS);
+  // The allocation pie. By kind it answers "what am I exposed to", by sector
+  // "which industries" — the Trading 212 split. Grouping by individual holding
+  // was a third option and is gone: with a handful of positions the pie and the
+  // holdings list below it say the same thing twice, so the ring is left to
+  // answer a question the list cannot.
+  const allocation =
+    group === 'Kind' ? allocationByKind(data, KIND_COLORS)
+      : allocationBySector(data, SECTOR_COLORS);
   const parts: Part[] = allocation.map((a) => ({ name: a.name, value: a.value, color: a.color }));
 
   const hasDay = day !== undefined;
@@ -98,6 +104,23 @@ export function InvestScreen() {
 
   const curve = [100, 101.5, 100.8, 103, 102.4, 105.1, 104.2, 107, 106.3, 108.9, 108.1, 110.4, 109.8, 112.2];
 
+  // What the freshness line should say. An error leads only when there is no
+  // usable batch: a rejected key or a rate-limited feed otherwise looks exactly
+  // like "still loading", and the user waits for a figure that is never coming.
+  // With a previous batch still on screen the prices are shown and their age is
+  // the honest thing to say, so the error does not overwrite that.
+  const priceNote = !app.quotesEnabled
+    ? 'Prices are the ones you entered. Turn on live prices in Settings to track the market.'
+    : app.quotesError && liveCount === 0
+      ? `Live prices could not be fetched — ${app.quotesError}. Showing the prices you entered.`
+      : liveCount === 0
+        ? app.loadingQuotes
+          ? 'Fetching live prices… showing the prices you entered for now.'
+          : 'Live prices are on, but no quote has come back yet. Showing the prices you entered.'
+        : liveCount === total
+          ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE}`
+          : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE} The rest show the price you entered.`;
+
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
@@ -114,15 +137,20 @@ export function InvestScreen() {
             ['Cost', heroStr(cost, app.displayCurrency), undefined],
           ]}
         />
-        <Text style={s.heroNote}>
-          {!app.quotesEnabled
-            ? 'Prices are the ones you entered. Turn on live prices in Settings to track the market.'
-            : liveCount === 0
-              ? 'Live prices are on, but no quote has come back yet. Showing the prices you entered.'
-              : liveCount === total
-                ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. Free feeds are delayed, not tick-by-tick.`
-                : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. The rest show the price you entered.`}
-        </Text>
+        <Pressable
+          onPress={app.quotesEnabled ? app.refreshQuotes : undefined}
+          disabled={!app.quotesEnabled}
+          style={s.heroNoteRow}
+        >
+          <Text style={s.heroNote}>
+            {priceNote}
+          </Text>
+          {app.quotesEnabled ? (
+            <Text style={s.heroRefresh}>
+              {app.loadingQuotes ? 'Refreshing…' : 'Tap to refresh'}
+            </Text>
+          ) : null}
+        </Pressable>
       </Hero>
 
       <Card>
@@ -140,7 +168,7 @@ export function InvestScreen() {
         <View style={s.cardHead}>
           <Text style={[s.cardTitle, { color: p.text }]}>ALLOCATION</Text>
           <View style={s.seg}>
-            {(['Kind', 'Holding'] as const).map((g) => (
+            {(['Kind', 'Sector'] as const).map((g) => (
               <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
             ))}
           </View>
@@ -150,7 +178,7 @@ export function InvestScreen() {
         ) : (
           <View style={s.donutWrap}>
             <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
-            <Legend parts={parts} />
+            <Legend parts={parts} stacked />
           </View>
         )}
       </Card>
@@ -160,6 +188,35 @@ export function InvestScreen() {
         action="+ Add"
         onAction={addHolding}
       />
+
+      {/* Two doors into the same editor, named for what the user came to do. The
+          editor opens with the search field focused, so "find an investment" is a
+          real search, not a form they have to notice the field in. Recording a
+          trade is the thing that makes a position move, so it sits beside it. */}
+      <Card>
+        <Row
+          onPress={addHolding}
+          avatar={<View style={[s.tradeIcon, { backgroundColor: p.accentSoft }]}><Text style={{ fontSize: 18 }}>🔍</Text></View>}
+          title="Find an investment"
+          subtitle={
+            app.quotesEnabled
+              ? 'Search the market by symbol or name'
+              : 'Search the built-in list — turn on live prices for the whole market'
+          }
+          accessibilityLabel="Find an investment"
+          amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Search</Text>}
+        />
+        {data.holdings.length > 0 ? (
+          <Row
+            last
+            onPress={() => nav.push({ name: 'editTrade', id: 'new' })}
+            avatar={<View style={[s.tradeIcon, { backgroundColor: p.accentSoft }]}><Text style={{ fontSize: 18 }}>↔️</Text></View>}
+            title="Record a trade"
+            subtitle="Buy or sell, and the account's cash moves with it"
+            amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Open</Text>}
+          />
+        ) : null}
+      </Card>
 
       <View style={s.chips}>
         {kinds.map((k) => (
@@ -283,7 +340,10 @@ const s = StyleSheet.create({
   cardLink: { fontSize: type.label },
   note: { fontSize: type.tiny, marginTop: 6 },
   heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 10 },
-  donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
+  heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 10 },
+  donutWrap: { alignItems: 'center', marginTop: 10 },
+  tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 10 },
 });

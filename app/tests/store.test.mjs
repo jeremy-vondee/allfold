@@ -135,7 +135,7 @@ test('startEmpty persists a fresh ledger that survives a reload', () => {
   assert.equal(reloaded.seeded, false);
 });
 
-test('a fresh start carries the core categories, so the picker is never blank', () => {
+test('a fresh start carries the whole catalogue, so the picker is never blank', () => {
   const kv = memoryStore();
   const fresh = startEmpty(kv);
   assert.ok(fresh.categories.length > 0, 'a fresh start must have categories to label with');
@@ -216,4 +216,177 @@ test('toStored and fromStored round-trip the seed exactly', () => {
   assert.deepEqual(back.transactions, seed.transactions);
   assert.deepEqual(back.budgets, seed.budgets);
   assert.deepEqual(back.planned, seed.planned);
+});
+
+/* ---------------- one currency per wallet ---------------- */
+
+test('a legacy blob with no wallet currency is given one, and the accounts stay', () => {
+  // Written before wallets had a currency: a GBP wallet with a GBP account.
+  const kv = memoryStore({
+    [DATA_KEY]: JSON.stringify({
+      version: 1,
+      wallets: [{ id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '' }],
+      accounts: [{ id: 'a1', walletId: 'w1', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balanceMinor: 10000 }],
+      categories: [],
+      transactions: [],
+      transfers: [],
+      budgets: [],
+      planned: [],
+    }),
+  });
+  const { data } = loadData(kv);
+  assert.equal(data.wallets.length, 1);
+  assert.equal(data.wallets[0].currency, 'GBP', 'the wallet took a currency');
+  assert.equal(data.accounts.length, 1, 'the account was not dropped');
+  assert.equal(data.accounts[0].walletId, 'w1', 'the account stayed where it was');
+});
+
+test('a legacy multi-currency wallet is split, and no account is lost', () => {
+  // The old shape this rule replaced: one wallet holding GBP and USD.
+  const kv = memoryStore({
+    [DATA_KEY]: JSON.stringify({
+      version: 1,
+      wallets: [{ id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '' }],
+      accounts: [
+        { id: 'a1', walletId: 'w1', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balanceMinor: 10000 },
+        { id: 'a2', walletId: 'w1', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD', balanceMinor: 5000 },
+      ],
+      categories: [],
+      transactions: [],
+      transfers: [],
+      budgets: [],
+      planned: [],
+    }),
+  });
+  const { data } = loadData(kv);
+  assert.equal(data.wallets.length, 2, 'the wallet was split in two');
+  const gbp = data.wallets.find((w) => w.currency === 'GBP');
+  const usd = data.wallets.find((w) => w.currency === 'USD');
+  assert.ok(gbp && usd, 'both currencies got a wallet');
+  assert.equal(data.accounts.length, 2, 'no account was dropped');
+  assert.equal(data.accounts.find((a) => a.id === 'a1').walletId, gbp.id);
+  assert.equal(data.accounts.find((a) => a.id === 'a2').walletId, usd.id);
+});
+
+test('the split is stable, so reloading does not keep creating wallets', () => {
+  const blob = JSON.stringify({
+    version: 1,
+    wallets: [{ id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '' }],
+    accounts: [
+      { id: 'a1', walletId: 'w1', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balanceMinor: 10000 },
+      { id: 'a2', walletId: 'w1', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD', balanceMinor: 5000 },
+    ],
+    categories: [], transactions: [], transfers: [], budgets: [], planned: [],
+  });
+  const first = loadData(memoryStore({ [DATA_KEY]: blob })).data;
+  const second = loadData(memoryStore({ [DATA_KEY]: blob })).data;
+  assert.deepEqual(second.wallets.map((w) => w.id), first.wallets.map((w) => w.id));
+});
+
+test('a wallet already in one currency is left exactly as it was', () => {
+  const kv = memoryStore({
+    [DATA_KEY]: JSON.stringify({
+      version: 1,
+      wallets: [{ id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: 'mine', currency: 'GBP' }],
+      accounts: [{ id: 'a1', walletId: 'w1', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balanceMinor: 10000 }],
+      categories: [], transactions: [], transfers: [], budgets: [], planned: [],
+    }),
+  });
+  const { data } = loadData(kv);
+  assert.equal(data.wallets.length, 1);
+  assert.deepEqual(data.wallets[0], { id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: 'mine', currency: 'GBP' });
+});
+
+test('a currency-less wallet falls back to the primary currency, not hardcoded GBP', () => {
+  // A legacy wallet with no accounts and no currency. Its owner's primary is
+  // USD, so the migrated wallet must be USD — a hardcoded GBP would silently
+  // put a pound wallet in front of a dollar user.
+  const kv = memoryStore({
+    [DATA_KEY]: JSON.stringify({
+      version: 1,
+      wallets: [{ id: 'w1', name: 'Empty', emoji: '💼', tint: '#2f6bff', note: '' }],
+      accounts: [],
+      categories: [], transactions: [], transfers: [], budgets: [], planned: [],
+    }),
+  });
+  const { data } = loadData(kv, 'USD');
+  assert.equal(data.wallets[0].currency, 'USD');
+});
+
+test('a transaction with no account is dropped, not stored as GBP', () => {
+  // The old code kept such a row and wrote its amount as GBP minor units, so a
+  // euro transaction whose account had gone was stored as a pound figure. The
+  // comment claimed it was dropped; this pins that it now is.
+  const kv = memoryStore({
+    [DATA_KEY]: JSON.stringify({
+      version: 1,
+      wallets: [{ id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '', currency: 'EUR' }],
+      accounts: [{ id: 'a1', walletId: 'w1', name: 'Bank', emoji: '🏦', type: 'Bank', currency: 'EUR', balanceMinor: 0 }],
+      categories: [{ id: 'c1', name: 'Food', emoji: '🍔', color: '#000' }],
+      transactions: [
+        { id: 't1', accountId: 'a1', date: '2026-01-01', cat: 'c1', payee: 'Kept', amountMinor: 500 },
+        { id: 't2', accountId: 'gone', date: '2026-01-02', cat: 'c1', payee: 'Orphan', amountMinor: 999 },
+      ],
+      transfers: [], budgets: [], planned: [],
+    }),
+  });
+  const { data } = loadData(kv);
+  assert.deepEqual(data.transactions.map((t) => t.id), ['t1'], 'the orphaned row is dropped');
+  assert.equal(data.transactions[0].amount, 5, 'the kept row keeps its own currency scale');
+});
+
+/* ---------------- the demo's own trades ---------------- */
+
+test('every demo holding is exactly the sum of its trades', () => {
+  // The demo shows holdings *and* a trade history, and the two have to agree:
+  // the position is what the trades left behind, not a separate made-up figure.
+  // If someone edits a holding without touching its trades, the history screen
+  // and the position disagree, and one of them is lying to the user.
+  const data = demoData('GBP');
+  for (const h of data.holdings) {
+    const trades = data.trades.filter((t) => t.holdingId === h.id);
+    assert.ok(trades.length > 0, `${h.symbol} has no trade history`);
+    const qty = trades.reduce((s, t) => s + (t.side === 'Buy' ? t.qty : -t.qty), 0);
+    const cost = trades.reduce((s, t) => s + (t.side === 'Buy' ? t.qty : -t.qty) * t.price, 0);
+    assert.ok(Math.abs(qty - h.qty) < 1e-9, `${h.symbol} quantity is the trades' net`);
+    assert.ok(Math.abs(cost / qty - h.avg) < 0.01, `${h.symbol} average is the trades' weighted cost`);
+  }
+});
+
+test('every demo trade stores the cash its own formula implies', () => {
+  // The stored `cash` is what moves the account balance, so it must be the same
+  // figure recordTrade would compute from the trade's own inputs — otherwise the
+  // history and the balance were built by two different rules.
+  const data = demoData('GBP');
+  for (const t of data.trades) {
+    const gross = t.qty * t.price * t.fxRate;
+    const charges = t.fee + (t.fxFee ?? 0);
+    const expected = t.side === 'Buy' ? -(gross + charges) : gross - charges;
+    assert.ok(Math.abs(expected - t.cash) < 0.01, `${t.id} cash is ${t.cash}, formula gives ${expected}`);
+  }
+});
+
+test('the FX fee survives a save and load', () => {
+  // The fee moves real cash, so losing it on reload would silently change a
+  // balance. Round-trip a trade that carries one, and one that does not.
+  const seed = seedData();
+  const withFee = {
+    ...seed,
+    trades: [
+      {
+        id: 'tr_fee', holdingId: seed.holdings[0].id, date: '2026-02-01', side: 'Buy',
+        qty: 2, price: 100, currency: 'USD', fee: 1.5, fxFee: 0.24, fxRate: 0.8,
+        cash: -161.74, note: '',
+      },
+      {
+        id: 'tr_plain', holdingId: seed.holdings[0].id, date: '2026-02-01', side: 'Buy',
+        qty: 1, price: 10, currency: 'GBP', fee: 0, fxRate: 1, cash: -10, note: '',
+      },
+    ],
+  };
+  const back = fromStored(toStored(withFee));
+  const fee = back.trades.find((t) => t.id === 'tr_fee');
+  const plain = back.trades.find((t) => t.id === 'tr_plain');
+  assert.equal(fee.fxFee, 0.24);
+  assert.equal(plain.fxFee, undefined, 'a trade that converted nothing carries no fee');
 });

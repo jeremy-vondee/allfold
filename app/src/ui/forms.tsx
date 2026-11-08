@@ -136,6 +136,132 @@ export function Choice<T extends string>({
   );
 }
 
+/** One row of a `ListPicker`. `lead` is the emoji or flag shown on the left;
+    `hint` is the muted second line. */
+export interface ListOption {
+  value: string;
+  label: string;
+  hint?: string;
+  lead?: string;
+}
+
+/** Pick one option from a long list.
+
+    A dropdown, not a wall of chips. The field shows the current choice and opens
+    a panel with a search box over the whole list. The account and wallet forms
+    used to render every ISO currency as a chip at once — 166 of them — which
+    turned a one-field form into a page of three-letter blocks. The icon picker
+    already worked this way; this is the same shape for anything that outgrows a
+    chip row. */
+export function ListPicker({
+  options,
+  value,
+  onChange,
+  placeholder,
+  searchPlaceholder = 'Search',
+  accessibilityLabel,
+}: {
+  options: readonly ListOption[];
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  searchPlaceholder?: string;
+  accessibilityLabel?: string;
+}) {
+  const { palette: p } = useTheme();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const chosen = options.find((o) => o.value === value);
+  const needle = query.trim().toLowerCase();
+  const shown = needle
+    ? options.filter(
+        (o) =>
+          o.label.toLowerCase().includes(needle) ||
+          (o.hint?.toLowerCase().includes(needle) ?? false),
+      )
+    : options;
+
+  return (
+    <View>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? placeholder}
+        style={[s.pickerTrigger, { backgroundColor: p.surface2, borderColor: p.border }]}
+      >
+        <Text style={s.pickerValue}>{chosen?.lead ?? '▫️'}</Text>
+        <Text
+          style={[s.pickerHint, { color: chosen ? p.text : p.text3 }]}
+          numberOfLines={1}
+        >
+          {chosen ? chosen.label : placeholder}
+        </Text>
+        {chosen?.hint ? (
+          <Text style={[s.pickerSub, { color: p.text2 }]} numberOfLines={1}>
+            {chosen.hint}
+          </Text>
+        ) : null}
+        <Text style={[s.pickerChevron, { color: p.text3 }]}>{open ? '▴' : '▾'}</Text>
+      </Pressable>
+
+      {open ? (
+        <View style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={searchPlaceholder}
+            placeholderTextColor={p.text3}
+            style={[s.input, { color: p.text, backgroundColor: p.surface, borderColor: p.border }]}
+          />
+          {shown.length === 0 ? (
+            <Text style={[s.pickerEmpty, { color: p.text2 }]}>
+              Nothing matches “{query.trim()}”.
+            </Text>
+          ) : (
+            <ScrollView style={s.pickerList} keyboardShouldPersistTaps="handled">
+              {shown.map((o, i) => {
+                const on = o.value === value;
+                return (
+                  <Pressable
+                    key={o.value || '∅'}
+                    onPress={() => {
+                      onChange(o.value);
+                      setOpen(false);
+                      setQuery('');
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={o.label}
+                    style={[
+                      s.pickerRow,
+                      { borderColor: p.border },
+                      i === shown.length - 1 && s.pickerRowLast,
+                      on && { backgroundColor: p.accentSoft },
+                    ]}
+                  >
+                    <Text style={s.pickerRowLead}>{o.lead ?? ''}</Text>
+                    <View style={s.pickerRowMeta}>
+                      <Text style={[s.pickerRowLabel, { color: p.text }]} numberOfLines={1}>
+                        {o.label}
+                      </Text>
+                      {o.hint ? (
+                        <Text style={[s.pickerRowHint, { color: p.text2 }]} numberOfLines={1}>
+                          {o.hint}
+                        </Text>
+                      ) : null}
+                    </View>
+                    {on ? <Text style={{ color: p.accent, fontFamily: font.bold }}>✓</Text> : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** Pick an icon.
 
    A dropdown, not a wall of tiles: the field shows the chosen icon and opens a
@@ -380,7 +506,8 @@ const s = StyleSheet.create({
     paddingVertical: 10,
   },
   pickerValue: { fontSize: 22 },
-  pickerHint: { flex: 1, fontSize: type.label, fontFamily: font.medium },
+  pickerHint: { flex: 1, fontSize: type.body, fontFamily: font.medium },
+  pickerSub: { fontSize: type.label, maxWidth: '40%' },
   pickerChevron: { fontSize: 12 },
   pickerPanel: {
     marginTop: 8,
@@ -389,6 +516,19 @@ const s = StyleSheet.create({
     padding: 10,
     gap: 10,
   },
+  pickerList: { maxHeight: 300 },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  pickerRowLast: { borderBottomWidth: 0 },
+  pickerRowLead: { fontSize: 20, minWidth: 26, textAlign: 'center' },
+  pickerRowMeta: { flex: 1, gap: 1 },
+  pickerRowLabel: { fontSize: type.body, fontFamily: font.medium },
+  pickerRowHint: { fontSize: type.label },
   pickerTabs: { gap: 8, paddingVertical: 2 },
   pickerTab: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   pickerTabText: { fontSize: type.tiny, fontFamily: font.medium },

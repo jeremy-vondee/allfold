@@ -29,6 +29,9 @@ export type Route =
   | { name: 'editWallet'; id: string }
   | { name: 'editAccount'; id: string }
   | { name: 'editHolding'; id: string }
+  /** Record a buy or a sell. `id` is `new`, optionally `new:<accountId>` or
+      `new:<accountId>:<holdingId>` to open pre-filled from a holding. */
+  | { name: 'editTrade'; id: string }
   | { name: 'editCategory'; id: string }
   | { name: 'editTransaction'; id: string }
   /** A move between two accounts. `id` is the transfer, or `new:<accountId>`

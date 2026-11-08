@@ -28,6 +28,65 @@ Checks:
   claims nothing is added across currencies is a FAIL even if every symbol is
   individually correct.
 
+## 1b. One currency per wallet — correctness gate
+
+The organising rule: **each currency is its own ledger, and a wallet holds exactly
+one currency.** A wallet's total is an exact sum in its own currency, never a
+conversion. This check exists because the rule was repeatedly broken by code that
+looked right on the demo data (whose investment wallet happens to be named
+`w_invest`) but failed for anything the user creates.
+
+Run each of these against a **user-created** wallet, not the seeded one — the
+seeded ids hide the bug.
+
+- **Every wallet is single-currency.** For each wallet, the set of account
+  currencies inside it must equal `{wallet.currency}`. FAIL if any account's
+  currency differs from its wallet's. Check the live data, not just the screen:
+  a mismatched account is exactly what a later total will silently blend.
+- **A wallet's hero equals its parts.** The figure in the wallet hero must equal
+  the sum of that wallet's own accounts (plus, for an investment wallet, the
+  holdings inside them). FAIL if the hero and the donut disagree — they once
+  showed different money in different currencies.
+- **An investment wallet's pie is scoped to that wallet.** The pie must include
+  only holdings held in that wallet's accounts, valued in the wallet's currency.
+  FAIL if it draws the whole app portfolio, or converts to the display currency.
+- **Investment wallets are found by their `investment` flag, never an id.** Create
+  a *new* investment wallet (its id will be generated, e.g. `w_ab12cd`) and check
+  net worth / the combined estimate. FAIL if the account balance is counted once
+  as cash and again as the holdings inside it — an id-prefix test (`w_invest`)
+  misses a user-made wallet and double-counts it.
+- **Adding an account cannot mix currencies.** Open "Add account" and pick a
+  wallet; the currency field must follow the wallet, and a save that would put a
+  second currency in one wallet must be refused with a reason. FAIL if the form
+  offers a free currency choice independent of the wallet.
+- **Changing a wallet's currency cannot strand accounts.** Editing a wallet to
+  another currency while it still holds accounts in the old one must be refused
+  with a reason, not silently applied.
+- **A transfer keeps each leg in its own currency.** A cross-currency transfer
+  must show two amounts (from and arrives), each labelled with its own currency;
+  a same-currency transfer shows one. FAIL if one figure is used for both legs
+  across currencies.
+- **Sending to a currency with no wallet offers to create one.** Pick a source
+  account, then a destination currency the user keeps but has no wallet in (e.g.
+  GBP account → AED). The flow must offer to create the wallet, and must not
+  offer any wallet or account of another currency. FAIL if it silently defaults
+  the destination to the source's own wallet — that is how an AED account got
+  created inside a GBP wallet.
+- **A transfer's destination list is filtered by currency.** Every wallet and
+  account offered as a destination must be in the chosen currency. FAIL if a GBP
+  wallet can be picked as the destination of an AED transfer, or vice versa.
+- **Two wallets of one currency are both offered.** When a currency has more than
+  one wallet, the destination step must list them all (and group accounts under
+  the right one). FAIL if it assumes one wallet per currency and hides an
+  account, or lumps two same-currency wallets into one row.
+
+Fast signal (not a substitute for the live checks): grep the source for
+`.startsWith('w_invest')` and for a currency filter that ignores `walletId`. Any
+id-prefix test standing in for the `investment` flag is a FAIL on inspection.
+Also grep the transfer editors for a wallet list built from `data.wallets`
+unfiltered — a destination wallet list that is not filtered by the chosen
+currency is a FAIL.
+
 ## 2. Empty vs corrupt data — correctness gate
 
 The failure mode: an empty dataset is treated as corrupt and re-seeded, so the
@@ -123,6 +182,19 @@ Confirm these still hold after any change:
 
 Checks confirmed already fixed. Keep running them — a regression is possible —
 but stop treating them as open risks. Newest first.
+
+**2026-11-06** (currency audit, `currency-audit.mjs`):
+
+- **Net worth double-counted a user-made investment wallet** — `netWorth`
+  excluded investment accounts by the id prefix `w_invest`. A wallet the user
+  creates has a generated id, so its balance was summed as cash *and* its
+  holdings as portfolio. Now the wallet's `investment` flag decides. Regression
+  test: net worth is unchanged when an investment wallet's id changes.
+- **An investment wallet's hero and pie described different money** — the hero
+  summed cash, the pie drew the whole app portfolio converted to the display
+  currency. The pie is now scoped to the wallet's own accounts, valued in the
+  wallet's currency, with uninvested cash as its own slice; the hero is the sum
+  of the same slices. Both rules are pinned in `finance.test.mjs`.
 
 **2026-11-06** (from the pre-skill checklist, re-verified against the tree):
 
