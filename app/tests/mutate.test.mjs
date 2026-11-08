@@ -18,8 +18,8 @@ import assert from 'node:assert/strict';
 
 import {
   addAccount, addAccountWithWallet, addCategory, addHolding, addTransaction, addTransfer, addWallet,
-  deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteTransfer, deleteWallet,
-  editTransaction, editTransfer, recordTrade, setBudget, setTransferToAmount, updateAccount,
+  createPie, deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteTransfer, deleteWallet,
+  editTransaction, editTransfer, recordTrade, setBudget, setPieTargets, setTransferToAmount, updateAccount,
   updateCategory, updateHolding, updateWallet,
 } from '../src/logic/mutate.ts';
 import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
@@ -545,6 +545,7 @@ test('deleting a holding takes its trades with it', () => {
 });
 
 /* ---------------- categories ---------------- */
+
 test('adding a category adds it', () => {
   const d = fixture();
   const next = ok(addCategory(d, { name: 'Coffee', emoji: '☕', color: '#8b5e3c' })).data;
@@ -855,4 +856,167 @@ test('a balance adjusted by deltas round-trips through minor units without drift
   saveData(store, d);
   const reloaded = loadData(store).data;
   assert.equal(bal(reloaded, 'a_gbp'), fromStored(toStored(reloaded)).accounts.find((a) => a.id === 'a_gbp').balance);
+});
+
+/* ---------------- pies: creating one, and weighting it ---------------- */
+
+test('creating a pie makes the wallet, the account and the slices together', () => {
+  const d = ok(createPie(fixture(), {
+    name: 'Global tracker',
+    currency: 'GBP',
+    slices: [
+      { kind: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', currency: 'GBP', sector: 'Diversified', targetWeight: 70 },
+      { kind: 'ETF', symbol: 'CSH2', name: 'Lyxor Smart Cash', currency: 'GBP', sector: 'Money market', targetWeight: 30 },
+    ],
+  })).data;
+
+  const wallet = d.wallets.find((w) => w.name === 'Global tracker');
+  assert.ok(wallet, 'no wallet was created');
+  assert.equal(wallet.investment, true);
+  assert.equal(wallet.currency, 'GBP');
+
+  const account = d.accounts.find((a) => a.walletId === wallet.id);
+  assert.ok(account, 'no account was created for the pie');
+  assert.equal(account.type, 'Investment');
+  assert.equal(account.currency, 'GBP');
+
+  const slices = d.holdings.filter((h) => h.accountId === account.id);
+  assert.equal(slices.length, 2);
+  assert.deepEqual(slices.map((h) => h.symbol), ['VWRL', 'CSH2']);
+  assert.deepEqual(slices.map((h) => h.targetWeight), [70, 30]);
+});
+
+test('a pie is created unfunded, so no money is invented', () => {
+  const d = ok(createPie(fixture(), {
+    name: 'Tech growth',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', currency: 'USD', targetWeight: 50 },
+      { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'USD', targetWeight: 50 },
+    ],
+  })).data;
+
+  const wallet = d.wallets.find((w) => w.name === 'Tech growth');
+  const account = d.accounts.find((a) => a.walletId === wallet.id);
+  const slices = d.holdings.filter((h) => h.accountId === account.id);
+  for (const h of slices) {
+    assert.equal(h.qty, 0, `${h.symbol} was created with a quantity`);
+    assert.equal(h.avg, 0);
+    assert.equal(h.price, 0);
+  }
+  assert.equal(account.balance, 0);
+});
+
+test('a pie whose weights do not sum to 100 is refused, and names the sum', () => {
+  const r = createPie(fixture(), {
+    name: 'Lopsided',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'GBP', targetWeight: 70 },
+      { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'GBP', targetWeight: 40 },
+    ],
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /110%/);
+});
+
+test('a refused pie leaves nothing behind — not even the wallet', () => {
+  const before = fixture();
+  const r = createPie(before, {
+    name: 'Lopsided',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'GBP', targetWeight: 70 },
+      { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'GBP', targetWeight: 40 },
+    ],
+  });
+  assert.equal(r.ok, false);
+  assert.equal(before.wallets.length, 4);
+});
+
+test('a pie needs a name, a currency and at least one slice', () => {
+  assert.equal(createPie(fixture(), { name: '  ', currency: 'GBP', slices: [] }).ok, false);
+  assert.equal(createPie(fixture(), { name: 'X', currency: 'ZZZ', slices: [] }).ok, false);
+  assert.equal(createPie(fixture(), { name: 'X', currency: 'GBP', slices: [] }).ok, false);
+});
+
+test('a three-way split that only misses by float noise is accepted', () => {
+  const r = createPie(fixture(), {
+    name: 'Thirds',
+    currency: 'GBP',
+    slices: [
+      { kind: 'ETF', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 33.33 },
+      { kind: 'ETF', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 33.33 },
+      { kind: 'ETF', symbol: 'CCC', name: 'C', currency: 'GBP', targetWeight: 33.34 },
+    ],
+  });
+  assert.equal(r.ok, true, r.ok ? '' : r.error);
+});
+
+test('setting a pie\'s targets rewrites the weights it names and leaves the rest alone', () => {
+  const d = ok(createPie(fixture(), {
+    name: 'Mix',
+    currency: 'GBP',
+    slices: [
+      { kind: 'ETF', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 50 },
+      { kind: 'ETF', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 50 },
+    ],
+  })).data;
+  const wallet = d.wallets.find((w) => w.name === 'Mix');
+  const account = d.accounts.find((a) => a.walletId === wallet.id);
+  const [first, second] = d.holdings.filter((h) => h.accountId === account.id);
+
+  const after = ok(setPieTargets(d, { [first.id]: 80, [second.id]: 20 })).data;
+  assert.equal(after.holdings.find((h) => h.id === first.id).targetWeight, 80);
+  assert.equal(after.holdings.find((h) => h.id === second.id).targetWeight, 20);
+  // The holding outside the pie keeps whatever it had.
+  assert.equal(after.holdings.find((h) => h.id === 'h_1').targetWeight, undefined);
+});
+
+test('a target set that does not sum to 100 is refused', () => {
+  const d = fixture();
+  const r = setPieTargets(d, { h_1: 60 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /60%/);
+});
+
+test('weighting a holding that no longer exists is refused', () => {
+  const r = setPieTargets(fixture(), { h_gone: 50, h_1: 50 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /no longer exists/);
+});
+
+test('a negative target weight is refused', () => {
+  const r = setPieTargets(fixture(), { h_1: -10, h_2: 110 });
+  assert.equal(r.ok, false);
+});
+
+test('a holding can be added by hand with a sector and a target weight', () => {
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv',
+    kind: 'Fund',
+    symbol: 'myfund',
+    name: 'My Money Market Fund',
+    qty: 10,
+    avg: 1,
+    price: 1.05,
+    currency: 'GBP',
+    sector: 'Money market',
+    targetWeight: 25,
+  })).data;
+  const h = d.holdings.find((x) => x.symbol === 'MYFUND');
+  assert.ok(h, 'the hand-entered holding was not added');
+  assert.equal(h.sector, 'Money market');
+  assert.equal(h.targetWeight, 25);
+  assert.equal(h.name, 'My Money Market Fund');
+});
+
+test('a hand-entered holding with no sector and no target weight stays minimal', () => {
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fund', symbol: 'PLAIN', name: 'Plain Fund',
+    qty: 1, avg: 1, price: 1, currency: 'GBP',
+  })).data;
+  const h = d.holdings.find((x) => x.symbol === 'PLAIN');
+  assert.equal(h.sector, undefined);
+  assert.equal(h.targetWeight, undefined);
 });

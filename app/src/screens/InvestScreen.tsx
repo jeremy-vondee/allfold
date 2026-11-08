@@ -27,9 +27,10 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
-  holdingValue, investPrerequisite, pctChange, portfolioCost, portfolioDayChange,
+  holdingValue, investPrerequisite, pctChange, pieSlicesForWallet, portfolioCost, portfolioDayChange,
   portfolioDayChangePct, portfolioValue,
 } from '../logic/finance';
+import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { DELAY_NOTE } from '../logic/quotes';
 import { Text } from '../ui/Text';
@@ -121,6 +122,22 @@ export function InvestScreen() {
           ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE}`
           : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE} The rest show the price you entered.`;
 
+  // The pies: investment wallets, each with a target mix. Listed above the flat
+  // holdings list because a pie is the *group* a holding belongs to, and a
+  // portfolio that is run as pies should lead with them. The holdings list below
+  // still shows everything, so a position in no pie is never hidden.
+  const pies = data.wallets.filter((w) => w.investment);
+  const pieRows = pies.map((w) => {
+    const slices = pieSlicesForWallet(data, w.id);
+    return {
+      wallet: w,
+      slices,
+      value: pieValue(slices),
+      funded: isFunded(slices),
+      score: balanceScore(slices),
+    };
+  });
+
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
@@ -180,6 +197,49 @@ export function InvestScreen() {
             <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
             <Legend parts={parts} stacked />
           </View>
+        )}
+      </Card>
+
+      <SectionHead
+        title="PIES"
+        action="+ New pie"
+        onAction={() => nav.push({ name: 'editPie', id: 'new' })}
+      />
+
+      {/* Pies first, because they are the shape of the portfolio. A pie row
+          carries the three figures that decide whether it needs attention: what
+          it is worth, how well it matches its target, and how many slices are in
+          it. The match is blank rather than zero when the pie is unfunded — see
+          logic/pie.ts, `balanceScore`. */}
+      <Card>
+        {pieRows.length === 0 ? (
+          <Empty
+            title="No pies yet"
+            hint="A pie is a group of holdings with a target mix. Copy a ready-made one, or build your own."
+            action="New pie"
+            onAction={() => nav.push({ name: 'editPie', id: 'new' })}
+          />
+        ) : (
+          pieRows.map((row, i) => (
+            <Row
+              key={row.wallet.id}
+              last={i === pieRows.length - 1}
+              onPress={() => nav.push({ name: 'pie', id: row.wallet.id })}
+              avatar={<Avatar label={row.wallet.emoji} />}
+              title={row.wallet.name}
+              subtitle={
+                row.funded
+                  ? `${row.slices.length} ${row.slices.length === 1 ? 'slice' : 'slices'} · ${row.score.toFixed(1)}/10 on target`
+                  : `${row.slices.length} ${row.slices.length === 1 ? 'slice' : 'slices'} · not funded yet`
+              }
+              accessibilityLabel={`${row.wallet.name}, ${row.funded ? 'open pie' : 'open pie, not funded'}`}
+              amount={
+                row.funded
+                  ? <AmountText text={figure(row.value, row.wallet.currency, ROW_ROOM)} />
+                  : <MaybeHidden><Text style={{ color: p.text3, fontSize: type.label }}>—</Text></MaybeHidden>
+              }
+            />
+          ))
         )}
       </Card>
 

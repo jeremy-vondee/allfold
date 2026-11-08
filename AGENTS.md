@@ -41,8 +41,9 @@ usually accurate and the cause is usually one step away from where he saw it.
 - **Wipe after failed attempts:** build the setting, default OFF.
 - **Unlock:** biometric/passkey first, PIN fallback.
 - **Flip to hide:** yes, T212-style. Motion sensors, foreground only.
-- **Themes:** light / dark / system only. System preference respected from the
-  start.
+- **Themes:** light / dark / system only. **Dark is the default** — the design is
+  near-black, so a first launch opens dark rather than following the device.
+  Light and system are one tap away in Settings and the choice sticks.
 - **Import:** CSV (with mapping wizard) → QIF → OFX → XLSX → JSON.
 - **Feature parity target:** all Wallet by BudgetBakers features (see the README
   roadmap).
@@ -53,7 +54,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 227 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 338 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -523,7 +524,11 @@ These have all bitten. Each cost real debugging time.
   `DEFAULT_ACTIVE` (GBP/USD/EUR/NGN/JPY) on screen, so a first run opened on four
   empty ledgers the user never asked for. `chosenCurrencies` is unit-tested; the
   `completeOnboarding` call is the thin part.
-- **Theme is deliberately not asked.** It follows the device from the start.
+- **Theme is deliberately not asked.** Onboarding stays one screen, so no theme
+  step exists — the app opens on the dark default and Settings switches it. The
+  earlier note here said it "follows the device from the start"; that changed when
+  dark became the default. "Not asked" is the invariant; what the unasked default
+  *is* lives in `ThemeProvider` (`DEFAULT_THEME`), not in onboarding.
 
 ### Categories and icons
 
@@ -992,6 +997,29 @@ one total, which is exactly what a pie is.
 **advisory only**: it returns a list, and nothing in it touches the dataset.
 Auto-executing trades is the kind of feature where a bug spends real money, so
 the app shows the moves and the user records them.
+
+**The screens.** `PieScreen` is a pushed screen with two chips — *Overview*
+(donut, balance score, rebalance list) and *Holdings* (slice, target, actual,
+drift per row). `PieEditor` is the `editPie` sheet and serves both moments:
+`id: 'new'` offers the templates from `data/pieTemplates.ts`, and any other id
+edits that investment wallet's target weights. `InvestScreen` lists pies under
+**PIES** with a "+ New pie" action, and `WalletScreen` shows an investment wallet
+an **"Open as a pie"** row — the wallet and the pie are the same record, so both
+doors lead to `PieScreen` for the same id.
+
+**Manual instrument entry.** `HoldingEditor` searches the catalogue first and,
+when nothing matches, offers "Enter it by hand": symbol, name, kind, sector,
+quantity and prices. This is what makes the pie feature usable without the
+catalogue, and it is the honest shape of Trading 212's no-API limit — a user with
+a private fund or an unlisted holding can still record it. A hand-entered
+instrument has no sector unless one is typed, so it lands in
+`UNCLASSIFIED_SECTOR` (see the allocation note above).
+
+**The save button gates on `picked`, not `pick`.** `pick` is the catalogue
+selection and stays null on the hand-entry path, so gating on it disabled "Add
+holding" for exactly the users the manual path exists for. `picked` is the
+resolved instrument for either path. Caught in the browser, not by a unit test —
+the mutation layer was correct all along; the sheet was the bug.
 
 ### Known gaps
 

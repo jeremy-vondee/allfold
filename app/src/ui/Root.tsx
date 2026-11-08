@@ -28,6 +28,8 @@ import { SettingsScreen } from '../screens/SettingsScreen';
 import { WalletScreen } from '../screens/WalletScreen';
 import { AccountScreen } from '../screens/AccountScreen';
 import { HoldingScreen } from '../screens/HoldingScreen';
+import { PieScreen } from '../screens/PieScreen';
+import { PieEditor } from '../screens/PieEditor';
 import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { AddSheet } from '../screens/AddSheet';
@@ -58,11 +60,13 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   wallet: { title: 'Wallet', sub: 'Accounts in this wallet' },
   account: { title: 'Account', sub: 'Balance and activity' },
   holding: { title: 'Holding', sub: 'Position and profit' },
+  pie: { title: 'Pie', sub: 'Target mix, drift and rebalance' },
   currency: { title: 'Currency', sub: 'One currency, its own books' },
   categories: { title: 'Categories', sub: 'Labels for transactions and budgets' },
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
+  editPie: { title: 'Pie', sub: 'Target weights' },
   editTrade: { title: 'Trade', sub: 'A buy or a sell' },
   editCategory: { title: 'Category', sub: 'Groups transactions' },
   editTransaction: { title: 'Transaction', sub: 'One money movement' },
@@ -138,7 +142,7 @@ export function Root() {
 }
 
 const EDITOR_ROUTES = [
-  'editWallet', 'editAccount', 'editHolding', 'editTrade', 'editCategory', 'editTransaction', 'editTransfer',
+  'editWallet', 'editAccount', 'editHolding', 'editPie', 'editTrade', 'editCategory', 'editTransaction', 'editTransfer',
 ] as const;
 
 function isEditorRoute(name: string): boolean {
@@ -155,6 +159,10 @@ function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <AccountEditor id={existing} walletId={parent} currency={currency} type={kind as AccountType | undefined} />;
     case 'editHolding':
       return <HoldingEditor id={existing} accountId={parent} />;
+    case 'editPie':
+      // `new` creates a pie; any other id is the investment wallet whose target
+      // weights are being set. Both are the same sheet, at different moments.
+      return <PieEditor id={existing} />;
     case 'editTrade':
       return <TradeEditor accountId={parent} holdingId={currency} side={kind as 'Buy' | 'Sell' | undefined} />;
     case 'editCategory':
@@ -183,6 +191,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <AccountScreen id={route.id} />;
     case 'holding':
       return <HoldingScreen id={route.id} />;
+    case 'pie':
+      return <PieScreen id={route.id} />;
     case 'currency':
       return <CurrencyScreen id={route.id} />;
     case 'categories':

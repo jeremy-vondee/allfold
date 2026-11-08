@@ -38,11 +38,16 @@ amounts are converted for display but never silently mixed.
   period comparison, and a cash-flow forecast built from planned payments.
 - **Investments** — holdings across stocks, ETFs, funds, money markets and
   crypto (bond instruments are filed under money market). Search the market to
-  pick an instrument, see an allocation pie by kind or by holding, and track
-  each position's gain or loss.
+  pick an instrument, or type one in by hand when the catalogue has no match.
+  An allocation pie breaks the portfolio down by kind, holding or sector, and
+  each position shows its gain or loss.
+- **Pies** — give an investment wallet a target mix and the app shows how far it
+  has drifted and what to buy or sell to get back on target. Start from a
+  ready-made template or set the weights yourself; suggestions are never
+  executed for you.
 - **Price tracking** — optional and off until you turn it on. Bring a free
   Twelve Data key; the app sends your symbols to that provider and nothing else.
-- **Themes** — light, dark or follow your device, from first launch.
+- **Themes** — dark by default, with light and follow-your-device one tap away.
 - **Privacy** — tap the eye in the top bar, or flip the phone face down on the
   native build, to blur every figure at once.
 

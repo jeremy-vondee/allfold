@@ -101,7 +101,7 @@ export function WalletScreen({ id }: { id: string }) {
           list.map((a, i) => (
             <Row
               key={a.id}
-              last={i === list.length - 1}
+              last={i === list.length - 1 && !wallet.investment}
               onPress={() => nav.push({ name: 'account', id: a.id })}
               avatar={<Avatar label={a.emoji} />}
               title={a.name}
@@ -111,6 +111,20 @@ export function WalletScreen({ id }: { id: string }) {
             />
           ))
         )}
+        {/* An investment wallet is a pie, and the thing you do with a pie is
+            check it against its target. That door sits inside the accounts card
+            so it is the last row of the wallet's own content, not a section that
+            pushes the accounts off the fold. */}
+        {wallet.investment ? (
+          <Row
+            onPress={() => nav.push({ name: 'pie', id: wallet.id })}
+            avatar={<Avatar label="⚖️" />}
+            title="Open as a pie"
+            subtitle="Target mix, drift and the moves to get back on target"
+            accessibilityLabel="Open as a pie"
+            right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+          />
+        ) : null}
         <Row
           last
           onPress={() => nav.push({ name: 'editAccount', id: `new:${wallet.id}` })}

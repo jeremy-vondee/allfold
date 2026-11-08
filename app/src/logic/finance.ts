@@ -15,6 +15,7 @@ import type {
 import { conv } from './money.ts';
 import type { Rates } from './rates.ts';
 import { dayChange, dayChangePct, priceOf, type Priced, type Quotes } from './quotes.ts';
+import { pieSlices, type Slice } from './pie.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
 
 /** Everything the calculations need, passed in rather than imported.
@@ -335,6 +336,26 @@ export function holdingPrice(data: FinanceData, h: Holding): Priced {
     one. The one figure most screens want. */
 export function holdingValueInDisplay(data: FinanceData, h: Holding): number {
   return conv(holdingValue(h, holdingPrice(data, h).price), h.currency, data.displayCurrency, data.rates.gbpPerUnit);
+}
+
+/** The slices of an investment wallet, valued at the live quote where there is
+    one and at the stored price where there is not.
+
+    A thin wrapper over `pieSlices` so a screen never reaches into `data.quotes`
+    itself: every figure a pie shows — the weights, the drift, the rebalance —
+    then follows the market exactly as the rest of the app does, and a stored
+    price can never be read as though it were live. */
+export function pieSlicesForWallet(data: FinanceData, walletId: string): Slice[] {
+  const wallet = data.wallets.find((w) => w.id === walletId);
+  if (!wallet) return [];
+  const accountIds = new Set(data.accounts.filter((a) => a.walletId === walletId).map((a) => a.id));
+  const holdings = data.holdings.filter((h) => accountIds.has(h.accountId));
+  return pieSlices(
+    holdings,
+    wallet.currency,
+    data.rates.gbpPerUnit,
+    (h) => holdingPrice(data, h).price,
+  );
 }
 
 /** The whole portfolio's value in the display currency. */

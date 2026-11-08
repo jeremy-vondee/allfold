@@ -26,6 +26,7 @@ import { useReducedMotion } from './a11y';
 import { Text, TextInput } from './Text';
 import { Chip } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
+import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
 
 /* Re-exported so the inputs built by hand (the payee field) reach the same rule
@@ -134,6 +135,20 @@ export function Choice<T extends string>({
       ))}
     </View>
   );
+}
+
+/** The ISO codes offered by a currency picker, as dropdown rows: flag, code, and
+    the name as the hint.
+
+    One list, shared, rather than each editor growing its own: the wallet editor,
+    the account editor, the transaction editor and the pie editor all ask the
+    same question, and four copies of "flag, code, name" would drift. A list, not
+    a chip row — 166 currencies as chips is a page of three-letter blocks. */
+export function currencyOptions(): readonly ListOption[] {
+  return ALL_CURRENCIES.map((c) => {
+    const info = currencyInfo(c);
+    return { value: c, label: c, hint: info?.name, lead: info?.flag ?? '🏳️' };
+  });
 }
 
 /** One row of a `ListPicker`. `lead` is the emoji or flag shown on the left;

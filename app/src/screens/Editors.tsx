@@ -14,7 +14,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import type { Account, AccountType, Category, CurrencyCode, Holding, Instrument, Transaction, Wallet } from '../types';
+import type { Account, AccountType, Category, CurrencyCode, Holding, HoldingKind, Instrument, Transaction, Wallet } from '../types';
 import { ALL_CURRENCIES, currencyInfo, decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
 import { remainingTemplates } from '../data/walletTemplates';
@@ -27,6 +27,7 @@ import { resolveSize, fxFee, T212_FX_FEE_RATE, type SizeAnchor } from '../logic/
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Button, Choice, DeleteButton, Field, IconPicker, ListPicker, Notice, Sheet, TextField,
+  currencyOptions,
   type ListOption,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
@@ -39,15 +40,10 @@ const ACCOUNT_TYPES: readonly AccountType[] = [
 
 const WALLET_TINTS = ['#2f6bff', '#12a150', '#7b5cff', '#00c805', '#f5a524', '#ff6b9d', '#00b8d9', '#e5484d'];
 
-/** The ISO codes offered by the currency picker, as dropdown rows: flag, code,
-    and the name as the hint. A list, not a chip row — a wallet has one currency,
-    and the account form follows it. */
-function currencyOptions(): readonly ListOption[] {
-  return ALL_CURRENCIES.map((c) => {
-    const info = currencyInfo(c);
-    return { value: c, label: c, hint: info?.name, lead: info?.flag ?? '🏳️' };
-  });
-}
+/** The kinds a hand-entered instrument can be. The same five the catalogue uses
+    and the same five the allocation pie groups by, so a hand-entered holding
+    lands in a real slice rather than an "Other" bucket. */
+const HOLDING_KINDS: readonly HoldingKind[] = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto'];
 
 /* ---------------- account ---------------- */
 
@@ -837,6 +833,17 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
   const [avg, setAvg] = useState(existing ? String(existing.avg) : '');
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
   const [error, setError] = useState<string | null>(null);
+  // Entering an instrument by hand. The search is a catalogue, and a catalogue is
+  // never complete: a small fund, a private holding, a bond the provider does not
+  // carry. Without this the only way to track one was to pick a wrong instrument
+  // and rename it. Opened by the "Enter it by hand" button, which is shown
+  // whenever the search is empty — the moment the dead end is reached.
+  const [manual, setManual] = useState(false);
+  const [mSymbol, setMSymbol] = useState('');
+  const [mName, setMName] = useState('');
+  const [mKind, setMKind] = useState<HoldingKind>('Stock');
+  const [mCurrency, setMCurrency] = useState<CurrencyCode>(app.primaryCurrency as CurrencyCode);
+  const [mSector, setMSector] = useState('');
 
   // Search results. With the live feed on this is the provider's catalogue,
   // which is the whole market; with it off it is the small built-in list, so the
@@ -884,7 +891,21 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
     };
   }, [needle, app.quotesEnabled, app.settings.quoteKey]);
 
-  const picked = pick;
+  // What the form will save as the instrument. Either a catalogue hit or, when
+  // the user is entering one by hand, the fields they typed. One value, so the
+  // save path below does not have to know which door was used.
+  const manualInstrument: Instrument | null =
+    manual && mSymbol.trim() && mName.trim()
+      ? {
+          symbol: mSymbol.trim().toUpperCase(),
+          name: mName.trim(),
+          kind: mKind,
+          currency: mCurrency,
+          exchange: 'By hand',
+          sector: mSector.trim() || undefined,
+        }
+      : null;
+  const picked = manual ? manualInstrument : pick;
 
   const num = (s: string) => {
     const v = Number.parseFloat(s.replace(/[^0-9.]/g, ''));
@@ -906,6 +927,7 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
           avg: av,
           price: pv,
           currency: picked?.currency ?? app.primaryCurrency,
+          sector: picked?.sector,
         });
     if (!result.ok) {
       setError(result.error);
@@ -950,30 +972,74 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
         </Field>
       ) : (
         <>
-          <Field label="Search">
-            <TextField value={q} onChangeText={setQ} placeholder="Symbol or name" autoCapitalize="characters" autoFocus />
-          </Field>
-          {results.length > 0 ? (
-            <Field label={searching ? 'Results · searching the market…' : 'Results'}>
-              <Choice
-                options={results.map((i) => ({
-                  value: `${i.symbol}:${i.exchange}`,
-                  label: `${i.symbol} · ${i.name} · ${i.exchange}`,
-                }))}
-                value={pick ? `${pick.symbol}:${pick.exchange}` : ''}
-                onChange={(key) => setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null)}
-              />
-            </Field>
-          ) : needle ? (
-            <Text style={[s.locked, { color: p.text2 }]}>Nothing matches "{q}".</Text>
-          ) : null}
-          {picked ? (
-            <Field label="Selected">
-              <Text style={[s.locked, { color: p.text2 }]}>
-                {picked.symbol} · {picked.name} ({picked.kind}, {picked.currency}, {picked.exchange})
-              </Text>
-            </Field>
-          ) : null}
+          {/* Search first, by hand second. The search is the fast path and stays
+              on screen; the hand-entry fields only appear when the user asks for
+              them, so the common case is not buried under five more inputs. */}
+          {!manual ? (
+            <>
+              <Field label="Search">
+                <TextField value={q} onChangeText={setQ} placeholder="Symbol or name" autoCapitalize="characters" autoFocus />
+              </Field>
+              {results.length > 0 ? (
+                <Field label={searching ? 'Results · searching the market…' : 'Results'}>
+                  <Choice
+                    options={results.map((i) => ({
+                      value: `${i.symbol}:${i.exchange}`,
+                      label: `${i.symbol} · ${i.name} · ${i.exchange}`,
+                    }))}
+                    value={pick ? `${pick.symbol}:${pick.exchange}` : ''}
+                    onChange={(key) => setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null)}
+                  />
+                </Field>
+              ) : needle ? (
+                <Text style={[s.locked, { color: p.text2 }]}>Nothing matches "{q}".</Text>
+              ) : null}
+              {picked ? (
+                <Field label="Selected">
+                  <Text style={[s.locked, { color: p.text2 }]}>
+                    {picked.symbol} · {picked.name} ({picked.kind}, {picked.currency}, {picked.exchange})
+                  </Text>
+                </Field>
+              ) : null}
+              {/* The way out of "the catalogue does not have it". Shown as soon
+                  as the search comes back empty — the dead end is the moment the
+                  button is wanted, and asking the user to notice a link elsewhere
+                  would mean they never find it. */}
+              {needle && results.length === 0 ? (
+                <Button label="Enter it by hand" onPress={() => setManual(true)} />
+              ) : null}
+            </>
+          ) : (
+            <>
+              <Field label="Symbol">
+                <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
+              </Field>
+              <Field label="Name">
+                <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" />
+              </Field>
+              <Field label="Kind">
+                <Choice
+                  options={HOLDING_KINDS.map((k) => ({ value: k, label: k }))}
+                  value={mKind}
+                  onChange={setMKind}
+                />
+              </Field>
+              <Field label="Priced in">
+                <ListPicker
+                  options={currencyOptions()}
+                  value={mCurrency}
+                  onChange={setMCurrency}
+                  placeholder="Pick a currency"
+                  searchPlaceholder="Search currencies"
+                  accessibilityLabel="Instrument currency"
+                />
+              </Field>
+              <Field label="Sector">
+                <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
+              </Field>
+              <Button label="Search instead" variant="ghost" onPress={() => setManual(false)} />
+            </>
+          )}
           <Field label="Account">
             <Choice
               options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name}` }))}
@@ -1001,7 +1067,7 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
       <Button
         label={existing ? 'Save changes' : 'Add holding'}
         onPress={save}
-        disabled={!existing && !pick}
+        disabled={!existing && !picked}
       />
       {existing ? <DeleteButton label="Delete holding" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />

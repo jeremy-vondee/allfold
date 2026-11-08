@@ -26,6 +26,7 @@ import type {
 import type { CurrencyCode } from '../types.ts';
 import { flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
 import { fromMinor, toMinor } from './money.ts';
+import { targetsBalanced, targetsSum } from './pie.ts';
 import type { LoadedData } from './store.ts';
 
 /** The result of a mutation: the new dataset, or the reason nothing changed. */
@@ -556,6 +557,12 @@ export interface HoldingInput {
   avg: number;
   price: number;
   currency: CurrencyCode;
+  /** The industry, for the sector view of the allocation pie. Optional: a
+      hand-entered instrument has no catalogue entry to take one from. */
+  sector?: string;
+  /** The share of its pie this holding is meant to be, in percent. Optional, and
+      absent means an even split — see logic/pie.ts. */
+  targetWeight?: number;
 }
 
 export function addHolding(d: LoadedData, input: HoldingInput): Result {
@@ -569,6 +576,9 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   if (!isNum(input.avg) || input.avg < 0) return fail('Enter a valid average price.');
   if (!isNum(input.price) || input.price < 0) return fail('Enter a valid price.');
   if (!isKnownCurrency(input.currency)) return fail('That currency is not one the app knows.');
+  if (input.targetWeight !== undefined && (!isNum(input.targetWeight) || input.targetWeight < 0)) {
+    return fail('A target weight must be zero or more.');
+  }
 
   const holding: Holding = {
     id: newId('h'),
@@ -581,6 +591,8 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
     price: input.price,
     currency: input.currency,
   };
+  if (isText(input.sector)) holding.sector = input.sector.trim();
+  if (input.targetWeight !== undefined) holding.targetWeight = input.targetWeight;
   return done({ ...d, holdings: [...d.holdings, holding] });
 }
 
@@ -622,6 +634,145 @@ export function deleteHolding(d: LoadedData, id: string): Result {
     ...d,
     holdings: d.holdings.filter((h) => h.id !== id),
     trades: (d.trades ?? []).filter((t) => t.holdingId !== id),
+  });
+}
+
+/* ---------------- pies ---------------- */
+
+/** One slice of a pie being created: the instrument, and its target share. */
+export interface PieSliceInput {
+  kind: HoldingKind;
+  symbol: string;
+  name: string;
+  currency: CurrencyCode;
+  sector?: string;
+  /** Share of the pie, in percent. */
+  targetWeight: number;
+}
+
+export interface PieInput {
+  name: string;
+  emoji?: string;
+  tint?: string;
+  note?: string;
+  /** The pie's currency. A pie is an investment wallet, and a wallet is one
+      currency, so this is the wallet's — the instruments inside may still be in
+      others and are converted for the weights. */
+  currency: CurrencyCode;
+  /** The account the slices sit in. Created with the pie when absent, so a pie
+      is never a wallet with no way to hold anything. */
+  accountId?: string;
+  slices: PieSliceInput[];
+}
+
+/** Create a pie: the investment wallet, the account that holds its slices, and
+    the slices themselves, in one mutation.
+
+    One mutation rather than four, for the same reason `addAccountWithWallet` is
+    one: a half-built pie is a wallet with no account, or an account with no
+    holdings, and the user is left to work out which piece is missing. Either the
+    whole pie exists or nothing changed.
+
+    The slices are created **unfunded** — quantity zero, so value zero. A pie is
+    a target mix; funding it is the user recording trades against it. Creating it
+    with quantities would be inventing positions and money the user never put in,
+    which is the one thing this app must never do.
+
+    `targetsBalanced` is enforced here rather than only in the editor: a pie whose
+    targets do not sum to 100 cannot be rebalanced, and a refused save is better
+    than a pie that silently cannot do the thing it exists for. */
+export function createPie(d: LoadedData, input: PieInput): Result {
+  if (!isText(input.name)) return fail('Give the pie a name.');
+  if (!isKnownCurrency(input.currency)) return fail('Pick a currency for the pie.');
+  if (input.slices.length === 0) return fail('A pie needs at least one holding.');
+  for (const s of input.slices) {
+    if (!isText(s.symbol)) return fail('Every slice needs an instrument.');
+    if (!isKnownCurrency(s.currency)) return fail('That currency is not one the app knows.');
+    if (!isNum(s.targetWeight) || s.targetWeight < 0) {
+      return fail('Every target weight must be zero or more.');
+    }
+  }
+  if (!targetsBalanced(input.slices.map((s) => s.targetWeight))) {
+    const sum = targetsSum(input.slices.map((s) => s.targetWeight));
+    return fail(`The target weights add up to ${sum}%, not 100%. Adjust them and try again.`);
+  }
+
+  const wallet: Wallet = {
+    id: newId('w'),
+    name: input.name.trim(),
+    emoji: isText(input.emoji) ? input.emoji : '📈',
+    tint: isText(input.tint) ? input.tint : '#2f6bff',
+    note: input.note?.trim() ?? '',
+    currency: input.currency,
+    investment: true,
+  };
+
+  // The account is named after the pie, so a user with three pies can tell the
+  // accounts apart in the Invest tab's holdings list.
+  const account: Account = {
+    id: newId('a'),
+    walletId: wallet.id,
+    name: `${wallet.name} account`,
+    emoji: '📈',
+    type: 'Investment',
+    currency: input.currency,
+    balance: 0,
+  };
+
+  const holdings: Holding[] = input.slices.map((s) => {
+    const h: Holding = {
+      id: newId('h'),
+      accountId: account.id,
+      kind: s.kind,
+      symbol: s.symbol.trim().toUpperCase(),
+      name: s.name.trim() || s.symbol.trim().toUpperCase(),
+      qty: 0,
+      avg: 0,
+      price: 0,
+      currency: s.currency,
+      targetWeight: s.targetWeight,
+    };
+    if (isText(s.sector)) h.sector = s.sector.trim();
+    return h;
+  });
+
+  return done({
+    ...d,
+    wallets: [...d.wallets, wallet],
+    accounts: [...d.accounts, account],
+    holdings: [...d.holdings, ...holdings],
+  });
+}
+
+/** Set the target weights of a pie's slices, by holding id.
+
+    A whole set at once, not one holding at a time: the weights are a *mix*, and
+    the thing that matters about them is that they sum to 100. Saving them
+    individually would mean passing through states that do not sum to 100, which
+    is exactly the state `targetsBalanced` exists to refuse. The editor collects
+    every field and saves once, so the pie is never half-weighted.
+
+    Refuses a set that does not sum to 100 rather than normalising it: the user
+    typed those figures, and moving one to make the arithmetic work would change
+    a number they chose. */
+export function setPieTargets(d: LoadedData, weights: Record<string, number>): Result {
+  const ids = Object.keys(weights);
+  if (ids.length === 0) return fail('There is nothing to weight.');
+
+  const missing = ids.filter((id) => !d.holdings.some((h) => h.id === id));
+  if (missing.length > 0) return fail('One of those holdings no longer exists.');
+
+  const values = ids.map((id) => weights[id]);
+  if (values.some((w) => !isNum(w) || w < 0)) return fail('Every target weight must be zero or more.');
+  if (!targetsBalanced(values)) {
+    return fail(`The target weights add up to ${targetsSum(values)}%, not 100%. Adjust them and try again.`);
+  }
+
+  return done({
+    ...d,
+    holdings: d.holdings.map((h) =>
+      weights[h.id] !== undefined ? { ...h, targetWeight: weights[h.id] } : h,
+    ),
   });
 }
 

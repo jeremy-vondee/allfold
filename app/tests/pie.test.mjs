@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  balanceScore, byTargetWeight, evenSplit, pieSlices, pieValue,
-  rebalanceMoves, targetsBalanced, targetsFor,
+  balanceScore, byTargetWeight, evenSplit, isFunded, pieSlices, pieValue,
+  rebalanceMoves, targetsBalanced, targetsFor, targetsSum,
 } from '../src/logic/pie.ts';
 
 const holding = (over = {}) => ({
@@ -240,4 +240,35 @@ test('a move below the floor is dropped as noise', () => {
 
 test('an empty pie needs no trades', () => {
   assert.deepEqual(rebalanceMoves([]), []);
+});
+
+/* ---------------- the sum, and whether a pie is funded ---------------- */
+
+test('the target sum reads as the figures typed, not as a float', () => {
+  // 33.33 + 33.33 + 33.34 is 99.99999999999999 in binary floating point, and a
+  // screen that printed that would look broken next to the figures the user
+  // typed. The sum is rounded to the hundredth it is meaningful at.
+  assert.equal(targetsSum([33.33, 33.33, 33.34]), 100);
+  assert.equal(targetsSum([60, 40]), 100);
+  assert.equal(targetsSum([50, 25]), 75);
+});
+
+test('a balanced pie passes on a sum that only misses by float noise', () => {
+  assert.equal(targetsBalanced([33.33, 33.33, 33.34]), true);
+  assert.equal(targetsBalanced([60, 40]), true);
+  assert.equal(targetsBalanced([60, 30]), false);
+});
+
+test('a pie with nothing in it is not funded, and one with value is', () => {
+  const unfunded = pieSlices(
+    [holding({ id: 'a', qty: 0, price: 0 }), holding({ id: 'b', qty: 0, price: 0 })],
+    'GBP', RATES,
+  );
+  assert.equal(isFunded(unfunded), false);
+  const funded = pieSlices([holding({ id: 'a', qty: 1, price: 10 })], 'GBP', RATES);
+  assert.equal(isFunded(funded), true);
+});
+
+test('an empty pie is not funded either', () => {
+  assert.equal(isFunded([]), false);
 });
