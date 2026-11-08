@@ -613,7 +613,11 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   // A position belongs in an investment account. Allowing it in a current
   // account would fold a share price into a cash balance.
   if (account.type !== 'Investment') return fail('Holdings belong in an investment account.');
-  if (!isText(input.symbol)) return fail('Pick an instrument first.');
+  // A quoted instrument is found by its ticker. A fixed-term investment is not
+  // quoted, so it is named rather than tickered: with no symbol given, its name
+  // becomes one, since the rest of the app keys a holding on its symbol.
+  const symbol = input.symbol.trim() || (isTermKind(input.kind) ? input.name.trim() : '');
+  if (!isText(symbol)) return fail('Pick an instrument first.');
   if (!isNum(input.qty) || input.qty <= 0) return fail('Enter a quantity greater than zero.');
   if (!isNum(input.avg) || input.avg < 0) return fail('Enter a valid average price.');
   if (!isNum(input.price) || input.price < 0) return fail('Enter a valid price.');
@@ -628,8 +632,8 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
     id: newId('h'),
     accountId: input.accountId,
     kind: input.kind,
-    symbol: input.symbol.trim().toUpperCase(),
-    name: input.name.trim() || input.symbol.trim().toUpperCase(),
+    symbol: symbol.toUpperCase(),
+    name: input.name.trim() || symbol.toUpperCase(),
     qty: input.qty,
     avg: input.avg,
     price: input.price,

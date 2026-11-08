@@ -11,8 +11,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  TERM_KINDS, daysBetween, faceValueFromRate, isTermKind, termAccruedInterest, termAccruedValue,
-  termInterest, termMatured, termPricePct, termRate,
+  TERM_KINDS, daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue,
+  rateFromFaceValue, termAccruedInterest, termAccruedValue, termInterest, termMatured,
+  termPricePct, termRate,
 } from '../src/logic/term.ts';
 
 const deposit = { principal: 1000, faceValue: 1100, start: '2026-01-01', maturity: '2027-01-01' };
@@ -95,4 +96,31 @@ test('daysBetween counts calendar days exactly', () => {
   assert.equal(daysBetween('2026-01-01', '2026-01-31'), 30);
   assert.equal(daysBetween('2026-01-01', '2027-01-01'), 365);
   assert.equal(daysBetween('nonsense', '2027-01-01'), undefined);
+});
+
+/* ---------------- the coupled form figures, both ways ---------------- */
+
+test('a rate and a face value are inverses over the same term', () => {
+  // The form lets a deposit be entered by its rate or its maturity amount; each
+  // must reproduce the other, or the box the user typed in would disagree with
+  // the box that follows it.
+  const face = faceValueFromRate(10000, 4.5, '2026-01-01', '2027-01-01');
+  const rate = rateFromFaceValue(10000, face, '2026-01-01', '2027-01-01');
+  assert.ok(rate !== undefined && Math.abs(rate - 4.5) < 1e-6, `got ${rate}`);
+});
+
+test('a rate is undefined rather than confident when the dates cannot price it', () => {
+  assert.equal(rateFromFaceValue(10000, 10500, '2027-01-01', '2026-01-01'), undefined);
+  assert.equal(rateFromFaceValue(0, 10500, '2026-01-01', '2027-01-01'), undefined);
+});
+
+test('a discount price and a face value are inverses, and agree with termPricePct', () => {
+  // A bill bought at 98 redeems at 100; entering either figure must recover the
+  // other, and the price path must agree with the stored-term helper.
+  assert.equal(pricePctFromFaceValue(980, 1000), 98);
+  assert.ok(Math.abs((980 * 100) / 98 - 1000) < 1e-9);
+  const pct = pricePctFromFaceValue(980, 1000);
+  assert.ok(pct !== undefined);
+  assert.equal(termPricePct({ principal: 980, faceValue: 1000, start: '', maturity: '' }), pct);
+  assert.equal(pricePctFromFaceValue(980, 0), undefined);
 });

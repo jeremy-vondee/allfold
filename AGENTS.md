@@ -1075,6 +1075,44 @@ holding" for exactly the users the manual path exists for. `picked` is the
 resolved instrument for either path. Caught in the browser, not by a unit test —
 the mutation layer was correct all along; the sheet was the bug.
 
+**The add sheet asks for the kind before it shows a catalogue.** The FAB's
+Investment picker opens on a kind dropdown, not on the whole catalogue: a share,
+a fund and a deposit are different shapes of thing, and which one is being added
+is the first real choice. There is no "All kinds" option — dumping everything at
+once was the wall the kind-first flow exists to avoid — and the results are
+filtered to the chosen kind. The kind names come from the editor's `KIND_LABELS`
+(Fund reads "Mutual fund" in both places) and the glyphs from `KIND_ICONS`, one
+distinct icon per kind; a single icon for all seven made the dropdown read as two
+choices. Fixed deposits and treasury bills are not quoted, so choosing one offers
+"Add a fixed deposit / bill" straight away rather than an empty search box, and
+routes to the editor with the kind prefilled.
+
+**A term form takes its shape from the kind, and couples two ways.** A fixed
+deposit is sold by an annual rate; a treasury bill is bought at a discount (a
+price as a percent of face). So the editor shows a rate field for the deposit and
+a purchase-price field for the bill, and neither for the other. The face value is
+the other half of the pair, and the two are inverses: type the rate (or discount)
+and the face value follows; type the face value and the rate (or discount)
+follows. The side the user typed is the anchor (`tAnchor`) — the same idea as the
+transfer's `arrivesTouched` — so the box they are editing is never overwritten by
+the box that follows it. Both handlers must write the derived half back into its
+own field (`onTermTerms` sets the face, not only the rate): writing only the
+stored value left the face box looking untouched and the form worked one way.
+`logic/term.ts` holds both directions
+(`faceValueFromRate`/`rateFromFaceValue`, `pricePctFromFaceValue`), so the form
+and the holding screen cannot disagree about the arithmetic.
+
+**A fixed-term investment has no symbol.** A deposit or a bill is named, not
+quoted, so the hand-entry form hides the Symbol field for those kinds and the
+holding's symbol falls back to its name (`addHolding` already does this). The
+Sector field is hidden too — the pie is stocks only, so a term has no slice to be
+filed into — and the sheet's title says which kind is being added.
+
+**A hand-entered kind counts before the symbol does.** In hand-entry, `picked` is
+null until the required fields are typed, so `activeKind` falls back to the typed
+kind (`mKind`) rather than to `'Stock'` — otherwise "add a fixed deposit" opened
+on the sizing fields and only became a term once a symbol was filled in.
+
 ### Known gaps
 
 - **No budgets or planned-payment editor.** The data displays but cannot be edited

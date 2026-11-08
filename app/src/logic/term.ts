@@ -118,3 +118,25 @@ export function faceValueFromRate(principal: number, ratePct: number, start: str
   return principal * (1 + (ratePct / 100) * years);
 }
 
+/** The annual rate implied by a face value, simple interest — the inverse of
+    `faceValueFromRate`. Lets a fixed deposit be entered by its maturity amount
+    and have the rate worked out, the same way entering a rate works out the face
+    value. Undefined when the inputs cannot imply a rate. */
+export function rateFromFaceValue(principal: number, faceValue: number, start: string, maturity: string): number | undefined {
+  const days = daysBetween(start, maturity);
+  if (days === undefined || days <= 0 || !Number.isFinite(principal) || principal <= 0 || !Number.isFinite(faceValue)) {
+    return undefined;
+  }
+  const years = days / 365;
+  return ((faceValue - principal) / principal / years) * 100;
+}
+
+/** The discount price in percent implied by a face value — the inverse of
+    `termPricePct` over a face value rather than a stored term. A treasury bill
+    is bought below face, so 98 means £98 buys £100 of face value. Undefined when
+    the face value cannot price the principal. */
+export function pricePctFromFaceValue(principal: number, faceValue: number): number | undefined {
+  if (!Number.isFinite(principal) || !Number.isFinite(faceValue) || faceValue <= 0) return undefined;
+  return (principal / faceValue) * 100;
+}
+

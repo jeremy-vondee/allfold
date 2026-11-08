@@ -1129,6 +1129,19 @@ test('a fixed-term kind with no terms is refused', () => {
   assert.match(r.error, /terms/i);
 });
 
+test('a fixed-term holding with a blank symbol takes its name as the symbol', () => {
+  // A deposit is named, not quoted, so the form does not ask for a ticker. The
+  // stored symbol is what the rest of the app keys on, so it falls back to the
+  // name rather than being left empty.
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fixed deposit', symbol: '   ', name: '90-day Bill',
+    qty: 1, avg: 1000, price: 1000, currency: 'GBP', term,
+  })).data;
+  const h = d.holdings.find((x) => x.name === '90-day Bill');
+  assert.ok(h, 'the deposit was not added');
+  assert.equal(h.symbol, '90-DAY BILL');
+});
+
 test('a face value below the principal is refused', () => {
   const r = addHolding(fixture(), {
     accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
