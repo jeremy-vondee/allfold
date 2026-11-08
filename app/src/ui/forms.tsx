@@ -78,6 +78,40 @@ export function Field({ label, children }: { label: string; children: React.Reac
   );
 }
 
+/** A titled run of fields inside a sheet.
+
+    A long form with a dozen flat inputs reads as one undifferentiated list, and
+    the reader cannot see which fields belong together or what the form is
+    asking for as a whole. A small uppercase label splits it into named blocks —
+    the instrument, where it lives, the position — so the shape of the form is
+    legible at a glance. The label is a real heading so screen-reader users get
+    the same landmarks they get on a screen. */
+export function FieldGroup({
+  label,
+  level = 3,
+  children,
+}: {
+  label: string;
+  /** Heading level for screen readers. A group sits under the sheet's title, so
+      the default is 3. */
+  level?: 3 | 4;
+  children: React.ReactNode;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={s.group}>
+      <Text
+        accessibilityRole="header"
+        aria-level={level}
+        style={[s.groupLabel, { color: p.text3 }]}
+      >
+        {label}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 /** A single-line text field.
 
     Free-text fields capitalise their first letter by default. The keyboard's own
@@ -584,6 +618,15 @@ const s = StyleSheet.create({
   sub: { fontSize: type.label, marginBottom: 12 },
   field: { marginBottom: 14 },
   fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
+  group: { marginBottom: 6 },
+  groupLabel: {
+    fontSize: type.tiny,
+    fontFamily: font.bold,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginTop: 8,
+    marginBottom: 12,
+  },
   input: {
     width: '100%',
     minHeight: metric.tap,

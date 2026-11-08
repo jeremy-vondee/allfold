@@ -628,10 +628,15 @@ Consequences built to:
   stacking them cost the holdings list half a screen for nothing. Do not split
   them back into two cards. The card carries **two switches at two levels**, on
   purpose: the Performance↔Allocation chips are the card's identity, so they sit
-  in the header (with the gain as the header's right-hand figure in Performance);
-  Kind/Sector only mean anything inside Allocation and only redraw the donut, so
-  they sit centred **over the donut**, not in the header where they would crowd
-  the view switch and read as its peer.
+  in the header; Kind/Sector only mean anything inside Allocation and only redraw
+  the donut, so they sit centred **over the donut**, not in the header where they
+  would crowd the view switch and read as its peer.
+- **The card's gain is labelled, and shown once.** It sits in the body under
+  "GAIN SINCE YOU STARTED", which is the only place it appears. A bare
+  `+£2,358.94` used to sit in the header beside the Allocation chip with nothing
+  to say what it was, and it read as if it belonged to the chip; do not put an
+  unlabelled figure back in that header. The header is the toggle and nothing
+  else.
 - **The performance curve is reconstructed, never invented.** The free feed
   returns a price *now*, never a series, so there is no price history to plot.
   `performanceSeries` in `finance.ts` rebuilds one from what the app did record:
@@ -1140,6 +1145,18 @@ catalogue, and it is the honest shape of Trading 212's no-API limit — a user w
 a private fund or an unlisted holding can still record it. A hand-entered
 instrument has no sector unless one is typed, so it lands in
 `UNCLASSIFIED_SECTOR` (see the allocation note above).
+
+**The holding form is grouped, and the kind leads.** The editor's fields sit in
+labelled blocks — `Find it` (the catalogue search), `The instrument`,
+`Where it lives`, and then `The position` or `The terms` — via `FieldGroup` in
+`ui/forms.tsx`. Two reasons, both from the same confusion: a dozen flat inputs
+read as one undifferentiated list, and the kind is what decides the shape of the
+whole form, so burying it under the name made hand-entry read as "the stock form
+with an odd field in it". Kind comes **first** in the instrument block; pick a
+fixed deposit and `The position`'s quantity and price give way to `The terms`'s
+principal, rate and dates. The group label is a real heading (`aria-level`), so
+screen readers get the same landmarks a screen gives. Contrast of the label
+(`text3` on surface) is measured: 6.12:1 dark, 5.43:1 light.
 
 **The save button gates on `picked`, not `pick`.** `pick` is the catalogue
 selection and stays null on the hand-entry path, so gating on it disabled "Add

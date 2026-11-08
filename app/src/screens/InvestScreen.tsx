@@ -191,7 +191,11 @@ export function InvestScreen() {
           the header. Kind/Sector only mean anything inside the Allocation view
           and only change the donut, so they sit on the donut, centred over the
           chart they redraw — not in the header, where they would crowd the view
-          switch and read as peers of it. */}
+          switch and read as peers of it.
+
+          The gain lives once, in the body, under its own label. It used to be
+          repeated in the header beside the chips, where a bare "+£2,358.94"
+          landed next to the Allocation chip with nothing to say what it was. */}
       <Card>
         <View style={s.cardHead}>
           <View style={s.seg}>
@@ -199,11 +203,6 @@ export function InvestScreen() {
               <Chip key={v} label={v} on={view === v} onPress={() => setView(v)} />
             ))}
           </View>
-          {view === 'Performance' ? (
-            <Text style={[s.cardLink, { color: perfEnd >= 0 ? p.pos : p.neg }]}>
-              {perfEnd >= 0 ? '+' : ''}{figure(perfEnd, app.displayCurrency, ROW_ROOM)}
-            </Text>
-          ) : null}
         </View>
 
         {total === 0 ? (
@@ -440,7 +439,6 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   cardTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
-  cardLink: { fontSize: type.label },
   note: { fontSize: type.tiny, marginTop: 8 },
   heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 12 },
   heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },

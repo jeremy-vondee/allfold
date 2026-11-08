@@ -30,8 +30,8 @@ import {
 } from '../logic/term';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Button, CategoryField, Choice, DeleteButton, Field, IconPicker, ListPicker, Notice, Sheet, TextField,
-  currencyOptions,
+  Button, CategoryField, Choice, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
+  TextField, currencyOptions,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { StyleSheet, View } from 'react-native';
@@ -1244,18 +1244,20 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
       }
     >
       {existing ? (
-        <Field label="Instrument">
-          <Text style={[s.locked, { color: p.text2 }]}>
-            {existing.symbol} · {existing.name} ({existing.kind}, {existing.currency})
-          </Text>
-        </Field>
+        <FieldGroup label="The instrument">
+          <Field label="Instrument">
+            <Text style={[s.locked, { color: p.text2 }]}>
+              {existing.symbol} · {existing.name} ({existing.kind}, {existing.currency})
+            </Text>
+          </Field>
+        </FieldGroup>
       ) : (
         <>
           {/* Search first, by hand second. The search is the fast path and stays
               on screen; the hand-entry fields only appear when the user asks for
               them, so the common case is not buried under five more inputs. */}
           {!manual ? (
-            <>
+            <FieldGroup label="Find it">
               <Field label="Search">
                 <TextField value={q} onChangeText={setQ} placeholder="Symbol or name" autoCapitalize="characters" autoFocus />
               </Field>
@@ -1287,9 +1289,17 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               {needle && results.length === 0 ? (
                 <Button label="Enter it by hand" onPress={() => setManual(true)} />
               ) : null}
-            </>
+            </FieldGroup>
           ) : (
-            <>
+            <FieldGroup label="The instrument">
+              {/* The kind comes first when entering by hand, because it decides
+                  the shape of everything below: pick a fixed deposit and the
+                  quantity and price give way to a principal, a rate and dates.
+                  Buried under the name it read as a stock form with an odd field
+                  in it, which is exactly the confusion this order removes. */}
+              <Field label="Kind">
+                <KindPicker value={mKind} onChange={setMKind} />
+              </Field>
               {/* A fixed-term investment has no ticker: a deposit or a bill is
                   named, not quoted, so the Symbol field is not asked for. The
                   mutation already falls back to the name when a symbol is
@@ -1306,9 +1316,6 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   placeholder={termMode ? 'e.g. 1-year Fixed Deposit' : 'e.g. Vanguard S&P 500'}
                   autoFocus={termMode}
                 />
-              </Field>
-              <Field label="Kind">
-                <KindPicker value={mKind} onChange={setMKind} />
               </Field>
               <Field label="Priced in">
                 <ListPicker
@@ -1331,20 +1338,21 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               {!termMode ? (
                 <Button label="Search instead" variant="ghost" onPress={() => setManual(false)} />
               ) : null}
-            </>
+            </FieldGroup>
           )}
-          <Field label="Account">
-            <Choice
-              options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name}` }))}
-              value={accId}
-              onChange={setAccId}
-            />
-          </Field>
+          <FieldGroup label="Where it lives">
+            <Field label="Account">
+              <Choice
+                options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name}` }))}
+                value={accId}
+                onChange={setAccId}
+              />
+            </Field>
+          </FieldGroup>
         </>
       )}
-
       {termMode ? (
-        <>
+        <FieldGroup label="The terms">
           {/* A fixed-term investment has no quantity and no market price. What it
               has is what went in, what comes out, and the dates between. The
               form takes its shape from the kind: a fixed deposit is sold by its
@@ -1409,9 +1417,9 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               </Text>
             </View>
           ) : null}
-        </>
+        </FieldGroup>
       ) : (
-        <>
+        <FieldGroup label="The position">
           {/* The three fields that stay consistent: type any two, the third
               follows. The amount is the one people think in ("I invested £500"),
               so it comes first and the quantity is worked out from it. */}
@@ -1430,7 +1438,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           <Field label="Current price">
             <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 14.00" />
           </Field>
-        </>
+        </FieldGroup>
       )}
 
       {error ? <Notice message={error} /> : null}
