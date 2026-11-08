@@ -616,9 +616,13 @@ Consequences built to:
   (below) is one investment wallet's stocks and nothing else.
 - **Performance and allocation share one card, switched by a toggle.** They are
   the two readings of the same portfolio — how it has done and what it is — and
-  stacking them cost the holdings list half a screen for nothing. The card's own
-  chip row switches Performance↔Allocation, and Allocation carries its own
-  Kind/Sector sub-toggle. Do not split them back into two cards.
+  stacking them cost the holdings list half a screen for nothing. Do not split
+  them back into two cards. The card carries **two switches at two levels**, on
+  purpose: the Performance↔Allocation chips are the card's identity, so they sit
+  in the header (with the gain as the header's right-hand figure in Performance);
+  Kind/Sector only mean anything inside Allocation and only redraw the donut, so
+  they sit centred **over the donut**, not in the header where they would crowd
+  the view switch and read as its peer.
 - **The performance curve is reconstructed, never invented.** The free feed
   returns a price *now*, never a series, so there is no price history to plot.
   `performanceSeries` in `finance.ts` rebuilds one from what the app did record:

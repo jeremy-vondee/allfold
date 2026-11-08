@@ -184,9 +184,14 @@ export function InvestScreen() {
 
       {/* Performance and allocation in one card, switched by a toggle. They are
           the two readings of the same thing — how it has done, and what it is —
-          and stacking them cost the holdings list half a screen for no gain. The
-          toggle is the card's own, so "Allocation" also carries its Kind/Sector
-          split rather than a second set of controls in a second card. */}
+          and stacking them cost the holdings list half a screen for no gain.
+
+          The card's two switches sit at different levels on purpose. The
+          Performance/Allocation chips are the card's identity, so they sit in
+          the header. Kind/Sector only mean anything inside the Allocation view
+          and only change the donut, so they sit on the donut, centred over the
+          chart they redraw — not in the header, where they would crowd the view
+          switch and read as peers of it. */}
       <Card>
         <View style={s.cardHead}>
           <View style={s.seg}>
@@ -194,23 +199,22 @@ export function InvestScreen() {
               <Chip key={v} label={v} on={view === v} onPress={() => setView(v)} />
             ))}
           </View>
-          {view === 'Allocation' ? (
-            <View style={s.seg}>
-              {(['Kind', 'Sector'] as const).map((g) => (
-                <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
-              ))}
-            </View>
-          ) : (
+          {view === 'Performance' ? (
             <Text style={[s.cardLink, { color: perfEnd >= 0 ? p.pos : p.neg }]}>
               {perfEnd >= 0 ? '+' : ''}{figure(perfEnd, app.displayCurrency, ROW_ROOM)}
             </Text>
-          )}
+          ) : null}
         </View>
 
         {total === 0 ? (
           <Empty title="Nothing to show yet" hint="Add a holding to see its performance and split." />
         ) : view === 'Allocation' ? (
           <View style={s.donutWrap}>
+            <View style={s.donutSeg}>
+              {(['Kind', 'Sector'] as const).map((g) => (
+                <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
+              ))}
+            </View>
             <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
             <Legend parts={parts} stacked />
           </View>
@@ -442,6 +446,7 @@ const s = StyleSheet.create({
   heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 10 },
   donutWrap: { alignItems: 'center', marginTop: 10 },
+  donutSeg: { flexDirection: 'row', gap: 6, marginBottom: 6 },
   perfWrap: { marginTop: 12 },
   perfHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 2 },
   perfLabel: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
