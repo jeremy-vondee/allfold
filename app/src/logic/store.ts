@@ -73,6 +73,9 @@ interface StoredHolding {
   /** Optional: a hand-entered instrument has no catalogue entry to take a sector
       from, and an absent sector is honest where a guessed one is not. */
   sector?: string;
+  /** Optional: the target share of the holding's pie, in percent. Absent means
+      even split, so a blob written before pies existed loads unchanged. */
+  targetWeight?: number;
 }
 
 /** A transaction as stored: the amount is minor units of the account's currency,
@@ -207,7 +210,8 @@ const okHolding = (v: unknown): boolean => {
   return (
     !!h && isStr(h.id) && isStr(h.accountId) && HOLDING_KINDS.includes(h.kind) &&
     isStr(h.symbol) && isNum(h.qty) && isNum(h.avgMinor) && isNum(h.priceMinor) &&
-    isKnownCurrency(h.currency)
+    isKnownCurrency(h.currency) &&
+    (h.targetWeight === undefined || (isNum(h.targetWeight) && h.targetWeight >= 0))
   );
 };
 
@@ -379,6 +383,7 @@ export function toStored(data: LoadedData): StoredData {
       qty: h.qty, avgMinor: toMinor(h.avg, h.currency), priceMinor: toMinor(h.price, h.currency),
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
+      ...(h.targetWeight !== undefined ? { targetWeight: h.targetWeight } : {}),
     })),
     transactions: data.transactions
       // An amount with no account has no currency to be a minor unit of, so the
@@ -466,6 +471,7 @@ export function fromStored(s: StoredData): LoadedData {
       qty: h.qty, avg: fromMinor(h.avgMinor, h.currency), price: fromMinor(h.priceMinor, h.currency),
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
+      ...(h.targetWeight !== undefined ? { targetWeight: h.targetWeight } : {}),
     })),
     transactions: s.transactions
       .filter((t) => byId.has(t.accountId))

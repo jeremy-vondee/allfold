@@ -86,6 +86,12 @@ export interface Holding {
       catalogue entry to take one from, and a wrong sector is worse than none.
       Drives the sector view of the allocation pie. */
   sector?: string;
+  /** The share of its pie this holding is meant to be, in percent — the target
+      weight in Trading 212's terms. Absent means "even split", which is what a
+      fresh pie is, so a holding added before pies existed needs no migration and
+      a holding moved between pies carries no weight that no longer means
+      anything. */
+  targetWeight?: number;
 }
 
 /** Which way a trade went. A buy adds units and takes cash; a sell removes units

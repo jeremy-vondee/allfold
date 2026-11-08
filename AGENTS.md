@@ -965,6 +965,34 @@ blob without it loads unchanged) and shown in the holding's trade history. A
 price and rate for a back-dated trade; both return undefined on a day the market
 was shut and leave the user's own figures untouched.
 
+### A pie is an investment wallet, not a separate record
+
+Trading 212's "pie" is modelled as the investment wallet the app already has:
+`investment: true` makes a wallet a pie, its holdings are the slices, and
+`Holding.targetWeight` (percent, optional) is the target weight. There is
+deliberately **no separate `Pie` record** — a parallel object would have to be
+kept in step with the wallets, and the wallet already groups accounts and shows
+one total, which is exactly what a pie is.
+
+`logic/pie.ts` holds the arithmetic and the vocabulary:
+
+- **target weight** — `Holding.targetWeight`, or an even split when absent. A
+  fresh pie is therefore equal-weight, and a holding added before pies existed
+  needs no migration. `targetsBalanced` requires the targets to sum to 100
+  (tolerance 0.01, because 33.33+33.33+33.34 floats to 99.99999999999999); an
+  unbalanced pie cannot be rebalanced, so the editor must say so rather than
+  normalising a figure the user set.
+- **actual weight** — the slice's value as a share of the pie, converted into
+  the *pie's* currency. Instruments may be in other currencies even though the
+  wallet is single-currency, so a USD stock in a GBP pie is converted here.
+- **drift** — `actual - target`, in percentage points.
+- **balance score** — `10 - totalDrift/10`, clamped at 0. A perfect match is 10.
+
+`rebalanceMoves` computes the buys and sells to return to target and is
+**advisory only**: it returns a list, and nothing in it touches the dataset.
+Auto-executing trades is the kind of feature where a bug spends real money, so
+the app shows the moves and the user records them.
+
 ### Known gaps
 
 - **No budgets or planned-payment editor.** The data displays but cannot be edited
