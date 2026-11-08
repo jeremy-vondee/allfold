@@ -91,29 +91,27 @@ export function WalletScreen({ id }: { id: string }) {
             ? `${wallet.name.toUpperCase()} · HELD IN ${heldCurrencies.join(' AND ')}`
             : `${wallet.name.toUpperCase()} · ${cur}`}
         </HeroLabel>
-        {/* One currency, one figure, nothing converted: this is the common case
-            and the number is exact, so it leads. */}
-        {byCurrency.length <= 1 ? (
-          <HeroAmount text={figure(total, cur, HERO_ROOM)} />
-        ) : (
+        {/* The wallet's value leads, in the currency it reports in — the same
+            figure the Wallets tab shows for this wallet, so the row and the
+            screen cannot disagree. On a multi-currency wallet that figure is a
+            conversion, so it carries a "≈"; the per-currency lines below are the
+            exact balances it was built from. The old hero led with the first
+            per-currency line, so the big number read as "the value" while the
+            wallet's real total sat in a small line beneath it. */}
+        <HeroAmount
+          text={byCurrency.length > 1 ? `≈ ${figure(total, cur, HERO_ROOM)}` : figure(total, cur, HERO_ROOM)}
+        />
+        {byCurrency.length > 1 ? (
           <View style={s.heroLines}>
             {byCurrency.map((l) => (
               <View key={l.currency} style={s.heroLine}>
-                <HeroAmount text={figure(l.total, l.currency, HERO_ROOM)} size={type.hero - 10} />
                 <Text style={s.heroLineCur}>{l.currency}</Text>
+                <Text style={s.heroLineAmt}>{figure(l.total, l.currency, HERO_ROOM)}</Text>
               </View>
             ))}
           </View>
-        )}
-        <Text style={s.note}>{wallet.note}</Text>
-        {/* The wallet still needs one "what is it worth" figure — the pie is
-            meaningless without a common unit — so it is kept, but only as a
-            converted estimate and labelled as one, never as a bare total. */}
-        {byCurrency.length > 1 ? (
-          <Text style={s.heroTotal}>
-            ≈ {figure(total, cur, HERO_ROOM)} {cur} total · converted
-          </Text>
         ) : null}
+        <Text style={s.note}>{wallet.note}</Text>
       </Hero>
 
       <SectionHead
@@ -203,7 +201,7 @@ const s = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 0.4,
   },
-  heroTotal: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 8 },
+  heroLineAmt: { color: '#fff', fontSize: type.body, fontWeight: '600' },
   hint: { fontSize: type.label, marginTop: 6 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   conv: { fontSize: 11, marginTop: 2 },

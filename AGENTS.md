@@ -375,8 +375,13 @@ They do no I/O and read no React state, so they are tested directly in
   common path never hits the refusal. **An investment wallet is the one carve-out**
   (`currencyMismatch` returns null for it): it may hold accounts in several
   currencies, each shown in its own, because an instrument need not be priced in
-  the wallet's reporting currency. There the hero converts per account and leads
-  with a per-currency line rather than one blended figure.
+  the wallet's reporting currency. There the hero still leads with the wallet's
+  value — the same `walletValue` figure the Wallets tab shows for it, so the row
+  and the screen cannot disagree — marked `≈` because it is a conversion, and
+  lists the exact per-currency lines beneath it. It must **not** lead with the
+  first per-currency line: the big number then reads as "the value" while the
+  wallet's real total sits in a small line below, which is what made the hero
+  look wrong.
 - **A transfer moves both legs at once.** `addTransfer`/`editTransfer`/
   `deleteTransfer` adjust both balances together, each in its own currency. A
   cross-currency transfer stores `fromAmount` and `toAmount` separately and records

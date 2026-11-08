@@ -684,7 +684,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
     <>
       <Text style={[s.h3, { color: p.text }]}>Add investment</Text>
       <Text style={[s.sub, { color: p.text2 }]}>
-        Pick the kind of investment first, then find it. A local catalogue, not a
+        Choose what you are investing in, then find it. A local catalogue, not a
         live market search.
       </Text>
 
@@ -696,9 +696,9 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
         }))}
         value={kind}
         onChange={setKind}
-        placeholder="Pick a kind"
-        searchPlaceholder="Search kinds"
-        accessibilityLabel="Kind of investment"
+        placeholder="Choose investment"
+        searchPlaceholder="Search investments"
+        accessibilityLabel="Choose investment"
       />
 
       {term ? (
