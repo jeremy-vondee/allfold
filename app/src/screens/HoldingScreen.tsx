@@ -23,6 +23,7 @@ import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue } from '../logic/finance';
+import { DELAY_NOTE } from '../logic/quotes';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -59,7 +60,7 @@ export function HoldingScreen({ id }: { id: string }) {
       ? 'Your price — no quote for this symbol'
       : 'Demo price — live prices are off';
   const priceSub = priced.live
-    ? `${app.quotesSource} · ${app.quotesAge}${priced.marketOpen === false ? ' · market closed' : priced.marketOpen ? ' · market open' : ''}`
+    ? `${app.quotesSource} · ${app.quotesAge}${priced.marketOpen === false ? ' · market closed' : priced.marketOpen ? ' · market open' : ''}. ${DELAY_NOTE}`
     : app.quotesEnabled
       ? 'The feed has not returned this symbol. The price you entered is used.'
       : 'Turn on live prices in Settings';

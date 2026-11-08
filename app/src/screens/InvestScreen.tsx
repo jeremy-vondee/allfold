@@ -31,6 +31,7 @@ import {
   portfolioDayChangePct, portfolioValue,
 } from '../logic/finance';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { DELAY_NOTE } from '../logic/quotes';
 import { Text } from '../ui/Text';
 
 export function InvestScreen() {
@@ -116,8 +117,8 @@ export function InvestScreen() {
           ? 'Fetching live prices… showing the prices you entered for now.'
           : 'Live prices are on, but no quote has come back yet. Showing the prices you entered.'
         : liveCount === total
-          ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. Free feeds are delayed, not tick-by-tick.`
-          : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. The rest show the price you entered.`;
+          ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE}`
+          : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE} The rest show the price you entered.`;
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>

@@ -67,6 +67,14 @@ export interface Quotes {
     rate-limited feed. */
 export const QUOTES_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
+/** The one sentence every screen uses to say a quote is not tick-by-tick.
+
+    Twelve Data's free tier is delayed and the delay varies by exchange, so the
+    app never shows a price without this caveat beside it. It lives here, next to
+    the provider choice that causes it, so the Invest tab, a holding and Settings
+    cannot drift into three different ways of saying the same thing. */
+export const DELAY_NOTE = 'Free feeds are delayed, not tick-by-tick.';
+
 /** The default provider. Chosen over the alternatives because it is the only one
     that returns a usable answer to a browser without a proxy: Yahoo has no CORS
     header at all, and Stooq's plain-quote endpoint no longer resolves. Twelve

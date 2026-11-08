@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  dayChange, dayChangePct, fetchQuotes, isQuoteStale, kindFor, parseQuoteResponse,
+  dayChange, dayChangePct, DELAY_NOTE, fetchQuotes, isQuoteStale, kindFor, parseQuoteResponse,
   parseSearchResponse, priceOf, quoteAgeLabel, QUOTES_TTL_MS, wantsRefresh,
 } from '../src/logic/quotes.ts';
 
@@ -188,4 +188,12 @@ test('the tracker refreshes only when the batch is no longer current', () => {
   assert.equal(wantsRefresh({ bySymbol: {}, fetchedAt: now - QUOTES_TTL_MS, source: 'test' }, now), false);
   // Past the TTL: stale, fetch.
   assert.equal(wantsRefresh({ bySymbol: {}, fetchedAt: now - QUOTES_TTL_MS - 1, source: 'test' }, now), true);
+});
+
+/* ---------------- the delay caveat ---------------- */
+
+test('the delay note says delayed, and never claims live', () => {
+  assert.match(DELAY_NOTE, /delayed/);
+  assert.doesNotMatch(DELAY_NOTE, /\blive\b/i);
+  assert.doesNotMatch(DELAY_NOTE, /\breal-?time\b/i);
 });

@@ -596,6 +596,11 @@ Consequences built to:
 - **Never say "live" unless it is.** Twelve Data's free tier is delayed; the UI
   must label freshness the way the FX line does. This is the documented expectation
   bug: Jeremy was told FX was real-time when it was daily.
+- **One delay sentence, in `logic/quotes.ts`.** `DELAY_NOTE` ("Free feeds are
+  delayed, not tick-by-tick.") is the single wording; Invest (full and partial),
+  the holding sub-line and Settings all read it. A test asserts it says "delayed"
+  and never "live"/"real-time". Do not retype the caveat in a screen — the three
+  copies drifted and the holding screen ended up with none.
 - **"Live" is a per-holding fact, not a setting.** A feed can be on and still have
   no quote for a symbol (small LSE listings especially). The demo key prices
   roughly one holding in eleven. So do not branch the copy on `quotesEnabled`

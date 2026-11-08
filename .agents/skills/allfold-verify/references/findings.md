@@ -6,6 +6,29 @@ this instead of starting from nothing.
 
 ---
 
+## 2026-11-06 — one delay note, in the module that causes it (E6)
+
+The delay caveat existed in three places in three different words, and the
+holding screen had none at all — it said "Live price" with no qualification.
+That is the one place a user looks when they care about a single number.
+
+- **`DELAY_NOTE` now lives in `logic/quotes.ts`**, beside the provider choice
+  that causes it: "Free feeds are delayed, not tick-by-tick." Invest (full and
+  partial), the holding sub-line and Settings all read the same constant, so they
+  cannot drift apart again.
+- **A test pins the wording**: it must say "delayed" and must never say "live" or
+  "real-time". That is the rates.ts rule — never call a delayed figure live —
+  enforced by assertion rather than by memory.
+- **Measured live**: Invest shows "1 of 10 holdings priced live · twelvedata ·
+  just now. Free feeds are delayed, not tick-by-tick. The rest show the price you
+  entered."; the holding shows "twelvedata · just now · market closed. Free feeds
+  are delayed, not tick-by-tick."
+
+Gates: suite **262/262 pass**, `tsc --noEmit` clean, `currency-audit.mjs` **8/8**,
+`contrast.mjs` **0 failures** (light and dark), `probe.mjs` **0 console errors**.
+
+---
+
 ## 2026-11-06 — finding an investment is a front door, not a side effect (E5)
 
 The holding editor could search the market, but nothing on the Invest tab said
