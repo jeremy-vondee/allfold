@@ -18,8 +18,8 @@ import assert from 'node:assert/strict';
 
 import {
   addAccount, addAccountWithWallet, addCategory, addHolding, addTransaction, addTransfer, addWallet,
-  deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteTransfer, deleteWallet,
-  editTransaction, editTransfer, recordTrade, setBudget, setTransferToAmount, updateAccount,
+  createPie, deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteTransfer, deleteWallet,
+  editTransaction, editTransfer, recordTrade, setBudget, setPieTargets, setTransferToAmount, updateAccount,
   updateCategory, updateHolding, updateWallet,
 } from '../src/logic/mutate.ts';
 import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
@@ -337,6 +337,52 @@ test('an account cannot be added to a wallet in another currency', () => {
   assert.match(r.ok === false ? r.error : '', /only GBP/);
 });
 
+/* ---------------- the investment-wallet carve-out ---------------- */
+
+test('an account in another currency IS accepted by an investment wallet', () => {
+  // The carve-out: a plain wallet holds one currency, an investment wallet may
+  // hold several — a broker funds a US position and a euro fund from separate
+  // balances. w_inv is the investment wallet and is GBP; a USD account belongs.
+  const d = fixture();
+  const next = ok(addAccount(d, { walletId: 'w_inv', name: 'US Brokerage', emoji: '🏛️', type: 'Investment', currency: 'USD' })).data;
+  const made = next.accounts.find((a) => a.name === 'US Brokerage');
+  assert.equal(made.currency, 'USD');
+  assert.equal(made.walletId, 'w_inv');
+  // And the wallet still reports in its own currency; nothing was renamed.
+  assert.equal(next.wallets.find((w) => w.id === 'w_inv').currency, 'GBP');
+});
+
+test('a plain wallet still refuses a second currency after the carve-out', () => {
+  // The carve-out must not have opened the rule for everyone: w_a is not an
+  // investment wallet, so its single-currency rule stands.
+  const d = fixture();
+  assert.equal(addAccount(d, { walletId: 'w_a', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD' }).ok, false);
+});
+
+test('an investment wallet can move a holding into it from another currency', () => {
+  // Moving an existing account into the investment wallet is the other half of
+  // the carve-out — the same rule read through `updateAccount`.
+  const d = fixture();
+  const next = ok(updateAccount(d, 'a_usd', { walletId: 'w_inv' })).data;
+  assert.equal(next.accounts.find((a) => a.id === 'a_usd').walletId, 'w_inv');
+});
+
+test('an investment wallet\'s reporting currency can change under its accounts', () => {
+  // A plain wallet cannot change to a currency its accounts are not in, because
+  // that would strand them. An investment wallet's currency is only what it
+  // *reports* in — every figure is converted from each account's own currency —
+  // so moving it strands nothing and is allowed.
+  const d = fixture();
+  const withUsd = ok(addAccount(d, { walletId: 'w_inv', name: 'US Brokerage', emoji: '🏛️', type: 'Investment', currency: 'USD' })).data;
+  const next = ok(updateWallet(withUsd, 'w_inv', { currency: 'USD' })).data;
+  assert.equal(next.wallets.find((w) => w.id === 'w_inv').currency, 'USD');
+});
+
+test('a plain wallet still refuses a currency change that would strand an account', () => {
+  const d = fixture();
+  assert.equal(updateWallet(d, 'w_a', { currency: 'EUR' }).ok, false);
+});
+
 test('an account in the wallet\'s currency is accepted', () => {
   const d = fixture();
   const next = ok(addAccount(d, { walletId: 'w_b', name: 'Rainy day', emoji: '🏦', type: 'Savings', currency: 'GBP' })).data;
@@ -545,6 +591,7 @@ test('deleting a holding takes its trades with it', () => {
 });
 
 /* ---------------- categories ---------------- */
+
 test('adding a category adds it', () => {
   const d = fixture();
   const next = ok(addCategory(d, { name: 'Coffee', emoji: '☕', color: '#8b5e3c' })).data;
@@ -855,4 +902,281 @@ test('a balance adjusted by deltas round-trips through minor units without drift
   saveData(store, d);
   const reloaded = loadData(store).data;
   assert.equal(bal(reloaded, 'a_gbp'), fromStored(toStored(reloaded)).accounts.find((a) => a.id === 'a_gbp').balance);
+});
+
+/* ---------------- pies: creating one, and weighting it ---------------- */
+
+test('creating a pie makes the wallet, the account and the slices together', () => {
+  const d = ok(createPie(fixture(), {
+    name: 'Dividend income',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'SHEL', name: 'Shell plc', currency: 'GBP', sector: 'Energy', targetWeight: 70 },
+      { kind: 'Stock', symbol: 'BP', name: 'BP plc', currency: 'GBP', sector: 'Energy', targetWeight: 30 },
+    ],
+  })).data;
+
+  const wallet = d.wallets.find((w) => w.name === 'Dividend income');
+  assert.ok(wallet, 'no wallet was created');
+  assert.equal(wallet.investment, true);
+  assert.equal(wallet.currency, 'GBP');
+
+  const account = d.accounts.find((a) => a.walletId === wallet.id);
+  assert.ok(account, 'no account was created for the pie');
+  assert.equal(account.type, 'Investment');
+  assert.equal(account.currency, 'GBP');
+
+  const slices = d.holdings.filter((h) => h.accountId === account.id);
+  assert.equal(slices.length, 2);
+  assert.deepEqual(slices.map((h) => h.symbol), ['SHEL', 'BP']);
+  assert.deepEqual(slices.map((h) => h.targetWeight), [70, 30]);
+});
+
+test('a pie refuses an ETF slice, because a pie is a stock mix', () => {
+  // The regression this guards: a pie created with ETF slices, which the pie
+  // screen then filtered out of its own display — a pie whose slices were not
+  // the slices it had just been given.
+  const r = createPie(fixture(), {
+    name: 'Global tracker',
+    currency: 'GBP',
+    slices: [
+      { kind: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', currency: 'GBP', targetWeight: 70 },
+      { kind: 'Stock', symbol: 'SHEL', name: 'Shell plc', currency: 'GBP', targetWeight: 30 },
+    ],
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Stock/);
+});
+
+test('a pie is created unfunded, so no money is invented', () => {
+  const d = ok(createPie(fixture(), {
+    name: 'Tech growth',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', currency: 'USD', targetWeight: 50 },
+      { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'USD', targetWeight: 50 },
+    ],
+  })).data;
+
+  const wallet = d.wallets.find((w) => w.name === 'Tech growth');
+  const account = d.accounts.find((a) => a.walletId === wallet.id);
+  const slices = d.holdings.filter((h) => h.accountId === account.id);
+  for (const h of slices) {
+    assert.equal(h.qty, 0, `${h.symbol} was created with a quantity`);
+    assert.equal(h.avg, 0);
+    assert.equal(h.price, 0);
+  }
+  assert.equal(account.balance, 0);
+});
+
+test('a pie whose weights do not sum to 100 is refused, and names the sum', () => {
+  const r = createPie(fixture(), {
+    name: 'Lopsided',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'GBP', targetWeight: 70 },
+      { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'GBP', targetWeight: 40 },
+    ],
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /110%/);
+});
+
+test('a refused pie leaves nothing behind — not even the wallet', () => {
+  const before = fixture();
+  const r = createPie(before, {
+    name: 'Lopsided',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'GBP', targetWeight: 70 },
+      { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'GBP', targetWeight: 40 },
+    ],
+  });
+  assert.equal(r.ok, false);
+  assert.equal(before.wallets.length, 4);
+});
+
+test('a pie needs a name, a currency and at least one slice', () => {
+  assert.equal(createPie(fixture(), { name: '  ', currency: 'GBP', slices: [] }).ok, false);
+  assert.equal(createPie(fixture(), { name: 'X', currency: 'ZZZ', slices: [] }).ok, false);
+  assert.equal(createPie(fixture(), { name: 'X', currency: 'GBP', slices: [] }).ok, false);
+});
+
+test('a three-way split that only misses by float noise is accepted', () => {
+  const r = createPie(fixture(), {
+    name: 'Thirds',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 33.33 },
+      { kind: 'Stock', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 33.33 },
+      { kind: 'Stock', symbol: 'CCC', name: 'C', currency: 'GBP', targetWeight: 33.34 },
+    ],
+  });
+  assert.equal(r.ok, true, r.ok ? '' : r.error);
+});
+
+test('setting a pie\'s targets rewrites the weights it names and leaves the rest alone', () => {
+  const d = ok(createPie(fixture(), {
+    name: 'Mix',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 50 },
+      { kind: 'Stock', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 50 },
+    ],
+  })).data;
+  const wallet = d.wallets.find((w) => w.name === 'Mix');
+  const account = d.accounts.find((a) => a.walletId === wallet.id);
+  const [first, second] = d.holdings.filter((h) => h.accountId === account.id);
+
+  const after = ok(setPieTargets(d, { [first.id]: 80, [second.id]: 20 })).data;
+  assert.equal(after.holdings.find((h) => h.id === first.id).targetWeight, 80);
+  assert.equal(after.holdings.find((h) => h.id === second.id).targetWeight, 20);
+  // The holding outside the pie keeps whatever it had.
+  assert.equal(after.holdings.find((h) => h.id === 'h_1').targetWeight, undefined);
+});
+
+test('weighting a non-stock holding is refused, rather than silently ignored', () => {
+  // The pie screen only lists stocks, so a weight saved on an ETF would be
+  // written and then never shown — the user's edit would vanish. Refuse it.
+  const d = ok(createPie(fixture(), {
+    name: 'Mix',
+    currency: 'GBP',
+    slices: [
+      { kind: 'Stock', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 50 },
+      { kind: 'Stock', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 50 },
+    ],
+  })).data;
+  const withEtf = {
+    ...d,
+    holdings: [
+      ...d.holdings,
+      { id: 'h_etf', accountId: d.accounts.find((a) => a.walletId === d.wallets.find((w) => w.name === 'Mix').id).id, kind: 'ETF', symbol: 'VUSA', name: 'S&P 500', qty: 1, avg: 70, price: 78, currency: 'GBP' },
+    ],
+  };
+  const r = setPieTargets(withEtf, { h_etf: 100 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Stock/);
+});
+
+test('a target set that does not sum to 100 is refused', () => {
+  const d = fixture();
+  const r = setPieTargets(d, { h_1: 60 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /60%/);
+});
+
+test('weighting a holding that no longer exists is refused', () => {
+  const r = setPieTargets(fixture(), { h_gone: 50, h_1: 50 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /no longer exists/);
+});
+
+test('a negative target weight is refused', () => {
+  const r = setPieTargets(fixture(), { h_1: -10, h_2: 110 });
+  assert.equal(r.ok, false);
+});
+
+test('a holding can be added by hand with a sector and a target weight', () => {
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv',
+    kind: 'Fund',
+    symbol: 'myfund',
+    name: 'My Money Market Fund',
+    qty: 10,
+    avg: 1,
+    price: 1.05,
+    currency: 'GBP',
+    sector: 'Money market',
+    targetWeight: 25,
+  })).data;
+  const h = d.holdings.find((x) => x.symbol === 'MYFUND');
+  assert.ok(h, 'the hand-entered holding was not added');
+  assert.equal(h.sector, 'Money market');
+  assert.equal(h.targetWeight, 25);
+  assert.equal(h.name, 'My Money Market Fund');
+});
+
+test('a hand-entered holding with no sector and no target weight stays minimal', () => {
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fund', symbol: 'PLAIN', name: 'Plain Fund',
+    qty: 1, avg: 1, price: 1, currency: 'GBP',
+  })).data;
+  const h = d.holdings.find((x) => x.symbol === 'PLAIN');
+  assert.equal(h.sector, undefined);
+  assert.equal(h.targetWeight, undefined);
+});
+
+/* ---------------- fixed-term holdings ---------------- */
+
+const term = { principal: 1000, faceValue: 1050, start: '2026-01-01', maturity: '2027-01-01', rate: 5 };
+
+test('a fixed deposit is added with its terms', () => {
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'One-year deposit',
+    qty: 1, avg: 1000, price: 1000, currency: 'GBP', term,
+  })).data;
+  const h = d.holdings.find((x) => x.symbol === 'FD');
+  assert.ok(h, 'the deposit was not added');
+  assert.deepEqual(h.term, term);
+});
+
+test('a fixed-term kind with no terms is refused', () => {
+  const r = addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Treasury bill', symbol: 'TB', name: 'Bill',
+    qty: 1, avg: 1000, price: 1000, currency: 'GBP',
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /terms/i);
+});
+
+test('a face value below the principal is refused', () => {
+  const r = addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
+    qty: 1, avg: 1000, price: 1000, currency: 'GBP',
+    term: { ...term, faceValue: 900 },
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /face value/i);
+});
+
+test('a maturity before the start is refused', () => {
+  const r = addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
+    qty: 1, avg: 1000, price: 1000, currency: 'GBP',
+    term: { ...term, maturity: '2025-01-01' },
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /maturity/i);
+});
+
+test('a non-term kind ignores a stray term rather than carrying it', () => {
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Stock', symbol: 'AAPL2', name: 'Apple again',
+    qty: 1, avg: 100, price: 100, currency: 'GBP', term,
+  })).data;
+  const h = d.holdings.find((x) => x.symbol === 'AAPL2');
+  assert.equal(h.term, undefined, 'a stock must not be given terms it cannot have');
+});
+
+test('a term can be edited on an existing fixed-term holding', () => {
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
+    qty: 1, avg: 1000, price: 1000, currency: 'GBP', term,
+  })).data;
+  const h = d.holdings.find((x) => x.symbol === 'FD');
+  const next = ok(updateHolding(d, h.id, {
+    term: { ...term, faceValue: 1075 },
+  })).data;
+  assert.equal(next.holdings.find((x) => x.id === h.id).term.faceValue, 1075);
+});
+
+test('editing a holding to invalid terms is refused', () => {
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
+    qty: 1, avg: 1000, price: 1000, currency: 'GBP', term,
+  })).data;
+  const h = d.holdings.find((x) => x.symbol === 'FD');
+  const r = updateHolding(d, h.id, { term: { ...term, principal: 0 } });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /principal/i);
 });

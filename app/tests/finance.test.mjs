@@ -15,13 +15,28 @@ import { seedRates } from '../src/logic/rates.ts';
 import {
   accountById, activeCurrencies, allocationByKind, allocationBySector, categoryById,
   chosenCurrencies, currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost,
-  holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
-  periodRange, plannedFor, plannedLater, portfolioCost, portfolioDayChange,
-  portfolioDayChangePct, portfolioValue, spendByCat, totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
-  walletTotal, UNCLASSIFIED_SECTOR,
+  holdingPrice, holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
+  periodRange, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost, portfolioDayChange,
+  portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet, totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
+  walletTotal, walletValue, walletValueByCurrency, UNCLASSIFIED_SECTOR,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
+// The demo's `today` comes from demoData already. Term holdings accrue to that
+// date, so every valuation in this file uses the same day the demo was built on.
+
+test('a term holding accrues, so its value is not its stored price', () => {
+  // A fixed deposit's stored price is the principal; its value moves with time.
+  // This pins that the value path and the price path agree, so a total built
+  // from `holdingValue(h, holdingPrice(data, h).price)` (the stored price) still matches one built
+  // from `holdingPrice(data, h)` (the accrual). If they diverged, a wallet hero
+  // and a wallet pie would print different money.
+  const deposit = data.holdings.find((h) => h.term);
+  assert.ok(deposit, 'the demo needs a fixed-term holding for this to mean anything');
+  const accrued = holdingValue(deposit, holdingPrice(data, deposit).price);
+  assert.ok(accrued > deposit.term.principal, 'a term part-way through is worth more than its principal');
+  assert.ok(accrued <= deposit.term.faceValue + 1e-9, 'and never more than its face value');
+});
 
 /* ---------------- the currency rule ---------------- */
 
@@ -63,6 +78,30 @@ test('a single-currency ledger balance needs no conversion', () => {
     .filter((a) => a.currency === 'NGN')
     .reduce((s, a) => s + a.balance, 0);
   assert.equal(ngn.balance, raw);
+});
+
+test('a currency ledger value adds the holdings held in that currency', () => {
+  // GBP is the currency that holds the investment accounts, so its ledger value
+  // must exceed its cash-only balance by the holdings inside them — that is what
+  // makes the combined view's rows reconcile with the Estimated total.
+  const gbp = currencyTotals(data, 'GBP');
+  assert.ok(gbp.invested > 0, 'GBP accounts hold investments');
+  assert.equal(gbp.value, gbp.balance + gbp.invested);
+  assert.ok(gbp.value > gbp.balance);
+});
+
+test("the per-currency values sum to net worth", () => {
+  // The combined view lists one row per currency and one Estimated total. If the
+  // rows show cash only they do not add up to the total, which counts holdings —
+  // the exact drift this pins. Each ledger is converted into the display currency
+  // once, so the sum matches netWorth().
+  const display = data.displayCurrency;
+  const rows = [...new Set(data.accounts.map((a) => a.currency))];
+  const sum = rows.reduce(
+    (s, c) => s + conv(currencyTotals(data, c).value, c, display, data.rates.gbpPerUnit),
+    0,
+  );
+  assert.ok(Math.abs(sum - netWorth(data)) < 0.01, `rows ${sum} vs net worth ${netWorth(data)}`);
 });
 
 test('totalsByCurrency never merges two currencies into one row', () => {
@@ -146,23 +185,189 @@ test('an investment wallet\'s slices sum to the same money its hero shows', () =
   // The regression: the pie drew every holding in the app converted to the
   // display currency, while the hero showed only the wallet's cash. The two
   // described different money in different currencies.
+  //
+  // The wallet now holds a second currency (a USD account beside the GBP one),
+  // so the cash side is converted per account — a balance is a fact of its own
+  // currency and cannot be added to another at par. That is the same conversion
+  // `walletAllocationByKind` and `walletTotal` do, so the arcs still close.
   const parts = walletAllocationByKind(data, 'w_invest');
   const sliceSum = parts.reduce((s, pt) => s + pt.value, 0);
   const wallet = data.wallets.find((w) => w.id === 'w_invest');
   const cash = data.accounts
     .filter((a) => a.walletId === 'w_invest')
-    .reduce((s, a) => s + a.balance, 0);
+    .reduce((s, a) => s + conv(a.balance, a.currency, wallet.currency, data.rates.gbpPerUnit), 0);
   const holdingsValue = data.holdings
     .filter((h) => data.accounts.some((a) => a.id === h.accountId && a.walletId === 'w_invest'))
-    .reduce((s, h) => s + conv(holdingValue(h, h.price), h.currency, wallet.currency, data.rates.gbpPerUnit), 0);
+    .reduce((s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit), 0);
   assert.ok(Math.abs(sliceSum - (cash + holdingsValue)) < 0.01, 'the arcs must close against the hero');
   assert.ok(parts.some((pt) => pt.name === 'Cash'), 'uninvested cash is a slice of its own');
+});
+
+test('an investment wallet may hold accounts in more than one currency', () => {
+  // The carve-out: a plain wallet holds exactly one currency, an investment
+  // wallet may hold several. The demo has to exercise it, or the case is only
+  // ever theoretical.
+  const wallet = data.wallets.find((w) => w.id === 'w_invest');
+  const held = new Set(
+    data.accounts.filter((a) => a.walletId === 'w_invest').map((a) => a.currency),
+  );
+  assert.ok(held.size > 1, 'the demo investment wallet holds more than one currency');
+  assert.ok(held.has(wallet.currency), 'it still reports in its own currency');
+  // And the wallet's total is a single figure in that reporting currency, with
+  // the other currency converted into it rather than added at par.
+  const atPar = data.accounts
+    .filter((a) => a.walletId === 'w_invest')
+    .reduce((s, a) => s + a.balance, 0);
+  assert.notEqual(walletTotal(data, wallet), atPar, 'the foreign balance is converted, not summed at par');
 });
 
 test('an investment wallet shows only its own holdings, not the whole portfolio', () => {
   const parts = walletAllocationByKind(data, 'w_invest');
   const sum = parts.reduce((s, pt) => s + pt.value, 0);
   assert.notEqual(sum, portfolioValue(data), 'the wallet pie is not the app-wide portfolio');
+});
+
+/* ---------------- a pie is a stock mix ---------------- */
+
+test('a pie\'s slices are the wallet\'s stocks and nothing else', () => {
+  // The rule the feature rests on: the target mix is a mix of *equities*.
+  // An ETF or a crypto position in the same wallet is an investment, but it is
+  // not a slice — a target weight on it would say something the user did not
+  // mean. The wallet's own donut still counts every kind; that chart answers a
+  // different question ("what is this wallet made of").
+  const slices = pieSlicesForWallet(data, 'w_invest');
+  const stocks = stockHoldingsForWallet(data, 'w_invest');
+  assert.ok(stocks.length > 0, 'the fixture needs stocks for this to mean anything');
+  assert.deepEqual(
+    slices.map((sl) => sl.holdingId).sort(),
+    stocks.map((h) => h.id).sort(),
+    'the slices are exactly the stocks, in some order',
+  );
+  assert.ok(stocks.every((h) => h.kind === 'Stock'));
+});
+
+test('a pie ignores a wallet\'s ETFs, funds, money market and crypto', () => {
+  const sliceIds = new Set(pieSlicesForWallet(data, 'w_invest').map((sl) => sl.holdingId));
+  const nonStock = data.holdings.filter(
+    (h) => h.kind !== 'Stock' && data.accounts.some((a) => a.id === h.accountId && a.walletId === 'w_invest'),
+  );
+  assert.ok(nonStock.length > 0, 'the demo needs non-stock investments in the pie wallet');
+  for (const h of nonStock) {
+    assert.ok(!sliceIds.has(h.id), `${h.symbol} (${h.kind}) must not be a slice`);
+  }
+});
+
+test('the pie\'s slice values sum to the stocks\' value, not the wallet\'s', () => {
+  // The pie is the equities. Its total is the equities' value, and the wallet's
+  // own total is larger than that by the other kinds it holds — the two figures
+  // describe different money and must not be conflated.
+  const slices = pieSlicesForWallet(data, 'w_invest');
+  const sliceSum = slices.reduce((s, sl) => s + sl.value, 0);
+  const wallet = data.wallets.find((w) => w.id === 'w_invest');
+  const stocks = stockHoldingsForWallet(data, 'w_invest').reduce(
+    (s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit),
+    0,
+  );
+  assert.ok(Math.abs(sliceSum - stocks) < 0.01, 'the pie is worth exactly its stocks');
+  assert.ok(walletValue(data, wallet) > sliceSum + 0.01, 'the wallet is worth more than its stocks alone');
+});
+
+/* ---------------- what a wallet is worth ---------------- */
+
+test('walletValue counts an investment wallet\'s cash and its holdings', () => {
+  // A wallet's stored total is only the *uninvested* cash. Listing an investment
+  // wallet in the Wallets tab with that figure alone would hide every position in
+  // it, so the row shows cash plus holdings — converted from each holding's own
+  // currency into the wallet's.
+  const wallet = data.wallets.find((w) => w.id === 'w_invest');
+  const cash = walletTotal(data, wallet);
+  const holdings = data.holdings
+    .filter((h) => data.accounts.some((a) => a.id === h.accountId && a.walletId === wallet.id))
+    .reduce((s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit), 0);
+  assert.ok(Math.abs(walletValue(data, wallet) - (cash + holdings)) < 0.01);
+  assert.ok(walletValue(data, wallet) > cash, 'the positions are in the figure, not just the cash');
+});
+
+test('walletValue on a cash wallet is just its balance', () => {
+  const everyday = data.wallets.find((w) => w.id === 'w_everyday');
+  assert.ok(Math.abs(walletValue(data, everyday) - walletTotal(data, everyday)) < 0.01);
+});
+
+/* ---------------- per-currency breakdown ---------------- */
+
+test('a single-currency wallet breaks down to one line, in its own currency', () => {
+  const everyday = data.wallets.find((w) => w.id === 'w_everyday');
+  const lines = walletValueByCurrency(data, everyday.id);
+  assert.equal(lines.length, 1, 'a GBP-only wallet has one line');
+  assert.equal(lines[0].currency, 'GBP');
+  // The line equals the wallet's total: with nothing to convert, the breakdown
+  // and the sum are the same number.
+  assert.ok(Math.abs(lines[0].total - walletValue(data, everyday)) < 0.01);
+});
+
+test('a multi-currency investment wallet breaks down per currency, not summed', () => {
+  // The point of the change: an investment wallet holding GBP and USD must show
+  // both, each in its own currency, rather than one converted figure.
+  const invest = data.wallets.find((w) => w.id === 'w_invest');
+  const lines = walletValueByCurrency(data, invest.id);
+  const currencies = lines.map((l) => l.currency).sort();
+  assert.deepEqual(currencies, ['GBP', 'USD'], 'both currencies are represented');
+
+  const usd = lines.find((l) => l.currency === 'USD');
+  // The USD line is a dollar figure: it holds the USD account's cash and the
+  // value of NVDA, both in dollars. It is not restated into sterling.
+  assert.ok(usd.total > 260, 'the USD line includes the position, not just the cash');
+  assert.ok(usd.total < 10_000, 'the USD line is a dollar figure, not a sterling one');
+});
+
+test('the per-currency lines add up to the wallet total once converted', () => {
+  // The lines are the honest view; the converted total is the convenience. They
+  // must describe the same money, or one of them is wrong.
+  const invest = data.wallets.find((w) => w.id === 'w_invest');
+  const lines = walletValueByCurrency(data, invest.id);
+  const summed = lines.reduce(
+    (sum, l) => sum + conv(l.total, l.currency, invest.currency, data.rates.gbpPerUnit),
+    0,
+  );
+  assert.ok(Math.abs(summed - walletValue(data, invest)) < 0.01,
+    `lines convert to ${summed}, wallet total is ${walletValue(data, invest)}`);
+});
+
+test('an empty wallet has no lines rather than a zero in a guessed currency', () => {
+  const empty = { ...data, accounts: [], holdings: [] };
+  assert.deepEqual(walletValueByCurrency(empty, 'w_invest'), []);
+});
+
+test('the lines are ordered largest first', () => {
+  const invest = data.wallets.find((w) => w.id === 'w_invest');
+  const lines = walletValueByCurrency(data, invest.id);
+  for (let i = 1; i < lines.length; i++) {
+    assert.ok(Math.abs(lines[i - 1].total) >= Math.abs(lines[i].total), 'lines are not sorted');
+  }
+});
+
+test('an investment holding in another currency is converted into the wallet\'s', () => {
+  // The demo's wallet is GBP and some of its instruments are priced in USD and
+  // EUR. A raw sum would add dollars to pounds; the figure must convert first.
+  const wallet = data.wallets.find((w) => w.id === 'w_invest');
+  const foreign = data.holdings.find(
+    (h) => h.currency !== wallet.currency && data.accounts.some((a) => a.id === h.accountId && a.walletId === wallet.id),
+  );
+  assert.ok(foreign, 'the demo needs a foreign-currency holding in the investment wallet');
+  const raw = holdingValue(foreign, foreign.price);
+  const converted = conv(raw, foreign.currency, wallet.currency, data.rates.gbpPerUnit);
+  assert.notEqual(raw, converted, 'the two are only equal if no conversion happened');
+});
+
+test('the demo holds investments in more than one currency', () => {
+  const invest = data.wallets.find((w) => w.investment);
+  const held = data.holdings.filter((h) => data.accounts.some((a) => a.id === h.accountId && a.walletId === invest.id));
+  const currencies = new Set(held.map((h) => h.currency));
+  assert.ok(currencies.size >= 2, `the investment wallet holds only ${[...currencies].join(', ')}`);
+  assert.ok(
+    held.some((h) => h.kind !== 'Stock'),
+    'and it holds something other than stocks, in the wallet beside the pie',
+  );
 });
 
 /* ---------------- live quotes in the derived figures ---------------- */

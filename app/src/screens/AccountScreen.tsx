@@ -34,12 +34,20 @@ export function AccountScreen({ id }: { id: string }) {
   const tx = data.transactions.filter((t) => t.accountId === id);
   const transfers = transfersOf(data, id);
   const holdings = holdingsOf(data, id);
-  // Live quotes when the feed is on, the stored price otherwise. The account
-  // currency is the holdings' currency here, so no conversion is needed for the
-  // portfolio line — it is already in the account's own units.
+  // Live quotes when the feed is on, the stored price otherwise. A holding may
+  // be priced in a currency other than the account's — a USD stock held from a
+  // GBP account — so each is converted into the account's currency before it is
+  // added. Without that a dollar figure would be summed into a sterling total at
+  // par, and the hero would be a number of no currency at all.
   const priceOfHolding = (h: (typeof holdings)[number]) => holdingPrice(data, h).price;
-  const portfolio = holdings.reduce((sum, h) => sum + holdingValue(h, priceOfHolding(h)), 0);
-  const cost = holdings.reduce((sum, h) => sum + holdingCost(h), 0);
+  const portfolio = holdings.reduce(
+    (sum, h) => sum + conv(holdingValue(h, priceOfHolding(h)), h.currency, account.currency, data.rates.gbpPerUnit),
+    0,
+  );
+  const cost = holdings.reduce(
+    (sum, h) => sum + conv(holdingCost(h), h.currency, account.currency, data.rates.gbpPerUnit),
+    0,
+  );
   const showConv = account.currency !== app.displayCurrency;
 
   // An account's stored balance is its **uninvested cash**, not what it is worth.

@@ -37,6 +37,8 @@ export const KIND_COLORS: Record<string, string> = {
   'Money market': '#00b8d9',
   Crypto: '#f5a524',
   Bond: '#e5484d',
+  'Fixed deposit': '#12a150',
+  'Treasury bill': '#8b5cf6',
 };
 
 /** Colours by sector, for the sector view of the allocation pie. Kept distinct

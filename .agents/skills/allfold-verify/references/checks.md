@@ -27,6 +27,13 @@ Checks:
   screen shows one combined total. Combining across currencies while the copy
   claims nothing is added across currencies is a FAIL even if every symbol is
   individually correct.
+- **The Wallets "Combined view" reconciles.** Each per-currency row must show
+  that currency's cash *plus* the investments held in it (`LedgerTotals.value`),
+  and every currency an account sits in must appear. Convert each row into the
+  display currency and sum: the total must equal the "Estimated total"
+  (`netWorth`). FAIL if the rows show cash alone — they then fall short by the
+  whole portfolio, which is what a cash-only GBP row (£21,479) did against a
+  £46,856 estimate.
 
 ## 1b. One currency per wallet — correctness gate
 
@@ -39,10 +46,13 @@ looked right on the demo data (whose investment wallet happens to be named
 Run each of these against a **user-created** wallet, not the seeded one — the
 seeded ids hide the bug.
 
-- **Every wallet is single-currency.** For each wallet, the set of account
-  currencies inside it must equal `{wallet.currency}`. FAIL if any account's
-  currency differs from its wallet's. Check the live data, not just the screen:
-  a mismatched account is exactly what a later total will silently blend.
+- **Every non-investment wallet is single-currency.** For each wallet that is not
+  flagged `investment`, the set of account currencies inside it must equal
+  `{wallet.currency}`. FAIL if any account's currency differs from its wallet's.
+  Check the live data, not just the screen: a mismatched account is exactly what
+  a later total will silently blend. An **investment wallet is the one carve-out**
+  (`currencyMismatch` exempts it): it may hold accounts in several currencies, so
+  it is checked by the next bullet instead.
 - **A wallet's hero equals its parts.** The figure in the wallet hero must equal
   the sum of that wallet's own accounts (plus, for an investment wallet, the
   holdings inside them). FAIL if the hero and the donut disagree — they once

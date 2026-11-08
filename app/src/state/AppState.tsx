@@ -29,15 +29,18 @@ import {
   addAccount as addAccountOp, addAccountWithWallet as addAccountWithWalletOp,
   addCategory as addCategoryOp, addHolding as addHoldingOp,
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
+  createPie as createPieOp,
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
   deleteHolding as deleteHoldingOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
   recordTrade as recordTradeOp,
   deleteWallet as deleteWalletOp,
   editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
+  setPieTargets as setPieTargetsOp,
   setTransferToAmount as setTransferToAmountOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
+  type PieInput,
   type TradeInput,
   type Result, type TransactionInput, type TransactionPatch, type TransferInput, type TransferPatch,
   type WalletInput,
@@ -157,6 +160,13 @@ interface AppState {
   /** Record a buy or a sell: moves the account's cash and the position together,
       and keeps the trade as history. */
   recordTrade: (input: TradeInput) => Result;
+
+  /** Create a pie: its investment wallet, the account the slices sit in, and the
+      slices themselves, all in one step. The slices start unfunded. */
+  createPie: (input: PieInput) => Result;
+  /** Set the target weights of a pie's slices, by holding id. The whole set at
+      once, because the weights are a mix that must sum to 100. */
+  setPieTargets: (weights: Record<string, number>) => Result;
 
   addCategory: (input: CategoryInput) => Result;
   updateCategory: (id: string, patch: CategoryPatch) => Result;
@@ -472,6 +482,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     updateHolding: (id, patch) => apply((d) => updateHoldingOp(d, id, patch)),
     deleteHolding: (id) => apply((d) => deleteHoldingOp(d, id)),
     recordTrade: (input) => apply((d) => recordTradeOp(d, input)),
+
+    createPie: (input) => apply((d) => createPieOp(d, input)),
+    setPieTargets: (weights) => apply((d) => setPieTargetsOp(d, weights)),
 
     addCategory: (input) => apply((d) => addCategoryOp(d, input)),
     updateCategory: (id, patch) => apply((d) => updateCategoryOp(d, id, patch)),

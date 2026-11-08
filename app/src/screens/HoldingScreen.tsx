@@ -22,10 +22,12 @@ import { Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue } from '../logic/finance';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
+import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
+import type { Holding } from '../types';
 
 export function HoldingScreen({ id }: { id: string }) {
   const app = useApp();
@@ -48,6 +50,13 @@ export function HoldingScreen({ id }: { id: string }) {
   const gain = value - cost;
   const up = gain >= 0;
   const account = data.accounts.find((a) => a.id === h.accountId);
+
+  // A fixed-term investment is not traded and has no market price, so the
+  // break-even and price cards below say nothing about it. It gets its own
+  // screen: what went in, what accrues, and when it matures.
+  if (h.term) {
+    return <TermHoldingScreen holding={h} accountName={account?.name} />;
+  }
   const day = holdingDayChange(data, h);
   const dayPct = holdingDayChangePct(data, h);
   // Three states, not two: a live quote; the feed is on but has no quote for
@@ -257,6 +266,73 @@ export function HoldingScreen({ id }: { id: string }) {
   );
 }
 
+/** A fixed deposit or treasury bill, opened.
+
+    A different screen from a quoted position, because it is a different kind of
+    thing. There is no break-even price — nothing is bought or sold after the
+    start — and no day change. What matters is what went in, what it is worth
+    today as the interest accrues, and when it matures. */
+function TermHoldingScreen({ holding, accountName }: { holding: Holding; accountName?: string }) {
+  const app = useApp();
+  const nav = useNav();
+  const { palette: p } = useTheme();
+  const { data } = app;
+  const term = holding.term!;
+  const today = ymd(data.today);
+  const value = termAccruedValue(term, today);
+  const interest = termInterest(term);
+  const accrued = termAccruedInterest(term, today);
+  const matured = termMatured(term, today);
+  const rate = termRate(term);
+  const days = daysBetween(term.start, term.maturity);
+  const daysToGo = daysBetween(today, term.maturity);
+  const progress = days && days > 0 ? Math.min(1, Math.max(0, (days - (daysToGo ?? 0)) / days)) : 0;
+
+  return (
+    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+      <Card>
+        <Text style={[s.label, { color: p.text2 }]}>
+          {holding.kind.toUpperCase()} · {holding.currency}
+        </Text>
+        <Figure text={figure(value, holding.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
+        <Text style={[s.pctline, { color: p.text2 }]}>
+          {matured ? 'Matured' : 'Accrued so far'} · {figure(accrued, holding.currency, ROW_ROOM)} of{' '}
+          {figure(interest, holding.currency, ROW_ROOM)} interest
+        </Text>
+        <View style={[s.bar, { backgroundColor: p.surface3, marginTop: 10 }]}>
+          <View style={[s.barFill, { width: `${progress * 100}%`, backgroundColor: p.accent }]} />
+        </View>
+        <Text style={[s.indicator, { color: p.text3 }]}>
+          {holding.name} · {term.start} → {term.maturity}
+        </Text>
+      </Card>
+
+      <Card>
+        <Stat title="Principal" sub="what went in" value={figure(term.principal, holding.currency, ROW_ROOM)} />
+        <Stat title="Face value at maturity" sub="principal plus interest" value={figure(term.faceValue, holding.currency, ROW_ROOM)} />
+        <Stat title="Total interest" sub="over the whole term" value={figure(interest, holding.currency, ROW_ROOM)} valueColor={p.pos} />
+        <Stat title="Accrued interest" sub={matured ? 'the term has matured' : 'earned so far'} value={figure(accrued, holding.currency, ROW_ROOM)} valueColor={p.pos} />
+        {rate !== undefined ? (
+          <Stat title="Annual rate" sub="simple interest" value={`${rate.toFixed(2)}%`} />
+        ) : null}
+        <Stat
+          title={matured ? 'Matured on' : 'Matures in'}
+          sub={matured ? 'the money is due' : term.maturity}
+          value={matured ? term.maturity : daysToGo !== undefined ? `${daysToGo} days` : '—'}
+        />
+        {days !== undefined ? <Stat title="Term length" value={`${days} days`} /> : null}
+        <Stat title="Account" value={accountName ?? '—'} last />
+      </Card>
+
+      <Card>
+        <View style={s.actions}>
+          <Action label="Edit terms" onPress={() => nav.push({ name: 'editHolding', id: holding.id })} />
+        </View>
+      </Card>
+    </ScrollView>
+  );
+}
+
 /** A plain action button for the pair on a position. Not the form Button, which
     is built for a sheet's full-width layout. */
 function Action({ label, onPress, tone }: { label: string; onPress: () => void; tone?: string }) {
@@ -309,6 +385,8 @@ const s = StyleSheet.create({
   big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
   pctline: { fontSize: type.small, fontFamily: font.bold, marginTop: 5 },
   indicator: { fontSize: type.tiny, marginTop: 4 },
+  bar: { height: 8, borderRadius: 99, overflow: 'hidden' },
+  barFill: { height: 8, borderRadius: 99 },
   beHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   beTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   beLink: { fontSize: type.label },

@@ -24,7 +24,7 @@
 
 import type {
   Account, AccountType, Budget, Category, Holding, HoldingKind, Instrument, Planned,
-  Trade, TradeSide, Transaction, Transfer, Wallet,
+  Term, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
@@ -76,6 +76,20 @@ interface StoredHolding {
   /** Optional: the target share of the holding's pie, in percent. Absent means
       even split, so a blob written before pies existed loads unchanged. */
   targetWeight?: number;
+  /** Optional: the terms of a fixed deposit or treasury bill. Absent on every
+      other kind, so a blob written before these existed loads unchanged. */
+  term?: StoredTerm;
+}
+
+/** The terms as stored: the two money figures are minor units of the holding's
+    currency, like every other amount; the rate is a plain percent, not money, so
+    it is a bare number. */
+interface StoredTerm {
+  principalMinor: number;
+  faceValueMinor: number;
+  start: string;
+  maturity: string;
+  rate?: number;
 }
 
 /** A transaction as stored: the amount is minor units of the account's currency,
@@ -148,6 +162,11 @@ interface StoredPlanned {
 
 export interface StoredData {
   version: 1;
+  /** Which catalogue the categories were seeded from. A blob written before
+      this field existed is treated as version 0 and topped up on load, so a
+      release that adds categories reaches an existing install instead of
+      leaving the picker short. See `mergeCatalogue`. */
+  catalogueVersion?: number;
   wallets: Wallet[];
   accounts: StoredAccount[];
   holdings: StoredHolding[];
@@ -189,7 +208,18 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const ACCOUNT_TYPES: readonly AccountType[] = [
   'Bank', 'Cash', 'Credit card', 'Savings', 'Investment', 'Crypto', 'Loan', 'Asset', 'Other',
 ];
-const HOLDING_KINDS: readonly HoldingKind[] = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto'];
+const HOLDING_KINDS: readonly HoldingKind[] = [
+  'Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill',
+];
+
+const okTerm = (v: unknown): boolean => {
+  const t = v as StoredTerm;
+  return (
+    !!t && isNum(t.principalMinor) && isNum(t.faceValueMinor) &&
+    isStr(t.start) && isStr(t.maturity) &&
+    (t.rate === undefined || isNum(t.rate))
+  );
+};
 
 /** Keep only the entries that pass `ok`. Used for every list, so one bad row
     cannot discard the rest. */
@@ -211,6 +241,7 @@ const okHolding = (v: unknown): boolean => {
     !!h && isStr(h.id) && isStr(h.accountId) && HOLDING_KINDS.includes(h.kind) &&
     isStr(h.symbol) && isNum(h.qty) && isNum(h.avgMinor) && isNum(h.priceMinor) &&
     isKnownCurrency(h.currency) &&
+    (h.term === undefined || okTerm(h.term)) &&
     (h.targetWeight === undefined || (isNum(h.targetWeight) && h.targetWeight >= 0))
   );
 };
@@ -293,6 +324,11 @@ export function parseStored(raw: unknown): StoredData | null {
   });
   return {
     version: 1,
+    // Carried through, not dropped: `loadData` compares it to decide whether the
+    // blob predates the current catalogue. A rebuilt object that omitted it would
+    // read as version 0 on every load, so the top-up would run forever and a
+    // deleted category would come back each time.
+    ...(typeof d.catalogueVersion === 'number' ? { catalogueVersion: d.catalogueVersion } : {}),
     wallets,
     accounts: keep<StoredAccount>(d.accounts, okAccount),
     holdings: keep<StoredHolding>(d.holdings, okHolding),
@@ -318,15 +354,57 @@ export function parseStored(raw: unknown): StoredData | null {
   };
 }
 
+/** The catalogue version the shipped categories represent. Bump this whenever
+    `CATEGORY_CATALOGUE` gains entries, so an existing install tops up on the next
+    load instead of keeping the list it was seeded with. */
+export const CATALOGUE_VERSION = 1;
+
+/** Add catalogue categories the user does not already have.
+
+    Categories are the app's own list (see `data/categories.ts`), but a stored
+    blob is authoritative for what the user has: they may have renamed, deleted or
+    added their own. So this adds by *name* and never overwrites — a category the
+    user already has, whatever they did to its emoji or colour, is left alone.
+
+    A subcategory is matched within its parent, matching how `addCategory` decides
+    a duplicate: two "Coffee" under different parents are different labels, so a
+    name alone cannot decide whether the user already has this one.
+
+    Used only when the blob's `catalogueVersion` is behind, so a user who deletes
+    a seeded category does not get it back on the next load — that would make
+    deletion impossible to make stick. */
+export function mergeCatalogue(categories: Category[]): Category[] {
+  const key = (name: string, parentId?: string) =>
+    `${parentId ?? ''}\u0000${name.trim().toLowerCase()}`;
+  const have = new Set(categories.map((c) => key(c.name, c.parentId)));
+  const idTaken = new Set(categories.map((c) => c.id));
+
+  const added: Category[] = [];
+  for (const c of catalogueCategories()) {
+    if (have.has(key(c.name, c.parentId))) continue;
+    // A user category may already hold the id the catalogue derives (they typed
+    // the same name by hand). Reusing it would make two categories with one id,
+    // so the catalogue entry is skipped rather than creating an ambiguity.
+    if (idTaken.has(c.id)) continue;
+    idTaken.add(c.id);
+    added.push(c);
+  }
+  return added.length === 0 ? categories : [...categories, ...added];
+}
+
 /** Bring a stored blob up to the one-currency-per-wallet rule.
 
     Blobs written before that rule existed may have a wallet with no currency, or
     a wallet holding accounts in several. Rather than drop those accounts — which
-    would take the user's money off screen — a multi-currency wallet is split into
-    one wallet per currency, each keeping the name with the currency appended, and
-    each account follows its currency into the wallet that holds it. A wallet with
-    no accounts at all is given the fallback currency (the user's primary), since
-    a wallet must have one and there is nothing to contradict.
+    would take the user's money off screen — a multi-currency *plain* wallet is
+    split into one wallet per currency, each keeping the name with the currency
+    appended, and each account follows its currency into the wallet that holds it.
+    A wallet with no accounts at all is given the fallback currency (the user's
+    primary), since a wallet must have one and there is nothing to contradict.
+
+    An investment wallet is left whole. It is the one wallet allowed to hold
+    several currencies — its own is the reporting currency its total and pie are
+    shown in — so splitting it would break the single thing that makes it a pie.
 
     The split-off wallets get ids derived from the original and the currency, so
     re-running the migration on the same blob is stable rather than creating a new
@@ -342,6 +420,12 @@ export function singleCurrencyWallets(
   for (const w of wallets) {
     const held = accounts.filter((a) => a.walletId === w.id);
     const currencies = [...new Set(held.map((a) => a.currency))];
+    if (w.investment) {
+      // Kept whole. It needs a reporting currency if it somehow has none; the
+      // first currency it holds, or the fallback, will do.
+      out.push({ ...w, currency: w.currency ?? currencies[0] ?? fallback });
+      continue;
+    }
     if (currencies.length === 0) {
       out.push({ ...w, currency: w.currency ?? fallback });
       continue;
@@ -372,6 +456,7 @@ export function singleCurrencyWallets(
 export function toStored(data: LoadedData): StoredData {
   return {
     version: 1,
+    catalogueVersion: CATALOGUE_VERSION,
     wallets: data.wallets,
     categories: data.categories,
     accounts: data.accounts.map((a) => ({
@@ -384,6 +469,17 @@ export function toStored(data: LoadedData): StoredData {
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
       ...(h.targetWeight !== undefined ? { targetWeight: h.targetWeight } : {}),
+      ...(h.term
+        ? {
+            term: {
+              principalMinor: toMinor(h.term.principal, h.currency),
+              faceValueMinor: toMinor(h.term.faceValue, h.currency),
+              start: h.term.start,
+              maturity: h.term.maturity,
+              ...(h.term.rate !== undefined ? { rate: h.term.rate } : {}),
+            },
+          }
+        : {}),
     })),
     transactions: data.transactions
       // An amount with no account has no currency to be a minor unit of, so the
@@ -472,6 +568,17 @@ export function fromStored(s: StoredData): LoadedData {
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
       ...(h.targetWeight !== undefined ? { targetWeight: h.targetWeight } : {}),
+      ...(h.term
+        ? {
+            term: {
+              principal: fromMinor(h.term.principalMinor, h.currency),
+              faceValue: fromMinor(h.term.faceValueMinor, h.currency),
+              start: h.term.start,
+              maturity: h.term.maturity,
+              ...(h.term.rate !== undefined ? { rate: h.term.rate } : {}),
+            },
+          }
+        : {}),
     })),
     transactions: s.transactions
       .filter((t) => byId.has(t.accountId))
@@ -595,8 +702,14 @@ export function loadData(
     // user's primary currency, so a currency-less wallet lands on the one they
     // actually use rather than a hardcoded GBP.
     const migrated = singleCurrencyWallets(data.wallets, data.accounts, fallback);
+    // Top up categories the blob predates. Same rule as above: migrated in
+    // memory, not written back on a read — the next real save persists it.
+    const categories =
+      (parsed.catalogueVersion ?? 0) < CATALOGUE_VERSION
+        ? mergeCatalogue(data.categories)
+        : data.categories;
     return {
-      data: { ...data, wallets: migrated.wallets, accounts: migrated.accounts },
+      data: { ...data, wallets: migrated.wallets, accounts: migrated.accounts, categories },
       seeded: false,
     };
   }

@@ -17,6 +17,10 @@ knows what a command does. Requirements arrive incrementally, driven by him usin
 the app and reporting what looks wrong. When he reports a bug, his description is
 usually accurate and the cause is usually one step away from where he saw it.
 
+**When a new instruction arrives mid-task, queue it — do not stop and switch.**
+Finish the work in flight, then pick the queued item up. He sends requirements in
+bursts and expects them collected, not interleaved.
+
 ## Locked decisions (do not re-litigate without asking)
 
 - **Name:** Allfold
@@ -41,8 +45,9 @@ usually accurate and the cause is usually one step away from where he saw it.
 - **Wipe after failed attempts:** build the setting, default OFF.
 - **Unlock:** biometric/passkey first, PIN fallback.
 - **Flip to hide:** yes, T212-style. Motion sensors, foreground only.
-- **Themes:** light / dark / system only. System preference respected from the
-  start.
+- **Themes:** light / dark / system only. **Dark is the default** — the design is
+  near-black, so a first launch opens dark rather than following the device.
+  Light and system are one tap away in Settings and the choice sticks.
 - **Import:** CSV (with mapping wizard) → QIF → OFX → XLSX → JSON.
 - **Feature parity target:** all Wallet by BudgetBakers features (see the README
   roadmap).
@@ -53,7 +58,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 227 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 338 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -310,6 +315,12 @@ Two gotchas found while testing:
   second EUR account. Test rules about investment-wallet identity, per-currency
   wallet grouping, and transfer destinations against `stressDemo()`, not
   `demoData()` — the seeded ids make an id-prefix test pass by luck.
+- **The demo holdings are not all GBP, and not all stocks.** `demoData()` puts an
+  S&P 500 ETF in EUR, a fund in USD and a coin in GBP beside the four stocks, so
+  the stock-only pie, the multi-currency conversion and the wallet's all-kinds
+  donut are all exercised by the seed rather than only by a test fixture. Demo
+  holdings equal the sum of demo trades — add a trade with a holding, not just a
+  holding, or the position and its history disagree.
 
 ## Editing rules (Phase 3)
 
@@ -361,7 +372,11 @@ They do no I/O and read no React state, so they are tested directly in
   estimate. Enforced in the mutations: `addAccount`/`updateAccount` refuse an
   off-currency account, and `updateWallet` refuses a pin while the wallet already
   holds another currency. The account editor follows the wallet into its pin so the
-  common path never hits the refusal.
+  common path never hits the refusal. **An investment wallet is the one carve-out**
+  (`currencyMismatch` returns null for it): it may hold accounts in several
+  currencies, each shown in its own, because an instrument need not be priced in
+  the wallet's reporting currency. There the hero converts per account and leads
+  with a per-currency line rather than one blended figure.
 - **A transfer moves both legs at once.** `addTransfer`/`editTransfer`/
   `deleteTransfer` adjust both balances together, each in its own currency. A
   cross-currency transfer stores `fromAmount` and `toAmount` separately and records
@@ -523,7 +538,11 @@ These have all bitten. Each cost real debugging time.
   `DEFAULT_ACTIVE` (GBP/USD/EUR/NGN/JPY) on screen, so a first run opened on four
   empty ledgers the user never asked for. `chosenCurrencies` is unit-tested; the
   `completeOnboarding` call is the thin part.
-- **Theme is deliberately not asked.** It follows the device from the start.
+- **Theme is deliberately not asked.** Onboarding stays one screen, so no theme
+  step exists — the app opens on the dark default and Settings switches it. The
+  earlier note here said it "follows the device from the start"; that changed when
+  dark became the default. "Not asked" is the invariant; what the unasked default
+  *is* lives in `ThemeProvider` (`DEFAULT_THEME`), not in onboarding.
 
 ### Categories and icons
 
@@ -562,8 +581,11 @@ Jeremy's answers, 2026-11-06, to the four open questions:
 1. **Provider:** the free/fast one with the shortest delay, accepting that a
    swappable adapter can be replaced later if it disappoints.
 2. **Search:** full symbol lookup, not a fixed list.
-3. **Pie:** one allocation pie covering stocks *and* ETFs together, and holdings
-   may sit in different currencies inside it.
+3. **Pie:** a *stock* allocation pie — **revised 2026-11-08**. The original
+   answer was "stocks *and* ETFs together"; Jeremy narrowed it to **stocks only**.
+   A pie is a stock mix; ETFs, funds, money market and crypto are other
+   investments and sit in the wallet *beside* the pie. Holdings may still sit in
+   different currencies inside it.
 4. **Approach:** start with the established REST option; change it only if the data
    is not good enough.
 
@@ -573,12 +595,14 @@ Consequences built to:
   app does not pretend to read the broker. A "pie" is therefore an allocation the
   user builds, which is exactly what the allocation donut already is — no broker
   link is needed for the pie feature.
-- **The allocation pie groups three ways.** By kind (instrument type), by holding
-  (what you own), and by sector (the Trading 212 exposure view). A holding with no
-  sector — a hand-entered instrument has no catalogue entry to take one from —
-  lands in `UNCLASSIFIED_SECTOR` rather than being dropped, so every grouping's
-  slices still sum to the portfolio value. All three live in `finance.ts`
-  (`allocationByKind` / `allocationByHolding` / `allocationBySector`).
+- **The Invest tab's allocation donut groups three ways.** By kind (instrument
+  type), by holding (what you own), and by sector (the Trading 212 exposure view).
+  A holding with no sector — a hand-entered instrument has no catalogue entry to
+  take one from — lands in `UNCLASSIFIED_SECTOR` rather than being dropped, so
+  every grouping's slices still sum to the portfolio value. All three live in
+  `finance.ts` (`allocationByKind` / `allocationByHolding` / `allocationBySector`).
+  This is the *whole portfolio* and covers every kind. It is not the pie: a pie
+  (below) is one investment wallet's stocks and nothing else.
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
   module, so swapping providers touches one file. `Holding.price` stays the
@@ -933,10 +957,16 @@ portfolio added on top. It is deliberately not one of the ledger figures and it
 changes with the primary currency, so it looks like a large odd number
 (`$49,044.18` for the demo data with a USD primary). That is the number to explain
 when someone asks "where is this figure coming from" — it is not a bug, it is the
-sum of the demo seed converted. Two consequences worth remembering:
+sum of the demo seed converted. Three consequences worth remembering:
 
-- the demo data ships 13 accounts across GBP/USD/EUR/NGN/JPY and 10 holdings, so
+- the demo data ships 14 accounts across GBP/USD/EUR/NGN/JPY and 13 holdings, so
   the estimate is five figures whatever the primary is;
+- the per-currency rows **reconcile with the estimate**: each row shows that
+  currency's cash *plus* the investments held in it (`LedgerTotals.value`), and
+  the rows are every currency an account sits in, not only the user's chosen
+  ledgers. Showing cash alone (`balance`) left the rows short by the whole
+  portfolio — GBP read £21,479 against a £46,856 estimate. A regression test
+  ("the per-currency values sum to net worth") pins the sum;
 - `netWorth` excludes accounts in investment wallets, found by the wallet's
   `investment` flag — **not** by an id prefix. An earlier version tested
   `walletId.startsWith('w_invest')`, which only worked because the seed wallet
@@ -968,11 +998,40 @@ was shut and leave the user's own figures untouched.
 ### A pie is an investment wallet, not a separate record
 
 Trading 212's "pie" is modelled as the investment wallet the app already has:
-`investment: true` makes a wallet a pie, its holdings are the slices, and
-`Holding.targetWeight` (percent, optional) is the target weight. There is
+`investment: true` makes a wallet a pie, its **Stock** holdings are the slices,
+and `Holding.targetWeight` (percent, optional) is the target weight. There is
 deliberately **no separate `Pie` record** — a parallel object would have to be
 kept in step with the wallets, and the wallet already groups accounts and shows
 one total, which is exactly what a pie is.
+
+**A pie is a stock mix, and nothing else** (Jeremy, 2026-11-08). Only
+`kind === 'Stock'` holdings are slices. The question a pie answers is "what share
+of my *equities* is each company meant to be", so a target weight on an ETF, a
+fund, a money-market line or a coin would say something the user did not mean.
+Those sit in the wallet **beside** the pie and are not weighed. Two consequences:
+
+- `pieSlicesForWallet` and the weight editor both go through
+  `stockHoldingsForWallet`, the single definition of "what a pie is made of", so
+  the screen and the editor cannot disagree.
+- The mutation layer **enforces** it: `createPie` refuses a non-Stock slice and
+  `setPieTargets` refuses a weight on a non-Stock holding. Weighing an ETF is not
+  a silent no-op that vanishes on the next render — it is a refusal that says why.
+  A ready-made template is stock-only for the same reason (`createPie` would
+  otherwise reject the copy).
+
+The wallet's own donut (`walletAllocationByKind`) still shows *every* kind, cash
+included, because "what is this wallet made of" is a different question from
+"what is my stock mix". Two charts, two questions — do not point one at the
+other's data.
+
+**An investment wallet is a wallet, and it is listed with the others.**
+`WalletsScreen` filters nothing: an investment wallet appears in the Wallets tab
+alongside the everyday and savings wallets, in its own currency's ledger, with an
+`investments` tag in the subtitle. It used to be hidden there and reachable only
+as a "pie" on the Invest tab, which read as though it were a different kind of
+object rather than a wallet that holds investments. Its row uses `walletValue`,
+not `walletTotal`: a wallet's stored balance is the *uninvested* cash, so the
+balance alone would understate an investment wallet by everything in it.
 
 `logic/pie.ts` holds the arithmetic and the vocabulary:
 
@@ -982,9 +1041,9 @@ one total, which is exactly what a pie is.
   (tolerance 0.01, because 33.33+33.33+33.34 floats to 99.99999999999999); an
   unbalanced pie cannot be rebalanced, so the editor must say so rather than
   normalising a figure the user set.
-- **actual weight** — the slice's value as a share of the pie, converted into
-  the *pie's* currency. Instruments may be in other currencies even though the
-  wallet is single-currency, so a USD stock in a GBP pie is converted here.
+- **actual weight** — the stock slice's value as a share of the pie, converted
+  into the *pie's* currency. Instruments may be in other currencies even though
+  the wallet is single-currency, so a USD stock in a GBP pie is converted here.
 - **drift** — `actual - target`, in percentage points.
 - **balance score** — `10 - totalDrift/10`, clamped at 0. A perfect match is 10.
 
@@ -992,6 +1051,29 @@ one total, which is exactly what a pie is.
 **advisory only**: it returns a list, and nothing in it touches the dataset.
 Auto-executing trades is the kind of feature where a bug spends real money, so
 the app shows the moves and the user records them.
+
+**The screens.** `PieScreen` is a pushed screen with two chips — *Overview*
+(donut, balance score, rebalance list) and *Holdings* (slice, target, actual,
+drift per row). `PieEditor` is the `editPie` sheet and serves both moments:
+`id: 'new'` offers the templates from `data/pieTemplates.ts`, and any other id
+edits that investment wallet's target weights. `InvestScreen` lists pies under
+**PIES** with a "+ New pie" action, and `WalletScreen` shows an investment wallet
+an **"Open as a pie"** row — the wallet and the pie are the same record, so both
+doors lead to `PieScreen` for the same id.
+
+**Manual instrument entry.** `HoldingEditor` searches the catalogue first and,
+when nothing matches, offers "Enter it by hand": symbol, name, kind, sector,
+quantity and prices. This is what makes the pie feature usable without the
+catalogue, and it is the honest shape of Trading 212's no-API limit — a user with
+a private fund or an unlisted holding can still record it. A hand-entered
+instrument has no sector unless one is typed, so it lands in
+`UNCLASSIFIED_SECTOR` (see the allocation note above).
+
+**The save button gates on `picked`, not `pick`.** `pick` is the catalogue
+selection and stays null on the hand-entry path, so gating on it disabled "Add
+holding" for exactly the users the manual path exists for. `picked` is the
+resolved instrument for either path. Caught in the browser, not by a unit test —
+the mutation layer was correct all along; the sheet was the bug.
 
 ### Known gaps
 

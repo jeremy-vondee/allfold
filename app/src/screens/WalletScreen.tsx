@@ -1,8 +1,11 @@
 /* Allfold — a wallet, opened.
 
-   Ported from the prototype's screenWallet. A wallet holds one currency, so
-   everything in it adds up exactly: the hero, the accounts and the donut are all
-   in the wallet's currency, and nothing is converted or blended. */
+   Ported from the prototype's screenWallet. A wallet reports in one currency:
+   for a plain wallet that is the only currency it holds, so everything in it
+   adds up exactly — the hero, the accounts and the donut, nothing converted. An
+   investment wallet is the carve-out: it may hold accounts in several currencies,
+   so each account is shown in its own currency and the hero and donut convert
+   them into the wallet's reporting one. */
 
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -10,13 +13,13 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Avatar, Card, Hero, HeroAmount, HeroLabel, Row, SectionHead,
+  Avatar, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead,
 } from '../ui/components';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { walletAllocationByKind } from '../logic/finance';
+import { walletAllocationByKind, walletValueByCurrency } from '../logic/finance';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -45,7 +48,11 @@ export function WalletScreen({ id }: { id: string }) {
 
   const cur = wallet.currency;
   const list = data.accounts.filter((a) => a.walletId === id);
-  const cash = list.reduce((sum, a) => sum + a.balance, 0);
+  // The currencies the wallet's accounts are actually in. A plain wallet holds
+  // exactly one (its own); an investment wallet may hold several, and then the
+  // heading names them rather than claiming a currency some accounts are not in.
+  const heldCurrencies = [...new Set(list.map((a) => a.currency))];
+  const cash = list.reduce((sum, a) => sum + conv(a.balance, a.currency, cur, data.rates.gbpPerUnit), 0);
 
   // The donut, and the figure above it, must describe the same money.
   //
@@ -71,13 +78,42 @@ export function WalletScreen({ id }: { id: string }) {
         color: CHART_COLORS[i % CHART_COLORS.length],
       }));
   const total = wallet.investment ? parts.reduce((sum, pt) => sum + pt.value, 0) : cash;
+  // What the wallet holds, per currency. When there is more than one, the hero
+  // leads with these lines rather than a single converted sum: each is a real
+  // figure in the currency it is actually held in.
+  const byCurrency = walletValueByCurrency(data, id);
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
-        <HeroLabel>{`${wallet.name.toUpperCase()} · ${cur}`}</HeroLabel>
-        <HeroAmount text={figure(total, cur, HERO_ROOM)} />
+        <HeroLabel>
+          {heldCurrencies.length > 1
+            ? `${wallet.name.toUpperCase()} · HELD IN ${heldCurrencies.join(' AND ')}`
+            : `${wallet.name.toUpperCase()} · ${cur}`}
+        </HeroLabel>
+        {/* One currency, one figure, nothing converted: this is the common case
+            and the number is exact, so it leads. */}
+        {byCurrency.length <= 1 ? (
+          <HeroAmount text={figure(total, cur, HERO_ROOM)} />
+        ) : (
+          <View style={s.heroLines}>
+            {byCurrency.map((l) => (
+              <View key={l.currency} style={s.heroLine}>
+                <HeroAmount text={figure(l.total, l.currency, HERO_ROOM)} size={type.hero - 10} />
+                <Text style={s.heroLineCur}>{l.currency}</Text>
+              </View>
+            ))}
+          </View>
+        )}
         <Text style={s.note}>{wallet.note}</Text>
+        {/* The wallet still needs one "what is it worth" figure — the pie is
+            meaningless without a common unit — so it is kept, but only as a
+            converted estimate and labelled as one, never as a bare total. */}
+        {byCurrency.length > 1 ? (
+          <Text style={s.heroTotal}>
+            ≈ {figure(total, cur, HERO_ROOM)} {cur} total · converted
+          </Text>
+        ) : null}
       </Hero>
 
       <SectionHead
@@ -88,12 +124,16 @@ export function WalletScreen({ id }: { id: string }) {
 
       <Card>
         <View style={s.donutWrap}>
-          <Donut parts={parts} centerValue={figure(total, cur, HERO_ROOM)} centerLabel="total" />
+          <Donut
+            parts={parts}
+            centerValue={figure(total, cur, HERO_ROOM)}
+            centerLabel={byCurrency.length > 1 ? `≈ ${cur} total` : 'total'}
+          />
           <Legend parts={parts} />
         </View>
       </Card>
 
-      <SectionHead title={`ACCOUNTS IN ${cur}`} />
+      <SectionHead title={heldCurrencies.length > 1 ? `ACCOUNTS IN ${heldCurrencies.join(', ')}` : `ACCOUNTS IN ${cur}`} />
       <Card>
         {list.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>No {cur} accounts in this wallet.</Text>
@@ -101,16 +141,40 @@ export function WalletScreen({ id }: { id: string }) {
           list.map((a, i) => (
             <Row
               key={a.id}
-              last={i === list.length - 1}
+              last={i === list.length - 1 && !wallet.investment}
               onPress={() => nav.push({ name: 'account', id: a.id })}
               avatar={<Avatar label={a.emoji} />}
               title={a.name}
               subtitle={`${a.type} · ${a.currency}`}
-              amount={<AmountText text={figure(a.balance, cur, ROW_ROOM)} />}
+              // Each account is shown in its OWN currency: its balance is a fact
+              // of that currency, and restating it in the wallet's reporting one
+              // would print a converted number as though it were the balance.
+              amount={<AmountText text={figure(a.balance, a.currency, ROW_ROOM)} />}
+              amountSub={
+                a.currency !== cur ? (
+                  <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
+                    ≈ {figure(conv(a.balance, a.currency, cur, data.rates.gbpPerUnit), cur, ROW_ROOM)}
+                  </Text></MaybeHidden>
+                ) : undefined
+              }
               right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
             />
           ))
         )}
+        {/* An investment wallet is a pie, and the thing you do with a pie is
+            check it against its target. That door sits inside the accounts card
+            so it is the last row of the wallet's own content, not a section that
+            pushes the accounts off the fold. */}
+        {wallet.investment ? (
+          <Row
+            onPress={() => nav.push({ name: 'pie', id: wallet.id })}
+            avatar={<Avatar label="⚖️" />}
+            title="Open as a pie"
+            subtitle="Target mix, drift and the moves to get back on target"
+            accessibilityLabel="Open as a pie"
+            right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+          />
+        ) : null}
         <Row
           last
           onPress={() => nav.push({ name: 'editAccount', id: `new:${wallet.id}` })}
@@ -129,7 +193,19 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 96 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 4 },
+  /** The per-currency lines on a multi-currency hero. Left-aligned and stacked,
+      so each currency reads as its own balance rather than a running total. */
+  heroLines: { marginTop: 6, gap: 2 },
+  heroLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  heroLineCur: {
+    color: 'rgba(255,255,255,.8)',
+    fontSize: type.label,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+  },
+  heroTotal: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 8 },
   hint: { fontSize: type.label, marginTop: 6 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  conv: { fontSize: 11, marginTop: 2 },
   chev: { fontSize: 18 },
 });

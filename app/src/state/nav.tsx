@@ -21,6 +21,10 @@ export type Route =
   | { name: 'account'; id: string }
   | { name: 'holding'; id: string }
   | { name: 'currency'; id: string }
+  /** An investment wallet opened as a pie: the target mix, the drift and the
+      rebalance. The id is the wallet's, because a pie *is* the investment
+      wallet — see AGENTS.md, "A pie is an investment wallet". */
+  | { name: 'pie'; id: string }
   /** The category management page. Its id is unused, kept so every route stays
       a plain (name, id) pair. */
   | { name: 'categories'; id: string }
@@ -29,6 +33,9 @@ export type Route =
   | { name: 'editWallet'; id: string }
   | { name: 'editAccount'; id: string }
   | { name: 'editHolding'; id: string }
+  /** Create a pie, or set the target weights of the one named. `new` creates;
+      anything else is the wallet whose weights are being edited. */
+  | { name: 'editPie'; id: string }
   /** Record a buy or a sell. `id` is `new`, optionally `new:<accountId>` or
       `new:<accountId>:<holdingId>` to open pre-filled from a holding. */
   | { name: 'editTrade'; id: string }

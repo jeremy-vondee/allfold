@@ -15,6 +15,8 @@ import type {
 import { conv } from './money.ts';
 import type { Rates } from './rates.ts';
 import { dayChange, dayChangePct, priceOf, type Priced, type Quotes } from './quotes.ts';
+import { pieSlices, type Slice } from './pie.ts';
+import { termAccruedValue } from './term.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
 
 /** Everything the calculations need, passed in rather than imported.
@@ -145,16 +147,23 @@ export function transferDestination(
 
 /* ---------------- wallet and portfolio totals ---------------- */
 
-/** A wallet's total, in the wallet's own currency.
+/** A wallet's cash total, in the wallet's own (reporting) currency.
 
-    A wallet holds one currency, so this is a plain sum — nothing is converted,
-    and the figure is exact. It used to convert each account into the display
-    currency, because a wallet could hold several currencies at once; that is no
-    longer a state the model allows. */
+    A plain wallet holds one currency, so this is a plain sum — nothing is
+    converted, and the figure is exact. It used to convert each account into the
+    display currency, because a wallet could hold several currencies at once;
+    that is no longer a state a plain wallet can reach.
+
+    An investment wallet is the carve-out, and it may hold accounts in several
+    currencies — a broker funds a US position and a euro fund from different
+    balances. Each account is therefore converted from its own currency into the
+    wallet's reporting currency, so the total stays a single figure of a single
+    currency. A wallet that holds only its reporting currency converts nothing
+    and sums exactly, as before. */
 export function walletTotal(data: FinanceData, wallet: Wallet): number {
   return data.accounts
     .filter((a) => a.walletId === wallet.id)
-    .reduce((sum, a) => sum + a.balance, 0);
+    .reduce((sum, a) => sum + conv(a.balance, a.currency, wallet.currency, data.rates.gbpPerUnit), 0);
 }
 
 /* ---------------- transfers ---------------- */
@@ -277,14 +286,15 @@ export function allocationBySector(data: FinanceData, colors: Record<string, str
 }
 
 /** One wallet's holdings split by instrument kind, valued in the wallet's own
-    currency, plus a slice for its uninvested cash.
+    reporting currency, plus a slice for its uninvested cash.
 
-    A wallet holds one currency, so its slices must add up to its own total —
+    A wallet reports in one currency, so its slices must add up to its own total —
     never to a cross-currency conversion of the whole portfolio. Each holding is
-    valued at its own currency's price converted into the wallet currency, so a
-    USD stock in a GBP wallet contributes its sterling value. The cash sitting in
-    the wallet's accounts is its own slice, so nothing the wallet total counts is
-    missing from the pie.
+    valued at its own currency's price converted into the wallet's reporting
+    currency, so a USD stock in a GBP wallet contributes its sterling value. Cash
+    is taken from each account and converted the same way, because an investment
+    wallet may hold accounts in several currencies; the cash sitting in them is
+    its own slice, so nothing the wallet total counts is missing from the pie.
 
     Returns slices largest-first; the caller maps the names to colours. */
 export function walletAllocationByKind(
@@ -293,18 +303,22 @@ export function walletAllocationByKind(
 ): AllocationSlice[] {
   const accounts = data.accounts.filter((a) => a.walletId === walletId);
   const accountIds = new Set(accounts.map((a) => a.id));
+  const reporting = data.wallets.find((w) => w.id === walletId)?.currency ?? data.displayCurrency;
   const byKind: Record<string, number> = {};
   for (const h of data.holdings) {
     if (!accountIds.has(h.accountId)) continue;
     const value = conv(
       holdingValue(h, holdingPrice(data, h).price),
       h.currency,
-      data.wallets.find((w) => w.id === walletId)?.currency ?? data.displayCurrency,
+      reporting,
       data.rates.gbpPerUnit,
     );
     byKind[h.kind] = (byKind[h.kind] ?? 0) + value;
   }
-  const cash = accounts.reduce((sum, a) => sum + a.balance, 0);
+  const cash = accounts.reduce(
+    (sum, a) => sum + conv(a.balance, a.currency, reporting, data.rates.gbpPerUnit),
+    0,
+  );
   if (cash !== 0) byKind.Cash = (byKind.Cash ?? 0) + cash;
   return Object.entries(byKind)
     .filter(([, value]) => value !== 0)
@@ -328,6 +342,13 @@ export const holdingCost = (h: Holding): number => h.qty * h.avg;
     themselves and cannot accidentally read a stored price as though it were a
     live one. */
 export function holdingPrice(data: FinanceData, h: Holding): Priced {
+  // A fixed-term investment is not quoted: it accrues. The price it reports is
+  // what one unit is worth today, so every caller that multiplies by quantity —
+  // and every total built from them — counts the interest earned so far rather
+  // than the face value it has not reached yet. `live` is false: nothing moved.
+  if (h.term) {
+    return { price: termAccruedValue(h.term, ymd(data.today)), live: false };
+  }
   return priceOf(data.quotes ?? null, h.symbol, h.price);
 }
 
@@ -335,6 +356,112 @@ export function holdingPrice(data: FinanceData, h: Holding): Priced {
     one. The one figure most screens want. */
 export function holdingValueInDisplay(data: FinanceData, h: Holding): number {
   return conv(holdingValue(h, holdingPrice(data, h).price), h.currency, data.displayCurrency, data.rates.gbpPerUnit);
+}
+
+/** The slices of an investment wallet, valued at the live quote where there is
+    one and at the stored price where there is not.
+
+    A thin wrapper over `pieSlices` so a screen never reaches into `data.quotes`
+    itself: every figure a pie shows — the weights, the drift, the rebalance —
+    then follows the market exactly as the rest of the app does, and a stored
+    price can never be read as though it were live.
+
+    **Only Stock-kind holdings are slices.** A pie's target mix is a *stock*
+    mix: "what share of my equities is each company meant to be". The other
+    kinds an investment wallet can hold — ETFs, funds, money market, crypto —
+    are investments but not equities, and a target weight on them would say
+    something the user did not mean, so they sit in the wallet beside the pie
+    rather than inside it. The wallet's own donut (`walletAllocationByKind`)
+    still shows every kind, because that chart answers "what is this wallet made
+    of", which is a different question. */
+export function pieSlicesForWallet(data: FinanceData, walletId: string): Slice[] {
+  return pieSlices(
+    stockHoldingsForWallet(data, walletId),
+    data.wallets.find((w) => w.id === walletId)?.currency ?? data.displayCurrency,
+    data.rates.gbpPerUnit,
+    (h) => holdingPrice(data, h).price,
+  );
+}
+
+/** The Stock-kind holdings of a wallet's accounts, in the order they are stored.
+
+    The single definition of "what a pie is made of", so the screen, the editor
+    and the mutation layer cannot drift apart on it. */
+export function stockHoldingsForWallet(data: FinanceData, walletId: string): Holding[] {
+  const accountIds = new Set(data.accounts.filter((a) => a.walletId === walletId).map((a) => a.id));
+  return data.holdings.filter((h) => accountIds.has(h.accountId) && h.kind === 'Stock');
+}
+
+/** What a wallet is worth in its own currency: its accounts' cash plus the value
+    of the holdings sitting in them.
+
+    A wallet's stored balance is the *uninvested* cash — the holdings are counted
+    from the positions, not from the balance — so an investment wallet's total is
+    the two added, not the balance alone. The Wallets tab lists every wallet,
+    including the investment ones, and a row that showed only the uninvested cash
+    would understate the wallet by the value of everything in it.
+
+    Each holding is converted from its own currency into the wallet's, because an
+    instrument need not be priced in the wallet's currency even though the
+    accounts are. Nothing is blended across wallets. */
+export function walletValue(data: FinanceData, wallet: Wallet): number {
+  const cash = walletTotal(data, wallet);
+  const accounts = new Set(data.accounts.filter((a) => a.walletId === wallet.id).map((a) => a.id));
+  const holdings = data.holdings
+    .filter((h) => accounts.has(h.accountId))
+    .reduce(
+      (sum, h) => sum + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit),
+      0,
+    );
+  return cash + holdings;
+}
+
+/** What a wallet holds, split by the currency each part is held in.
+
+    An investment wallet may hold accounts in several currencies, and summing them
+    into the reporting currency would print a converted figure as though it were
+    the balance. So each currency gets its own line, in its own currency, and the
+    caller decides whether to show a converted total beside them.
+
+    A holding is attributed to the currency of the account it sits in, and valued
+    in that currency: the money is *in* the account, so the account's currency is
+    the one it is held in. Valuing a USD stock into a GBP account's line does
+    convert it, but only from the instrument's currency to the account's — the
+    line itself is never restated into a different currency.
+
+    Sorted largest first, so the wallet that matters leads. An empty wallet
+    returns no lines rather than a zero in an arbitrary currency. */
+export function walletValueByCurrency(
+  data: FinanceData,
+  walletId: string,
+): { currency: CurrencyCode; cash: number; holdings: number; total: number }[] {
+  const accounts = data.accounts.filter((a) => a.walletId === walletId);
+  const byCurrency = new Map<CurrencyCode, { cash: number; holdings: number }>();
+  const bucket = (c: CurrencyCode) => {
+    let b = byCurrency.get(c);
+    if (!b) {
+      b = { cash: 0, holdings: 0 };
+      byCurrency.set(c, b);
+    }
+    return b;
+  };
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  for (const a of accounts) bucket(a.currency).cash += a.balance;
+  for (const h of data.holdings) {
+    const account = accountById.get(h.accountId);
+    if (!account) continue;
+    const value = conv(
+      holdingValue(h, holdingPrice(data, h).price),
+      h.currency,
+      account.currency,
+      data.rates.gbpPerUnit,
+    );
+    bucket(account.currency).holdings += value;
+  }
+  return [...byCurrency.entries()]
+    .map(([currency, b]) => ({ currency, cash: b.cash, holdings: b.holdings, total: b.cash + b.holdings }))
+    .filter((l) => l.total !== 0)
+    .sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
 }
 
 /** The whole portfolio's value in the display currency. */
@@ -592,7 +719,14 @@ export function currencyAccounts(data: FinanceData, currency: CurrencyCode): Acc
   return data.accounts.filter((a) => a.currency === currency);
 }
 
-/** One currency's ledger: the balance across its accounts, plus this month's movement. */
+/** One currency's ledger: the balance across its accounts, plus this month's movement.
+
+    `balance` is cash alone — the exact sum of the accounts' stored balances, no
+    conversion, which is what the currency ledger screen leads with. `value` adds
+    the holdings sitting in those accounts, each instrument converted into this
+    ledger's currency, and is what the combined view lists: summing the cash-only
+    `balance` across currencies would not reconcile with the "Estimated total",
+    which counts investments. */
 export function currencyTotals(
   data: FinanceData,
   currency: CurrencyCode,
@@ -600,6 +734,13 @@ export function currencyTotals(
 ): LedgerTotals {
   const accounts = currencyAccounts(data, currency);
   const balance = accounts.reduce((s, a) => s + a.balance, 0);
+  const ids = new Set(accounts.map((a) => a.id));
+  const invested = data.holdings
+    .filter((h) => ids.has(h.accountId))
+    .reduce(
+      (s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, currency, data.rates.gbpPerUnit),
+      0,
+    );
   const month =
     totalsByCurrency(data, periodRange('This month', today)).find((c) => c.currency === currency) ?? {
       currency,
@@ -608,7 +749,7 @@ export function currencyTotals(
       net: 0,
       count: 0,
     };
-  return { balance, accounts: accounts.length, ...month };
+  return { balance, value: balance + invested, invested, accounts: accounts.length, ...month };
 }
 
 /** Spending this month, per currency, largest first. Never summed across currencies. */

@@ -49,20 +49,64 @@ export const ACCOUNTS: Account[] = [
 
   { id: 'a_stocks', walletId: 'w_invest', name: 'Stocks & Shares', emoji: '📈', type: 'Investment', currency: 'GBP', balance: 412.6 },
   { id: 'a_coinbase', walletId: 'w_invest', name: 'Coinbase', emoji: '₿', type: 'Crypto', currency: 'GBP', balance: 38.2 },
+  // A second currency inside the same investment wallet. An investment wallet is
+  // the one wallet allowed to hold several: the USD leg holds a US stock bought
+  // in dollars, funded in dollars, so its balance and its position are both USD
+  // and nothing is converted until the wallet is totalled.
+  { id: 'a_us', walletId: 'w_invest', name: 'US Brokerage', emoji: '🏛️', type: 'Investment', currency: 'USD', balance: 260.0 },
 ];
 
-/* ---- Investment holdings. `price` stands in for a live quote. ---- */
+/* ---- Investment holdings. `price` stands in for a live quote.
+
+   Three things are deliberate here.
+
+   The **stocks carry target weights**, so the demo's investment wallet is a
+   funded pie with real drift to look at rather than a flat even split. They sum
+   to 100, which is what a pie requires.
+
+   The **other kinds are in other currencies**. An ETF in EUR and a fund in USD
+   sit in the same wallet as the stocks: the wallet's reporting currency is GBP,
+   but the *instruments* inside it need not be, which is exactly the case a
+   conversion in the pie arithmetic has to get right. BTC and ETH are crypto in
+   GBP. None of these five are slices of the pie — a pie is a stock mix — so the
+   demo shows both halves of the model at once: the equities the pie weighs, and
+   the other investments that live beside it.
+
+   The wallet also holds **a second currency**. `a_us` is a USD brokerage account
+   beside the GBP `a_stocks`, and the NVDA position lives in it. That is the
+   carve-out this wallet exists for — a plain wallet holds one currency, an
+   investment wallet may hold several — and NVDA is still a slice of the same
+   pie, converted into sterling for the weights. So the demo exercises the whole
+   model: one investment wallet, one pie, two currencies inside it. ---- */
 export const HOLDINGS: Holding[] = [
-  { id: 'h1', accountId: 'a_stocks', kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology' },
-  { id: 'h2', accountId: 'a_stocks', kind: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology' },
+  { id: 'h1', accountId: 'a_stocks', kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', targetWeight: 25 },
+  { id: 'h2', accountId: 'a_stocks', kind: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', targetWeight: 25 },
   { id: 'h3', accountId: 'a_stocks', kind: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500 (Dist)', qty: 40, avg: 62.15, price: 78.3, currency: 'GBP', sector: 'Diversified' },
   { id: 'h4', accountId: 'a_stocks', kind: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', qty: 25, avg: 88.4, price: 96.1, currency: 'GBP', sector: 'Diversified' },
   { id: 'h5', accountId: 'a_stocks', kind: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.85, price: 2.04, currency: 'GBP' },
   { id: 'h6', accountId: 'a_stocks', kind: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market' },
   { id: 'h7', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.0125, avg: 38200, price: 51400, currency: 'GBP', sector: 'Crypto' },
   { id: 'h8', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.35, avg: 2100, price: 2480, currency: 'GBP', sector: 'Crypto' },
-  { id: 'h9', accountId: 'a_stocks', kind: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 5, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary' },
-  { id: 'h10', accountId: 'a_stocks', kind: 'Stock', symbol: 'BP', name: 'BP plc', qty: 200, avg: 5.42, price: 4.18, currency: 'GBP', sector: 'Energy' },
+  { id: 'h9', accountId: 'a_stocks', kind: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 5, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary', targetWeight: 15 },
+  { id: 'h10', accountId: 'a_stocks', kind: 'Stock', symbol: 'BP', name: 'BP plc', qty: 200, avg: 5.42, price: 4.18, currency: 'GBP', sector: 'Energy', targetWeight: 15 },
+  { id: 'h11', accountId: 'a_stocks', kind: 'ETF', symbol: 'EUNL', name: 'iShares Core MSCI World (EUR)', qty: 60, avg: 95.0, price: 101.6, currency: 'EUR', sector: 'Diversified' },
+  { id: 'h12', accountId: 'a_stocks', kind: 'Fund', symbol: 'VFIAX', name: 'Vanguard 500 Index Fund', qty: 8, avg: 470.0, price: 512.4, currency: 'USD', sector: 'Diversified' },
+  // A stock held in the wallet's *other* currency, in the second account. It is
+  // a slice of the same pie as the sterling stocks, converted into the pie's
+  // reporting currency for the weights — which is the case the multi-currency
+  // carve-out exists for: one investment wallet, one pie, two currencies inside.
+  { id: 'h13', accountId: 'a_us', kind: 'Stock', symbol: 'NVDA', name: 'NVIDIA Corporation', qty: 3, avg: 480.0, price: 620.0, currency: 'USD', sector: 'Technology', targetWeight: 20 },
+  // Two fixed-term investments, and in two currencies, so the demo shows the
+  // whole of the fixed-term model: a sterling fixed deposit sold by its rate,
+  // and a dollar treasury bill sold by its discount. Both sit in the investment
+  // wallet beside the pie rather than in it — a pie is a stock mix. Neither has
+  // a quantity in any meaningful sense; the position is a single unit whose
+  // value accrues from the terms. The deposit carries a stated rate; the bill
+  // carries only its money and dates, and its yield is worked out from those.
+  { id: 'h14', accountId: 'a_stocks', kind: 'Fixed deposit', symbol: 'FD-1Y', name: '1-year Fixed Deposit', qty: 1, avg: 10000, price: 10000, currency: 'GBP',
+    term: { principal: 10000, faceValue: 10450, start: '2026-03-01', maturity: '2027-03-01', rate: 4.5 } },
+  { id: 'h15', accountId: 'a_us', kind: 'Treasury bill', symbol: 'T-BILL-6M', name: '6-month Treasury Bill', qty: 1, avg: 4900, price: 4900, currency: 'USD',
+    term: { principal: 4900, faceValue: 5000, start: '2026-08-01', maturity: '2027-02-01' } },
 ];
 
 /* ---- Searchable instrument catalogue.
@@ -139,7 +183,28 @@ const CURATED_TX: Transaction[] = [
   { id: 't6', accountId: 'a_revolut', date: '2026-11-03', amount: -48.9, cat: 'c_food_dining', payee: 'Dishoom' },
   { id: 't7', accountId: 'a_ngn', date: '2026-11-02', amount: -45000, cat: 'c_bills_utilities', payee: 'Lekki rent top-up' },
   { id: 't8', accountId: 'a_chase', date: '2026-11-04', amount: -89.99, cat: 'c_shopping', payee: 'Amazon' },
+  // Investment income and charges, so the investment categories are not empty on
+  // a fresh install. Buying a stock is not here — it moves cash into a position
+  // and back, which is a trade, not spending — but a dividend, a realised gain
+  // and the broker's charges are real money in and out of the account. The ids
+  // are derived from the catalogue rather than written out: these are
+  // subcategories, so their id carries the parent, and a hand-typed id here would
+  // silently dangle the moment the nesting changed.
+  { id: 't9', accountId: 'a_stocks', date: '2026-11-01', amount: 18.4, cat: investmentCat('Dividends'), payee: 'Apple Inc. dividend' },
+  { id: 't10', accountId: 'a_stocks', date: '2026-10-28', amount: 96.3, cat: investmentCat('Capital Gains'), payee: 'Tesla Inc. — realised gain' },
+  { id: 't11', accountId: 'a_stocks', date: '2026-11-02', amount: -4.99, cat: investmentCat('Investment Fees'), payee: 'Platform fee' },
+  { id: 't12', accountId: 'a_stocks', date: '2026-10-30', amount: -1.5, cat: investmentCat('Brokerage Fees'), payee: 'Trade commission' },
 ];
+
+/** The id of an investment subcategory, looked up from the catalogue so the demo
+    cannot drift from it. Throws rather than returning a guess: a missing
+    subcategory would leave a demo transaction filed under a category that does
+    not exist, which looks like data loss on a fresh install. */
+function investmentCat(name: string): string {
+  const found = catalogueCategories().find((c) => c.name === name && c.parentId !== undefined);
+  if (!found) throw new Error(`demo: no investment subcategory called "${name}"`);
+  return found.id;
+}
 
 /** Generate roughly 30 months of history, so comparisons across months and
     years are real rather than empty. */
@@ -235,6 +300,11 @@ export const TRADES: Trade[] = [
   { id: 'tr8', holdingId: 'h8', date: '2026-06-24', side: 'Buy', qty: 0.35, price: 2100, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -737.5, note: 'Opening position' },
   { id: 'tr9', holdingId: 'h9', date: '2026-07-08', side: 'Buy', qty: 5, price: 312.5, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1157.25, note: 'Opening position' },
   { id: 'tr10', holdingId: 'h10', date: '2026-07-22', side: 'Buy', qty: 200, price: 5.42, currency: 'GBP', fee: 1, fxRate: 1, cash: -1085, note: 'Opening position' },
+  { id: 'tr11', holdingId: 'h11', date: '2026-08-05', side: 'Buy', qty: 60, price: 95.0, currency: 'EUR', fee: 3, fxRate: 0.85, cash: -4848, note: 'Opening position' },
+  { id: 'tr12', holdingId: 'h12', date: '2026-08-19', side: 'Buy', qty: 8, price: 470.0, currency: 'USD', fee: 2, fxRate: 0.74, cash: -2784.4, note: 'Opening position' },
+  // The USD leg's opening buy. Booked in the USD account, so it converts nothing:
+  // the instrument is priced in dollars and the cash moves in dollars.
+  { id: 'tr13', holdingId: 'h13', date: '2026-09-09', side: 'Buy', qty: 3, price: 480.0, currency: 'USD', fee: 1, fxRate: 1, cash: -1441, note: 'Opening position' },
 ];
 
 export const BUDGETS: Budget[] = [

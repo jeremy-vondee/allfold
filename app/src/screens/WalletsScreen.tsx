@@ -19,10 +19,11 @@ import { RateNote } from '../ui/RateNote';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
-  activeCurrencies, currencyTotals, netWorth, portfolioValue, totalsByCurrency, periodRange,
+  activeCurrencies, currencyTotals, netWorth, portfolioValue, totalsByCurrency, periodRange, walletValue,
 } from '../logic/finance';
 import { conv, figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
-import { currencyInfo } from '../data/currencies';
+import { currencyInfo, isKnownCurrency } from '../data/currencies';
+import type { CurrencyCode } from '../types';
 import { Text } from '../ui/Text';
 
 export function WalletsScreen() {
@@ -31,18 +32,32 @@ export function WalletsScreen() {
   const { palette: p } = useTheme();
   const { data } = app;
 
-  const ledgers = activeCurrencies(app.activeCurrencies).map((c) => ({
-    cur: c,
-    ...currencyTotals(data, c),
-  }));
-
   const primary = app.primaryCurrency;
+
+  // The combined view lists every currency that holds something — the user's
+  // chosen ledgers plus any currency an account sits in — so nothing is missing
+  // and the rows reconcile with the Estimated total. YOUR CURRENCIES stays the
+  // user's own choices, because that section is where a ledger is added or
+  // removed.
+  const chosen = activeCurrencies(app.activeCurrencies);
+  const ledgerCurrencies = [
+    ...new Set([...chosen, ...data.accounts.map((a) => a.currency)]),
+  ].filter(isKnownCurrency);
+  const totalsFor = (c: CurrencyCode) => ({ cur: c, ...currencyTotals(data, c) });
+  const ledgers = ledgerCurrencies
+    .map(totalsFor)
+    .sort((a, b) => (a.cur === primary ? -1 : b.cur === primary ? 1 : 0));
+  const myLedgers = chosen.map(totalsFor);
+
   const primaryLedger = ledgers.find((l) => l.cur === primary);
   const invested = portfolioValue(data);
 
-  // Wallets are shown in the primary currency only — accounts in another
-  // currency belong to that currency's ledger, which has its own screen.
-  const wallets = data.wallets.filter((w) => !w.investment);
+  // Every wallet is listed, including the investment ones. An investment wallet
+  // used to be hidden here and shown only as a "pie" on the Invest tab, which
+  // made it look like a different kind of thing rather than what it is: a wallet
+  // that holds investments. It appears in its own currency's ledger either way,
+  // because a wallet's currency is what decides its ledger.
+  const wallets = data.wallets;
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -98,7 +113,8 @@ export function WalletsScreen() {
           <Text style={[s.combinedTitle, { color: p.text }]}>COMBINED VIEW</Text>
         </View>
         <Text style={[s.combinedNote, { color: p.text2 }]}>
-          Each currency keeps its own books. This single figure is only a converted estimate,
+          Each currency keeps its own books. The per-currency figures are cash plus
+          the investments held in them; the single figure is only a converted estimate,
           for a quick glance.
         </Text>
 
@@ -113,11 +129,15 @@ export function WalletsScreen() {
             key={l.cur}
             avatar={<Avatar label={currencyInfo(l.cur)?.flag ?? '🏳️'} />}
             title={l.cur}
-            subtitle={`${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
-            amount={<AmountText text={figure(l.balance, l.cur, ROW_ROOM)} />}
+            subtitle={
+              l.invested > 0
+                ? `${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'} · ${figure(l.invested, l.cur, ROW_ROOM)} invested`
+                : `${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`
+            }
+            amount={<AmountText text={figure(l.value, l.cur, ROW_ROOM)} />}
             amountSub={
               <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
-                ≈ {figure(conv(l.balance, l.cur, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)}
+                ≈ {figure(conv(l.value, l.cur, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)}
               </Text></MaybeHidden>
             }
           />
@@ -130,7 +150,7 @@ export function WalletsScreen() {
         onAction={() => nav.push({ name: 'currency', id: '__add__' })}
       />
 
-      {ledgers.length === 0 ? (
+      {myLedgers.length === 0 ? (
         <Card>
           <Empty
             title="No currencies yet"
@@ -140,7 +160,7 @@ export function WalletsScreen() {
           />
         </Card>
       ) : (
-        ledgers.map((l) => {
+        myLedgers.map((l) => {
           const info = currencyInfo(l.cur);
           const isPrimary = l.cur === primary;
           return (
@@ -182,30 +202,38 @@ export function WalletsScreen() {
         </Card>
       ) : (
         wallets.map((w) => {
-        // A wallet holds one currency, so its total is that currency's sum — no
-        // conversion, and no "other currencies" to count separately.
-        const list = data.accounts.filter((a) => a.walletId === w.id);
-        const total = list.reduce((sum, a) => sum + a.balance, 0);
-        // Every wallet is shown, including a new one with nothing in it yet —
-        // otherwise a wallet would vanish the moment it was created, with no way
-        // back to it to add the first account.
-        const subtitle =
-          list.length === 0
-            ? `${w.currency} · no accounts yet`
-            : `${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${w.currency}`;
-        return (
-          <Card key={w.id} onPress={() => nav.push({ name: 'wallet', id: w.id })}>
-            <Row
-              last
-              avatar={<Avatar label={w.emoji} />}
-              title={w.name}
-              subtitle={subtitle}
-              amount={list.length > 0 ? <AmountText text={figure(total, w.currency, ROW_ROOM)} /> : undefined}
-              right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-            />
-          </Card>
-        );
-      })
+          // A plain wallet reports in one currency, so its total is that
+          // currency's sum. An investment wallet reports in one currency too, but
+          // its accounts may be in several, so its holdings and cash are
+          // converted into the reporting currency before they are added — see
+          // `walletValue`. Either way the row shows a single figure of a single
+          // currency.
+          const list = data.accounts.filter((a) => a.walletId === w.id);
+          const total = walletValue(data, w);
+          const held = [...new Set(list.map((a) => a.currency))];
+          // Every wallet is shown, including a new one with nothing in it yet —
+          // otherwise a wallet would vanish the moment it was created, with no way
+          // back to it to add the first account.
+          const currencies = held.length > 1 ? held.join(' · ') : w.currency;
+          const subtitle =
+            list.length === 0
+              ? `${w.currency} · no accounts yet`
+              : w.investment
+                ? `${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${currencies} · investments`
+                : `${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${w.currency}`;
+          return (
+            <Card key={w.id} onPress={() => nav.push({ name: 'wallet', id: w.id })}>
+              <Row
+                last
+                avatar={<Avatar label={w.emoji} />}
+                title={w.name}
+                subtitle={subtitle}
+                amount={list.length > 0 ? <AmountText text={figure(total, w.currency, ROW_ROOM)} /> : undefined}
+                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+              />
+            </Card>
+          );
+        })
       )}
     </ScrollView>
   );

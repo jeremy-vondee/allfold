@@ -77,8 +77,25 @@ export function targetsFor(holdings: Holding[]): number[] {
     set. */
 export function targetsBalanced(targets: number[]): boolean {
   if (targets.length === 0) return true;
-  const sum = targets.reduce((a, b) => a + b, 0);
-  return Math.abs(sum - 100) < 0.01;
+  return Math.abs(targetsSum(targets) - 100) < 0.01;
+}
+
+/** The targets added up, in percent, rounded to a hundredth so a float sum reads
+    as the figure the user typed rather than as 99.99999999999999. Used by the
+    editor's running total and by the refusal that names how far off a pie is. */
+export function targetsSum(targets: number[]): number {
+  return Math.round(targets.reduce((a, b) => a + b, 0) * 100) / 100;
+}
+
+/** True when a pie holds anything at all.
+
+    A pie copied from a ready-made template exists before it is funded: its
+    slices are real, and every one of them is worth nothing. That is not a badly
+    balanced pie — there is no mix yet to be right or wrong about — so the screen
+    says "not funded" instead of scoring it. Scoring it would read 0, which says
+    "as wrong as possible", and that is the opposite of the truth. */
+export function isFunded(slices: Slice[]): boolean {
+  return slices.some((s) => s.value !== 0);
 }
 
 /** How well a pie matches its target, out of 10.
@@ -107,10 +124,14 @@ export function pieSlices(
   holdings: Holding[],
   pieCurrency: CurrencyCode,
   rates: Record<string, number>,
+  /** The price to value each holding at. Defaults to the price stored on the
+      holding; a caller with live quotes passes the resolved price so a pie's
+      weights follow the market the way every other figure in the app does. */
+  priceOf: (h: Holding) => number = (h) => h.price,
 ): Slice[] {
   const targets = targetsFor(holdings);
   const values = holdings.map((h) =>
-    conv(h.qty * h.price, h.currency, pieCurrency, rates),
+    conv(h.qty * priceOf(h), h.currency, pieCurrency, rates),
   );
   const total = values.reduce((a, b) => a + b, 0);
   return holdings.map((h, i) => {

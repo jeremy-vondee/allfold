@@ -4,10 +4,10 @@
    the prototype look like the same product. The prototype is the reference for
    the design; where this file and the prototype disagree, the prototype wins.
 
-   Three themes, as the prototype has: light, dark and system. Light is the
-   default, because that is what the prototype opens on. Every colour is a named
-   token, so a component never hard-codes a hex value and a theme change is a
-   data change. */
+   Three themes, as the prototype has: light, dark and system. Dark is the
+   default — the app's own design is drawn on a near-black ground — and the
+   others are one tap away in Settings. Every colour is a named token, so a
+   component never hard-codes a hex value and a theme change is a data change. */
 
 export type ThemeName = 'light' | 'dark' | 'system';
 
