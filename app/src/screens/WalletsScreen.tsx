@@ -267,7 +267,7 @@ export function AmountText({ text, size = type.body }: { text: string; size?: nu
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   combinedHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   combinedTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   combinedNote: { fontSize: type.label, marginTop: 4, marginBottom: 4 },

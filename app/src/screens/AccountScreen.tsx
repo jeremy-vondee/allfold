@@ -5,7 +5,7 @@
 
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
@@ -225,7 +225,7 @@ export function AccountScreen({ id }: { id: string }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   headRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },

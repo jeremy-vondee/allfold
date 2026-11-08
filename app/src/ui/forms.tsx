@@ -570,20 +570,20 @@ const s = StyleSheet.create({
   sheet: {
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 24,
+    paddingHorizontal: metric.pad,
+    paddingTop: 10,
+    paddingBottom: 28,
     maxHeight: '86%',
   },
-  grab: { width: 38, height: 4, borderRadius: 99, alignSelf: 'center', marginTop: 6, marginBottom: 14 },
+  grab: { width: 38, height: 4, borderRadius: 99, alignSelf: 'center', marginTop: 6, marginBottom: 16 },
   // A flex child does not shrink to fit by default in React Native (flexShrink
   // is 0, unlike the web), so without this the sheet overruns its cap and the
   // lower fields cannot be reached.
   scroll: { flexShrink: 1 },
-  h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 4 },
-  sub: { fontSize: type.label, marginBottom: 10 },
-  field: { marginBottom: 12 },
-  fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 6 },
+  h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 6 },
+  sub: { fontSize: type.label, marginBottom: 12 },
+  field: { marginBottom: 14 },
+  fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
   input: {
     width: '100%',
     minHeight: metric.tap,

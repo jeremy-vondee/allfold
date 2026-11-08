@@ -16,7 +16,7 @@
 
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
 import { TextField } from '../ui/forms';
@@ -331,7 +331,7 @@ function ReadOnlyRow({
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   title: { fontSize: 14, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
@@ -342,8 +342,8 @@ const s = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginTop: 10,
+    paddingVertical: 12,
+    marginTop: 12,
   },
   pickMeta: { flex: 1, minWidth: 0 },
   pickTitle: { fontSize: 15, fontFamily: font.bold },
@@ -353,11 +353,11 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 13,
+    paddingVertical: 15,
   },
   statMeta: { flex: 1, minWidth: 0 },
   statValue: { fontSize: 14, fontFamily: font.bold },
-  refreshBtn: { paddingVertical: 12, alignItems: 'center' },
+  refreshBtn: { paddingVertical: 14, alignItems: 'center' },
   note: { fontSize: type.tiny, marginTop: 10 },
   footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },
 });

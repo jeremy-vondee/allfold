@@ -21,7 +21,7 @@
 
 import { ScrollView, StyleSheet } from 'react-native';
 
-import { type } from '../ui/theme';
+import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Row, SectionHead } from '../ui/components';
 import { useApp } from '../state/AppState';
@@ -94,7 +94,7 @@ export function CategoriesScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
   lede: { fontSize: type.label, lineHeight: 18, marginBottom: 12 },
   chevron: { fontSize: 20 },
   note: { fontSize: type.tiny, marginTop: 12, lineHeight: 16 },

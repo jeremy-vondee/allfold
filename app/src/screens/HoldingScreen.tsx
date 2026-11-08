@@ -16,7 +16,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
@@ -389,7 +389,7 @@ function Stat({
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
@@ -400,7 +400,7 @@ const s = StyleSheet.create({
   beHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   beTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   beLink: { fontSize: type.label },
-  beHero: { alignItems: 'center', paddingTop: 10, paddingBottom: 14 },
+  beHero: { alignItems: 'center', paddingTop: 12, paddingBottom: 16 },
   beLabel: { fontSize: type.label, marginBottom: 4 },
   beBig: { fontSize: type.beBig, fontFamily: font.bold, letterSpacing: -1.4 },
   beSub: { fontSize: type.label, marginTop: 4, textAlign: 'center' },
@@ -409,13 +409,13 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 13,
+    paddingVertical: 15,
   },
   statMeta: { flex: 1, minWidth: 0 },
   statTitle: { fontSize: 14, fontFamily: font.bold },
   statSub: { fontSize: type.label, marginTop: 2 },
   statValue: { fontSize: 14, fontFamily: font.bold, maxWidth: '52%', textAlign: 'right' },
-  actions: { flexDirection: 'row', gap: 10 },
+  actions: { flexDirection: 'row', gap: 12 },
   action: {
     flex: 1,
     textAlign: 'center',

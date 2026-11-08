@@ -274,8 +274,13 @@ Two gotchas found while testing:
   form; `remainingTemplates()` hides names the user already has.
 - `src/state/AppState.tsx` — the one store, shared by context.
 - `src/state/nav.tsx` — tab + pushed-route navigation.
-- `src/ui/theme.ts` — design tokens (light/dark/system), copied from the
-  prototype.
+- `src/ui/theme.ts` — design tokens (light/dark/system). Colours are copied from
+  the prototype; **spacing is not.** The prototype's 16px insets and 12px gaps
+  read as cramped on a phone, so `metric.pad` (18) and the card/hero gaps are
+  lifted a notch on the product owner's request. The token is the single source:
+  a card's padding, the app bar, the sheet and a screen's side margin all read
+  `metric.pad`, so every left edge in the app lines up — do not reintroduce a
+  literal `16` for a horizontal inset.
 - `src/ui/shell.tsx` — status bar, app bar, tab bar, and `Screen` (bar + body).
 - `src/ui/Text.tsx` — **the only place `Text`/`TextInput` may be imported from.**
 - `src/ui/RateNote.tsx` — the rate line under converted totals.
@@ -419,6 +424,10 @@ prototype has bugs, and copying them faithfully copies the bug:
   line, raised so it straddles the bar inside a painted notch, with gutters on the
   two adjacent tabs. The app **does not** copy this — see the floating-button trap
   below. Do not port the notch or the gutters back in.
+- **Spacing is loosened, not copied.** The prototype's 16px insets and 12px gaps
+  are tight on a phone; the app uses `metric.pad` (18) and slightly larger
+  card/row/hero gaps. This is deliberate. Colours are still the prototype's
+  verbatim — only the air differs.
 
 ## Traps
 

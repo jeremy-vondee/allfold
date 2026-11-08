@@ -18,7 +18,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { AmountText } from './WalletsScreen';
@@ -437,17 +437,17 @@ export function TickerBadge({ symbol, size = 40 }: { symbol: string; size?: numb
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   cardTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   cardLink: { fontSize: type.label },
-  note: { fontSize: type.tiny, marginTop: 6 },
-  heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 10 },
+  note: { fontSize: type.tiny, marginTop: 8 },
+  heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 12 },
   heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 10 },
-  donutWrap: { alignItems: 'center', marginTop: 10 },
-  donutSeg: { flexDirection: 'row', gap: 6, marginBottom: 6 },
-  perfWrap: { marginTop: 12 },
+  heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 12 },
+  donutWrap: { alignItems: 'center', marginTop: 12 },
+  donutSeg: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  perfWrap: { marginTop: 14 },
   perfHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 2 },
   perfLabel: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   perfValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
