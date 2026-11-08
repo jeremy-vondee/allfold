@@ -1075,6 +1075,32 @@ holding" for exactly the users the manual path exists for. `picked` is the
 resolved instrument for either path. Caught in the browser, not by a unit test —
 the mutation layer was correct all along; the sheet was the bug.
 
+**The add sheet offers the fixed-term kinds.** Fixed deposits and treasury bills
+are not quoted, so they are not in the catalogue — but they are investments, so
+the FAB's Investment picker lists them as their own rows above the search results
+(from `TERM_KIND_OPTIONS`, beside the kind labels in `Editors.tsx`, so the two
+lists cannot drift). A tap routes to the holding editor with the kind prefilled,
+which lands on the term form rather than on the sizing fields. The catalogue
+picker's `Fund` label is the same `KIND_LABELS.Fund` the editor uses, so it reads
+"Mutual fund" in both places.
+
+**A term form takes its shape from the kind, and couples two ways.** A fixed
+deposit is sold by an annual rate; a treasury bill is bought at a discount (a
+price as a percent of face). So the editor shows a rate field for the deposit and
+a purchase-price field for the bill, and neither for the other. The face value is
+the other half of the pair, and the two are inverses: type the rate (or discount)
+and the face value follows; type the face value and the rate (or discount)
+follows. The side the user typed is the anchor (`tAnchor`) — the same idea as the
+transfer's `arrivesTouched` — so the box they are editing is never overwritten by
+the box that follows it. `logic/term.ts` holds both directions
+(`faceValueFromRate`/`rateFromFaceValue`, `pricePctFromFaceValue`), so the form
+and the holding screen cannot disagree about the arithmetic.
+
+**A hand-entered kind counts before the symbol does.** In hand-entry, `picked` is
+null until both a symbol and a name are typed, so `activeKind` falls back to the
+typed kind (`mKind`) rather than to `'Stock'` — otherwise "add a fixed deposit"
+opened on the sizing fields and only became a term once a symbol was filled in.
+
 ### Known gaps
 
 - **No budgets or planned-payment editor.** The data displays but cannot be edited

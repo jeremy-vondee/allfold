@@ -16,6 +16,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { useReducedMotion } from '../ui/a11y';
 import { Avatar, Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
+import { KIND_LABELS, TERM_KIND_OPTIONS } from './Editors';
 import { capitalise, CategoryField, Choice, ListPicker } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo';
@@ -24,7 +25,7 @@ import { fxBetween, investPrerequisite, transferDestination, ymd } from '../logi
 import { articleFor, decimalsFor } from '../data/currencies';
 import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
-import type { CurrencyCode, Instrument } from '../types';
+import type { CurrencyCode, HoldingKind, Instrument } from '../types';
 
 type Mode = 'transaction' | 'transfer' | 'instrument';
 /** The entry kind shown as one row of chips at the top of the sheet. Expense,
@@ -45,24 +46,28 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   // can only look at. The prerequisite is the same one the Invest tab guards:
   // a holding needs an investment account, and an account needs a wallet, so a
   // fresh install is walked through both instead of landing on a dead end.
+  // The catalogue entry's own kind rides along, so the editor opens on the form
+  // that fits it — a stock on the sizing fields, a fund the same.
   const pickInstrument = (inst: Instrument) => {
     onClose();
     const needs = investPrerequisite(app.data);
     if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
     if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
-    nav.push({ name: 'editHolding', id: `new::::${inst.symbol}` });
+    nav.push({ name: 'editHolding', id: `new:::${inst.kind}:${inst.symbol}` });
   };
 
   // The catalogue is not the whole market. This is the door for anything it does
   // not carry — a private holding, a small fund, a bond the provider skips. It
   // opens the holding editor already in hand-entry, so the user types the thing
-  // rather than hunting the catalogue for a near-match to rename.
-  const addOffMarket = () => {
+  // rather than hunting the catalogue for a near-match to rename. The optional
+  // kind seeds the form, so "Add a fixed deposit" lands on the term fields rather
+  // than on a stock's sizing fields the user then has to change.
+  const addOffMarket = (kind?: HoldingKind) => {
     onClose();
     const needs = investPrerequisite(app.data);
     if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
     if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
-    nav.push({ name: 'editHolding', id: 'new:::::off' });
+    nav.push({ name: 'editHolding', id: `new:::${kind ?? ''}::off` });
   };
 
   // A symbol already held is not a second position to create blindly — the same
@@ -648,7 +653,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
   onClose: () => void;
   onPick: (i: Instrument) => void;
   onOpen: (holdingId: string) => void;
-  onOffMarket: () => void;
+  onOffMarket: (kind?: HoldingKind) => void;
 }) {
   const app = useApp();
   const { palette: p } = useTheme();
@@ -661,7 +666,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
     { value: 'All', label: 'All kinds', lead: '🔎' },
     { value: 'Stock', label: 'Stock', lead: '📈' },
     { value: 'ETF', label: 'ETF', lead: '🧺' },
-    { value: 'Fund', label: 'Fund', lead: '🏛️' },
+    { value: 'Fund', label: KIND_LABELS.Fund, lead: '🏛️' },
     { value: 'Money market', label: 'Money market', lead: '💵' },
     { value: 'Crypto', label: 'Crypto', lead: '🪙' },
   ];
@@ -710,7 +715,26 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
       />
 
       <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
-        {results.length === 0 ? (
+        {/* Fixed-term investments are not quoted, so they are not in the
+            catalogue — but they are investments all the same. They sit at the
+            top, as their own rows, so adding one is a tap rather than a trip
+            through the hand-entry fields. Each opens the editor already in term
+            mode, so the deposit form is what the user lands on. */}
+        {kind === 'All' && !needle ? (
+          <>
+            {TERM_KIND_OPTIONS.map((k) => (
+              <Row
+                key={k}
+                onPress={() => onOffMarket(k)}
+                avatar={<Text style={{ fontSize: 20 }}>{'🏦'}</Text>}
+                title={KIND_LABELS[k]}
+                subtitle="Not quoted — add the terms by hand"
+                amount={<Text style={{ color: p.text3, fontSize: type.label }}>add</Text>}
+              />
+            ))}
+          </>
+        ) : null}
+        {results.length === 0 && !(kind === 'All' && !needle) ? (
           <Text style={[s.sub, { color: p.text2, paddingVertical: 16 }]}>
             Nothing in the catalogue matches "{q}".
           </Text>
@@ -728,7 +752,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
                 <TickerBadge symbol={i.symbol} />
               }
               title={i.symbol}
-              subtitle={`${i.name} · ${i.kind} · ${i.currency}`}
+              subtitle={`${i.name} · ${KIND_LABELS[i.kind]} · ${i.currency}`}
               amount={
                 heldBy.has(i.symbol) ? (
                   <Text style={{ color: p.pos, fontSize: type.label, fontFamily: font.bold }}>held</Text>

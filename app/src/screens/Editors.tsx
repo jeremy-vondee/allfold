@@ -25,7 +25,8 @@ import { searchSymbols, fetchPriceOn } from '../logic/quotes';
 import { fxOn } from '../logic/rates';
 import { resolveSize, fxFee, T212_FX_FEE_RATE, type SizeAnchor } from '../logic/orderSize';
 import {
-  daysBetween, faceValueFromRate, isTermKind, termAccruedValue, termInterest, termRate,
+  daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue, rateFromFaceValue,
+  termAccruedInterest, termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
 import { useTheme } from '../ui/ThemeProvider';
 import {
@@ -47,7 +48,7 @@ const WALLET_TINTS = ['#2f6bff', '#12a150', '#7b5cff', '#00c805', '#f5a524', '#f
     and the same set the allocation pie groups by, so a hand-entered holding
     lands in a real slice rather than an "Other" bucket. The last two are
     fixed-term investments rather than quoted instruments — see logic/term.ts. */
-const HOLDING_KINDS: readonly HoldingKind[] = [
+export const HOLDING_KINDS: readonly HoldingKind[] = [
   'Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill',
 ];
 
@@ -55,15 +56,16 @@ const HOLDING_KINDS: readonly HoldingKind[] = [
     into a text field, so it reads "500" rather than "499.9999999". */
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 
-/** The instrument-kind field, shared by the holding and trade editors. A dropdown
-    rather than a row of chips: the list now runs to seven kinds, and a dropdown
-    scales to the next one without wrapping onto three lines. The lead glyph
-    separates the quoted instruments from the fixed-term ones at a glance.
+/** The instrument-kind field, shared by the holding and trade editors, and the
+    add sheet's picker. A dropdown rather than a row of chips: the list now runs
+    to seven kinds, and a dropdown scales to the next one without wrapping onto
+    three lines. The lead glyph separates the quoted instruments from the
+    fixed-term ones at a glance.
 
     The labels are the plain names a person uses; the values are the stored kinds.
     "Fund" is stored, shown as "Mutual fund", so the wording can change without a
     migration of every saved holding. */
-const KIND_LABELS: Record<HoldingKind, string> = {
+export const KIND_LABELS: Record<HoldingKind, string> = {
   Stock: 'Stock',
   ETF: 'ETF',
   Fund: 'Mutual fund',
@@ -72,6 +74,11 @@ const KIND_LABELS: Record<HoldingKind, string> = {
   'Fixed deposit': 'Fixed deposit',
   'Treasury bill': 'Treasury bill',
 };
+
+/** The kinds that are not quoted instruments, offered by the add sheet so a
+    deposit or a bill can be added straight from the FAB rather than only by
+    hand. Kept beside the labels so the two lists cannot drift. */
+export const TERM_KIND_OPTIONS = HOLDING_KINDS.filter(isTermKind);
 
 function KindPicker({ value, onChange }: { value: HoldingKind; onChange: (k: HoldingKind) => void }) {
   return (
@@ -924,6 +931,20 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   const [tRate, setTRate] = useState(
     existing?.term?.rate !== undefined ? String(existing.term.rate) : '',
   );
+  // A treasury bill is sold at a discount, not a rate, so it carries the price it
+  // was bought at (as a percent of face). Fixed deposits do not use it. An
+  // existing bill arrives with its discount reconstructed from its own terms.
+  const [tPrice, setTPrice] = useState(() => {
+    if (existing?.term && existing.kind === 'Treasury bill') {
+      const pct = termPricePct(existing.term);
+      return pct !== undefined ? String(round2(pct)) : '';
+    }
+    return '';
+  });
+  // Which of the coupled term figures the user last typed: the rate (deposit) or
+  // the discount (bill), against the face value. The same idea as the transfer's
+  // "arrivesTouched" — the side they entered wins, and the other follows.
+  const [tAnchor, setTAnchor] = useState<'face' | 'terms'>('face');
 
   // Search results. With the live feed on this is the provider's catalogue,
   // which is the whole market; with it off it is the small built-in list, so the
@@ -996,20 +1017,45 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // shape with it: the terms replace the quantity and price. `termMode` is driven
   // by the kind — the one on a catalogue hit, or the one chosen by hand — so it
   // is never a separate switch the user could leave disagreeing with the kind.
-  const activeKind: HoldingKind = existing?.kind ?? picked?.kind ?? 'Stock';
+  // In hand-entry the typed kind counts even before a symbol is filled in, so
+  // "add a fixed deposit" lands on the deposit fields rather than on the sizing
+  // fields the user would then have to leave.
+  const activeKind: HoldingKind = existing?.kind ?? picked?.kind ?? (manual ? mKind : 'Stock');
   const termMode = isTermKind(activeKind);
   const termCurrency: CurrencyCode = existing?.currency ?? picked?.currency ?? (app.primaryCurrency as CurrencyCode);
   const tPrincipalV = num(tPrincipal);
   const tFaceV = num(tFace);
   const tRateV = num(tRate);
-  // The face value the form will save: what the user typed, or — when they gave a
-  // rate instead, which is how a fixed deposit is sold — the principal grown over
-  // the term. One value, so the preview and the save agree.
-  const derivedFace = Number.isFinite(tFaceV) && tFaceV > 0
-    ? tFaceV
-    : Number.isFinite(tPrincipalV) && tPrincipalV > 0 && Number.isFinite(tRateV)
-      ? faceValueFromRate(tPrincipalV, tRateV, tStart, tMaturity)
-      : NaN;
+  const tPriceV = num(tPrice);
+  // A treasury bill is priced by its discount, a fixed deposit by its rate. Both
+  // couple to the face value, but the second figure differs.
+  const bill = activeKind === 'Treasury bill';
+  // The face value the form will save: the side the user typed wins and the other
+  // follows. Type a rate (a deposit) or a discount (a bill) and the face value is
+  // worked out; type the face value and the rate or discount is. One value, so the
+  // preview and the save agree.
+  const faceFromRate = Number.isFinite(tPrincipalV) && tPrincipalV > 0
+    ? bill
+      ? Number.isFinite(tPriceV) && tPriceV > 0
+        ? (tPrincipalV * 100) / tPriceV
+        : NaN
+      : Number.isFinite(tRateV)
+        ? faceValueFromRate(tPrincipalV, tRateV, tStart, tMaturity)
+        : NaN
+    : NaN;
+  const derivedFace = tAnchor === 'terms' && Number.isFinite(faceFromRate)
+    ? faceFromRate
+    : Number.isFinite(tFaceV) && tFaceV > 0
+      ? tFaceV
+      : faceFromRate;
+  // The annual rate the term reports: the one the user gave, or one derived from
+  // the money and the dates — so a bill entered by its discount still shows a
+  // yield, and a deposit entered by its maturity amount still shows its rate.
+  const storedRate = Number.isFinite(tRateV)
+    ? tRateV
+    : Number.isFinite(tPrincipalV) && Number.isFinite(derivedFace)
+      ? rateFromFaceValue(tPrincipalV, derivedFace, tStart, tMaturity)
+      : undefined;
   const builtTerm: Term | undefined =
     termMode && Number.isFinite(tPrincipalV) && Number.isFinite(derivedFace)
       ? {
@@ -1017,7 +1063,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           faceValue: derivedFace,
           start: tStart,
           maturity: tMaturity,
-          ...(Number.isFinite(tRateV) ? { rate: tRateV } : {}),
+          ...(storedRate !== undefined && Number.isFinite(storedRate) ? { rate: storedRate } : {}),
         }
       : undefined;
   // What the position is worth today, so the user sees the interest accrued so
@@ -1059,6 +1105,55 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
     setAmount(next.amount);
     setQty(next.qty);
     setPrice(next.price);
+  };
+
+  // The term figures are coupled the same way the sizing fields are: the box the
+  // user edits is the anchor and the other follows. Editing the rate (a deposit)
+  // or the discount (a bill) grows the face value; editing the face value works
+  // the rate or discount back. The principal is independent — it is the amount in.
+  const onTermFace = (v: string) => {
+    setTAnchor('face');
+    setTFace(v);
+    const fv = num(v);
+    if (!Number.isFinite(fv) || fv <= 0 || !Number.isFinite(tPrincipalV) || tPrincipalV <= 0) return;
+    if (bill) {
+      const pct = pricePctFromFaceValue(tPrincipalV, fv);
+      if (pct !== undefined) setTPrice(String(round2(pct)));
+    } else {
+      const r = rateFromFaceValue(tPrincipalV, fv, tStart, tMaturity);
+      if (r !== undefined) setTRate(String(round2(r)));
+    }
+  };
+
+  const onTermTerms = (v: string) => {
+    setTAnchor('terms');
+    if (bill) setTPrice(v);
+    else setTRate(v);
+  };
+
+  // The face value as text for a given date range, or '' when it cannot be worked
+  // out. Kept as a helper so the two date handlers stay identical.
+  const faceFromRateString = (start: string, maturity: string): string => {
+    if (!Number.isFinite(tPrincipalV) || tPrincipalV <= 0) return '';
+    if (bill) {
+      if (!Number.isFinite(tPriceV) || tPriceV <= 0) return '';
+      return String(round2((tPrincipalV * 100) / tPriceV));
+    }
+    if (!Number.isFinite(tRateV)) return '';
+    const fv = faceValueFromRate(tPrincipalV, tRateV, start, maturity);
+    return Number.isFinite(fv) ? String(round2(fv)) : '';
+  };
+
+  // Moving either date changes the years, so the derived side is restated even
+  // though the user did not retype it — the same reason the transfer recomputes
+  // the arriving amount when the rate moves.
+  const onTermStart = (v: string) => {
+    setTStart(v);
+    if (tAnchor === 'terms') setTFace(faceFromRateString(v, tMaturity));
+  };
+  const onTermMaturity = (v: string) => {
+    setTMaturity(v);
+    if (tAnchor === 'terms') setTFace(faceFromRateString(tStart, v));
   };
 
   const save = () => {
@@ -1208,8 +1303,9 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
         <>
           {/* A fixed-term investment has no quantity and no market price. What it
               has is what went in, what comes out, and the dates between. The
-              rate is optional: a fixed deposit is sold by its rate, a treasury
-              bill by its discount, and either can be worked out from the other. */}
+              form takes its shape from the kind: a fixed deposit is sold by its
+              rate, a treasury bill at a discount, and either figure can be
+              worked out from the face value and back again. */}
           <Field label={`Principal · ${termCurrency}`}>
             <TextField
               value={tPrincipal}
@@ -1219,27 +1315,43 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
             />
           </Field>
           <Field label="Start date">
-            <TextField value={tStart} onChangeText={setTStart} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+            <TextField value={tStart} onChangeText={onTermStart} placeholder="YYYY-MM-DD" autoCapitalize="none" />
           </Field>
           <Field label="Maturity date">
-            <TextField value={tMaturity} onChangeText={setTMaturity} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+            <TextField value={tMaturity} onChangeText={onTermMaturity} placeholder="YYYY-MM-DD" autoCapitalize="none" />
           </Field>
-          <Field label="Annual rate % · optional">
-            <TextField
-              value={tRate}
-              onChangeText={setTRate}
-              keyboardType="decimal-pad"
-              placeholder="e.g. 4.5 — or leave blank and enter the face value"
-            />
-          </Field>
+          {bill ? (
+            <Field label="Purchase price % of face · optional">
+              <TextField
+                value={tPrice}
+                onChangeText={onTermTerms}
+                keyboardType="decimal-pad"
+                placeholder="e.g. 98 — or leave blank and enter the face value"
+              />
+            </Field>
+          ) : (
+            <Field label="Annual rate % · optional">
+              <TextField
+                value={tRate}
+                onChangeText={onTermTerms}
+                keyboardType="decimal-pad"
+                placeholder="e.g. 4.5 — or leave blank and enter the face value"
+              />
+            </Field>
+          )}
           <Field label={`Face value at maturity · ${termCurrency}`}>
             <TextField
               value={tFace}
-              onChangeText={setTFace}
+              onChangeText={onTermFace}
               keyboardType="decimal-pad"
-              placeholder="Optional if a rate is given"
+              placeholder={bill ? 'Worked out from the purchase price' : 'Worked out from the rate'}
             />
           </Field>
+          <Text style={[s.locked, { color: p.text3 }]}>
+            {bill
+              ? 'Type either the purchase price or the face value — the other follows.'
+              : 'Type either the rate or the face value — the other follows.'}
+          </Text>
           {builtTerm && Number.isFinite(termNowValue) ? (
             <View style={[s.termBox, { backgroundColor: p.surface2, borderColor: p.border }]}>
               <Text style={[s.locked, { color: p.text2 }]}>Worth today (accrued)</Text>
