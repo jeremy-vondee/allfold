@@ -78,7 +78,7 @@ Rules: `checks.md` §1b (transfer bullets).
 | E2 | An investment wallet's hero and pie agree | The slices sum to the hero (cash + this wallet's holdings, in the wallet's currency) | The hero shows cash while the pie shows the whole portfolio |
 | E3 | The pie is scoped to the wallet | Only holdings in this wallet's accounts appear | Every holding in the app appears in every wallet |
 | E4 | Allocation can group by kind, by holding, or by sector | All three groupings render, slices add up to the portfolio, and a holding with no sector lands in "Unclassified" rather than vanishing | One grouping draws the wrong set or a stale total, or an unsectored holding is dropped |
-| E5 | Instrument search finds a symbol | Typing a ticker returns matches; picking adds the holding | Search returns nothing, or picking adds nothing |
+| E5 | Instrument search finds a symbol, and is reachable from Invest | Typing a ticker returns matches; picking adds the holding; a "Find an investment" row on Invest opens the search with the field focused | Search returns nothing, picking adds nothing, or the only route in is a form the user has to notice a field in |
 | E6 | A holding shows its live movement | With the feed on, price, day change and value follow the quote | Stored price shown while the feed is on and fresh |
 | E7 | With no quotes, figures fall back to the stored price | Every figure matches the pre-feed behaviour | Blank or zero figures with the feed off |
 | E8 | Live prices are off until enabled, and say what they send | The setting is off by default and explains the key and the data sent | The feed runs without consent |

@@ -187,12 +187,24 @@ export function InvestScreen() {
         onAction={addHolding}
       />
 
-      {/* Recording a trade is the thing that makes a position move, so it sits
-          beside "add a holding" rather than behind it. The holding editor is the
-          escape hatch — a position you already own, entered directly; this is the
-          way a position grows and shrinks from here on. */}
-      {data.holdings.length > 0 ? (
-        <Card>
+      {/* Two doors into the same editor, named for what the user came to do. The
+          editor opens with the search field focused, so "find an investment" is a
+          real search, not a form they have to notice the field in. Recording a
+          trade is the thing that makes a position move, so it sits beside it. */}
+      <Card>
+        <Row
+          onPress={addHolding}
+          avatar={<View style={[s.tradeIcon, { backgroundColor: p.accentSoft }]}><Text style={{ fontSize: 18 }}>🔍</Text></View>}
+          title="Find an investment"
+          subtitle={
+            app.quotesEnabled
+              ? 'Search the market by symbol or name'
+              : 'Search the built-in list — turn on live prices for the whole market'
+          }
+          accessibilityLabel="Find an investment"
+          amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Search</Text>}
+        />
+        {data.holdings.length > 0 ? (
           <Row
             last
             onPress={() => nav.push({ name: 'editTrade', id: 'new' })}
@@ -201,8 +213,8 @@ export function InvestScreen() {
             subtitle="Buy or sell, and the account's cash moves with it"
             amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Open</Text>}
           />
-        </Card>
-      ) : null}
+        ) : null}
+      </Card>
 
       <View style={s.chips}>
         {kinds.map((k) => (

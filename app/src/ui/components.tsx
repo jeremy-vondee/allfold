@@ -136,6 +136,7 @@ export function Row({
   right,
   last,
   titlePill,
+  accessibilityLabel,
 }: {
   avatar?: React.ReactNode;
   title: string;
@@ -146,6 +147,10 @@ export function Row({
   right?: React.ReactNode;
   last?: boolean;
   titlePill?: React.ReactNode;
+  /** A tappable row has no text a screen reader can read off the Pressable —
+      the label and subtitle are separate nodes. Pass the title (and anything
+      the subtitle adds) so the row announces what it does. */
+  accessibilityLabel?: string;
 }) {
   const { palette: p } = useTheme();
   const body = (
@@ -182,6 +187,7 @@ export function Row({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={onPress ? (accessibilityLabel ?? title) : undefined}
       style={({ pressed }) => [
         s.row,
         { borderBottomColor: p.border },

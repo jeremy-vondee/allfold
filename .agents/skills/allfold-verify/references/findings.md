@@ -6,6 +6,33 @@ this instead of starting from nothing.
 
 ---
 
+## 2026-11-06 — finding an investment is a front door, not a side effect (E5)
+
+The holding editor could search the market, but nothing on the Invest tab said
+so. The only ways in were "+ Add" and the centre button, and both land on a
+transaction form first. Jeremy's brief asked for "a search button for picking".
+
+- **A "Find an investment" row sits beside "Record a trade".** It opens the same
+  editor, named for what the user came to do, and the editor's search field is
+  focused on open — a real search, not a form to notice a field in. The subtitle
+  is honest about scope: "Search the market by symbol or name" with the feed on,
+  "Search the built-in list — turn on live prices for the whole market" with it
+  off.
+- **Tappable rows now carry an `accessibilityLabel`.** `Row`'s label and
+  subtitle are separate text nodes, so a screen reader read nothing off the
+  `Pressable` — a tappable row was an unlabelled button. `Row` now defaults the
+  label to the title, so every existing row benefits, not just this one.
+- **Live measurement.** `getByLabel('Find an investment')` opens the Add holding
+  editor; typing "vanguard" returns VUSA · Vanguard S&P 500 UCITS ETF · LSE,
+  VWRL, VUAG.
+- **E5 updated** in `feature-checklist.md`.
+
+Gates after the change: suite **261/261 pass**, `tsc --noEmit` clean,
+`currency-audit.mjs` **8/8**, `contrast.mjs` **0 failures** (light and dark),
+`probe.mjs` **0 console errors**.
+
+---
+
 ## 2026-11-06 — the price feed tracks on its own (E5)
 
 Until now the Invest tab only fetched when the user pressed Refresh, so the
