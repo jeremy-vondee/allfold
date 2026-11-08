@@ -4,8 +4,11 @@ A multi-currency wallet and investment tracker, aiming for feature parity with
 Wallet by BudgetBakers.
 
 Wallets group accounts and show a converted total; tap one to see the accounts
-inside it. Investments is a wallet of its own, with stock and ETF search, an
-allocation pie, and price tracking you switch on when you want it.
+inside it. Investments is a wallet like any other — it sits in the Wallets list
+with the rest — and it holds stocks, ETFs, funds, money markets and coins, in
+whatever currencies they trade in. Its **pie** is the stock mix: a target weight
+per company, the drift from it, and what to buy or sell to get back on target.
+Price tracking you switch on when you want it.
 
 Built as a web app first — it runs in a browser on iPhone and Android with no
 app store involved — then packaged for the App Store and Play Store from the
@@ -37,14 +40,18 @@ amounts are converted for display but never silently mixed.
 - **Reports** — spending by category, a monthly trend chart, per-currency totals,
   period comparison, and a cash-flow forecast built from planned payments.
 - **Investments** — holdings across stocks, ETFs, funds, money markets and
-  crypto (bond instruments are filed under money market). Search the market to
-  pick an instrument, or type one in by hand when the catalogue has no match.
-  An allocation pie breaks the portfolio down by kind, holding or sector, and
-  each position shows its gain or loss.
-- **Pies** — give an investment wallet a target mix and the app shows how far it
-  has drifted and what to buy or sell to get back on target. Start from a
-  ready-made template or set the weights yourself; suggestions are never
-  executed for you.
+  crypto (bond instruments are filed under money market), each in its own
+  currency. The investment wallet is listed with your other wallets; tap it to
+  see what it is made of. Search the market to pick an instrument, or type one
+  in by hand when the catalogue has no match. The Invest tab breaks the whole
+  portfolio down by kind, holding or sector, and each position shows its gain or
+  loss.
+- **Pies** — give an investment wallet a target mix of its **stocks** and the app
+  shows how far it has drifted and what to buy or sell to get back on target. An
+  ETF, a fund or a coin in the same wallet is an investment but not a slice: a pie
+  is a stock mix, so a target weight on it would say something you did not mean.
+  Start from a ready-made template or set the weights yourself; suggestions are
+  never executed for you.
 - **Price tracking** — optional and off until you turn it on. Bring a free
   Twelve Data key; the app sends your symbols to that provider and nothing else.
 - **Themes** — dark by default, with light and follow-your-device one tap away.

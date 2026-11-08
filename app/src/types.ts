@@ -66,7 +66,33 @@ export type AccountType =
   | 'Asset'
   | 'Other';
 
-export type HoldingKind = 'Stock' | 'ETF' | 'Fund' | 'Money market' | 'Crypto';
+export type HoldingKind =
+  | 'Stock'
+  | 'ETF'
+  | 'Fund'
+  | 'Money market'
+  | 'Crypto'
+  | 'Fixed deposit'
+  | 'Treasury bill';
+
+/** The terms of a fixed-term investment — a fixed deposit or a treasury bill.
+    There is no market price to quote; what there is instead is an amount in, an
+    amount out, and a start and maturity between which the money accrues. */
+export interface Term {
+  /** What went in: the deposit, or what the bill was bought for. */
+  principal: number;
+  /** What comes out at maturity: the deposit plus its interest, or the bill's
+      face value. */
+  faceValue: number;
+  /** ISO date the money went in. */
+  start: string;
+  /** ISO date it matures. */
+  maturity: string;
+  /** Annual rate in percent, when the user entered a rate rather than a face
+      value. Optional: a treasury bill is usually bought at a price and quoted by
+      the yield that follows, not the other way round. */
+  rate?: number;
+}
 
 /** A position in an instrument: how much is held, what it cost, what it is worth now. */
 export interface Holding {
@@ -92,6 +118,11 @@ export interface Holding {
       a holding moved between pies carries no weight that no longer means
       anything. */
   targetWeight?: number;
+  /** Present only for a fixed-term kind (fixed deposit, treasury bill): the
+      principal, face value and dates. A fixed-term investment has no market
+      price, so its value is accrued from these rather than quoted. Absent on
+      everything else, so an existing holding loads unchanged. */
+  term?: Term;
 }
 
 /** Which way a trade went. A buy adds units and takes cash; a sell removes units
@@ -247,8 +278,13 @@ export interface CurrencyTotals {
   count: number;
 }
 
-/** A currency ledger: the balance across its accounts, plus this month's movement. */
+/** A currency ledger: the cash across its accounts, the value of the investments
+    held in them, and this month's movement. `balance` is cash alone (an exact sum
+    in this currency); `value` is `balance + invested`, the figure the combined
+    view lists so its rows reconcile with the "Estimated total". */
 export interface LedgerTotals extends CurrencyTotals {
   balance: number;
+  invested: number;
+  value: number;
   accounts: number;
 }

@@ -29,6 +29,7 @@ import { Avatar, Divider } from '../ui/components';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { remainingPieTemplates, type PieTemplate } from '../data/pieTemplates';
+import { stockHoldingsForWallet } from '../logic/finance';
 import { evenSplit, targetsBalanced, targetsSum } from '../logic/pie';
 import { Text } from '../ui/Text';
 
@@ -196,13 +197,11 @@ function WeightEditor({ walletId, onClose }: { walletId: string; onClose: () => 
   const { palette: p } = useTheme();
 
   const wallet = app.data.wallets.find((w) => w.id === walletId);
-  const accountIds = useMemo(
-    () => new Set(app.data.accounts.filter((a) => a.walletId === walletId).map((a) => a.id)),
-    [app.data.accounts, walletId],
-  );
+  // The same set the pie screen shows: Stock holdings only. Listing an ETF here
+  // would let the user "weight" something the pie then refuses to display.
   const holdings = useMemo(
-    () => app.data.holdings.filter((h) => accountIds.has(h.accountId)),
-    [app.data.holdings, accountIds],
+    () => stockHoldingsForWallet(app.data, walletId),
+    [app.data, walletId],
   );
 
   // The weights are held as strings so a half-typed figure ("7", "7.", "7.5")
@@ -266,7 +265,8 @@ function WeightEditor({ walletId, onClose }: { walletId: string; onClose: () => 
     return (
       <Sheet onClose={onClose} title="Target weights">
         <Text style={{ color: p.text2, fontSize: type.body }}>
-          This pie has no holdings yet. Add one, then set what share each should be.
+          This pie has no stock slices yet. A pie is a stock mix — add a Stock
+          holding, then set what share each should be.
         </Text>
         <Button label="Add a holding" onPress={() => nav.push({ name: 'editHolding', id: 'new' })} />
         <Button label="Close" variant="ghost" onPress={onClose} />

@@ -16,15 +16,15 @@ import { useTheme } from '../ui/ThemeProvider';
 import { useReducedMotion } from '../ui/a11y';
 import { Avatar, Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
-import { capitalise, Choice, ListPicker } from '../ui/forms';
+import { capitalise, CategoryField, Choice, ListPicker } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS, LOGO_SYMBOLS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
-import { fxBetween, transferDestination, ymd } from '../logic/finance';
+import { fxBetween, investPrerequisite, transferDestination, ymd } from '../logic/finance';
 import { articleFor, decimalsFor } from '../data/currencies';
 import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
-import type { CurrencyCode } from '../types';
+import type { CurrencyCode, Instrument } from '../types';
 
 type Mode = 'transaction' | 'transfer' | 'instrument';
 /** The entry kind shown as one row of chips at the top of the sheet. Expense,
@@ -34,10 +34,44 @@ type Kind = 'Expense' | 'Income' | 'Transfer';
 
 export function AddSheet({ onClose }: { onClose: () => void }) {
   const app = useApp();
+  const nav = useNav();
   const { palette: p } = useTheme();
   const reduceMotion = useReducedMotion();
   const [mode, setMode] = useState<Mode>('transaction');
   const [kind, setKind] = useState<Kind>('Expense');
+
+  // Picking an instrument is the whole point of the sheet's Investment mode, so
+  // it hands off to the real holding editor rather than being a catalogue you
+  // can only look at. The prerequisite is the same one the Invest tab guards:
+  // a holding needs an investment account, and an account needs a wallet, so a
+  // fresh install is walked through both instead of landing on a dead end.
+  const pickInstrument = (inst: Instrument) => {
+    onClose();
+    const needs = investPrerequisite(app.data);
+    if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
+    if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
+    nav.push({ name: 'editHolding', id: `new::::${inst.symbol}` });
+  };
+
+  // The catalogue is not the whole market. This is the door for anything it does
+  // not carry — a private holding, a small fund, a bond the provider skips. It
+  // opens the holding editor already in hand-entry, so the user types the thing
+  // rather than hunting the catalogue for a near-match to rename.
+  const addOffMarket = () => {
+    onClose();
+    const needs = investPrerequisite(app.data);
+    if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
+    if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
+    nav.push({ name: 'editHolding', id: 'new:::::off' });
+  };
+
+  // A symbol already held is not a second position to create blindly — the same
+  // instrument in two accounts is legitimate, but the common tap is "show me
+  // this one". Open the existing holding instead of starting a duplicate.
+  const openHolding = (holdingId: string) => {
+    onClose();
+    nav.push({ name: 'holding', id: holdingId });
+  };
 
   // One row of three: picking Transfer moves the sheet into transfer mode, and
   // picking Expense or Income brings it back. The row is the entry point, so it
@@ -81,7 +115,7 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
               <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
             </ScrollView>
           ) : (
-            <InstrumentPicker onClose={onClose} />
+            <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
           )}
         </Pressable>
       </Pressable>
@@ -220,16 +254,7 @@ function TransactionForm({
         ) : null}
       </Field>
 
-      <Field label="Category">
-        <ListPicker
-          options={data.categories.map((c) => ({ value: c.id, label: c.name, lead: c.emoji }))}
-          value={cat}
-          onChange={setCat}
-          placeholder="Pick a category"
-          searchPlaceholder="Search categories"
-          accessibilityLabel="Transaction category"
-        />
-      </Field>
+      <CategoryField categories={data.categories} value={cat} onChange={setCat} />
 
       <Field label="Payee">
         <TextInput
@@ -619,13 +644,27 @@ function TransferForm({
   );
 }
 
-function InstrumentPicker({ onClose }: { onClose: () => void }) {
+function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
+  onClose: () => void;
+  onPick: (i: Instrument) => void;
+  onOpen: (holdingId: string) => void;
+  onOffMarket: () => void;
+}) {
   const app = useApp();
   const { palette: p } = useTheme();
   const [q, setQ] = useState('');
+  // A dropdown rather than the row of chips this used to be: the kinds now run to
+  // seven and the chips wrapped onto a second line and crowded the search box.
   const [kind, setKind] = useState<string>('All');
 
-  const kinds = ['All', 'Stock', 'ETF', 'Fund', 'Money market', 'Crypto'];
+  const kindOptions = [
+    { value: 'All', label: 'All kinds', lead: '🔎' },
+    { value: 'Stock', label: 'Stock', lead: '📈' },
+    { value: 'ETF', label: 'ETF', lead: '🧺' },
+    { value: 'Fund', label: 'Fund', lead: '🏛️' },
+    { value: 'Money market', label: 'Money market', lead: '💵' },
+    { value: 'Crypto', label: 'Crypto', lead: '🪙' },
+  ];
   const needle = q.trim().toLowerCase();
 
   const results = INSTRUMENTS.filter((i) => {
@@ -637,7 +676,9 @@ function InstrumentPicker({ onClose }: { onClose: () => void }) {
     );
   });
 
-  const held = new Set(app.data.holdings.map((h) => h.symbol));
+  // Symbol -> the holding that already tracks it. A tap on a held instrument
+  // opens it rather than adding a second position by accident.
+  const heldBy = new Map(app.data.holdings.map((h) => [h.symbol, h.id]));
 
   return (
     <>
@@ -659,30 +700,37 @@ function InstrumentPicker({ onClose }: { onClose: () => void }) {
         />
       </View>
 
-      <View style={s.chips}>
-        {kinds.map((k) => (
-          <Chip key={k} label={k} on={kind === k} onPress={() => setKind(k)} />
-        ))}
-      </View>
+      <ListPicker
+        options={kindOptions}
+        value={kind}
+        onChange={setKind}
+        placeholder="All kinds"
+        searchPlaceholder="Search kinds"
+        accessibilityLabel="Filter by kind"
+      />
 
       <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
         {results.length === 0 ? (
           <Text style={[s.sub, { color: p.text2, paddingVertical: 16 }]}>
-            Nothing matches "{q}".
+            Nothing in the catalogue matches "{q}".
           </Text>
         ) : (
           results.map((i, idx) => (
             <Row
               key={i.symbol}
               last={idx === results.length - 1}
-              onPress={onClose}
+              onPress={() => {
+                const existing = heldBy.get(i.symbol);
+                if (existing) onOpen(existing);
+                else onPick(i);
+              }}
               avatar={
                 <TickerBadge symbol={i.symbol} />
               }
               title={i.symbol}
               subtitle={`${i.name} · ${i.kind} · ${i.currency}`}
               amount={
-                held.has(i.symbol) ? (
+                heldBy.has(i.symbol) ? (
                   <Text style={{ color: p.pos, fontSize: type.label, fontFamily: font.bold }}>held</Text>
                 ) : (
                   <Text style={{ color: p.text3, fontSize: type.label }}>add</Text>
@@ -692,6 +740,11 @@ function InstrumentPicker({ onClose }: { onClose: () => void }) {
           ))
         )}
       </ScrollView>
+
+      {/* The way out of the catalogue. Always on screen, not only when a search
+          comes back empty: the catalogue is a subset of the market, so a search
+          that returns something can still be missing the exact thing held. */}
+      <Button label="Not listed? Add it by hand" ghost onPress={onOffMarket} />
 
       <Button label="Close" ghost onPress={onClose} />
     </>

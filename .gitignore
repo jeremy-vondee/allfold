@@ -52,6 +52,7 @@ Thumbs.db
 
 # --- agent scratch ---
 .agent_tmp/
+.openhands/
 
 # --- verification scratch ---
 .probe/

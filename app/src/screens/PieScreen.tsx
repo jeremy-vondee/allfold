@@ -102,9 +102,11 @@ export function PieScreen({ id }: { id: string }) {
           ]}
         />
         <Text style={s.note}>
-          {funded
-            ? 'A pie shows the gap between the mix you want and the mix you hold.'
-            : 'This pie has no money in it yet. Record a buy against a holding to fund it.'}
+          {slices.length === 0
+            ? 'A pie is a stock mix. Add a Stock holding to this wallet and it becomes a slice.'
+            : funded
+              ? 'A pie shows the gap between the mix you want and the mix you hold. Only stocks are slices.'
+              : 'This pie has no money in it yet. Record a buy against a holding to fund it.'}
         </Text>
       </Hero>
 
@@ -148,7 +150,7 @@ export function PieScreen({ id }: { id: string }) {
               <Text style={[s.cardLink, { color: p.text2 }]}>by target weight</Text>
             </View>
             {slices.length === 0 ? (
-              <Empty title="No slices yet" hint="A pie needs at least one holding." />
+              <Empty title="No stock slices yet" hint="A pie is a stock mix. Add a Stock holding to this wallet to start one." />
             ) : (
               <View style={s.donutWrap}>
                 <Donut parts={parts} centerValue={figure(value, wallet.currency, HERO_ROOM)} centerLabel="total" />
@@ -216,8 +218,8 @@ export function PieScreen({ id }: { id: string }) {
           <Card>
             {slices.length === 0 ? (
               <Empty
-                title="No slices yet"
-                hint="Add a holding to this pie, or copy a ready-made one."
+                title="No stock slices yet"
+                hint="A pie is a stock mix — only Stock holdings are slices. Add one to this wallet to start weighting them."
                 action="Add a holding"
                 onAction={() => nav.push({ name: 'editHolding', id: 'new' })}
               />

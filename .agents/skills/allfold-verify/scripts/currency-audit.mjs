@@ -28,30 +28,51 @@ const record = (name, pass, detail) => results.push({ name, pass, detail });
 
 const data = demoData('GBP');
 
-/* 1. Every wallet is single-currency. */
+/* 1. Every wallet is single-currency — except an investment wallet, which is
+      the one carve-out: it may hold accounts in several currencies, each shown
+      in its own, because an instrument need not be priced in the wallet's
+      reporting currency. `mutate.ts` exempts investment wallets from the
+      currency guard, so this must exempt them too or it flags a legal state. */
 {
   const bad = [];
   for (const w of data.wallets) {
+    if (w.investment) continue;
     const held = data.accounts.filter((a) => a.walletId === w.id);
     const others = held.filter((a) => a.currency !== w.currency);
     if (others.length) {
       bad.push(`${w.id} declares ${w.currency} but holds ${[...new Set(others.map((a) => a.currency))].join('/')}`);
     }
   }
-  record('every wallet is single-currency', bad.length === 0,
-    bad.join('; ') || `${data.wallets.length} wallets checked`);
+  record('every non-investment wallet is single-currency', bad.length === 0,
+    bad.join('; ') || `${data.wallets.filter((w) => !w.investment).length} wallets checked`);
 }
 
 /* 2. An investment wallet's hero equals its own parts (its cash + its own
-      holdings, valued in the wallet's currency). */
+      holdings, all valued in the wallet's currency). The cash must be converted
+      per account: an investment wallet may hold a USD account, and summing raw
+      balances would count a dollar as a pound. */
 {
   const bad = [];
   for (const w of data.wallets.filter((x) => x.investment)) {
     const accounts = data.accounts.filter((a) => a.walletId === w.id);
-    const cash = accounts.reduce((s, a) => s + a.balance, 0);
+    const cash = accounts.reduce(
+      (s, a) => s + money.conv(a.balance, a.currency, w.currency, data.rates.gbpPerUnit), 0);
     const holdingsValue = data.holdings
       .filter((h) => accounts.some((a) => a.id === h.accountId))
-      .reduce((s, h) => s + money.conv(h.qty * h.price, h.currency, w.currency, data.rates.gbpPerUnit), 0);
+      .reduce(
+        (s, h) =>
+          s +
+          money.conv(
+            // Value the holding the way the app does. A fixed-term holding is not
+            // quoted: its price is the value accrued to today, so `qty * price`
+            // on the stored price would understate it by the interest so far.
+            finance.holdingValue(h, finance.holdingPrice(data, h).price),
+            h.currency,
+            w.currency,
+            data.rates.gbpPerUnit,
+          ),
+        0,
+      );
     const hero = cash + holdingsValue;
     const sliceSum = finance.walletAllocationByKind(data, w.id).reduce((s, p) => s + p.value, 0);
     if (Math.abs(sliceSum - hero) > 0.01) {

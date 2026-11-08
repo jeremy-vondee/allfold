@@ -16,6 +16,7 @@ import {
 import { fromMinor, toMinor } from '../src/logic/money.ts';
 import { demoData } from '../src/data/demo.ts';
 import { netWorth } from '../src/logic/finance.ts';
+import { DEMO_TODAY } from '../src/logic/finance.ts';
 import { seedRates } from '../src/logic/rates.ts';
 
 /* ---------------- minor units ---------------- */
@@ -60,9 +61,11 @@ test('the seed round-trips to the same totals', () => {
   const kv = memoryStore();
   const { data } = loadData(kv);
   // The figures a screen shows must not move because the data took a trip
-  // through minor units.
+  // through minor units. `today` is attached here because the loaded blob does
+  // not carry it — a term holding accrues to the day, so a valuation without a
+  // date cannot run at all, and a real screen always has one from `withContext`.
   const before = netWorth(demoData('GBP'));
-  const after = netWorth({ ...data, displayCurrency: 'GBP', rates: seedRates(), today: data.today });
+  const after = netWorth({ ...data, displayCurrency: 'GBP', rates: seedRates(), today: DEMO_TODAY });
   assert.equal(after.toFixed(2), before.toFixed(2));
 });
 
@@ -152,11 +155,90 @@ test('the seeded categories are all unique and usable', () => {
   const fresh = startEmpty(memoryStore());
   const ids = new Set(fresh.categories.map((c) => c.id));
   assert.equal(ids.size, fresh.categories.length, 'seeded category ids collide');
+  const byId = new Map(fresh.categories.map((c) => [c.id, c]));
   for (const c of fresh.categories) {
     assert.ok(c.name.trim().length > 0, 'a seeded category has no name');
     assert.ok(c.emoji.trim().length > 0, `${c.name} has no emoji`);
-    assert.equal(c.parentId, undefined, 'a seeded category should be top-level');
+    // Nesting is one level deep, so a parent must exist and must itself be
+    // top-level. A dangling or two-deep parent would break every roll-up.
+    if (c.parentId !== undefined) {
+      const parent = byId.get(c.parentId);
+      assert.ok(parent, `${c.name} names a parent that is not in the catalogue`);
+      assert.equal(parent.parentId, undefined, `${c.name} nests two levels deep`);
+    }
   }
+  // Names are unique among siblings — the rule `addCategory` enforces. A
+  // name-only check would wrongly flag "Coffee" under two different parents.
+  const siblingKeys = fresh.categories.map((c) => `${c.parentId ?? ''}\u0000${c.name.toLowerCase()}`);
+  assert.equal(new Set(siblingKeys).size, siblingKeys.length, 'two seeded siblings share a name');
+});
+
+test('the investment categories are subcategories of Investments', () => {
+  // The request that produced these: investment income and charges belong under
+  // Investments, not loose at the top level beside it.
+  const fresh = startEmpty(memoryStore());
+  const investments = fresh.categories.find((c) => c.name === 'Investments');
+  assert.ok(investments, 'there is an Investments category');
+  assert.equal(investments.parentId, undefined, 'Investments is top-level');
+  for (const name of ['Dividends', 'Capital Gains', 'Investment Fees', 'Brokerage Fees']) {
+    const child = fresh.categories.find((c) => c.name === name);
+    assert.ok(child, `${name} is seeded`);
+    assert.equal(child.parentId, investments.id, `${name} nests under Investments`);
+  }
+});
+
+test('a catalogue that gained entries tops up an existing blob', () => {
+  // The bug this fixes: new categories shipped in the catalogue never reached a
+  // saved blob, so the picker kept showing the old list. A blob with no
+  // catalogueVersion is from before the field existed, so it is topped up.
+  const kv = memoryStore({
+    [DATA_KEY]: JSON.stringify({
+      version: 1,
+      wallets: [{ id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '', currency: 'GBP' }],
+      // The user has two of their own and none of the investment ones.
+      categories: [
+        { id: 'c_mine', name: 'My Own Label', emoji: '🏷️', color: '#000000' },
+        { id: 'c_food_dining', name: 'Food & Dining', emoji: '🍽️', color: '#f5a524' },
+      ],
+      accounts: [], holdings: [], transactions: [], transfers: [], trades: [], budgets: [], planned: [],
+    }),
+  });
+  const { data } = loadData(kv);
+  assert.ok(data.categories.some((c) => c.name === 'My Own Label'), 'the user\'s own category survives');
+  assert.ok(data.categories.some((c) => c.name === 'Dividends'), 'a new catalogue entry is added');
+  assert.equal(
+    data.categories.filter((c) => c.name === 'Food & Dining').length,
+    1,
+    'a category the user already has is not duplicated',
+  );
+});
+
+test('a user\'s edits to a seeded category are not overwritten by the top-up', () => {
+  const kv = memoryStore({
+    [DATA_KEY]: JSON.stringify({
+      version: 1,
+      wallets: [{ id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '', currency: 'GBP' }],
+      categories: [{ id: 'c_groceries', name: 'Groceries', emoji: '🥕', color: '#123456' }],
+      accounts: [], holdings: [], transactions: [], transfers: [], trades: [], budgets: [], planned: [],
+    }),
+  });
+  const { data } = loadData(kv);
+  const groceries = data.categories.find((c) => c.name === 'Groceries');
+  assert.equal(groceries.emoji, '🥕', 'the user\'s emoji is kept');
+  assert.equal(groceries.color, '#123456', 'the user\'s colour is kept');
+});
+
+test('a blob already on the current catalogue is not topped up, so deletions stick', () => {
+  // A user who deletes a seeded category must not have it come back on the next
+  // load. Once the blob carries the current catalogueVersion, nothing is added.
+  const kv = memoryStore();
+  startEmpty(kv);
+  // Delete a category the way the app would, then reload.
+  const blob = JSON.parse(kv.get(DATA_KEY));
+  blob.categories = blob.categories.filter((c) => c.name !== 'Dividends');
+  kv.set(DATA_KEY, JSON.stringify(blob));
+  const { data } = loadData(kv);
+  assert.equal(data.categories.some((c) => c.name === 'Dividends'), false, 'the deletion stuck');
 });
 
 test('one bad row is dropped without discarding the rest', () => {
@@ -218,6 +300,32 @@ test('toStored and fromStored round-trip the seed exactly', () => {
   assert.deepEqual(back.planned, seed.planned);
 });
 
+test('a fixed-term holding round-trips its terms through minor units', () => {
+  // The seed carries fixed-term holdings, so the exact round-trip above already
+  // covers the happy path. This pins the shape directly: the two money figures
+  // are stored in the holding's own currency's minor units and come back as the
+  // same numbers, and the dates and rate survive untouched.
+  const seed = seedData();
+  const termHolding = seed.holdings.find((h) => h.term);
+  assert.ok(termHolding, 'the seed needs a fixed-term holding');
+  const back = fromStored(toStored(seed)).holdings.find((h) => h.id === termHolding.id);
+  assert.deepEqual(back.term, termHolding.term);
+});
+
+test('a holding with a malformed term is dropped, and the rest survive', () => {
+  // The store's rule is that one bad row cannot discard the rest. A term whose
+  // money figures are not numbers cannot be read, so that holding is dropped
+  // while every other row in the blob is kept.
+  const seed = seedData();
+  const stored = toStored(seed);
+  const bad = stored.holdings.find((h) => h.term);
+  delete bad.term.faceValueMinor;
+  const parsed = parseStored(stored);
+  assert.ok(parsed, 'the blob as a whole still parses');
+  assert.equal(parsed.holdings.some((h) => h.id === bad.id), false, 'the bad holding was dropped');
+  assert.equal(parsed.holdings.length, seed.holdings.length - 1, 'the others survived');
+});
+
 /* ---------------- one currency per wallet ---------------- */
 
 test('a legacy blob with no wallet currency is given one, and the accounts stay', () => {
@@ -266,6 +374,30 @@ test('a legacy multi-currency wallet is split, and no account is lost', () => {
   assert.equal(data.accounts.length, 2, 'no account was dropped');
   assert.equal(data.accounts.find((a) => a.id === 'a1').walletId, gbp.id);
   assert.equal(data.accounts.find((a) => a.id === 'a2').walletId, usd.id);
+});
+
+test('a legacy multi-currency INVESTMENT wallet is left whole, not split', () => {
+  // The carve-out applied to the migration: a plain multi-currency wallet is
+  // split (above), but an investment wallet is the one wallet allowed to hold
+  // several currencies, so splitting it would break the pie it exists to hold.
+  const kv = memoryStore({
+    [DATA_KEY]: JSON.stringify({
+      version: 1,
+      wallets: [{ id: 'w1', name: 'Investments', emoji: '📈', tint: '#7b5cff', note: '', investment: true }],
+      accounts: [
+        { id: 'a1', walletId: 'w1', name: 'Stocks', emoji: '📈', type: 'Investment', currency: 'GBP', balanceMinor: 10000 },
+        { id: 'a2', walletId: 'w1', name: 'US Brokerage', emoji: '🏛️', type: 'Investment', currency: 'USD', balanceMinor: 5000 },
+      ],
+      categories: [], transactions: [], transfers: [], budgets: [], planned: [],
+    }),
+  });
+  const { data } = loadData(kv);
+  assert.equal(data.wallets.length, 1, 'the investment wallet was not split');
+  assert.equal(data.wallets[0].id, 'w1');
+  assert.equal(data.wallets[0].investment, true);
+  assert.equal(data.wallets[0].currency, 'GBP', 'it took the first currency it holds as its reporting one');
+  assert.equal(data.accounts.length, 2, 'no account was dropped');
+  assert.ok(data.accounts.every((a) => a.walletId === 'w1'), 'both accounts stayed in it');
 });
 
 test('the split is stable, so reloading does not keep creating wallets', () => {
@@ -344,6 +476,10 @@ test('every demo holding is exactly the sum of its trades', () => {
   // and the position disagree, and one of them is lying to the user.
   const data = demoData('GBP');
   for (const h of data.holdings) {
+    // A fixed-term investment is entered directly, not traded: nothing quotes it
+    // and nothing buys or sells it after the start, so it has no trade history
+    // and the rule below does not apply to it.
+    if (h.term) continue;
     const trades = data.trades.filter((t) => t.holdingId === h.id);
     assert.ok(trades.length > 0, `${h.symbol} has no trade history`);
     const qty = trades.reduce((s, t) => s + (t.side === 'Buy' ? t.qty : -t.qty), 0);

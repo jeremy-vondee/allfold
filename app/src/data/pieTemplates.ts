@@ -5,11 +5,14 @@
 
    A template is **targets, not positions**. It says what proportion each slice
    should be, and creates the slices unfunded — no quantity, so no money is
-   invented. Copying "Global tracker" gives you a pie that is 70% one fund and
-   ready to be funded; it does not put £10,000 of somebody else's money in your
-   portfolio. That distinction is why `PieSliceTemplate` has no quantity: a
-   template that carried one would be fabricating a position the user never
-   bought.
+   invented. Copying "Global tracker" gives you a pie that is ready to be funded;
+   it does not put £10,000 of somebody else's money in your portfolio. That
+   distinction is why `PieSliceTemplate` has no quantity: a template that carried
+   one would be fabricating a position the user never bought.
+
+   Every slice is a **Stock**, because a pie is a stock mix — see
+   `pieSlicesForWallet` in logic/finance.ts. A template offering an ETF slice
+   would be refused by `createPie`, so the two cannot disagree.
 
    Every template's weights sum to exactly 100, because a pie whose targets do
    not sum to 100 cannot be rebalanced — see `targetsBalanced` in logic/pie.ts.
@@ -45,11 +48,12 @@ export const PIE_TEMPLATES: readonly PieTemplate[] = [
     name: 'Global tracker',
     emoji: '🌍',
     tint: '#2f6bff',
-    note: 'The whole market, and a little cash',
+    note: 'A spread of large names across the world',
     slices: [
-      { symbol: 'VWRL', name: 'Vanguard FTSE All-World', kind: 'ETF', sector: 'Diversified', currency: 'GBP', targetWeight: 70 },
-      { symbol: 'VUSA', name: 'Vanguard S&P 500 UCITS ETF', kind: 'ETF', sector: 'Diversified', currency: 'GBP', targetWeight: 20 },
-      { symbol: 'CSH2', name: 'Lyxor Smart Cash (Money Mkt)', kind: 'ETF', sector: 'Money market', currency: 'GBP', targetWeight: 10 },
+      { symbol: 'AAPL', name: 'Apple Inc.', kind: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
+      { symbol: 'MSFT', name: 'Microsoft Corporation', kind: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
+      { symbol: 'SHEL', name: 'Shell plc', kind: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 25 },
+      { symbol: 'ASML', name: 'ASML Holding N.V.', kind: 'Stock', sector: 'Technology', currency: 'EUR', targetWeight: 25 },
     ],
   },
   {
@@ -80,12 +84,12 @@ export const PIE_TEMPLATES: readonly PieTemplate[] = [
     name: 'All-weather',
     emoji: '⚖️',
     tint: '#00b8d9',
-    note: 'Equities, cash and a little crypto',
+    note: 'Steady names across sectors, more weight to the defensive ones',
     slices: [
-      { symbol: 'VWRL', name: 'Vanguard FTSE All-World', kind: 'ETF', sector: 'Diversified', currency: 'GBP', targetWeight: 50 },
-      { symbol: 'CSH2', name: 'Lyxor Smart Cash (Money Mkt)', kind: 'ETF', sector: 'Money market', currency: 'GBP', targetWeight: 30 },
-      { symbol: 'BTC', name: 'Bitcoin', kind: 'Crypto', sector: 'Crypto', currency: 'GBP', targetWeight: 10 },
-      { symbol: 'ETH', name: 'Ethereum', kind: 'Crypto', sector: 'Crypto', currency: 'GBP', targetWeight: 10 },
+      { symbol: 'AZN', name: 'AstraZeneca plc', kind: 'Stock', sector: 'Health care', currency: 'GBP', targetWeight: 30 },
+      { symbol: 'VOD', name: 'Vodafone Group plc', kind: 'Stock', sector: 'Communication services', currency: 'GBP', targetWeight: 20 },
+      { symbol: 'SHEL', name: 'Shell plc', kind: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 25 },
+      { symbol: 'HSBA', name: 'HSBC Holdings plc', kind: 'Stock', sector: 'Financials', currency: 'GBP', targetWeight: 25 },
     ],
   },
 ];

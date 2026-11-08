@@ -19,7 +19,7 @@ import { useTheme } from './ThemeProvider';
 import { Screen, TabBar } from './shell';
 import { useNav } from '../state/nav';
 import { useApp } from '../state/AppState';
-import type { AccountType, CurrencyCode } from '../types';
+import type { AccountType, CurrencyCode, HoldingKind } from '../types';
 import { WalletsScreen } from '../screens/WalletsScreen';
 import { InvestScreen } from '../screens/InvestScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
@@ -45,11 +45,25 @@ import { CategoryEditor } from '../screens/CategoryEditor';
     A third colon-separated part carries a currency, for an editor opened from a
     currency ledger rather than from a parent record: `new::GBP` is "a new thing
     with no parent, in GBP". A fourth carries a kind, used by the Invest empty
-    state to open a new account already typed as Investment: `new:::Investment`. */
-function editorTarget(id: string): { existing?: string; parent?: string; currency?: string; kind?: string } {
+    state to open a new account already typed as Investment: `new:::Investment`.
+    A fifth carries a symbol, used by the add sheet's instrument picker to open
+    the holding editor with that instrument already chosen: `new::::AAPL`.
+    A sixth carries the off-market flag, `off`, used by the add sheet's "not
+    listed" door to open the holding editor straight into the hand-entry fields
+    with the kind already set: `new:::::off`. */
+function editorTarget(id: string): { existing?: string; parent?: string; currency?: string; kind?: string; symbol?: string; offMarket?: boolean } {
   if (id.startsWith('new:')) {
-    const [, parent, currency, kind] = id.split(':');
-    return { parent: parent || undefined, currency: currency || undefined, kind: kind || undefined };
+    // Positional: `new:<parent>:<currency>:<kind>:<symbol>:<off>`. Every slot is
+    // optional and empty slots are empty strings, so a caller that needs only
+    // the symbol still has to fill the ones before it.
+    const [, parent, currency, kind, symbol, off] = id.split(':');
+    return {
+      parent: parent || undefined,
+      currency: currency || undefined,
+      kind: kind || undefined,
+      symbol: symbol || undefined,
+      offMarket: off === 'off' ? true : undefined,
+    };
   }
   if (id === 'new') return {};
   return { existing: id };
@@ -151,14 +165,22 @@ function isEditorRoute(name: string): boolean {
 
 /** The editor sheets, each built from its route. */
 function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
-  const { existing, parent, currency, kind } = editorTarget(route.id);
+  const { existing, parent, currency, kind, symbol, offMarket } = editorTarget(route.id);
   switch (route.name) {
     case 'editWallet':
       return <WalletEditor id={existing} kind={kind} currency={currency} />;
     case 'editAccount':
       return <AccountEditor id={existing} walletId={parent} currency={currency} type={kind as AccountType | undefined} />;
     case 'editHolding':
-      return <HoldingEditor id={existing} accountId={parent} />;
+      return (
+        <HoldingEditor
+          id={existing}
+          accountId={parent}
+          symbol={symbol}
+          kind={kind as HoldingKind | undefined}
+          offMarket={offMarket}
+        />
+      );
     case 'editPie':
       // `new` creates a pie; any other id is the investment wallet whose target
       // weights are being set. Both are the same sheet, at different moments.

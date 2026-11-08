@@ -61,6 +61,16 @@ test('every slice names a real instrument in a currency the app knows', () => {
   }
 });
 
+test('every template slice is a Stock, because a pie is a stock mix', () => {
+  // A template with an ETF slice would create a pie that `createPie` refuses —
+  // the two rules have to agree, or "copy this pie" fails on the copy.
+  for (const t of PIE_TEMPLATES) {
+    for (const s of t.slices) {
+      assert.equal(s.kind, 'Stock', `${t.name}/${s.symbol} is a ${s.kind}, not a Stock`);
+    }
+  }
+});
+
 test('remainingPieTemplates hides a pie the user already has', () => {
   const rest = remainingPieTemplates(['Tech growth']).map((t) => t.name);
   assert.ok(!rest.includes('Tech growth'), 'an owned template was still offered');

@@ -14,7 +14,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import type { Account, AccountType, Category, CurrencyCode, Holding, HoldingKind, Instrument, Transaction, Wallet } from '../types';
+import type { Account, AccountType, Category, CurrencyCode, Holding, HoldingKind, Instrument, Term, Transaction, Wallet } from '../types';
 import { ALL_CURRENCIES, currencyInfo, decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
 import { remainingTemplates } from '../data/walletTemplates';
@@ -24,9 +24,12 @@ import { INSTRUMENTS } from '../data/demo';
 import { searchSymbols, fetchPriceOn } from '../logic/quotes';
 import { fxOn } from '../logic/rates';
 import { resolveSize, fxFee, T212_FX_FEE_RATE, type SizeAnchor } from '../logic/orderSize';
+import {
+  daysBetween, faceValueFromRate, isTermKind, termAccruedValue, termInterest, termRate,
+} from '../logic/term';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Button, Choice, DeleteButton, Field, IconPicker, ListPicker, Notice, Sheet, TextField,
+  Button, CategoryField, Choice, DeleteButton, Field, IconPicker, ListPicker, Notice, Sheet, TextField,
   currencyOptions,
   type ListOption,
 } from '../ui/forms';
@@ -40,10 +43,52 @@ const ACCOUNT_TYPES: readonly AccountType[] = [
 
 const WALLET_TINTS = ['#2f6bff', '#12a150', '#7b5cff', '#00c805', '#f5a524', '#ff6b9d', '#00b8d9', '#e5484d'];
 
-/** The kinds a hand-entered instrument can be. The same five the catalogue uses
-    and the same five the allocation pie groups by, so a hand-entered holding
-    lands in a real slice rather than an "Other" bucket. */
-const HOLDING_KINDS: readonly HoldingKind[] = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto'];
+/** The kinds a hand-entered instrument can be. The same set the catalogue uses
+    and the same set the allocation pie groups by, so a hand-entered holding
+    lands in a real slice rather than an "Other" bucket. The last two are
+    fixed-term investments rather than quoted instruments — see logic/term.ts. */
+const HOLDING_KINDS: readonly HoldingKind[] = [
+  'Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill',
+];
+
+/** A money figure to 2dp, as a number. Used where a derived amount is put back
+    into a text field, so it reads "500" rather than "499.9999999". */
+const round2 = (v: number): number => Math.round(v * 100) / 100;
+
+/** The instrument-kind field, shared by the holding and trade editors. A dropdown
+    rather than a row of chips: the list now runs to seven kinds, and a dropdown
+    scales to the next one without wrapping onto three lines. The lead glyph
+    separates the quoted instruments from the fixed-term ones at a glance.
+
+    The labels are the plain names a person uses; the values are the stored kinds.
+    "Fund" is stored, shown as "Mutual fund", so the wording can change without a
+    migration of every saved holding. */
+const KIND_LABELS: Record<HoldingKind, string> = {
+  Stock: 'Stock',
+  ETF: 'ETF',
+  Fund: 'Mutual fund',
+  'Money market': 'Money market',
+  Crypto: 'Crypto',
+  'Fixed deposit': 'Fixed deposit',
+  'Treasury bill': 'Treasury bill',
+};
+
+function KindPicker({ value, onChange }: { value: HoldingKind; onChange: (k: HoldingKind) => void }) {
+  return (
+    <ListPicker
+      options={HOLDING_KINDS.map((k) => ({
+        value: k,
+        label: KIND_LABELS[k],
+        lead: isTermKind(k) ? '🏦' : '📈',
+      }))}
+      value={value}
+      onChange={(v) => onChange(v as HoldingKind)}
+      placeholder="Pick a kind"
+      searchPlaceholder="Search kinds"
+      accessibilityLabel="Instrument kind"
+    />
+  );
+}
 
 /* ---------------- account ---------------- */
 
@@ -92,7 +137,14 @@ export function AccountEditor({
     currency,
   ])];
 
-  const walletsInCurrency = app.data.wallets.filter((w) => w.currency === currency);
+  // The wallets this account could go into, given its currency. A plain wallet
+  // only accepts its own currency; an investment wallet accepts any, because it
+  // is the one wallet allowed to hold several — a euro fund and a sterling
+  // position can share it. So the list is the currency's own wallets, plus every
+  // investment wallet.
+  const walletsForCurrency = app.data.wallets.filter(
+    (w) => w.currency === currency || w.investment,
+  );
 
   const save = () => {
     const parsed = Number.parseFloat(balance.replace(/[^0-9.\-]/g, ''));
@@ -176,18 +228,22 @@ export function AccountEditor({
       <Field label="Wallet">
         <Choice
           options={[
-            ...(existing || walletsInCurrency.length
+            ...(existing || walletsForCurrency.length
               ? []
               : [{ value: '', label: `➕ New ${currency} wallet` }]),
-            ...walletsInCurrency.map((w) => ({ value: w.id, label: `${w.emoji} ${w.name} (${w.currency})` })),
+            ...walletsForCurrency.map((w) => ({
+              value: w.id,
+              label: `${w.emoji} ${w.name} (${w.investment ? 'investments' : w.currency})`,
+            })),
           ]}
           value={wallet}
           onChange={(v) => {
             setWallet(v);
-            // Following the wallet adopts its currency, so the form cannot be
-            // left offering a currency the wallet will refuse.
-            const cur = app.data.wallets.find((w) => w.id === v)?.currency;
-            if (cur) setCurrency(cur);
+            // Following a plain wallet adopts its currency, so the form cannot be
+            // left offering a currency the wallet will refuse. An investment
+            // wallet takes any currency, so the choice stays the user's.
+            const next = app.data.wallets.find((w) => w.id === v);
+            if (next && !next.investment) setCurrency(next.currency);
           }}
         />
         {!existing && !wallet ? (
@@ -468,20 +524,7 @@ export function TransactionEditor({
         </Text>
       </Field>
 
-      <Field label="Category">
-        <ListPicker
-          options={app.data.categories.map((c) => ({
-            value: c.id,
-            label: c.name,
-            lead: c.emoji,
-          }))}
-          value={cat}
-          onChange={setCat}
-          placeholder="Pick a category"
-          searchPlaceholder="Search categories"
-          accessibilityLabel="Transaction category"
-        />
-      </Field>
+      <CategoryField categories={app.data.categories} value={cat} onChange={setCat} />
 
       <Field label="Payee">
         <TextField value={payee} onChangeText={setPayee} placeholder={kind === 'Expense' ? 'e.g. Tesco' : 'e.g. Salary'} />
@@ -816,7 +859,17 @@ export function TransferEditor({
 
 /* ---------------- holding ---------------- */
 
-export function HoldingEditor({ id, accountId }: { id?: string; accountId?: string }) {
+export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMarket }: {
+  id?: string;
+  accountId?: string;
+  symbol?: string;
+  /** A kind to start the hand-entry on, when the caller already knows it — the
+      add sheet's off-market door opens straight on the kind the user picked. */
+  kind?: HoldingKind;
+  /** Opened as an off-market entry: start in the hand-entry fields rather than
+      the catalogue search, because the caller has said the thing is not listed. */
+  offMarket?: boolean;
+}) {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -826,24 +879,51 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
   // share price into a cash balance, which the mutation layer also refuses.
   const investAccounts = app.data.accounts.filter((a) => a.type === 'Investment');
 
+  // A symbol from the caller (the add sheet's picker) is a catalogue hit, so it
+  // arrives already chosen: the search box is filled with it and the instrument
+  // is the match. The user lands on the quantity and price, not on re-finding
+  // the thing they just tapped.
+  const preset = !existing && symbol
+    ? INSTRUMENTS.find((i) => i.symbol === symbol) ?? null
+    : null;
+
   const [accId, setAccId] = useState(existing?.accountId ?? accountId ?? investAccounts[0]?.id ?? '');
-  const [pick, setPick] = useState<Instrument | null>(null);
-  const [q, setQ] = useState('');
+  const [pick, setPick] = useState<Instrument | null>(preset);
+  const [q, setQ] = useState(preset?.symbol ?? '');
   const [qty, setQty] = useState(existing ? String(existing.qty) : '');
   const [avg, setAvg] = useState(existing ? String(existing.avg) : '');
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
+  // The figure people actually think in: "I put £500 in". Typing it works out the
+  // quantity from the price, and typing a quantity works out the amount — the
+  // same three-field sizing the trade form uses, from the same logic/orderSize.ts,
+  // so a holding and a trade cannot do the arithmetic differently. An existing
+  // holding arrives with its own amount reconstructed from quantity × average.
+  const [amount, setAmount] = useState(
+    existing ? String(round2(existing.qty * existing.avg)) : '',
+  );
+  const [anchor, setAnchor] = useState<SizeAnchor>('amount');
   const [error, setError] = useState<string | null>(null);
   // Entering an instrument by hand. The search is a catalogue, and a catalogue is
   // never complete: a small fund, a private holding, a bond the provider does not
   // carry. Without this the only way to track one was to pick a wrong instrument
-  // and rename it. Opened by the "Enter it by hand" button, which is shown
-  // whenever the search is empty — the moment the dead end is reached.
-  const [manual, setManual] = useState(false);
+  // and rename it. Opened by the "Enter it by hand" button, and by the add
+  // sheet's off-market entry, which is the same door.
+  const [manual, setManual] = useState(!!offMarket);
   const [mSymbol, setMSymbol] = useState('');
   const [mName, setMName] = useState('');
-  const [mKind, setMKind] = useState<HoldingKind>('Stock');
+  const [mKind, setMKind] = useState<HoldingKind>(kindPrefill ?? 'Stock');
   const [mCurrency, setMCurrency] = useState<CurrencyCode>(app.primaryCurrency as CurrencyCode);
   const [mSector, setMSector] = useState('');
+  // The terms of a fixed deposit or treasury bill, when the kind is one of those.
+  // Kept apart from the quantity and price fields because a fixed-term investment
+  // has neither: it has a principal in and a face value out, over a run of dates.
+  const [tPrincipal, setTPrincipal] = useState(existing?.term ? String(existing.term.principal) : '');
+  const [tFace, setTFace] = useState(existing?.term ? String(existing.term.faceValue) : '');
+  const [tStart, setTStart] = useState(existing?.term?.start ?? ymd(app.data.today));
+  const [tMaturity, setTMaturity] = useState(existing?.term?.maturity ?? '');
+  const [tRate, setTRate] = useState(
+    existing?.term?.rate !== undefined ? String(existing.term.rate) : '',
+  );
 
   // Search results. With the live feed on this is the provider's catalogue,
   // which is the whole market; with it off it is the small built-in list, so the
@@ -912,22 +992,100 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
     return Number.isFinite(v) ? v : NaN;
   };
 
+  // A fixed-term investment is a different shape of thing, so the form changes
+  // shape with it: the terms replace the quantity and price. `termMode` is driven
+  // by the kind — the one on a catalogue hit, or the one chosen by hand — so it
+  // is never a separate switch the user could leave disagreeing with the kind.
+  const activeKind: HoldingKind = existing?.kind ?? picked?.kind ?? 'Stock';
+  const termMode = isTermKind(activeKind);
+  const termCurrency: CurrencyCode = existing?.currency ?? picked?.currency ?? (app.primaryCurrency as CurrencyCode);
+  const tPrincipalV = num(tPrincipal);
+  const tFaceV = num(tFace);
+  const tRateV = num(tRate);
+  // The face value the form will save: what the user typed, or — when they gave a
+  // rate instead, which is how a fixed deposit is sold — the principal grown over
+  // the term. One value, so the preview and the save agree.
+  const derivedFace = Number.isFinite(tFaceV) && tFaceV > 0
+    ? tFaceV
+    : Number.isFinite(tPrincipalV) && tPrincipalV > 0 && Number.isFinite(tRateV)
+      ? faceValueFromRate(tPrincipalV, tRateV, tStart, tMaturity)
+      : NaN;
+  const builtTerm: Term | undefined =
+    termMode && Number.isFinite(tPrincipalV) && Number.isFinite(derivedFace)
+      ? {
+          principal: tPrincipalV,
+          faceValue: derivedFace,
+          start: tStart,
+          maturity: tMaturity,
+          ...(Number.isFinite(tRateV) ? { rate: tRateV } : {}),
+        }
+      : undefined;
+  // What the position is worth today, so the user sees the interest accrued so
+  // far — not the face value it has not reached yet.
+  const todayIso = ymd(app.data.today);
+  const termNowValue = builtTerm ? termAccruedValue(builtTerm, todayIso) : NaN;
+  const termGain = builtTerm ? termInterest(builtTerm) : NaN;
+  const termSpanDays = builtTerm ? daysBetween(builtTerm.start, builtTerm.maturity) : undefined;
+
+  // The three sizing fields, kept consistent as the user types — the same rule
+  // the trade form uses. Type an amount and the quantity follows from the price;
+  // type a quantity and the amount follows; correct the price and the side that
+  // was fixed moves. The rate is 1: a holding's amount and price share a currency,
+  // so there is nothing to convert here.
+  const onAmount = (v: string) => {
+    const next = resolveSize({ amount: v, qty, price }, 'amount');
+    setAnchor('amount');
+    setAmount(next.amount);
+    setQty(next.qty);
+    setPrice(next.price);
+  };
+  const onQty = (v: string) => {
+    const next = resolveSize({ amount, qty: v, price }, 'qty');
+    setAnchor('qty');
+    setAmount(next.amount);
+    setQty(next.qty);
+    setPrice(next.price);
+  };
+  // The average price paid is the anchor's twin: editing it re-averages against
+  // the quantity, which is the only honest way to restate what a position cost.
+  const onAvg = (v: string) => {
+    setAvg(v);
+    const av = num(v);
+    const qv = num(qty);
+    if (Number.isFinite(av) && Number.isFinite(qv)) setAmount(String(round2(av * qv)));
+  };
+  const onPrice = (v: string) => {
+    const next = resolveSize({ amount, qty, price: v }, anchor);
+    setAmount(next.amount);
+    setQty(next.qty);
+    setPrice(next.price);
+  };
+
   const save = () => {
     const qv = num(qty);
     const av = num(avg);
     const pv = num(price);
     const result = existing
-      ? app.updateHolding(existing.id, { qty: qv, avg: av, price: pv })
+      ? app.updateHolding(existing.id, {
+          qty: termMode ? existing.qty : qv,
+          avg: termMode ? existing.avg : av,
+          price: termMode ? existing.price : pv,
+          ...(termMode && builtTerm ? { term: builtTerm } : {}),
+        })
       : app.addHolding({
           accountId: accId,
           kind: picked?.kind ?? 'Stock',
           symbol: picked?.symbol ?? '',
           name: picked?.name ?? '',
-          qty: qv,
-          avg: av,
-          price: pv,
+          // A fixed-term investment is one whole thing, not units: it is saved as
+          // a single unit whose price is the principal, and its value is accrued
+          // from the terms from there on. A quantity is meaningless for a deposit.
+          qty: termMode ? 1 : qv,
+          avg: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : av,
+          price: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : pv,
           currency: picked?.currency ?? app.primaryCurrency,
           sector: picked?.sector,
+          ...(termMode && builtTerm ? { term: builtTerm } : {}),
         });
     if (!result.ok) {
       setError(result.error);
@@ -1018,11 +1176,7 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
                 <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" />
               </Field>
               <Field label="Kind">
-                <Choice
-                  options={HOLDING_KINDS.map((k) => ({ value: k, label: k }))}
-                  value={mKind}
-                  onChange={setMKind}
-                />
+                <KindPicker value={mKind} onChange={setMKind} />
               </Field>
               <Field label="Priced in">
                 <ListPicker
@@ -1050,17 +1204,78 @@ export function HoldingEditor({ id, accountId }: { id?: string; accountId?: stri
         </>
       )}
 
-      <Field label="Quantity">
-        <TextField value={qty} onChangeText={setQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
-      </Field>
+      {termMode ? (
+        <>
+          {/* A fixed-term investment has no quantity and no market price. What it
+              has is what went in, what comes out, and the dates between. The
+              rate is optional: a fixed deposit is sold by its rate, a treasury
+              bill by its discount, and either can be worked out from the other. */}
+          <Field label={`Principal · ${termCurrency}`}>
+            <TextField
+              value={tPrincipal}
+              onChangeText={setTPrincipal}
+              keyboardType="decimal-pad"
+              placeholder="e.g. 10000"
+            />
+          </Field>
+          <Field label="Start date">
+            <TextField value={tStart} onChangeText={setTStart} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+          </Field>
+          <Field label="Maturity date">
+            <TextField value={tMaturity} onChangeText={setTMaturity} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+          </Field>
+          <Field label="Annual rate % · optional">
+            <TextField
+              value={tRate}
+              onChangeText={setTRate}
+              keyboardType="decimal-pad"
+              placeholder="e.g. 4.5 — or leave blank and enter the face value"
+            />
+          </Field>
+          <Field label={`Face value at maturity · ${termCurrency}`}>
+            <TextField
+              value={tFace}
+              onChangeText={setTFace}
+              keyboardType="decimal-pad"
+              placeholder="Optional if a rate is given"
+            />
+          </Field>
+          {builtTerm && Number.isFinite(termNowValue) ? (
+            <View style={[s.termBox, { backgroundColor: p.surface2, borderColor: p.border }]}>
+              <Text style={[s.locked, { color: p.text2 }]}>Worth today (accrued)</Text>
+              <Text style={[s.termBig, { color: p.text }]}>
+                {figure(termNowValue, termCurrency, ROW_ROOM)}
+              </Text>
+              <Text style={[s.locked, { color: p.text2 }]}>
+                {figure(termGain, termCurrency, ROW_ROOM)} interest over{' '}
+                {termSpanDays !== undefined ? `${termSpanDays} days` : 'the term'}
+                {termRate(builtTerm) !== undefined ? ` · ${termRate(builtTerm)!.toFixed(2)}% a year` : ''}
+              </Text>
+            </View>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {/* The three fields that stay consistent: type any two, the third
+              follows. The amount is the one people think in ("I invested £500"),
+              so it comes first and the quantity is worked out from it. */}
+          <Field label={`Amount invested · ${picked?.currency ?? app.primaryCurrency}`}>
+            <TextField value={amount} onChangeText={onAmount} keyboardType="decimal-pad" placeholder="e.g. 500" />
+          </Field>
 
-      <Field label="Average price paid">
-        <TextField value={avg} onChangeText={setAvg} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
-      </Field>
+          <Field label="Quantity">
+            <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
+          </Field>
 
-      <Field label="Current price">
-        <TextField value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="e.g. 14.00" />
-      </Field>
+          <Field label="Average price paid">
+            <TextField value={avg} onChangeText={onAvg} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
+          </Field>
+
+          <Field label="Current price">
+            <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 14.00" />
+          </Field>
+        </>
+      )}
 
       {error ? <Notice message={error} /> : null}
 
@@ -1119,6 +1334,18 @@ export function TradeEditor({
   const [side, setSide] = useState<'Buy' | 'Sell'>(sidePrefill ?? 'Buy');
   const [pick, setPick] = useState<Instrument | null>(null);
   const [q, setQ] = useState('');
+  // Entering an instrument by hand. The search is a catalogue, and a catalogue is
+  // never complete: a small fund, a private holding, a bond the provider does not
+  // carry. Without this, recording a trade in one meant picking a wrong
+  // instrument and renaming it afterwards — or leaving the position out. The
+  // holding editor has the same door; this is the form that actually moves money,
+  // so the dead end mattered more here.
+  const [manual, setManual] = useState(false);
+  const [mSymbol, setMSymbol] = useState('');
+  const [mName, setMName] = useState('');
+  const [mKind, setMKind] = useState<HoldingKind>('Stock');
+  const [mCurrency, setMCurrency] = useState<CurrencyCode>(app.primaryCurrency as CurrencyCode);
+  const [mSector, setMSector] = useState('');
   const [amount, setAmount] = useState('');
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
@@ -1186,15 +1413,29 @@ export function TradeEditor({
   };
 
   // What the trade acts on. A position already held (add to it, or sell from it)
-  // is a `Holding`; a new position is an `Instrument` from the search. Keeping
-  // the two apart is what makes "add to what I own" and "open something new"
-  // different actions rather than one ambiguous one.
+  // is a `Holding`; a new position is an `Instrument`, either a catalogue hit or —
+  // when the user is entering one by hand — the fields they typed. One value, so
+  // the sizing, the cash preview and the save path do not have to know which door
+  // was used.
+  const manualInstrument: Instrument | null =
+    manual && mSymbol.trim() && mName.trim()
+      ? {
+          symbol: mSymbol.trim().toUpperCase(),
+          name: mName.trim(),
+          kind: mKind,
+          currency: mCurrency,
+          exchange: 'By hand',
+          sector: mSector.trim() || undefined,
+        }
+      : null;
+  const chosen = manual ? manualInstrument : pick;
+
   const held = positions.find((h) => h.id === heldId);
-  const currency = held?.currency ?? pick?.currency ?? account?.currency ?? 'GBP';
+  const currency = held?.currency ?? chosen?.currency ?? account?.currency ?? 'GBP';
   const crossCurrency = !!account && currency !== account.currency;
   const fxRate = account ? fxBetween(app.data.rates, currency, account.currency) : 1;
   const targetQty = held?.qty ?? 0;
-  const canSubmit = side === 'Sell' ? !!held : !!held || !!pick;
+  const canSubmit = side === 'Sell' ? !!held : !!held || !!chosen;
 
   // The rate actually used: the dated one when the feed found one for this
   // trade's day, the live one otherwise. Defined here, before the cash preview,
@@ -1260,7 +1501,7 @@ export function TradeEditor({
     priceTouchedRef.current = priceTouched;
   });
 
-  const histSymbol = held?.symbol ?? pick?.symbol ?? '';
+  const histSymbol = held?.symbol ?? chosen?.symbol ?? '';
   useEffect(() => {
     setHistRate(null);
     setHistNote(null);
@@ -1307,11 +1548,11 @@ export function TradeEditor({
       instrument: held
         ? undefined
         : {
-            kind: pick!.kind,
-            symbol: pick!.symbol,
-            name: pick!.name,
-            currency: pick!.currency,
-            sector: pick!.sector,
+            kind: chosen!.kind,
+            symbol: chosen!.symbol,
+            name: chosen!.name,
+            currency: chosen!.currency,
+            sector: chosen!.sector,
           },
       date,
       side,
@@ -1388,7 +1629,38 @@ export function TradeEditor({
               />
             </Field>
           ) : null}
-          {held ? null : (
+          {held ? null : manual ? (
+            <>
+              {/* The catalogue does not have everything — a small fund, a private
+                  holding, a bond the provider skips. These fields are the way to
+                  record a trade in one anyway. Symbol and name are what make the
+                  instrument real; the rest carry a sensible default so a fast
+                  entry is one field and a Tab. */}
+              <Field label="Symbol">
+                <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
+              </Field>
+              <Field label="Name">
+                <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" />
+              </Field>
+              <Field label="Kind">
+                <KindPicker value={mKind} onChange={setMKind} />
+              </Field>
+              <Field label="Priced in">
+                <ListPicker
+                  options={currencyOptions()}
+                  value={mCurrency}
+                  onChange={setMCurrency}
+                  placeholder="Pick a currency"
+                  searchPlaceholder="Search currencies"
+                  accessibilityLabel="Instrument currency"
+                />
+              </Field>
+              <Field label="Sector">
+                <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
+              </Field>
+              <Button label="Search the catalogue instead" variant="ghost" onPress={() => setManual(false)} />
+            </>
+          ) : (
             <>
               <Field label="Instrument">
                 <TextField
@@ -1421,6 +1693,16 @@ export function TradeEditor({
                     {pick.symbol} · {pick.name} ({pick.kind}, {pick.currency})
                   </Text>
                 </Field>
+              ) : null}
+              {/* The way out of "the catalogue does not have it". Shown whenever
+                  a search has been typed and nothing is picked yet, rather than
+                  only when the results are empty: the provider's catalogue is a
+                  subset of the market, so a search that returns *something* can
+                  still be missing the instrument the user holds. Gating it on an
+                  empty result would hide the door in exactly the case that needs
+                  it. */}
+              {needle && !pick ? (
+                <Button label="Enter it by hand" onPress={() => setManual(true)} />
               ) : null}
             </>
           )}
@@ -1534,6 +1816,8 @@ const s = StyleSheet.create({
   convText: { fontSize: type.body, fontFamily: font.bold },
   convSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 15 },
   cashBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
+  termBox: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 12 },
+  termBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   swatch: { width: 34, height: 34, borderRadius: 10, borderWidth: 3 },
 });

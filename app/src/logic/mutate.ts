@@ -21,12 +21,13 @@
 
 import type {
   Account, AccountType, Budget, Category, Holding, HoldingKind, Instrument,
-  Planned, Trade, TradeSide, Transaction, Transfer, Wallet,
+  Planned, Term, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
 import { fromMinor, toMinor } from './money.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
+import { TERM_KINDS, isTermKind } from './term.ts';
 import type { LoadedData } from './store.ts';
 
 /** The result of a mutation: the new dataset, or the reason nothing changed. */
@@ -350,10 +351,16 @@ export function updateWallet(d: LoadedData, id: string, patch: Partial<WalletInp
   // it is in that currency. Otherwise the change would strand the others: the
   // wallet would show one currency while holding a different one, and the
   // account screens would disagree with the total.
+  //
+  // An investment wallet is exempt: its currency is the one it *reports* in, and
+  // its accounts are allowed to be in others, so moving the reporting currency
+  // strands nothing — every figure on the wallet and its pie is converted from
+  // each account's own currency anyway.
   if (patch.currency !== undefined) {
     if (!isKnownCurrency(patch.currency)) return fail('Pick a currency for the wallet.');
+    const wallet = d.wallets.find((w) => w.id === id);
     const offCurrency = d.accounts.filter((a) => a.walletId === id && a.currency !== patch.currency);
-    if (offCurrency.length > 0) {
+    if (!wallet?.investment && offCurrency.length > 0) {
       return fail(
         `This wallet still holds ${offCurrency.length} account${offCurrency.length === 1 ? '' : 's'} in another currency. Move or delete them first.`,
       );
@@ -411,20 +418,33 @@ export interface AccountInput {
   balance?: number;
 }
 
-/** The currency a wallet holds. Every wallet has one; this exists so the rule is
-    read from a single place rather than repeated at each call site. */
+/** The currency a wallet reports in. Every wallet has one; this exists so the
+    rule is read from a single place rather than repeated at each call site.
+
+    For a plain wallet this is also the only currency it may hold. For an
+    investment wallet it is the *reporting* currency — the one its total and its
+    pie are shown in — and the accounts inside it may be in others. */
 export function walletCurrency(d: LoadedData, walletId: string): CurrencyCode | undefined {
   return d.wallets.find((w) => w.id === walletId)?.currency;
 }
 
-/** Refuse an account whose currency does not match its wallet's. A wallet holds
-    exactly one currency, so admitting another would contradict it the moment the
-    account was saved — and would leave the wallet showing one currency while
-    holding an account in another. */
+/** Refuse an account whose currency does not match its wallet's.
+
+    A plain wallet holds exactly one currency, so admitting another would
+    contradict it the moment the account was saved — and would leave the wallet
+    showing one currency while holding an account in another.
+
+    An investment wallet is the carve-out: it may hold accounts in several
+    currencies, because a broker account is routinely funded in more than one —
+    a US position held from a sterling account, a euro fund beside it. The
+    wallet's own currency is what its total and pie are *reported* in, and each
+    account keeps its own currency for its own balance. */
 function currencyMismatch(d: LoadedData, walletId: string, currency: CurrencyCode): string | null {
-  const held = walletCurrency(d, walletId);
-  if (held && held !== currency) {
-    return `That wallet holds only ${held}. Add the account to a ${currency} wallet, or change the wallet's currency.`;
+  const wallet = d.wallets.find((w) => w.id === walletId);
+  if (!wallet) return null;
+  if (wallet.investment) return null;
+  if (wallet.currency !== currency) {
+    return `That wallet holds only ${wallet.currency}. Add the account to a ${currency} wallet, or change the wallet's currency.`;
   }
   return null;
 }
@@ -563,6 +583,28 @@ export interface HoldingInput {
   /** The share of its pie this holding is meant to be, in percent. Optional, and
       absent means an even split — see logic/pie.ts. */
   targetWeight?: number;
+  /** The terms of a fixed deposit or treasury bill. Required for those kinds,
+      ignored for the rest: a quoted instrument has no principal or maturity. */
+  term?: Term;
+}
+
+/** A fixed-term kind must carry terms that make sense: a principal above zero, a
+    face value that is not less than the principal (a term does not lose money),
+    and a maturity after the start. Returns a message, or null when the terms are
+    usable. */
+function checkTerm(kind: HoldingKind, term: Term | undefined): string | null {
+  if (!TERM_KINDS.includes(kind)) return null;
+  if (!term) return 'Enter the deposit terms.';
+  if (!isNum(term.principal) || term.principal <= 0) return 'Enter a principal greater than zero.';
+  if (!isNum(term.faceValue) || term.faceValue < term.principal) {
+    return 'The face value cannot be less than the principal.';
+  }
+  if (!isText(term.start) || !isText(term.maturity)) return 'Enter both the start and maturity dates.';
+  if (term.maturity <= term.start) return 'The maturity date must be after the start date.';
+  if (term.rate !== undefined && (!isNum(term.rate) || term.rate < 0)) {
+    return 'Enter a rate of zero or more.';
+  }
+  return null;
 }
 
 export function addHolding(d: LoadedData, input: HoldingInput): Result {
@@ -579,6 +621,8 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   if (input.targetWeight !== undefined && (!isNum(input.targetWeight) || input.targetWeight < 0)) {
     return fail('A target weight must be zero or more.');
   }
+  const termError = checkTerm(input.kind, input.term);
+  if (termError) return fail(termError);
 
   const holding: Holding = {
     id: newId('h'),
@@ -593,6 +637,9 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   };
   if (isText(input.sector)) holding.sector = input.sector.trim();
   if (input.targetWeight !== undefined) holding.targetWeight = input.targetWeight;
+  // Only a fixed-term kind carries terms. A quoted instrument that arrives with
+  // a stray `term` would otherwise accrue, which would be wrong for a share.
+  if (isTermKind(input.kind) && input.term) holding.term = input.term;
   return done({ ...d, holdings: [...d.holdings, holding] });
 }
 
@@ -601,15 +648,22 @@ export interface HoldingPatch {
   avg?: number;
   price?: number;
   name?: string;
+  term?: Term;
 }
 
 export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch): Result {
-  if (!d.holdings.some((h) => h.id === id)) return fail('That holding no longer exists.');
+  const target = d.holdings.find((h) => h.id === id);
+  if (!target) return fail('That holding no longer exists.');
   if (patch.qty !== undefined && (!isNum(patch.qty) || patch.qty <= 0)) {
     return fail('Enter a quantity greater than zero.');
   }
   if (patch.avg !== undefined && (!isNum(patch.avg) || patch.avg < 0)) return fail('Enter a valid average price.');
   if (patch.price !== undefined && (!isNum(patch.price) || patch.price < 0)) return fail('Enter a valid price.');
+  if (patch.term !== undefined && isTermKind(target.kind)) {
+    const termError = checkTerm(target.kind, patch.term);
+    if (termError) return fail(termError);
+  }
+  const setTerm = patch.term !== undefined && isTermKind(target.kind);
   return done({
     ...d,
     holdings: d.holdings.map((h) =>
@@ -620,6 +674,7 @@ export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch): R
             avg: patch.avg ?? h.avg,
             price: patch.price ?? h.price,
             name: patch.name !== undefined ? patch.name.trim() || h.name : h.name,
+            ...(setTerm ? { term: patch.term } : {}),
           }
         : h,
     ),
@@ -687,6 +742,9 @@ export function createPie(d: LoadedData, input: PieInput): Result {
   if (input.slices.length === 0) return fail('A pie needs at least one holding.');
   for (const s of input.slices) {
     if (!isText(s.symbol)) return fail('Every slice needs an instrument.');
+    if (s.kind !== 'Stock') {
+      return fail('A pie is a stock mix — every slice has to be a Stock. ETFs, funds, money market and crypto live in the wallet beside the pie.');
+    }
     if (!isKnownCurrency(s.currency)) return fail('That currency is not one the app knows.');
     if (!isNum(s.targetWeight) || s.targetWeight < 0) {
       return fail('Every target weight must be zero or more.');
@@ -761,6 +819,14 @@ export function setPieTargets(d: LoadedData, weights: Record<string, number>): R
 
   const missing = ids.filter((id) => !d.holdings.some((h) => h.id === id));
   if (missing.length > 0) return fail('One of those holdings no longer exists.');
+
+  // A pie is a stock mix, so a weight can only land on a Stock. Weighing an ETF
+  // and then not seeing it in the pie would be a silent no-op, which is worse
+  // than a refusal that says why.
+  const notStock = ids.filter((id) => d.holdings.find((h) => h.id === id)?.kind !== 'Stock');
+  if (notStock.length > 0) {
+    return fail('Only Stock holdings can be weighted — a pie is a stock mix. ETFs, funds, money market and crypto sit beside the pie.');
+  }
 
   const values = ids.map((id) => weights[id]);
   if (values.some((w) => !isNum(w) || w < 0)) return fail('Every target weight must be zero or more.');

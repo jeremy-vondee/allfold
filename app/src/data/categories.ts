@@ -12,10 +12,16 @@
    The colours are the app's own palette values, so a category looks like the
    rest of the app rather than a random hue. */
 
+import type { Category } from '../types.ts';
+
 export interface CatalogueCategory {
   name: string;
   emoji: string;
   color: string;
+  /** The catalogue entry this one nests under, named rather than id-referenced
+      so the catalogue reads top-to-bottom without a lookup. Absent means a
+      top-level category. Nesting is one level deep — see `types.ts`. */
+  parent?: string;
 }
 
 export const CATEGORY_CATALOGUE: readonly CatalogueCategory[] = [
@@ -57,18 +63,93 @@ export const CATEGORY_CATALOGUE: readonly CatalogueCategory[] = [
   { name: 'Beauty', emoji: '💅', color: '#ff6b9d' },
   { name: 'Savings', emoji: '🏦', color: '#12a150' },
   { name: 'Investments', emoji: '📊', color: '#00c805' },
+  // Investment money that is not the trade itself, nested under Investments so
+  // the picker reads as one idea rather than four loose labels. Buying a stock
+  // is a transfer of wealth, not spending, so it is not a category — but the
+  // income a holding pays out and the charges a broker takes are real income and
+  // real expense, and a user tracking investments wants them labelled as such
+  // rather than filed under "Other". Dividends and capital gains are kept apart
+  // because they are taxed differently in most places; platform and per-trade
+  // fees are kept apart because they are charged for different things. Interest
+  // already has a home in the catalogue, so it is not repeated here.
+  { name: 'Dividends', emoji: '💸', color: '#00c805', parent: 'Investments' },
+  { name: 'Capital Gains', emoji: '📈', color: '#12a150', parent: 'Investments' },
+  { name: 'Investment Fees', emoji: '📊', color: '#e5484d', parent: 'Investments' },
+  { name: 'Brokerage Fees', emoji: '🏛️', color: '#667085', parent: 'Investments' },
   { name: 'Transfers', emoji: '🔁', color: '#667085' },
   { name: 'Other', emoji: '🏷️', color: '#667085' },
 ];
 
 /** A stable id for a catalogue name, so the same name always seeds the same id.
     Derived from the name rather than an index, so reordering the catalogue never
-    re-points a stored transaction at a different category. */
-export function categoryId(name: string): string {
-  return `c_${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`;
+    re-points a stored transaction at a different category.
+
+    A subcategory folds its parent into the id. Names are only unique among
+    siblings — "Coffee" under Food & Dining and under Work are different labels —
+    so a name-only id would collide the moment the catalogue nests. The parent is
+    part of the identity, not decoration. */
+export function categoryId(name: string, parent?: string): string {
+  const slug = (s: string) =>
+    s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const own = slug(name);
+  return parent ? `c_${slug(parent)}_${own}` : `c_${own}`;
 }
 
-/** The whole catalogue as categories ready to store, each with its derived id. */
-export function catalogueCategories(): { id: string; name: string; emoji: string; color: string }[] {
-  return CATEGORY_CATALOGUE.map((c) => ({ id: categoryId(c.name), ...c }));
+/** The categories a picker should offer as top-level: every category that is not
+    itself a subcategory, plus any whose parent is missing.
+
+    A dangling child is offered at the top level rather than hidden — it is a
+    label the user can still see on the Categories screen, and dropping it would
+    make an existing transaction's category unreachable. */
+export function topLevelCategories(categories: readonly Category[]): Category[] {
+  const ids = new Set(categories.map((c) => c.id));
+  return categories.filter((c) => !c.parentId || !ids.has(c.parentId));
+}
+
+/** The subcategories directly under one category, in catalogue order.
+
+    Nesting is one level deep, so this is the whole subtree. An empty list means
+    the category has no subcategories, and the form should not offer the field at
+    all rather than show a picker with nothing in it. */
+export function subcategoriesOf(categories: readonly Category[], parentId: string): Category[] {
+  return categories.filter((c) => c.parentId === parentId);
+}
+
+/** A stored category id, split into the top-level category it belongs to and the
+    subcategory under it, if any.
+
+    A transaction stores one category id, and that id may name either a top-level
+    category or a subcategory. The form shows two fields, so it needs both halves
+    back: a plain category leaves the subcategory empty, a subcategory fills both.
+
+    An id that no longer exists comes back unchanged as the parent, so the form
+    shows the missing category rather than silently selecting a different one. */
+export function splitCategoryId(
+  categories: readonly Category[],
+  id: string,
+): { parentId: string; childId: string } {
+  const cat = categories.find((c) => c.id === id);
+  if (!cat) return { parentId: id, childId: '' };
+  return cat.parentId ? { parentId: cat.parentId, childId: cat.id } : { parentId: cat.id, childId: '' };
+}
+
+/** The whole catalogue as categories ready to store, each with its derived id and
+    its parent resolved from the parent's *name* to the parent's id.
+
+    An entry naming a parent that is not in the catalogue is a mistake in the
+    catalogue itself, so it is treated as top-level rather than silently dropped:
+    losing the label entirely would be worse than misplacing it, and a test pins
+    that every parent resolves. */
+export function catalogueCategories(): Category[] {
+  const idByName = new Map(CATEGORY_CATALOGUE.map((c) => [c.name, categoryId(c.name)]));
+  return CATEGORY_CATALOGUE.map((c) => {
+    const parentId = c.parent ? idByName.get(c.parent) : undefined;
+    return {
+      id: categoryId(c.name, c.parent),
+      name: c.name,
+      emoji: c.emoji,
+      color: c.color,
+      ...(parentId ? { parentId } : {}),
+    };
+  });
 }

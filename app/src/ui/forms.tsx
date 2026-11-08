@@ -28,6 +28,8 @@ import { Chip } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
+import { splitCategoryId, subcategoriesOf, topLevelCategories } from '../data/categories';
+import type { Category } from '../types';
 
 /* Re-exported so the inputs built by hand (the payee field) reach the same rule
    the shared `TextField` uses, without importing from `logic/` directly. */
@@ -134,6 +136,87 @@ export function Choice<T extends string>({
         <Chip key={o.value} label={o.label} on={value === o.value} onPress={() => onChange(o.value)} />
       ))}
     </View>
+  );
+}
+
+/** The options for a Category field that has a Subcategory field beside it: the
+    top-level categories only. Subcategories are chosen in their own field, so
+    offering them here too would give two ways to set one value. */
+export function parentCategoryOptions(
+  categories: readonly Category[],
+): readonly ListOption[] {
+  return topLevelCategories(categories).map((c) => ({
+    value: c.id,
+    label: c.name,
+    lead: c.emoji,
+  }));
+}
+
+/** Choose a category, and — when that category has any — a subcategory under it.
+
+    One stored id comes out. The two fields are a way of *choosing* the id, not
+    two values: pick a subcategory and the id is the subcategory's; leave it as
+    "None" and the id is the category's own. That keeps the rest of the app on a
+    single `cat` string, and a transaction filed under "Investments" stays valid
+    whether or not the user drills in.
+
+    The Subcategory field appears only when there is something to put in it.
+    Showing an empty picker on every category would be a form of dead controls.
+
+    The nesting is drawn once, here: the Category field holds the parents, and the
+    Subcategory field holds the children of the one selected. A single flat list
+    with headings was the other option, but it cannot show the subcategory of the
+    chosen category without also showing every other category's. */
+export function CategoryField({
+  categories,
+  value,
+  onChange,
+  label = 'Category',
+  subLabel = 'Subcategory',
+}: {
+  categories: readonly Category[];
+  value: string;
+  onChange: (id: string) => void;
+  label?: string;
+  subLabel?: string;
+}) {
+  const { parentId, childId } = splitCategoryId(categories, value);
+  const children = subcategoriesOf(categories, parentId);
+  const parentName = categories.find((c) => c.id === parentId)?.name ?? 'the category';
+
+  return (
+    <>
+      <Field label={label}>
+        <ListPicker
+          options={parentCategoryOptions(categories)}
+          value={parentId}
+          // The stored id becomes the parent's, which drops any subcategory: the
+          // old one belongs to a different parent and would file the transaction
+          // under a category the user is no longer looking at.
+          onChange={onChange}
+          placeholder="Pick a category"
+          searchPlaceholder="Search categories"
+          accessibilityLabel={label}
+        />
+      </Field>
+      {children.length > 0 ? (
+        <Field label={subLabel}>
+          <ListPicker
+            options={[
+              // The way back to the bare category. A subcategory is optional, and
+              // once one is chosen there has to be a way to un-choose it.
+              { value: '', label: 'None', lead: '▫️', hint: `Just ${parentName}` },
+              ...children.map((c) => ({ value: c.id, label: c.name, lead: c.emoji })),
+            ]}
+            value={childId}
+            onChange={(id) => onChange(id || parentId)}
+            placeholder="None"
+            searchPlaceholder="Search subcategories"
+            accessibilityLabel={subLabel}
+          />
+        </Field>
+      ) : null}
+    </>
   );
 }
 

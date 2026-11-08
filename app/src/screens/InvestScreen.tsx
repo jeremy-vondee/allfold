@@ -215,7 +215,7 @@ export function InvestScreen() {
         {pieRows.length === 0 ? (
           <Empty
             title="No pies yet"
-            hint="A pie is a group of holdings with a target mix. Copy a ready-made one, or build your own."
+            hint="A pie is a group of stocks with a target mix. Copy a ready-made one, or build your own."
             action="New pie"
             onAction={() => nav.push({ name: 'editPie', id: 'new' })}
           />
