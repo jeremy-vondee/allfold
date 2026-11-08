@@ -58,7 +58,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 405 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 409 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -98,7 +98,7 @@ so a reload always picks up the current bundle.
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
 | `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template), `manifest.json` (PWA), and stable icon URLs. |
-| `app/tests/` | 405 tests across 16 files, `node --test`, no network. |
+| `app/tests/` | 409 tests across 16 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -614,6 +614,25 @@ Consequences built to:
   `finance.ts` (`allocationByKind` / `allocationByHolding` / `allocationBySector`).
   This is the *whole portfolio* and covers every kind. It is not the pie: a pie
   (below) is one investment wallet's stocks and nothing else.
+- **Performance and allocation share one card, switched by a toggle.** They are
+  the two readings of the same portfolio — how it has done and what it is — and
+  stacking them cost the holdings list half a screen for nothing. The card's own
+  chip row switches Performance↔Allocation, and Allocation carries its own
+  Kind/Sector sub-toggle. Do not split them back into two cards.
+- **The performance curve is reconstructed, never invented.** The free feed
+  returns a price *now*, never a series, so there is no price history to plot.
+  `performanceSeries` in `finance.ts` rebuilds one from what the app did record:
+  each trade's price at its date (a real observation), a fixed term's accrual, and
+  today's price for the final point. Between two trades the last known price is
+  held flat — honest, because the price moved but nothing recorded it. Each point
+  carries `value` and `cost`, and the card plots the **gain** (`value - cost`), not
+  the value: the value rises whenever money is added, so a percentage against it
+  reads as growth when it is mostly contributions. The gain starts at nothing
+  invested and ends on today's P/L — the same figure the hero shows — so the curve
+  says what the portfolio earned, not what was put in. `HoldingScreen` uses the
+  same function on one holding; a holding with no trades has no history, so it
+  says so rather than drawing a shape. Never reintroduce a hardcoded "indicative"
+  curve.
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
   module, so swapping providers touches one file. `Holding.price` stays the

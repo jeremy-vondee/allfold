@@ -22,7 +22,7 @@ import { Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, ymd } from '../logic/finance';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -87,11 +87,13 @@ export function HoldingScreen({ id }: { id: string }) {
     .filter((t) => t.holdingId === h.id)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 
-  // A representative curve. The demo has no real history, so this is drawn from
-  // the average cost to the current price and is labelled as indicative.
-  const curve = [1, 1.01, 1.005, 1.03, 1.02, 1.05, 1.04, 1.07, 1.06, 1.09, 1.085, 1.11, 1.1, 1.12].map(
-    (x) => x * h.avg,
-  );
+  // This holding's value over time, rebuilt from its own trades (each carries
+  // the price at its date) and today's price. A holding with no trades has no
+  // recorded history, so the curve is a single point and the card says so rather
+  // than drawing an invented shape. See performanceSeries in logic/finance.
+  const series = performanceSeries(data, [h]);
+  const curve = series.map((pt) => pt.value);
+  const hasCurve = curve.length >= 2;
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -108,12 +110,20 @@ export function HoldingScreen({ id }: { id: string }) {
             {day >= 0 ? '▲' : '▼'} {figure(Math.abs(day), h.currency, ROW_ROOM)} ({dayPct >= 0 ? '+' : ''}{dayPct.toFixed(2)}%) today
           </Text></MaybeHidden>
         ) : null}
-        <View style={{ marginTop: 10 }}>
-          <Sparkline points={curve} up={up} />
-        </View>
-        <Text style={[s.indicator, { color: p.text3 }]}>
-          Indicative curve — the free feed does not return price history.
-        </Text>
+        {hasCurve ? (
+          <>
+            <View style={{ marginTop: 10 }}>
+              <Sparkline points={curve} up={up} />
+            </View>
+            <Text style={[s.indicator, { color: p.text3 }]}>
+              Rebuilt from the prices on your trades and today's price — the free feed returns no price history.
+            </Text>
+          </>
+        ) : (
+          <Text style={[s.indicator, { color: p.text3, marginTop: 10 }]}>
+            No recorded history yet — record a trade and the value over time is rebuilt here.
+          </Text>
+        )}
       </Card>
 
       <Card>

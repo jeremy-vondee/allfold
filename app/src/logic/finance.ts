@@ -473,6 +473,91 @@ export function portfolioCost(data: FinanceData): number {
   return data.holdings.reduce((s, h) => s + conv(holdingCost(h), h.currency, data.displayCurrency, data.rates.gbpPerUnit), 0);
 }
 
+/** One point on a reconstructed performance curve. */
+export interface PerformancePoint {
+  /** ISO date, YYYY-MM-DD. */
+  date: string;
+  /** The tracked holdings' value on that date, in the display currency. */
+  value: number;
+  /** What the position held on that date cost, in the display currency. */
+  cost: number;
+}
+
+/** Reconstruct a value-over-time curve for `holdings` (the whole portfolio by
+    default).
+
+    This is not a market chart, and the app is careful not to draw one it cannot
+    support. The free quote feed returns a price *now*, never a series, so there
+    is no price history to plot. What there is: the trades behind each position,
+    each carrying the price at its date — a real observation of the market that
+    day — a fixed-term's accrual schedule, and today's price for the final point.
+    Between two trades the last known price is held flat, which is the honest
+    reading: the price moved, but nothing recorded it.
+
+    Each point carries both `value` and `cost`, so a caller can plot the **gain**
+    (`value - cost`) rather than the value. That distinction matters: the value
+    curve rises whenever money is added, so a percentage against its first point
+    reads as growth when it is mostly contributions. The gain curve starts at
+    nothing invested and ends on today's profit or loss — the same figure the
+    hero shows — so its shape is what the portfolio earned, not what was put in.
+
+    A holding with no trades and no term — one entered by hand — has no recorded
+    history. It is counted at its current quantity and price on every point, so
+    it lifts the curve's level without inventing a shape for it.
+
+    The last point is today, so the curve always ends on the figure the hero
+    shows. */
+export function performanceSeries(
+  data: FinanceData,
+  holdings: Holding[] = data.holdings,
+): PerformancePoint[] {
+  const trades = data.trades ?? [];
+  const today = ymd(data.today);
+
+  // One point per date something changed, plus today so the curve ends current.
+  const dates = new Set<string>([today]);
+  for (const t of trades) if (holdings.some((h) => h.id === t.holdingId)) dates.add(t.date);
+  for (const h of holdings) if (h.term) dates.add(h.term.start);
+
+  return [...dates].sort().map((date) => {
+    const isToday = date === today;
+    let value = 0;
+    let cost = 0;
+    for (const h of holdings) {
+      const units = unitsHeldAt(h, date, trades);
+      if (!units) continue;
+      const price = isToday ? holdingPrice(data, h).price : priceKnownAt(h, date, trades);
+      value += conv(units * price, h.currency, data.displayCurrency, data.rates.gbpPerUnit);
+      cost += conv(units * h.avg, h.currency, data.displayCurrency, data.rates.gbpPerUnit);
+    }
+    return { date, value, cost };
+  });
+}
+
+/** Units of a holding held on a date: the net of its trades up to that date, a
+    term's quantity from its start, or — for a holding with no recorded history —
+    its current quantity, treated as held throughout. */
+function unitsHeldAt(h: Holding, date: string, trades: Trade[]): number {
+  if (h.term) return date >= h.term.start ? h.qty : 0;
+  const own = trades.filter((t) => t.holdingId === h.id);
+  if (own.length === 0) return h.qty;
+  return own.reduce((units, t) => (t.date <= date ? units + (t.side === 'Buy' ? t.qty : -t.qty) : units), 0);
+}
+
+/** The last price known on or before a date: a term's accrued value, the most
+    recent trade price, or the stored price when nothing earlier is recorded. */
+function priceKnownAt(h: Holding, date: string, trades: Trade[]): number {
+  if (h.term) return termAccruedValue(h.term, date);
+  let price = h.price;
+  let at = '';
+  for (const t of trades) {
+    if (t.holdingId !== h.id || t.date > date || t.date < at) continue;
+    at = t.date;
+    price = t.price;
+  }
+  return price;
+}
+
 /** The portfolio's value today versus at the previous close, in the display
     currency. Both sides are undefined-safe: holdings without a previous close
     contribute their value to each side equally, so they neither add nor subtract
