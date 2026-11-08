@@ -1202,6 +1202,30 @@ null until the required fields are typed, so `activeKind` falls back to the type
 kind (`mKind`) rather than to `'Stock'` — otherwise "add a fixed deposit" opened
 on the sizing fields and only became a term once a symbol was filled in.
 
+**The holding form sizes the cost basis, not the trade.** The four boxes are
+Amount invested, Quantity, Average price paid and Current price. Two facts at
+once: what the position **cost** (`amount = quantity × average paid`) and what it
+is **worth** (`quantity × current price`). So the pair that must agree is
+amount/quantity/**average**, and the current price is independent — it never moves
+the amount. `logic/orderSize.ts#resolvePosition` keeps the cost basis consistent
+as the user types (the edited figure is the anchor, one other follows, a figure
+with no partner is left as typed); `reconcilePosition` finishes at save, filling
+what is blank. The earlier form reused the trade's `resolveSize`, which derives
+the quantity from the *current* price and never fills the average, so an amount on
+its own could not complete a cost basis and "Add holding" was refused with
+"Enter a quantity greater than zero". That is the bug this replaces.
+
+The save-time rules, in order, so the outcome is never ambiguous: (1) quantity and
+average both given; (2) amount and quantity → average = amount / quantity;
+(3) amount and average → quantity = amount / average; (4) amount and current price
+→ bought at today's price; (5) **amount alone → one unit whose price is the
+amount** (there is no way to split an amount into units without a price, and
+inventing a share count would be a fiction — one unit that cost the amount keeps
+the cost basis exact, the same shape a fixed-term investment is stored in);
+(6) quantity and current price → average = the price. A blank current price falls
+back to the average, so a fresh position shows no invented gain. Anything less than
+an amount, or a quantity and a price, is refused by name.
+
 ### Known gaps
 
 - **No budgets or planned-payment editor.** The data displays but cannot be edited

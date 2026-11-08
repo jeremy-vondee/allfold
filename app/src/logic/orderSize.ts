@@ -103,6 +103,137 @@ export function resolveSize(fields: SizeFields, anchor: SizeAnchor, rate = 1): S
   return fields;
 }
 
+/* ---- Position sizing (the holding form) ----------------------------------
+
+   The holding form's four boxes are not the trade form's three. A holding has a
+   cost basis and a market value at once:
+
+       amount invested = quantity × average price paid   (what it cost)
+       current value   = quantity × current price        (what it is worth)
+
+   So the pair that has to agree is amount/quantity/**average paid**, and the
+   current price is independent — it says what the position is worth now and has
+   no bearing on what it cost. That is the whole difference from `resolveSize`
+   above, where the one price is the trade's own price and does double duty. The
+   earlier form reused `resolveSize` here, which derived the quantity from the
+   *current* price and never filled in the average at all, so an amount on its
+   own could not complete a cost basis and the save was refused. */
+
+export interface PositionFields {
+  amount: string;
+  qty: string;
+  avg: string;
+  price: string;
+}
+
+/** Which cost figure the user is fixing: the amount, the quantity, or the
+    average paid. The current price is never an anchor — it is a market figure,
+    not a size the user chooses. */
+export type PositionAnchor = 'amount' | 'qty' | 'avg';
+
+const money = (n: number): string => fmt(round(n, 2));
+const units = (n: number): string => fmt(round(n, 6));
+const per = (n: number): string => fmt(round(n, 4));
+
+/** Keep the cost basis consistent as the user types: the figure they are fixing
+    is the anchor and the one other figure that follows it is derived. A figure
+    with no partner to derive from is left exactly as typed — never blanked.
+
+    The current price is passed straight through. It is not part of the cost
+    basis, so typing or correcting it never moves the amount, quantity or
+    average; that only happens in `reconcilePosition`, at save, where a blank
+    price falls back to the average (worth what you paid until you say
+    otherwise). */
+export function resolvePosition(f: PositionFields, anchor: PositionAnchor): PositionFields {
+  const a = parse(f.amount);
+  const q = parse(f.qty);
+  const g = parse(f.avg);
+  const p = parse(f.price);
+  const out = { ...f };
+
+  if (anchor === 'amount' && a !== undefined && a > 0) {
+    if (q !== undefined && q > 0) out.avg = per(a / q);
+    else if (g !== undefined && g > 0) out.qty = units(a / g);
+    else if (p !== undefined && p > 0) {
+      // An amount and a current price, no quantity: assume it was bought at
+      // today's price, which is the only cost the two figures can agree on.
+      out.avg = per(p);
+      out.qty = units(a / p);
+    }
+  } else if (anchor === 'qty' && q !== undefined && q > 0) {
+    if (g !== undefined && g >= 0) out.amount = money(q * g);
+    else if (p !== undefined && p > 0) {
+      out.avg = per(p);
+      out.amount = money(q * p);
+    } else if (a !== undefined && a > 0) out.avg = per(a / q);
+  } else if (anchor === 'avg' && g !== undefined && g >= 0) {
+    if (q !== undefined && q > 0) out.amount = money(q * g);
+    else if (a !== undefined && a > 0) out.qty = units(a / g);
+  }
+  return out;
+}
+
+export type ReconciledPosition =
+  | { ok: true; qty: number; avg: number; price: number }
+  | { ok: false; error: string };
+
+/** Turn the four boxes into the three numbers a holding stores, filling what the
+    user left blank. This runs at save, so the common case — "I put £500 in" and
+    nothing else — records a position instead of being refused.
+
+    The rules, in order, so the outcome is never ambiguous:
+
+      1. quantity and average both given  — the cost basis is already complete.
+      2. amount and quantity given        — average = amount / quantity.
+      3. amount and average given         — quantity = amount / average.
+      4. amount and current price given   — bought at today's price: average =
+         the price, quantity = amount / price.
+      5. amount alone                     — **one unit whose price is the
+         amount**. There is no way to split an amount into units without a
+         price, and inventing a share count would be a fiction; one unit that
+         cost the amount is the honest placeholder, the same shape a fixed-term
+         investment is stored in. The amount, and so the cost basis, is exact.
+      6. quantity and current price given — bought at today's price: average =
+         the price.
+
+    A blank current price falls back to the average, so a fresh position shows no
+    invented gain or loss: it is worth what it cost until a price says otherwise.
+    Anything less than an amount, or a quantity and a price, is refused with a
+    message that names what is missing. */
+export function reconcilePosition(f: PositionFields): ReconciledPosition {
+  const a = parse(f.amount);
+  const q = parse(f.qty);
+  const g = parse(f.avg);
+  const p = parse(f.price);
+
+  let qty = q;
+  let avg = g;
+
+  if (q !== undefined && q > 0 && g !== undefined && g >= 0) {
+    // 1 — nothing to derive.
+  } else if (a !== undefined && a > 0 && q !== undefined && q > 0) {
+    avg = a / q;
+  } else if (a !== undefined && a > 0 && g !== undefined && g > 0) {
+    qty = a / g;
+  } else if (a !== undefined && a > 0 && p !== undefined && p > 0) {
+    avg = p;
+    qty = a / p;
+  } else if (a !== undefined && a > 0) {
+    qty = 1;
+    avg = a;
+  } else if (q !== undefined && q > 0 && p !== undefined && p > 0) {
+    avg = p;
+  } else {
+    return { ok: false, error: 'Enter the amount invested, or a quantity and a price.' };
+  }
+
+  if (qty === undefined || !(qty > 0)) return { ok: false, error: 'Enter a quantity greater than zero.' };
+  if (avg === undefined || !(avg >= 0)) return { ok: false, error: 'Enter a valid average price.' };
+  const price = p !== undefined && p >= 0 ? p : avg;
+
+  return { ok: true, qty, avg, price };
+}
+
 /** The FX fee on a converted amount, to 2dp. Always positive: it is a cost of
     converting, whether the trade is a buy or a sell. */
 export function fxFee(convertedAmount: number, rate: number = T212_FX_FEE_RATE): number {

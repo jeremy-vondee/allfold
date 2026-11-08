@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveSize, fxFee, T212_FX_FEE_RATE } from '../src/logic/orderSize.ts';
+import { resolveSize, resolvePosition, reconcilePosition, fxFee, T212_FX_FEE_RATE } from '../src/logic/orderSize.ts';
 
 const blank = { amount: '', qty: '', price: '' };
 
@@ -127,4 +127,121 @@ test('the FX fee rounds to the penny', () => {
 test('a non-finite amount has no fee', () => {
   assert.equal(fxFee(NaN), 0);
   assert.equal(fxFee(Infinity), 0);
+});
+
+/* ---- position sizing: the holding form ------------------------------------
+
+   The bug these cover: the holding form reused the trade triangle, which derives
+   the quantity from the *current* price and never fills the *average paid*, so an
+   amount on its own could not complete the cost basis and the save was refused
+   with "Enter a quantity greater than zero". A holding has a cost and a market
+   value at once, so the pair that must agree is amount/quantity/average, and the
+   current price stands apart. */
+
+const pblank = { amount: '', qty: '', avg: '', price: '' };
+
+test('an amount with a quantity derives the average paid', () => {
+  const r = resolvePosition({ ...pblank, amount: '500', qty: '40' }, 'amount');
+  assert.equal(r.avg, '12.5');
+});
+
+test('an amount with an average derives the quantity', () => {
+  const r = resolvePosition({ ...pblank, amount: '500', avg: '12.50' }, 'amount');
+  assert.equal(r.qty, '40');
+});
+
+test('a quantity with an average derives the amount', () => {
+  const r = resolvePosition({ ...pblank, qty: '40', avg: '12.50' }, 'qty');
+  assert.equal(r.amount, '500');
+});
+
+test('an average with a quantity derives the amount', () => {
+  const r = resolvePosition({ ...pblank, qty: '40', avg: '12.50' }, 'avg');
+  assert.equal(r.amount, '500');
+});
+
+test('an average with an amount derives the quantity', () => {
+  const r = resolvePosition({ ...pblank, amount: '500', avg: '12.50' }, 'avg');
+  assert.equal(r.qty, '40');
+});
+
+test('typing a current price never moves the cost basis', () => {
+  // The price is what the position is worth, not what it cost: correcting it must
+  // leave the amount, quantity and average exactly as they were.
+  const r = resolvePosition({ amount: '500', qty: '40', avg: '12.5', price: '14' }, 'amount');
+  assert.deepEqual(r, { amount: '500', qty: '40', avg: '12.5', price: '14' });
+});
+
+test('an amount and a current price, no quantity, split into units at that price', () => {
+  // The only cost an amount and a current price can agree on is the price itself.
+  const r = resolvePosition({ ...pblank, amount: '500', price: '12.50' }, 'amount');
+  assert.equal(r.avg, '12.5');
+  assert.equal(r.qty, '40');
+});
+
+test('a quantity and a current price, no average, cost at that price', () => {
+  const r = resolvePosition({ ...pblank, qty: '40', price: '12.50' }, 'qty');
+  assert.equal(r.avg, '12.5');
+  assert.equal(r.amount, '500');
+});
+
+test('a field with no partner to derive from is left as typed', () => {
+  const r = resolvePosition({ ...pblank, amount: '500' }, 'amount');
+  assert.deepEqual(r, { amount: '500', qty: '', avg: '', price: '' });
+});
+
+test('an amount alone reconciles to one unit costing the amount', () => {
+  // No way to split an amount into units without a price; one unit that cost the
+  // amount keeps the cost basis exact rather than inventing a share count.
+  const r = reconcilePosition({ ...pblank, amount: '500' });
+  assert.deepEqual(r, { ok: true, qty: 1, avg: 500, price: 500 });
+});
+
+test('an amount and a quantity reconcile the average', () => {
+  const r = reconcilePosition({ ...pblank, amount: '500', qty: '40' });
+  assert.deepEqual(r, { ok: true, qty: 40, avg: 12.5, price: 12.5 });
+});
+
+test('an amount and an average reconcile the quantity', () => {
+  const r = reconcilePosition({ ...pblank, amount: '500', avg: '12.50' });
+  assert.deepEqual(r, { ok: true, qty: 40, avg: 12.5, price: 12.5 });
+});
+
+test('an amount and a current price reconcile to bought-at-that-price', () => {
+  const r = reconcilePosition({ ...pblank, amount: '500', price: '12.50' });
+  assert.deepEqual(r, { ok: true, qty: 40, avg: 12.5, price: 12.5 });
+});
+
+test('a quantity and a current price reconcile the average to the price', () => {
+  const r = reconcilePosition({ ...pblank, qty: '40', price: '12.50' });
+  assert.deepEqual(r, { ok: true, qty: 40, avg: 12.5, price: 12.5 });
+});
+
+test('a blank current price falls back to the average, so a fresh position shows no invented gain', () => {
+  const r = reconcilePosition({ ...pblank, qty: '40', avg: '12.50' });
+  assert.deepEqual(r, { ok: true, qty: 40, avg: 12.5, price: 12.5 });
+});
+
+test('a quantity, average and current price keep all three distinct', () => {
+  const r = reconcilePosition({ amount: '500', qty: '40', avg: '12.5', price: '14' });
+  assert.deepEqual(r, { ok: true, qty: 40, avg: 12.5, price: 14 });
+});
+
+test('an empty position is refused with a message naming what is missing', () => {
+  const r = reconcilePosition(pblank);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /amount invested/);
+});
+
+test('an amount with a zero quantity still saves as one unit at the amount', () => {
+  const r = reconcilePosition({ ...pblank, amount: '500', qty: '0' });
+  assert.deepEqual(r, { ok: true, qty: 1, avg: 500, price: 500 });
+});
+
+test('the cost basis survives an amount split across fractional units', () => {
+  // £100 of a £333.33 unit: 0.300003 units. amount ≈ quantity × average, to the
+  // penny — the reconciliation must not lose the amount.
+  const r = reconcilePosition({ ...pblank, amount: '100', avg: '333.33' });
+  assert.equal(r.ok, true);
+  assert.ok(Math.abs(r.qty * r.avg - 100) < 0.01);
 });
