@@ -43,7 +43,12 @@ export type Route =
   | { name: 'editTransaction'; id: string }
   /** A move between two accounts. `id` is the transfer, or `new:<accountId>`
       for one starting in that account. */
-  | { name: 'editTransfer'; id: string };
+  | { name: 'editTransfer'; id: string }
+  /** The add sheet — the centre button's transaction and instrument form. It
+      rides the stack like an editor rather than being Root's own flag, so
+      opening the category manager from it and coming back returns to the sheet
+      with its form intact, not to the tab behind it. `id` is unused. */
+  | { name: 'add'; id: string };
 
 interface Nav {
   tab: Tab;

@@ -371,6 +371,13 @@ They do no I/O and read no React state, so they are tested directly in
 - **Editors are modal sheets over the screen that opened them**, and navigation is
   a real back-stack. An editor is reachable from more than one screen (a holding
   from Invest *and* from an account), so it must not assume where it came from.
+- **The add sheet is a modal on the same back-stack, not a `Root` flag.** It rides
+  the stack as a route (`{ name: 'add' }`) exactly like an editor, so a screen
+  pushed from inside it — the category manager, via the gear on the Category field
+  — lands on top and Back returns to the sheet, not to the tab behind it. When the
+  sheet was a boolean in `Root`, the gear had to *close* the sheet to make room for
+  the manager, so Back dropped the user onto the tab with their half-filled form
+  gone. Keep the sheet on the stack; do not reintroduce an `adding` flag.
 - **A new wallet with no accounts still shows**, labelled "No accounts yet" —
   filtering empty wallets out made a freshly created wallet vanish.
 - **Holdings show for an Investment account even when it is empty**, otherwise
