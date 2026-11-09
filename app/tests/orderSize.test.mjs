@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveSize, resolvePosition, reconcilePosition, fxFee, T212_FX_FEE_RATE } from '../src/logic/orderSize.ts';
+import { resolveSize, resolvePosition, reconcilePosition, fxFee, DEFAULT_FX_FEE_RATE } from '../src/logic/orderSize.ts';
 
 const blank = { amount: '', qty: '', price: '' };
 
@@ -112,7 +112,7 @@ test('the FX fee is 0.15% of the converted amount', () => {
   assert.equal(fxFee(1000), 1.5);
   assert.equal(fxFee(500), 0.75);
   assert.equal(fxFee(100), 0.15);
-  assert.equal(T212_FX_FEE_RATE, 0.0015);
+  assert.equal(DEFAULT_FX_FEE_RATE, 0.0015);
 });
 
 test('the FX fee is a cost whether the amount is positive or negative', () => {

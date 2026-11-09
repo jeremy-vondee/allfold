@@ -2,8 +2,8 @@
 
    Two jobs, both about the arithmetic a trade form has to do and neither about
    the screen: work out the third of {amount, quantity, price} when the user
-   gives the other two, and add Trading 212's FX conversion fee on top of a
-   converted trade.
+   gives the other two, and add the FX conversion fee on top of a converted
+   trade.
 
    The rule for the first is one sentence: the user fixes one side of the trade
    — the amount they want to spend, or the number of units they want — and the
@@ -13,10 +13,11 @@
    derived is left exactly as typed — never blanked, because blanking a figure
    the user entered to "help" them is the kind of thing that loses data.
 
-   The fee is here rather than in a screen because it is money: 0.15% on the
-   converted amount, which is what Trading 212 charges on Invest and Stocks ISA.
-   It is applied to the *converted* amount, not the trade's own currency value,
-   which is why a cross-currency buy costs slightly more than the headline. */
+   The fee is here rather than in a screen because it is money. The rate is the
+   user's own — set in Settings, pre-filled in the trade form — and defaults to
+   0.15% only until they change it. It is applied to the *converted* amount, not
+   the trade's own currency value, which is why a cross-currency buy costs
+   slightly more than the headline. */
 
 /** Which of amount/quantity the user is fixing. The price is never an anchor: it
     is the figure the market sets, not one the user chooses, so typing it always
@@ -29,10 +30,11 @@ export interface SizeFields {
   price: string;
 }
 
-/** Trading 212's FX conversion fee: 0.15% on the converted amount, charged on
-    Invest and Stocks ISA. Stated here once so the figure has a name and a
-    source, rather than being a literal buried in a form. */
-export const T212_FX_FEE_RATE = 0.0015;
+/** The FX fee the app assumes before the user has set their own: 0.15% on the
+    converted amount. It is only a starting point — the fee is the user's to set
+    in Settings, and the trade form lets them change it per trade. Named for the
+    fee, not for any one broker. */
+export const DEFAULT_FX_FEE_RATE = 0.0015;
 
 function parse(s: string): number | undefined {
   if (!s.trim()) return undefined;
@@ -236,7 +238,7 @@ export function reconcilePosition(f: PositionFields): ReconciledPosition {
 
 /** The FX fee on a converted amount, to 2dp. Always positive: it is a cost of
     converting, whether the trade is a buy or a sell. */
-export function fxFee(convertedAmount: number, rate: number = T212_FX_FEE_RATE): number {
+export function fxFee(convertedAmount: number, rate: number = DEFAULT_FX_FEE_RATE): number {
   if (!Number.isFinite(convertedAmount)) return 0;
   return round(Math.abs(convertedAmount) * rate, 2);
 }

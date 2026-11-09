@@ -5,11 +5,9 @@
    Resolving it here means no component ever asks which theme is active — they
    read the palette and it is already the right one.
 
-   The default is "dark". The app's own design is near-black — the logo, the
-   supplied screens and the hero gradient were drawn on a dark ground — so a
-   first launch on the light theme showed a different product from the one that
-   was designed. The choice is still remembered, and light and system are still
-   one tap away in Settings, so this is a default and not a lock. */
+   The default is "system": the app follows the device's light/dark setting
+   until the user chooses otherwise, and the choice is then remembered. Light
+   and dark are one tap away in Settings. */
 
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
@@ -29,9 +27,9 @@ interface ThemeCtx {
 const THEME_KEY = 'allfold.theme';
 const THEME_NAMES = ['light', 'dark', 'system'] as const;
 
-/** What a first launch opens on. Dark, because that is the design; a user who
-    wants light or their device's setting changes it once and it sticks. */
-const DEFAULT_THEME: ThemeName = 'dark';
+/** What a first launch opens on. "system" follows the device setting; a user who
+    wants a fixed light or dark changes it once and it sticks. */
+const DEFAULT_THEME: ThemeName = 'system';
 
 const Ctx = createContext<ThemeCtx | null>(null);
 

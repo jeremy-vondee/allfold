@@ -14,11 +14,12 @@
    must rise by, a winning one says how far it can fall before it is a loss. */
 
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -96,7 +97,7 @@ export function HoldingScreen({ id }: { id: string }) {
   const hasCurve = curve.length >= 2;
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <Text style={[s.label, { color: p.text2 }]}>
           {h.kind.toUpperCase()} · {h.currency}
@@ -272,7 +273,7 @@ export function HoldingScreen({ id }: { id: string }) {
           </Card>
         </>
       ) : null}
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 
@@ -299,7 +300,7 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
   const progress = days && days > 0 ? Math.min(1, Math.max(0, (days - (daysToGo ?? 0)) / days)) : 0;
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <Text style={[s.label, { color: p.text2 }]}>
           {holding.kind.toUpperCase()} · {holding.currency}
@@ -339,7 +340,7 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
           <Action label="Edit terms" onPress={() => nav.push({ name: 'editHolding', id: holding.id })} />
         </View>
       </Card>
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 

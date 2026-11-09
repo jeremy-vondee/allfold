@@ -16,11 +16,13 @@
    figure presented as live is the mistake this app exists not to make. */
 
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
+import { ListPicker } from '../ui/forms';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -151,7 +153,7 @@ export function InvestScreen() {
   });
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
         <HeroLabel>PORTFOLIO VALUE</HeroLabel>
         <HeroAmount text={heroStr(value, app.displayCurrency)} />
@@ -321,9 +323,13 @@ export function InvestScreen() {
       </Card>
 
       <View style={s.chips}>
-        {kinds.map((k) => (
-          <Chip key={k} label={k} on={k === kind} onPress={() => setKind(k)} />
-        ))}
+        <ListPicker
+          options={kinds.map((k) => ({ value: k, label: k }))}
+          value={kind}
+          onChange={(v) => setKind(v)}
+          placeholder="All"
+          accessibilityLabel="Holding kind"
+        />
       </View>
 
       <Card>
@@ -395,7 +401,7 @@ export function InvestScreen() {
           );
         })}
       </Card>
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 
@@ -454,5 +460,5 @@ const s = StyleSheet.create({
   perfValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', gap: 6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 10 },
+  chips: { gap: 8, paddingBottom: 10 },
 });

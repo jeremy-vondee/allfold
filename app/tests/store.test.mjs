@@ -90,6 +90,34 @@ test('clearData empties the store so the next load reseeds', () => {
   assert.equal(seeded, true);
 });
 
+test('a deleted category survives a save and load as a tombstone', () => {
+  const kv = memoryStore();
+  const { data } = loadData(kv);
+  data.categories[0] = { ...data.categories[0], deleted: true };
+  saveData(kv, data);
+
+  const reloaded = loadData(kv);
+  // The flag round-trips: a tombstone that came back live would reappear in the
+  // pickers and look like the delete silently failed.
+  assert.equal(reloaded.data.categories[0].deleted, true);
+});
+
+test('a blob with a non-boolean deleted flag keeps the category, live', () => {
+  const kv = memoryStore();
+  const { data } = loadData(kv);
+  saveData(kv, data);
+  const raw = JSON.parse(kv.get(DATA_KEY));
+  // A hand-edited blob: `deleted` should be a boolean. The category is still
+  // usable, so the row is kept — only a real `true` counts as a tombstone.
+  raw.categories[0].deleted = 'yes';
+  kv.set(DATA_KEY, JSON.stringify(raw));
+
+  const reloaded = loadData(kv);
+  const kept = reloaded.data.categories.find((c) => c.id === raw.categories[0].id);
+  assert.ok(kept, 'the category is kept');
+  assert.notEqual(kept.deleted, true);
+});
+
 /* ---------------- corrupt and hostile input ---------------- */
 
 test('a corrupt blob falls back to the seed rather than throwing', () => {

@@ -83,8 +83,9 @@ Worth stating plainly, because the screens exist but the wiring does not:
   in this browser or on this device only. The auto-lock control on Settings
   stores your choice but nothing is wired to it.
 - **No backup to cloud storage yet** — Google Drive and Dropbox are planned.
-- **Not installable yet.** The app is a web app you open in a browser; it is not
-  yet installable to a home screen, and there is no native build.
+- **Installable PWA.** A web app you open in a browser, installable to a home
+  screen: a manifest, home-screen icons and a service worker make it open offline
+  from the last good bundle. There is no native App Store / Play Store build yet.
 - **Reports cannot yet be pointed at a past date** for comparison.
 - **Prices are delayed, not live.** The free tier is delayed and rate-limited, so
   a quote carries when it was last moved and the app says so. Nothing here is a
@@ -139,7 +140,7 @@ Its own test suite: `cd prototype && node test.js` (61 checks).
 | `app/src/screens/` | One file per screen. |
 | `app/src/logic/` | The parts worth testing: money, conversion, rates, quotes, mutations, persistence. No UI. |
 | `app/src/ui/` | The shell — status bar, app bar, tab bar — plus shared components, charts and theming. |
-| `app/tests/` | 409 tests across 16 files, run with `node --test`. No network access needed. |
+| `app/tests/` | 436 tests across 16 files, run with `node --test`. No network access needed. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step. |
 | `design/logo/` | Logo source and the generated SVG marks that became the app icon. |
 | `AGENTS.md` | Project memory: locked decisions, conventions, and the traps that have already bitten. Read this before changing anything structural. |
@@ -171,7 +172,7 @@ Two conventions matter when reading the code:
 | 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | not started |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |
 | 14 | App Store / Play Store packaging, native keychain | not started |
-| 15 | PWA: installable, offline, home-screen icon | not started |
+| 15 | PWA: installable, offline, home-screen icon | done |
 
 ### Why this order
 

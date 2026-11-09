@@ -7,13 +7,14 @@
    so each account is shown in its own currency and the hero and donut convert
    them into the wallet's reporting one. */
 
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Avatar, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead,
 } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -82,7 +83,7 @@ export function WalletScreen({ id }: { id: string }) {
   const byCurrency = walletValueByCurrency(data, id);
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
         <HeroLabel>
           {heldCurrencies.length > 1
@@ -188,7 +189,7 @@ export function WalletScreen({ id }: { id: string }) {
           right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
         />
       </Card>
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 

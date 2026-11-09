@@ -23,7 +23,7 @@ import { figure, ROW_ROOM } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
 import { searchSymbols, fetchPriceOn } from '../logic/quotes';
 import { fxOn } from '../logic/rates';
-import { resolveSize, resolvePosition, reconcilePosition, fxFee, T212_FX_FEE_RATE, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
+import { resolveSize, resolvePosition, reconcilePosition, fxFee, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
 import {
   daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
@@ -34,7 +34,7 @@ import {
   TextField, currencyOptions,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 import { font, type } from '../ui/theme';
 
 const ACCOUNT_TYPES: readonly AccountType[] = [
@@ -467,7 +467,7 @@ export function TransactionEditor({
   const [kind, setKind] = useState<'Expense' | 'Income'>(
     existing && existing.amount > 0 ? 'Income' : 'Expense',
   );
-  const [cat, setCat] = useState(existing?.cat ?? app.data.categories[0]?.id ?? '');
+  const [cat, setCat] = useState(existing?.cat ?? app.data.categories.find((c) => !c.deleted)?.id ?? '');
   const [payee, setPayee] = useState(existing?.payee ?? '');
   const [date, setDate] = useState(existing?.date ?? ymd(app.data.today));
   const [error, setError] = useState<string | null>(null);
@@ -1528,6 +1528,8 @@ export function TradeEditor({
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
   const [fee, setFee] = useState('');
+  const [fxFeePct, setFxFeePct] = useState(() => String(app.settings.fxFeeRate * 100));
+  const [saveFxDefault, setSaveFxDefault] = useState(false);
   const [date, setDate] = useState(ymd(app.data.today));
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -1625,10 +1627,13 @@ export function TradeEditor({
   const fv = num(fee) || 0;
 
   // The FX conversion fee, on the converted amount, when the instrument's
-  // currency differs from the account's. Trading 212's rate; shown so the user
-  // sees the real cost of a cross-currency trade before saving.
+  // currency differs from the account's. The rate is the user's own — taken
+  // from their default and editable here — and shown so they see the real cost
+  // of a cross-currency trade before saving.
   const converted = Number.isFinite(qv) && Number.isFinite(pv) ? qv * pv * usedRate : 0;
-  const conversionFee = crossCurrency ? fxFee(converted) : 0;
+  const fxRatePct = num(fxFeePct);
+  const fxRateFraction = fxRatePct !== undefined && fxRatePct >= 0 ? fxRatePct / 100 : 0;
+  const conversionFee = crossCurrency ? fxFee(converted, fxRateFraction) : 0;
   const charges = fv + conversionFee;
   const cash = side === 'Buy' ? -(converted + charges) : converted - charges;
 
@@ -1744,6 +1749,11 @@ export function TradeEditor({
     if (!result.ok) {
       setError(result.error);
       return;
+    }
+    // Remember the fee as the default only if the user asked to, and only when
+    // it differs — so a one-off fee does not silently become everyone's.
+    if (crossCurrency && saveFxDefault && fxRateFraction !== app.settings.fxFeeRate) {
+      app.setSetting('fxFeeRate', fxRateFraction);
     }
     nav.back();
   };
@@ -1959,9 +1969,28 @@ export function TradeEditor({
           </Text>
           {conversionFee > 0 ? (
             <Text style={[s.convSub, { color: p.text2 }]}>
-              FX fee {(T212_FX_FEE_RATE * 100).toFixed(2)}% · {figure(conversionFee, account.currency, ROW_ROOM)}
+              FX fee {fxRateFraction > 0 ? `${(fxRateFraction * 100).toFixed(2)}% · ` : ''}
+              {figure(conversionFee, account.currency, ROW_ROOM)}
             </Text>
           ) : null}
+          <View style={[s.fxRow, { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: p.border }]}>
+            <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>Your FX fee</Text>
+            <View style={s.fxInput}>
+              <TextField
+                value={fxFeePct}
+                onChangeText={setFxFeePct}
+                keyboardType="decimal-pad"
+                placeholder="0"
+              />
+            </View>
+            <Text style={[s.convSub, { color: p.text2 }]}> %</Text>
+          </View>
+          <View style={s.fxRow}>
+            <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>
+              Save {fxRatePct ?? 0}% as my default FX fee
+            </Text>
+            <Switch value={saveFxDefault} onValueChange={setSaveFxDefault} />
+          </View>
         </View>
       ) : null}
 
@@ -1988,6 +2017,8 @@ const s = StyleSheet.create({
   convBox: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 14 },
   convText: { fontSize: type.body, fontFamily: font.bold },
   convSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 16 },
+  fxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  fxInput: { width: 92 },
   cashBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
   termBox: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
   termBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },

@@ -20,9 +20,12 @@
    There is no Parent field at all. Parenting is decided by *where* you add a
    thing, never by a dropdown: a main category stays main, and a subcategory is
    born under the parent you tapped. A "Top level (no parent)" picker only ever
-   offered a way to contradict that, so it is gone — moving a category is a
-   thing you do by deleting it and re-adding it where it belongs, which is also
-   the only way that cannot leave children stranded two levels deep. */
+   offered a way to contradict that, so it is gone.
+
+   Deleting is two things now, and the sheet shows which one it is: a category
+   nothing uses is removed, while one that transactions still name becomes a
+   tombstone — this sheet reopens as the tombstone view, offering Restore and
+   Remove for good rather than a rename it no longer has anywhere to appear. */
 
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -56,12 +59,16 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
   const [color, setColor] = useState(existing?.color ?? '#2f6bff');
   const [error, setError] = useState<string | null>(null);
 
+  const isDeleted = existing?.deleted === true;
+
   const children = existing
-    ? app.data.categories.filter((c) => c.parentId === existing.id)
+    ? app.data.categories.filter((c) => c.parentId === existing.id && !c.deleted)
     : [];
 
   const title = existing
-    ? 'Edit category'
+    ? isDeleted
+      ? 'Deleted category'
+      : 'Edit category'
     : fixedParent
       ? 'Add subcategory'
       : 'Add category';
@@ -84,9 +91,54 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
       setError(result.error);
       return;
     }
-    // Deleting a subcategory returns to its parent, not past it.
+    // A category that transactions still name stays on as a tombstone, so the
+    // editor stays open and re-reads it rather than closing on a label that is
+    // still there. A category nothing uses is gone, so the sheet closes.
+    const nowDeleted = result.data.categories.find((c) => c.id === existing.id)?.deleted === true;
+    if (!nowDeleted) nav.back();
+  };
+
+  const restore = () => {
+    if (!existing) return;
+    const result = app.restoreCategory(existing.id);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
     nav.back();
   };
+
+  const purge = () => {
+    if (!existing) return;
+    const result = app.purgeCategory(existing.id);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    nav.back();
+  };
+
+  // A tombstone is a different screen: the label is not in use, so there is
+  // nothing to rename or re-file — only to bring back or remove for good.
+  if (isDeleted && existing) {
+    const count = app.data.transactions.filter((t) => t.cat === existing.id).length;
+    return (
+      <Sheet
+        onClose={() => nav.back()}
+        title={title}
+        subtitle={`${existing.emoji} ${existing.name} — kept because ${count} transaction${count === 1 ? '' : 's'} still name${count === 1 ? 's' : ''} it.`}
+      >
+        <Text style={[s.hint, { color: p.text2 }]}>
+          This label is gone from every picker, but the transactions filed under it still read
+          “{existing.name} (deleted)” rather than being moved to a category you did not choose.
+        </Text>
+        {error ? <Notice message={error} /> : null}
+        <Button label="Restore category" onPress={restore} />
+        <DeleteButton label="Remove for good" onConfirm={purge} />
+        <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet

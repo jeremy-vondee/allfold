@@ -76,11 +76,20 @@ cloud.
 - **No import or export** — nothing reads CSV/QIF/OFX/XLSX/JSON, nothing writes a
   backup. Import, when built, takes multiple files at once and asks the currency
   of each.
+- **No invoices** — you cannot write down what someone owes you, or mark it paid.
+  An invoice is a *planned payment coming in*: a person, an amount and a due
+  date, which the app already models for money going out. So it belongs beside
+  planned payments, not in a section of its own, and it is planned for after the
+  current round of work. It will be **on by default, not tucked behind a
+  setting** — a feature nobody can find is a feature nobody uses — and the
+  question it answers ("who still owes me, and when is it due?") is worth
+  answering even for someone who bills only now and then.
 - **No accounts or sync** — no sign-in, no encryption, no lock screen. Data lives
   in this browser or device only.
 - **No cloud backup yet** — Google Drive and Dropbox are planned.
-- **Not installable yet** — the PWA manifest and service worker are pending, and
-  there is no native build.
+- **Installable PWA, no native build.** A manifest, home-screen icons and a
+  service worker make the app installable and usable offline. There is no native
+  App Store / Play Store build yet.
 - **Reports take only the named periods.** A custom time frame — the user typing
   their own window, e.g. 4 days, 7 days, 2 weeks, 2 years — is decided but not
   built. The existing "compare against a past date" is likewise decided, not

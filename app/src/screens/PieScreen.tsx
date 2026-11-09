@@ -25,7 +25,7 @@
    read as "as wrong as possible" and is the opposite of the truth. */
 
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -33,6 +33,7 @@ import {
   Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow,
   MaybeHidden, Row, SectionHead,
 } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
 
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -90,7 +91,7 @@ export function PieScreen({ id }: { id: string }) {
   const scoreTone = !funded ? p.text2 : score >= 9 ? p.pos : score >= 6 ? p.warn : p.neg;
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
         <HeroLabel>{`${wallet.name.toUpperCase()} · ${wallet.currency}`}</HeroLabel>
         <HeroAmount text={heroStr(value, wallet.currency)} />
@@ -292,7 +293,7 @@ export function PieScreen({ id }: { id: string }) {
           amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Add</Text>}
         />
       </Card>
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 

@@ -5,16 +5,17 @@
    and transactions, nothing converted, nothing mixed in from another currency. */
 
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { currencyInfo, CURRENCY_CODES, currencyPickerOrder } from '../data/currencies';
-import { accountValue, categoryById, currencyAccounts, currencyTotals, txInRange, periodRange } from '../logic/finance';
+import { accountValue, categoryById, categoryName, currencyAccounts, currencyTotals, txInRange, periodRange } from '../logic/finance';
 import { figure, fmt, HERO_ROOM, ROW_ROOM } from '../logic/money';
 import type { CurrencyCode } from '../types';
 import { Text, TextInput } from '../ui/Text';
@@ -39,7 +40,7 @@ export function CurrencyScreen({ id }: { id: string }) {
   const tx = txInRange(data, periodRange('This month'), cur);
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <Text style={[s.label, { color: p.text2 }]}>
           {info?.flag} {cur} · {info?.name}
@@ -121,7 +122,7 @@ export function CurrencyScreen({ id }: { id: string }) {
                 onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
                 avatar={<Avatar label={c.emoji} />}
                 title={t.payee}
-                subtitle={`${c.name} · ${t.date}`}
+                subtitle={`${categoryName(data, t.cat)} · ${t.date}`}
                 amount={
                   <Figure text={figure(t.amount, cur, ROW_ROOM)}
                     numberOfLines={1}
@@ -157,7 +158,7 @@ export function CurrencyScreen({ id }: { id: string }) {
           <Text style={[s.removeText, { color: p.neg }]}>Remove {cur} ledger</Text>
         </Pressable>
       ) : null}
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 
@@ -200,7 +201,7 @@ function CurrencyPicker({ mode }: { mode: 'add' | 'primary' }) {
           />
         </View>
       </View>
-      <ScrollView contentContainerStyle={s.content}>
+      <PullToRefresh onRefresh={app.refreshAll} contentContainerStyle={s.content}>
         <Text style={[s.count, { color: p.text3 }]}>
           {matches.length} of {CURRENCY_CODES.length} currencies
         </Text>
@@ -252,7 +253,7 @@ function CurrencyPicker({ mode }: { mode: 'add' | 'primary' }) {
             );
           })}
         </Card>
-      </ScrollView>
+      </PullToRefresh>
     </View>
   );
 }

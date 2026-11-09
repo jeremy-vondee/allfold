@@ -15,6 +15,7 @@
    - Short numbers and flip-to-hide are real, and persisted. */
 
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { useState } from 'react';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -26,6 +27,7 @@ import { currencyInfo } from '../data/currencies';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 import { DELAY_NOTE } from '../logic/quotes';
+import { DEFAULT_FX_FEE_RATE } from '../logic/orderSize';
 
 const THEMES: { id: ThemeName; label: string }[] = [
   { id: 'light', label: 'Light' },
@@ -106,7 +108,7 @@ export function SettingsScreen() {
           onPress={() => nav.push({ name: 'categories', id: '' })}
           avatar={<Avatar label="🏷️" />}
           title="Categories & subcategories"
-          subtitle={`${data.categories.filter((c) => !c.parentId).length} categories · ${data.categories.filter((c) => c.parentId).length} subcategor${data.categories.filter((c) => c.parentId).length === 1 ? 'y' : 'ies'}`}
+          subtitle={`${data.categories.filter((c) => !c.parentId && !c.deleted).length} categories · ${data.categories.filter((c) => c.parentId && !c.deleted).length} subcategor${data.categories.filter((c) => c.parentId && !c.deleted).length === 1 ? 'y' : 'ies'}`}
           right={<Text style={[s.statValue, { color: p.text3 }]}>›</Text>}
         />
       </Card>
@@ -207,14 +209,39 @@ export function SettingsScreen() {
         </Pressable>
       </Card>
 
+      <SectionHead title="CURRENCY CONVERSION" />
+      <Card>
+        <Text style={[s.title, { color: p.text }]}>Default FX fee</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          What your provider charges to convert currency, as a percentage of the converted
+          amount. It pre-fills the fee on a cross-currency trade, where you can still change
+          it for that trade alone.
+        </Text>
+        <View style={s.statRow}>
+          <View style={s.statMeta}>
+            <Text style={[s.title, { color: p.text }]}>Rate</Text>
+            <Text style={[s.sub, { color: p.text2 }]}>
+              {app.settings.fxFeeRate === DEFAULT_FX_FEE_RATE
+                ? 'Still the 0.15% starting point — set your own'
+                : 'Your own rate'}
+            </Text>
+          </View>
+          <View style={s.fxInput}>
+            <FxFeeField
+              value={app.settings.fxFeeRate}
+              onChange={(rate) => app.setSetting('fxFeeRate', rate)}
+            />
+          </View>
+        </View>
+      </Card>
+
       <SectionHead title="LIVE PRICES" />
       <Card>
-        <ToggleRow
-          title="Track market prices"
-          sub="Fetch prices for the stocks, ETFs and crypto you hold. Off until you turn it on: it needs a key, and it sends your symbols to a market-data provider."
-          value={app.settings.livePrices}
-          onChange={(v) => app.setSetting('livePrices', v)}
-        />
+        <Text style={[s.title, { color: p.text }]}>Market prices are always on</Text>
+        <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
+          Allfold tracks the stocks, ETFs and crypto you hold. There is nothing to switch
+          on — it needs a key, and it sends your symbols to a market-data provider.
+        </Text>
 
         <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Twelve Data API key</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
@@ -234,15 +261,13 @@ export function SettingsScreen() {
             <Text style={[s.sub, { color: p.text2 }]}>
               {app.quotesError
                 ? app.quotesError
-                : !app.settings.livePrices
-                  ? 'Off — prices are the ones you entered'
-                  : !app.settings.quoteKey.trim()
-                    ? 'On, but no key yet'
-                    : app.loadingQuotes
-                      ? 'Fetching…'
-                      : app.quotesAreStale
-                        ? `Last fetched ${app.quotesAge}`
-                        : `Up to date · ${app.quotesAge}`}
+                : !app.settings.quoteKey.trim()
+                  ? 'No key yet — prices are the ones you entered'
+                  : app.loadingQuotes
+                    ? 'Fetching…'
+                    : app.quotesAreStale
+                      ? `Last fetched ${app.quotesAge}`
+                      : `Up to date · ${app.quotesAge}`}
             </Text>
           </View>
           <Text style={[s.statValue, { color: app.quotesError ? p.neg : app.quotesAreStale ? p.warn : p.pos }]}>
@@ -260,9 +285,8 @@ export function SettingsScreen() {
 
         <Text style={[s.note, { color: p.text3 }]}>
           {DELAY_NOTE} The delay varies by exchange, which is why this screen says "live
-          prices", never "live". Trading 212 is a broker, not a price API: it does not publish
-          one, so the app reads a market-data provider instead. The provider sits behind one
-          swappable module, so changing it later is one file, not a rewrite.
+          prices", never "live". The provider sits behind one swappable module, so changing it
+          later is one file, not a rewrite.
         </Text>
       </Card>
 
@@ -301,6 +325,26 @@ function ToggleRow({
       </View>
       <Switch value={value} onValueChange={onChange} />
     </View>
+  );
+}
+
+/** A percent field for the FX fee, kept in local text so a half-typed value
+    ("0.") does not get reformatted under the cursor. It commits a fraction on
+    every valid keystroke and ignores the rest. */
+function FxFeeField({ value, onChange }: { value: number; onChange: (rate: number) => void }) {
+  const [text, setText] = useState(String(value * 100));
+  const onText = (v: string) => {
+    setText(v);
+    const n = Number.parseFloat(v.replace(/[^0-9.]/g, ''));
+    if (Number.isFinite(n) && n >= 0) onChange(n / 100);
+  };
+  return (
+    <TextField
+      value={text}
+      onChangeText={onText}
+      keyboardType="decimal-pad"
+      placeholder="0"
+    />
   );
 }
 
@@ -357,6 +401,7 @@ const s = StyleSheet.create({
   },
   statMeta: { flex: 1, minWidth: 0 },
   statValue: { fontSize: 14, fontFamily: font.bold },
+  fxInput: { width: 96 },
   refreshBtn: { paddingVertical: 14, alignItems: 'center' },
   note: { fontSize: type.tiny, marginTop: 10 },
   footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },
