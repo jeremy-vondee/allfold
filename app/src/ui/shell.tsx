@@ -206,14 +206,16 @@ const s = StyleSheet.create({
   tabRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 1 },
   tabLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.1 },
-  /* Floated fully clear of the bar, not straddling it. `bottom: metric.tabbar`
-     puts the circle's underside on the bar's top edge, so it sits entirely in
-     the content area above and cannot cover a tab — no notch, no gutter, and
-     nothing to re-measure when the button size changes. `right: metric.pad`
-     matches the screen padding the rest of the app uses. */
+  /* Floated fully clear of the bar, not straddling it, and lifted off it.
+     `bottom: metric.tabbar + 12` puts the circle's underside 12px above the
+     bar's top edge (the app's usual gap), so it sits entirely in the content
+     area, cannot cover a tab, and reads as floating rather than resting on the
+     bar — no notch, no gutter, and nothing to re-measure when the button size
+     changes. `right: metric.pad` matches the screen padding the rest of the app
+     uses. */
   addCircle: {
     position: 'absolute',
-    bottom: metric.tabbar,
+    bottom: metric.tabbar + 12,
     right: metric.pad,
     width: 56,
     height: 56,

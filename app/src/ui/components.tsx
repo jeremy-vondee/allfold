@@ -9,8 +9,8 @@
    - hide figures: the eye in the app bar blurs each amount on the screen, for
      when someone is looking over your shoulder. Only the amounts, not the labels
      or the bar itself — see Figure below for why.
-   - the hero is a gradient panel, not a plain card, and its green/red are lifted
-     for a coloured background. */
+   - the hero is a flat brand-blue panel, not a plain card, and its green/red are
+     lifted for a coloured background. */
 
 import React from 'react';
 import {
@@ -21,12 +21,10 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 
-import { HERO_NEG, HERO_POS, font, metric, tabular, type } from './theme';
+import { HERO_INK, HERO_NEG, HERO_POS, font, metric, tabular, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
-import { Icon } from './Icon';
 import { useApp } from '../state/AppState';
 import { Text } from './Text';
 
@@ -75,23 +73,14 @@ export function Card({
   );
 }
 
-/** The hero panel: the brand gradient with the primary total on it. */
+/** The hero panel: one flat brand blue with the primary total on it. */
 export function Hero({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   const { palette: p } = useTheme();
-  return (
-    <LinearGradient
-      colors={p.brandGrad}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[s.hero, style]}
-    >
-      {children}
-    </LinearGradient>
-  );
+  return <View style={[s.hero, { backgroundColor: p.hero }, style]}>{children}</View>;
 }
 
-/** A figure on the hero panel. Its colours are the lifted ones, because the
-    theme's own green and red do not read against the gradient. */
+/** A figure on the hero panel. Its colours are the hero's own, because the
+    theme's green and red are chosen for a light ground, not this blue. */
 export function HeroAmount({
   text,
   size = type.hero,
@@ -101,7 +90,7 @@ export function HeroAmount({
   size?: number;
   kind?: 'pos' | 'neg';
 }) {
-  const color = kind === 'pos' ? HERO_POS : kind === 'neg' ? HERO_NEG : '#fff';
+  const color = kind === 'pos' ? HERO_POS : kind === 'neg' ? HERO_NEG : HERO_INK;
   // A hero amount is always a figure, so it hides itself rather than making
   // every caller remember to.
   return <Figure text={text} style={[s.heroBig, { fontSize: size, color }]} />;

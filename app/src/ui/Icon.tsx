@@ -17,7 +17,6 @@
    Geometry follows Feather's 24px set where one exists (MIT); wallet, invest,
    report and target are drawn to match its grid and weight. */
 
-import React from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type IconName =

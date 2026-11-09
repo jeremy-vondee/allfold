@@ -37,8 +37,10 @@ export interface Palette {
   surfacePress: string;
   /** A translucent wash for chrome that sits over scrolling content. */
   scrim: string;
-  /** The hero panel's gradient. A two-stop list, not a CSS string. */
-  brandGrad: [string, string];
+  /** The hero panel's flat fill: the brand blue, taken from the logo. A single
+      colour, not a gradient — the logo's own accent blue (make_logo.py's MID,
+      "#2f6bff"), which is the mark's normal blue rather than its lit face. */
+  hero: string;
 }
 
 export const light: Palette = {
@@ -79,13 +81,11 @@ export const light: Palette = {
   separator: '#edf0f6',
   surfacePress: '#e9eef8',
   scrim: 'rgba(255,255,255,0.82)',
-  // The brand's blue, taken from the logo itself (its icon sweeps #3a76ff to
-  // #16309c). The raw logo stops are too light for a panel carrying white text
-  // and a green/red figure — white measured 4.0:1 on #3a76ff and the loss figure
-  // 2.8:1, both under AA. So the same blue hue is kept and the stops deepened
-  // until white, the label at 80%, and the hero's own green and red all hold
-  // ≥ 4.5:1 across the sweep. The deep stop is the logo's own #16309c.
-  brandGrad: ['#124fde', '#16309c'],
+  // The logo's own accent blue, make_logo.py's MID (#2f6bff) — the mark's
+  // normal blue, not its lit face, and the blue the prototype's hero gradient
+  // starts from. It is a mid-tone, so the hero's foreground is white (4.50:1,
+  // AA at normal size) and its green/red are the lifted ones below.
+  hero: '#2f6bff',
 };
 
 export const dark: Palette = {
@@ -111,19 +111,28 @@ export const dark: Palette = {
   separator: '#1e2534',
   surfacePress: '#242e42',
   scrim: 'rgba(20,25,36,0.82)',
-  // The logo blue, deepened a step from light mode for the near-black ground.
-  // Same constraint: white, the 80% label, and the hero's green and red all hold
-  // ≥ 4.5:1 across the sweep.
-  brandGrad: ['#0e48dc', '#16309c'],
+  // The same logo blue as light mode. The hero is one flat colour in both
+  // themes; white on it reads the same way on either ground, so there is
+  // nothing to lift for the near-black background.
+  hero: '#2f6bff',
 };
 
-/** On the hero panel the light theme's green and red are unreadable against the
-    gradient, so the prototype lifts them. Same hues, chosen for a coloured panel.
+/** The hero panel's foreground.
 
-    Both clear 4.5:1 against the *lightest* stop of `brandGrad` (the hardest of
-    the two for a light figure). The originals (#7ff2b3 was fine, but #ffb3b8 sat
-    at 4.0:1) failed AA for the negative figure, so the red is lifted further —
-    still unmistakably "down", now readable. */
+    The hero is the logo's own accent blue (#2f6bff) — its normal blue, the one
+    the prototype paints white text on, and the blue AGENTS.md names as the brand
+    colour. White is the foreground the prototype uses, and the better of the two
+    on this mid-tone: white measures 4.50:1 (AA at normal size, to the rounding),
+    dark ink only 4.29:1.
+
+    The green and red cannot be the theme's, and on a fill this saturated no
+    green or red reaches 4.5:1 at all — the hue is simply too light to carry a
+    coloured figure at body size. The prototype's answer is to lift both, keeping
+    the "up"/"down" hues legible against the blue rather than AA-exact; these are
+    those, with the red pulled slightly further so it reads as strongly as the
+    green. A hero figure is always drawn larger than body text and carries a sign
+    as well as its colour, which is what keeps it readable here. */
+export const HERO_INK = '#ffffff';
 export const HERO_POS = '#7ff2b3';
 export const HERO_NEG = '#ffc9cd';
 
