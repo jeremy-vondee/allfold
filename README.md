@@ -1,27 +1,30 @@
 # Allfold
 
-A multi-currency wallet and investment tracker, aiming for feature parity with
-Wallet by BudgetBakers.
+A multi-currency wallet and investment tracker for anyone with money spread
+across several currencies and accounts.
 
 Wallets group accounts and show a converted total; tap one to see the accounts
 inside it. Investments is a wallet like any other — it sits in the Wallets list
 with the rest — and it holds stocks, ETFs, funds, money markets and coins, in
 whatever currencies they trade in. Its **pie** is the stock mix: a target weight
 per company, the drift from it, and what to buy or sell to get back on target.
-Price tracking you switch on when you want it.
+A pie is optional — a wallet can hold investments with no pie at all. Prices
+track continuously.
 
-Built as a web app first — it runs in a browser on iPhone and Android with no
-app store involved — then packaged for the App Store and Play Store from the
-same codebase.
+Built as an installable web app (PWA) first — it runs in a browser on iPhone and
+Android, and can be added to the home screen — then packaged for the App Store
+and Play Store from the same codebase.
 
-Everything is in **GBP** by default. Amounts are held as integer minor units
-(pence, cents) so totals never drift, and every currency is its own ledger:
-amounts are converted for display but never silently mixed.
+You pick your first currency at onboarding and that becomes your primary. There
+is no built-in default. Amounts are held as integer minor units (pence, cents)
+so totals never drift, and every currency is its own ledger: amounts are
+converted for display but never silently mixed.
 
-## What works today
+## What it does
 
-- **Onboarding** — pick a primary currency and any others you keep, in one grid.
-  Choice of full or shortened large amounts (`24,479,442.31` vs `24.5m`).
+- **Onboarding** — pick your first currency (it becomes your primary) and any
+  others you keep, in one grid. Choice of full or shortened large amounts
+  (`24,479,442.31` vs `24.5m`).
 - **Wallets** — add, edit and delete wallets and the accounts inside them.
   Each wallet shows its total; a combined view shows an estimated net worth with
   the portfolio added on top.
@@ -51,10 +54,12 @@ amounts are converted for display but never silently mixed.
   ETF, a fund or a coin in the same wallet is an investment but not a slice: a pie
   is a stock mix, so a target weight on it would say something you did not mean.
   Start from a ready-made template or set the weights yourself; suggestions are
-  never executed for you.
-- **Price tracking** — optional and off until you turn it on. Bring a free
-  Twelve Data key; the app sends your symbols to that provider and nothing else.
-- **Themes** — dark by default, with light and follow-your-device one tap away.
+  never executed for you. A pie is optional — a wallet can hold investments with
+  none, and then nothing pie-related is shown.
+- **Price tracking** — always on. Prices track continuously; the app sends your
+  symbols to the data provider and nothing else.
+- **Themes** — follows your system preference by default, with light and dark one
+  tap away in Settings.
 - **Privacy** — tap the eye in the top bar, or flip the phone face down on the
   native build, to blur every figure at once.
 
@@ -69,16 +74,21 @@ Worth stating plainly, because the screens exist but the wiring does not:
   displayed from the sample data, but there is no way to add or change one from
   the UI yet. The underlying logic is written and tested; only the screens are
   missing.
-- **No import or export.** Nothing reads from Wallet by BudgetBakers, CSV, QIF,
-  OFX, XLSX or JSON, and nothing writes a backup out.
+- **No notifications.** Budget amber/red alerts and upcoming-payment reminders —
+  each with a user-set lead time — are decided but not built.
+- **No import or export.** Nothing reads CSV, QIF, OFX, XLSX or JSON, and nothing
+  writes a backup out. When import lands it takes multiple files at once and asks
+  the currency of each.
 - **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
   in this browser or on this device only. The auto-lock control on Settings
   stores your choice but nothing is wired to it.
+- **No backup to cloud storage yet** — Google Drive and Dropbox are planned.
 - **Not installable yet.** The app is a web app you open in a browser; it is not
-  yet a PWA you can add to a home screen, and there is no native build.
-- **Price tracking is delayed, not live.** Twelve Data's free tier is delayed and
-  rate-limited, so a quote carries when it was last moved and the app says so.
-  Nothing here is a live trading feed.
+  yet installable to a home screen, and there is no native build.
+- **Reports cannot yet be pointed at a past date** for comparison.
+- **Prices are delayed, not live.** The free tier is delayed and rate-limited, so
+  a quote carries when it was last moved and the app says so. Nothing here is a
+  live trading feed.
 
 ## Run it
 
@@ -154,12 +164,14 @@ Two conventions matter when reading the code:
 | 5 | Budgets and planned payments | **partial** — display only, no editor |
 | 6 | Reports and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
-| 8 | Prices: delayed quotes behind one seam | done — needs your own API key |
-| 9 | Sync: auth, zero-knowledge E2EE, push/pull | not started |
-| 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON) | not started |
+| 8 | Prices: delayed quotes behind one seam | done |
+| 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | not started |
+| 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | not started |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
-| 12 | App Store / Play Store packaging, native keychain | not started |
-| 13 | PWA: installable, offline, home-screen icon | not started |
+| 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | not started |
+| 13 | Backup to the user's Google Drive / Dropbox | not started |
+| 14 | App Store / Play Store packaging, native keychain | not started |
+| 15 | PWA: installable, offline, home-screen icon | not started |
 
 ### Why this order
 
@@ -167,8 +179,8 @@ The shell came before storage because it decides the module layout, and
 retrofitting structure onto a running app is the expensive mistake. Storage came
 before any screen because the money representation — integer minor units, one
 ledger per currency — is the decision every total depends on; getting it wrong
-means rewriting all of them. Phases 3–8 are the BudgetBakers feature set in
-dependency order: prices need holdings to exist, and sync needs real data to
+means rewriting all of them. Phases 3–8 are the wallet-and-investment feature set
+in dependency order: prices need holdings to exist, and sync needs real data to
 sync. Security sits late on purpose: it is designed behind seams now (storage
 and market data are each one swappable function) so that adding encryption is a
 swap rather than a rewrite, but there is nothing worth encrypting until the
@@ -186,18 +198,18 @@ feature set is complete.
 
 Two things are deliberate non-choices:
 
-- **No Trading 212 account linking.** Your T212 positions are entered by hand.
-  Linking a brokerage account is not worth the risk, and no screen asks you to.
+- **No broker linking of any kind.** Positions are entered by hand; linking a
+  brokerage account is not worth the risk, and no screen asks you to.
 - **No third-party scripts, ever.** In a finance app every third-party script is
   an XSS foothold. There is no analytics and no tracker.
 
 ## Security
 
 Security is designed in from the start, but most of it is not built yet — see
-Phase 11 above. What is true today:
+Phase 11 above. What is true now:
 
-- No server. Your financial data never leaves this browser or device except when
-  you switch price tracking on, and then only your symbols go to Twelve Data.
+- No server. Your financial data never leaves this browser or device except for
+  the symbols sent to the price provider, and nothing else.
 - No third-party scripts, no analytics, no trackers.
 - Money is stored as integers, so a total cannot drift and a rounding error
   cannot be used to hide a discrepancy.
