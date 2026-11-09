@@ -8,49 +8,70 @@ are the two sections that cause real damage if ignored.
 
 ## What this is
 
-Allfold — a multi-currency wallet + investment tracker PWA, aiming for feature
-parity with Wallet by BudgetBakers. Private repo `jeremy-vondee/allfold`.
+Allfold — a multi-currency wallet + investment tracker, built as an installable
+PWA first and then for the App Store and Play Store from the same codebase.
+Private repo `jeremy-vondee/allfold`.
 
-Built with the user (Jeremy) iteratively. **He is not a mobile developer** —
-explain decisions in plain language, define tooling terms, and never assume he
-knows what a command does. Requirements arrive incrementally, driven by him using
-the app and reporting what looks wrong. When he reports a bug, his description is
-usually accurate and the cause is usually one step away from where he saw it.
+It is built for **anyone** managing money across several currencies and accounts,
+not for one person. Jeremy is the first user and the product owner; he is not a
+mobile developer, so explain decisions in plain language, define tooling terms,
+and never assume he knows what a command does. Requirements arrive incrementally,
+driven by him using the app and reporting what looks wrong. When he reports a
+bug, his description is usually accurate and the cause is usually one step away
+from where he saw it.
 
 **When a new instruction arrives mid-task, queue it — do not stop and switch.**
 Finish the work in flight, then pick the queued item up. He sends requirements in
 bursts and expects them collected, not interleaved.
 
+**Write about the app in the present tense.** Do not frame features as "built
+today" or "new": state what the app does. A doc or comment ages the moment it
+says "today".
+
 ## Locked decisions (do not re-litigate without asking)
 
 - **Name:** Allfold
-- **Platform:** PWA first, then App Store + Play Store from the same codebase.
-  Both iOS and Android.
+- **Audience:** anyone with money across several currencies — a general product,
+  not a personal tool.
+- **Platform:** installable PWA first, then App Store + Play Store from the same
+  codebase. Both iOS and Android.
 - **Stack:** React Native + Expo + TypeScript. Local SQLite. Offline-first.
 - **Budget:** £0. Only free tiers.
-- **Currency:** GBP is the default primary. 166 currencies are selectable, each
-  its own ledger.
+- **Currency:** **the user chooses their first currency at onboarding, and that
+  becomes their primary.** There is no built-in default. 166 currencies are
+  selectable, each its own ledger.
 - **Transactions:** manual entry only for now. No bank sync.
-- **Trading 212:** **no account linking** — Jeremy decided it is not worth the
-  safety risk. Investments are entered by hand. (T212 was briefly a theme preset
-  and was removed at his request — see Themes below. Do not re-add it.)
-- **Investments:** read-only tracking. No order placement.
+- **Investments:** read-only tracking. No order placement. **No broker
+  integration of any kind — do not add, mention or reference Trading 212 or any
+  other broker.**
+- **Pies are optional.** A user may keep an investment wallet with no pie at all;
+  when they have none, the pie feature simply does not apply to that wallet and
+  nothing pie-related is shown. Pies are created **one at a time**, each reviewed
+  before the next.
 - **Auth:** Google OAuth (OAuth 2.0 + OpenID Connect / "Sign in with Google").
 - **Security:** deferred to the native phase. Build storage behind a small seam
   now so encryption is a swap, not a rewrite later.
-- **Sync:** required — data must appear on any device after login.
-  Zero-knowledge E2EE. Auto-sync (push on change, pull on open). No sync button.
+- **Backup:** the user can back their data up to **their own Google Drive or
+  Dropbox**.
+- **Sync:** user-selectable in Settings — **auto-sync** (push on change, pull on
+  open) **or never sync**. Zero-knowledge E2EE when it is on.
+- **Notifications:** the app notifies on a budget turning **amber**, again when it
+  turns **red**, and for **upcoming planned payments**. The user sets the lead
+  time per notification (e.g. a day before, an hour before, 30 minutes before).
 - **Auto-lock:** user-selectable (Immediately / 30s / 1 min / 5 min / 15 min /
   Never). Default 1 min + lock on background.
 - **Wipe after failed attempts:** build the setting, default OFF.
 - **Unlock:** biometric/passkey first, PIN fallback.
-- **Flip to hide:** yes, T212-style. Motion sensors, foreground only.
-- **Themes:** light / dark / system only. **Dark is the default** — the design is
-  near-black, so a first launch opens dark rather than following the device.
-  Light and system are one tap away in Settings and the choice sticks.
-- **Import:** CSV (with mapping wizard) → QIF → OFX → XLSX → JSON.
-- **Feature parity target:** all Wallet by BudgetBakers features (see the README
-  roadmap).
+- **Flip to hide:** yes. Motion sensors, foreground only.
+- **Themes:** light / dark / **system**, following the **system preference by
+  default**. Light and dark remain one tap away in Settings and the choice sticks.
+- **Price tracking:** **always on** — it is not a setting the user can turn off.
+- **Import:** **multiple files at once.** The app asks what currency each import
+  is in, then performs the import. Formats: CSV (with mapping wizard) → QIF → OFX
+  → XLSX → JSON.
+- **Reports:** the user picks the window — the named periods, **or a custom time
+  frame of their own** (e.g. 4 days, 7 days, 2 weeks, 2 years) — and can enter a
+  **past date** to compare against.
 
 ## Commands
 
@@ -203,10 +224,6 @@ Two gotchas found while testing:
 
 ## Verified research (do not redo)
 
-- **Trading 212 official API exists** (beta): `/equity/positions`, `/equity/pies`,
-  `/equity/account/summary`, `/equity/history/*`, `/equity/metadata/instruments`.
-  Invest + Stocks ISA only (not CFD). Primary currency only — no multi-currency.
-  Unused now (no linking) but relevant if that changes.
 - **Yahoo Finance blocks browser requests** — no CORS headers. Cannot be used from
   a PWA.
 - **Free data sources that DO work from a browser** (verified
@@ -611,12 +628,12 @@ Jeremy's answers, 2026-11-06, to the four open questions:
 
 Consequences built to:
 
-- **Trading 212 has no public portfolio API.** Holdings are entered by hand; the
-  app does not pretend to read the broker. A "pie" is therefore an allocation the
-  user builds, which is exactly what the allocation donut already is — no broker
-  link is needed for the pie feature.
+- **Broker portfolio APIs are not used.** Holdings are entered by hand; the app
+  does not read from any broker, and no broker is referenced anywhere. A "pie" is
+  an allocation the user builds, which is exactly what the allocation donut
+  already is — no broker link is needed for the pie feature.
 - **The Invest tab's allocation donut groups three ways.** By kind (instrument
-  type), by holding (what you own), and by sector (the Trading 212 exposure view).
+  type), by holding (what you own), and by sector (the exposure view).
   A holding with no sector — a hand-entered instrument has no catalogue entry to
   take one from — lands in `UNCLASSIFIED_SECTOR` rather than being dropped, so
   every grouping's slices still sum to the portfolio value. All three live in
@@ -699,9 +716,12 @@ Consequences built to:
   still symbol-keyed. Two holdings of the same symbol on different exchanges would
   share one quote. Threading `exchange` through `Holding`, the mutation layer and
   `Quotes` is the fix if that ever matters.
-- **Price tracking is off until switched on, and needs a key.** The user brings a
-  free Twelve Data key; it is stored on-device and sent only to Twelve Data. There
-  is no server, so the app cannot hide a key for the user.
+- **Price tracking is always on — it is not a setting.** Prices track
+  continuously; there is no toggle to switch them off. (The current build still
+  carries a `livePrices` toggle and a `quoteKey`; the decision is that tracking
+  is always on, so that toggle is to be removed.) The key that a provider needs
+  is held on-device and sent only to that provider; there is no server, so the
+  app cannot hide a key for the user.
 
 ### Logo and icons
 
@@ -864,9 +884,10 @@ the design-reference exception above.
   width, so a long figure (NGN in the millions) would stretch the row past the
   card. `heroFigure()` abbreviates a figure longer than 12 characters and shows the
   full value after it.
-- **Themes.** Three: `light`, `dark`, `system`. The Trading 212 preset was removed.
-  A stored `af-theme` that is no longer valid is migrated to `light` at boot,
-  otherwise the selector would show nothing selected.
+- **Themes.** Three: `light`, `dark`, `system` — following the **system
+  preference by default**. A stored `af-theme` that is no longer valid is
+  migrated to a valid value at boot, otherwise the selector would show nothing
+  selected.
 - **Sheets are appended to `.phone`, not `#app`**, so they stay inside the phone
   frame — re-rendering `#app` does not destroy an open sheet.
 - **The browser automation tool does not dispatch `input` events**, so typing in
@@ -904,7 +925,7 @@ function; or a paid keyed provider. Until then the UI must say "reference rates,
 updated once a day" — **never** "live". Jeremy expected real-time and was told it
 was live; that expectation is the bug to avoid repeating.
 
-### Bugs fixed this session (keep the fixes)
+### Fixed bugs (keep the fixes)
 
 - **A transfer's destination is chosen by currency first, and never lands in a
   wallet of another currency.** The form used to build its wallet list from
@@ -1064,17 +1085,20 @@ rate passed is `usedRate` (the dated one when the fetch found it, else live).
 "last edited": the anchor is the figure the user is fixing, and correcting the
 price moves the other side of it. The price is never an anchor.
 
-The FX fee is Trading 212's 0.15% (`T212_FX_FEE_RATE`), on the *converted*
-amount, and is **recorded on the trade as `fxFee`, separate from `fee`** — it
-moves real cash, so it is persisted through `store.ts` (optional field; an old
-blob without it loads unchanged) and shown in the holding's trade history. A
+The FX fee is **entered by the user**, on the *converted* amount, and is
+**recorded on the trade as `fxFee`, separate from `fee`** — it moves real cash, so
+it is persisted through `store.ts` (optional field; an old blob without it loads
+unchanged) and shown in the holding's trade history. After a trade, the app asks
+whether to save the rate as the user's **default FX fee**; the default is theirs,
+not a hardcoded broker rate. (The current build hardcodes 0.15% as
+`T212_FX_FEE_RATE` — a name that must go, along with the fixed rate itself.) A
 `fetchPriceOn` (Twelve Data `/eod`) and `fxOn` (Frankfurter/ECB) pre-fill the
 price and rate for a back-dated trade; both return undefined on a day the market
 was shut and leave the user's own figures untouched.
 
 ### A pie is an investment wallet, not a separate record
 
-Trading 212's "pie" is modelled as the investment wallet the app already has:
+A "pie" is modelled as the investment wallet the app already has:
 `investment: true` makes a wallet a pie, its **Stock** holdings are the slices,
 and `Holding.targetWeight` (percent, optional) is the target weight. There is
 deliberately **no separate `Pie` record** — a parallel object would have to be
@@ -1141,7 +1165,7 @@ doors lead to `PieScreen` for the same id.
 **Manual instrument entry.** `HoldingEditor` searches the catalogue first and,
 when nothing matches, offers "Enter it by hand": symbol, name, kind, sector,
 quantity and prices. This is what makes the pie feature usable without the
-catalogue, and it is the honest shape of Trading 212's no-API limit — a user with
+catalogue, and it is the honest shape of a no-broker-link design — a user with
 a private fund or an unlisted holding can still record it. A hand-entered
 instrument has no sector unless one is typed, so it lands in
 `UNCLASSIFIED_SECTOR` (see the allocation note above).
@@ -1231,6 +1255,17 @@ an amount, or a quantity and a price, is refused by name.
 - **No budgets or planned-payment editor.** The data displays but cannot be edited
   from the UI. `setBudget` exists in `mutate.ts` and is tested; only the screen is
   missing.
-- **No PWA manifest or service worker**, so the app is not installable yet.
+- **Notifications are not built.** Budget amber/red alerts and upcoming-payment
+  reminders, each with a user-set lead time, are decided but unimplemented.
+- **Backup to Google Drive / Dropbox is not built.**
+- **Import is not built** — and when it is, it takes multiple files at once and
+  asks the currency of each.
+- **Reports take only the named periods.** A custom time frame (the user typing
+  their own window — 4 days, 2 weeks, 2 years) and a past-date comparison are
+  decided but not built.
+- **Pies are not yet optional in the UI.** The decision is that a user may have
+  no pie; the screens still assume one.
 - **No import/export, no sync, no encryption, no lock screen.** See the README
   roadmap for the phase order.
+- **PWA install is in progress** — the app is to be installable, so a manifest
+  and service worker are required.
