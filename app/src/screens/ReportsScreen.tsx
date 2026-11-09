@@ -165,7 +165,7 @@ export function ReportsScreen() {
                            />
                         }
                         amountSub={
-                          <Text style={{ fontSize: 11, color: p.text2, marginTop: 2 }}>
+                          <Text style={{ fontSize: 12, color: p.text2, marginTop: 2 }}>
                             {d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`}
                           </Text>
                         }
@@ -312,7 +312,7 @@ export function ReportsScreen() {
                     }}
                    />
                 }
-                amountSub={<Text style={{ fontSize: 11, color: p.text2 }}>{a?.currency}</Text>}
+                amountSub={<Text style={{ fontSize: 12, color: p.text2 }}>{a?.currency}</Text>}
               />
             );
           })
@@ -385,5 +385,5 @@ const s = StyleSheet.create({
   compareCell: { flex: 1, minWidth: 0 },
   compareLabel: { fontSize: type.tiny },
   compareValue: { fontSize: type.body, fontFamily: font.bold, marginTop: 2, fontVariant: ['tabular-nums'] },
-  compareChange: { fontSize: 11, marginTop: 2, fontVariant: ['tabular-nums'] },
+  compareChange: { fontSize: 12, marginTop: 2, fontVariant: ['tabular-nums'] },
 });

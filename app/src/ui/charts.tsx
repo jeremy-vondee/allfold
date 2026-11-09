@@ -237,7 +237,7 @@ export function TrendChart({
                     <Rect x={x + slot / 2 + 1} y={base - eh} width={bw} height={eh} rx={4} fill={p.neg} opacity={0.85} />
                   </>
                 )}
-                <SvgText x={x + slot / 2} y={height - 4} fontSize={9} fill={p.text2} textAnchor="middle">
+                <SvgText x={x + slot / 2} y={height - 4} fontSize={12} fill={p.text2} textAnchor="middle">
                   {d.key}
                 </SvgText>
               </React.Fragment>
@@ -277,7 +277,7 @@ export function TrendChart({
           key={i}
           x={pad + i * slot + slot / 2}
           y={height - 4}
-          fontSize={9}
+          fontSize={12}
           fill={p.text2}
           textAnchor="middle"
         >

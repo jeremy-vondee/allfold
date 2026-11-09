@@ -359,7 +359,7 @@ export function InvestScreen() {
                 subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
                 amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
                 amountSub={
-                  <MaybeHidden><Text style={{ fontSize: 11, color: (dPct ?? g) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                  <MaybeHidden><Text style={{ fontSize: 12, color: (dPct ?? g) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
                     {dPct !== undefined
                       ? `${dPct >= 0 ? '+' : ''}${dPct.toFixed(2)}% today`
                       : `${g >= 0 ? '+' : ''}${figure(g, h.currency, ROW_ROOM)} · ${pctChange(v, c) >= 0 ? '+' : ''}${pctChange(v, c).toFixed(1)}%`}
@@ -427,7 +427,10 @@ export function TickerBadge({ symbol, size = 40 }: { symbol: string; size?: numb
         justifyContent: 'center',
       }}
     >
-      <Text style={{ fontSize: size * 0.28, fontFamily: font.black, color: p.accent, letterSpacing: -0.3 }}>
+      {/* The monogram scales with the tile but never drops below the type
+          floor: a ticker you cannot read is worse than one that nearly fills
+          its tile. */}
+      <Text style={{ fontSize: Math.max(type.tiny, size * 0.3), fontFamily: font.black, color: p.accent, letterSpacing: -0.3 }}>
         {symbol.slice(0, 4)}
       </Text>
     </View>

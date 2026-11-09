@@ -51,6 +51,6 @@ export function RateNote({
 
 const s = StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8, paddingHorizontal: 2 },
-  text: { fontSize: 11, flexShrink: 1 },
-  retry: { fontSize: 11, fontFamily: font.bold },
+  text: { fontSize: 12, flexShrink: 1 },
+  retry: { fontSize: 12, fontFamily: font.bold },
 });

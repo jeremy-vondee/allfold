@@ -290,6 +290,6 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   demoBtnText: { fontSize: type.small, fontFamily: font.bold },
-  conv: { fontSize: 11, marginTop: 2 },
+  conv: { fontSize: 12, marginTop: 2 },
   chev: { fontSize: 18 },
 });

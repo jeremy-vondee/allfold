@@ -14,6 +14,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useNav, type Tab } from '../state/nav';
+import { Icon, type IconName } from './Icon';
 
 import { useApp } from '../state/AppState';
 import { Text } from './Text';
@@ -40,9 +41,12 @@ export function AppBar({
         <Pressable
           onPress={nav.back}
           accessibilityLabel="Back"
-          style={[s.iconbtn, { backgroundColor: p.surface2, borderColor: p.border }]}
+          style={({ pressed }) => [
+            s.iconbtn,
+            { backgroundColor: pressed ? p.surfacePress : p.surface2, borderColor: p.border },
+          ]}
         >
-          <Text style={[s.iconbtnText, { color: p.text }]}>‹</Text>
+          <Icon name="chevronLeft" size={20} color={p.text} />
         </Pressable>
       ) : null}
       <View style={s.appbarMain}>
@@ -58,9 +62,12 @@ export function AppBar({
       <Pressable
         onPress={toggleHidden}
         accessibilityLabel={hidden ? 'Show figures' : 'Hide figures'}
-        style={[s.iconbtn, { backgroundColor: p.surface2, borderColor: p.border }]}
+        style={({ pressed }) => [
+          s.iconbtn,
+          { backgroundColor: pressed ? p.surfacePress : p.surface2, borderColor: p.border },
+        ]}
       >
-        <Text style={s.iconbtnText}>{hidden ? '🙈' : '👁'}</Text>
+        <Icon name={hidden ? 'eyeOff' : 'eye'} size={19} color={hidden ? p.text3 : p.text} />
       </Pressable>
       {action}
     </View>
@@ -77,34 +84,42 @@ export function Screen({
   title,
   sub,
   back,
+  action,
   children,
 }: {
   title: string;
   sub?: string;
   back?: boolean;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <View style={s.screenWrap}>
-      <AppBar title={title} sub={sub} back={back} />
+      <AppBar title={title} sub={sub} back={back} action={action} />
       <View style={s.screenBody}>{children}</View>
     </View>
   );
 }
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'wallets', label: 'Wallets', icon: '👛' },
-  { id: 'invest', label: 'Invest', icon: '📈' },
-  { id: 'budgets', label: 'Budgets', icon: '🎯' },
-  { id: 'reports', label: 'Reports', icon: '📊' },
-  { id: 'settings', label: 'Settings', icon: '⚙️' },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'wallets', label: 'Wallets', icon: 'wallet' },
+  { id: 'invest', label: 'Invest', icon: 'invest' },
+  { id: 'budgets', label: 'Budgets', icon: 'target' },
+  { id: 'reports', label: 'Reports', icon: 'report' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 /** The bottom bar: five tabs, and a floating add button raised above the right
     end of the bar.
 
     The button is lifted fully clear of the bar rather than straddling it, so it
-    cannot cover a tab and the bar needs no notch or gutter to make room. */
+    cannot cover a tab and the bar needs no notch or gutter to make room for it.
+    It is pinned to the right edge on the same axis as the app's own padding, so
+    it lines up with the content above.
+
+    It reads as an action rather than a tab because it is a filled accent circle
+    with no label, against icon-plus-label tabs that are accent only when
+    selected. */
 export function TabBar({ onAdd }: { onAdd: () => void }) {
   const { palette: p } = useTheme();
   const { tab, route, setTab } = useNav();
@@ -120,7 +135,11 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
         accessibilityState={{ selected: on }}
         accessibilityLabel={t.label}
       >
-        <Text style={[s.tabIcon, { color: on ? p.accent : p.text3 }]}>{t.icon}</Text>
+        {/* An icon carries the active state in its colour; the label follows it.
+            Both use `accent` when selected and `text3` when not, so a selected
+            tab reads as one unit rather than an icon and a caption that happen
+            to be near each other. */}
+        <Icon name={t.icon} size={23} color={on ? p.accent : p.text3} strokeWidth={on ? 2 : 1.7} />
         <Text style={[s.tabLabel, { color: on ? p.accent : p.text3 }]} numberOfLines={1}>
           {t.label}
         </Text>
@@ -129,17 +148,24 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
   };
 
   return (
-    <View style={[s.tabbar, { backgroundColor: p.surface }]} accessibilityRole="navigation" accessibilityLabel="Main">
-      <View style={s.tabRow} accessibilityRole="tablist">{TABS.map((t) => renderTab(t))}</View>
+    <View
+      style={[s.tabbar, { backgroundColor: p.surface, borderTopColor: p.separator }]}
+      accessibilityRole="navigation"
+      accessibilityLabel="Main"
+    >
+      <View style={s.tabRow} accessibilityRole="tablist">
+        {TABS.map((t) => renderTab(t))}
+      </View>
       <Pressable
         onPress={onAdd}
         accessibilityLabel="Add transaction"
         accessibilityRole="button"
-        style={s.tabAdd}
+        style={({ pressed }) => [
+          s.addCircle,
+          { backgroundColor: pressed ? p.accentSoft : p.accent, borderColor: p.surface },
+        ]}
       >
-        <View style={[s.fab, { backgroundColor: p.accent, borderColor: p.surface }]}>
-          <Text style={[s.fabPlus, { color: p.accentInk }]}>+</Text>
-        </View>
+        <Icon name="plus" size={26} color={p.accentInk} strokeWidth={2.6} />
       </Pressable>
     </View>
   );
@@ -167,39 +193,39 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
   },
-  iconbtnText: { fontSize: 17 },
   tabbar: {
     height: metric.tabbar,
-    paddingBottom: 10,
-    // The floating button is drawn above the bar's own box.
+    /* On native the extra bottom padding clears the home indicator. On web
+       there is no home indicator, and the padding only pushed every cell up off
+       the bar's centre line. Web centres the row in the bar instead. */
+    paddingBottom: Platform.OS === 'web' ? 0 : 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    /* The floating button is drawn above the bar's own box. */
     overflow: 'visible',
   },
   tabRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 1 },
-  tabIcon: { fontSize: 19, lineHeight: 22 },
-  tabLabel: { fontSize: 11, fontFamily: font.bold },
-  /* Floated fully clear of the bar, not straddling it. bottom: metric.tabbar
-     puts the circle's underside on the bar's top edge, so it sits entirely in
-     the content area above and cannot cover a tab — no notch, no gutter, and
-     nothing to re-measure when the button size changes. 18px from the right
-     matches the screen padding the rest of the app uses. */
-  tabAdd: {
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 1 },
+  tabLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.1 },
+  /* Floated fully clear of the bar, not straddling it, and lifted off it.
+     `bottom: metric.tabbar + 12` puts the circle's underside 12px above the
+     bar's top edge (the app's usual gap), so it sits entirely in the content
+     area, cannot cover a tab, and reads as floating rather than resting on the
+     bar — no notch, no gutter, and nothing to re-measure when the button size
+     changes. `right: metric.pad` matches the screen padding the rest of the app
+     uses. */
+  addCircle: {
     position: 'absolute',
-    bottom: metric.tabbar,
-    right: 18,
-    width: 64,
-    height: 64,
-    zIndex: 3,
-  },
-  fab: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    bottom: metric.tabbar + 12,
+    right: metric.pad,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    /* A ring of the bar's colour lifts the circle off the content behind it. */
+    borderWidth: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 4,
+    zIndex: 3,
   },
-  fabPlus: { fontSize: 32, fontFamily: font.regular, lineHeight: 36, marginTop: -2 },
   screenWrap: { flex: 1 },
   screenBody: { flex: 1 },
 });

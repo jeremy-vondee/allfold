@@ -836,7 +836,7 @@ const s = StyleSheet.create({
   conv: { fontSize: type.body, fontFamily: font.bold, marginTop: 6 },
   convBox: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 14, marginBottom: 14 },
   convBoxText: { fontSize: type.body, fontFamily: font.bold },
-  convBoxSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 15 },
+  convBoxSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 16 },
   modeRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 2 },
   field: { marginBottom: 14 },

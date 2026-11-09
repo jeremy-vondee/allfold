@@ -167,8 +167,8 @@ export function OnboardingScreen() {
                 style={[
                   s.cell,
                   {
-                    backgroundColor: isPrimary || on ? p.accentSoft : p.surface,
-                    borderColor: isPrimary || on ? p.accent : p.border,
+                    backgroundColor: isPrimary || on ? p.accentSoft : p.surface2,
+                    borderColor: isPrimary || on ? p.accent : 'transparent',
                     borderWidth: isPrimary ? 2 : 1,
                   },
                 ]}
@@ -316,7 +316,7 @@ const s = StyleSheet.create({
     marginBottom: 12,
   },
   suggestText: { fontSize: 14, fontFamily: font.bold },
-  suggestHint: { fontSize: type.tiny },
+  suggestHint: { fontSize: type.label },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 },
   cell: {
     width: '31.5%',
@@ -329,28 +329,28 @@ const s = StyleSheet.create({
   },
   cellFlag: { fontSize: 20 },
   cellCode: { fontSize: 13, fontFamily: font.bold },
-  cellName: { fontSize: 9.5, textAlign: 'center' },
+  cellName: { fontSize: type.label, textAlign: 'center' },
   // The primary badge is wider than the tick, so it sits centred along the top
   // edge rather than in the corner where the tick lives.
   badge: {
     position: 'absolute',
-    top: -6,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
+    top: -8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: 8,
   },
-  badgeText: { fontSize: 8, fontFamily: font.bold, letterSpacing: 0.2 },
+  badgeText: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.2 },
   tick: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    top: 3,
+    right: 3,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tickText: { fontSize: 10, fontFamily: font.bold, lineHeight: 12 },
+  tickText: { fontSize: type.tiny, fontFamily: font.bold, lineHeight: 14 },
   none: { fontSize: type.label, marginBottom: 22 },
   seg: { flexDirection: 'row', gap: 10, marginBottom: 26 },
   segBtn: {
@@ -378,7 +378,7 @@ const s = StyleSheet.create({
   sampleTick: { fontSize: 13, fontFamily: font.bold, lineHeight: 16 },
   sampleMeta: { flex: 1 },
   sampleLabel: { fontSize: 14, fontFamily: font.bold },
-  sampleSub: { fontSize: type.tiny, marginTop: 2, lineHeight: 15 },
-  foot: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },
+  sampleSub: { fontSize: type.label, marginTop: 2, lineHeight: 18 },
+  foot: { fontSize: type.label, textAlign: 'center', marginTop: 18, lineHeight: 17 },
   footer: { paddingHorizontal: metric.pad, paddingTop: 10, paddingBottom: 14, borderTopWidth: 1 },
 });

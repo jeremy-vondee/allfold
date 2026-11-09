@@ -9,8 +9,8 @@
    - hide figures: the eye in the app bar blurs each amount on the screen, for
      when someone is looking over your shoulder. Only the amounts, not the labels
      or the bar itself — see Figure below for why.
-   - the hero is a gradient panel, not a plain card, and its green/red are lifted
-     for a coloured background. */
+   - the hero is a flat brand-blue panel, not a plain card, and its green/red are
+     lifted for a coloured background. */
 
 import React from 'react';
 import {
@@ -21,9 +21,8 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 
-import { HERO_NEG, HERO_POS, font, metric, type } from './theme';
+import { HERO_INK, HERO_NEG, HERO_POS, font, metric, tabular, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
 import { useApp } from '../state/AppState';
@@ -58,15 +57,14 @@ export function Card({
       onPress={onPress}
       accessibilityRole="button"
       // A 1.5% scale on its own is almost invisible, so the press also lifts the
-      // surface one step (surface2 -> surface3). That reads as a press even on a
-      // large card where the scale is imperceptible. The scale is dropped when
-      // the user has asked for reduced motion; the colour change is not motion
-      // and stays.
+      // surface one step. That reads as a press even on a large card where the
+      // scale is imperceptible. The scale is dropped when the user has asked for
+      // reduced motion; the colour change is not motion and stays.
       style={({ pressed }) => [
         base,
         style,
         pressed && tappable !== false
-          ? { backgroundColor: p.surface3, ...(reduceMotion ? null : { transform: [{ scale: 0.99 }] }) }
+          ? { backgroundColor: p.surfacePress, ...(reduceMotion ? null : { transform: [{ scale: 0.99 }] }) }
           : null,
       ]}
     >
@@ -75,23 +73,14 @@ export function Card({
   );
 }
 
-/** The hero panel: the brand gradient with the primary total on it. */
+/** The hero panel: one flat brand blue with the primary total on it. */
 export function Hero({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   const { palette: p } = useTheme();
-  return (
-    <LinearGradient
-      colors={p.brandGrad}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[s.hero, style]}
-    >
-      {children}
-    </LinearGradient>
-  );
+  return <View style={[s.hero, { backgroundColor: p.hero }, style]}>{children}</View>;
 }
 
-/** A figure on the hero panel. Its colours are the lifted ones, because the
-    theme's own green and red do not read against the gradient. */
+/** A figure on the hero panel. Its colours are the hero's own, because the
+    theme's green and red are chosen for a light ground, not this blue. */
 export function HeroAmount({
   text,
   size = type.hero,
@@ -101,7 +90,7 @@ export function HeroAmount({
   size?: number;
   kind?: 'pos' | 'neg';
 }) {
-  const color = kind === 'pos' ? HERO_POS : kind === 'neg' ? HERO_NEG : '#fff';
+  const color = kind === 'pos' ? HERO_POS : kind === 'neg' ? HERO_NEG : HERO_INK;
   // A hero amount is always a figure, so it hides itself rather than making
   // every caller remember to.
   return <Figure text={text} style={[s.heroBig, { fontSize: size, color }]} />;
@@ -190,7 +179,7 @@ export function Row({
       accessibilityLabel={onPress ? (accessibilityLabel ?? title) : undefined}
       style={({ pressed }) => [
         s.row,
-        { borderBottomColor: p.border },
+        { borderBottomColor: p.separator },
         last && s.rowLast,
         pressed && onPress ? { opacity: 0.65 } : null,
       ]}
@@ -343,7 +332,7 @@ export function Empty({
 /** A hairline rule between blocks inside a card. */
 export function Divider() {
   const { palette: p } = useTheme();
-  return <View style={{ height: 1, backgroundColor: p.border, marginVertical: 6 }} />;
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: p.separator, marginVertical: 8 }} />;
 }
 
 /** A progress bar, for a budget. Turns amber near the limit and red past it. */
@@ -420,7 +409,7 @@ const s = StyleSheet.create({
     padding: 22,
     marginBottom: 16,
   },
-  heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2 },
+  heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2, ...tabular },
   heroLabel: { color: 'rgba(255,255,255,.8)', fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   heroRow: { flexDirection: 'row', gap: 12, marginTop: 18 },
   heroCell: { flex: 1, minWidth: 0 },
@@ -430,7 +419,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingVertical: 14,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowLast: { borderBottomWidth: 0 },
   rowMeta: { flex: 1, minWidth: 0 },
@@ -447,12 +436,12 @@ const s = StyleSheet.create({
   },
   chipText: { fontSize: type.small, fontFamily: font.bold },
   pill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: 999,
     marginLeft: 4,
   },
-  pillText: { fontSize: 9, fontFamily: font.black, letterSpacing: 0.5, textTransform: 'uppercase' },
+  pillText: { fontSize: type.tiny, fontFamily: font.black, letterSpacing: 0.5, textTransform: 'uppercase' },
   shead: {
     flexDirection: 'row',
     alignItems: 'baseline',

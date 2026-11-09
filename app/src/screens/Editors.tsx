@@ -1987,7 +1987,7 @@ const s = StyleSheet.create({
   preview: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
   convBox: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 14 },
   convText: { fontSize: type.body, fontFamily: font.bold },
-  convSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 15 },
+  convSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 16 },
   cashBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
   termBox: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
   termBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },

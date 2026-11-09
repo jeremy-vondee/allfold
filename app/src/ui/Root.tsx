@@ -224,13 +224,15 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
 
 const s = StyleSheet.create({
   page: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  /* On web the app is shown at phone width so the mobile layout is what you
+     see. The frame is deliberately square: a rounded, bordered wrapper reads
+     as a card, and every card inside it then reads as a card in a card. The
+     rounding is decoration on the preview, not part of the app. */
   phone: {
     flex: 1,
     width: '100%',
     maxWidth: 390,
     maxHeight: Platform.OS === 'web' ? 844 : undefined,
     overflow: 'hidden',
-    borderWidth: Platform.OS === 'web' ? 1 : 0,
-    borderRadius: Platform.OS === 'web' ? 44 : 0,
   },
 });
