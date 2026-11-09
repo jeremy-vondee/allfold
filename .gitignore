@@ -67,3 +67,9 @@ Thumbs.db
 .probe/
 app/.shots-before/
 app/.shots-after/
+
+# --- superseded side build ---
+# `side/landing` was an early misread: the brief asked to rebuild the mobile app
+# from the design, not the marketing page. Kept on disk for reference, never
+# tracked. The app under `app/` is the design of record.
+side/
