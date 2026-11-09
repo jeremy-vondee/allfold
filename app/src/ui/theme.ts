@@ -79,12 +79,13 @@ export const light: Palette = {
   separator: '#edf0f6',
   surfacePress: '#e9eef8',
   scrim: 'rgba(255,255,255,0.82)',
-  // Deepened from ['#2f6bff','#7b5cff']: against the old gradient the hero's
-  // white label at 80% opacity measured 2.5:1 and the loss figure 1.9:1, both
-  // well under AA. These stops hold white (and the hero's own green and red)
-  // above 4.5:1 across the whole sweep, and stay the same blue-to-violet the
-  // brand is built on.
-  brandGrad: ['#2450cc', '#5e3ad4'],
+  // The brand's blue, taken from the logo itself (its icon sweeps #3a76ff to
+  // #16309c). The raw logo stops are too light for a panel carrying white text
+  // and a green/red figure — white measured 4.0:1 on #3a76ff and the loss figure
+  // 2.8:1, both under AA. So the same blue hue is kept and the stops deepened
+  // until white, the label at 80%, and the hero's own green and red all hold
+  // ≥ 4.5:1 across the sweep. The deep stop is the logo's own #16309c.
+  brandGrad: ['#124fde', '#16309c'],
 };
 
 export const dark: Palette = {
@@ -110,16 +111,19 @@ export const dark: Palette = {
   separator: '#1e2534',
   surfacePress: '#242e42',
   scrim: 'rgba(20,25,36,0.82)',
-  brandGrad: ['#2549c4', '#5930c2'],
+  // The logo blue, deepened a step from light mode for the near-black ground.
+  // Same constraint: white, the 80% label, and the hero's green and red all hold
+  // ≥ 4.5:1 across the sweep.
+  brandGrad: ['#0e48dc', '#16309c'],
 };
 
 /** On the hero panel the light theme's green and red are unreadable against the
     gradient, so the prototype lifts them. Same hues, chosen for a coloured panel.
 
-    Both clear 4.5:1 against the darkest stop of `brandGrad`. The originals
-    (#7ff2b3 at 4.9:1 was fine, but #ffb3b8 sat at 4.0:1) failed AA for the
-    negative figure, so the red is lifted further — still unmistakably "down",
-    now readable. */
+    Both clear 4.5:1 against the *lightest* stop of `brandGrad` (the hardest of
+    the two for a light figure). The originals (#7ff2b3 was fine, but #ffb3b8 sat
+    at 4.0:1) failed AA for the negative figure, so the red is lifted further —
+    still unmistakably "down", now readable. */
 export const HERO_POS = '#7ff2b3';
 export const HERO_NEG = '#ffc9cd';
 

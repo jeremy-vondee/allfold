@@ -109,18 +109,15 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
-/** The bottom bar: five tabs and a dedicated add slot.
+/** The bottom bar: five tabs, and a floating add button raised above the right
+    end of the bar.
 
-    The add action has lived in three places. As a floating circle above the
-    right end of this bar it covered right-aligned money (the Wallets list's
-    converted figure, the last budget's "left", the Reports forecast's "in 24
-    days"). As an app-bar button it was reachable only by the thumb that
-    dislikes reaching it, and it crowded the title.
+    The button is lifted fully clear of the bar rather than straddling it, so it
+    cannot cover a tab and the bar needs no notch or gutter to make room for it.
+    It is pinned to the right edge on the same axis as the app's own padding, so
+    it lines up with the content above.
 
-    So it is a sixth cell in this bar, with its own reserved width. It is part
-    of the row, not floating over it, so nothing can scroll beneath it and no
-    content needs a gutter — while it stays at the bottom, where a thumb is. It
-    reads as an action rather than a tab because it is a filled accent circle
+    It reads as an action rather than a tab because it is a filled accent circle
     with no label, against icon-plus-label tabs that are accent only when
     selected. */
 export function TabBar({ onAdd }: { onAdd: () => void }) {
@@ -158,20 +155,18 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
     >
       <View style={s.tabRow} accessibilityRole="tablist">
         {TABS.map((t) => renderTab(t))}
-        <View style={s.addSlot}>
-          <Pressable
-            onPress={onAdd}
-            accessibilityLabel="Add transaction"
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              s.addCircle,
-              { backgroundColor: pressed ? p.accentSoft : p.accent },
-            ]}
-          >
-            <Icon name="plus" size={24} color={p.accentInk} strokeWidth={2.6} />
-          </Pressable>
-        </View>
       </View>
+      <Pressable
+        onPress={onAdd}
+        accessibilityLabel="Add transaction"
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          s.addCircle,
+          { backgroundColor: pressed ? p.accentSoft : p.accent, borderColor: p.surface },
+        ]}
+      >
+        <Icon name="plus" size={26} color={p.accentInk} strokeWidth={2.6} />
+      </Pressable>
     </View>
   );
 }
@@ -201,29 +196,33 @@ const s = StyleSheet.create({
   tabbar: {
     height: metric.tabbar,
     /* On native the extra bottom padding clears the home indicator. On web
-       there is no home indicator, and the padding only pushed every cell — the
-       tabs and the add circle — up off the bar's centre line, which reads as
-       the add circle floating high. Web centres the row in the bar instead. */
+       there is no home indicator, and the padding only pushed every cell up off
+       the bar's centre line. Web centres the row in the bar instead. */
     paddingBottom: Platform.OS === 'web' ? 0 : 10,
     borderTopWidth: StyleSheet.hairlineWidth,
+    /* The floating button is drawn above the bar's own box. */
+    overflow: 'visible',
   },
   tabRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 1 },
   tabLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.1 },
-  /* The add slot owns a fixed width in the row, so the five tabs share what is
-     left and the circle never overlaps them. The circle is centred in the row,
-     and the row is centred in the bar, so it lines up with the tabs' centre. */
-  addSlot: {
-    width: 64,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  /* Floated fully clear of the bar, not straddling it. `bottom: metric.tabbar`
+     puts the circle's underside on the bar's top edge, so it sits entirely in
+     the content area above and cannot cover a tab — no notch, no gutter, and
+     nothing to re-measure when the button size changes. `right: metric.pad`
+     matches the screen padding the rest of the app uses. */
   addCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    position: 'absolute',
+    bottom: metric.tabbar,
+    right: metric.pad,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    /* A ring of the bar's colour lifts the circle off the content behind it. */
+    borderWidth: 4,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 3,
   },
   screenWrap: { flex: 1 },
   screenBody: { flex: 1 },
