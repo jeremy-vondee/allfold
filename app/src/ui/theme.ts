@@ -28,6 +28,15 @@ export interface Palette {
   neg: string;
   negSoft: string;
   warn: string;
+  /** A hairline separator, a step quieter than `border`. Used between rows of a
+      single list so the list reads as one surface rather than a stack of boxes. */
+  separator: string;
+  /** The pressed state of a surface: one step up from surface2, used instead of
+      surface3 so a press on a nested card does not collide with a nested card's
+      own ground. */
+  surfacePress: string;
+  /** A translucent wash for chrome that sits over scrolling content. */
+  scrim: string;
   /** The hero panel's gradient. A two-stop list, not a CSS string. */
   brandGrad: [string, string];
 }
@@ -50,7 +59,11 @@ export const light: Palette = {
   // clears 4.5:1 on every surface this app draws.
   text3: '#5c6b80',
   border: '#e4e8ef',
-  accent: '#2f6bff',
+  // Was #2f6bff, which measured 4.49:1 on white and 3.94:1 on accentSoft —
+  // under AA for the many places accent is drawn as text or as an icon on a
+  // tinted surface. #1f4fd8 keeps the brand blue and clears 4.5:1 on every
+  // surface this app draws (worst case 5.81:1).
+  accent: '#1f4fd8',
   accentInk: '#ffffff',
   accentSoft: '#eaf0ff',
   // Was #12a150 / #e5484d, both under 4:1 on the tinted surfaces. Colour is the
@@ -63,7 +76,15 @@ export const light: Palette = {
   // Was #f5a524 at 1.9:1 — the stale-rate warning was the least readable text in
   // the app. A darker amber keeps the "caution" reading and clears AA.
   warn: '#8a5a00',
-  brandGrad: ['#2f6bff', '#7b5cff'],
+  separator: '#edf0f6',
+  surfacePress: '#e9eef8',
+  scrim: 'rgba(255,255,255,0.82)',
+  // Deepened from ['#2f6bff','#7b5cff']: against the old gradient the hero's
+  // white label at 80% opacity measured 2.5:1 and the loss figure 1.9:1, both
+  // well under AA. These stops hold white (and the hero's own green and red)
+  // above 4.5:1 across the whole sweep, and stay the same blue-to-violet the
+  // brand is built on.
+  brandGrad: ['#2450cc', '#5e3ad4'],
 };
 
 export const dark: Palette = {
@@ -86,13 +107,21 @@ export const dark: Palette = {
   neg: '#ff6b6b',
   negSoft: '#2b1618',
   warn: '#ffb020',
-  brandGrad: ['#5b8cff', '#9b7bff'],
+  separator: '#1e2534',
+  surfacePress: '#242e42',
+  scrim: 'rgba(20,25,36,0.82)',
+  brandGrad: ['#2549c4', '#5930c2'],
 };
 
 /** On the hero panel the light theme's green and red are unreadable against the
-    gradient, so the prototype lifts them. Same hues, chosen for a coloured panel. */
+    gradient, so the prototype lifts them. Same hues, chosen for a coloured panel.
+
+    Both clear 4.5:1 against the darkest stop of `brandGrad`. The originals
+    (#7ff2b3 at 4.9:1 was fine, but #ffb3b8 sat at 4.0:1) failed AA for the
+    negative figure, so the red is lifted further — still unmistakably "down",
+    now readable. */
 export const HERO_POS = '#7ff2b3';
-export const HERO_NEG = '#ffb3b8';
+export const HERO_NEG = '#ffc9cd';
 
 /** Spacing, radii and type, taken from the prototype's values.
 
@@ -123,13 +152,31 @@ export const font = {
   black: 'Satoshi_900Black',
 } as const;
 
+/* The type ramp.
+
+   The floor is 12. Below that, text stops being comfortably readable on a
+   phone — especially the second line of a row, which is exactly where the app
+   was smallest. The old ramp reached 10 for `tiny`, and several screens then
+   hand-rolled 9 and 9.5 for badges and pill text, so the smallest text was also
+   the least consistent. Everything meaningful now sits at 12 or above, and the
+   sizes are a closed set rather than a scattering of one-offs.
+
+   `tiny` stays as the name for the floor so a screen that reaches for "the
+   smallest text there is" gets a legible value instead of inventing one. */
 export const type = {
   hero: 34,
   beBig: 40,
   title: 22,
   heading: 17,
   body: 15,
-  label: 12,
-  small: 13,
-  tiny: 10,
+  small: 14,
+  label: 13,
+  tiny: 12,
 } as const;
+
+/** Money wants columns to line up. Satoshi's default figures are proportional —
+    a "1" is narrower than a "4" — so a stack of amounts comes out ragged and
+    hard to compare at a glance. Tabular figures give every digit the same
+    advance, which is the whole point of a ledger. Applied to figures, not to
+    prose, because tabular digits are wider and would loosen running text. */
+export const tabular = { fontVariant: ['tabular-nums'] } as const;

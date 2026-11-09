@@ -231,7 +231,7 @@ export function HoldingScreen({ id }: { id: string }) {
                 last={i === trades.length - 1}
                 avatar={
                   <View style={[s.sideBadge, { backgroundColor: t.side === 'Buy' ? p.accentSoft : p.surface2 }]}>
-                    <Text style={{ fontSize: 11, fontFamily: font.bold, color: t.side === 'Buy' ? p.accent : p.text2 }}>
+                    <Text style={{ fontSize: 12, fontFamily: font.bold, color: t.side === 'Buy' ? p.accent : p.text2 }}>
                       {t.side === 'Buy' ? 'BUY' : 'SELL'}
                     </Text>
                   </View>
@@ -249,20 +249,20 @@ export function HoldingScreen({ id }: { id: string }) {
                 amountSub={
                   t.realised !== undefined ? (
                     <MaybeHidden>
-                      <Text style={{ fontSize: 11, color: t.realised >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                      <Text style={{ fontSize: 12, color: t.realised >= 0 ? p.pos : p.neg, marginTop: 2 }}>
                         realised {t.realised >= 0 ? '+' : '−'}
                         {figure(Math.abs(t.realised), account?.currency ?? t.currency, ROW_ROOM)}
                       </Text>
                     </MaybeHidden>
                   ) : t.fxRate !== 1 ? (
-                    <Text style={{ fontSize: 11, color: p.text3, marginTop: 2 }}>
+                    <Text style={{ fontSize: 12, color: p.text3, marginTop: 2 }}>
                       at {t.fxRate.toFixed(4)} {account?.currency}/{t.currency}
                       {t.fxFee !== undefined
                         ? ` · FX fee ${figure(t.fxFee, account?.currency ?? t.currency, ROW_ROOM)}`
                         : ''}
                     </Text>
                   ) : t.fxFee !== undefined ? (
-                    <Text style={{ fontSize: 11, color: p.text3, marginTop: 2 }}>
+                    <Text style={{ fontSize: 12, color: p.text3, marginTop: 2 }}>
                       FX fee {figure(t.fxFee, account?.currency ?? t.currency, ROW_ROOM)}
                     </Text>
                   ) : undefined

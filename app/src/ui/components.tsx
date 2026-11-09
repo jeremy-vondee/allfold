@@ -23,9 +23,10 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { HERO_NEG, HERO_POS, font, metric, type } from './theme';
+import { HERO_NEG, HERO_POS, font, metric, tabular, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
+import { Icon } from './Icon';
 import { useApp } from '../state/AppState';
 import { Text } from './Text';
 
@@ -58,15 +59,14 @@ export function Card({
       onPress={onPress}
       accessibilityRole="button"
       // A 1.5% scale on its own is almost invisible, so the press also lifts the
-      // surface one step (surface2 -> surface3). That reads as a press even on a
-      // large card where the scale is imperceptible. The scale is dropped when
-      // the user has asked for reduced motion; the colour change is not motion
-      // and stays.
+      // surface one step. That reads as a press even on a large card where the
+      // scale is imperceptible. The scale is dropped when the user has asked for
+      // reduced motion; the colour change is not motion and stays.
       style={({ pressed }) => [
         base,
         style,
         pressed && tappable !== false
-          ? { backgroundColor: p.surface3, ...(reduceMotion ? null : { transform: [{ scale: 0.99 }] }) }
+          ? { backgroundColor: p.surfacePress, ...(reduceMotion ? null : { transform: [{ scale: 0.99 }] }) }
           : null,
       ]}
     >
@@ -190,7 +190,7 @@ export function Row({
       accessibilityLabel={onPress ? (accessibilityLabel ?? title) : undefined}
       style={({ pressed }) => [
         s.row,
-        { borderBottomColor: p.border },
+        { borderBottomColor: p.separator },
         last && s.rowLast,
         pressed && onPress ? { opacity: 0.65 } : null,
       ]}
@@ -343,7 +343,7 @@ export function Empty({
 /** A hairline rule between blocks inside a card. */
 export function Divider() {
   const { palette: p } = useTheme();
-  return <View style={{ height: 1, backgroundColor: p.border, marginVertical: 6 }} />;
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: p.separator, marginVertical: 8 }} />;
 }
 
 /** A progress bar, for a budget. Turns amber near the limit and red past it. */
@@ -420,7 +420,7 @@ const s = StyleSheet.create({
     padding: 22,
     marginBottom: 16,
   },
-  heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2 },
+  heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2, ...tabular },
   heroLabel: { color: 'rgba(255,255,255,.8)', fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   heroRow: { flexDirection: 'row', gap: 12, marginTop: 18 },
   heroCell: { flex: 1, minWidth: 0 },
@@ -430,7 +430,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingVertical: 14,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowLast: { borderBottomWidth: 0 },
   rowMeta: { flex: 1, minWidth: 0 },
@@ -447,12 +447,12 @@ const s = StyleSheet.create({
   },
   chipText: { fontSize: type.small, fontFamily: font.bold },
   pill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: 999,
     marginLeft: 4,
   },
-  pillText: { fontSize: 9, fontFamily: font.black, letterSpacing: 0.5, textTransform: 'uppercase' },
+  pillText: { fontSize: type.tiny, fontFamily: font.black, letterSpacing: 0.5, textTransform: 'uppercase' },
   shead: {
     flexDirection: 'row',
     alignItems: 'baseline',

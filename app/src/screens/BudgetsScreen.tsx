@@ -82,5 +82,5 @@ const s = StyleSheet.create({
   sub: { fontSize: type.label, marginTop: 2 },
   amt: { alignItems: 'flex-end' },
   amtValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  amtSub: { fontSize: 11 },
+  amtSub: { fontSize: 12 },
 });

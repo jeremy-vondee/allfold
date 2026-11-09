@@ -210,6 +210,6 @@ const s = StyleSheet.create({
   heroLineAmt: { color: '#fff', fontSize: type.body, fontWeight: '600' },
   hint: { fontSize: type.label, marginTop: 6 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  conv: { fontSize: 11, marginTop: 2 },
+  conv: { fontSize: 12, marginTop: 2 },
   chev: { fontSize: 18 },
 });

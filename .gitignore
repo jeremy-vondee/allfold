@@ -60,6 +60,10 @@ Thumbs.db
 # (Unsplash, CC BY/BY-SA, CC0, MIT) that vendoring into this repo would oblige
 # us to reproduce. The project's own skills under .agents/skills/ stay tracked.
 .agents/skills/design-taste-frontend/
+.agents/skills/apple-design/
+.agents/skills/impeccable/
 
 # --- verification scratch ---
 .probe/
+app/.shots-before/
+app/.shots-after/

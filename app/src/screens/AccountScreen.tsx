@@ -120,7 +120,7 @@ export function AccountScreen({ id }: { id: string }) {
                     subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${h.kind}`}
                     amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
                     amountSub={
-                      <MaybeHidden><Text style={{ fontSize: 11, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                      <MaybeHidden><Text style={{ fontSize: 12, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
                         {gain >= 0 ? '+' : ''}
                         {figure(gain, h.currency, ROW_ROOM)} ({pctChange(value, c).toFixed(1)}%)
                       </Text></MaybeHidden>
