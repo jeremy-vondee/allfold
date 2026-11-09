@@ -147,10 +147,6 @@ export const INSTRUMENTS: Instrument[] = [
    one point at the same category. */
 export const CATEGORIES: Category[] = catalogueCategories();
 
-export const ACCOUNT_TYPES: Account['type'][] = [
-  'Bank', 'Cash', 'Credit card', 'Savings', 'Investment', 'Crypto', 'Loan', 'Asset', 'Other',
-];
-
 /* ---- Transaction history ---- */
 
 /** A small seeded PRNG, so the generated history is identical on every run. */
