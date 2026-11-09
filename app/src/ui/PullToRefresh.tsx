@@ -68,34 +68,47 @@ export function PullToRefresh({ onRefresh, children, ...rest }: Props) {
   const pulling = useRef(false);
   const startY = useRef(0);
 
+  // A pull is a pointer gesture, and a desktop browser sends a mouse, not a
+  // touch. Read the coordinate from whichever event arrived so one pair of
+  // handlers covers both; the pull logic below is identical either way.
+  const pointY = (e: TouchEvent | MouseEvent) =>
+    'touches' in e ? (e.touches[0]?.clientY ?? e.changedTouches[0].clientY) : e.clientY;
+
   // Stable DOM handlers, created once, so a re-render never churns the listeners.
   const handlers = useRef({
-    start: (e: TouchEvent) => {
+    start: (e: TouchEvent | MouseEvent) => {
       if (refreshingRef.current) return;
       const el = e.currentTarget as HTMLElement | null;
       // Only from the very top: a pull that begins mid-list is a scroll.
       if (!el || el.scrollTop > 0) return;
       pulling.current = true;
-      startY.current = e.touches[0].clientY;
+      startY.current = pointY(e);
     },
-    move: (e: TouchEvent) => {
+    move: (e: TouchEvent | MouseEvent) => {
       if (!pulling.current || refreshingRef.current) return;
-      const dy = e.touches[0].clientY - startY.current;
+      const dy = pointY(e) - startY.current;
       const h = dy > 0 ? Math.min(MAX_PULL, dy * 0.5) : 0;
       // Only re-render when the height moves a noticeable step, so a drag does
       // not repaint the whole screen on every pixel of movement.
       setPull((prev) => (Math.abs(prev - h) >= 8 || (h === 0 && prev !== 0) ? h : prev));
     },
-    end: (e: TouchEvent) => {
+    end: (e: TouchEvent | MouseEvent) => {
       if (!pulling.current) return;
       pulling.current = false;
-      const dy = e.changedTouches[0].clientY - startY.current;
+      const dy = pointY(e) - startY.current;
       if (!refreshingRef.current && dy >= TRIGGER) {
         // This was a pull, not a tap: keep the release from reaching React.
         e.stopPropagation();
         runRef.current();
         return;
       }
+      setPull(0);
+    },
+    // A mouse can leave the node before it is released, which would strand the
+    // indicator open; drop the pull rather than let it hang.
+    abandon: () => {
+      if (!pulling.current) return;
+      pulling.current = false;
       setPull(0);
     },
   }).current;
@@ -109,6 +122,10 @@ export function PullToRefresh({ onRefresh, children, ...rest }: Props) {
       dom.addEventListener('touchstart', handlers.start, { passive: true });
       dom.addEventListener('touchmove', handlers.move, { passive: true });
       dom.addEventListener('touchend', handlers.end, { passive: false });
+      dom.addEventListener('mousedown', handlers.start);
+      dom.addEventListener('mousemove', handlers.move);
+      dom.addEventListener('mouseup', handlers.end);
+      dom.addEventListener('mouseleave', handlers.abandon);
     },
     [handlers],
   );

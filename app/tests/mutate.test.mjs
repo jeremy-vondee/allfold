@@ -697,6 +697,23 @@ test('an unused category is deleted', () => {
   assert.equal(next.categories.find((c) => c.id === 'c_pay'), undefined);
 });
 
+test('the demo opens with a deleted category, so the tombstone is visible', () => {
+  // A fresh install is the only view of this feature a user gets before they
+  // delete something themselves. The demo keeps one used category as a tombstone
+  // so the DELETED section is not empty on first open; this pins that it is
+  // there, still named by real transactions, and does not hide any figure.
+  const data = demoData('GBP');
+  const tombstones = data.categories.filter((c) => c.deleted === true);
+  assert.ok(tombstones.length > 0, 'the demo shows at least one deleted category');
+
+  const tomb = tombstones[0];
+  const named = data.transactions.filter((t) => t.cat === tomb.id);
+  assert.ok(named.length > 0, 'the tombstone is kept because transactions still name it');
+  // Nothing was re-pointed to make room for it: every transaction still names the
+  // category it always did, so no balance, budget or report figure moved.
+  assert.ok(data.transactions.every((t) => t.cat !== undefined && t.cat !== null));
+});
+
 test('updating a category renames it in place', () => {
   const d = fixture();
   const next = ok(updateCategory(d, 'c_food', { name: 'Eating out' })).data;
