@@ -153,7 +153,7 @@ function TransactionForm({
   const [currency, setCurrency] = useState<CurrencyCode>(
     app.primaryCurrency as CurrencyCode,
   );
-  const [cat, setCat] = useState(data.categories[0]?.id ?? '');
+  const [cat, setCat] = useState(data.categories.find((c) => !c.deleted)?.id ?? '');
   const [payee, setPayee] = useState('');
   const [amount, setAmount] = useState('');
   const [saved, setSaved] = useState(false);
@@ -233,16 +233,14 @@ function TransactionForm({
       </Field>
 
       <Field label="Account">
-        <View style={s.chips}>
-          {accounts.map((a) => (
-            <Chip
-              key={a.id}
-              label={`${a.emoji} ${a.name} (${a.currency})`}
-              on={chosen?.id === a.id}
-              onPress={() => setAccountId(a.id)}
-            />
-          ))}
-        </View>
+        <ListPicker
+          options={accounts.map((a) => ({ value: a.id, label: a.name, lead: a.emoji, hint: a.currency }))}
+          value={chosen?.id ?? ''}
+          onChange={(v) => setAccountId(v)}
+          placeholder="Pick an account"
+          searchPlaceholder="Search accounts"
+          accessibilityLabel="Account"
+        />
         {accounts.length === 0 ? (
           <>
             <Text style={[s.sub, { color: p.text2 }]}>
@@ -260,7 +258,7 @@ function TransactionForm({
         ) : null}
       </Field>
 
-      <CategoryField categories={data.categories} value={cat} onChange={setCat} />
+      <CategoryField categories={data.categories} value={cat} onChange={setCat} onManage={onClose} />
 
       <Field label="Payee">
         <TextInput
@@ -474,38 +472,38 @@ function TransferForm({
             A transfer moves money between two accounts, and there are none yet.
           </Text>
         ) : (
-          <View style={s.chips}>
-            {data.accounts.map((a) => (
-              <Chip
-                key={a.id}
-                label={`${a.emoji} ${a.name} (${a.currency})`}
-                on={from === a.id}
-                onPress={() => {
-                  setFrom(a.id);
-                  setArrivesTouched(false);
-                  if (toCurrency) {
-                    // The user chose a destination currency; keep it, but drop a
-                    // destination account that no longer fits (or was the source).
-                    const ok = data.accounts.find(
-                      (x) => x.id === to && x.id !== a.id && x.currency === toCurrency,
-                    );
-                    if (!ok) {
-                      const w = data.wallets.find((x) => x.currency === toCurrency);
-                      setToWallet(w?.id ?? '');
-                      setTo(data.accounts.find((x) => x.walletId === w?.id && x.currency === toCurrency && x.id !== a.id)?.id ?? '');
-                    }
-                  } else {
-                    // No explicit choice: the destination follows the source, so a
-                    // same-currency transfer stays the default.
-                    const next = data.accounts.find((x) => x.id !== a.id && x.currency === a.currency)
-                      ?? data.accounts.find((x) => x.id !== a.id);
-                    setToWallet(next?.walletId ?? '');
-                    setTo(next?.id ?? '');
-                  }
-                }}
-              />
-            ))}
-          </View>
+          <ListPicker
+            options={data.accounts.map((a) => ({ value: a.id, label: a.name, lead: a.emoji, hint: a.currency }))}
+            value={from}
+            onChange={(id) => {
+              const a = data.accounts.find((x) => x.id === id);
+              if (!a) return;
+              setFrom(a.id);
+              setArrivesTouched(false);
+              if (toCurrency) {
+                // The user chose a destination currency; keep it, but drop a
+                // destination account that no longer fits (or was the source).
+                const ok = data.accounts.find(
+                  (x) => x.id === to && x.id !== a.id && x.currency === toCurrency,
+                );
+                if (!ok) {
+                  const w = data.wallets.find((x) => x.currency === toCurrency);
+                  setToWallet(w?.id ?? '');
+                  setTo(data.accounts.find((x) => x.walletId === w?.id && x.currency === toCurrency && x.id !== a.id)?.id ?? '');
+                }
+              } else {
+                // No explicit choice: the destination follows the source, so a
+                // same-currency transfer stays the default.
+                const next = data.accounts.find((x) => x.id !== a.id && x.currency === a.currency)
+                  ?? data.accounts.find((x) => x.id !== a.id);
+                setToWallet(next?.walletId ?? '');
+                setTo(next?.id ?? '');
+              }
+            }}
+            placeholder="Pick an account"
+            searchPlaceholder="Search accounts"
+            accessibilityLabel="From account"
+          />
         )}
       </Field>
 
@@ -513,36 +511,32 @@ function TransferForm({
           not only one that already has a wallet — otherwise a currency with no
           wallet yet is invisible and the money has nowhere to go. */}
       <Field label="To currency">
-        <View style={s.chips}>
-          {destCurrencyChoices.map((c) => (
-            <Chip
-              key={c}
-              label={c}
-              on={destCurrency === c}
-              onPress={() => chooseDestCurrency(c)}
-            />
-          ))}
-        </View>
+        <ListPicker
+          options={destCurrencyChoices.map((c) => ({ value: c, label: c }))}
+          value={destCurrency}
+          onChange={(c) => chooseDestCurrency(c)}
+          placeholder="Pick a currency"
+          searchPlaceholder="Search currencies"
+          accessibilityLabel="To currency"
+        />
       </Field>
 
       {/* Only wallets in the chosen currency. A wallet holds exactly one, so a
           GBP wallet is never offered as the destination of an AED transfer. */}
       {destCurrencyHasWallet ? (
         <Field label="To wallet">
-          <View style={s.chips}>
-            {walletChoices.map((w) => (
-              <Chip
-                key={w.id}
-                label={`${w.emoji} ${w.name} · ${currenciesIn(w.id)}`}
-                on={toWallet === w.id}
-                onPress={() => {
-                  setToWallet(w.id);
-                  setArrivesTouched(false);
-                  setTo(data.accounts.find((a) => a.walletId === w.id && a.currency === destCurrency && a.id !== from)?.id ?? '');
-                }}
-              />
-            ))}
-          </View>
+          <ListPicker
+            options={walletChoices.map((w) => ({ value: w.id, label: w.name, lead: w.emoji, hint: currenciesIn(w.id) }))}
+            value={toWallet}
+            onChange={(id) => {
+              setToWallet(id);
+              setArrivesTouched(false);
+              setTo(data.accounts.find((a) => a.walletId === id && a.currency === destCurrency && a.id !== from)?.id ?? '');
+            }}
+            placeholder="Pick a wallet"
+            searchPlaceholder="Search wallets"
+            accessibilityLabel="To wallet"
+          />
         </Field>
       ) : null}
 
@@ -556,19 +550,17 @@ function TransferForm({
                 : `That wallet has no other ${destCurrency} account to receive the money.`}
           </Text>
         ) : (
-          <View style={s.chips}>
-            {toAccountChoices.map((a) => (
-              <Chip
-                key={a.id}
-                label={`${a.emoji} ${a.name} (${a.currency})`}
-                on={to === a.id}
-                onPress={() => {
-                  setTo(a.id);
-                  setArrivesTouched(false);
-                }}
-              />
-            ))}
-          </View>
+          <ListPicker
+            options={toAccountChoices.map((a) => ({ value: a.id, label: a.name, lead: a.emoji, hint: a.currency }))}
+            value={to}
+            onChange={(id) => {
+              setTo(id);
+              setArrivesTouched(false);
+            }}
+            placeholder="Pick an account"
+            searchPlaceholder="Search accounts"
+            accessibilityLabel="To account"
+          />
         )}
       </Field>
 
@@ -838,7 +830,6 @@ const s = StyleSheet.create({
   convBoxText: { fontSize: type.body, fontFamily: font.bold },
   convBoxSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 16 },
   modeRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 2 },
   field: { marginBottom: 14 },
   fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
   input: {

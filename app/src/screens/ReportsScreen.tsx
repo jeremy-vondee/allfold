@@ -11,16 +11,19 @@
    with no visible rate behind it. */
 
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Divider, Figure, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Divider, Figure, Row, SectionHead } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
+import { ListPicker } from '../ui/forms';
+import { currencyInfo } from '../data/currencies';
 import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import {
   type Scope,
-  balanceOf, categoryById, currenciesPresent, daysUntil, monthlyTrend, pctChange, periodRange, plannedAmount,
+  balanceOf, categoryById, categoryName, currenciesPresent, daysUntil, monthlyTrend, pctChange, periodRange, plannedAmount,
   plannedCurrencies, plannedFor, plannedLater, plannedTotal, txInRange, totalsByCurrency, txCurrency, COMPARE_MODES, PERIODS, FORECAST_DAYS,
   type PeriodName,
 } from '../logic/finance';
@@ -78,16 +81,23 @@ export function ReportsScreen() {
   const forecastCurrencies = plannedCurrencies(data, forecast);
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <View style={s.head}>
           <Text style={[s.headTitle, { color: p.text }]}>CURRENCY</Text>
         </View>
         <View style={s.chips}>
-          <Chip label="All currencies" on={!cur} onPress={() => setReportCurrency(null)} />
-          {present.map((c) => (
-            <Chip key={c} label={c} on={cur === c} onPress={() => setReportCurrency(c)} />
-          ))}
+          <ListPicker
+            options={[
+              { value: '', label: 'All currencies', lead: '🌐' },
+              ...present.map((c) => ({ value: c, label: c, lead: currencyInfo(c)?.flag ?? '🏳️' })),
+            ]}
+            value={cur ?? ''}
+            onChange={(v) => setReportCurrency(v ? (v as CurrencyCode) : null)}
+            placeholder="All currencies"
+            searchPlaceholder="Search currencies"
+            accessibilityLabel="Report currency"
+          />
         </View>
         <Text style={[s.note, { color: p.text2 }]}>
           {cur
@@ -153,7 +163,7 @@ export function ReportsScreen() {
                         last={i === rows.length - 1}
                         avatar={<Avatar label={c.emoji} />}
                         title={pl.payee}
-                        subtitle={`${c.name} · ${pl.freq} · ${pl.next}`}
+                        subtitle={`${categoryName(data, pl.cat)} · ${pl.freq} · ${pl.next}`}
                         amount={
                           <Figure text={signFmt(amount, fc)}
                             style={{
@@ -187,29 +197,39 @@ export function ReportsScreen() {
 
       <SectionHead title="WHICH WALLET?" />
       <View style={s.chips}>
-        <Chip label="All wallets" on={scope === 'all'} onPress={() => setScope('all')} />
-        {data.wallets.map((w) => (
-          <Chip
-            key={w.id}
-            label={`${w.emoji} ${w.name}`}
-            on={scope === `w:${w.id}`}
-            onPress={() => setScope(`w:${w.id}` as Scope)}
-          />
-        ))}
+        <ListPicker
+          options={[
+            { value: 'all', label: 'All wallets', lead: '🌐' },
+            ...data.wallets.map((w) => ({ value: `w:${w.id}`, label: w.name, lead: w.emoji })),
+          ]}
+          value={scope}
+          onChange={(v) => setScope(v as Scope)}
+          placeholder="All wallets"
+          searchPlaceholder="Search wallets"
+          accessibilityLabel="Which wallet"
+        />
       </View>
 
       <SectionHead title="PERIOD" />
       <View style={s.chips}>
-        {PERIODS.map((pn) => (
-          <Chip key={pn} label={pn} on={period === pn} onPress={() => setPeriod(pn)} />
-        ))}
+        <ListPicker
+          options={PERIODS.map((pn) => ({ value: pn, label: pn }))}
+          value={period}
+          onChange={(v) => setPeriod(v as PeriodName)}
+          placeholder="This month"
+          accessibilityLabel="Period"
+        />
       </View>
 
       <SectionHead title="COMPARE WITH" />
       <View style={s.chips}>
-        {COMPARE_MODES.map((cm) => (
-          <Chip key={cm} label={cm} on={compare === cm} onPress={() => setCompare(cm)} />
-        ))}
+        <ListPicker
+          options={COMPARE_MODES.map((cm) => ({ value: cm, label: cm }))}
+          value={compare}
+          onChange={(v) => setCompare(v as (typeof COMPARE_MODES)[number])}
+          placeholder="Previous period"
+          accessibilityLabel="Compare with"
+        />
       </View>
 
       {perCurrency.length === 0 ? (
@@ -233,7 +253,7 @@ export function ReportsScreen() {
             .sort((a, b) => b[1] - a[1])
             .map(([id, v]) => {
               const cat = categoryById(data, id);
-              return { name: cat.name, value: v, color: cat.color };
+              return { name: categoryName(data, id), value: v, color: cat.color };
             });
           const totalSpend = parts.reduce((sum, x) => sum + x.value, 0);
 
@@ -277,9 +297,13 @@ export function ReportsScreen() {
           <Text style={[s.headTitle, { color: p.text }]}>TREND · {trendCur}</Text>
         </View>
         <View style={s.chips}>
-          {TREND_STYLES.map((ts) => (
-            <Chip key={ts} label={ts} on={trendStyle === ts} onPress={() => setTrendStyle(ts)} />
-          ))}
+          <ListPicker
+            options={TREND_STYLES.map((ts) => ({ value: ts, label: ts }))}
+            value={trendStyle}
+            onChange={(v) => setTrendStyle(v as TrendStyle)}
+            placeholder="Bars"
+            accessibilityLabel="Trend style"
+          />
         </View>
         <TrendChart data={trend} style={trendStyle} />
         <Text style={[s.note, { color: p.text2, marginTop: 8 }]}>
@@ -301,7 +325,7 @@ export function ReportsScreen() {
                 last={i === txList.length - 1}
                 avatar={<Avatar label={c.emoji} />}
                 title={t.payee}
-                subtitle={`${c.name} · ${a?.name ?? ''} · ${t.date}`}
+                subtitle={`${categoryName(data, t.cat)} · ${a?.name ?? ''} · ${t.date}`}
                 amount={
                   <Figure text={figure(t.amount, txCurrency(data, t), ROW_ROOM)}
                     style={{
@@ -318,7 +342,7 @@ export function ReportsScreen() {
           })
         )}
       </Card>
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 
@@ -376,7 +400,7 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   headTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   note: { fontSize: type.label, marginTop: 6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8, paddingBottom: 4 },
+  chips: { paddingTop: 8, paddingBottom: 4 },
   dueHead: { marginTop: 16, marginBottom: 2 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
   compareWrap: { marginTop: 10 },

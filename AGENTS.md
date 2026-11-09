@@ -79,7 +79,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 409 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 436 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -118,8 +118,8 @@ so a reload always picks up the current bundle.
 | `app/src/ui/` | Shell (status/app/tab bars), shared components, charts, theming. |
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
-| `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template), `manifest.json` (PWA), and stable icon URLs. |
-| `app/tests/` | 409 tests across 16 files, `node --test`, no network. |
+| `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template plus the service-worker registration), `manifest.json` (PWA), `sw.js` (offline cache), and stable icon URLs. |
+| `app/tests/` | 436 tests across 16 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -388,13 +388,26 @@ They do no I/O and read no React state, so they are tested directly in
   `SectionHead` and `Hero` bring a top margin; a bare `Card` does not, so a screen
   beginning with one (Reports) sat flush against the app bar. Check the first child
   when adding a screen.
-- **Deleting a category keeps its transactions.** A category is a label, not the
-  money, so `deleteCategory` re-points every transaction that used it at a
-  surviving category — its parent when it has one, otherwise the first remaining
-  one. Refusal is left only for a subcategory still attached, a budget still
-  pointing at it, or the last category while transactions use it. If you change
-  this, the re-point must stay inside the mutation: a screen that "cleans up" first
-  is not a guard.
+- **Deleting a category keeps its transactions, and now keeps the label too.**
+  A category is a label, not the money, so `deleteCategory` never touches a
+  transaction. A category nothing refers to is removed; one that transactions (or
+  a planned payment) still name is kept as a **tombstone** — `deleted: true`,
+  hidden from every picker (`topLevelCategories`/`subcategoriesOf` skip it) and
+  shown greyed with a "Deleted" tag, so the row still reads what it was. It is
+  restored with `restoreCategory` (clears the flag; nothing re-points), or removed
+  for good with `purgeCategory`, which is the *only* path that re-points — to the
+  parent when there is one, else the first surviving *live* category. Refusal is
+  left for a subcategory still attached, a budget still pointing at it, or a purge
+  with nothing live to re-point to. If you change this, keep the tombstone and the
+  re-point inside the mutation layer: a screen that "cleans up" first is not a guard.
+- **Pull-to-refresh re-pulls rates and quotes, and lives on every scrollable
+  screen but Settings.** Dragging down from the very top calls `refreshAll()`
+  (AppState), which re-runs the rate and quote fetches and resolves when both
+  settle. Use the `PullToRefresh` wrapper (`ui/PullToRefresh.tsx`) in place of a
+  bare `ScrollView`; it uses the platform `RefreshControl` on native and its own
+  DOM touch listeners on web, because react-native-web's `RefreshControl` is a
+  no-op and its `ScrollView` overrides the touch props. Settings is excluded: it
+  is a page of switches with nothing to re-fetch.
 - **A wallet can be pinned to one currency** (`Wallet.currency`). A pinned wallet
   holds only that currency, so its total is an exact sum rather than a converted
   estimate. Enforced in the mutations: `addAccount`/`updateAccount` refuse an
@@ -1088,10 +1101,12 @@ price moves the other side of it. The price is never an anchor.
 The FX fee is **entered by the user**, on the *converted* amount, and is
 **recorded on the trade as `fxFee`, separate from `fee`** — it moves real cash, so
 it is persisted through `store.ts` (optional field; an old blob without it loads
-unchanged) and shown in the holding's trade history. After a trade, the app asks
-whether to save the rate as the user's **default FX fee**; the default is theirs,
-not a hardcoded broker rate. (The current build hardcodes 0.15% as
-`T212_FX_FEE_RATE` — a name that must go, along with the fixed rate itself.) A
+unchanged) and shown in the holding's trade history. The trade form carries an
+editable **"Your FX fee"** field, pre-filled from the user's own rate; after a
+trade it offers to save that rate as the default. The default lives in `Settings`
+as `fxFeeRate` (a fraction), set in Settings' **CURRENCY CONVERSION** section, and
+only until the user changes it is it `DEFAULT_FX_FEE_RATE` (0.15%) — the name and
+the fixed value are the app's fallback, not a broker's rate. A
 `fetchPriceOn` (Twelve Data `/eod`) and `fxOn` (Frankfurter/ECB) pre-fill the
 price and rate for a back-dated trade; both return undefined on a day the market
 was shut and leave the user's own figures untouched.
@@ -1267,5 +1282,6 @@ an amount, or a quantity and a price, is refused by name.
   no pie; the screens still assume one.
 - **No import/export, no sync, no encryption, no lock screen.** See the README
   roadmap for the phase order.
-- **PWA install is in progress** — the app is to be installable, so a manifest
-  and service worker are required.
+- **The PWA is installable.** A manifest, home-screen icons and a service worker
+  make the app install to a home screen and open offline from the last good
+  bundle. There is no native build yet.

@@ -21,7 +21,8 @@ import {
 } from '../logic/quotes';
 import type { FinanceData } from '../logic/finance';
 import { chosenCurrencies } from '../logic/finance';
-import { defaultStore, readBool, readChoice, type KeyValueStore } from '../logic/storage';
+import { DEFAULT_FX_FEE_RATE } from '../logic/orderSize';
+import { defaultStore, readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, startEmpty as startEmptyOp, withContext, type LoadedData,
 } from '../logic/store';
@@ -35,6 +36,7 @@ import {
   recordTrade as recordTradeOp,
   deleteWallet as deleteWalletOp,
   editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
+  restoreCategory as restoreCategoryOp, purgeCategory as purgeCategoryOp,
   setPieTargets as setPieTargetsOp,
   setTransferToAmount as setTransferToAmountOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
@@ -57,8 +59,8 @@ const K = {
   onboarded: 'allfold.onboarded',
   shortNumbers: 'allfold.shortNumbers',
   flipHide: 'allfold.flipHide',
-  livePrices: 'allfold.livePrices',
   quoteKey: 'allfold.quoteKey',
+  fxFeeRate: 'allfold.fxFeeRate',
   autoLock: 'allfold.autoLock',
   demoDismissed: 'allfold.demoDismissed',
 } as const;
@@ -70,13 +72,15 @@ export interface Settings {
   /** Blur the figures when the phone is face down. Motion sensors, so it is a
       no-op on web until the native build. */
   flipHide: boolean;
-  /** Fetch live instrument quotes. Off by default: it needs a key and it sends
-      the symbols held to a third party, so it is opt-in rather than assumed. */
-  livePrices: boolean;
   /** The user's own market-data key. Kept locally and sent only to the
       provider it belongs to; see logic/quotes.ts for why the app cannot ship
-      one. */
+      one. Price tracking itself is always on — there is no on/off toggle; this
+      key is the only thing the user supplies. */
   quoteKey: string;
+  /** The user's default FX fee, as a fraction (0.0015 = 0.15%). Applied to the
+      converted amount on a cross-currency trade, pre-filled in the trade form
+      and editable there. Starts at DEFAULT_FX_FEE_RATE. */
+  fxFeeRate: number;
   /** How long the app may sit idle before it locks, as one of AUTO_LOCK's
       labels. Persisted so the choice is not asked again — but see the note in
       SettingsScreen: nothing enforces it on this build. */
@@ -104,6 +108,10 @@ interface AppState {
   quotesEnabled: boolean;
   /** The provider's name, for the Settings line, so a price can be traced. */
   quotesSource: string;
+  /** Re-pull the FX rates and — when the feed is on — the instrument quotes, and
+      resolve once both have settled. This is what a pull-to-refresh waits on, so
+      the spinner stays up until the figures on screen are actually current. */
+  refreshAll: () => Promise<void>;
 
   /** True when the sample data is on screen and has not been replaced — a fresh
       install that has not yet chosen to start empty. Drives the Wallets banner
@@ -170,8 +178,13 @@ interface AppState {
 
   addCategory: (input: CategoryInput) => Result;
   updateCategory: (id: string, patch: CategoryPatch) => Result;
-  /** Remove a category. Refused while a transaction or budget still uses it. */
+  /** Delete a category. One that transactions still name is kept as a tombstone
+      (hidden from pickers, shown greyed) rather than dropped. */
   deleteCategory: (id: string) => Result;
+  /** Bring a deleted category back into use. */
+  restoreCategory: (id: string) => Result;
+  /** Remove a deleted category for good, re-pointing everything that named it. */
+  purgeCategory: (id: string) => Result;
 
   setBudget: (cat: string, limit: number) => Result;
   deleteBudget: (cat: string) => Result;
@@ -262,8 +275,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [settings, setSettings] = useState<Settings>(() => ({
     shortNumbers: readBool(kv, K.shortNumbers, false),
     flipHide: readBool(kv, K.flipHide, false),
-    livePrices: readBool(kv, K.livePrices, false),
     quoteKey: kv.get(K.quoteKey) ?? '',
+    fxFeeRate: readNumber(kv, K.fxFeeRate, DEFAULT_FX_FEE_RATE),
     autoLock: kv.get(K.autoLock) ?? '1 min',
   }));
 
@@ -279,6 +292,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
   const cache = useMemo(() => memoryCache(null), []);
 
+  // Pull-to-refresh waits for the effects below to settle, so it needs a way to
+  // hear "that fetch finished". A ref holds the pending resolver; the effect's
+  // `.finally` (and each early return) calls it and clears it.
+  const ratesSettled = useRef<(() => void) | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     setLoadingRates(true);
@@ -292,7 +310,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         if (!cancelled) setRatesError(e instanceof Error ? e.message : 'Rate fetch failed');
       })
       .finally(() => {
-        if (!cancelled) setLoadingRates(false);
+        if (cancelled) return;
+        setLoadingRates(false);
+        ratesSettled.current?.();
+        ratesSettled.current = null;
       });
     return () => {
       cancelled = true;
@@ -308,12 +329,18 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [quotesError, setQuotesError] = useState<string | null>(null);
   const [quoteNonce, setQuoteNonce] = useState(0);
 
+  // The quotes half of pull-to-refresh; see `ratesSettled`.
+  const quotesSettled = useRef<(() => void) | null>(null);
+
   // The latest batch, readable from the timer below without making it depend on
   // `quotes` (which would tear down and rebuild the interval on every fetch).
   const quotesRef = useRef<Quotes | null>(null);
   quotesRef.current = quotes;
 
-  const quotesEnabled = settings.livePrices && settings.quoteKey.trim().length > 0;
+  // Price tracking is always on; the only thing that can hold it back is a
+  // missing key, which the user supplies once (the app has no server to hide
+  // one). A key is therefore the whole condition.
+  const quotesEnabled = settings.quoteKey.trim().length > 0;
 
   // The symbols to price. Read from the dataset at fetch time rather than
   // captured, so adding a holding refreshes with the new symbol.
@@ -327,11 +354,15 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       setQuotes(null);
       setQuotesError(null);
       setLoadingQuotes(false);
+      quotesSettled.current?.();
+      quotesSettled.current = null;
       return;
     }
     const symbols = symbolKey ? symbolKey.split(',') : [];
     if (symbols.length === 0) {
       setQuotes(null);
+      quotesSettled.current?.();
+      quotesSettled.current = null;
       return;
     }
     let cancelled = false;
@@ -350,6 +381,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       })
       .finally(() => {
         if (!cancelled) setLoadingQuotes(false);
+        quotesSettled.current?.();
+        quotesSettled.current = null;
       });
     return () => {
       cancelled = true;
@@ -444,6 +477,21 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     loadingRates,
     ratesError,
     refreshRates: () => setNonce((n) => n + 1),
+    refreshAll: () => {
+      const rates = new Promise<void>((resolve) => {
+        ratesSettled.current = resolve;
+      });
+      // Only wait on quotes when the feed is on: with no key the quotes effect
+      // settles at once anyway, but this keeps the intent plain.
+      const quotes = quotesEnabled
+        ? new Promise<void>((resolve) => {
+            quotesSettled.current = resolve;
+          })
+        : Promise.resolve();
+      setNonce((n) => n + 1);
+      if (quotesEnabled) setQuoteNonce((n) => n + 1);
+      return Promise.all([rates, quotes]).then(() => undefined);
+    },
 
     seeded,
 
@@ -489,6 +537,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     addCategory: (input) => apply((d) => addCategoryOp(d, input)),
     updateCategory: (id, patch) => apply((d) => updateCategoryOp(d, id, patch)),
     deleteCategory: (id) => apply((d) => deleteCategoryOp(d, id)),
+    restoreCategory: (id) => apply((d) => restoreCategoryOp(d, id)),
+    purgeCategory: (id) => apply((d) => purgeCategoryOp(d, id)),
 
     setBudget: (cat, limit) => apply((d) => setBudgetOp(d, cat, limit)),
     deleteBudget: (cat) => apply((d) => deleteBudgetOp(d, cat)),
@@ -567,8 +617,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       const storageKey: Record<keyof Settings, string> = {
         shortNumbers: K.shortNumbers,
         flipHide: K.flipHide,
-        livePrices: K.livePrices,
         quoteKey: K.quoteKey,
+        fxFeeRate: K.fxFeeRate,
         autoLock: K.autoLock,
       };
       const v = typeof val === 'boolean' ? (val ? '1' : '0') : String(val);

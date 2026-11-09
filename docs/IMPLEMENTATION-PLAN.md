@@ -23,7 +23,7 @@
 | 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | not started |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |
 | 14 | App Store / Play Store packaging, native keychain | not started |
-| 15 | PWA: installable, offline, home-screen icon | not started |
+| 15 | PWA: installable, offline, home-screen icon | done |
 
 ### Enhancements queued against done phases
 

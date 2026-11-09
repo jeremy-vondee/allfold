@@ -3,13 +3,14 @@
    Ported from the prototype's screenBudgets. The bar turns amber near the limit
    and red past it, so the state is readable before the number is. */
 
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
 import { useApp } from '../state/AppState';
-import { categoryById } from '../logic/finance';
+import { categoryById, categoryName } from '../logic/finance';
 import { figure, HERO_ROOM, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -26,7 +27,7 @@ export function BudgetsScreen() {
   const remaining = totals.limit - totals.spent;
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
         <HeroLabel>BUDGETED THIS MONTH</HeroLabel>
         <HeroAmount text={figure(totals.spent, cur, HERO_ROOM)} />
@@ -47,7 +48,7 @@ export function BudgetsScreen() {
             <View style={s.rowTop}>
               <Avatar label={c.emoji} />
               <View style={s.meta}>
-                <Text style={[s.title, { color: p.text }]}>{c.name}</Text>
+                <Text style={[s.title, { color: p.text }]}>{categoryName(data, b.cat)}</Text>
                 <MaybeHidden><Text style={[s.sub, { color: p.text2 }]}>
                   {figure(b.spent, cur, ROW_ROOM)} of {figure(b.limit, cur, ROW_ROOM)}
                 </Text></MaybeHidden>
@@ -69,7 +70,7 @@ export function BudgetsScreen() {
           </Text>
         </Card>
       ) : null}
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 

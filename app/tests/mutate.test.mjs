@@ -19,10 +19,11 @@ import assert from 'node:assert/strict';
 import {
   addAccount, addAccountWithWallet, addCategory, addHolding, addTransaction, addTransfer, addWallet,
   createPie, deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteTransfer, deleteWallet,
-  editTransaction, editTransfer, recordTrade, setBudget, setPieTargets, setTransferToAmount, updateAccount,
+  editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, updateAccount,
   updateCategory, updateHolding, updateWallet,
 } from '../src/logic/mutate.ts';
 import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
+import { demoData } from '../src/data/demo.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
 import { fxBetween } from '../src/logic/finance.ts';
 import { memoryStore } from '../src/logic/storage.ts';
@@ -598,25 +599,96 @@ test('adding a category adds it', () => {
   assert.equal(next.categories.length, 3);
 });
 
-test('a category still used by a transaction is deleted, and the transaction is re-pointed', () => {
+test('deleting a category a transaction still names keeps it as a tombstone', () => {
   const d = fixture();
   const next = ok(deleteCategory(d, 'c_food')).data;
-  // The label goes, the money stays: both transactions survive and land on a
-  // surviving category rather than being refused or dropped.
-  assert.equal(next.categories.find((c) => c.id === 'c_food'), undefined);
+  // The label is kept, not dropped and not re-pointed: the transactions keep
+  // naming it, so the row still reads "Food" rather than a category the user
+  // never chose.
+  const food = next.categories.find((c) => c.id === 'c_food');
+  assert.equal(food.deleted, true);
   assert.equal(next.transactions.length, 2);
-  assert.ok(next.transactions.every((t) => t.cat !== 'c_food'));
-  assert.ok(next.transactions.every((t) => next.categories.some((c) => c.id === t.cat)));
+  assert.ok(next.transactions.every((t) => t.cat === 'c_food'));
 });
 
-test('deleting a subcategory moves its transactions up to the parent', () => {
+test('deleting a subcategory a transaction names keeps it as a tombstone', () => {
   const d = fixture();
   const withSub = ok(addCategory(d, { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
   const sub = withSub.categories.find((c) => c.name === 'Coffee');
   const moved = ok(addTransaction(withSub, { accountId: 'a_gbp', date: '2026-01-06', amount: -3, cat: sub.id, payee: 'Cafe' })).data;
   const next = ok(deleteCategory(moved, sub.id)).data;
-  assert.equal(next.categories.find((c) => c.id === sub.id), undefined);
-  assert.equal(next.transactions.find((t) => t.payee === 'Cafe').cat, 'c_food');
+  assert.equal(next.categories.find((c) => c.id === sub.id).deleted, true);
+  assert.equal(next.transactions.find((t) => t.payee === 'Cafe').cat, sub.id);
+});
+
+test('a deleted category is restored, clearing the flag', () => {
+  const d = ok(deleteCategory(fixture(), 'c_food')).data;
+  const next = ok(restoreCategory(d, 'c_food')).data;
+  const food = next.categories.find((c) => c.id === 'c_food');
+  assert.equal(food.deleted, undefined);
+});
+
+test('restoring a category that is not deleted is refused', () => {
+  const r = restoreCategory(fixture(), 'c_food');
+  assert.equal(r.ok, false);
+});
+
+test('purging a deleted category drops it and re-points its transactions', () => {
+  const d = ok(deleteCategory(fixture(), 'c_food')).data;
+  const next = ok(purgeCategory(d, 'c_food')).data;
+  assert.equal(next.categories.find((c) => c.id === 'c_food'), undefined);
+  // Both transactions survive and land on the surviving live category.
+  assert.equal(next.transactions.length, 2);
+  assert.ok(next.transactions.every((t) => t.cat === 'c_pay'));
+});
+
+test('purging a live (not-deleted) category is refused', () => {
+  const r = purgeCategory(fixture(), 'c_food');
+  assert.equal(r.ok, false);
+});
+
+test('the demo seed deletes, restores and purges a category cleanly', () => {
+  // The fixture above is small and exact, which is what makes it good for pinning
+  // a rule — but it also means a rule can pass there and still break on the real
+  // seed, where a category is named by 97 transactions and sits beside budgets and
+  // subcategories. The demo is what the app opens on, so run the whole tombstone
+  // path against it too: delete a used category, bring it back, then purge it, and
+  // check the demo's own totals survive each step.
+  const base = demoData('GBP');
+  const id = 'c_bills_utilities';
+  const named = base.transactions.filter((t) => t.cat === id);
+  assert.ok(named.length > 0, 'the demo needs a used, budget-free top-level category for this');
+
+  // A category a budget uses is refused, so the seed cannot take this path on one
+  // of those — the fixture already pins the refusal, this pins the happy path.
+  assert.ok(!base.budgets.some((b) => b.cat === id), 'pick a category no budget uses');
+
+  const deleted = ok(deleteCategory(base, id)).data;
+  assert.equal(deleted.categories.find((c) => c.id === id).deleted, true, 'kept as a tombstone');
+  assert.equal(deleted.transactions.length, base.transactions.length, 'no transaction is dropped');
+  assert.ok(
+    deleted.transactions.every((t, i) => t.cat === base.transactions[i].cat),
+    'deleting a category re-points nothing — the transactions keep naming it',
+  );
+
+  const restored = ok(restoreCategory(deleted, id)).data;
+  assert.equal(restored.categories.find((c) => c.id === id).deleted, undefined, 'the flag clears');
+  assert.equal(restored.transactions.length, base.transactions.length, 'restore moves nothing');
+
+  const purged = ok(purgeCategory(deleted, id)).data;
+  assert.equal(purged.categories.find((c) => c.id === id), undefined, 'the row is gone');
+  assert.equal(purged.transactions.length, base.transactions.length, 'the transactions survive the purge');
+  assert.ok(purged.transactions.every((t) => t.cat !== id), 'nothing points at the purged category');
+  // Everything that named it lands on one *live* category — never on a tombstone,
+  // and never scattered. A purged category is not a valid destination.
+  const moved = purged.transactions.filter((t, i) => t.cat !== base.transactions[i].cat);
+  assert.equal(moved.length, named.length, 'exactly the transactions that named it moved');
+  const dest = new Set(moved.map((t) => t.cat));
+  assert.equal(dest.size, 1, 'they all land on the same fallback');
+  const [destId] = dest;
+  const destCat = purged.categories.find((c) => c.id === destId);
+  assert.ok(destCat, 'the fallback exists');
+  assert.equal(destCat.deleted, undefined, 'the fallback is a live category, not a tombstone');
 });
 
 test('an unused category is deleted', () => {

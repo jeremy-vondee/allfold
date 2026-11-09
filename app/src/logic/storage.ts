@@ -58,6 +58,18 @@ export function readBool(store: KeyValueStore, key: string, fallback: boolean): 
   return fallback;
 }
 
+/** Read a stored number, treating anything unreadable as the default.
+
+   Used for a preference that is a plain figure rather than a switch (the FX
+   fee). A value written by an older build, or a corrupt one, falls back rather
+   than putting a NaN into a calculation. */
+export function readNumber(store: KeyValueStore, key: string, fallback: number): number {
+  const raw = store.get(key);
+  if (raw === null) return fallback;
+  const n = Number.parseFloat(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 /** Read a stored string that must be one of a known set.
 
     A value that is not in the set is ignored and the default returned, so a

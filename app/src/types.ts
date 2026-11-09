@@ -195,6 +195,12 @@ export interface Category {
   color: string;
   /** The category this one sits under. Absent means a top-level category. */
   parentId?: string;
+  /** True once the user has deleted the category while transactions still use
+      it. The label is kept — a transaction that named it keeps naming it, so the
+      history still says what it was — but it is hidden from every picker and
+      shown greyed with a "Deleted" tag. Restoring it clears the flag; the only
+      way to drop it for good is to purge it, which re-points its transactions. */
+  deleted?: boolean;
 }
 
 /** One money movement. `amount` is in the account's currency and is never converted. */

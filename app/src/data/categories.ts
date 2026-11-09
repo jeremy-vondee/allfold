@@ -95,24 +95,34 @@ export function categoryId(name: string, parent?: string): string {
   return parent ? `c_${slug(parent)}_${own}` : `c_${own}`;
 }
 
+/** True when a category has been deleted but kept as a tombstone because
+    transactions still name it. Every picker and list treats it as gone; only the
+    Categories screen shows it, under its own heading, so it can be restored or
+    purged. */
+export function isDeleted(c: Category): boolean {
+  return c.deleted === true;
+}
+
 /** The categories a picker should offer as top-level: every category that is not
-    itself a subcategory, plus any whose parent is missing.
+    itself a subcategory, plus any whose parent is missing. Deleted categories
+    are excluded — a tombstone is not something to file new money under.
 
     A dangling child is offered at the top level rather than hidden — it is a
     label the user can still see on the Categories screen, and dropping it would
     make an existing transaction's category unreachable. */
 export function topLevelCategories(categories: readonly Category[]): Category[] {
   const ids = new Set(categories.map((c) => c.id));
-  return categories.filter((c) => !c.parentId || !ids.has(c.parentId));
+  return categories.filter((c) => !isDeleted(c) && (!c.parentId || !ids.has(c.parentId)));
 }
 
 /** The subcategories directly under one category, in catalogue order.
 
     Nesting is one level deep, so this is the whole subtree. An empty list means
     the category has no subcategories, and the form should not offer the field at
-    all rather than show a picker with nothing in it. */
+    all rather than show a picker with nothing in it. Deleted subcategories are
+    excluded, for the same reason as above. */
 export function subcategoriesOf(categories: readonly Category[], parentId: string): Category[] {
-  return categories.filter((c) => c.parentId === parentId);
+  return categories.filter((c) => c.parentId === parentId && !isDeleted(c));
 }
 
 /** A stored category id, split into the top-level category it belongs to and the

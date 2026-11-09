@@ -1032,7 +1032,11 @@ function duplicateSibling(
 ): Category | undefined {
   const parent = parentId ?? null;
   return d.categories.find(
-    (c) => c.id !== excludeId && (c.parentId ?? null) === parent && sameName(c.name, name),
+    (c) =>
+      c.id !== excludeId &&
+      !c.deleted &&
+      (c.parentId ?? null) === parent &&
+      sameName(c.name, name),
   );
 }
 
@@ -1053,6 +1057,7 @@ export function addCategory(d: LoadedData, input: CategoryInput): Result {
   if (input.parentId !== undefined) {
     const parent = d.categories.find((c) => c.id === input.parentId);
     if (!parent) return fail('That parent category does not exist.');
+    if (parent.deleted) return fail('That parent category is deleted. Restore it first.');
     if (parent.parentId) return fail('A subcategory cannot have its own subcategories.');
   }
   const clash = duplicateSibling(d, input.name, input.parentId);
@@ -1093,6 +1098,7 @@ export function updateCategory(d: LoadedData, id: string, patch: CategoryPatch):
     if (patch.parentId === id) return fail('A category cannot be its own parent.');
     const parent = d.categories.find((c) => c.id === patch.parentId);
     if (!parent) return fail('That parent category does not exist.');
+    if (parent.deleted) return fail('That parent category is deleted. Restore it first.');
     if (parent.parentId) return fail('A subcategory cannot have its own subcategories.');
     // A category that already has children cannot move under another one: its
     // children would be two levels deep, which this model does not allow.
@@ -1122,24 +1128,31 @@ export function updateCategory(d: LoadedData, id: string, patch: CategoryPatch):
   });
 }
 
-/** Delete a category, keeping the transactions that used it.
+/** Delete a category.
 
-    Deleting a label is not deleting the money. Every transaction that carried
-    this category is *re-pointed* at a surviving category rather than refused or
-    dropped: the user asked to remove a label, not to lose their history, and a
-    transaction with a category that no longer exists would show as blank in
-    every list and report.
+    Deleting a label is not deleting the money, and it is not deleting the
+    history either. A transaction keeps the label it was filed under, so that
+    the row still reads "Coffee" and not a category the user never chose. What
+    "delete" means, then, is: stop offering this label for new money.
 
-    The replacement is this category's parent when it has one (the child's
-    spending rolls up to where it belongs), otherwise the first remaining
-    category — the one at the top of the list, which is the least surprising
-    place for "uncategorised" money to land. When the deleted category was the
-    last one there is nothing to re-point to, so it is removed only if no
-    transaction or budget refers to it. */
+    So a category that transactions (or a planned payment) still name is kept as
+    a **tombstone** — marked `deleted`, hidden from every picker, and shown
+    greyed with a "Deleted" tag wherever its transactions appear. It can be
+    restored, or purged for good (`purgeCategory`), which is the only path that
+    re-points the transactions and drops the label.
+
+    A category nothing refers to is simply removed, as before — there is no
+    history to preserve, so a tombstone would only be clutter.
+
+    Refusal is left for the cases where deleting would lose something the user
+    cannot get back: a subcategory still attached, or a budget still pointing at
+    it. Both are things the user can resolve, and the message says how. */
 export function deleteCategory(d: LoadedData, id: string): Result {
   const cat = d.categories.find((c) => c.id === id);
   if (!cat) return fail('That category no longer exists.');
-  const children = d.categories.filter((c) => c.parentId === id);
+  if (cat.deleted) return fail('That category is already deleted.');
+
+  const children = d.categories.filter((c) => c.parentId === id && !c.deleted);
   if (children.length > 0) {
     return fail(
       children.length === 1
@@ -1151,16 +1164,63 @@ export function deleteCategory(d: LoadedData, id: string): Result {
     return fail('A budget still uses this category. Delete the budget first.');
   }
 
-  const rest = d.categories.filter((c) => c.id !== id);
-  // The parent when there is one, else the first survivor. Both are in `rest`,
-  // so neither can be the category being removed.
-  const fallback = (cat.parentId && rest.some((c) => c.id === cat.parentId)
-    ? cat.parentId
-    : rest[0]?.id) ?? null;
+  const stillUsed =
+    d.transactions.some((t) => t.cat === id) || d.planned.some((p) => p.cat === id);
 
-  const stillUsed = d.transactions.some((t) => t.cat === id);
-  if (stillUsed && !fallback) {
-    return fail('This is the only category, and transactions still use it. Add another first.');
+  // Nothing names it: drop the label outright.
+  if (!stillUsed) {
+    return done({ ...d, categories: d.categories.filter((c) => c.id !== id) });
+  }
+
+  // Something names it: keep it as a tombstone so the history still reads right.
+  return done({
+    ...d,
+    categories: d.categories.map((c) => (c.id === id ? { ...c, deleted: true } : c)),
+  });
+}
+
+/** Bring a deleted category back into use. Its transactions never moved, so
+    there is nothing to re-point — clearing the flag is the whole operation. */
+export function restoreCategory(d: LoadedData, id: string): Result {
+  const cat = d.categories.find((c) => c.id === id);
+  if (!cat) return fail('That category no longer exists.');
+  if (!cat.deleted) return fail('That category is not deleted.');
+  return done({
+    ...d,
+    categories: d.categories.map((c) => {
+      if (c.id !== id) return c;
+      const next = { ...c };
+      delete next.deleted;
+      return next;
+    }),
+  });
+}
+
+/** Drop a deleted category for good, re-pointing everything that named it.
+
+    This is the old "delete and re-point" behaviour, now reached only from a
+    tombstone and only when the user asks for it. Every transaction is moved to
+    the category's parent when it has one (the child's spending rolls up to where
+    it belongs), otherwise to the first surviving *live* category — a tombstone is
+    not a destination, so a deleted category is never chosen as the fallback.
+
+    Refused only when there is nothing to re-point to: the last live category,
+    with transactions still using it. */
+export function purgeCategory(d: LoadedData, id: string): Result {
+  const cat = d.categories.find((c) => c.id === id);
+  if (!cat) return fail('That category no longer exists.');
+  if (!cat.deleted) return fail('Delete the category before removing it for good.');
+
+  const rest = d.categories.filter((c) => c.id !== id);
+  const live = rest.filter((c) => !c.deleted);
+  const fallback = (cat.parentId && live.some((c) => c.id === cat.parentId)
+    ? cat.parentId
+    : live[0]?.id) ?? null;
+
+  const usedByTx = d.transactions.some((t) => t.cat === id);
+  const usedByPlanned = d.planned.some((p) => p.cat === id);
+  if ((usedByTx || usedByPlanned) && !fallback) {
+    return fail('This is the last live category, and transactions still use it. Add another first.');
   }
 
   return done({
@@ -1169,6 +1229,9 @@ export function deleteCategory(d: LoadedData, id: string): Result {
     transactions: fallback
       ? d.transactions.map((t) => (t.cat === id ? { ...t, cat: fallback } : t))
       : d.transactions,
+    planned: fallback
+      ? d.planned.map((p) => (p.cat === id ? { ...p, cat: fallback } : p))
+      : d.planned,
   });
 }
 

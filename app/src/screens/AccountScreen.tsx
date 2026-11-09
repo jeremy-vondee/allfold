@@ -3,15 +3,16 @@
    Balance, the converted equivalent when the account is not in the display
    currency, any holdings it contains, and its transactions. */
 
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
+import { categoryById, categoryName, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -61,7 +62,7 @@ export function AccountScreen({ id }: { id: string }) {
   const total = account.balance + portfolio;
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <View style={s.headRow}>
           <Text style={[s.label, { color: p.text2 }]}>{hasPositions ? 'TOTAL VALUE' : 'BALANCE'}</Text>
@@ -201,7 +202,7 @@ export function AccountScreen({ id }: { id: string }) {
                 onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
                 avatar={<Avatar label={c.emoji} />}
                 title={t.payee}
-                subtitle={`${c.name} · ${t.date}`}
+                subtitle={`${categoryName(data, t.cat)} · ${t.date}`}
                 amount={
                   <Figure text={figure(t.amount, account.currency, ROW_ROOM)}
                     numberOfLines={1}
@@ -219,7 +220,7 @@ export function AccountScreen({ id }: { id: string }) {
           })
         )}
       </Card>
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 

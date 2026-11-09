@@ -259,6 +259,18 @@ export function Pill({ label }: { label: string }) {
   );
 }
 
+/** A quiet pill for a state, not an action — e.g. the "Deleted" tag on a
+    category tombstone. Muted rather than accent-coloured, so it reads as a note
+    about the label beside it rather than a button. */
+export function Tag({ label }: { label: string }) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={[s.pill, { backgroundColor: p.surface3 }]}>
+      <Text style={[s.pillText, { color: p.text2 }]}>{label}</Text>
+    </View>
+  );
+}
+
 /** Section heading, with an optional action on the right. */
 export function SectionHead({
   title,

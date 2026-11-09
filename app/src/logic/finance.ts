@@ -87,6 +87,18 @@ export function categoryById(data: FinanceData, id: string): Category {
   );
 }
 
+/** The category's name as a row should show it.
+
+    A category the user deleted but whose transactions still name it is kept as a
+    tombstone, so the row can say what the money was. The label is marked, not
+    hidden: "Coffee (deleted)" tells the user both what it was and that the label
+    is gone, which a bare "Coffee" or a silent re-point to another category would
+    not. */
+export function categoryName(data: FinanceData, id: string): string {
+  const c = categoryById(data, id);
+  return c.deleted ? `${c.name} (deleted)` : c.name;
+}
+
 /** The currency a transaction was made in, which is its account's currency. */
 export function txCurrency(data: FinanceData, t: Transaction): CurrencyCode {
   return accountById(data, t.accountId)?.currency ?? data.displayCurrency;

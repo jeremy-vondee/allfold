@@ -113,6 +113,18 @@ test('a subcategory whose parent is gone is offered at the top level', () => {
   assert.deepEqual(topLevelCategories(cats).map((c) => c.name), ['A', 'Orphan']);
 });
 
+test('a deleted category is kept out of the pickers', () => {
+  const cats = [
+    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
+    { id: 'c_b', name: 'B', emoji: '🅱️', color: '#000000', deleted: true },
+    { id: 'c_a1', name: 'A1', emoji: '1️⃣', color: '#000000', parentId: 'c_a' },
+    { id: 'c_a2', name: 'A2', emoji: '2️⃣', color: '#000000', parentId: 'c_a', deleted: true },
+  ];
+  // A tombstone is not a label to file new money under, so neither list shows it.
+  assert.deepEqual(topLevelCategories(cats).map((c) => c.name), ['A']);
+  assert.deepEqual(subcategoriesOf(cats, 'c_a').map((c) => c.name), ['A1']);
+});
+
 test('the seeded investment subcategories hang off Investments', () => {
   const cats = catalogueCategories();
   const investments = cats.find((c) => c.name === 'Investments');

@@ -9,11 +9,12 @@
    That is why the screen leads with the primary currency's balance and shows the
    per-currency ledgers underneath, rather than one blended number. */
 
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Pill, Row, SectionHead } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
 import { RateNote } from '../ui/RateNote';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -59,7 +60,7 @@ export function WalletsScreen() {
   const wallets = data.wallets;
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
         <HeroLabel>{primary} · PRIMARY CURRENCY</HeroLabel>
         <HeroAmount text={heroStr(primaryLedger?.balance ?? 0, primary)} />
@@ -238,7 +239,7 @@ export function WalletsScreen() {
           );
         })
       )}
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 

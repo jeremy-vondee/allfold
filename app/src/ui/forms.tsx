@@ -17,8 +17,8 @@
      confirm row replaces the button. A nested modal on a phone is fiddly, and
      an accidental delete of an account takes its transactions with it. */
 
-import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
@@ -28,6 +28,7 @@ import { Chip } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
+import { useNav } from '../state/nav';
 import { splitCategoryId, subcategoriesOf, topLevelCategories } from '../data/categories';
 import type { Category } from '../types';
 
@@ -35,7 +36,15 @@ import type { Category } from '../types';
    the shared `TextField` uses, without importing from `logic/` directly. */
 export { capitalise };
 
-/** The sheet chrome every editor shares: scrim, grab handle, title, scroll. */
+/** The sheet chrome every editor shares: scrim, grab handle, title, scroll.
+
+    The sheet can be dragged down with a hand. The grab handle is the affordance,
+    but the whole sheet is the target: a drag that starts on the sheet pulls it,
+    and on release it either settles open (it was a nudge) or follows the finger
+    past the threshold and closes. The drag is only armed when the content is
+    already scrolled to the top, so a normal scroll never doubles as a dismiss.
+    With reduced motion the sheet does not animate — it closes on a decisive
+    flick and snaps back otherwise. */
 export function Sheet({
   onClose,
   title,
@@ -49,32 +58,106 @@ export function Sheet({
 }) {
   const { palette: p } = useTheme();
   const reduceMotion = useReducedMotion();
+
+  const translateY = useRef(new Animated.Value(0)).current;
+  const atTop = useRef(true);
+
+  const pan = useRef(
+    PanResponder.create({
+      // Let a tap through untouched; only claim a real downward drag.
+      onMoveShouldSetPanResponder: (_e, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_e, g) => {
+        if (!atTop.current) return;
+        translateY.setValue(Math.max(0, g.dy));
+      },
+      onPanResponderRelease: (_e, g) => {
+        const dismiss = atTop.current && (g.dy > 120 || g.vy > 0.8);
+        if (dismiss) {
+          if (reduceMotion) {
+            onClose();
+            return;
+          }
+          Animated.timing(translateY, {
+            toValue: 600,
+            duration: 180,
+            useNativeDriver: false,
+          }).start(onClose);
+        } else {
+          if (reduceMotion) {
+            translateY.setValue(0);
+            return;
+          }
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: false,
+          }).start();
+        }
+      },
+    }),
+  ).current;
+
   return (
     <Modal visible transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose}>
-        <Pressable
-          style={[s.sheet, { backgroundColor: p.surface }]}
-          onPress={(e) => e.stopPropagation()}
-        >
-          <View style={[s.grab, { backgroundColor: p.surface3 }]} />
-          <Text style={[s.h3, { color: p.text }]}>{title}</Text>
-          {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
-          <ScrollView style={s.scroll} keyboardShouldPersistTaps="handled">
-            {children}
-          </ScrollView>
-        </Pressable>
+        <Animated.View style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY }] }]}>
+          <Pressable onPress={(e) => e.stopPropagation()}>
+            <View {...pan.panHandlers}>
+              <View style={[s.grab, { backgroundColor: p.surface3 }]} />
+              <Text style={[s.h3, { color: p.text }]}>{title}</Text>
+              {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
+            </View>
+            <ScrollView
+              style={s.scroll}
+              keyboardShouldPersistTaps="handled"
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                atTop.current = e.nativeEvent.contentOffset.y <= 0;
+              }}
+            >
+              {children}
+            </ScrollView>
+          </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
 }
 
-export function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, action, children }: { label: string; action?: React.ReactNode; children: React.ReactNode }) {
   const { palette: p } = useTheme();
   return (
     <View style={s.field}>
-      <Text style={[s.fieldLabel, { color: p.text2 }]}>{label}</Text>
+      <View style={s.fieldHead}>
+        <Text style={[s.fieldLabel, { color: p.text2 }]}>{label}</Text>
+        {action}
+      </View>
       {children}
     </View>
+  );
+}
+
+/** The gear that opens the category manager from wherever categories are chosen.
+
+    Categories are labels the whole app groups by, so the moment you want to add
+    or rename one is the moment you are picking one — deep in a transaction form
+    or a report filter, not in Settings. The gear taps straight through to the
+    same `CategoriesScreen` the Settings row opens, so the label is editable
+    where it is used. */
+export function ManageCategoriesLink({ onBefore }: { onBefore?: () => void }) {
+  const { palette: p } = useTheme();
+  const nav = useNav();
+  return (
+    <Pressable
+      onPress={() => {
+        onBefore?.();
+        nav.push({ name: 'categories', id: '' });
+      }}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel="Manage categories"
+    >
+      <Text style={[s.fieldLink, { color: p.accent }]}>⚙︎</Text>
+    </Pressable>
   );
 }
 
@@ -207,22 +290,43 @@ export function CategoryField({
   onChange,
   label = 'Category',
   subLabel = 'Subcategory',
+  onManage,
 }: {
   categories: readonly Category[];
   value: string;
   onChange: (id: string) => void;
   label?: string;
   subLabel?: string;
+  /** Run before opening the category manager — a sheet that is a local modal
+      (the add sheet) closes itself here, so the manager is not hidden behind it. */
+  onManage?: () => void;
 }) {
   const { parentId, childId } = splitCategoryId(categories, value);
   const children = subcategoriesOf(categories, parentId);
   const parentName = categories.find((c) => c.id === parentId)?.name ?? 'the category';
 
+  // A transaction may still name a category the user has since deleted. It is
+  // not in the picker's list, but the field must still show what the row shows,
+  // so the current value is added back as a one-off option — marked deleted, and
+  // gone the moment the user picks something else.
+  const options = parentCategoryOptions(categories);
+  const current = categories.find((c) => c.id === parentId);
+  const shown =
+    current && current.deleted && !options.some((o) => o.value === parentId)
+      ? [{ value: parentId, label: current.name, lead: current.emoji, hint: 'Deleted' }, ...options]
+      : options;
+
+  // A deleted subcategory the current value still names. It is shown so the
+  // field matches the row, and the Subcategory field is kept open for it even
+  // when there are no live children left — otherwise the value would be set but
+  // invisible, and there would be no way to see or change it.
+  const ghostChild = childId ? categories.find((c) => c.id === childId) : undefined;
+
   return (
     <>
-      <Field label={label}>
+      <Field label={label} action={<ManageCategoriesLink onBefore={onManage} />}>
         <ListPicker
-          options={parentCategoryOptions(categories)}
+          options={shown}
           value={parentId}
           // The stored id becomes the parent's, which drops any subcategory: the
           // old one belongs to a different parent and would file the transaction
@@ -233,13 +337,18 @@ export function CategoryField({
           accessibilityLabel={label}
         />
       </Field>
-      {children.length > 0 ? (
+      {children.length > 0 || ghostChild ? (
         <Field label={subLabel}>
           <ListPicker
             options={[
               // The way back to the bare category. A subcategory is optional, and
               // once one is chosen there has to be a way to un-choose it.
               { value: '', label: 'None', lead: '▫️', hint: `Just ${parentName}` },
+              // A deleted subcategory the transaction still names, shown so the
+              // field matches the row; picking anything else drops it.
+              ...(ghostChild
+                ? [{ value: ghostChild.id, label: ghostChild.name, lead: ghostChild.emoji, hint: 'Deleted' }]
+                : []),
               ...children.map((c) => ({ value: c.id, label: c.name, lead: c.emoji })),
             ]}
             value={childId}
@@ -617,7 +726,9 @@ const s = StyleSheet.create({
   h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 6 },
   sub: { fontSize: type.label, marginBottom: 12 },
   field: { marginBottom: 14 },
+  fieldHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
+  fieldLink: { fontSize: type.body, fontFamily: font.bold, marginBottom: 8 },
   group: { marginBottom: 6 },
   groupLabel: {
     fontSize: type.tiny,
