@@ -11,7 +11,6 @@ import assert from 'node:assert/strict';
 
 import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
-import { seedRates } from '../src/logic/rates.ts';
 import {
   accountById, accountValue, activeCurrencies, allocationByKind, allocationBySector, categoryById,
   chosenCurrencies, currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost,
