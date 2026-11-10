@@ -70,6 +70,14 @@ export function parseYmd(s: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** How many days a month has, leap years included.
+
+    A date picker reads this so it never offers a day that does not exist — no
+    31 February, no 31 April. `monthIndex` is zero-based, matching `Date`. */
+export function daysInMonth(year: number, monthIndex: number): number {
+  return new Date(year, monthIndex + 1, 0).getDate();
+}
+
 /* ---------------- lookups ---------------- */
 
 export function accountById(data: FinanceData, id: string): Account | undefined {

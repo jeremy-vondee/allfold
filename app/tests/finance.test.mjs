@@ -18,7 +18,7 @@ import {
   performanceSeries, periodRange, previousSpan, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost,
   portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet,
   totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
-  walletHasPie, walletTotal, walletValue, walletValueByCurrency, ymd, UNCLASSIFIED_SECTOR, CUSTOM_MAX,
+  walletHasPie, walletTotal, walletValue, walletValueByCurrency, ymd, daysInMonth, UNCLASSIFIED_SECTOR, CUSTOM_MAX,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
@@ -685,6 +685,15 @@ test('a past date that is missing or malformed falls back to the previous period
   const r = periodRange('This month', data.today);
   assert.deepEqual(compareRange(r, 'Past date', ''), r.prev);
   assert.deepEqual(compareRange(r, 'Past date', 'not-a-date'), r.prev);
+});
+
+test('the days in a month count leap years, so a picker never offers a missing day', () => {
+  assert.equal(daysInMonth(2026, 1), 28, 'February 2026');
+  assert.equal(daysInMonth(2024, 1), 29, 'February 2024 is a leap year');
+  assert.equal(daysInMonth(2000, 1), 29, '2000 is a leap year (divisible by 400)');
+  assert.equal(daysInMonth(1900, 1), 28, '1900 is not (divisible by 100, not 400)');
+  assert.equal(daysInMonth(2026, 3), 30, 'April');
+  assert.equal(daysInMonth(2026, 0), 31, 'January');
 });
 
 /* ---------------- transactions ---------------- */

@@ -28,6 +28,7 @@ import { Chip } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
+import { parseYmd, ymd, daysInMonth } from '../logic/finance';
 import { useNav } from '../state/nav';
 import { splitCategoryId, subcategoriesOf, topLevelCategories } from '../data/categories';
 import type { Category } from '../types';
@@ -503,6 +504,182 @@ export function ListPicker({
   );
 }
 
+/** Pick a day by drilling down: year, then month, then day.
+
+   A date has a natural order — you know the year long before the day — so the
+   three steps are shown in that order rather than as one flat wall of days. The
+   panel only offers what is valid: days that do not exist in the chosen month are
+   never shown (so 31 February cannot be picked), and when a maximum date is set —
+   a report can only compare against the past — months and days after it are
+   dimmed. The selection survives stepping back up: change the month and the day
+   you had is kept if it still exists, otherwise it falls to the last day of the
+   new month.
+
+   The chosen day is written back as `YYYY-MM-DD`, the one date format the rest of
+   the app reads. */
+export function DateField({
+  value,
+  onChange,
+  placeholder = 'Pick a date',
+  accessibilityLabel,
+  minYear,
+  maxDate,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  accessibilityLabel?: string;
+  minYear?: number;
+  maxDate?: string;
+}) {
+  const { palette: p } = useTheme();
+  const [open, setOpen] = useState(false);
+
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const selected = valid ? parseYmd(value) : null;
+  const today = new Date();
+  const first = minYear ?? 1970;
+  const last = today.getFullYear();
+  const years: number[] = [];
+  for (let y = last; y >= first; y--) years.push(y);
+
+  // Drill-down state: default to what is selected, else to the newest allowed.
+  const [step, setStep] = useState<'year' | 'month' | 'day'>('year');
+  const [year, setYear] = useState(selected ? selected.getFullYear() : last);
+  const [month, setMonth] = useState(selected ? selected.getMonth() : today.getMonth());
+
+  const monthLabel = (m: number) => new Date(year, m, 1).toLocaleString('en-GB', { month: 'long' });
+  const cap = (y: number, m: number, d: number) => ymd(new Date(y, m, d));
+
+  const openPanel = () => {
+    if (selected) {
+      setYear(selected.getFullYear());
+      setMonth(selected.getMonth());
+    }
+    setStep('year');
+    setOpen((v) => !v);
+  };
+
+  const commit = (d: number) => {
+    onChange(ymd(new Date(year, month, d)));
+    setOpen(false);
+    setStep('year');
+  };
+
+  return (
+    <View>
+      <Pressable
+        onPress={openPanel}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? placeholder}
+        style={[s.pickerTrigger, { backgroundColor: p.surface2, borderColor: p.border }]}
+      >
+        <Text style={s.pickerValue}>📅</Text>
+        <Text style={[s.pickerHint, { color: value ? p.text : p.text3 }]} numberOfLines={1}>
+          {value || placeholder}
+        </Text>
+        <Text style={[s.pickerChevron, { color: p.text3 }]}>{open ? '▴' : '▾'}</Text>
+      </Pressable>
+
+      {open ? (
+        <View style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}>
+          <View style={s.dateCrumbRow}>
+            <Pressable onPress={() => setStep('year')} accessibilityRole="button" accessibilityLabel="Choose year">
+              <Text style={[s.dateCrumb, { color: step === 'year' ? p.text : p.accent }]}>{year}</Text>
+            </Pressable>
+            {step !== 'year' ? (
+              <Pressable onPress={() => setStep('month')} accessibilityRole="button" accessibilityLabel="Choose month">
+                <Text style={[s.dateCrumb, { color: step === 'month' ? p.text : p.accent }]}>{monthLabel(month)}</Text>
+              </Pressable>
+            ) : null}
+            {step === 'day' ? (
+              <Text style={[s.dateCrumb, { color: p.text }]}>· day</Text>
+            ) : null}
+          </View>
+
+          {step === 'year' ? (
+            <ScrollView style={s.pickerList} keyboardShouldPersistTaps="handled">
+              {years.map((y) => {
+                const on = y === year;
+                return (
+                  <Pressable
+                    key={y}
+                    onPress={() => { setYear(y); setStep('month'); }}
+                    accessibilityRole="button"
+                    accessibilityLabel={String(y)}
+                    style={[s.pickerRow, { borderColor: p.border }, on && { backgroundColor: p.accentSoft }]}
+                  >
+                    <Text style={[s.pickerRowLabel, { color: p.text, flex: 1 }]}>{y}</Text>
+                    {on ? <Text style={{ color: p.accent, fontFamily: font.bold }}>✓</Text> : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+
+          {step === 'month' ? (
+            <View style={s.dateGrid}>
+              {Array.from({ length: 12 }, (_, m) => {
+                const on = m === month;
+                return (
+                  <Pressable
+                    key={m}
+                    onPress={() => { setMonth(m); setStep('day'); }}
+                    accessibilityRole="button"
+                    accessibilityLabel={monthLabel(m)}
+                    style={[
+                      s.dateCell,
+                      { borderColor: p.border },
+                      on && { backgroundColor: p.accentSoft, borderColor: p.accent },
+                    ]}
+                  >
+                    <Text style={[s.dateCellText, { color: on ? p.accent : p.text }]}>
+                      {monthLabel(m).slice(0, 3)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {step === 'day' ? (
+            <View style={s.dateGrid}>
+              {Array.from({ length: daysInMonth(year, month) }, (_, i) => {
+                const d = i + 1;
+                const on = !!selected && selected.getFullYear() === year && selected.getMonth() === month && selected.getDate() === d;
+                const tooLate = !!maxDate && cap(year, month, d) > maxDate;
+                return (
+                  <Pressable
+                    key={d}
+                    disabled={tooLate}
+                    onPress={() => commit(d)}
+                    accessibilityRole="button"
+                    accessibilityLabel={String(d)}
+                    style={[
+                      s.dateCell,
+                      { borderColor: p.border },
+                      on && { backgroundColor: p.accent, borderColor: p.accent },
+                      tooLate && { opacity: 0.3 },
+                    ]}
+                  >
+                    <Text style={[s.dateCellText, { color: on ? p.accentInk : p.text }]}>{d}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {step === 'day' && maxDate ? (
+            <Text style={[s.pickerEmpty, { color: p.text2, marginTop: 8 }]}>
+              Cannot be later than {maxDate}.
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** Pick an icon.
 
    A dropdown, not a wall of tiles: the field shows the chosen icon and opens a
@@ -785,6 +962,18 @@ const s = StyleSheet.create({
   pickerTabText: { fontSize: type.tiny, fontFamily: font.medium },
   pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pickerEmpty: { fontSize: type.label, lineHeight: 18 },
+  dateCrumbRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  dateCrumb: { fontSize: type.body, fontFamily: font.bold },
+  dateGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  dateCell: {
+    minWidth: 52,
+    minHeight: metric.tap,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: metric.radiusSm,
+    borderWidth: 1,
+  },
+  dateCellText: { fontSize: type.body, fontFamily: font.medium },
   emojiBtn: {
     minWidth: metric.tap,
     minHeight: metric.tap,

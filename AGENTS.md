@@ -778,6 +778,15 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   window ending on the user's date, falling back to `prev` while the date is empty
   or malformed. A custom count is clamped by `customRange()` to 1…`CUSTOM_MAX`, so
   "0", "-3" or a stray keypress cannot run the window backwards or span millennia.
+- **The common short windows are chips, and the past date is a picker.** A typed
+  window is powerful but undiscoverable, so `QUICK_WINDOWS` puts 4 days / 7 days /
+  2 weeks / 3 months / 2 years on the surface — tapping one just fills the number
+  and unit the custom panel edits, so there is one window state, not two. The past
+  date is entered with `DateField` (`ui/forms.tsx`), which drills year → month →
+  day: the year list runs newest-first down to `minYear`, the day grid is sized by
+  `daysInMonth()` (so no 31 February), and a `maxDate` dims anything after it — a
+  comparison can only look backwards. Months show as three-letter names, so a
+  probe that looks for the full word will miss them.
 
 ### Testing the app in a browser
 

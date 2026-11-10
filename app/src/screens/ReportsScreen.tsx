@@ -15,9 +15,9 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Divider, Figure, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Chip, Divider, Figure, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
-import { Field, ListPicker, TextField } from '../ui/forms';
+import { Field, ListPicker, TextField, DateField } from '../ui/forms';
 import { currencyInfo } from '../data/currencies';
 import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -25,12 +25,26 @@ import {
   type Scope,
   balanceOf, categoryById, categoryName, compareRange, currenciesPresent, customRange, daysUntil, monthlyTrend, parseYmd, pctChange,
   periodRange, previousSpan, plannedAmount, plannedCurrencies, plannedFor, plannedLater, plannedTotal, txInRange, totalsByCurrency,
-  txCurrency, COMPARE_MODES, CUSTOM_UNITS, CUSTOM_MAX, PERIODS, FORECAST_DAYS,
+  txCurrency, ymd, COMPARE_MODES, CUSTOM_UNITS, CUSTOM_MAX, PERIODS, FORECAST_DAYS,
   type CompareMode, type CustomUnit, type PeriodName,
 } from '../logic/finance';
 import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
+
+/** The windows people actually reach for, one tap away.
+
+    A typed window covers anything, but the common short ones — a week, a
+    fortnight — were the hardest to discover behind the "Custom…" step. These
+    chips put them on the surface, and tapping one just fills the same number and
+    unit the custom panel edits, so there is one window state, not two. */
+const QUICK_WINDOWS: { label: string; count: number; unit: CustomUnit }[] = [
+  { label: '4 days', count: 4, unit: 'Day' },
+  { label: '7 days', count: 7, unit: 'Day' },
+  { label: '2 weeks', count: 2, unit: 'Week' },
+  { label: '3 months', count: 3, unit: 'Month' },
+  { label: '2 years', count: 2, unit: 'Year' },
+];
 
 export function ReportsScreen() {
   const app = useApp();
@@ -237,6 +251,24 @@ export function ReportsScreen() {
         />
       </View>
 
+      <View style={s.quickRow}>
+        {QUICK_WINDOWS.map((w) => {
+          const on = isCustom && customUnit === w.unit && Number(customCount) === w.count;
+          return (
+            <Chip
+              key={w.label}
+              label={w.label}
+              on={on}
+              onPress={() => {
+                setCustomCount(String(w.count));
+                setCustomUnit(w.unit);
+                setPeriod('Custom');
+              }}
+            />
+          );
+        })}
+      </View>
+
       {isCustom ? (
         <Card>
           <View style={s.customRow}>
@@ -278,11 +310,12 @@ export function ReportsScreen() {
       {compare === 'Past date' ? (
         <Card>
           <Field label="Compare against the window ending">
-            <TextField
+            <DateField
               value={pastDate}
-              onChangeText={(v) => setPastDate(v.replace(/[^0-9-]/g, '').slice(0, 10))}
-              placeholder="YYYY-MM-DD"
-              autoCapitalize="none"
+              onChange={setPastDate}
+              placeholder="Pick a past date"
+              accessibilityLabel="Past date"
+              maxDate={ymd(data.today)}
             />
           </Field>
           <Text style={[s.note, { color: p.text2, marginTop: 8 }]}>
@@ -462,6 +495,7 @@ const s = StyleSheet.create({
   headTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   note: { fontSize: type.label, marginTop: 6 },
   chips: { paddingTop: 8, paddingBottom: 4 },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8, paddingBottom: 4 },
   dueHead: { marginTop: 16, marginBottom: 2 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
   compareWrap: { marginTop: 10 },
