@@ -51,8 +51,11 @@ cloud.
   converted amount are shown and the arriving figure is editable.
 - **Multiple currencies** — 166, each with correct names, symbols and decimals; a
   daily reference rate feed; the age of a rate is always shown.
-- **Budgets** — a category against a monthly limit, with a bar that turns amber
-  near the limit and red past it.
+- **Budgets and planned payments** — a category against a monthly limit, with a
+  bar that turns amber near the limit and red past it, and the payments you
+  expect. Both are editable: a budget's limit and category, and a payment's
+  payee, amount, currency, category, date and frequency, added, changed and
+  deleted from the Budgets tab.
 - **Invoices** — what someone owes you: a person, an amount and a due date, in its
   own currency, marked paid when the money arrives. Shown beside planned payments,
   on by default. The "who still owes me, and when is it due?" answer, per
@@ -79,8 +82,6 @@ cloud.
 
 ### 4.2 Not built yet
 
-- **No budgets or planned-payment editor** — displayed from sample data; the
-  logic is written and tested, the screens are missing.
 - **Import and export are built.** Import reads CSV/QIF/OFX/XLSX/JSON, takes
   multiple files at once and asks the currency of each; each format has a
   downloadable sample file so the shape is visible before the user's own file is

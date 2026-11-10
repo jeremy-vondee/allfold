@@ -38,8 +38,10 @@ converted for display but never silently mixed.
 - **Multiple currencies** — 166 of them, each with correct names, symbols and
   decimal rules (the yen has none, the dinar has three). A daily reference rate
   feed converts between them, and the app always says how old a rate is.
-- **Budgets** — track a category against a monthly limit, with a bar that turns
-  amber near the limit and red past it.
+- **Budgets and planned payments** — track a category against a monthly limit,
+  with a bar that turns amber near the limit and red past it, and list the
+  payments you expect. Both can be added, changed and deleted from the Budgets
+  tab.
 - **Invoices** — record what someone owes you (a person, an amount, a due date, in
   its own currency) and mark it paid when the money arrives. Shown beside your
   planned payments, with a running "owed" total per currency and anything overdue
@@ -72,14 +74,10 @@ converted for display but never silently mixed.
 All of it persists across launches. A corrupt or hand-edited save falls back to
 the sample data rather than refusing to open.
 
-## What is not built yet
+## Limits, and what is not built yet
 
-Worth stating plainly, because the screens exist but the wiring does not:
+Worth stating plainly — the limits of what is there, and what is still missing:
 
-- **No budgets or planned-payment editor.** Budgets and planned payments are
-  displayed from the sample data, but there is no way to add or change one from
-  the UI yet. The underlying logic is written and tested; only the screens are
-  missing.
 - **Notifications.** Allfold can raise a notice when a budget turns **amber**
   (near its limit) or **red** (past it), and before a **planned payment** falls
   due — with a lead time you set (at the time, 30 minutes, an hour, a day, three
