@@ -14,8 +14,9 @@
      where the child belongs and add it there.
 
    A subcategory (a parent was named when it opened) is the same sheet as a
-   main one minus the subcategory section: one level deep means a subcategory
-   cannot hold children of its own.
+   main one. Because nesting is now to any depth, a subcategory can hold
+   children of its own: the Subcategories section is on every existing category,
+   not only the top-level ones, so the tree is grown from wherever you are.
 
    There is no Parent field at all. Parenting is decided by *where* you add a
    thing, never by a dropdown: a main category stays main, and a subcategory is
@@ -170,12 +171,12 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
         </View>
       </Field>
 
-      {existing && !existing.parentId ? (
+      {existing ? (
         <Field label="Subcategories">
           {children.length === 0 ? (
             <Text style={[s.hint, { color: p.text2 }]}>
               None yet. Add one to label this category more finely — for example Coffee under
-              Food & Dining.
+              Food & Dining, or Flat White under Coffee.
             </Text>
           ) : (
             <View style={[s.children, { borderColor: p.border }]}>

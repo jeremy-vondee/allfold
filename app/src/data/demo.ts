@@ -10,7 +10,7 @@
    run. */
 
 import type {
-  Account, Budget, Category, Holding, Instrument, Planned, Trade, Transaction, Transfer, Wallet,
+  Account, Budget, Category, Holding, Instrument, Invoice, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { catalogueCategories } from './categories.ts';
 import { seedRates } from '../logic/rates.ts';
@@ -331,6 +331,21 @@ export const PLANNED: Planned[] = [
   { id: 'p15', payee: 'Amex statement', amount: -640.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-12-28', freq: 'Monthly' },
 ];
 
+/** Money owed to the user, in the demo. A mix so the section shows its whole
+    range on a fresh install: some outstanding and not yet due, one overdue, and
+    two already settled — and in more than one currency, because a debt is
+    denominated like everything else here and a pound invoice and a naira invoice
+    are two amounts, never one total. The dates straddle DEMO_TODAY
+    (2026-11-08) so "overdue" means something. */
+export const INVOICES: Invoice[] = [
+  { id: 'inv1', payee: 'Acme Design Co', amount: 2400.0, currency: 'GBP', due: '2026-11-30', note: 'November retainer' },
+  { id: 'inv2', payee: 'Studio Lambert', amount: 850.0, currency: 'GBP', due: '2026-10-28', note: 'Brand refresh' },
+  { id: 'inv3', payee: 'Chidi Okafor', amount: 320000.0, currency: 'NGN', due: '2026-11-20', note: 'Website build' },
+  { id: 'inv4', payee: 'Bright Harbour', amount: 1200.0, currency: 'USD', due: '2026-11-15', note: 'Consulting' },
+  { id: 'inv5', payee: 'Marta Silva', amount: 600.0, currency: 'EUR', due: '2026-10-31', paid: '2026-10-30', note: 'Illustration work' },
+  { id: 'inv6', payee: 'Northwind Ltd', amount: 1850.0, currency: 'GBP', due: '2026-10-15', paid: '2026-10-14', note: 'Q3 audit' },
+];
+
 /** The demo dataset in the shape the finance logic expects.
 
     `rates` defaults to the seed table so a test or a first render has something
@@ -346,6 +361,7 @@ export function demoData(displayCurrency = 'GBP', rates: Rates = seedRates()) {
     trades: TRADES,
     budgets: BUDGETS,
     planned: PLANNED,
+    invoices: INVOICES,
     displayCurrency,
     rates,
     today: DEMO_TODAY,
