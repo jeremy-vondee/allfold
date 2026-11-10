@@ -276,6 +276,9 @@ Two gotchas found while testing:
 - `src/logic/finance.ts` — totals and aggregations. Pure; takes a `FinanceData`
   snapshot.
 - `src/logic/mutate.ts` — every add/edit/delete, pure, returning `Result`.
+- `src/logic/import.ts` — CSV reading for import: parsing, header→column
+  guessing, and building the rows an import would create. Pure and DOM-free; the
+  screen reads the file into text at the edge and hands the text in.
 - `src/logic/store.ts` — the dataset: stored↔domain conversion, minor units,
   validation, seed, load/save. **The only file that converts to minor units.**
 - `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite

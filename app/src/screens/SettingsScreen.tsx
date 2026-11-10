@@ -162,7 +162,8 @@ export function SettingsScreen() {
         <ReadOnlyRow
           title="Import from another app"
           sub="Wallet by BudgetBakers, Money Manager, CSV"
-          action="Not built"
+          action="Open"
+          onPress={() => nav.push({ name: 'import', id: '' })}
         />
         <ReadOnlyRow title="Export & backup" sub="Encrypted file" action="Not built" />
         <ReadOnlyRow title="Sync" sub="Automatic · end-to-end encrypted" action="Not built" />
@@ -353,20 +354,41 @@ function ReadOnlyRow({
   sub,
   action,
   last,
+  onPress,
 }: {
   title: string;
   sub: string;
   action?: string;
   last?: boolean;
+  /** When set, the row is tappable and pushes to that screen. Used for the rows
+      that open a page of their own rather than only reporting a state. */
+  onPress?: () => void;
 }) {
   const { palette: p } = useTheme();
-  return (
-    <View style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}>
+  const body = (
+    <>
       <View style={s.statMeta}>
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
       </View>
-      <Text style={[s.statValue, { color: p.text3 }]}>{action ?? 'Not built'}</Text>
+      <Text style={[s.statValue, { color: onPress ? p.accent : p.text3 }]}>{action ?? 'Not built'}</Text>
+    </>
+  );
+  if (onPress) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}
+      >
+        {body}
+      </Pressable>
+    );
+  }
+  return (
+    <View style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}>
+      {body}
     </View>
   );
 }

@@ -172,6 +172,139 @@ export function deleteTransaction(d: LoadedData, id: string): Result {
   });
 }
 
+/* ---------------- importing many transactions at once ---------------- */
+
+export interface ImportTransactionInput {
+  date: string;
+  amount: number;
+  payee: string;
+  /** An existing category id, or '' for Uncategorised. */
+  cat: string;
+  /** A category name the file used that matched no existing category. Used only
+      when `createMissing` is true, to create the label in the same write. */
+  catName?: string;
+}
+
+/** The emoji and colour a category created by an import is given.
+
+    A category made from a file is a real category the user can rename and
+    recolour like any other; these are only its starting look, chosen to match
+    the app's own muted palette rather than to stand out as imported. */
+const IMPORT_CATEGORY_EMOJI = '🏷️';
+const IMPORT_CATEGORY_COLOR = '#667085';
+
+/** Book a whole file's worth of transactions in one mutation.
+
+    One mutation, not one per row, because an import that failed halfway would
+    leave the account part-imported with no way to tell which rows landed — the
+    same "either it all exists or nothing changed" rule the rest of this layer
+    follows. Every row is validated first, so a single bad row refuses the whole
+    import with its row named, rather than writing the good rows and quietly
+    dropping the rest.
+
+    Category names the file uses that the app does not have are created here, in
+    the same write, when `createMissing` is set — so the labels and the rows that
+    use them land together. Creating them from the screen would be several
+    mutations, and several mutations in one gesture each start from the same
+    snapshot, so the last would clobber the rest.
+
+    All the rows are in the one account's currency by construction: the importer
+    asks the currency of the file before reading it, and the account it is
+    importing into is already in that currency. The balances are adjusted in
+    minor units through `adjust`, so importing a thousand rows lands on exactly
+    the total the same rows would if entered by hand. */
+export function importTransactions(
+  d: LoadedData,
+  accountId: string,
+  rows: readonly ImportTransactionInput[],
+  createMissing = false,
+): Result {
+  const account = d.accounts.find((a) => a.id === accountId);
+  if (!account) return fail('That account does not exist.');
+  if (rows.length === 0) return fail('There is nothing to import.');
+
+  // Resolve each row's category before writing anything, so a bad row refuses
+  // the import rather than leaving half the rows with a label and half without.
+  const byName = new Map<string, string>();
+  for (const c of d.categories) {
+    if (!c.deleted) byName.set(c.name.trim().toLowerCase(), c.id);
+  }
+  const created: Category[] = [];
+  const resolve = (r: ImportTransactionInput): string => {
+    if (r.cat) return r.cat;
+    const name = r.catName?.trim();
+    if (!name) return '';
+    const key = name.toLowerCase();
+    const existing = byName.get(key);
+    if (existing) return existing;
+    if (!createMissing) return '';
+    const cat: Category = {
+      id: newId('c'),
+      name,
+      emoji: IMPORT_CATEGORY_EMOJI,
+      color: IMPORT_CATEGORY_COLOR,
+    };
+    byName.set(key, cat.id);
+    created.push(cat);
+    return cat.id;
+  };
+
+  const tx: Transaction[] = [];
+  let balance = account.balance;
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!isText(r.date)) return fail(`Row ${i + 1} has no date.`);
+    if (!isNum(r.amount) || r.amount === 0) return fail(`Row ${i + 1} has no amount.`);
+    balance = adjust(balance, r.amount, account.currency);
+    tx.push({
+      id: newId('t'),
+      accountId,
+      date: r.date,
+      amount: r.amount,
+      cat: resolve(r),
+      payee: isText(r.payee) ? r.payee.trim() : 'Imported',
+    });
+  }
+
+  return done({
+    ...d,
+    categories: [...d.categories, ...created],
+    accounts: d.accounts.map((a) => (a.id === account.id ? { ...a, balance } : a)),
+    // Prepended as a block, newest import first, so the account's history reads
+    // the same way it would if each row had been added on top.
+    transactions: [...tx, ...d.transactions],
+  });
+}
+
+/** One file's rows and the account they go into. */
+export interface ImportBatch {
+  accountId: string;
+  rows: readonly ImportTransactionInput[];
+}
+
+/** Import several files in one write, each into its own account.
+
+    The screen imports "multiple files at once", and those files may belong to
+    different accounts. Folding the per-account import over the batches here — as
+    one mutation rather than one per file — is what keeps a multi-file import
+    atomic: every mutation in a single gesture would otherwise start from the
+    same snapshot and the last would clobber the rest, and a failure on the third
+    file would leave the first two imported with no way to say so. */
+export function importFiles(
+  d: LoadedData,
+  batches: readonly ImportBatch[],
+  createMissing = false,
+): Result {
+  let acc = d;
+  for (const b of batches) {
+    const r = importTransactions(acc, b.accountId, b.rows, createMissing);
+    if (!r.ok) return r;
+    acc = r.data;
+  }
+  return done(acc);
+}
+
 /* ---------------- transfers ---------------- */
 
 export interface TransferInput {
