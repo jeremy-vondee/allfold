@@ -22,6 +22,8 @@ import {
 import type { FinanceData } from '../logic/finance';
 import { chosenCurrencies } from '../logic/finance';
 import { DEFAULT_FX_FEE_RATE } from '../logic/orderSize';
+import { noticesFor, LEAD_TIMES, type LeadTime } from '../logic/notify';
+import { canNotify, deliver, notificationPermission, requestNotificationPermission, type Permission } from '../ui/notify';
 import { defaultStore, readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, startEmpty as startEmptyOp, withContext, type LoadedData,
@@ -72,6 +74,9 @@ const K = {
   fxFeeRate: 'allfold.fxFeeRate',
   autoLock: 'allfold.autoLock',
   demoDismissed: 'allfold.demoDismissed',
+  notifyBudget: 'allfold.notifyBudget',
+  notifyPlanned: 'allfold.notifyPlanned',
+  notifyLead: 'allfold.notifyLead',
 } as const;
 
 /** The user's switches, as opposed to their data. */
@@ -94,6 +99,13 @@ export interface Settings {
       labels. Persisted so the choice is not asked again — but see the note in
       SettingsScreen: nothing enforces it on this build. */
   autoLock: string;
+  /** Notify when a budget turns amber or red. */
+  notifyBudget: boolean;
+  /** Notify about upcoming planned payments. */
+  notifyPlanned: boolean;
+  /** How far ahead of a planned payment its reminder arrives, as one of
+      LEAD_TIMES' labels. */
+  notifyLead: LeadTime;
 }
 
 interface AppState {
@@ -261,6 +273,14 @@ interface AppState {
   settings: Settings;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 
+  /** Whether this build can raise a system notification (web only). */
+  canNotify: boolean;
+  /** The current permission, without asking. */
+  notifyPermission: Permission;
+  /** Ask the user to allow notifications, from the switch they just flipped.
+      Returns the permission afterwards. */
+  askNotifyPermission: () => Promise<Permission>;
+
   ratesAge: string;
   ratesAreStale: boolean;
 }
@@ -311,6 +331,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     quoteKey: kv.get(K.quoteKey) ?? '',
     fxFeeRate: readNumber(kv, K.fxFeeRate, DEFAULT_FX_FEE_RATE),
     autoLock: kv.get(K.autoLock) ?? '1 min',
+    notifyBudget: readBool(kv, K.notifyBudget, true),
+    notifyPlanned: readBool(kv, K.notifyPlanned, true),
+    notifyLead: readChoice(kv, K.notifyLead, LEAD_TIMES, '1 day before'),
   }));
 
   // money.ts formats in fifty places that have no access to this context, so
@@ -470,6 +493,30 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     () => withContext(loaded, displayCurrency, rates, undefined, quotes),
     [loaded, displayCurrency, rates, quotes],
   );
+
+  // Notifications. The rules are pure (logic/notify.ts); this is the browser
+  // side that shows them and remembers what has gone out.
+  const [notifyPermission, setNotifyPermission] = useState<Permission>(() => notificationPermission());
+
+  // Raise any notice that is due, once per state change. Runs on every dataset
+  // change rather than on a timer: the app has no background process, so a
+  // notice is only ever raised while it is open — the honest limit of a PWA
+  // with no server. `deliver` records each notice's key, so reopening the app
+  // does not repeat what has already been shown.
+  useEffect(() => {
+    if (!canNotify()) return;
+    if (!settings.notifyBudget && !settings.notifyPlanned) return;
+    const notices = noticesFor(
+      data,
+      {
+        budgetAlerts: settings.notifyBudget,
+        plannedAlerts: settings.notifyPlanned,
+        leadTime: settings.notifyLead,
+      },
+      new Date(),
+    );
+    deliver(notices, kv);
+  }, [data, settings.notifyBudget, settings.notifyPlanned, settings.notifyLead, kv]);
 
   /* Every dataset change goes through here: run the pure mutation against the
      current data, and only if it succeeded persist and adopt the result. A
@@ -677,9 +724,20 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         quoteKey: K.quoteKey,
         fxFeeRate: K.fxFeeRate,
         autoLock: K.autoLock,
+        notifyBudget: K.notifyBudget,
+        notifyPlanned: K.notifyPlanned,
+        notifyLead: K.notifyLead,
       };
       const v = typeof val === 'boolean' ? (val ? '1' : '0') : String(val);
       kv.set(storageKey[key], v);
+    },
+
+    canNotify: canNotify(),
+    notifyPermission,
+    askNotifyPermission: async () => {
+      const p = await requestNotificationPermission();
+      setNotifyPermission(p);
+      return p;
     },
 
     ratesAge: ageLabel(rates),

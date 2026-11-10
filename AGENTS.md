@@ -79,7 +79,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 436 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 588 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -119,7 +119,7 @@ so a reload always picks up the current bundle.
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
 | `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template plus the service-worker registration), `manifest.json` (PWA), `sw.js` (offline cache), and stable icon URLs. |
-| `app/tests/` | 436 tests across 16 files, `node --test`, no network. |
+| `app/tests/` | 588 tests across 22 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -318,6 +318,17 @@ Two gotchas found while testing:
   Import without hunting through Settings.
 - `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
   later).
+- `src/logic/notify.ts` — **what to notify about, and when.** Pure and clock-free:
+  `budgetState(spent, limit)` names a budget `ok`/`amber`/`red` at the same 85%
+  line the bar uses, `duePlanned` finds payments inside the lead time, and
+  `noticesFor(data, settings, now)` returns the notices due. Each notice's `key`
+  is derived from its *state* (`budget:b2:amber`, `planned:p1:2026-11-10`), so a
+  notice is raised once and raised again only when the state changes — that is
+  what makes "once on amber, again on red" fall out of the data, not a timer.
+- `src/ui/notify.ts` — the browser side: permission, `showNotice`, and `deliver`,
+  which shows the due-and-unseen notices and remembers the keys it showed in the
+  `KeyValueStore`. Web-only like `download.ts`; a no-op off the web. Only notices
+  actually shown are recorded, so a refused permission leaves them pending.
 - `src/logic/text.ts` — pure string rules (first-letter `capitalise`). Kept out
   of `ui/` so it can be unit-tested.
 - `src/data/currencyMeta.ts` — **GENERATED.** All 166 currencies. Do not
@@ -1382,8 +1393,13 @@ an amount, or a quantity and a price, is refused by name.
 
 ### Known gaps
 
-- **Notifications are not built.** Budget amber/red alerts and upcoming-payment
-  reminders, each with a user-set lead time, are decided but unimplemented.
+- **Notifications are built for the web.** `logic/notify.ts` decides what is due
+  — a budget that has turned amber or red, a planned payment inside the user's
+  lead time — and `ui/notify.ts` shows it through the browser's Notification API
+  and remembers the ones already shown. On native there is no such API yet, so
+  the seam is a no-op there and the notices wait for a native build. Because a
+  PWA has no background process, a notice is raised while the app is open, not
+  pushed to a closed app.
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
   at once and asks the currency of each. Each format has a **downloadable sample
   file** — one small valid file, built by `logic/samples.ts` from the same

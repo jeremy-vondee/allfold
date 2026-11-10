@@ -64,6 +64,8 @@ converted for display but never silently mixed.
   symbols to the data provider and nothing else.
 - **Themes** — follows your system preference by default, with light and dark one
   tap away in Settings.
+- **Notifications** — a notice when a budget turns amber or red, and a reminder
+  before a planned payment falls due, with a lead time you set.
 - **Privacy** — tap the eye in the top bar, or flip the phone face down on the
   native build, to blur every figure at once.
 
@@ -78,8 +80,14 @@ Worth stating plainly, because the screens exist but the wiring does not:
   displayed from the sample data, but there is no way to add or change one from
   the UI yet. The underlying logic is written and tested; only the screens are
   missing.
-- **No notifications.** Budget amber/red alerts and upcoming-payment reminders —
-  each with a user-set lead time — are decided but not built.
+- **Notifications.** Allfold can raise a notice when a budget turns **amber**
+  (near its limit) or **red** (past it), and before a **planned payment** falls
+  due — with a lead time you set (at the time, 30 minutes, an hour, a day, three
+  days or a week before). On the web build they appear through your browser, so
+  they need your permission; there is no server to wake the app in the
+  background, so a notice is raised the next time you open it. Each notice is
+  shown once per change of state, so a budget already amber is not repeated on
+  every open.
 - **Export and backup to a file.** Settings' "Export & backup" writes everything
   — every wallet, account, transaction, holding and budget — to a single JSON
   file you keep, and reads one back to replace what is on this device. Import
@@ -129,7 +137,7 @@ To check your changes are sound:
 
 ```bash
 cd app
-npm test             # 569 tests, no network needed
+npm test             # 588 tests, no network needed
 npm run typecheck    # TypeScript, no output means clean
 ```
 
@@ -155,7 +163,7 @@ Its own test suite: `cd prototype && node test.js` (61 checks).
 | `app/src/screens/` | One file per screen. |
 | `app/src/logic/` | The parts worth testing: money, conversion, rates, quotes, mutations, persistence. No UI. |
 | `app/src/ui/` | The shell — status bar, app bar, tab bar — plus shared components, charts and theming. |
-| `app/tests/` | 569 tests across 21 files, run with `node --test`. No network access needed. |
+| `app/tests/` | 588 tests across 22 files, run with `node --test`. No network access needed. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step. |
 | `design/logo/` | Logo source and the generated SVG marks that became the app icon. |
 | `AGENTS.md` | Project memory: locked decisions, conventions, and the traps that have already bitten. Read this before changing anything structural. |
@@ -186,7 +194,7 @@ Two conventions matter when reading the code:
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
 | 10a | Export and backup to a file (plain JSON, unencrypted) | done |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
-| 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | not started |
+| 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | done |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |
 | 14 | App Store / Play Store packaging, native keychain | not started |
 | 15 | PWA: installable, offline, home-screen icon | done |

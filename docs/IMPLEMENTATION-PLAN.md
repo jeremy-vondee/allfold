@@ -22,7 +22,7 @@
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
 | 10a | Export and backup to a file (plain JSON, unencrypted) | done |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
-| 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | not started |
+| 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | done |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |
 | 14 | App Store / Play Store packaging, native keychain | not started |
 | 15 | PWA: installable, offline, home-screen icon | done |
