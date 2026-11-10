@@ -44,11 +44,11 @@ import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
 
 /** A file the user chose, with the choices made about it.
 
-    A CSV or Excel file carries a parsed table and a column mapping; a QIF or OFX
-    file carries its parsed records and needs no mapping, because both name their
-    own fields. They are kept apart so the screen shows a column panel for the ones
-    that need it and not for the others, rather than pretending a QIF or OFX file
-    has columns to map.
+    A CSV, Excel or JSON file carries a parsed table and a column mapping; a QIF or
+    OFX file carries its parsed records and needs no mapping, because both name
+    their own fields. They are kept apart so the screen shows a column panel for the
+    ones that need it and not for the others, rather than pretending a QIF or OFX
+    file has columns to map.
 
     An Excel workbook holds several sheets, so it carries them all and remembers
     which one is chosen — the mapping belongs to that sheet. */

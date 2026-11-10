@@ -473,8 +473,8 @@ export interface ImportResult {
 
 /** A name→id lookup over the live categories, case- and space-insensitive.
 
-    Shared by the CSV, QIF and Excel builders so a file's category name is matched
-    the same way whichever format it arrived in. A deleted category is never
+    Shared by the CSV, QIF, Excel and JSON builders so a file's category name is
+    matched the same way whichever format it arrived in. A deleted category is never
     matched — an import must not file a row under a label the user has removed. */
 function liveCategoryLookup(
   categories: readonly { id: string; name: string; deleted?: boolean }[],
