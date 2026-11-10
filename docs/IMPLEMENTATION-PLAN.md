@@ -13,7 +13,8 @@
 | 2 | Storage: integer minor units, validation, seed, persistence | done |
 | 3 | Wallets, accounts, transactions, categories — real data entry | done |
 | 4 | Multi-currency: rates, conversion, per-currency ledgers | done |
-| 5 | Budgets and planned payments | **partial** — display only, no editor |
+| 5 | Budgets and planned payments | done |
+| 5a | Invoices — who owes you, mark paid, beside planned payments | done |
 | 6 | Reports and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |
@@ -32,10 +33,12 @@ Decided changes that refine phases already marked done. Tracked in
 
 | Phase | Enhancement |
 |-------|-------------|
-| 3 | Categories may have children (more than one level deep) |
 | 3 | A small settings icon where categories are used taps through to the categories screen |
 | 1 | Long chip rows become dropdowns |
-| 1 | Bottom sheets drag down to dismiss, plus motion where it suits |
+
+Built since this list was drawn: **bottom sheets drag down to dismiss**, and
+**motion where it suits** — a screen fades and lifts when the place changes, and
+a figure that changes shape eases to its new size (`ui/motion.tsx`).
 
 ## 2. Why this order
 
