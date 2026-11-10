@@ -16,6 +16,25 @@
 import type { CurrencyCode } from '../types.ts';
 import { decimalsFor } from '../data/currencies.ts';
 
+/** The file formats the importer can read. */
+export type ImportFormat = 'csv' | 'qif';
+
+/** Decide a file's format from its contents, not its name.
+
+    A QIF file announces itself with a `!Type:` header, and every QIF record ends
+    with a line that is just `^` — either is a stronger signal than an extension
+    the user may have renamed. A first line carrying a delimiter is CSV; a file
+    that looks like neither is left null, and the screen falls back to CSV so the
+    user can still map it by hand. */
+export function detectFormat(text: string): ImportFormat | null {
+  const lines = text.split(/\r?\n/);
+  const first = lines.find((l) => l.trim().length > 0)?.trim() ?? '';
+  if (/^!\s*type:/i.test(first)) return 'qif';
+  if (lines.some((l) => l.trim() === '^')) return 'qif';
+  if (/[,;\t|]/.test(first)) return 'csv';
+  return null;
+}
+
 /* ---------------- CSV parsing ---------------- */
 
 /** One parsed CSV file: its header row and the data rows under it. */
@@ -337,6 +356,22 @@ export interface ImportResult {
   unmatchedCategories: { name: string; count: number }[];
 }
 
+/** A name→id lookup over the live categories, case- and space-insensitive.
+
+    Shared by the CSV and QIF builders so a file's category name is matched the
+    same way whichever format it arrived in. A deleted category is never
+    matched — an import must not file a row under a label the user has removed. */
+function liveCategoryLookup(
+  categories: readonly { id: string; name: string; deleted?: boolean }[],
+): (name: string) => string {
+  const live = categories.filter((c) => !c.deleted);
+  return (name: string): string => {
+    const key = name.trim().toLowerCase();
+    if (!key) return '';
+    return live.find((c) => c.name.trim().toLowerCase() === key)?.id ?? '';
+  };
+}
+
 /** Turn mapped CSV rows into transactions for one account's currency.
 
     A row is used only when it has a readable date and a non-zero amount; every
@@ -356,12 +391,7 @@ export function buildImport(
   const skipped: SkippedRow[] = [];
   const unmatched = new Map<string, number>();
 
-  const live = categories.filter((c) => !c.deleted);
-  const matchCategory = (name: string): string => {
-    const key = name.trim().toLowerCase();
-    if (!key) return '';
-    return live.find((c) => c.name.trim().toLowerCase() === key)?.id ?? '';
-  };
+  const matchCategory = liveCategoryLookup(categories);
 
   table.rows.forEach((cells, i) => {
     const line = i + 2; // +2: header is line 1, data starts at line 2.
@@ -405,6 +435,169 @@ export function buildImport(
 
     rows.push({ line, date, amount, payee, cat, unmatchedCategory });
   });
+
+  return {
+    rows,
+    skipped,
+    unmatchedCategories: [...unmatched.entries()].map(([name, count]) => ({ name, count })),
+  };
+}
+
+/* ---------------- QIF parsing ---------------- */
+
+/** One QIF record: its fields keyed by the code letter that introduced them.
+
+    A field that may repeat — the address lines (`A`) and the splits (`S`/`E`/`$`)
+    — keeps every value in order, because a later value of the same code is not a
+    correction of an earlier one but another line of the same field. */
+export interface QifRecord {
+  /** 1-based line where the record begins, so the preview and the error agree. */
+  line: number;
+  fields: Record<string, string[]>;
+}
+
+/** Read QIF text into its transaction records.
+
+    QIF is line-oriented: a one-letter code begins each field, and a line that is
+    only `^` ends the record. Two kinds of header line are honoured rather than
+    parsed as data — `!Account` introduces a list of account definitions (name and
+    type, no transaction) and `!Type:X` names the section that follows. Only the
+    account sections that hold ledger transactions (Bank, Cash, CCard) are kept;
+    the others (Cat, Memorized, Prices, Invst) are dropped, so a category list
+    embedded in the file is not misread as rows to import. */
+export function parseQif(text: string): QifRecord[] {
+  const records: QifRecord[] = [];
+  let current: QifRecord | null = null;
+  let inTransactions = true;
+
+  const flush = () => {
+    if (current && Object.keys(current.fields).length > 0 && inTransactions) records.push(current);
+    current = null;
+  };
+
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/\r$/, '');
+    if (line.startsWith('!')) {
+      flush();
+      if (/^!\s*account\b/i.test(line)) {
+        inTransactions = false;
+      } else {
+        const type = line.match(/^!\s*type:\s*([A-Za-z]+)/i)?.[1]?.toLowerCase() ?? '';
+        inTransactions = type === '' || type === 'bank' || type === 'cash' || type === 'ccard';
+      }
+      continue;
+    }
+    if (line.trim() === '^') {
+      flush();
+      continue;
+    }
+    if (line.length === 0) continue;
+    const code = line[0];
+    const value = line.slice(1);
+    if (!current) current = { line: i + 1, fields: {} };
+    (current.fields[code] ??= []).push(value);
+  }
+  flush();
+  return records;
+}
+
+/** The first value of a field, or '' when the record has none. */
+function qifField(rec: QifRecord, code: string): string {
+  return rec.fields[code]?.[0] ?? '';
+}
+
+/** Read a QIF date as ISO `YYYY-MM-DD`, or null.
+
+    The QIF spec writes dates **month-first** (`3/4/2026` is 4 March), the opposite
+    of the CSV importer's day-first default, so this reads them that way — with the
+    one unambiguous escape hatch the CSV path also uses: when the first number is
+    greater than 12 it cannot be a month, so the order is reversed. A two-digit year
+    is read as 2000–2069, then 1970–1999. An ISO date is accepted unchanged. */
+export function parseQifDate(raw: string): string | null {
+  const s = raw.trim();
+  if (s.length === 0) return null;
+
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso && validYmd(+iso[1], +iso[2], +iso[3])) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+
+  const m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+  if (!m) return null;
+  let year = +m[3];
+  if (m[3].length === 2) year = year < 70 ? 2000 + year : 1900 + year;
+  const a = +m[1];
+  const b = +m[2];
+  // Month-first by spec; flip only when the first number cannot be a month.
+  const [month, day] = a > 12 && b <= 12 ? [b, a] : [a, b];
+  if (!validYmd(year, month, day)) return null;
+  return `${pad4(year)}-${pad2(month)}-${pad2(day)}`;
+}
+
+/** The category a QIF `L` field names, or '' for none.
+
+    The field may be a plain name ("Food"), a nested path ("Food:Groceries"), a
+    transfer to another account ("[Savings]") or a name with a class ("Food/Work").
+    The app matches on the leaf name, so the last path segment is taken; a transfer
+    is not a category and is left empty rather than invented. */
+function qifCategoryName(field: string): string {
+  const value = field.trim();
+  if (!value || value.startsWith('[')) return '';
+  const leaf = value.split(':').pop() ?? '';
+  return leaf.split('/')[0].trim();
+}
+
+/** Turn QIF records into transactions for one account's currency.
+
+    The same contract as `buildImport`: a record is used only when it has a
+    readable date and a non-zero amount, and every record left out is returned in
+    `skipped` with its reason. The amount is the record's `T` field (or `U`, the
+    share-amount some investment exports use), already signed — QIF writes an
+    expense as a negative number, the same sign the ledger uses, so it is taken
+    as written. */
+export function buildImportFromQif(
+  records: readonly QifRecord[],
+  currency: CurrencyCode,
+  categories: readonly { id: string; name: string; deleted?: boolean }[],
+): ImportResult {
+  const rows: PreviewRow[] = [];
+  const skipped: SkippedRow[] = [];
+  const unmatched = new Map<string, number>();
+
+  const matchCategory = liveCategoryLookup(categories);
+
+  for (const rec of records) {
+    const line = rec.line;
+
+    const dateRaw = qifField(rec, 'D');
+    const date = parseQifDate(dateRaw);
+    if (!date) {
+      skipped.push({ line, reason: `No readable date (“${dateRaw.trim()}”)` });
+      continue;
+    }
+
+    const amountRaw = qifField(rec, 'T') || qifField(rec, 'U');
+    const amount = parseAmount(amountRaw, currency);
+    if (!Number.isFinite(amount) || amount === 0) {
+      skipped.push({ line, reason: 'No amount' });
+      continue;
+    }
+
+    const payee = qifField(rec, 'P').trim() || 'Imported';
+
+    let cat = '';
+    let unmatchedCategory: string | undefined;
+    const catName = qifCategoryName(qifField(rec, 'L'));
+    if (catName) {
+      const id = matchCategory(catName);
+      if (id) cat = id;
+      else {
+        unmatchedCategory = catName;
+        unmatched.set(catName, (unmatched.get(catName) ?? 0) + 1);
+      }
+    }
+
+    rows.push({ line, date, amount, payee, cat, unmatchedCategory });
+  }
 
   return {
     rows,

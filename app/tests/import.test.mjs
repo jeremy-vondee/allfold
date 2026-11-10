@@ -12,7 +12,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  buildImport, detectDelimiter, guessMapping, isMappingUsable, parseAmount, parseCsv, parseDate,
+  buildImport, buildImportFromQif, detectDelimiter, detectFormat, guessMapping, isMappingUsable,
+  parseAmount, parseCsv, parseDate, parseQif, parseQifDate,
 } from '../src/logic/import.ts';
 
 /* ---------------- parsing ---------------- */
@@ -258,4 +259,153 @@ test('a file whose category the app lacks creates it on the way in', async () =>
   const transport = r.data.categories.find((c) => c.name === 'Transport');
   assert.ok(transport);
   assert.equal(r.data.transactions[0].cat, transport.id);
+});
+
+/* ---------------- QIF ---------------- */
+
+// A QIF ledger: !Type:Bank, then records ending in ^. The dates are month-first
+// (the QIF spec), the amount is signed, and L names the category.
+const QIF = [
+  '!Type:Bank',
+  'D3/4/2026',
+  'T-12.50',
+  'PCoffee',
+  'LFood',
+  '^',
+  'D3/5/2026',
+  'T3000.00',
+  'PSalary',
+  'LIncome',
+  '^',
+  'D13/3/2026',
+  'T-8.00',
+  'PBus',
+  'LMystery',
+  '^',
+  'Dnot-a-date',
+  'T-1.00',
+  'PBad',
+  '^',
+  'D3/7/2026',
+  'T0.00',
+  'PZero',
+  '^',
+  '^',
+].join('\n');
+
+test('detectFormat tells QIF from CSV by the file itself, not its name', () => {
+  assert.equal(detectFormat(QIF), 'qif');
+  assert.equal(detectFormat('!Type:Bank\nD1/1/2026\nT-1\n^\n'), 'qif');
+  assert.equal(detectFormat('Date,Amount\n2026-03-04,-1\n'), 'csv');
+  assert.equal(detectFormat('one lone line'), null);
+});
+
+test('parseQif reads records and their fields', () => {
+  const records = parseQif(QIF);
+  assert.equal(records.length, 5);
+  assert.equal(records[0].fields.D[0], '3/4/2026');
+  assert.equal(records[0].fields.T[0], '-12.50');
+  assert.equal(records[0].fields.P[0], 'Coffee');
+  assert.equal(records[0].fields.L[0], 'Food');
+  assert.equal(records[0].line, 2);
+});
+
+test('parseQif keeps a repeated field, in order', () => {
+  const records = parseQif('!Type:Bank\nD1/1/2026\nT-1\nAline one\nAline two\n^\n');
+  assert.deepEqual(records[0].fields.A, ['line one', 'line two']);
+});
+
+test('parseQif drops the non-ledger sections of a file', () => {
+  // A category list and a memorized list are in the same file as the ledger;
+  // only the ledger records should come out.
+  const text = [
+    '!Type:Cat', 'NFood', '^',
+    '!Type:Memorized', 'PCoffee', 'T-2', '^',
+    '!Type:Bank', 'D3/4/2026', 'T-12.50', 'PCoffee', '^',
+  ].join('\n');
+  const records = parseQif(text);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].fields.P[0], 'Coffee');
+});
+
+test('parseQif drops an account definition list', () => {
+  const text = ['!Account', 'NAssets:Current', 'TBank', '^', '!Type:Bank', 'D3/4/2026', 'T-1', '^'].join('\n');
+  const records = parseQif(text);
+  assert.equal(records.length, 1);
+});
+
+test('parseQifDate reads month-first, two-digit years and ISO', () => {
+  assert.equal(parseQifDate('3/4/2026'), '2026-03-04');
+  assert.equal(parseQifDate('3/4/26'), '2026-03-04');
+  assert.equal(parseQifDate('3/4/99'), '1999-03-04');
+  assert.equal(parseQifDate('2026-03-04'), '2026-03-04');
+  // The first number cannot be a month, so it must be the day.
+  assert.equal(parseQifDate('25/3/2026'), '2026-03-25');
+  assert.equal(parseQifDate('nope'), null);
+});
+
+test('buildImportFromQif turns records into transactions', () => {
+  const records = parseQif(QIF);
+  const r = buildImportFromQif(records, 'GBP', CATS);
+  assert.equal(r.rows.length, 3);
+  assert.equal(r.rows[0].date, '2026-03-04');
+  assert.equal(r.rows[0].amount, -12.5);
+  assert.equal(r.rows[0].payee, 'Coffee');
+  assert.equal(r.rows[0].cat, 'c_food');
+  assert.equal(r.rows[1].amount, 3000);
+  assert.equal(r.rows[1].cat, 'c_income');
+});
+
+test('buildImportFromQif reports the records it cannot use, with a reason', () => {
+  const r = buildImportFromQif(parseQif(QIF), 'GBP', CATS);
+  assert.equal(r.skipped.length, 2);
+  assert.match(r.skipped[0].reason, /date/i);
+  assert.match(r.skipped[1].reason, /amount/i);
+});
+
+test('buildImportFromQif names a category the app does not have', () => {
+  const r = buildImportFromQif(parseQif(QIF), 'GBP', CATS);
+  assert.deepEqual(r.unmatchedCategories, [{ name: 'Mystery', count: 1 }]);
+  const bus = r.rows.find((x) => x.payee === 'Bus');
+  assert.equal(bus.cat, '');
+  assert.equal(bus.unmatchedCategory, 'Mystery');
+});
+
+test('buildImportFromQif takes the leaf of a nested category path', () => {
+  const records = parseQif('!Type:Bank\nD3/4/2026\nT-1\nPLunch\nLFood:Dining out\n^\n');
+  const r = buildImportFromQif(records, 'GBP', CATS);
+  // "Dining out" is not a category here, but the leaf is what is matched, not
+  // the whole path — so it is reported by its own name.
+  assert.deepEqual(r.unmatchedCategories, [{ name: 'Dining out', count: 1 }]);
+});
+
+test('buildImportFromQif leaves a transfer out of the category, it is not one', () => {
+  const records = parseQif('!Type:Bank\nD3/4/2026\nT-500\nPTo savings\nL[Savings]\n^\n');
+  const r = buildImportFromQif(records, 'GBP', CATS);
+  assert.equal(r.rows[0].cat, '');
+  assert.equal(r.rows[0].unmatchedCategory, undefined);
+  assert.deepEqual(r.unmatchedCategories, []);
+});
+
+test('a QIF file imports end to end and moves the balance by its total', async () => {
+  const { importFiles } = await import('../src/logic/mutate.ts');
+  const text = ['!Type:Bank', 'D3/1/2026', 'T-42.10', 'PTesco', 'LGroceries', '^', 'D3/2/2026', 'T3000.00', 'PWork', 'LSalary', '^'].join('\n');
+  assert.equal(detectFormat(text), 'qif');
+  const categories = [
+    { id: 'c_gr', name: 'Groceries', emoji: '🛒', color: '#12a150' },
+    { id: 'c_sa', name: 'Salary', emoji: '💼', color: '#12a150' },
+  ];
+  const built = buildImportFromQif(parseQif(text), 'GBP', categories);
+  assert.equal(built.rows.length, 2);
+  assert.equal(built.rows[0].cat, 'c_gr');
+
+  const d = {
+    wallets: [], categories,
+    accounts: [{ id: 'a1', walletId: 'w1', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balance: 100 }],
+    transactions: [], holdings: [], transfers: [], trades: [], budgets: [], planned: [],
+  };
+  const r = importFiles(d, [{ accountId: 'a1', rows: built.rows }], true);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.transactions.length, 2);
+  assert.equal(r.data.accounts[0].balance, 100 - 42.1 + 3000);
 });
