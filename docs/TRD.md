@@ -57,6 +57,7 @@ ui/
   Text.tsx            The Text wrapper (applies the type ramp)
   ThemeProvider.tsx   light / dark / system; follows the system preference
   a11y.ts             Reduced-motion and accessibility helpers
+  motion.tsx          Reduced-motion-aware transitions (screen fade, eased figure)
   Icon.tsx            The inline SVG icon set
   RateNote.tsx        The "rate is N hours old" note
   theme.ts            Design tokens: palettes, metrics, type, fonts
@@ -84,7 +85,7 @@ The model is the spine of the product. Its rules:
 - A **Transfer** is a **single record with two legs**, not two transactions — two
   could drift, and each would land in budgets and reports as though money had
   been spent. Each leg is in its own account's currency.
-- **Categories** nest one level deep; a subcategory has no children.
+- **Categories** nest to any depth; a category may hold children of its own.
 - A **Term** describes a fixed-term investment (fixed deposit, treasury bill):
   principal, face value, start, maturity, optional rate. There is no market price;
   value accrues from these.

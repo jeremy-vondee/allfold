@@ -31,7 +31,7 @@ import {
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Button, CategoryField, Choice, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
-  TextField, currencyOptions,
+  TextField, currencyChoiceOptions, currencyOptions,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { StyleSheet, Switch, View } from 'react-native';
@@ -214,10 +214,12 @@ export function AccountEditor({
       </Field>
 
       <Field label="Type">
-        <Choice
+        <ListPicker
           options={ACCOUNT_TYPES.map((t) => ({ value: t, label: t }))}
           value={accType}
-          onChange={setAccType}
+          onChange={(v) => setAccType(v as AccountType)}
+          placeholder="Pick a type"
+          accessibilityLabel="Account type"
         />
       </Field>
 
@@ -227,21 +229,24 @@ export function AccountEditor({
             {`${existing.currency} — fixed. Changing it would re-read the same number as a different amount of money. Add a new account for another currency.`}
           </Text>
         ) : (
-          <Choice
-            options={currencyChoices.map((c) => ({ value: c, label: c }))}
+          <ListPicker
+            options={currencyChoiceOptions(currencyChoices)}
             value={currency}
             onChange={(c) => {
-              setCurrency(c);
+              setCurrency(c as CurrencyCode);
               // The wallet follows the currency: a wallet holds exactly one, so
               // a wallet of the old currency can no longer receive this account.
               setWallet(app.data.wallets.find((w) => w.currency === c)?.id ?? '');
             }}
+            placeholder="Pick a currency"
+            searchPlaceholder="Search currencies"
+            accessibilityLabel="Currency"
           />
         )}
       </Field>
 
       <Field label="Wallet">
-        <Choice
+        <ListPicker
           options={[
             ...(existing || walletsForCurrency.length
               ? []
@@ -260,6 +265,8 @@ export function AccountEditor({
             const next = app.data.wallets.find((w) => w.id === v);
             if (next && !next.investment) setCurrency(next.currency);
           }}
+          placeholder="Pick a wallet"
+          accessibilityLabel="Wallet"
         />
         {!existing && !wallet ? (
           <Text style={[s.locked, { color: p.text2 }]}>
@@ -529,7 +536,14 @@ export function TransactionEditor({
       </Field>
 
       <Field label={contextCur ? `Account · ${contextCur} only` : 'Account'}>
-        <Choice options={accountChoices} value={accId} onChange={setAccId} />
+        <ListPicker
+          options={accountChoices}
+          value={accId}
+          onChange={setAccId}
+          placeholder="Pick an account"
+          searchPlaceholder="Search accounts"
+          accessibilityLabel="Account"
+        />
         <Text style={[s.locked, { color: p.text2 }]}>
           {contextCur
             ? `This ledger holds only ${contextCur}. Accounts in other currencies are not offered.`
@@ -738,7 +752,7 @@ export function TransferEditor({
       ) : (
         <>
           <Field label="From">
-            <Choice
+            <ListPicker
               options={accountChoices}
               value={from}
               onChange={(v) => {
@@ -763,6 +777,9 @@ export function TransferEditor({
                   setToWallet(next?.walletId ?? '');
                 }
               }}
+              placeholder="Pick an account"
+              searchPlaceholder="Search accounts"
+              accessibilityLabel="From account"
             />
           </Field>
 
@@ -771,16 +788,19 @@ export function TransferEditor({
               currency with no wallet yet is invisible and the money has nowhere
               to go. */}
           <Field label="To currency">
-            <Choice
-              options={destCurrencyChoices.map((c) => ({ value: c, label: c }))}
+            <ListPicker
+              options={currencyChoiceOptions(destCurrencyChoices)}
               value={destCurrency}
               onChange={chooseDestCurrency}
+              placeholder="Pick a currency"
+              searchPlaceholder="Search currencies"
+              accessibilityLabel="Destination currency"
             />
           </Field>
 
           {dest.wallets.length ? (
             <Field label="To wallet">
-              <Choice
+              <ListPicker
                 options={walletChoices}
                 value={toWallet}
                 onChange={(v) => {
@@ -790,18 +810,23 @@ export function TransferEditor({
                   // step never sits on a stale account from the previous wallet.
                   setTo(app.data.accounts.find((a) => a.walletId === v && a.currency === destCurrency && a.id !== from)?.id ?? '');
                 }}
+                placeholder="Pick a wallet"
+                accessibilityLabel="Destination wallet"
               />
             </Field>
           ) : null}
 
           <Field label="To account">
-            <Choice
+            <ListPicker
               options={toAccountChoices}
               value={to}
               onChange={(v) => {
                 setTo(v);
                 setArrivesTouched(false);
               }}
+              placeholder="Pick an account"
+              searchPlaceholder="Search accounts"
+              accessibilityLabel="Destination account"
             />
             {toAccountChoices.length === 0 ? (
               <Text style={[s.locked, { color: p.text2 }]}>
@@ -1276,13 +1301,16 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               </Field>
               {results.length > 0 ? (
                 <Field label={searching ? 'Results · searching the market…' : 'Results'}>
-                  <Choice
+                  <ListPicker
                     options={results.map((i) => ({
                       value: `${i.symbol}:${i.exchange}`,
                       label: `${i.symbol} · ${i.name} · ${i.exchange}`,
                     }))}
                     value={pick ? `${pick.symbol}:${pick.exchange}` : ''}
                     onChange={(key) => setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null)}
+                    placeholder="Pick a result"
+                    searchPlaceholder="Search results"
+                    accessibilityLabel="Search results"
                   />
                 </Field>
               ) : needle ? (
@@ -1355,10 +1383,13 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           )}
           <FieldGroup label="Where it lives">
             <Field label="Account">
-              <Choice
-                options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name}` }))}
+              <ListPicker
+                options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name}`, hint: a.currency }))}
                 value={accId}
                 onChange={setAccId}
+                placeholder="Pick an account"
+                searchPlaceholder="Search accounts"
+                accessibilityLabel="Account"
               />
             </Field>
           </FieldGroup>
@@ -1788,7 +1819,7 @@ export function TradeEditor({
       </Field>
 
       <Field label="Account">
-        <Choice
+        <ListPicker
           options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name} (${a.currency})` }))}
           value={accId}
           onChange={(v) => {
@@ -1797,6 +1828,9 @@ export function TradeEditor({
             setPick(null);
             setError(null);
           }}
+          placeholder="Pick an account"
+          searchPlaceholder="Search accounts"
+          accessibilityLabel="Account"
         />
       </Field>
 
@@ -1804,7 +1838,7 @@ export function TradeEditor({
         <>
           {positions.length > 0 ? (
             <Field label="Add to a position you hold">
-              <Choice
+              <ListPicker
                 options={[
                   { value: '', label: 'Something new' },
                   ...positions.map((h) => ({ value: h.id, label: `${h.symbol} · ${h.qty} held` })),
@@ -1814,6 +1848,9 @@ export function TradeEditor({
                   setHeldId(v);
                   setError(null);
                 }}
+                placeholder="Something new"
+                searchPlaceholder="Search positions"
+                accessibilityLabel="Position to add to"
               />
             </Field>
           ) : null}
@@ -1860,7 +1897,7 @@ export function TradeEditor({
               </Field>
               {results.length > 0 ? (
                 <Field label={searching ? 'Results · searching the market…' : 'Results'}>
-                  <Choice
+                  <ListPicker
                     options={results.map((i) => ({
                       value: `${i.symbol}:${i.exchange}`,
                       label: `${i.symbol} · ${i.name} · ${i.currency}`,
@@ -1870,6 +1907,9 @@ export function TradeEditor({
                       setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null);
                       setError(null);
                     }}
+                    placeholder="Pick a result"
+                    searchPlaceholder="Search results"
+                    accessibilityLabel="Search results"
                   />
                 </Field>
               ) : needle ? (
@@ -1902,7 +1942,7 @@ export function TradeEditor({
               This account holds nothing to sell yet.
             </Text>
           ) : (
-            <Choice
+            <ListPicker
               options={positions.map((h) => ({
                 value: h.id,
                 label: `${h.symbol} · ${h.qty} held`,
@@ -1912,6 +1952,9 @@ export function TradeEditor({
                 setHeldId(v);
                 setError(null);
               }}
+              placeholder="Pick a position"
+              searchPlaceholder="Search positions"
+              accessibilityLabel="Position to sell"
             />
           )}
         </Field>
