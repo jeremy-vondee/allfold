@@ -21,6 +21,7 @@
 
 import type {
   Account, AccountType, Budget, Category, Holding, HoldingKind,
+  Planned,
   Term, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
@@ -1261,4 +1262,71 @@ export function setBudget(d: LoadedData, cat: string, limit: number): Result {
 export function deleteBudget(d: LoadedData, cat: string): Result {
   if (!d.budgets.some((b) => b.cat === cat)) return fail('There is no budget for that category.');
   return done({ ...d, budgets: d.budgets.filter((b) => b.cat !== cat) });
+}
+
+/* ---------------- planned payments ---------------- */
+
+export interface PlannedInput {
+  payee: string;
+  amount: number;
+  currency: CurrencyCode;
+  cat: string;
+  next: string;
+  freq: string;
+}
+
+export interface PlannedPatch extends Partial<PlannedInput> {}
+
+const FREQS = ['Weekly', 'Fortnightly', 'Monthly', 'Quarterly', 'Yearly'];
+
+/** A planned payment's fields, checked once for both add and edit.
+
+    The amount may be negative (money out) or positive (money in), but never
+    zero: a payment of nothing is not a payment. The date is kept as typed — the
+    app never reinterprets "when" — and the frequency must be one of the offered
+    ones, so the forecast can reason about it. */
+function plannedFields(d: LoadedData, input: PlannedInput): { ok: true; fields: PlannedInput } | { ok: false; error: string } {
+  if (!isText(input.payee)) return { ok: false, error: 'A payee is needed.' };
+  if (!isNum(input.amount) || input.amount === 0) return { ok: false, error: 'Enter an amount.' };
+  if (!isKnownCurrency(input.currency)) return { ok: false, error: 'Pick a currency.' };
+  if (!d.categories.some((c) => c.id === input.cat)) return { ok: false, error: 'Pick a category.' };
+  if (!isText(input.next)) return { ok: false, error: 'A due date is needed.' };
+  if (!FREQS.includes(input.freq)) return { ok: false, error: 'Pick how often it repeats.' };
+  return {
+    ok: true,
+    fields: {
+      payee: input.payee.trim(),
+      amount: input.amount,
+      currency: input.currency,
+      cat: input.cat,
+      next: input.next.trim(),
+      freq: input.freq,
+    },
+  };
+}
+
+/** Add a planned payment — money expected to move, out or in, on a date. */
+export function addPlanned(d: LoadedData, input: PlannedInput): Result {
+  const checked = plannedFields(d, input);
+  if (!checked.ok) return fail(checked.error);
+  const payment: Planned = { id: newId('p'), ...checked.fields };
+  return done({ ...d, planned: [payment, ...d.planned] });
+}
+
+/** Change a planned payment. */
+export function editPlanned(d: LoadedData, id: string, patch: PlannedPatch): Result {
+  const before = d.planned.find((p) => p.id === id);
+  if (!before) return fail('That planned payment no longer exists.');
+  const checked = plannedFields(d, { ...before, ...patch });
+  if (!checked.ok) return fail(checked.error);
+  return done({
+    ...d,
+    planned: d.planned.map((p) => (p.id === id ? { ...p, ...checked.fields } : p)),
+  });
+}
+
+/** Remove a planned payment. */
+export function deletePlanned(d: LoadedData, id: string): Result {
+  if (!d.planned.some((p) => p.id === id)) return fail('That planned payment no longer exists.');
+  return done({ ...d, planned: d.planned.filter((p) => p.id !== id) });
 }
