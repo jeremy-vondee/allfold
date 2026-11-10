@@ -17,7 +17,7 @@ import { useReducedMotion } from '../ui/a11y';
 import { Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
-import { capitalise, CategoryField, Choice, ListPicker } from '../ui/forms';
+import { capitalise, CategoryField, ListPicker, currencyChoiceOptions } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -220,15 +220,18 @@ function TransactionForm({
       </Field>
 
       <Field label="Currency">
-        <Choice
-          options={currencyChoices.map((c) => ({ value: c, label: c }))}
+        <ListPicker
+          options={currencyChoiceOptions(currencyChoices)}
           value={currency}
           onChange={(c) => {
-            setCurrency(c);
+            setCurrency(c as CurrencyCode);
             // The account list follows the currency, so the selection must not
             // stay on an account of the previous one.
             setAccountId(null);
           }}
+          placeholder="Pick a currency"
+          searchPlaceholder="Search currencies"
+          accessibilityLabel="Currency"
         />
       </Field>
 

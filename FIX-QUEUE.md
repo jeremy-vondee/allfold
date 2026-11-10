@@ -13,7 +13,6 @@ Delete an entry when its code change lands.
 | 8 | **Notifications**: budget turns amber → notify, turns red → notify, upcoming planned payments → notify; each with a user-set lead time (day / hour / 30 min …) | not built | new |
 | 9 | **Import takes multiple files at once**; the app asks the currency of each, then imports | not built | new |
 | 12 | **PWA is installable** — manifest + service worker | no manifest or service worker | new |
-| 15 | **Replace long chip rows with dropdowns** wherever there are lots of chips | `Chip` rows in Reports (currency/period/compare/trend), Invest (view/group/kind), and the add sheet; a `ListPicker` dropdown already exists (`forms.tsx`) | change |
 | 16 | **Add motion where it is suitable** — e.g. the bottom sheet follows the finger as it is dragged down, plus other tasteful motion (sheet/tab transitions, list entry, figure changes) | today only the `Modal` `animationType="slide"`, a 0.99 card press-scale and a row fade; no `Animated`, no animation library | new |
 
 ## Doc-only items (no code change)

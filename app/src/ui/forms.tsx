@@ -398,6 +398,18 @@ export function currencyOptions(): readonly ListOption[] {
   });
 }
 
+/** The dropdown rows for a *short* list of currencies — the ones the user keeps,
+    rather than every ISO code. Same shape as `currencyOptions` (flag, code, name)
+    so a currency looks the same whichever picker shows it; the list is what
+    differs. Use this where the chips used to be, and `currencyOptions` for a
+    "any currency in the world" field. */
+export function currencyChoiceOptions(codes: readonly string[]): readonly ListOption[] {
+  return codes.map((c) => {
+    const info = currencyInfo(c);
+    return { value: c, label: c, hint: info?.name, lead: info?.flag ?? '🏳️' };
+  });
+}
+
 /** One row of a `ListPicker`. `lead` is the emoji or flag shown on the left;
     `hint` is the muted second line; `depth` indents the row so a hierarchy reads
     as one — the category tree is several levels deep and is offered in a single
@@ -417,7 +429,9 @@ export interface ListOption {
     used to render every ISO currency as a chip at once — 166 of them — which
     turned a one-field form into a page of three-letter blocks. The icon picker
     already worked this way; this is the same shape for anything that outgrows a
-    chip row. */
+    chip row — an editor field (account type, wallet, currency, account) or a
+    screen filter (period, compare, trend). A *short* fixed choice — the two or
+    three Expense/Income/Transfer chips, or a two-way toggle — stays chips. */
 export function ListPicker({
   options,
   value,

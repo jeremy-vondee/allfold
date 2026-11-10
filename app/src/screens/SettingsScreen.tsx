@@ -20,7 +20,7 @@ import { useState } from 'react';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
-import { TextField } from '../ui/forms';
+import { ListPicker, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
@@ -135,16 +135,14 @@ export function SettingsScreen() {
       <Card>
         <Text style={[s.title, { color: p.text }]}>Auto-lock</Text>
         <Text style={[s.sub, { color: p.text2 }]}>Lock after a period of inactivity</Text>
-        <View style={s.chips}>
-          {AUTO_LOCK.map((v) => (
-            <Chip
-              key={v}
-              label={v}
-              on={app.settings.autoLock === v}
-              onPress={() => app.setSetting('autoLock', v)}
-            />
-          ))}
-        </View>
+        <ListPicker
+          options={AUTO_LOCK.map((v) => ({ value: v, label: v }))}
+          value={app.settings.autoLock}
+          onChange={(v) => app.setSetting('autoLock', v)}
+          placeholder="Pick a time"
+          searchPlaceholder="Search"
+          accessibilityLabel="Auto-lock"
+        />
         <Text style={[s.note, { color: p.text3 }]}>
           Your choice is saved, but nothing enforces it yet — there is no sign-in on this
           build, so the app cannot lock itself. It will take effect once sign-in ships.

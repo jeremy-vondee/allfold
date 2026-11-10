@@ -657,6 +657,20 @@ These have all bitten. Each cost real debugging time.
   *destination* siblings, and a category is excluded from clashing with itself. The
   message names the parent when there is one:
   `"Coffee" already exists under Food & Dining.`
+- **A long list is a dropdown, not a chip row.** `ListPicker`
+  (`src/ui/forms.tsx`) is the one dropdown: a trigger showing the current choice,
+  opening an in-place panel with a search box over the list. It is the general
+  answer for **any field whose options can grow** — account type, wallet, currency
+  (via `currencyOptions` / `currencyChoiceOptions`), account, category, and the
+  investment search results and position pickers. `Choice` still exists and is
+  still correct for a **short fixed** choice — the two-to-three-way
+  Expense/Income/Transfer, Buy/Sell, Everyday/Investments, Performance/Allocation
+  rows — where chips read as a toggle and a dropdown would hide both options. The
+  test is not "is it a chip row" but "does the list stay short and fixed": if it
+  grows with the user's data or runs past a handful, make it a `ListPicker`. Two
+  currency helpers keep the rows identical wherever a currency is picked:
+  `currencyOptions()` for every ISO code, `currencyChoiceOptions(codes)` for the
+  user's short list.
 - **Icons are a dropdown, not a chip row.** `IconPicker` (`src/ui/forms.tsx`)
   expands **in place** — the sheet is already a modal, and a modal-on-modal is
   fiddly on a phone — with a search box, one tab per group (the first being
@@ -840,11 +854,11 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   `executablePath: '/usr/lib/chromium/chromium'` and `--no-sandbox`, run scripts
   from `app/` (or Node will not resolve the package), seed the `allfold.*`
   localStorage keys, then click `getByLabel('Add transaction')`.
-- **The trap:** the "From" row and the "To account" row use identical chip labels,
-  so `getByText('🟣 Starling')` matches both and `.first()` silently picks the wrong
-  row — a test that looks like a balance bug when the app is correct. Anchor the
-  click to the row by comparing `boundingBox().y` against the `From` / `To wallet` /
-  `To account` label positions.
+- **The trap:** the "From" row and the "To account" row show identical account
+  labels, so `getByText('🟣 Starling')` matches both and `.first()` silently picks
+  the wrong row — a test that looks like a balance bug when the app is correct.
+  Anchor the click to the row by comparing `boundingBox().y` against the `From` /
+  `To wallet` / `To account` label positions.
 - Verified end to end 2026-11-06 (reads `allfold.data.v1`, `balanceMinor`):
   - same currency — £100 Monzo→Starling: Monzo −10000, Starling +10000 minor;
   - cross currency — 20 GBP → 23.97 EUR at the live rate, and overriding the
@@ -1014,8 +1028,8 @@ was live; that expectation is the bug to avoid repeating.
   `destCurrency`, and both editors read it rather than re-filtering. A currency
   step precedes the wallet step, listing every currency the user keeps (source
   first). The default stays same-currency, so the ordinary transfer is unchanged.
-  The wallet chip still names its currency (`currenciesIn`), which now always
-  equals the chosen one — a wallet only ever offers its own currency.
+  The wallet picker still names its currency (`currenciesIn`) in each row, which
+  now always equals the chosen one — a wallet only ever offers its own currency.
 - **A wallet the account needs is created with the account, not before it.**
   The dead end — a destination currency with no wallet — used to route through
   the *wallet* editor and then back to the account editor, so the user had to
@@ -1027,7 +1041,7 @@ was live; that expectation is the bug to avoid repeating.
   finds a wallet in the account's currency or creates one in the same step, so
   the wallet an account lands in is always one of its own currency. The account
   editor passes the currency and leaves the wallet unset; a "➕ New {CUR} wallet"
-  chip appears only when the user has none in that currency, and saving creates
+  option appears only when the user has none in that currency, and saving creates
   it. `AccountEditor`'s wallet no longer falls back to `wallets[0]`.
 - **The transfer dead end is one step, not two.** Sending to a currency with no
   wallet offers "Add an {CUR} account", which opens the account editor with the
@@ -1041,7 +1055,7 @@ was live; that expectation is the bug to avoid repeating.
   the account list is filtered to the chosen currency, and an empty list offers
   "Add an {CUR} account", which opens the account editor pre-set to that currency.
   Saving creates the wallet and the account together, exactly as the transfer CTA
-  does, and the account then appears as a chip on the form. This is the same fix
+  does, and the account then appears as an option on the form. This is the same fix
   the transfer form got, applied to income and expenses. Nothing is created until
   the user saves.
 - **Two wallets of one currency are both offered.** Because the destination is
@@ -1055,7 +1069,7 @@ was live; that expectation is the bug to avoid repeating.
   in one tap, and `remainingTemplates()` hides any whose name the user already
   has. The fields stay editable afterwards, so it is a shortcut, not a mode.
 - **The category picker is never empty on a first run.** `emptyData()` seeded
-  `categories: []`, so the transaction sheet's Category chips were empty and every
+  `categories: []`, so the transaction sheet's Category picker was empty and every
   row fell back to ❔ "Uncategorised". `starterData()` (`logic/store.ts`) now seeds
   the core set from `data/categorySuggestions.ts` on a first run; the rest are
   offered as one-tap suggestions in Settings → Categories.
