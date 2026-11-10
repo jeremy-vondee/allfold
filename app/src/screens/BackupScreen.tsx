@@ -16,42 +16,21 @@
    private as the device it is saved to. See AGENTS.md. */
 
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Card, SectionHead } from '../ui/components';
 import { Button, Notice } from '../ui/forms';
+import { saveFile, saveTextFile } from '../ui/download';
 import { useApp } from '../state/AppState';
 import { Text } from '../ui/Text';
 import {
   BACKUP_FORMAT, backupCounts, backupFilename, buildBackup, readBackup,
   type BackupCounts,
 } from '../logic/backup';
+import { backupSample } from '../logic/samples';
 import type { LoadedData } from '../logic/store';
-
-/** Save a text file from the browser. An anchor with a `download` attribute and a
-    blob URL is the standard way to hand a file to the user without a server, and
-    it is the only way this app — which has no server — can write one out. */
-function downloadFile(name: string, text: string): boolean {
-  if (Platform.OS !== 'web' || typeof document === 'undefined') return false;
-  try {
-    const blob = new Blob([text], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    // Revoked on the next tick, not at once: Safari has been known to cancel a
-    // download whose URL is revoked in the same turn as the click.
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** Read one file as text. A backup is JSON, so bytes are decoded as UTF-8. */
 function pickFile(onText: (name: string, text: string) => void): void {
@@ -112,7 +91,7 @@ export function BackupScreen() {
     setError(null);
     setRestored(false);
     const text = buildBackup(app.data);
-    if (downloadFile(backupFilename(), text)) {
+    if (saveTextFile(backupFilename(), text)) {
       setSaved(true);
     } else {
       setSaved(false);
@@ -204,6 +183,28 @@ export function BackupScreen() {
         {restored ? (
           <Text style={[s.note, { color: p.pos }]}>Restored. Everything now comes from the file.</Text>
         ) : null}
+      </Card>
+
+      <SectionHead title="TRY IT" />
+      <Card>
+        <Text style={[s.title, { color: p.text }]}>Download a sample backup</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          {backupSample().description}. Save your own backup first if you want to keep what is on this
+          device, then choose this file above to see a restore replace it.
+        </Text>
+        <Text style={[s.fileMeta, { color: p.text3 }]}>{backupSample().name}</Text>
+        <View style={{ marginTop: 8 }}>
+          <Button
+            label="Download sample backup"
+            variant="ghost"
+            onPress={() => {
+              const sample = backupSample();
+              if (!saveFile(sample.name, sample.bytes)) {
+                setError('Saving a file needs the web build — file access arrives with the native build.');
+              }
+            }}
+          />
+        </View>
       </Card>
 
       {error ? <Notice message={error} /> : null}

@@ -24,7 +24,7 @@
    the pure logic in `logic/import.ts` and `logic/xlsx.ts`, which is tested without
    a browser. */
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { metric, type } from '../ui/theme';
@@ -41,6 +41,19 @@ import {
   type ColumnMapping, type DataTable, type ImportResult, type OfxRecord, type QifRecord,
 } from '../logic/import';
 import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
+import { importSamples, type SampleFile } from '../logic/samples';
+import { saveFile } from '../ui/download';
+
+/** The MIME a sample is served as, so a downloaded workbook is not mistaken for a
+    text file by the browser. Only the workbook differs; the rest are text. */
+const SAMPLE_MIME: Record<SampleFile['format'], string> = {
+  csv: 'text/csv',
+  qif: 'text/plain',
+  ofx: 'application/x-ofx',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  json: 'application/json',
+  backup: 'application/json',
+};
 
 /** A file the user chose, with the choices made about it.
 
@@ -84,6 +97,14 @@ export function ImportScreen() {
   const [createMissing, setCreateMissing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
+  // The samples are built on first render — the workbook deflates its parts, so
+  // it is async — and held, so the list does not rebuild on every keystroke.
+  const [samples, setSamples] = useState<SampleFile[]>([]);
+  useEffect(() => {
+    let live = true;
+    importSamples().then((s) => { if (live) setSamples(s); }).catch(() => { /* a sample failing to build is not worth a screen error */ });
+    return () => { live = false; };
+  }, []);
 
   const accounts = app.data.accounts;
   const accountOptions = accounts.map((a) => ({
@@ -221,6 +242,33 @@ export function ImportScreen() {
         BudgetBakers export, a spreadsheet, a JSON dump. Add one or more files, say what currency
         each is in and which account it goes into, check what the app read, then import.
       </Text>
+
+      <SectionHead title="NOT SURE WHAT TO EXPECT?" />
+      <Card>
+        <Text style={[s.title, { color: p.text }]}>Download a sample file</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          One small file in each format the app can read, so you can see the shape before you try your
+          own. Download one, then add it above exactly as you would a file from your bank.
+        </Text>
+        <View style={{ marginTop: 8 }}>
+          {samples.map((sample) => (
+            <View key={sample.format} style={[s.sampleRow, { borderBottomColor: p.border }]}>
+              <View style={s.sampleMeta}>
+                <Text style={[s.sampleName, { color: p.text }]}>{sample.name}</Text>
+                <Text style={[s.sampleDesc, { color: p.text2 }]}>{sample.description}</Text>
+              </View>
+              <Pressable
+                onPress={() => saveFile(sample.name, sample.bytes, SAMPLE_MIME[sample.format])}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Download ${sample.name}`}
+              >
+                <Text style={{ color: p.accent, fontSize: type.label }}>Download</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      </Card>
 
       <SectionHead title="FILES" />
       <FilePicker onFiles={addFiles} />
@@ -507,6 +555,11 @@ const s = StyleSheet.create({
   note: { fontSize: type.tiny, marginTop: 12, lineHeight: 16 },
   hint: { fontSize: type.tiny, lineHeight: 16, marginBottom: 8 },
   fieldGroupLabel: { fontSize: type.tiny, letterSpacing: 0.6, marginTop: 8, marginBottom: 4 },
+
+  sampleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1 },
+  sampleMeta: { flex: 1 },
+  sampleName: { fontSize: type.label },
+  sampleDesc: { fontSize: type.tiny, lineHeight: 16, marginTop: 2 },
 
   fileHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   fileName: { flex: 1, fontSize: type.body },
