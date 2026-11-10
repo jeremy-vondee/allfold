@@ -1275,8 +1275,6 @@ an amount, or a quantity and a price, is refused by name.
 - **Reports take only the named periods.** A custom time frame (the user typing
   their own window — 4 days, 2 weeks, 2 years) and a past-date comparison are
   decided but not built.
-- **Pies are not yet optional in the UI.** The decision is that a user may have
-  no pie; the screens still assume one.
 - **No import/export, no sync, no encryption, no lock screen.** See the README
   roadmap for the phase order.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker

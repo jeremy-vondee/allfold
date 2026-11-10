@@ -38,7 +38,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { pieSlicesForWallet } from '../logic/finance';
+import { pieSlicesForWallet, walletHasPie } from '../logic/finance';
 import {
   balanceScore, byTargetWeight, isFunded, pieValue, rebalanceMoves, targetsBalanced,
 } from '../logic/pie';
@@ -59,6 +59,33 @@ export function PieScreen({ id }: { id: string }) {
       <View style={[s.wrap, { backgroundColor: p.bg }]}>
         <Text style={{ color: p.text2 }}>That pie no longer exists.</Text>
       </View>
+    );
+  }
+
+  // A wallet with no target weights is not a pie. Nothing should link here in
+  // that case, but a route can be deep-linked or left stale, and a screen that
+  // pretended a plain investment wallet was a pie would show a target mix that
+  // does not exist. Say so and offer the way to make one.
+  if (!walletHasPie(data, id)) {
+    return (
+      <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+        <SectionHead title="NOT A PIE YET" />
+        <Card>
+          <Empty
+            title="This wallet has no target mix"
+            hint="A pie is a group of stocks with a target mix. Give this wallet one and its stocks become slices you can weigh and rebalance."
+            action="Start a pie"
+            onAction={() => nav.push({ name: 'editPie', id: 'new' })}
+          />
+          <Row
+            last
+            onPress={() => nav.push({ name: 'wallet', id })}
+            avatar={<Avatar label={wallet.emoji} />}
+            title={`Open ${wallet.name}`}
+            subtitle="The wallet's accounts and holdings"
+          />
+        </Card>
+      </PullToRefresh>
     );
   }
 

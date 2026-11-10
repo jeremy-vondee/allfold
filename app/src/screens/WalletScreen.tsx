@@ -19,7 +19,7 @@ import { AmountText } from './WalletsScreen';
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { accountValue, walletAllocationByKind, walletValue, walletValueByCurrency } from '../logic/finance';
+import { accountValue, walletAllocationByKind, walletHasPie, walletValue, walletValueByCurrency } from '../logic/finance';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -48,6 +48,9 @@ export function WalletScreen({ id }: { id: string }) {
 
   const cur = wallet.currency;
   const list = data.accounts.filter((a) => a.walletId === id);
+  // Whether this investment wallet is run as a pie. A wallet with holdings but
+  // no target weights has no pie, and nothing pie-related is shown for it.
+  const hasPie = walletHasPie(data, id);
   // The currencies the wallet's accounts are actually in. A plain wallet holds
   // exactly one (its own); an investment wallet may hold several, and then the
   // heading names them rather than claiming a currency some accounts are not in.
@@ -148,7 +151,7 @@ export function WalletScreen({ id }: { id: string }) {
             return (
             <Row
               key={a.id}
-              last={i === list.length - 1 && !wallet.investment}
+              last={i === list.length - 1 && !hasPie}
               onPress={() => nav.push({ name: 'account', id: a.id })}
               avatar={<Avatar label={a.emoji} />}
               title={a.name}
@@ -166,11 +169,12 @@ export function WalletScreen({ id }: { id: string }) {
             );
           })
         )}
-        {/* An investment wallet is a pie, and the thing you do with a pie is
-            check it against its target. That door sits inside the accounts card
-            so it is the last row of the wallet's own content, not a section that
-            pushes the accounts off the fold. */}
-        {wallet.investment ? (
+        {/* A wallet run as a pie gets the door to its target mix. A wallet with
+            no pie — holdings added directly, or none yet — shows nothing here:
+            the pie feature simply does not apply, and a row that opened an empty
+            pie screen would be a dead end. The Invest tab is where a pie is
+            started, so this stays a way in, not a way to create one. */}
+        {hasPie ? (
           <Row
             onPress={() => nav.push({ name: 'pie', id: wallet.id })}
             avatar={<Avatar label="⚖️" />}

@@ -47,7 +47,9 @@ sheet likewise covers the tab bar while open.
 | Settings | `SettingsScreen` | Currencies, theme, security | "Settings" / "Currencies, theme, security" |
 
 > **Standing amendment 1:** the investment wallet is listed in the **Wallets**
-> tab with the others; tapping it opens its pie. `Invest` shows the breakdown.
+> tab with the others; a wallet run as a pie offers "Open as a pie" and tapping
+> that opens its pie. A wallet with no target mix has no pie and shows no
+> pie-related row. `Invest` shows the breakdown.
 
 ## 4. Pushed screens
 
@@ -58,7 +60,7 @@ Each is reached from a tab and gets a back button.
 | `wallet` | `WalletScreen` | Wallets tab | "Wallet" / "Accounts in this wallet" |
 | `account` | `AccountScreen` | A wallet, or a currency | "Account" / "Balance and activity" |
 | `holding` | `HoldingScreen` | Invest tab, an account, or a pie | "Holding" / "Position and profit" |
-| `pie` | `PieScreen` | The investment wallet | "Pie" / "Target mix, drift and rebalance" |
+| `pie` | `PieScreen` | An investment wallet run as a pie | "Pie" / "Target mix, drift and rebalance" |
 | `currency` | `CurrencyScreen` | Wallets tab / a currency row | "Currency" / "One currency, its own books" |
 | `categories` | `CategoriesScreen` | Settings | "Categories" / "Labels for transactions and budgets" |
 
@@ -103,7 +105,7 @@ editor.
                           └──────────┘
                           ┌──────────┐
                           │  Invest  │──▶ Holding ──▶ editTrade / editHolding
-                          │  (tab)   │──▶ Pie (the investment wallet) ──▶ editPie
+                          │  (tab)   │──▶ Pie (a wallet run as a pie) ──▶ editPie
                           └──────────┘
    AddSheet ◀── add ── (floating button, on any tab)
                           ┌──────────┐

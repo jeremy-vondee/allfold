@@ -30,7 +30,7 @@ import { useNav } from '../state/nav';
 import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, investPrerequisite, pctChange, performanceSeries, pieSlicesForWallet, portfolioCost,
-  portfolioDayChange, portfolioDayChangePct, portfolioValue,
+  portfolioDayChange, portfolioDayChangePct, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
@@ -136,11 +136,13 @@ export function InvestScreen() {
           ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE}`
           : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE} The rest show the price you entered.`;
 
-  // The pies: investment wallets, each with a target mix. Listed above the flat
-  // holdings list because a pie is the *group* a holding belongs to, and a
-  // portfolio that is run as pies should lead with them. The holdings list below
-  // still shows everything, so a position in no pie is never hidden.
-  const pies = data.wallets.filter((w) => w.investment);
+  // The pies: investment wallets the user has actually given a target mix.
+  // Listed above the flat holdings list because a pie is the *group* a holding
+  // belongs to, and a portfolio that is run as pies should lead with them. An
+  // investment wallet with no targets is not a pie and is not listed — its
+  // holdings still appear in the list below, so a position in no pie is never
+  // hidden.
+  const pies = data.wallets.filter((w) => walletHasPie(data, w.id));
   const pieRows = pies.map((w) => {
     const slices = pieSlicesForWallet(data, w.id);
     return {
@@ -259,7 +261,7 @@ export function InvestScreen() {
         {pieRows.length === 0 ? (
           <Empty
             title="No pies yet"
-            hint="A pie is a group of stocks with a target mix. Copy a ready-made one, or build your own."
+            hint="A pie is a group of stocks with a target mix. Copy a ready-made one, then change anything."
             action="New pie"
             onAction={() => nav.push({ name: 'editPie', id: 'new' })}
           />

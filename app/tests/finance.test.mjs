@@ -18,7 +18,7 @@ import {
   performanceSeries, periodRange, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost,
   portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet,
   totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
-  walletTotal, walletValue, walletValueByCurrency, UNCLASSIFIED_SECTOR,
+  walletHasPie, walletTotal, walletValue, walletValueByCurrency, UNCLASSIFIED_SECTOR,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
@@ -435,6 +435,40 @@ test('the demo holds investments in more than one currency', () => {
     held.some((h) => h.kind !== 'Stock'),
     'and it holds something other than stocks, in the wallet beside the pie',
   );
+});
+
+/* ---------------- a pie is optional ---------------- */
+
+test('a wallet with target weights is a pie', () => {
+  // The demo's investment wallet is set up as a pie: its stocks carry weights.
+  assert.equal(walletHasPie(data, 'w_invest'), true);
+});
+
+test('an investment wallet with no target weights is not a pie', () => {
+  // A wallet the user built by adding holdings directly has stocks but no
+  // targets, so the pie feature simply does not apply to it. The weights are the
+  // definition: strip them and the wallet stops being a pie.
+  const noTargets = {
+    ...data,
+    holdings: data.holdings.map((h) => {
+      const { targetWeight, ...rest } = h;
+      return rest;
+    }),
+  };
+  assert.equal(walletHasPie(noTargets, 'w_invest'), false);
+  // And it still has stocks — the absence of a pie is not the absence of slices.
+  assert.ok(stockHoldingsForWallet(noTargets, 'w_invest').length > 0);
+});
+
+test('a non-investment wallet is never a pie', () => {
+  // Even if a stray target weight were written onto a plain wallet's holding,
+  // only an investment wallet can be a pie.
+  const plain = data.wallets.find((w) => !w.investment);
+  const withTarget = {
+    ...data,
+    holdings: data.holdings.map((h) => ({ ...h, targetWeight: 25 })),
+  };
+  assert.equal(walletHasPie(withTarget, plain.id), false);
 });
 
 /* ---------------- live quotes in the derived figures ---------------- */

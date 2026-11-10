@@ -14,7 +14,6 @@ Delete an entry when its code change lands.
 | 4 | **No default currency** — the user picks their first at onboarding; that becomes the primary | onboarding + `store.ts` seed default to GBP | reverse a decision |
 | 5 | **Sync is user-selectable** in Settings: auto-sync *or* never | decided as "required, no sync button" | reverse a decision |
 | 6 | **Backup to the user's own Google Drive / Dropbox** | not built | new |
-| 7 | **Pies are optional** — a wallet may have none; hide all pie UI then | screens assume an investment wallet has a pie | new |
 | 8 | **Notifications**: budget turns amber → notify, turns red → notify, upcoming planned payments → notify; each with a user-set lead time (day / hour / 30 min …) | not built | new |
 | 9 | **Import takes multiple files at once**; the app asks the currency of each, then imports | not built | new |
 | 10 | **Reports: custom time frame** — the user types their own window (4 days, 7 days, 2 weeks, 2 years …) **and can compare against a past date** | `finance.ts` → `PERIODS` is a fixed named list only | new |
