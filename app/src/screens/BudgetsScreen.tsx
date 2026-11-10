@@ -18,7 +18,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, categoryName, plannedFor } from '../logic/finance';
+import { categoryById, categoryName, daysUntil, invoicesOwed, invoicesSettled, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -37,6 +37,12 @@ export function BudgetsScreen() {
 
   // The payments due inside the forecast window, each shown in its own currency.
   const upcoming = plannedFor(data);
+
+  // Money owed to the user. The debts are shown per currency, never summed
+  // across them, and the soonest (and any overdue) come first.
+  const owed = invoicesOwed(data);
+  const settled = invoicesSettled(data);
+  const owedIn = owedCurrencies(data, owed);
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -123,6 +129,96 @@ export function BudgetsScreen() {
           onPress={() => nav.push({ name: 'editPlanned', id: 'new' })}
         />
       </Card>
+
+      <SectionHead
+        title="INVOICES"
+        action="Add"
+        onAction={() => nav.push({ name: 'editInvoice', id: 'new' })}
+      />
+      {/* One total per currency, never one converted figure: what is owed in
+          pounds and what is owed in naira are two answers. */}
+      {owedIn.length > 0 ? (
+        <View style={s.owedStrip}>
+          {owedIn.map((code) => {
+            const forCode = owed.filter((i) => i.currency === code);
+            const overdue = forCode.filter((i) => isOverdue(i, data.today)).length;
+            return (
+              <View key={code} style={[s.owedPill, { backgroundColor: p.surface2 }]}>
+                <Text style={[s.owedLabel, { color: p.text2 }]}>OWED · {code}</Text>
+                <Figure text={figure(owedTotal(forCode), code, ROW_ROOM)} style={[s.owedValue, { color: p.text }]} numberOfLines={1} />
+                {overdue > 0 ? (
+                  <Text style={[s.owedLabel, { color: p.neg }]}>
+                    {overdue} overdue
+                  </Text>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+      <Card>
+        {owed.length === 0 && settled.length === 0 ? (
+          <Text style={{ color: p.text2, fontSize: type.label }}>
+            Nothing owed right now. Add an invoice to keep track of who owes you and when
+            it is due.
+          </Text>
+        ) : (
+          <>
+            {owed.map((inv, i) => {
+              const late = isOverdue(inv, data.today);
+              const days = daysUntil(inv.due, data.today);
+              return (
+                <Row
+                  key={inv.id}
+                  last={i === owed.length - 1 && settled.length === 0}
+                  onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
+                  avatar={<Avatar label={late ? '⚠️' : '🧾'} />}
+                  title={inv.payee}
+                  subtitle={
+                    late
+                      ? `Overdue · due ${inv.due}`
+                      : days === 0
+                        ? `Due today · ${inv.due}`
+                        : `Due in ${days} ${days === 1 ? 'day' : 'days'} · ${inv.due}`
+                  }
+                  amount={
+                    <Figure
+                      text={figure(inv.amount, inv.currency, ROW_ROOM)}
+                      style={{ fontFamily: font.bold, fontSize: type.body, color: late ? p.neg : p.text }}
+                    />
+                  }
+                />
+              );
+            })}
+            {settled.length > 0 ? (
+              <Text style={[s.settledHead, { color: p.text2 }]}>
+                SETTLED
+              </Text>
+            ) : null}
+            {settled.map((inv, i) => (
+              <Row
+                key={inv.id}
+                last={i === settled.length - 1}
+                onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
+                avatar={<Avatar label="✅" />}
+                title={inv.payee}
+                subtitle={`Paid ${inv.paid} · due ${inv.due}`}
+                amount={
+                  <Figure
+                    text={figure(inv.amount, inv.currency, ROW_ROOM)}
+                    style={{ fontFamily: font.bold, fontSize: type.body, color: p.text2 }}
+                  />
+                }
+              />
+            ))}
+          </>
+        )}
+        <Button
+          label="Add an invoice"
+          variant="ghost"
+          onPress={() => nav.push({ name: 'editInvoice', id: 'new' })}
+        />
+      </Card>
     </PullToRefresh>
   );
 }
@@ -137,4 +233,9 @@ const s = StyleSheet.create({
   amt: { alignItems: 'flex-end' },
   amtValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   amtSub: { fontSize: 12 },
+  owedStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
+  owedPill: { flexGrow: 1, flexBasis: 120, borderRadius: metric.radius, paddingHorizontal: 14, paddingVertical: 10, gap: 2 },
+  owedLabel: { fontSize: 11, fontFamily: font.bold, letterSpacing: 0.5 },
+  owedValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+  settledHead: { fontSize: 11, fontFamily: font.bold, letterSpacing: 0.5, marginTop: 14, marginBottom: 4 },
 });
