@@ -17,8 +17,8 @@
      confirm row replaces the button. A nested modal on a phone is fiddly, and
      an accidental delete of an account takes its transactions with it. */
 
-import React, { useRef, useState } from 'react';
-import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
@@ -35,6 +35,11 @@ import type { Category } from '../types';
 /* Re-exported so the inputs built by hand (the payee field) reach the same rule
    the shared `TextField` uses, without importing from `logic/` directly. */
 export { capitalise };
+
+/** A pointer's y in a drag: a touch carries it in `touches`, a mouse in
+    `clientY`. Reading both lets one handler pair cover phone and desktop. */
+const pointY = (e: TouchEvent | MouseEvent) =>
+  'touches' in e ? (e.touches[0]?.clientY ?? e.changedTouches[0].clientY) : e.clientY;
 
 /** The sheet chrome every editor shares: scrim, grab handle, title, scroll.
 
@@ -62,46 +67,105 @@ export function Sheet({
   const translateY = useRef(new Animated.Value(0)).current;
   const atTop = useRef(true);
 
+  // The sheet follows the finger while it is dragged, then settles open (a
+  // nudge) or closed (past the threshold). Both the native gesture and the web
+  // one drive these two, so the feel is the same wherever it runs.
+  const track = (dy: number) => translateY.setValue(Math.max(0, dy));
+  const settle = (dy: number, vy: number) => {
+    const dismiss = atTop.current && (dy > 120 || vy > 0.8);
+    if (!dismiss) {
+      if (reduceMotion) {
+        translateY.setValue(0);
+        return;
+      }
+      Animated.spring(translateY, { toValue: 0, useNativeDriver: false }).start();
+      return;
+    }
+    if (reduceMotion) {
+      onClose();
+      return;
+    }
+    Animated.timing(translateY, { toValue: 600, duration: 180, useNativeDriver: false }).start(onClose);
+  };
+  const trackRef = useRef(track);
+  trackRef.current = track;
+  const settleRef = useRef(settle);
+  settleRef.current = settle;
+
+  // Native: a real touch gesture. Let a tap through untouched; only claim a
+  // real downward drag.
   const pan = useRef(
     PanResponder.create({
-      // Let a tap through untouched; only claim a real downward drag.
       onMoveShouldSetPanResponder: (_e, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
       onPanResponderMove: (_e, g) => {
-        if (!atTop.current) return;
-        translateY.setValue(Math.max(0, g.dy));
+        if (atTop.current) trackRef.current(g.dy);
       },
-      onPanResponderRelease: (_e, g) => {
-        const dismiss = atTop.current && (g.dy > 120 || g.vy > 0.8);
-        if (dismiss) {
-          if (reduceMotion) {
-            onClose();
-            return;
-          }
-          Animated.timing(translateY, {
-            toValue: 600,
-            duration: 180,
-            useNativeDriver: false,
-          }).start(onClose);
-        } else {
-          if (reduceMotion) {
-            translateY.setValue(0);
-            return;
-          }
-          Animated.spring(translateY, {
-            toValue: 0,
-            useNativeDriver: false,
-          }).start();
-        }
-      },
+      onPanResponderRelease: (_e, g) => settleRef.current(g.dy, g.vy),
     }),
   ).current;
+
+  // Web: a mouse drag. react-native-web's responder system drops the drag once
+  // the scrim's Pressable holds the responder (the same reason the pull-to-
+  // refresh gesture cannot use PanResponder — see `PullToRefresh.tsx`), so the
+  // gesture is driven from the DOM directly. A pointer gesture is a mouse on a
+  // desktop browser and a touch on a phone; read the coordinate from whichever
+  // arrived, so one pair of handlers covers both.
+  const dragging = useRef(false);
+  const startY = useRef(0);
+  type WebHandlers = {
+    start: (e: TouchEvent | MouseEvent) => void;
+    move: (e: TouchEvent | MouseEvent) => void;
+    end: (e: TouchEvent | MouseEvent) => void;
+  };
+  const webHandlersRef = useRef<WebHandlers | null>(null);
+  if (!webHandlersRef.current) {
+    webHandlersRef.current = {
+      start: (e) => {
+        // Only from the top: a drag that begins mid-scroll is a scroll.
+        if (!atTop.current) return;
+        dragging.current = true;
+        startY.current = pointY(e);
+        // Follow the pointer past the header — a downward drag runs off its
+        // bottom edge — so the move/up listeners live on the document.
+        document.addEventListener('mousemove', webHandlersRef.current!.move);
+        document.addEventListener('mouseup', webHandlersRef.current!.end);
+        document.addEventListener('touchmove', webHandlersRef.current!.move, { passive: true });
+        document.addEventListener('touchend', webHandlersRef.current!.end);
+      },
+      move: (e) => {
+        if (dragging.current) trackRef.current(pointY(e) - startY.current);
+      },
+      end: (e) => {
+        if (!dragging.current) return;
+        dragging.current = false;
+        document.removeEventListener('mousemove', webHandlersRef.current!.move);
+        document.removeEventListener('mouseup', webHandlersRef.current!.end);
+        document.removeEventListener('touchmove', webHandlersRef.current!.move);
+        document.removeEventListener('touchend', webHandlersRef.current!.end);
+        settleRef.current(pointY(e) - startY.current, 0);
+      },
+    };
+  }
+  const webHandlers = webHandlersRef.current;
+
+  const setHeader = useCallback(
+    (node: unknown) => {
+      if (Platform.OS !== 'web') return;
+      const ref = node as { node?: HTMLElement } | HTMLElement | null;
+      const el = (ref && 'addEventListener' in ref ? ref : ref?.node) as HTMLElement | null | undefined;
+      if (!el?.addEventListener) return;
+      el.addEventListener('mousedown', webHandlers.start);
+      el.addEventListener('touchstart', webHandlers.start, { passive: true });
+    },
+    [webHandlers],
+  );
 
   return (
     <Modal visible transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose}>
         <Animated.View style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY }] }]}>
           <Pressable onPress={(e) => e.stopPropagation()}>
-            <View {...pan.panHandlers}>
+            <View ref={setHeader} {...(Platform.OS === 'web' ? {} : pan.panHandlers)}>
               <View style={[s.grab, { backgroundColor: p.surface3 }]} />
               <Text style={[s.h3, { color: p.text }]}>{title}</Text>
               {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
@@ -142,16 +206,14 @@ export function Field({ label, action, children }: { label: string; action?: Rea
     or rename one is the moment you are picking one — deep in a transaction form
     or a report filter, not in Settings. The gear taps straight through to the
     same `CategoriesScreen` the Settings row opens, so the label is editable
-    where it is used. */
-export function ManageCategoriesLink({ onBefore }: { onBefore?: () => void }) {
+    where it is used. It pushes onto the stack, so the screen it was opened from
+    — the add sheet, an editor — is still below it and Back returns to it. */
+export function ManageCategoriesLink() {
   const { palette: p } = useTheme();
   const nav = useNav();
   return (
     <Pressable
-      onPress={() => {
-        onBefore?.();
-        nav.push({ name: 'categories', id: '' });
-      }}
+      onPress={() => nav.push({ name: 'categories', id: '' })}
       hitSlop={10}
       accessibilityRole="button"
       accessibilityLabel="Manage categories"
@@ -290,16 +352,12 @@ export function CategoryField({
   onChange,
   label = 'Category',
   subLabel = 'Subcategory',
-  onManage,
 }: {
   categories: readonly Category[];
   value: string;
   onChange: (id: string) => void;
   label?: string;
   subLabel?: string;
-  /** Run before opening the category manager — a sheet that is a local modal
-      (the add sheet) closes itself here, so the manager is not hidden behind it. */
-  onManage?: () => void;
 }) {
   const { parentId, childId } = splitCategoryId(categories, value);
   const children = subcategoriesOf(categories, parentId);
@@ -324,7 +382,7 @@ export function CategoryField({
 
   return (
     <>
-      <Field label={label} action={<ManageCategoriesLink onBefore={onManage} />}>
+      <Field label={label} action={<ManageCategoriesLink />}>
         <ListPicker
           options={shown}
           value={parentId}
@@ -754,7 +812,8 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderRadius: metric.radiusSm,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 12,
+    marginVertical: 6,
   },
   pickerValue: { fontSize: 22 },
   pickerHint: { flex: 1, fontSize: type.body, fontFamily: font.medium },

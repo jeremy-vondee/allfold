@@ -258,7 +258,7 @@ function TransactionForm({
         ) : null}
       </Field>
 
-      <CategoryField categories={data.categories} value={cat} onChange={setCat} onManage={onClose} />
+      <CategoryField categories={data.categories} value={cat} onChange={setCat} />
 
       <Field label="Payee">
         <TextInput

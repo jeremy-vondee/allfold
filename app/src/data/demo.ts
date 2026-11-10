@@ -144,8 +144,16 @@ export const INSTRUMENTS: Instrument[] = [
 
 /* The full category catalogue, so the demo opens on the same labels a fresh
    start seeds. Ids are derived from the name, so a demo transaction and a seeded
-   one point at the same category. */
-export const CATEGORIES: Category[] = catalogueCategories();
+   one point at the same category.
+
+   One label opens already deleted: "Health" is kept as a tombstone, named by the
+   history and the gym planned payment, so a fresh install shows what a deleted
+   category looks like without the user having to delete one first. Nothing is
+   re-pointed — the transactions still name it — so no figure changes; only the
+   label reads "(deleted)", and the Categories screen gains a DELETED section. */
+export const CATEGORIES: Category[] = catalogueCategories().map((c) =>
+  c.id === 'c_health' ? { ...c, deleted: true } : c,
+);
 
 /* ---- Transaction history ---- */
 

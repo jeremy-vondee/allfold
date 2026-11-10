@@ -12,7 +12,6 @@
 
    Figures blur themselves, not the frame — see ui/components.tsx. */
 
-import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
@@ -97,17 +96,19 @@ const TAB_TITLES: Record<string, { title: string; sub: string }> = {
 
 export function Root() {
   const { palette: p } = useTheme();
-  const { tab, route, stack } = useNav();
+  const { tab, route, stack, push, back } = useNav();
   const { onboarded } = useApp();
-  const [adding, setAdding] = React.useState(false);
 
-  // Editors are modal sheets. The screen they were opened from is the one below
-  // them on the stack, so it stays visible behind the sheet and closing the
-  // editor returns to it rather than to the tab.
-  const editorOnTop = !!route && isEditorRoute(route.name);
-  const baseRoute = editorOnTop ? (stack.length > 1 ? stack[stack.length - 2] : null) : route;
-  const pushed = baseRoute && !isEditorRoute(baseRoute.name) ? renderPushed(baseRoute) : null;
-  const editor = editorOnTop && route ? renderEditor(route) : null;
+  // Modals are sheets that sit over a screen rather than replacing it: the
+  // editors, and the add sheet. The screen below a modal is the one under it on
+  // the stack, so it stays visible behind the sheet and closing the sheet
+  // returns to it rather than to the tab. The add sheet rides the stack for the
+  // same reason an editor does — the category manager can be opened from inside
+  // it, and coming back must land on the sheet again, not on the tab behind it.
+  const modalOnTop = !!route && isModalRoute(route.name);
+  const baseRoute = modalOnTop ? (stack.length > 1 ? stack[stack.length - 2] : null) : route;
+  const pushed = baseRoute && !isModalRoute(baseRoute.name) ? renderPushed(baseRoute) : null;
+  const modal = modalOnTop && route ? renderModal(route, back) : null;
 
   // A pushed screen is titled after what it shows; a tab after the tab. An
   // editor is a sheet, so it carries its own title and needs none here.
@@ -147,9 +148,8 @@ export function Root() {
             </>
           )}
         </Screen>
-        <TabBar onAdd={() => setAdding(true)} />
-        {adding ? <AddSheet onClose={() => setAdding(false)} /> : null}
-        {editor}
+        <TabBar onAdd={() => push({ name: 'add', id: '' })} />
+        {modal}
       </View>
     </View>
   );
@@ -159,8 +159,19 @@ const EDITOR_ROUTES = [
   'editWallet', 'editAccount', 'editHolding', 'editPie', 'editTrade', 'editCategory', 'editTransaction', 'editTransfer',
 ] as const;
 
-function isEditorRoute(name: string): boolean {
-  return (EDITOR_ROUTES as readonly string[]).includes(name);
+/** Routes that render as a modal sheet over the screen below them. The editors,
+    plus the add sheet — see the note in `Root`. */
+function isModalRoute(name: string): boolean {
+  return name === 'add' || (EDITOR_ROUTES as readonly string[]).includes(name);
+}
+
+/** The modal sheets, each built from its route. `back` closes the sheet. */
+function renderModal(
+  route: NonNullable<ReturnType<typeof useNav>['route']>,
+  back: () => void,
+) {
+  if (route.name === 'add') return <AddSheet onClose={back} />;
+  return renderEditor(route);
 }
 
 /** The editor sheets, each built from its route. */
