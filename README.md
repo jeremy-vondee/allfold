@@ -135,7 +135,7 @@ To check your changes are sound:
 
 ```bash
 cd app
-npm test             # 588 tests, no network needed
+npm test             # 586 tests, no network needed
 npm run typecheck    # TypeScript, no output means clean
 ```
 
@@ -161,7 +161,7 @@ Its own test suite: `cd prototype && node test.js` (61 checks).
 | `app/src/screens/` | One file per screen. |
 | `app/src/logic/` | The parts worth testing: money, conversion, rates, quotes, mutations, persistence. No UI. |
 | `app/src/ui/` | The shell — status bar, app bar, tab bar — plus shared components, charts and theming. |
-| `app/tests/` | 588 tests across 22 files, run with `node --test`. No network access needed. |
+| `app/tests/` | 586 tests across 22 files, run with `node --test`. No network access needed. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step. |
 | `design/logo/` | Logo source and the generated SVG marks that became the app icon. |
 | `AGENTS.md` | Project memory: locked decisions, conventions, and the traps that have already bitten. Read this before changing anything structural. |

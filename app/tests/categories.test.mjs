@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CATEGORY_CATALOGUE, categoryId, catalogueCategories, categoryPath, descendantIds, flattenCategories, subcategoriesOf, topLevelCategories } from '../src/data/categories.ts';
+import { CATEGORY_CATALOGUE, categoryId, catalogueCategories, categoryPath, descendantIds, flattenCategories } from '../src/data/categories.ts';
 
 test('every category has a name, an emoji and a colour', () => {
   for (const c of CATEGORY_CATALOGUE) {
@@ -147,27 +147,6 @@ test('a flattened cycle is still listed, not dropped', () => {
   assert.deepEqual(flattenCategories(cats).map((f) => f.category.name).sort(), ['A', 'B']);
 });
 
-test('the category field offers top-level categories, not subcategories', () => {
-  const cats = [
-    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
-    { id: 'c_b', name: 'B', emoji: '🅱️', color: '#000000' },
-    { id: 'c_a1', name: 'A1', emoji: '1️⃣', color: '#000000', parentId: 'c_a' },
-  ];
-  assert.deepEqual(topLevelCategories(cats).map((c) => c.name), ['A', 'B']);
-  assert.deepEqual(subcategoriesOf(cats, 'c_a').map((c) => c.name), ['A1']);
-  assert.deepEqual(subcategoriesOf(cats, 'c_b'), []);
-});
-
-test('a subcategory whose parent is gone is offered at the top level', () => {
-  // Hand-edited or half-deleted data can leave a dangling parent. The label is
-  // still on the Categories screen, so the picker must still offer it.
-  const cats = [
-    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
-    { id: 'c_x', name: 'Orphan', emoji: '🏷️', color: '#000000', parentId: 'c_missing' },
-  ];
-  assert.deepEqual(topLevelCategories(cats).map((c) => c.name), ['A', 'Orphan']);
-});
-
 test('a deleted category is kept out of the pickers', () => {
   const cats = [
     { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
@@ -175,24 +154,26 @@ test('a deleted category is kept out of the pickers', () => {
     { id: 'c_a1', name: 'A1', emoji: '1️⃣', color: '#000000', parentId: 'c_a' },
     { id: 'c_a2', name: 'A2', emoji: '2️⃣', color: '#000000', parentId: 'c_a', deleted: true },
   ];
-  // A tombstone is not a label to file new money under, so neither list shows it.
-  assert.deepEqual(topLevelCategories(cats).map((c) => c.name), ['A']);
-  assert.deepEqual(subcategoriesOf(cats, 'c_a').map((c) => c.name), ['A1']);
+  // A tombstone is not a label to file new money under, so the picker drops it —
+  // and its whole subtree with it.
+  assert.deepEqual(flattenCategories(cats).map((f) => f.category.name), ['A', 'A1']);
 });
 
 test('the seeded investment subcategories hang off Investments', () => {
   const cats = catalogueCategories();
   const investments = cats.find((c) => c.name === 'Investments');
   assert.ok(investments, 'Investments is in the catalogue');
-  const children = subcategoriesOf(cats, investments.id).map((c) => c.name);
+  const flat = flattenCategories(cats);
+  const childNames = flat
+    .filter((f) => f.category.parentId === investments.id)
+    .map((f) => f.category.name);
   for (const name of ['Dividends', 'Capital Gains', 'Investment Fees', 'Brokerage Fees']) {
-    assert.ok(children.includes(name), `${name} is a subcategory of Investments`);
+    assert.ok(childNames.includes(name), `${name} is a subcategory of Investments`);
   }
   // The field must round-trip: a child's path runs through its parent, so the
   // picker shows where the choice lives rather than a bare leaf.
   const dividends = cats.find((c) => c.name === 'Dividends');
   assert.deepEqual(categoryPath(cats, dividends.id).map((c) => c.name), ['Investments', 'Dividends']);
-  const flat = flattenCategories(cats);
   const divRow = flat.find((f) => f.category.id === dividends.id);
   assert.equal(divRow.depth, 1);
   assert.equal(divRow.path, 'Investments › Dividends');

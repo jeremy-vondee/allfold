@@ -104,28 +104,6 @@ export function isDeleted(c: Category): boolean {
   return c.deleted === true;
 }
 
-/** The categories a picker should offer as top-level: every category that is not
-    itself a subcategory, plus any whose parent is missing. Deleted categories
-    are excluded — a tombstone is not something to file new money under.
-
-    A dangling child is offered at the top level rather than hidden — it is a
-    label the user can still see on the Categories screen, and dropping it would
-    make an existing transaction's category unreachable. */
-export function topLevelCategories(categories: readonly Category[]): Category[] {
-  const ids = new Set(categories.map((c) => c.id));
-  return categories.filter((c) => !isDeleted(c) && (!c.parentId || !ids.has(c.parentId)));
-}
-
-/** The subcategories directly under one category, in catalogue order.
-
-    Nesting may be several levels deep, so this returns only the *immediate*
-    children — a whole-subtree walk is `flattenCategories` (for a picker) or
-    `descendantIds` (for a guard). An empty list means the category has no
-    children. Deleted categories are excluded, for the same reason as above. */
-export function subcategoriesOf(categories: readonly Category[], parentId: string): Category[] {
-  return categories.filter((c) => c.parentId === parentId && !isDeleted(c));
-}
-
 /** The chain from a top-level category down to this one, root first.
 
     This is how a single field names a deeply nested choice: "Food & Dining ›
