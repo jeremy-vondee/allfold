@@ -1,6 +1,6 @@
 /* Allfold — importing transactions from another app.
 
-   Four formats so far. CSV came first, because it is the one every other app can
+   Five formats so far. CSV came first, because it is the one every other app can
    produce and the one whose shape cannot be assumed: a bank export, a Wallet by
    BudgetBakers export and a hand-kept spreadsheet are all "CSV" and none of them
    agrees on the column order, the date format or how a minus sign is written. So
@@ -10,11 +10,12 @@
    it is read straight into the same preview. OFX is the format banks emit; it also
    names its own fields, and carries no category. Excel is the odd one out: an
    .xlsx is a ZIP of XML rather than text, so it is read into the same table a CSV
-   gives (see `xlsx.ts`) and then reuses the CSV mapping path. `detectFormat`
-   decides which text reader a file needs from its contents, not its name; the
-   screen spots a workbook by its opening bytes before decoding anything. Nothing
-   here touches the store; it turns a file into a preview, and the screen decides
-   whether to commit it.
+   gives (see `xlsx.ts`) and then reuses the CSV mapping path. JSON is the same
+   idea — a JSON export from another app is turned into that table too, because the
+   shape of a record is the user's to map. `detectFormat` decides which text reader
+   a file needs from its contents, not its name; the screen spots a workbook by its
+   opening bytes before decoding anything. Nothing here touches the store; it turns
+   a file into a preview, and the screen decides whether to commit it.
 
    Everything is pure and takes its inputs explicitly, so the whole thing is
    testable in plain Node with no DOM: a file's bytes in, rows out. The DOM only
@@ -28,19 +29,23 @@ import { decimalsFor } from '../data/currencies.ts';
     Excel is not here: an .xlsx is a ZIP of XML, i.e. bytes rather than text, so it
     is told apart by its opening bytes (`looksLikeZip`, in `xlsx.ts`) before a file
     is ever decoded as text. */
-export type ImportFormat = 'csv' | 'qif' | 'ofx';
+export type ImportFormat = 'csv' | 'qif' | 'ofx' | 'json';
 
 /** Decide a file's format from its contents, not its name.
 
     Each format announces itself: OFX with an `<OFX>` tag (and, in the older
     SGML shape, a leading `OFXHEADER:` block), QIF with a `!Type:` header or a
-    line that is just `^`, and CSV with a delimiter on the first line. Reading
-    the contents rather than the extension means a file the user renamed still
-    reads correctly. A file that looks like none of them is left null, and the
-    screen falls back to CSV so the user can still map it by hand. */
+    line that is just `^`, CSV with a delimiter on the first line, and JSON with a
+    leading `{` or `[`. Reading the contents rather than the extension means a file
+    the user renamed still reads correctly. A file that looks like none of them is
+    left null, and the screen falls back to CSV so the user can still map it by
+    hand. */
 export function detectFormat(text: string): ImportFormat | null {
   const lines = text.split(/\r?\n/);
   const first = lines.find((l) => l.trim().length > 0)?.trim() ?? '';
+  // JSON first: a JSON document has no line-oriented shape, so the QIF `^` scan
+  // below could otherwise match a string value that happens to be a lone caret.
+  if (first.startsWith('{') || first.startsWith('[')) return 'json';
   if (/^OFXHEADER\s*:/i.test(first) || /<OFX\b/i.test(text)) return 'ofx';
   if (/^!\s*type:/i.test(first)) return 'qif';
   if (lines.some((l) => l.trim() === '^')) return 'qif';
@@ -153,6 +158,92 @@ export function parseCsv(text: string, delimiter?: string): CsvTable {
     return out;
   });
   return { headers, rows: data, delimiter: delim };
+}
+
+/* ---------------- JSON parsing ---------------- */
+
+/** Read a JSON export into a header row and data rows.
+
+    A JSON export has no fixed shape — that is the whole point of the format — so
+    this does not try to know one. It finds the list of records and turns each into
+    a row, exactly as a CSV or an Excel sheet does, and lets the mapping wizard
+    decide what the columns mean. Three shapes are accepted, because they are what
+    a "transactions" export actually looks like in the wild:
+
+    - an array of objects — `[{ "date": …, "amount": … }, …]`;
+    - an object wrapping one — `{ "transactions": [ … ] }`, where the first
+      array-of-objects value is taken;
+    - an array of arrays, the first row naming the columns — `[["Date","Amount"], …]`.
+
+    An object's keys, in the order the first record lists them, become the headers,
+    and each value is written as the text a cell would hold. A number keeps its
+    digits (`-42.1` stays `-42.1`) and a boolean becomes `true`/`false`, so the
+    amount and date readers downstream see what a CSV would have given them. A
+    nested object or array is left blank rather than dumped in as JSON: it is not a
+    value the mapping wizard can use, and showing `[object Object]` would be worse
+    than showing nothing. */
+export function parseJson(text: string): DataTable | null {
+  let root: unknown;
+  try {
+    root = JSON.parse(text);
+  } catch {
+    return null;
+  }
+
+  const records = recordArray(root);
+  if (records === null) return null;
+
+  // An array of arrays: the first row is the header, the rest are data.
+  if (records.every((r) => Array.isArray(r))) {
+    const all = records as unknown[][];
+    if (all.length === 0) return null;
+    const headers = (all[0] ?? []).map((h) => cellText(h).trim());
+    const rows = all.slice(1).map((r) => padTo(r.map(cellText), headers.length));
+    return { headers, rows, rowLines: rows.map((_, i) => i + 1) };
+  }
+
+  const objects = records.filter((r): r is Record<string, unknown> => isObject(r));
+  if (objects.length === 0) return null;
+
+  const headers: string[] = [];
+  for (const rec of objects) {
+    for (const key of Object.keys(rec)) if (!headers.includes(key)) headers.push(key);
+  }
+  const rows = objects.map((rec) => headers.map((h) => cellText(rec[h])));
+  return { headers, rows, rowLines: rows.map((_, i) => i + 1) };
+}
+
+/** The list of records inside a parsed JSON document, or null.
+
+    An array is taken as-is; an object is searched for the first value that is an
+    array of objects, so a wrapper key (`transactions`, `data`, `items`, …) is found
+    without the app having to know its name. */
+function recordArray(root: unknown): unknown[] | null {
+  if (Array.isArray(root)) return root;
+  if (isObject(root)) {
+    for (const value of Object.values(root)) {
+      if (Array.isArray(value) && value.some((v) => isObject(v))) return value;
+    }
+  }
+  return null;
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** A cell value as the text a CSV cell would hold. */
+function cellText(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  return '';
+}
+
+function padTo(row: string[], width: number): string[] {
+  const out = row.slice(0, width);
+  while (out.length < width) out.push('');
+  return out;
 }
 
 /* ---------------- column mapping ---------------- */

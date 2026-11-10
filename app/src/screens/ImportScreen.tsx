@@ -14,8 +14,8 @@
    one of them. The files are committed together, so either all of them land or
    none does.
 
-   A CSV or Excel file carries its column mapping and shows the mapping panel; a
-   QIF or OFX names its own fields and needs no mapping, so it shows a short note
+   A CSV, Excel or JSON file carries its column mapping and shows the mapping panel;
+   a QIF or OFX names its own fields and needs no mapping, so it shows a short note
    instead. The format is read from the file's contents, not its name — and an
    Excel workbook, being a ZIP of XML rather than text, is told apart by its first
    bytes before the file is decoded.
@@ -37,7 +37,7 @@ import { Text } from '../ui/Text';
 import { figure } from '../logic/money';
 import {
   buildImport, buildImportFromOfx, buildImportFromQif, detectFormat, guessMapping, isMappingUsable,
-  parseCsv, parseOfx, parseQif,
+  parseCsv, parseJson, parseOfx, parseQif,
   type ColumnMapping, type DataTable, type ImportResult, type OfxRecord, type QifRecord,
 } from '../logic/import';
 import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
@@ -54,14 +54,15 @@ import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
     which one is chosen — the mapping belongs to that sheet. */
 type PickedFile =
   | { format: 'csv'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping }
+  | { format: 'json'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping }
   | { format: 'xlsx'; name: string; sheets: Sheet[]; sheetIndex: number; currency: string; accountId: string; mapping: ColumnMapping }
   | { format: 'qif'; name: string; records: QifRecord[]; currency: string; accountId: string }
   | { format: 'ofx'; name: string; records: OfxRecord[]; currency: string; accountId: string };
 
-/** The table a file offers the mapping panel: a CSV's own, or the chosen sheet of
-    a workbook. */
+/** The table a file offers the mapping panel: a CSV's or JSON's own, or the chosen
+    sheet of a workbook. */
 function tableOf(f: PickedFile): DataTable {
-  return f.format === 'xlsx' ? f.sheets[f.sheetIndex] : f.format === 'csv' ? f.table : { headers: [], rows: [] };
+  return f.format === 'xlsx' ? f.sheets[f.sheetIndex] : f.format === 'csv' || f.format === 'json' ? f.table : { headers: [], rows: [] };
 }
 
 /** The file fields, in the order the mapping panel lists them. */
@@ -131,7 +132,14 @@ export function ImportScreen() {
       const format = detectFormat(text);
       if (format === 'qif') added.push({ format: 'qif', ...shared(f.name), records: parseQif(text) });
       else if (format === 'ofx') added.push({ format: 'ofx', ...shared(f.name), records: parseOfx(text) });
-      else {
+      else if (format === 'json') {
+        const table = parseJson(text);
+        if (table === null) {
+          setError(`“${f.name}” could not be read as JSON — no list of records was found in it.`);
+          continue;
+        }
+        added.push({ format: 'json', ...shared(f.name), table, mapping: guessMapping(table.headers) });
+      } else {
         const table = parseCsv(text);
         added.push({ format: 'csv', ...shared(f.name), table, mapping: guessMapping(table.headers) });
       }
@@ -209,9 +217,9 @@ export function ImportScreen() {
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Text style={[s.lede, { color: p.text2 }]}>
-        Import takes CSV, QIF, OFX and Excel files from another app — a bank export, a Wallet by
-        BudgetBakers export, a spreadsheet. Add one or more files, say what currency each is
-        in and which account it goes into, check what the app read, then import.
+        Import takes CSV, QIF, OFX, Excel and JSON files from another app — a bank export, a Wallet by
+        BudgetBakers export, a spreadsheet, a JSON dump. Add one or more files, say what currency
+        each is in and which account it goes into, check what the app read, then import.
       </Text>
 
       <SectionHead title="FILES" />
@@ -220,7 +228,7 @@ export function ImportScreen() {
       {files.length === 0 ? (
         <Card>
           <Text style={{ color: p.text2, fontSize: type.label }}>
-            No files yet. Add a CSV, QIF, OFX or Excel file to see its rows before anything is written.
+            No files yet. Add a CSV, QIF, OFX, Excel or JSON file to see its rows before anything is written.
           </Text>
         </Card>
       ) : null}
@@ -229,7 +237,7 @@ export function ImportScreen() {
         const preview = previews[i];
         const usable = fileUsable(f);
         const table = tableOf(f);
-        const rowCount = f.format === 'csv' || f.format === 'xlsx' ? table.rows.length : f.records.length;
+        const rowCount = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? table.rows.length : f.records.length;
         return (
           <Card key={`${f.name}-${i}`}>
             <View style={s.fileHead}>
@@ -241,7 +249,7 @@ export function ImportScreen() {
               </Pressable>
             </View>
             <Text style={[s.fileMeta, { color: p.text2 }]}>
-              {f.format === 'csv'
+              {f.format === 'csv' || f.format === 'json'
                 ? `${rowCount} data row${rowCount === 1 ? '' : 's'} · ${table.headers.length} column${table.headers.length === 1 ? '' : 's'}`
                 : f.format === 'xlsx'
                   ? `${rowCount} data row${rowCount === 1 ? '' : 's'} · ${table.headers.length} column${table.headers.length === 1 ? '' : 's'}${f.sheets.length > 1 ? ` · ${f.sheets.length} sheets` : ''}`
@@ -300,7 +308,9 @@ export function ImportScreen() {
                 <Text style={[s.hint, { color: p.text3 }]}>
                   {f.format === 'xlsx'
                     ? 'Matched from the sheet’s own header row. Change any that are wrong. The amount can be one signed column, or a money-out and a money-in pair.'
-                    : 'Matched from the file’s own header row. Change any that are wrong. The amount can be one signed column, or a money-out and a money-in pair.'}
+                    : f.format === 'json'
+                      ? 'Matched from the keys the records share. Change any that are wrong. The amount can be one signed column, or a money-out and a money-in pair.'
+                      : 'Matched from the file’s own header row. Change any that are wrong. The amount can be one signed column, or a money-out and a money-in pair.'}
                 </Text>
                 {FIELDS.map((field) => (
                   <Field key={field.key} label={field.label + (field.optional ? ' (optional)' : '')}>
@@ -329,7 +339,7 @@ export function ImportScreen() {
             ) : preview.rows.length === 0 ? (
               <Notice
                 message={
-                  f.format === 'csv' || f.format === 'xlsx'
+                  f.format === 'csv' || f.format === 'json' || f.format === 'xlsx'
                     ? 'No rows in this file could be read with these columns.'
                     : 'No rows in this file could be read.'
                 }
@@ -441,7 +451,7 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.csv,.qif,.ofx,.xlsx,text/csv,text/plain,application/qif,application/x-ofx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    input.accept = '.csv,.qif,.ofx,.xlsx,.json,text/csv,text/plain,application/qif,application/x-ofx,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     input.multiple = true;
     input.onchange = () => {
       const chosen = Array.from(input.files ?? []);
@@ -472,7 +482,7 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8
       <View style={s.pickRow}>
         <View style={s.pickMeta}>
           <Text style={[s.title, { color: p.text }]}>
-            {busy ? 'Reading…' : 'Add CSV, QIF, OFX or Excel files'}
+            {busy ? 'Reading…' : 'Add CSV, QIF, OFX, Excel or JSON files'}
           </Text>
           <Text style={[s.sub, { color: p.text2 }]}>
             {Platform.OS === 'web'

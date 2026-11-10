@@ -81,7 +81,7 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   pie: { title: 'Pie', sub: 'Target mix, drift and rebalance' },
   currency: { title: 'Currency', sub: 'One currency, its own books' },
   categories: { title: 'Categories', sub: 'Labels for transactions and budgets' },
-  import: { title: 'Import', sub: 'Bring in a CSV, QIF, OFX or Excel from another app' },
+  import: { title: 'Import', sub: 'Bring in a CSV, QIF, OFX, Excel or JSON from another app' },
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
