@@ -183,11 +183,12 @@ export interface Instrument {
 
 /** A category groups transactions for budgets and reports.
 
-    Categories nest one level deep: a top-level category may have
-    subcategories, but a subcategory cannot have its own children. That limit is
-    deliberate — the point of a subcategory is a finer label, not an arbitrary
-    tree, and one level keeps every screen (and the roll-up into reports) simple
-    enough to reason about at a glance. */
+    Categories nest to any depth: a category may have children, and those
+    children may have children of their own. The tree is what lets one person
+    file money as "Food & Dining › Coffee › Flat White" and another stop at
+    "Food & Dining", without either imposing a shape on the other. Every screen
+    that walks it (the picker, the categories page, the move guard) does so
+    recursively rather than assuming a fixed number of levels. */
 export interface Category {
   id: string;
   name: string;

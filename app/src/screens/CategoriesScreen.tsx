@@ -20,9 +20,9 @@
    not sit among the things that are.
 
    Every change goes through the same mutation layer as the rest of the app, so a
-   refusal (a subcategory that would go two levels deep, a budget still pointing
-   at the category) is shown in place rather than the tap appearing to do
-   nothing. */
+   refusal (a category that would end up under its own subtree, a budget still
+   pointing at the category) is shown in place rather than the tap appearing to
+   do nothing. */
 
 import { StyleSheet } from 'react-native';
 
@@ -32,6 +32,7 @@ import { Avatar, Card, Row, SectionHead, Tag } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
+import { descendantIds } from '../data/categories';
 import { Text } from '../ui/Text';
 
 export function CategoriesScreen() {
@@ -40,18 +41,20 @@ export function CategoriesScreen() {
   const { palette: p } = useTheme();
   const { data } = app;
 
-  // One level, so a category and its children are two plain lists rather than a
-  // recursive walk. A child whose parent has gone (a hand-edited blob) is
-  // treated as top-level rather than dropped, so nothing becomes unreachable.
+  // The list shows only the roots — a category with no parent, plus a category
+  // whose parent has gone (a hand-edited blob) so nothing becomes unreachable.
+  // Children are reached by tapping into a category, which is also where they
+  // are created; that keeps the list to the handful of things you label against.
   const live = data.categories.filter((c) => !c.deleted);
+  const byId = new Map(live.map((c) => [c.id, c]));
   const top = live.filter((c) => !c.parentId);
-  const childrenOf = (id: string) => live.filter((c) => c.parentId === id);
-  const orphans = live.filter(
-    (c) => c.parentId && !data.categories.some((x) => x.id === c.parentId && !x.deleted),
-  );
+  const orphans = live.filter((c) => c.parentId && !byId.has(c.parentId));
   const deleted = data.categories.filter((c) => c.deleted);
 
   const countFor = (id: string) => data.transactions.filter((t) => t.cat === id).length;
+  // The whole subtree, at any depth — a top-level category's row should say how
+  // much sits under it, not just the first level.
+  const subtreeSize = (id: string) => descendantIds(data.categories, id).size;
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -75,7 +78,7 @@ export function CategoriesScreen() {
       ) : (
         <Card>
           {[...top, ...orphans].map((c, i, arr) => {
-            const kids = childrenOf(c.id);
+            const kids = subtreeSize(c.id);
             return (
               <Row
                 key={c.id}
@@ -83,7 +86,7 @@ export function CategoriesScreen() {
                 onPress={() => nav.push({ name: 'editCategory', id: c.id })}
                 avatar={<Avatar label={c.emoji} />}
                 title={c.name}
-                subtitle={`${countFor(c.id)} transactions${kids.length ? ` · ${kids.length} subcategor${kids.length === 1 ? 'y' : 'ies'}` : ''}`}
+                subtitle={`${countFor(c.id)} transactions${kids ? ` · ${kids} subcategor${kids === 1 ? 'y' : 'ies'}` : ''}`}
                 right={<Text style={[s.chevron, { color: p.text3 }]}>›</Text>}
               />
             );
