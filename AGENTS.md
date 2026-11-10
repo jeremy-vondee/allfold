@@ -243,6 +243,9 @@ Two gotchas found while testing:
 - **PWA limits:** no Secure Enclave/Keystore, IndexedDB not encrypted at rest by
   default. Native is needed for hardware-backed keys.
 - **QIF is an open spec**; support it alongside CSV.
+- **OFX is what banks emit** (Open Financial Exchange). Two shapes in the wild:
+  the old SGML form (`OFXHEADER:` block, tags opened but never closed) and the XML
+  form. Read both by taking each tag's text up to the next `<`.
 
 ## GitHub / tooling gotchas
 
@@ -277,9 +280,10 @@ Two gotchas found while testing:
   snapshot.
 - `src/logic/mutate.ts` — every add/edit/delete, pure, returning `Result`.
 - `src/logic/import.ts` — file reading for import: CSV parsing, header→column
-  guessing, and QIF parsing, each turning text into the rows an import would
-  create. Pure and DOM-free; the screen reads the file into text at the edge and
-  hands the text in. `detectFormat` picks CSV or QIF from the file's own contents.
+  guessing, and QIF and OFX parsing, each turning text into the rows an import
+  would create. Pure and DOM-free; the screen reads the file into text at the edge
+  and hands the text in. `detectFormat` picks CSV, QIF or OFX from the file's own
+  contents.
 - `src/logic/store.ts` — the dataset: stored↔domain conversion, minor units,
   validation, seed, load/save. **The only file that converts to minor units.**
 - `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
@@ -1302,8 +1306,8 @@ an amount, or a quantity and a price, is refused by name.
 - **Notifications are not built.** Budget amber/red alerts and upcoming-payment
   reminders, each with a user-set lead time, are decided but unimplemented.
 - **Backup to Google Drive / Dropbox is not built.**
-- **Import reads CSV and QIF.** It takes multiple files at once and asks the
-  currency of each; OFX, XLSX and JSON are still to come.
+- **Import reads CSV, QIF and OFX.** It takes multiple files at once and asks the
+  currency of each; XLSX and JSON are still to come.
 - **Reports take any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
