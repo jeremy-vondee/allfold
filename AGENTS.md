@@ -610,10 +610,10 @@ These have all bitten. Each cost real debugging time.
   empty ledgers the user never asked for. `chosenCurrencies` is unit-tested; the
   `completeOnboarding` call is the thin part.
 - **Theme is deliberately not asked.** Onboarding stays one screen, so no theme
-  step exists — the app opens on the dark default and Settings switches it. The
-  earlier note here said it "follows the device from the start"; that changed when
-  dark became the default. "Not asked" is the invariant; what the unasked default
-  *is* lives in `ThemeProvider` (`DEFAULT_THEME`), not in onboarding.
+  step exists — the app opens on whatever `ThemeProvider`'s `DEFAULT_THEME` says
+  (`'system'`, so it follows the device) and Settings switches it. "Not asked" is
+  the invariant; what the unasked default *is* lives in `ThemeProvider`
+  (`DEFAULT_THEME`), not in onboarding.
 
 ### Categories and icons
 
@@ -764,11 +764,9 @@ Consequences built to:
   share one quote. Threading `exchange` through `Holding`, the mutation layer and
   `Quotes` is the fix if that ever matters.
 - **Price tracking is always on — it is not a setting.** Prices track
-  continuously; there is no toggle to switch them off. (The current build still
-  carries a `livePrices` toggle and a `quoteKey`; the decision is that tracking
-  is always on, so that toggle is to be removed.) The key that a provider needs
-  is held on-device and sent only to that provider; there is no server, so the
-  app cannot hide a key for the user.
+  continuously; there is no toggle to switch them off. The key that a provider
+  needs is held on-device and sent only to that provider; there is no server, so
+  the app cannot hide a key for the user.
 
 ### Logo and icons
 

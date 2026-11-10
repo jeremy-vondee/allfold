@@ -8,10 +8,6 @@ Delete an entry when its code change lands.
 
 | # | Change | Where the code is now | Kind |
 |---|--------|------------------------|------|
-| 1 | **Theme follows the system preference** (default becomes `system`) | `ThemeProvider.tsx` → `DEFAULT_THEME = 'dark'` | reverse a decision |
-| 2 | **Price tracking is always on** — remove the toggle and the key field | `Settings` carries `livePrices` + `quoteKey`; `quotes.ts` gated on them | reverse a decision |
-| 3 | **FX fee is entered by the user**; after a trade, ask whether to save it as their default | `orderSize.ts` → `T212_FX_FEE_RATE = 0.0015` hardcoded; `Editors.tsx` shows a fixed 0.15% | reverse a decision + rename |
-| 4 | **No default currency** — the user picks their first at onboarding; that becomes the primary | onboarding + `store.ts` seed default to GBP | reverse a decision |
 | 5 | **Sync is user-selectable** in Settings: auto-sync *or* never | decided as "required, no sync button" | reverse a decision |
 | 6 | **Backup to the user's own Google Drive / Dropbox** | not built | new |
 | 8 | **Notifications**: budget turns amber → notify, turns red → notify, upcoming planned payments → notify; each with a user-set lead time (day / hour / 30 min …) | not built | new |
@@ -23,7 +19,7 @@ Delete an entry when its code change lands.
 ## Doc-only items (no code change)
 
 - Audience is the general public, not one person — docs only.
-- Never mention Trading 212 or any broker — docs only (the code constant `T212_FX_FEE_RATE` is covered by item 3).
+- Never mention Trading 212 or any broker — docs only.
 - Write about the app in the present tense; never "built today" / "this session".
 
 ## Notes
