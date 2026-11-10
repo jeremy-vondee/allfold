@@ -292,6 +292,30 @@ Two gotchas found while testing:
   inline strings, styled serial dates, and both the 1900 and 1904 date systems.
 - `src/logic/store.ts` — the dataset: stored↔domain conversion, minor units,
   validation, seed, load/save. **The only file that converts to minor units.**
+- `src/logic/backup.ts` — export and restore: wraps a dataset in the backup
+  envelope (`buildBackup`), reads one back (`readBackup`), names the file
+  (`backupFilename`) and counts what is in it (`backupCounts`). It reuses the
+  store's own `toStored`/`parseStored` round-trip rather than inventing a second
+  format, so a backup and the saved dataset can never disagree. `BackupSource` is
+  `Parameters<typeof toStored>[0]`, so the two cannot drift.
+- `src/logic/samples.ts` — the **downloadable sample files**, one per import
+  format plus a sample backup. Built here rather than shipped as blobs, from the
+  same generators the tests read, so a sample cannot drift from the reader that
+  has to accept it: the CSV is a bank export with a money-out column, the QIF
+  carries category paths, the OFX is the SGML shape most banks write, the workbook
+  is assembled as real bytes (a ZIP of XML) with a styled serial date and a second
+  sheet, and the JSON has records whose keys disagree. Pure and DOM-free; the
+  screen turns a sample into a download, and `tests/samples.test.mjs` turns each
+  one back through its own reader and asserts it imports.
+- `src/ui/download.ts` — handing a file to the user on the web, once for both
+  screens: `saveFile` (bytes) and `saveTextFile` (UTF-8 text). Web-only by nature;
+  returns false off the web so the caller can say so rather than appear to work.
+- `src/ui/SampleFiles.tsx` — the sample files as UI, shared so the two places that
+  show them cannot drift: `useImportSamples()` builds the list once,
+  `SampleDownloadRow` is one row with its Download link, and `TrySampleCard` is
+  the whole card. Shown on the import screen, and on the Wallets home screen while
+  the ledger is still empty — so a first-time user can download a file and open
+  Import without hunting through Settings.
 - `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
   later).
 - `src/logic/text.ts` — pure string rules (first-letter `capitalise`). Kept out
@@ -1360,14 +1384,26 @@ an amount, or a quantity and a price, is refused by name.
 
 - **Notifications are not built.** Budget amber/red alerts and upcoming-payment
   reminders, each with a user-set lead time, are decided but unimplemented.
-- **Backup to Google Drive / Dropbox is not built.**
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
-  at once and asks the currency of each.
+  at once and asks the currency of each. Each format has a **downloadable sample
+  file** — one small valid file, built by `logic/samples.ts` from the same
+  generators the tests use — so the user can see the shape before trying their
+  own. A sample is a file to look at, not data in the ledger. The samples are
+  offered on the import screen, and on the Wallets home screen while the ledger is
+  still empty (the `TrySampleCard`), so a first-time user can download one and
+  open Import without going through Settings.
+- **Export and backup to a file is built** (phase 10a). Settings' "Export &
+  backup" writes the whole dataset to a plain JSON file and restores one back,
+  replacing what is on the device. The backup screen also offers a **sample
+  backup** (a backup of the demo ledger), so Restore can be tried without risking
+  the user's own data. The file is **not encrypted** — see phase 11.
+- **Backup to Google Drive / Dropbox is not built.**
 - **Reports take any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
   past date the user enters.
-- **No export, no sync, no encryption, no lock screen.** See the README
+- **No sync, no encryption, no lock screen.** Export and backup to a *file* is
+  built (phase 10a), but the file is plain JSON, not encrypted. See the README
   roadmap for the phase order.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
   make the app install to a home screen and open offline from the last good

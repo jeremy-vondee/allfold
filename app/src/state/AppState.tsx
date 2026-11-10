@@ -219,6 +219,12 @@ interface AppState {
   /** Erase all stored data and reload the seed. */
   resetData: () => void;
 
+  /** Replace everything on this device with a dataset read from a backup file.
+      Unlike the mutation setters this is not a merge — a restore *is* the new
+      ledger — so it writes through directly rather than going through `apply`,
+      and marks the data as the user's own so the sample banner does not show. */
+  restoreData: (data: LoadedData) => void;
+
   /** The currency the user thinks in. Exactly one, always. Wallets and the hero
       total use it. */
   primaryCurrency: CurrencyCode;
@@ -589,6 +595,20 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       // again even if it was dismissed before.
       setDemoDismissed(false);
       kv.set(K.demoDismissed, '0');
+    },
+
+    restoreData: (data) => {
+      // Persist first, then adopt: a store that rejects the write must not leave
+      // the screen showing a ledger that is not saved anywhere. `saveData`
+      // returns false rather than throwing, so a failed restore leaves the
+      // dataset exactly as it was.
+      if (!saveData(kv, data)) return;
+      setLoaded(data);
+      // A restored ledger is the user's own data, whatever the sample banner said
+      // before; the sample is no longer on screen.
+      setSeeded(false);
+      setDemoDismissed(true);
+      kv.set(K.demoDismissed, '1');
     },
 
     primaryCurrency,

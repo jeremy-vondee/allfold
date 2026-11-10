@@ -31,6 +31,7 @@ import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Card, SectionHead } from '../ui/components';
 import { Button, Field, ListPicker, Notice, currencyOptions } from '../ui/forms';
+import { SampleDownloadRow, useImportSamples } from '../ui/SampleFiles';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { Text } from '../ui/Text';
@@ -84,6 +85,10 @@ export function ImportScreen() {
   const [createMissing, setCreateMissing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
+  // The samples are built once by the shared hook — the workbook deflates its
+  // parts, so it is async — and held, so the list does not rebuild on every
+  // keystroke.
+  const samples = useImportSamples();
 
   const accounts = app.data.accounts;
   const accountOptions = accounts.map((a) => ({
@@ -221,6 +226,20 @@ export function ImportScreen() {
         BudgetBakers export, a spreadsheet, a JSON dump. Add one or more files, say what currency
         each is in and which account it goes into, check what the app read, then import.
       </Text>
+
+      <SectionHead title="NOT SURE WHAT TO EXPECT?" />
+      <Card>
+        <Text style={[s.title, { color: p.text }]}>Download a sample file</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          One small file in each format the app can read, so you can see the shape before you try your
+          own. Download one, then add it above exactly as you would a file from your bank.
+        </Text>
+        <View style={{ marginTop: 8 }}>
+          {samples.map((sample) => (
+            <SampleDownloadRow key={sample.format} sample={sample} />
+          ))}
+        </View>
+      </Card>
 
       <SectionHead title="FILES" />
       <FilePicker onFiles={addFiles} />

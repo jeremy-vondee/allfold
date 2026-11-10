@@ -16,6 +16,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Pill, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { RateNote } from '../ui/RateNote';
+import { TrySampleCard } from '../ui/SampleFiles';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
@@ -107,6 +108,14 @@ export function WalletsScreen() {
       ) : null}
 
       <RateNote age={app.ratesAge} stale={app.ratesAreStale} onRetry={app.refreshRates} />
+
+      {/* An empty ledger is the one place a first-time user needs a way in. A
+          sample file to download and import gives them something to try without
+          hunting through Settings, and it teaches the feature they will actually
+          use. Hidden once there is data, because then it is noise. */}
+      {data.transactions.length === 0 && data.accounts.length === 0 ? (
+        <TrySampleCard onOpenImport={() => nav.push({ name: 'import', id: '' })} />
+      ) : null}
 
       <Card>
         <View style={s.combinedHead}>

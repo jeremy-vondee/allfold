@@ -80,9 +80,18 @@ Worth stating plainly, because the screens exist but the wiring does not:
   missing.
 - **No notifications.** Budget amber/red alerts and upcoming-payment reminders —
   each with a user-set lead time — are decided but not built.
-- **No export or backup yet.** Nothing writes a backup out. Import reads every
-  format it promises — CSV, QIF, OFX, Excel (.xlsx) and JSON — and takes multiple
-  files at once, asking the currency of each.
+- **Export and backup to a file.** Settings' "Export & backup" writes everything
+  — every wallet, account, transaction, holding and budget — to a single JSON
+  file you keep, and reads one back to replace what is on this device. Import
+  reads every format it promises — CSV, QIF, OFX, Excel (.xlsx) and JSON — and
+  takes multiple files at once, asking the currency of each. Both screens offer a
+  **sample file to download**: one small valid file in each format on the import
+  screen, and a sample backup on the backup screen, so you can see the shape (or
+  try Restore) before touching your own data. The import samples also appear on
+  the Wallets home screen while the ledger is still empty, so a first-time user
+  can download one and open Import without going through Settings. A backup file
+  is **not encrypted** yet: it is exactly as private as the device it is saved to.
+  See "No backup to cloud storage yet" and phase 11.
 - **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
   in this browser or on this device only. The auto-lock control on Settings
   stores your choice but nothing is wired to it.
@@ -120,7 +129,7 @@ To check your changes are sound:
 
 ```bash
 cd app
-npm test             # 195 tests, no network needed
+npm test             # 569 tests, no network needed
 npm run typecheck    # TypeScript, no output means clean
 ```
 
@@ -146,7 +155,7 @@ Its own test suite: `cd prototype && node test.js` (61 checks).
 | `app/src/screens/` | One file per screen. |
 | `app/src/logic/` | The parts worth testing: money, conversion, rates, quotes, mutations, persistence. No UI. |
 | `app/src/ui/` | The shell — status bar, app bar, tab bar — plus shared components, charts and theming. |
-| `app/tests/` | 436 tests across 16 files, run with `node --test`. No network access needed. |
+| `app/tests/` | 569 tests across 21 files, run with `node --test`. No network access needed. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step. |
 | `design/logo/` | Logo source and the generated SVG marks that became the app icon. |
 | `AGENTS.md` | Project memory: locked decisions, conventions, and the traps that have already bitten. Read this before changing anything structural. |
@@ -175,6 +184,7 @@ Two conventions matter when reading the code:
 | 8 | Prices: delayed quotes behind one seam | done |
 | 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | not started |
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
+| 10a | Export and backup to a file (plain JSON, unencrypted) | done |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
 | 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | not started |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |
@@ -224,8 +234,10 @@ Phase 11 above. What is true now:
 - Secrets are kept out of the repository; `.gitignore` covers the usual suspects.
 
 What is **not** true yet, and should not be assumed: there is no encryption at
-rest, no passphrase, no lock, and no backup. Anyone with access to the browser
-profile can read the data.
+rest, no passphrase and no lock. A backup file can be written and restored, but
+it is **plain JSON, not encrypted** — anyone who opens it reads your figures. The
+backup that is encrypted at rest arrives with the security work (phase 11).
+Anyone with access to the browser profile can read the data.
 
 ## Licence
 

@@ -80,9 +80,15 @@ cloud.
   logic is written and tested, the screens are missing.
 - **No notifications** — budget amber/red alerts and upcoming-payment reminders,
   each with a user-set lead time, are decided but unbuilt.
-- **No import or export** — nothing reads CSV/QIF/OFX/XLSX/JSON, nothing writes a
-  backup. Import, when built, takes multiple files at once and asks the currency
-  of each.
+- **Import and export are built.** Import reads CSV/QIF/OFX/XLSX/JSON, takes
+  multiple files at once and asks the currency of each; each format has a
+  downloadable sample file so the shape is visible before the user's own file is
+  tried. The samples also appear on the Wallets home screen while the ledger is
+  empty, so a first-time user can download one and open Import. Export writes the
+  whole dataset to a plain JSON backup file and restores one back, replacing what
+  is on the device; a sample backup is offered so a restore can be tried without
+  risking the user's own data. The backup file is **not encrypted** yet — that
+  arrives with the security work.
 - **No accounts or sync** — no sign-in, no encryption, no lock screen. Data lives
   in this browser or device only.
 - **No cloud backup yet** — Google Drive and Dropbox are planned.
@@ -128,7 +134,8 @@ reasons in `AGENTS.md` → "Locked decisions".
 | Flip to hide | Yes — motion sensors, foreground only |
 | Themes | light / dark / system; follows the system preference by default |
 | Price tracking | Always on — not user-switchable |
-| Import | Multiple files at once; the app asks each file's currency, then imports. CSV (mapping wizard) → QIF → OFX → XLSX → JSON |
+| Import | Multiple files at once; the app asks each file's currency, then imports. CSV (mapping wizard) → QIF → OFX → XLSX → JSON. A downloadable sample file per format, so the shape is visible before the user's own file is tried; the samples also appear on the Wallets home screen while the ledger is empty |
+| Export & backup | Writes the whole dataset to a single plain JSON file the user keeps, and restores one back, replacing what is on the device. A sample backup is offered so Restore can be tried safely. Not encrypted yet |
 | Reports | The user picks the window: named periods, or a custom time frame of their own (e.g. 4 days, 2 weeks, 2 years); and can compare against a past date |
 
 ## 6. The standing amendments

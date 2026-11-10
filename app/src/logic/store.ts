@@ -483,7 +483,14 @@ export function singleCurrencyWallets(
 /* ---------------- conversion between the two shapes ---------------- */
 
 /** Domain data -> stored shape, converting every amount to minor units. */
-export function toStored(data: LoadedData): StoredData {
+export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoices'> & {
+  /** Optional here, though required on `LoadedData`: a dataset built before
+      transfers, trades or invoices existed — and `FinanceData`, which a screen
+      holds — simply has none. Absent is an empty list, not an error. */
+  transfers?: Transfer[];
+  trades?: Trade[];
+  invoices?: Invoice[];
+}): StoredData {
   return {
     version: 1,
     catalogueVersion: CATALOGUE_VERSION,
@@ -524,7 +531,7 @@ export function toStored(data: LoadedData): StoredData {
           amountMinor: toMinor(t.amount, currency),
         };
       }),
-    transfers: data.transfers
+    transfers: (data.transfers ?? [])
       // Same rule: a leg with no account has no currency, so the transfer is
       // dropped rather than stored as a GBP amount it may never have been.
       .filter((t) =>
@@ -576,7 +583,7 @@ export function toStored(data: LoadedData): StoredData {
       if (p.unused) s.unused = true;
       return s;
     }),
-    invoices: data.invoices.map((i) => {
+    invoices: (data.invoices ?? []).map((i) => {
       const s: StoredInvoice = {
         id: i.id, payee: i.payee, amountMinor: toMinor(i.amount, i.currency),
         currency: i.currency, due: i.due, note: i.note,

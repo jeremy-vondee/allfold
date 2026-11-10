@@ -31,6 +31,9 @@ export type Route =
   /** Import transactions from another app's CSV export. Its id is unused, kept
       so every route stays a plain (name, id) pair. */
   | { name: 'import'; id: string }
+  /** Export a backup file, or restore one. Its id is unused, kept so every route
+      stays a plain (name, id) pair. */
+  | { name: 'backup'; id: string }
   /** Editors. `id` is the thing being edited, or a sentinel for "new": the
       editors read it, so the route stays a plain (name, id) pair. */
   | { name: 'editWallet'; id: string }
