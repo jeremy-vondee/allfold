@@ -603,16 +603,29 @@ These have all bitten. Each cost real debugging time.
 
 ### Categories and icons
 
-- **"Add category" always makes a main category; to make a subcategory you tap the
-  category first and add it there.** That is the whole flow. It replaced the old
-  one (a Parent picker on every add, plus inline "+ Sub"/"✕" buttons).
-  `CategoryEditor` lives in `app/src/screens/CategoryEditor.tsx` (it outgrew
-  `Editors.tsx`). Add = Name/Icon/Colour, no Parent field. Edit = the same sheet
-  plus a **Subcategories** section, with the Move field appearing only on a main
-  category with no children (it exists to undo a mistake). Add subcategory
-  (`new:<parentId>` route) fixes the parent and names it in the subtitle. The
-  Categories list is tap-through only — no inline delete; deleting happens on the
-  sheet behind its own confirm step.
+- **Categories nest to any depth; the picker is one field, not two.** A category
+  may have children, and those children may have children. The form can no longer
+  be a "Category + Subcategory" pair, because a pair only reaches two levels: the
+  whole tree is offered in a single `ListPicker`, parents before their children,
+  children indented by `depth`, and each row's `hint` is its parent path
+  (`Investments › Dividends`). `CategoryField` (`ui/forms.tsx`) builds it from
+  `flattenCategories` (`data/categories.ts`), which walks the tree depth-first and
+  falls back to listing anything unreachable (an orphan or a hand-edited cycle) at
+  the top rather than dropping it. The stored value is still one `cat` string —
+  whatever depth the user picks — so nothing downstream changes.
+- **"Add category" makes a main category; to make a subcategory you tap the
+  category first and add it there.** `CategoryEditor` lives in
+  `app/src/screens/CategoryEditor.tsx`. Add = Name/Icon/Colour, no Parent field.
+  Edit = the same sheet plus a **Subcategories** section — now on *every* existing
+  category, not only top-level ones, since a child can hold children of its own.
+  Add subcategory (`new:<parentId>` route) fixes the parent and names it in the
+  subtitle. The Categories list is tap-through only — no inline delete; deleting
+  happens on the sheet behind its own confirm step. The list's "N subcategories"
+  count is the whole subtree (`descendantIds`), not just the first level.
+- **A category can move anywhere except under its own subtree.** `updateCategory`
+  bars a destination inside the category's own descendants (`descendantIds`), which
+  would make a loop; otherwise a category — children and all — may be re-parented
+  freely. There is no longer a "one level deep" refusal.
 - **Duplicate names are refused among siblings.** `addCategory`/`updateCategory`
   reject a name that already exists under the same parent (case- and
   space-insensitive, via `sameName`). Two "Coffee" under *different* parents is

@@ -16,7 +16,6 @@ Delete an entry when its code change lands.
 | 6 | **Backup to the user's own Google Drive / Dropbox** | not built | new |
 | 8 | **Notifications**: budget turns amber → notify, turns red → notify, upcoming planned payments → notify; each with a user-set lead time (day / hour / 30 min …) | not built | new |
 | 9 | **Import takes multiple files at once**; the app asks the currency of each, then imports | not built | new |
-| 11 | **Categories can have children** (more than one level deep) | `mutate.ts#addCategory` **refuses** a parent that is itself a child ("A subcategory cannot have its own subcategories"); `types.ts` documents one-level-only | reverse a decision |
 | 12 | **PWA is installable** — manifest + service worker | no manifest or service worker | new |
 | 15 | **Replace long chip rows with dropdowns** wherever there are lots of chips | `Chip` rows in Reports (currency/period/compare/trend), Invest (view/group/kind), and the add sheet; a `ListPicker` dropdown already exists (`forms.tsx`) | change |
 | 16 | **Add motion where it is suitable** — e.g. the bottom sheet follows the finger as it is dragged down, plus other tasteful motion (sheet/tab transitions, list entry, figure changes) | today only the `Modal` `animationType="slide"`, a 0.99 card press-scale and a row fade; no `Animated`, no animation library | new |
@@ -34,11 +33,9 @@ Delete an entry when its code change lands.
   must keep that behaviour; only the *source* of the number changes.
 - Item 10: the existing named periods stay; the custom frame is added *beside*
   them, not instead of them.
-- Item 11: allowing arbitrary depth means every roll-up (reports, budgets) has to
-  walk the tree, not assume two levels — check `finance.ts` roll-ups too. The
-  `CategoryEditor` also assumes two levels: its "Move" field shows only on a main
-  category with no children, and the add flow is "tap a category, then add under
-  it". Both need revisiting.
+- Item 14: `Sheet` is used by every editor and the add sheet, so one drag-to-dismiss
+  change covers all of them. The `Modal` uses `animationType="slide"`; dragging
+  needs a gesture (PanResponder/Animated) and must respect reduced-motion.
 - Item 15: "lots of chips" is the trigger — a short fixed choice (e.g. the 2–3
   Expense/Income/Transfer chips) can stay chips. The long ones (currency, period,
   compare, trend, view/group/kind) become dropdowns. Reuse `ListPicker`; do not

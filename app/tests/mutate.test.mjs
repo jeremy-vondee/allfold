@@ -729,12 +729,16 @@ test('a subcategory is added under its parent', () => {
   assert.equal(coffee.parentId, 'c_food');
 });
 
-test('a subcategory of a subcategory is refused', () => {
+test('a subcategory of a subcategory is allowed, to any depth', () => {
   const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
   const coffee = d.categories.find((c) => c.name === 'Coffee');
-  // One level only: nesting is a finer label, not an arbitrary tree.
-  const r = addCategory(d, { name: 'Flat white', emoji: '☕', color: '#8b5e3c', parentId: coffee.id });
-  assert.equal(r.ok, false);
+  // Nesting is a finer label, so a category may hold children at any depth.
+  const two = ok(addCategory(d, { name: 'Flat white', emoji: '☕', color: '#8b5e3c', parentId: coffee.id })).data;
+  const flat = two.categories.find((c) => c.name === 'Flat white');
+  assert.equal(flat.parentId, coffee.id);
+  // And a third level under that.
+  const three = ok(addCategory(two, { name: 'Oat flat white', emoji: '☕', color: '#8b5e3c', parentId: flat.id })).data;
+  assert.equal(three.categories.find((c) => c.name === 'Oat flat white').parentId, flat.id);
 });
 
 test('a category with a subcategory is not deleted', () => {
@@ -751,11 +755,23 @@ test('a category cannot be moved under itself', () => {
   assert.equal(r.ok, false);
 });
 
-test('a category with children cannot be moved under another', () => {
+test('a category may be moved under another, even with children of its own', () => {
   const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
-  // Moving c_food under c_pay would put Coffee two levels deep.
-  const r = updateCategory(d, 'c_food', { parentId: 'c_pay' });
+  // Moving c_food (which has the child Coffee) under c_pay is fine now: nesting
+  // is to any depth, so the subtree simply travels with it.
+  const next = ok(updateCategory(d, 'c_food', { parentId: 'c_pay' })).data;
+  assert.equal(next.categories.find((c) => c.id === 'c_food').parentId, 'c_pay');
+  // The child still points at its parent, which has only moved.
+  assert.equal(next.categories.find((c) => c.name === 'Coffee').parentId, 'c_food');
+});
+
+test('a category cannot be moved under one of its own descendants', () => {
+  const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  const coffee = d.categories.find((c) => c.name === 'Coffee');
+  // Moving Food under its own child would make a loop.
+  const r = updateCategory(d, 'c_food', { parentId: coffee.id });
   assert.equal(r.ok, false);
+  assert.match(r.error, /own subcategor/i);
 });
 
 test('a subcategory moves back to the top level with parentId null', () => {

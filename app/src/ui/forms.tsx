@@ -30,7 +30,7 @@ import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
 import { parseYmd, ymd, daysInMonth } from '../logic/finance';
 import { useNav } from '../state/nav';
-import { splitCategoryId, subcategoriesOf, topLevelCategories } from '../data/categories';
+import { flattenCategories } from '../data/categories';
 import type { Category } from '../types';
 
 /* Re-exported so the inputs built by hand (the payee field) reach the same rule
@@ -319,106 +319,68 @@ export function Choice<T extends string>({
   );
 }
 
-/** The options for a Category field that has a Subcategory field beside it: the
-    top-level categories only. Subcategories are chosen in their own field, so
-    offering them here too would give two ways to set one value. */
-export function parentCategoryOptions(
-  categories: readonly Category[],
-): readonly ListOption[] {
-  return topLevelCategories(categories).map((c) => ({
-    value: c.id,
-    label: c.name,
-    lead: c.emoji,
-  }));
+/** The whole category tree as options for one picker, each indented by its depth
+    and carrying its parent path as the hint. Shared by every category field, so
+    the tree is walked once. */
+export function categoryOptions(categories: readonly Category[]): readonly ListOption[] {
+  return flattenCategories(categories).map(({ category: c, depth, path }) => {
+    const parents = path.split(' › ');
+    parents.pop();
+    return {
+      value: c.id,
+      label: c.name,
+      lead: c.emoji,
+      ...(parents.length ? { hint: parents.join(' › ') } : {}),
+      depth,
+    };
+  });
 }
 
-/** Choose a category, and — when that category has any — a subcategory under it.
+/** Choose a category from the whole tree, in one field.
 
-    One stored id comes out. The two fields are a way of *choosing* the id, not
-    two values: pick a subcategory and the id is the subcategory's; leave it as
-    "None" and the id is the category's own. That keeps the rest of the app on a
-    single `cat` string, and a transaction filed under "Investments" stays valid
-    whether or not the user drills in.
+    Categories nest to any depth, so a "category, then subcategory" pair of fields
+    no longer fits: it can only ever reach two levels. Instead the tree is offered
+    as one list — parents before their children, children indented — and the
+    stored id is whatever the user picks, at whatever depth. The app keeps working
+    on a single `cat` string, so a transaction filed under "Investments" stays
+    valid whether or not the user drills into "Investments › Dividends".
 
-    The Subcategory field appears only when there is something to put in it.
-    Showing an empty picker on every category would be a form of dead controls.
-
-    The nesting is drawn once, here: the Category field holds the parents, and the
-    Subcategory field holds the children of the one selected. A single flat list
-    with headings was the other option, but it cannot show the subcategory of the
-    chosen category without also showing every other category's. */
+    The current value's own path is shown on the trigger, so a deep choice reads
+    as "Food & Dining › Coffee" rather than as a bare leaf with no context. */
 export function CategoryField({
   categories,
   value,
   onChange,
   label = 'Category',
-  subLabel = 'Subcategory',
 }: {
   categories: readonly Category[];
   value: string;
   onChange: (id: string) => void;
   label?: string;
-  subLabel?: string;
 }) {
-  const { parentId, childId } = splitCategoryId(categories, value);
-  const children = subcategoriesOf(categories, parentId);
-  const parentName = categories.find((c) => c.id === parentId)?.name ?? 'the category';
+  const options = categoryOptions(categories);
 
   // A transaction may still name a category the user has since deleted. It is
   // not in the picker's list, but the field must still show what the row shows,
   // so the current value is added back as a one-off option — marked deleted, and
   // gone the moment the user picks something else.
-  const options = parentCategoryOptions(categories);
-  const current = categories.find((c) => c.id === parentId);
+  const current = categories.find((c) => c.id === value);
   const shown =
-    current && current.deleted && !options.some((o) => o.value === parentId)
-      ? [{ value: parentId, label: current.name, lead: current.emoji, hint: 'Deleted' }, ...options]
+    current && current.deleted && !options.some((o) => o.value === value)
+      ? [{ value, label: current.name, lead: current.emoji, hint: 'Deleted' }, ...options]
       : options;
 
-  // A deleted subcategory the current value still names. It is shown so the
-  // field matches the row, and the Subcategory field is kept open for it even
-  // when there are no live children left — otherwise the value would be set but
-  // invisible, and there would be no way to see or change it.
-  const ghostChild = childId ? categories.find((c) => c.id === childId) : undefined;
-
   return (
-    <>
-      <Field label={label} action={<ManageCategoriesLink />}>
-        <ListPicker
-          options={shown}
-          value={parentId}
-          // The stored id becomes the parent's, which drops any subcategory: the
-          // old one belongs to a different parent and would file the transaction
-          // under a category the user is no longer looking at.
-          onChange={onChange}
-          placeholder="Pick a category"
-          searchPlaceholder="Search categories"
-          accessibilityLabel={label}
-        />
-      </Field>
-      {children.length > 0 || ghostChild ? (
-        <Field label={subLabel}>
-          <ListPicker
-            options={[
-              // The way back to the bare category. A subcategory is optional, and
-              // once one is chosen there has to be a way to un-choose it.
-              { value: '', label: 'None', lead: '▫️', hint: `Just ${parentName}` },
-              // A deleted subcategory the transaction still names, shown so the
-              // field matches the row; picking anything else drops it.
-              ...(ghostChild
-                ? [{ value: ghostChild.id, label: ghostChild.name, lead: ghostChild.emoji, hint: 'Deleted' }]
-                : []),
-              ...children.map((c) => ({ value: c.id, label: c.name, lead: c.emoji })),
-            ]}
-            value={childId}
-            onChange={(id) => onChange(id || parentId)}
-            placeholder="None"
-            searchPlaceholder="Search subcategories"
-            accessibilityLabel={subLabel}
-          />
-        </Field>
-      ) : null}
-    </>
+    <Field label={label} action={<ManageCategoriesLink />}>
+      <ListPicker
+        options={shown}
+        value={value}
+        onChange={onChange}
+        placeholder="Pick a category"
+        searchPlaceholder="Search categories"
+        accessibilityLabel={label}
+      />
+    </Field>
   );
 }
 
@@ -437,12 +399,15 @@ export function currencyOptions(): readonly ListOption[] {
 }
 
 /** One row of a `ListPicker`. `lead` is the emoji or flag shown on the left;
-    `hint` is the muted second line. */
+    `hint` is the muted second line; `depth` indents the row so a hierarchy reads
+    as one — the category tree is several levels deep and is offered in a single
+    list, so the nesting is shown by indentation rather than by extra fields. */
 export interface ListOption {
   value: string;
   label: string;
   hint?: string;
   lead?: string;
+  depth?: number;
 }
 
 /** Pick one option from a long list.
@@ -535,6 +500,7 @@ export function ListPicker({
                     style={[
                       s.pickerRow,
                       { borderColor: p.border },
+                      o.depth ? { paddingLeft: 14 + o.depth * 18 } : null,
                       i === shown.length - 1 && s.pickerRowLast,
                       on && { backgroundColor: p.accentSoft },
                     ]}

@@ -187,12 +187,11 @@ test('the seeded categories are all unique and usable', () => {
   for (const c of fresh.categories) {
     assert.ok(c.name.trim().length > 0, 'a seeded category has no name');
     assert.ok(c.emoji.trim().length > 0, `${c.name} has no emoji`);
-    // Nesting is one level deep, so a parent must exist and must itself be
-    // top-level. A dangling or two-deep parent would break every roll-up.
+    // A parent must exist; the tree may be any depth, so a parent being a child
+    // itself is fine. A dangling parent would break every roll-up.
     if (c.parentId !== undefined) {
       const parent = byId.get(c.parentId);
       assert.ok(parent, `${c.name} names a parent that is not in the catalogue`);
-      assert.equal(parent.parentId, undefined, `${c.name} nests two levels deep`);
     }
   }
   // Names are unique among siblings — the rule `addCategory` enforces. A
