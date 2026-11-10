@@ -1,6 +1,6 @@
 /* Allfold — importing transactions from another app.
 
-   Three formats so far. CSV came first, because it is the one every other app can
+   Four formats so far. CSV came first, because it is the one every other app can
    produce and the one whose shape cannot be assumed: a bank export, a Wallet by
    BudgetBakers export and a hand-kept spreadsheet are all "CSV" and none of them
    agrees on the column order, the date format or how a minus sign is written. So
@@ -8,14 +8,17 @@
    row, proposes a mapping, and lets the user correct it before anything is
    written. QIF came next, and needs none of that: its fields name themselves, so
    it is read straight into the same preview. OFX is the format banks emit; it also
-   names its own fields, and carries no category. `detectFormat` decides which
-   reader a file needs from its contents, not its name. Nothing here touches the
-   store; it turns text into a preview, and the screen decides whether to commit
-   it.
+   names its own fields, and carries no category. Excel is the odd one out: an
+   .xlsx is a ZIP of XML rather than text, so it is read into the same table a CSV
+   gives (see `xlsx.ts`) and then reuses the CSV mapping path. `detectFormat`
+   decides which text reader a file needs from its contents, not its name; the
+   screen spots a workbook by its opening bytes before decoding anything. Nothing
+   here touches the store; it turns a file into a preview, and the screen decides
+   whether to commit it.
 
    Everything is pure and takes its inputs explicitly, so the whole thing is
-   testable in plain Node with no DOM: a file's text in, rows out. The DOM only
-   appears at the very edge, where a file is read into text. */
+   testable in plain Node with no DOM: a file's bytes in, rows out. The DOM only
+   appears at the very edge, where a file is read. */
 
 import type { CurrencyCode } from '../types.ts';
 import { decimalsFor } from '../data/currencies.ts';
@@ -259,10 +262,10 @@ export function parseAmount(raw: string, currency: CurrencyCode): number {
   const lastComma = s.lastIndexOf(',');
   let decimalPos = -1;
   const candidate = Math.max(lastDot, lastComma);
+  // A 0-decimal currency (yen, won) writes no decimals, so every separator is
+  // grouping and this is skipped: "1,234" and "1.234" are both 1234.
   if (candidate !== -1 && decimals > 0) {
     const after = s.length - candidate - 1;
-    // A 0-decimal currency (yen, won) writes no decimals, so every separator is
-    // grouping: "1,234" is 1234 and "1.234" is 1234.
     if (after === decimals || (after < decimals && after !== 3)) decimalPos = candidate;
   }
 
@@ -379,8 +382,8 @@ export interface ImportResult {
 
 /** A name→id lookup over the live categories, case- and space-insensitive.
 
-    Shared by the CSV and QIF builders so a file's category name is matched the
-    same way whichever format it arrived in. A deleted category is never
+    Shared by the CSV, QIF and Excel builders so a file's category name is matched
+    the same way whichever format it arrived in. A deleted category is never
     matched — an import must not file a row under a label the user has removed. */
 function liveCategoryLookup(
   categories: readonly { id: string; name: string; deleted?: boolean }[],
@@ -393,7 +396,7 @@ function liveCategoryLookup(
   };
 }
 
-/** Turn mapped CSV rows into transactions for one account's currency.
+/** Turn mapped table rows into transactions for one account's currency.
 
     A row is used only when it has a readable date and a non-zero amount; every
     other row is returned in `skipped` with the reason, so the count the screen
