@@ -1,15 +1,17 @@
 /* Allfold — importing transactions from another app.
 
-   Two formats so far. CSV came first, because it is the one every other app can
+   Three formats so far. CSV came first, because it is the one every other app can
    produce and the one whose shape cannot be assumed: a bank export, a Wallet by
    BudgetBakers export and a hand-kept spreadsheet are all "CSV" and none of them
    agrees on the column order, the date format or how a minus sign is written. So
    the CSV importer does not guess once and hope — it reads the file's own header
    row, proposes a mapping, and lets the user correct it before anything is
    written. QIF came next, and needs none of that: its fields name themselves, so
-   it is read straight into the same preview. `detectFormat` decides which reader
-   a file needs from its contents, not its name. Nothing here touches the store;
-   it turns text into a preview, and the screen decides whether to commit it.
+   it is read straight into the same preview. OFX is the format banks emit; it also
+   names its own fields, and carries no category. `detectFormat` decides which
+   reader a file needs from its contents, not its name. Nothing here touches the
+   store; it turns text into a preview, and the screen decides whether to commit
+   it.
 
    Everything is pure and takes its inputs explicitly, so the whole thing is
    testable in plain Node with no DOM: a file's text in, rows out. The DOM only
@@ -19,18 +21,20 @@ import type { CurrencyCode } from '../types.ts';
 import { decimalsFor } from '../data/currencies.ts';
 
 /** The file formats the importer can read. */
-export type ImportFormat = 'csv' | 'qif';
+export type ImportFormat = 'csv' | 'qif' | 'ofx';
 
 /** Decide a file's format from its contents, not its name.
 
-    A QIF file announces itself with a `!Type:` header, and every QIF record ends
-    with a line that is just `^` — either is a stronger signal than an extension
-    the user may have renamed. A first line carrying a delimiter is CSV; a file
-    that looks like neither is left null, and the screen falls back to CSV so the
-    user can still map it by hand. */
+    Each format announces itself: OFX with an `<OFX>` tag (and, in the older
+    SGML shape, a leading `OFXHEADER:` block), QIF with a `!Type:` header or a
+    line that is just `^`, and CSV with a delimiter on the first line. Reading
+    the contents rather than the extension means a file the user renamed still
+    reads correctly. A file that looks like none of them is left null, and the
+    screen falls back to CSV so the user can still map it by hand. */
 export function detectFormat(text: string): ImportFormat | null {
   const lines = text.split(/\r?\n/);
   const first = lines.find((l) => l.trim().length > 0)?.trim() ?? '';
+  if (/^OFXHEADER\s*:/i.test(first) || /<OFX\b/i.test(text)) return 'ofx';
   if (/^!\s*type:/i.test(first)) return 'qif';
   if (lines.some((l) => l.trim() === '^')) return 'qif';
   if (/[,;\t|]/.test(first)) return 'csv';
@@ -606,4 +610,124 @@ export function buildImportFromQif(
     skipped,
     unmatchedCategories: [...unmatched.entries()].map(([name, count]) => ({ name, count })),
   };
+}
+
+/* ---------------- OFX parsing ---------------- */
+
+/** One OFX transaction: its leaf fields, keyed by tag name.
+
+    OFX has two shapes in the wild — the old SGML form (OFX 1.x), which opens
+    `<TAG>` and never closes it, and the XML form (OFX 2.x), which closes every
+    tag. A transaction's fields are all leaves, so one pattern reads both: a tag
+    and the text up to the next `<`, whether that next `<` opens the following
+    field or closes this one. */
+export interface OfxRecord {
+  /** 1-based line where `<STMTTRN>` begins, so the preview and the error agree. */
+  line: number;
+  fields: Record<string, string>;
+}
+
+/** Read OFX text into its bank transactions.
+
+    Only `<STMTTRN>` blocks are taken — the statement's transactions. Everything
+    else the file carries (the account, the balance, the ledger summary) is left
+    behind, because the app already knows which account the rows go into. */
+export function parseOfx(text: string): OfxRecord[] {
+  const opens: { index: number; length: number }[] = [];
+  const re = /<STMTTRN>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) opens.push({ index: m.index, length: m[0].length });
+
+  const records: OfxRecord[] = [];
+  for (let i = 0; i < opens.length; i++) {
+    const from = opens[i].index + opens[i].length;
+    const to = i + 1 < opens.length ? opens[i + 1].index : text.length;
+    const block = text.slice(from, to);
+
+    const fields: Record<string, string> = {};
+    const leaf = /<([A-Z0-9]+)>([^<]*)/gi;
+    let f: RegExpExecArray | null;
+    while ((f = leaf.exec(block)) !== null) {
+      fields[f[1].toUpperCase()] = decodeEntities(f[2]).trim();
+    }
+    records.push({ line: lineOf(text, opens[i].index), fields });
+  }
+  return records;
+}
+
+/** The 1-based line a character sits on, for a message that points at the file. */
+function lineOf(text: string, index: number): number {
+  let line = 1;
+  const stop = Math.min(index, text.length);
+  for (let i = 0; i < stop; i++) if (text[i] === '\n') line++;
+  return line;
+}
+
+/** Decode the handful of XML entities an OFX payee name may carry. */
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(+n))
+    .replace(/&amp;/gi, '&');
+}
+
+/** Read an OFX date (`YYYYMMDD`, time and zone optional) as ISO `YYYY-MM-DD`.
+
+    The date is always year-first and the time, when present, is appended
+    directly (`20260304120000` or `20260304120000[0:GMT]`), so only the leading
+    eight digits matter. */
+export function parseOfxDate(raw: string): string | null {
+  const m = raw.trim().match(/^(\d{4})(\d{2})(\d{2})/);
+  if (!m) return null;
+  if (!validYmd(+m[1], +m[2], +m[3])) return null;
+  return `${m[1]}-${m[2]}-${m[3]}`;
+}
+
+/** Read an OFX amount.
+
+    OFX fixes the decimal point as `.` regardless of the currency, so this reads
+    the number as written rather than guessing from a currency's decimal count —
+    a JPY amount (`-1234`) and a GBP one (`-12.34`) are read the same way. */
+function parseOfxAmount(raw: string): number {
+  const s = raw.trim().replace(/[,\s]/g, '');
+  if (!s) return NaN;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/** Turn OFX transactions into rows for one account.
+
+    The same contract as the CSV and QIF builders: a transaction is used only
+    when it has a readable date and a non-zero amount, and every one left out is
+    returned in `skipped` with its reason. The amount is signed as OFX writes it
+    — an expense negative, the same sign the ledger uses. OFX has no category, so
+    every row is left Uncategorised rather than guessed at. */
+export function buildImportFromOfx(records: readonly OfxRecord[]): ImportResult {
+  const rows: PreviewRow[] = [];
+  const skipped: SkippedRow[] = [];
+
+  for (const rec of records) {
+    const line = rec.line;
+
+    const dateRaw = rec.fields.DTPOSTED ?? '';
+    const date = parseOfxDate(dateRaw);
+    if (!date) {
+      skipped.push({ line, reason: `No readable date (“${dateRaw.trim()}”)` });
+      continue;
+    }
+
+    const amount = parseOfxAmount(rec.fields.TRNAMT ?? '');
+    if (!Number.isFinite(amount) || amount === 0) {
+      skipped.push({ line, reason: 'No amount' });
+      continue;
+    }
+
+    const payee = (rec.fields.NAME || rec.fields.MEMO || '').trim() || 'Imported';
+    rows.push({ line, date, amount, payee, cat: '' });
+  }
+
+  return { rows, skipped, unmatchedCategories: [] };
 }

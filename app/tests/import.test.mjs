@@ -12,8 +12,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  buildImport, buildImportFromQif, detectDelimiter, detectFormat, guessMapping, isMappingUsable,
-  parseAmount, parseCsv, parseDate, parseQif, parseQifDate,
+  buildImport, buildImportFromOfx, buildImportFromQif, detectDelimiter, detectFormat, guessMapping,
+  isMappingUsable, parseAmount, parseCsv, parseDate, parseOfx, parseOfxDate, parseQif, parseQifDate,
 } from '../src/logic/import.ts';
 
 /* ---------------- parsing ---------------- */
@@ -408,4 +408,176 @@ test('a QIF file imports end to end and moves the balance by its total', async (
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.data.transactions.length, 2);
   assert.equal(r.data.accounts[0].balance, 100 - 42.1 + 3000);
+});
+
+/* ---------------- OFX ---------------- */
+
+// An OFX 1.x (SGML) statement: header block, then tags that open and are never
+// closed. Only the STMTTRN blocks are transactions; the account and the ledger
+// balance around them are not.
+const OFX_SGML = [
+  'OFXHEADER:100',
+  'DATA:OFXSGML',
+  'VERSION:102',
+  'SECURITY:NONE',
+  'ENCODING:USASCII',
+  'CHARSET:1252',
+  '',
+  '<OFX>',
+  '<BANKMSGSRSV1>',
+  '<STMTTRNRS>',
+  '<STMTRS>',
+  '<CURDEF>GBP',
+  '<BANKACCTFROM>',
+  '<ACCTID>00012345',
+  '</BANKACCTFROM>',
+  '<BANKTRANLIST>',
+  '<STMTTRN>',
+  '<TRNTYPE>DEBIT',
+  '<DTPOSTED>20260304120000',
+  '<TRNAMT>-12.50',
+  '<FITID>202603040001',
+  '<NAME>COFFEE SHOP',
+  '<MEMO>Card payment',
+  '</STMTTRN>',
+  '<STMTTRN>',
+  '<TRNTYPE>CREDIT',
+  '<DTPOSTED>20260305000000',
+  '<TRNAMT>3000.00',
+  '<FITID>202603050001',
+  '<NAME>SALARY',
+  '</STMTTRN>',
+  '</BANKTRANLIST>',
+  '<LEDGERBAL>',
+  '<BALAMT>2987.50',
+  '<DTASOF>20260331',
+  '</LEDGERBAL>',
+  '</STMTRS>',
+  '</STMTTRNRS>',
+  '</BANKMSGSRSV1>',
+  '</OFX>',
+].join('\n');
+
+// The same statement in the OFX 2.x (XML) shape, where every tag is closed.
+const OFX_XML = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<?OFX OFXHEADER="200" VERSION="211" SECURITY="NONE"?>',
+  '<OFX>',
+  '  <BANKMSGSRSV1>',
+  '    <STMTTRNRS>',
+  '      <STMTRS>',
+  '        <CURDEF>GBP</CURDEF>',
+  '        <BANKTRANLIST>',
+  '          <STMTTRN>',
+  '            <TRNTYPE>DEBIT</TRNTYPE>',
+  '            <DTPOSTED>20260304120000</DTPOSTED>',
+  '            <TRNAMT>-12.50</TRNAMT>',
+  '            <FITID>202603040001</FITID>',
+  '            <NAME>COFFEE SHOP</NAME>',
+  '          </STMTTRN>',
+  '        </BANKTRANLIST>',
+  '      </STMTRS>',
+  '    </STMTTRNRS>',
+  '  </BANKMSGSRSV1>',
+  '</OFX>',
+].join('\n');
+
+test('detectFormat tells OFX from the file itself, in both its shapes', () => {
+  assert.equal(detectFormat(OFX_SGML), 'ofx');
+  assert.equal(detectFormat(OFX_XML), 'ofx');
+  assert.equal(detectFormat(QIF), 'qif');
+  assert.equal(detectFormat('Date,Amount\n2026-03-04,-1\n'), 'csv');
+});
+
+test('parseOfx reads STMTTRN blocks and their leaf fields, in SGML', () => {
+  const records = parseOfx(OFX_SGML);
+  assert.equal(records.length, 2);
+  assert.equal(records[0].fields.DTPOSTED, '20260304120000');
+  assert.equal(records[0].fields.TRNAMT, '-12.50');
+  assert.equal(records[0].fields.NAME, 'COFFEE SHOP');
+  assert.equal(records[1].fields.NAME, 'SALARY');
+  assert.ok(records[0].line > 0);
+});
+
+test('parseOfx reads the same fields from the closed XML shape', () => {
+  const records = parseOfx(OFX_XML);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].fields.NAME, 'COFFEE SHOP');
+  assert.equal(records[0].fields.TRNAMT, '-12.50');
+});
+
+test('parseOfx keeps only the transactions, not the account or the balance', () => {
+  const records = parseOfx(OFX_SGML);
+  assert.equal(records.length, 2);
+  assert.equal(records[0].fields.ACCTID, undefined);
+  assert.equal(records[0].fields.BALAMT, undefined);
+});
+
+test('parseOfx decodes the entities a payee name may carry', () => {
+  const text = '<STMTTRN>\n<DTPOSTED>20260304\n<TRNAMT>-1.00\n<NAME>B&amp;B &lt;Stores&gt;\n</STMTTRN>';
+  const records = parseOfx(text);
+  assert.equal(records[0].fields.NAME, 'B&B <Stores>');
+});
+
+test('parseOfxDate reads the OFX date, with time and zone ignored', () => {
+  assert.equal(parseOfxDate('20260304'), '2026-03-04');
+  assert.equal(parseOfxDate('20260304120000'), '2026-03-04');
+  assert.equal(parseOfxDate('20260304120000[0:GMT]'), '2026-03-04');
+});
+
+test('parseOfxDate rejects an impossible or unreadable date', () => {
+  assert.equal(parseOfxDate('20261304'), null);
+  assert.equal(parseOfxDate('not-a-date'), null);
+  assert.equal(parseOfxDate('2026-03-04'), null);
+});
+
+test('buildImportFromOfx turns transactions into rows, signed and uncategorised', () => {
+  const r = buildImportFromOfx(parseOfx(OFX_SGML));
+  assert.equal(r.rows.length, 2);
+  assert.deepEqual(
+    r.rows.map((row) => [row.date, row.amount, row.payee, row.cat]),
+    [
+      ['2026-03-04', -12.5, 'COFFEE SHOP', ''],
+      ['2026-03-05', 3000, 'SALARY', ''],
+    ],
+  );
+  assert.equal(r.skipped.length, 0);
+  assert.equal(r.unmatchedCategories.length, 0);
+});
+
+test('buildImportFromOfx falls back to the memo when there is no name', () => {
+  const text = '<STMTTRN>\n<DTPOSTED>20260304\n<TRNAMT>-1.00\n<MEMO>Contactless\n</STMTTRN>';
+  const r = buildImportFromOfx(parseOfx(text));
+  assert.equal(r.rows[0].payee, 'Contactless');
+});
+
+test('buildImportFromOfx reports the transactions it cannot use, with a reason', () => {
+  const text = [
+    '<STMTTRN>', '<DTPOSTED>20260304', '<TRNAMT>-1.00', '<NAME>Good', '</STMTTRN>',
+    '<STMTTRN>', '<DTPOSTED>garbage', '<TRNAMT>-2.00', '<NAME>BadDate', '</STMTTRN>',
+    '<STMTTRN>', '<DTPOSTED>20260305', '<TRNAMT>0.00', '<NAME>Zero', '</STMTTRN>',
+  ].join('\n');
+  const r = buildImportFromOfx(parseOfx(text));
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.rows[0].payee, 'Good');
+  assert.equal(r.skipped.length, 2);
+  assert.match(r.skipped[0].reason, /date/i);
+  assert.match(r.skipped[1].reason, /amount/i);
+});
+
+test('an OFX file imports end to end and moves the balance by its total', async () => {
+  const { importFiles } = await import('../src/logic/mutate.ts');
+  assert.equal(detectFormat(OFX_SGML), 'ofx');
+  const built = buildImportFromOfx(parseOfx(OFX_SGML));
+  assert.equal(built.rows.length, 2);
+
+  const d = {
+    wallets: [], categories: [],
+    accounts: [{ id: 'a1', walletId: 'w1', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balance: 100 }],
+    transactions: [], holdings: [], transfers: [], trades: [], budgets: [], planned: [],
+  };
+  const r = importFiles(d, [{ accountId: 'a1', rows: built.rows }], true);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.transactions.length, 2);
+  assert.equal(r.data.accounts[0].balance, 100 - 12.5 + 3000);
 });
