@@ -29,19 +29,19 @@ import { useNav } from '../state/nav';
 import { Text } from '../ui/Text';
 import { figure } from '../logic/money';
 import {
-  buildImport, guessMapping, isMappingUsable, parseCsv,
-  type ColumnMapping, type CsvTable, type ImportResult,
+  buildImport, buildImportFromQif, detectFormat, guessMapping, isMappingUsable, parseCsv, parseQif,
+  type ColumnMapping, type CsvTable, type ImportResult, type QifRecord,
 } from '../logic/import';
 
-/** A file the user chose, with the choices made about it. */
-interface PickedFile {
-  /** The file's name, shown so the user can tell two files apart. */
-  name: string;
-  table: CsvTable;
-  currency: string;
-  accountId: string;
-  mapping: ColumnMapping;
-}
+/** A file the user chose, with the choices made about it.
+
+    A CSV file carries its parsed table and a column mapping; a QIF file carries
+    its parsed records and needs no mapping, because QIF names its own fields. The
+    two are kept apart so the screen shows a column panel for one and not the
+    other, rather than pretending a QIF file has columns to map. */
+type PickedFile =
+  | { format: 'csv'; name: string; table: CsvTable; currency: string; accountId: string; mapping: ColumnMapping }
+  | { format: 'qif'; name: string; records: QifRecord[]; currency: string; accountId: string };
 
 /** The file fields, in the order the mapping panel lists them. */
 const FIELDS: { key: keyof ColumnMapping; label: string; optional?: boolean }[] = [
@@ -70,30 +70,31 @@ export function ImportScreen() {
     hint: a.emoji,
   }));
 
-  /** Add the chosen files, reading each into a table and guessing its mapping.
+  /** Add the chosen files, reading each into rows and guessing a CSV's mapping.
 
-      A file with no header row the app can use — no amount column at all — is
-      still added, so the user can map it by hand rather than being told "no" with
-      no way to say otherwise; the unusable state is shown instead, on the file. */
+      The format is decided from the file's own contents, not its name, so a QIF
+      file that was renamed `.csv` still reads as QIF. A CSV with no header row the
+      app can use — no amount column at all — is still added, so the user can map it
+      by hand rather than being told "no" with no way to say otherwise; the unusable
+      state is shown instead, on the file. A QIF file needs no mapping: its fields
+      name themselves. */
   const addFiles = (picked: { name: string; text: string }[]) => {
     setError(null);
     setDone(null);
     setFiles((prev) => [
       ...prev,
-      ...picked.map((f) => {
+      ...picked.map((f): PickedFile => {
+        const shared = { name: f.name, currency: app.primaryCurrency, accountId: accounts[0]?.id ?? '' };
+        if (detectFormat(f.text) === 'qif') {
+          return { format: 'qif', ...shared, records: parseQif(f.text) };
+        }
         const table = parseCsv(f.text);
-        return {
-          name: f.name,
-          table,
-          currency: app.primaryCurrency,
-          accountId: accounts[0]?.id ?? '',
-          mapping: guessMapping(table.headers),
-        };
+        return { format: 'csv', ...shared, table, mapping: guessMapping(table.headers) };
       }),
     ]);
   };
 
-  const patchFile = (i: number, patch: Partial<PickedFile>) => {
+  const patchFile = (i: number, patch: Partial<{ currency: string; accountId: string; mapping: ColumnMapping }>) => {
     setFiles((prev) => prev.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   };
 
@@ -104,12 +105,18 @@ export function ImportScreen() {
   // The preview is recomputed from the current choices rather than stored, so a
   // change to a mapping or a currency is reflected the moment it is made.
   const previews: ImportResult[] = files.map((f) =>
-    buildImport(f.table, f.mapping, f.currency, app.data.categories),
+    f.format === 'qif'
+      ? buildImportFromQif(f.records, f.currency, app.data.categories)
+      : buildImport(f.table, f.mapping, f.currency, app.data.categories),
   );
 
-  const importable = files.reduce((n, f, i) => n + (isMappingUsable(f.mapping) ? previews[i].rows.length : 0), 0);
+  /** A file is usable when it has a mapping that can yield an amount — a QIF file
+      always can, because it names its own fields. */
+  const fileUsable = (f: PickedFile): boolean => (f.format === 'qif' ? true : isMappingUsable(f.mapping));
+
+  const importable = files.reduce((n, f, i) => n + (fileUsable(f) ? previews[i].rows.length : 0), 0);
   const skippedCount = previews.reduce((n, r) => n + r.skipped.length, 0);
-  const ready = files.length > 0 && files.every((f, i) => isMappingUsable(f.mapping) && f.accountId && previews[i].rows.length > 0);
+  const ready = files.length > 0 && files.every((f, i) => fileUsable(f) && f.accountId && previews[i].rows.length > 0);
 
   const run = () => {
     setError(null);
@@ -150,9 +157,9 @@ export function ImportScreen() {
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Text style={[s.lede, { color: p.text2 }]}>
-        Import takes CSV files from another app — a bank export, a Wallet by BudgetBakers
-        export, a spreadsheet. Add one or more files, say what currency each is in and which
-        account it goes into, check the columns the app matched, then import.
+        Import takes CSV and QIF files from another app — a bank export, a Wallet by
+        BudgetBakers export, a spreadsheet. Add one or more files, say what currency each is
+        in and which account it goes into, check what the app read, then import.
       </Text>
 
       <SectionHead title="FILES" />
@@ -161,14 +168,15 @@ export function ImportScreen() {
       {files.length === 0 ? (
         <Card>
           <Text style={{ color: p.text2, fontSize: type.label }}>
-            No files yet. Add a CSV to see its rows before anything is written.
+            No files yet. Add a CSV or QIF file to see its rows before anything is written.
           </Text>
         </Card>
       ) : null}
 
       {files.map((f, i) => {
         const preview = previews[i];
-        const usable = isMappingUsable(f.mapping);
+        const usable = fileUsable(f);
+        const rowCount = f.format === 'qif' ? f.records.length : f.table.rows.length;
         return (
           <Card key={`${f.name}-${i}`}>
             <View style={s.fileHead}>
@@ -180,7 +188,9 @@ export function ImportScreen() {
               </Pressable>
             </View>
             <Text style={[s.fileMeta, { color: p.text2 }]}>
-              {f.table.rows.length} data row{f.table.rows.length === 1 ? '' : 's'} · {f.table.headers.length} column{f.table.headers.length === 1 ? '' : 's'}
+              {f.format === 'qif'
+                ? `QIF · ${rowCount} record${rowCount === 1 ? '' : 's'}`
+                : `${rowCount} data row${rowCount === 1 ? '' : 's'} · ${f.table.headers.length} column${f.table.headers.length === 1 ? '' : 's'}`}
             </Text>
 
             <Field label="Currency of this file">
@@ -205,30 +215,39 @@ export function ImportScreen() {
               />
             </Field>
 
-            <Text style={[s.fieldGroupLabel, { color: p.text2 }]}>COLUMNS</Text>
-            <Text style={[s.hint, { color: p.text3 }]}>
-              Matched from the file's own header row. Change any that are wrong. The amount can
-              be one signed column, or a money-out and a money-in pair.
-            </Text>
-            {FIELDS.map((field) => (
-              <Field key={field.key} label={field.label + (field.optional ? ' (optional)' : '')}>
-                <ListPicker
-                  options={[
-                    { value: '', label: 'Not in this file' },
-                    ...f.table.headers.map((h, col) => ({
-                      value: String(col),
-                      label: h || `Column ${col + 1}`,
-                      hint: f.table.rows[0]?.[col] ?? '',
-                    })),
-                  ]}
-                  value={f.mapping[field.key] === null ? '' : String(f.mapping[field.key])}
-                  onChange={(v) => patchFile(i, { mapping: { ...f.mapping, [field.key]: v === '' ? null : Number(v) } })}
-                  placeholder="Not in this file"
-                  searchPlaceholder="Search columns"
-                  accessibilityLabel={field.label}
-                />
-              </Field>
-            ))}
+            {f.format === 'qif' ? (
+              <Text style={[s.hint, { color: p.text3 }]}>
+                QIF names its own fields, so there is nothing to map — the date, amount, payee
+                and category are read from the file directly.
+              </Text>
+            ) : (
+              <>
+                <Text style={[s.fieldGroupLabel, { color: p.text2 }]}>COLUMNS</Text>
+                <Text style={[s.hint, { color: p.text3 }]}>
+                  Matched from the file's own header row. Change any that are wrong. The amount can
+                  be one signed column, or a money-out and a money-in pair.
+                </Text>
+                {FIELDS.map((field) => (
+                  <Field key={field.key} label={field.label + (field.optional ? ' (optional)' : '')}>
+                    <ListPicker
+                      options={[
+                        { value: '', label: 'Not in this file' },
+                        ...f.table.headers.map((h, col) => ({
+                          value: String(col),
+                          label: h || `Column ${col + 1}`,
+                          hint: f.table.rows[0]?.[col] ?? '',
+                        })),
+                      ]}
+                      value={f.mapping[field.key] === null ? '' : String(f.mapping[field.key])}
+                      onChange={(v) => patchFile(i, { mapping: { ...f.mapping, [field.key]: v === '' ? null : Number(v) } })}
+                      placeholder="Not in this file"
+                      searchPlaceholder="Search columns"
+                      accessibilityLabel={field.label}
+                    />
+                  </Field>
+                ))}
+              </>
+            )}
 
             {!usable ? (
               <Notice message="This file needs an amount column — a single amount, or a money-out/money-in pair — before it can be imported." />
@@ -341,7 +360,7 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; text: string
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.csv,text/csv,text/plain';
+    input.accept = '.csv,.qif,text/csv,text/plain,application/qif';
     input.multiple = true;
     input.onchange = () => {
       const chosen = Array.from(input.files ?? []);
@@ -370,7 +389,7 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; text: string
       <View style={s.pickRow}>
         <View style={s.pickMeta}>
           <Text style={[s.title, { color: p.text }]}>
-            {busy ? 'Reading…' : 'Add CSV files'}
+            {busy ? 'Reading…' : 'Add CSV or QIF files'}
           </Text>
           <Text style={[s.sub, { color: p.text2 }]}>
             {Platform.OS === 'web'
