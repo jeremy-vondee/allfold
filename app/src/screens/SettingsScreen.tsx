@@ -27,7 +27,6 @@ import { currencyInfo } from '../data/currencies';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 import { DELAY_NOTE } from '../logic/quotes';
-import { DEFAULT_FX_FEE_RATE } from '../logic/orderSize';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 
 const THEMES: { id: ThemeName; label: string }[] = [
@@ -47,7 +46,7 @@ export function SettingsScreen() {
   const primaryInfo = currencyInfo(app.primaryCurrency);
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <SectionHead title="APPEARANCE" />
       <Card>
         <Text style={[s.title, { color: p.text }]}>Theme</Text>
@@ -283,9 +282,9 @@ export function SettingsScreen() {
           <View style={s.statMeta}>
             <Text style={[s.title, { color: p.text }]}>Rate</Text>
             <Text style={[s.sub, { color: p.text2 }]}>
-              {app.settings.fxFeeRate === DEFAULT_FX_FEE_RATE
-                ? 'Still the 0.15% starting point — set your own'
-                : 'Your own rate'}
+              {app.settings.fxFeeRate > 0
+                ? 'Your own rate'
+                : 'Not set yet — enter the rate your provider charges'}
             </Text>
           </View>
           <View style={s.fxInput}>

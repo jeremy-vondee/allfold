@@ -22,14 +22,13 @@ import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
-import { ListPicker } from '../ui/forms';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
-  holdingValue, investPrerequisite, pctChange, performanceSeries, pieSlicesForWallet, portfolioCost,
+  holdingValue, holdingsByKind, investPrerequisite, pctChange, performanceSeries, pieSlicesForWallet, portfolioCost,
   portfolioDayChange, portfolioDayChangePct, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
@@ -43,7 +42,6 @@ export function InvestScreen() {
   const { palette: p } = useTheme();
   const { data } = app;
 
-  const [kind, setKind] = useState<string>('All');
   const [group, setGroup] = useState<'Kind' | 'Sector'>('Kind');
   // Performance and allocation answer two halves of one question — how the
   // portfolio has done, and what it is made of — so they share one card with a
@@ -57,8 +55,9 @@ export function InvestScreen() {
   const day = portfolioDayChange(data);
   const dayPct = portfolioDayChangePct(data);
 
-  const kinds = ['All', ...new Set(data.holdings.map((h) => h.kind))];
-  const holdings = kind === 'All' ? data.holdings : data.holdings.filter((h) => h.kind === kind);
+  // The list, grouped by what each holding is. The order is by value, so the
+  // largest exposure leads, and every holding lands in the group for its kind.
+  const groups = holdingsByKind(data);
 
   // A holding needs an investment account, and an account needs a wallet. On a
   // fresh install there are none of either, so a plain "Add a holding" button
@@ -290,7 +289,7 @@ export function InvestScreen() {
       </Card>
 
       <SectionHead
-        title="BY HOLDING"
+        title="ADD OR TRADE"
         action="+ Add"
         onAction={addHolding}
       />
@@ -324,61 +323,61 @@ export function InvestScreen() {
         ) : null}
       </Card>
 
-      <View style={s.chips}>
-        <ListPicker
-          options={kinds.map((k) => ({ value: k, label: k }))}
-          value={kind}
-          onChange={(v) => setKind(v)}
-          placeholder="All"
-          accessibilityLabel="Holding kind"
-        />
-      </View>
+      <SectionHead title="BY HOLDING" action="+ Add" onAction={addHolding} />
 
-      <Card>
-        {total === 0 ? (
+      {/* The holdings, grouped by what each one is and separated into its own
+          card, so the list reads as the shape of the portfolio rather than one
+          undifferentiated run of rows. The group heading carries the group's
+          total, so the biggest exposure is legible without adding the rows up. */}
+      {total === 0 ? (
+        <Card>
           <Empty
             title="No holdings yet"
             hint={emptyHint}
             action={addLabel}
             onAction={addHolding}
           />
-        ) : holdings.length === 0 ? (
-          <Empty
-            title={`No ${kind} holdings`}
-            hint="Pick another kind, or add one."
-            action={`Add ${kind}`}
-            onAction={addHolding}
-          />
-        ) : (
-          holdings.map((h, i) => {
-            const priced = holdingPrice(data, h);
-            const v = holdingValue(h, priced.price);
-            const c = holdingCost(h);
-            const g = v - c;
-            const dPct = holdingDayChangePct(data, h);
-            const account = data.accounts.find((a) => a.id === h.accountId);
-            return (
-              <Row
-                key={h.id}
-                last={i === holdings.length - 1}
-                onPress={() => nav.push({ name: 'holding', id: h.id })}
-                avatar={<TickerBadge symbol={h.symbol} />}
-                title={h.symbol}
-                subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
-                amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
-                amountSub={
-                  <MaybeHidden><Text style={{ fontSize: 12, color: (dPct ?? g) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
-                    {dPct !== undefined
-                      ? `${dPct >= 0 ? '+' : ''}${dPct.toFixed(2)}% today`
-                      : `${g >= 0 ? '+' : ''}${figure(g, h.currency, ROW_ROOM)} · ${pctChange(v, c) >= 0 ? '+' : ''}${pctChange(v, c).toFixed(1)}%`}
-                  </Text></MaybeHidden>
-                }
-                right={priced.live ? <LiveDot /> : undefined}
-              />
-            );
-          })
-        )}
-      </Card>
+        </Card>
+      ) : (
+        groups.map((g) => (
+          <View key={g.kind} style={s.group}>
+            <SectionHead
+              title={g.kind.toUpperCase()}
+              level={3}
+              meta={figure(g.value, app.displayCurrency, ROW_ROOM)}
+            />
+            <Card>
+              {g.holdings.map((h, i) => {
+                const priced = holdingPrice(data, h);
+                const v = holdingValue(h, priced.price);
+                const c = holdingCost(h);
+                const gain = v - c;
+                const dPct = holdingDayChangePct(data, h);
+                const account = data.accounts.find((a) => a.id === h.accountId);
+                return (
+                  <Row
+                    key={h.id}
+                    last={i === g.holdings.length - 1}
+                    onPress={() => nav.push({ name: 'holding', id: h.id })}
+                    avatar={<TickerBadge symbol={h.symbol} />}
+                    title={h.symbol}
+                    subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
+                    amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
+                    amountSub={
+                      <MaybeHidden><Text style={{ fontSize: 12, color: (dPct ?? gain) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                        {dPct !== undefined
+                          ? `${dPct >= 0 ? '+' : ''}${dPct.toFixed(2)}% today`
+                          : `${gain >= 0 ? '+' : ''}${figure(gain, h.currency, ROW_ROOM)} · ${pctChange(v, c) >= 0 ? '+' : ''}${pctChange(v, c).toFixed(1)}%`}
+                      </Text></MaybeHidden>
+                    }
+                    right={priced.live ? <LiveDot /> : undefined}
+                  />
+                );
+              })}
+            </Card>
+          </View>
+        ))
+      )}
 
       <SectionHead title={hasDay ? 'MOVERS TODAY' : 'TOP MOVERS'} />
 
@@ -461,5 +460,5 @@ const s = StyleSheet.create({
   perfValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', gap: 6 },
-  chips: { gap: 8, paddingBottom: 10 },
+  group: { marginBottom: 8 },
 });

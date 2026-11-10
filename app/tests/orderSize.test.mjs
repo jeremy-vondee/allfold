@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveSize, resolvePosition, reconcilePosition, fxFee, DEFAULT_FX_FEE_RATE } from '../src/logic/orderSize.ts';
+import { resolveSize, resolvePosition, reconcilePosition, fxFee } from '../src/logic/orderSize.ts';
 
 const blank = { amount: '', qty: '', price: '' };
 
@@ -108,25 +108,27 @@ test('a missing or bad rate falls back to 1 rather than dividing by zero', () =>
   assert.equal(r.qty, '2');
 });
 
-test('the FX fee is 0.15% of the converted amount', () => {
-  assert.equal(fxFee(1000), 1.5);
-  assert.equal(fxFee(500), 0.75);
-  assert.equal(fxFee(100), 0.15);
-  assert.equal(DEFAULT_FX_FEE_RATE, 0.0015);
+test('the FX fee is what the user sets, and nothing is assumed before they do', () => {
+  // The app asks for the rate and remembers the answer. It never invents one:
+  // before the user has said, the fee is zero, not some broker's 0.15%.
+  assert.equal(fxFee(1000, 0.0015), 1.5);
+  assert.equal(fxFee(500, 0.0015), 0.75);
+  assert.equal(fxFee(1000, 0), 0, 'no rate set means no fee, not a default');
+  assert.equal(fxFee(1000), 0, 'the rate is required — there is no hidden default');
 });
 
 test('the FX fee is a cost whether the amount is positive or negative', () => {
-  assert.equal(fxFee(-1000), 1.5);
+  assert.equal(fxFee(-1000, 0.0015), 1.5);
 });
 
 test('the FX fee rounds to the penny', () => {
   // 333.33 * 0.0015 = 0.499995 -> 0.5
-  assert.equal(fxFee(333.33), 0.5);
+  assert.equal(fxFee(333.33, 0.0015), 0.5);
 });
 
 test('a non-finite amount has no fee', () => {
-  assert.equal(fxFee(NaN), 0);
-  assert.equal(fxFee(Infinity), 0);
+  assert.equal(fxFee(NaN, 0.0015), 0);
+  assert.equal(fxFee(Infinity, 0.0015), 0);
 });
 
 /* ---- position sizing: the holding form ------------------------------------

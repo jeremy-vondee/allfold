@@ -487,6 +487,37 @@ function liveCategoryLookup(
   };
 }
 
+/** The accounts a file can be imported into: those in the file's own currency.
+
+    A file's rows are amounts in one currency, and an account holds one currency.
+    Importing a pound file into a dollar account would either convert the figures
+    silently — a fiction the app cannot justify — or land pounds in a dollar
+    balance. Neither is honest, so the picker only offers accounts whose currency
+    is the file's, and the write refuses a mismatch as a second line of defence. */
+export function accountsForCurrency<T extends { currency: string }>(
+  accounts: readonly T[],
+  currency: string,
+): T[] {
+  return accounts.filter((a) => a.currency === currency);
+}
+
+/** The account to keep when a file's currency is chosen or changed.
+
+    The chosen account is kept when it is still in the file's currency. When it is
+    not — because the user changed the currency — the choice is re-scoped to the
+    first account in the new currency, or cleared when there is none, so a stale
+    account in the old currency can never be carried into the import. An empty
+    choice adopts the first match, so a single-currency file is ready at once. */
+export function rescopeAccount(
+  accounts: readonly { id: string; currency: string }[],
+  currency: string,
+  currentId: string,
+): string {
+  const matching = accountsForCurrency(accounts, currency);
+  if (matching.some((a) => a.id === currentId)) return currentId;
+  return matching[0]?.id ?? '';
+}
+
 /** Turn mapped table rows into transactions for one account's currency.
 
     A row is used only when it has a readable date and a non-zero amount; every

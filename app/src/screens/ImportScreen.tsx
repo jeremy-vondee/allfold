@@ -38,7 +38,7 @@ import { Text } from '../ui/Text';
 import { figure } from '../logic/money';
 import {
   buildImport, buildImportFromOfx, buildImportFromQif, detectFormat, guessMapping, isMappingUsable,
-  parseCsv, parseJson, parseOfx, parseQif,
+  parseCsv, parseJson, parseOfx, parseQif, accountsForCurrency, rescopeAccount,
   type ColumnMapping, type DataTable, type ImportResult, type OfxRecord, type QifRecord,
 } from '../logic/import';
 import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
@@ -91,11 +91,14 @@ export function ImportScreen() {
   const samples = useImportSamples();
 
   const accounts = app.data.accounts;
-  const accountOptions = accounts.map((a) => ({
-    value: a.id,
-    label: `${a.name} (${a.currency})`,
-    hint: a.emoji,
-  }));
+  /** The account choices for one file: only accounts in that file's currency,
+      so a pound file can never be pointed at a dollar account. */
+  const accountOptionsFor = (currency: string) =>
+    accountsForCurrency(accounts, currency).map((a) => ({
+      value: a.id,
+      label: `${a.name} (${a.currency})`,
+      hint: a.emoji,
+    }));
 
   /** Add the chosen files, reading each into rows and guessing a table's mapping.
 
@@ -110,7 +113,11 @@ export function ImportScreen() {
   const addFiles = async (picked: { name: string; bytes: Uint8Array }[]) => {
     setError(null);
     setDone(null);
-    const shared = (name: string) => ({ name, currency: app.primaryCurrency, accountId: accounts[0]?.id ?? '' });
+    const shared = (name: string) => ({
+      name,
+      currency: app.primaryCurrency,
+      accountId: rescopeAccount(accounts, app.primaryCurrency, ''),
+    });
 
     const added: PickedFile[] = [];
     for (const f of picked) {
@@ -187,6 +194,7 @@ export function ImportScreen() {
     setError(null);
     const batches = files.map((f, i) => ({
       accountId: f.accountId,
+      currency: f.currency,
       rows: previews[i].rows.map((r) => ({
         date: r.date,
         amount: r.amount,
@@ -205,7 +213,7 @@ export function ImportScreen() {
 
   if (done !== null) {
     return (
-      <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+      <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <Card>
           <Text style={[s.title, { color: p.text }]}>
             Imported {done} transaction{done === 1 ? '' : 's'}
@@ -220,7 +228,7 @@ export function ImportScreen() {
   }
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <Text style={[s.lede, { color: p.text2 }]}>
         Import takes CSV, QIF, OFX, Excel and JSON files from another app — a bank export, a Wallet by
         BudgetBakers export, a spreadsheet, a JSON dump. Add one or more files, say what currency
@@ -292,7 +300,7 @@ export function ImportScreen() {
               <ListPicker
                 options={currencyOptions()}
                 value={f.currency}
-                onChange={(v) => patchFile(i, { currency: v })}
+                onChange={(v) => patchFile(i, { currency: v, accountId: rescopeAccount(accounts, v, f.accountId) })}
                 placeholder="Pick a currency"
                 searchPlaceholder="Search currencies"
                 accessibilityLabel={`Currency of ${f.name}`}
@@ -301,10 +309,10 @@ export function ImportScreen() {
 
             <Field label="Import into">
               <ListPicker
-                options={accountOptions}
+                options={accountOptionsFor(f.currency)}
                 value={f.accountId}
                 onChange={(v) => patchFile(i, { accountId: v })}
-                placeholder="Pick an account"
+                placeholder={accountOptionsFor(f.currency).length === 0 ? `No ${f.currency} account — add one` : 'Pick an account'}
                 searchPlaceholder="Search accounts"
                 accessibilityLabel={`Account for ${f.name}`}
               />

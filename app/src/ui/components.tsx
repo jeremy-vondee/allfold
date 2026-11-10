@@ -279,6 +279,7 @@ export function SectionHead({
   action,
   onAction,
   level = 2,
+  meta,
 }: {
   title: string;
   action?: string;
@@ -286,6 +287,10 @@ export function SectionHead({
   /** Heading level for screen readers. Sections sit under the screen title, so
       the default is 2; a section inside a section can ask for 3. */
   level?: 2 | 3;
+  /** A quiet figure shown at the right of the heading — a group's total, say.
+      Text, not a link: it reports, it does not act, so it must not look
+      tappable beside a real action. */
+  meta?: string;
 }) {
   const { palette: p } = useTheme();
   return (
@@ -299,10 +304,19 @@ export function SectionHead({
       >
         {title}
       </Text>
-      {action ? (
-        <Pressable onPress={onAction} hitSlop={8}>
-          <Text style={[s.sheadLink, { color: p.accent }]}>{action}</Text>
-        </Pressable>
+      {meta || action ? (
+        <View style={s.sheadRight}>
+          {meta ? (
+            <Text style={[s.sheadMeta, { color: p.text2 }]} numberOfLines={1}>
+              {meta}
+            </Text>
+          ) : null}
+          {action ? (
+            <Pressable onPress={onAction} hitSlop={8}>
+              <Text style={[s.sheadLink, { color: p.accent }]}>{action}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -473,7 +487,9 @@ const s = StyleSheet.create({
     marginBottom: 10,
     paddingHorizontal: 2,
   },
-  sheadTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
+  sheadTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2, flexShrink: 1 },
+  sheadRight: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  sheadMeta: { fontSize: type.label, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   sheadLink: { fontSize: type.label, fontFamily: font.bold },
   empty: { padding: 28, alignItems: 'center', gap: 6 },
   emptyBtn: { marginTop: 14, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 999 },

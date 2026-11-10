@@ -21,6 +21,7 @@ import {
   createPie, deleteAccount, deleteCategory, deleteHolding, deleteInvoice, deletePlanned, deleteTransaction, deleteTransfer, deleteWallet,
   editInvoice, editPlanned, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, settleInvoice, updateAccount,
   updateCategory, updateHolding, updateWallet,
+  postDueInterest,
   importTransactions,
 } from '../src/logic/mutate.ts';
 import { DATA_KEY, toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
@@ -1498,4 +1499,109 @@ test('a name matching an existing category reuses it rather than duplicating', (
   ], true)).data;
   assert.equal(next.transactions[0].cat, 'c_food');
   assert.equal(next.categories.length, d.categories.length);
+});
+
+/* ---------------- automatic interest posting ---------------- */
+
+/** The fixture plus a fixed deposit that posts its interest monthly. */
+function withDeposit() {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_dep', accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'DEP', name: '1-year Deposit',
+      qty: 1, avg: 1200, price: 1200, currency: 'GBP',
+      term: { principal: 1200, faceValue: 1260, start: '2026-01-01', maturity: '2027-01-01', rate: 5, autoPost: 'monthly' },
+    },
+  ];
+  return d;
+}
+
+test('posting interest adds an entry per due date and moves the balance', () => {
+  const d = withDeposit();
+  const before = bal(d, 'a_inv');
+  const next = ok(postDueInterest(d, 'h_dep', '2026-03-01', '2026-01-01')).data;
+  // Feb and Mar postings (Jan 1 is the start, not a posting).
+  const posted = next.transactions.filter((t) => t.auto);
+  assert.equal(posted.length, 2);
+  assert.equal(posted.map((t) => t.date).sort().join(','), '2026-02-01,2026-03-01');
+  // 1200 × 5% for 31 days = 5.0959 → 5.10; 28 days = 4.60.
+  const total = posted.reduce((s, t) => s + t.amount, 0);
+  assert.ok(Math.abs(total - (5.1 + 4.6)) < 0.02, `posted ${total}`);
+  assert.ok(bal(next, 'a_inv') > before, 'the account balance should rise with the interest');
+});
+
+test('posting the same day twice does not double-pay', () => {
+  const d = withDeposit();
+  const once = ok(postDueInterest(d, 'h_dep', '2026-03-01', '2026-01-01')).data;
+  const twice = ok(postDueInterest(once, 'h_dep', '2026-03-01', '2026-01-01')).data;
+  assert.equal(twice.transactions.length, once.transactions.length);
+  // Nothing to post, so the dataset is returned unchanged.
+  assert.equal(twice, once);
+});
+
+test('a later as-of date posts only the new dates', () => {
+  const d = withDeposit();
+  const march = ok(postDueInterest(d, 'h_dep', '2026-03-01', '2026-01-01')).data;
+  const april = ok(postDueInterest(march, 'h_dep', '2026-04-01', '2026-01-01')).data;
+  const dates = april.transactions.filter((t) => t.auto).map((t) => t.date).sort();
+  assert.equal(dates.join(','), '2026-02-01,2026-03-01,2026-04-01');
+});
+
+test('a holding with no auto-post posts nothing', () => {
+  const d = fixture();
+  const r = postDueInterest(d, 'h_1', '2026-03-01', '2026-01-01');
+  assert.equal(r.ok, true);
+  assert.equal(r.data, d);
+});
+
+test('a fund posts interest from its invested cost', () => {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
+      rateStart: '2026-01-01', autoPost: 'monthly',
+    },
+  ];
+  const next = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const posted = next.transactions.filter((t) => t.auto);
+  assert.equal(posted.length, 1);
+  // 1000 × 6% for 31 days = 5.10.
+  assert.ok(Math.abs(posted[0].amount - 5.1) < 0.01, `posted ${posted[0].amount}`);
+});
+
+test('addHolding keeps a rate only on an income kind', () => {
+  const d = fixture();
+  const income = ok(addHolding(d, {
+    accountId: 'a_inv', kind: 'Money market', symbol: 'MM', name: 'Money Market',
+    qty: 100, avg: 1, price: 1, currency: 'GBP', rate: 4.5, rateType: 'AER', autoPost: 'monthly',
+  })).data;
+  const added = income.holdings[income.holdings.length - 1];
+  assert.equal(added.rate, 4.5);
+  assert.equal(added.rateType, 'AER');
+  assert.equal(added.autoPost, 'monthly');
+  // A stock with the same fields arrives with none of them stored.
+  const stock = ok(addHolding(d, {
+    accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP',
+    rate: 4.5, rateType: 'AER', autoPost: 'monthly',
+  })).data;
+  const s = stock.holdings[stock.holdings.length - 1];
+  assert.equal(s.rate, undefined);
+  assert.equal(s.autoPost, undefined);
+});
+
+test('updateHolding sets a fund rate and clears it with null', () => {
+  const d = fixture();
+  d.holdings = [{ ...d.holdings[0], kind: 'Fund' }];
+  const set = ok(updateHolding(d, 'h_1', { rate: 3, rateType: 'Gross', autoPost: 'yearly' })).data;
+  assert.equal(set.holdings[0].rate, 3);
+  assert.equal(set.holdings[0].rateType, 'Gross');
+  assert.equal(set.holdings[0].autoPost, 'yearly');
+  const cleared = ok(updateHolding(set, 'h_1', { rate: null, autoPost: null })).data;
+  assert.equal(cleared.holdings[0].rate, undefined);
+  assert.equal(cleared.holdings[0].autoPost, undefined);
+  // rateType was left alone by the patch, so it stays.
+  assert.equal(cleared.holdings[0].rateType, 'Gross');
 });

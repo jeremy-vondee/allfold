@@ -14,7 +14,7 @@ import { conv } from '../src/logic/money.ts';
 import {
   accountById, accountValue, activeCurrencies, allocationByKind, allocationBySector, categoryById,
   chosenCurrencies, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, forecastWindow, holdingCost,
-  holdingPrice, holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
+  holdingPrice, holdingValue, holdingValueInDisplay, holdingsOf, holdingsByKind, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
   performanceSeries, periodRange, previousSpan, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost,
   portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet,
   totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
@@ -941,4 +941,37 @@ test('performanceSeries counts a fixed-term from its start, at its accrued value
   const series = performanceSeries(data, [deposit]);
   assert.equal(series[0].date, deposit.term.start, 'it enters the curve on its start date');
   assert.ok(series[series.length - 1].value > series[0].value, 'and accrues between then and today');
+});
+
+/* ---------------- holdings grouped by kind ---------------- */
+
+test('holdingsByKind groups by kind, largest group first, with no empty group', () => {
+  const groups = holdingsByKind(data);
+  // Every holding appears exactly once, so nothing is dropped or double-counted.
+  const total = groups.reduce((n, g) => n + g.holdings.length, 0);
+  assert.equal(total, data.holdings.length);
+  // Each group's holdings are all of the group's kind.
+  for (const g of groups) {
+    assert.ok(g.holdings.length > 0, 'no empty group is listed');
+    assert.ok(g.holdings.every((h) => h.kind === g.kind), 'a group holds one kind only');
+  }
+  // Sorted by value, biggest first.
+  const values = groups.map((g) => g.value);
+  assert.deepEqual(values, [...values].sort((a, b) => b - a));
+  // The group's value is the sum of its holdings' display value.
+  for (const g of groups) {
+    const sum = g.holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0);
+    assert.ok(Math.abs(g.value - sum) < 1e-6, `${g.kind} total matches its rows`);
+  }
+});
+
+test('a kind with one holding is still its own group', () => {
+  const single = {
+    id: 'h_crypto', accountId: data.accounts[0].id, kind: 'Crypto', symbol: 'BTC',
+    name: 'Bitcoin', qty: 1, avg: 100, price: 120, currency: 'GBP',
+  };
+  const groups = holdingsByKind({ ...data, holdings: [single] });
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].kind, 'Crypto');
+  assert.equal(groups[0].holdings.length, 1);
 });

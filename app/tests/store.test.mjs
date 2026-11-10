@@ -339,6 +339,18 @@ test('a fixed-term holding round-trips its terms through minor units', () => {
   assert.deepEqual(back.term, termHolding.term);
 });
 
+test('an income holding round-trips its rate and schedule', () => {
+  const seed = seedData();
+  const income = {
+    id: 'h_income', accountId: seed.accounts[0].id, kind: 'Money market', symbol: 'MM',
+    name: 'Money Market', qty: 100, avg: 1, price: 1.02, currency: 'GBP',
+    rate: 4.5, rateType: 'AER', rateStart: '2026-02-01', autoPost: 'monthly',
+  };
+  const back = fromStored(toStored({ ...seed, holdings: [...seed.holdings, income] }))
+    .holdings.find((h) => h.id === 'h_income');
+  assert.deepEqual(back, income);
+});
+
 test('a holding with a malformed term is dropped, and the rest survive', () => {
   // The store's rule is that one bad row cannot discard the rest. A term whose
   // money figures are not numbers cannot be read, so that holding is dropped

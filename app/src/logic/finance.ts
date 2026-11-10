@@ -268,6 +268,41 @@ export interface AllocationSlice {
   color: string;
 }
 
+/** The holdings grouped by instrument kind, biggest group first.
+
+    The Invest tab lists holdings; grouping them by what they are turns a flat
+    list into the shape of the portfolio — "most of my money is in stocks, a
+    little in crypto" — which is the question the tab exists to answer. A group
+    carries its own total (in the display currency, the same figure the pie uses,
+    so a group heading and its slice agree) so a section can be read at a glance
+    without adding the rows up by eye.
+
+    Only kinds the user actually holds appear, and the order is by value, so the
+    largest exposure leads. A holding is never dropped: every one lands in the
+    group for its kind. */
+export interface HoldingGroup {
+  kind: string;
+  holdings: Holding[];
+  /** The group's total, in the display currency. */
+  value: number;
+}
+
+export function holdingsByKind(data: FinanceData): HoldingGroup[] {
+  const acc = new Map<string, Holding[]>();
+  for (const h of data.holdings) {
+    const list = acc.get(h.kind);
+    if (list) list.push(h);
+    else acc.set(h.kind, [h]);
+  }
+  return [...acc.entries()]
+    .map(([kind, holdings]) => ({
+      kind,
+      holdings,
+      value: holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
+    }))
+    .sort((a, b) => b.value - a.value);
+}
+
 /** The allocation pie, grouped by instrument kind.
 
     Each holding is converted into the display currency before it is summed, so a

@@ -9,15 +9,14 @@
    demo catalogue for a real quote lookup. */
 
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { useReducedMotion } from '../ui/a11y';
 import { Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
-import { capitalise, CategoryField, ListPicker, currencyChoiceOptions } from '../ui/forms';
+import { capitalise, CategoryField, ListPicker, currencyChoiceOptions, useSheetDrag } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -38,7 +37,7 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
-  const reduceMotion = useReducedMotion();
+  const drag = useSheetDrag(onClose);
   const [mode, setMode] = useState<Mode>('transaction');
   const [kind, setKind] = useState<Kind>('Expense');
 
@@ -95,35 +94,41 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal visible transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
+    <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose}>
-        <Pressable
-          style={[s.sheet, { backgroundColor: p.surface }]}
-          onPress={(e) => e.stopPropagation()}
+        <Animated.View
+          ref={drag.surfaceRef}
+          style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY: drag.translateY }] }]}
         >
-          <View style={[s.grab, { backgroundColor: p.surface3 }]} />
+          <Pressable style={s.sheetInner} onPress={(e) => e.stopPropagation()}>
+            <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
+              <View style={[s.grab, { backgroundColor: p.surface3 }]} />
 
-          <View style={s.modeRow}>
-            <Chip
-              label="Transaction"
-              on={mode !== 'instrument'}
-              onPress={showTransaction}
-            />
-            <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
-          </View>
+              <View style={s.modeRow}>
+                <Chip
+                  label="Transaction"
+                  on={mode !== 'instrument'}
+                  onPress={showTransaction}
+                />
+                <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
+              </View>
+            </View>
 
-          {mode === 'transaction' ? (
-            <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
-              <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
-            </ScrollView>
-          ) : mode === 'transfer' ? (
-            <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
-              <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
-            </ScrollView>
-          ) : (
-            <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
-          )}
-        </Pressable>
+            {mode === 'transaction' ? (
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={drag.onScroll}>
+                <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
+              </ScrollView>
+            ) : mode === 'transfer' ? (
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={drag.onScroll}>
+                <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
+              </ScrollView>
+            ) : (
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={drag.onScroll}>
+                <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
+              </ScrollView>
+            )}
+          </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
@@ -821,11 +826,17 @@ const s = StyleSheet.create({
     maxHeight: '86%',
   },
   grab: { width: 38, height: 4, borderRadius: 99, alignSelf: 'center', marginTop: 6, marginBottom: 16 },
-  // The sheet is capped at 86% of the screen, but a flex child does not shrink
-  // to fit by default in React Native (flexShrink is 0, unlike the web). Without
-  // this the form simply overran the cap and the lower fields could not be
-  // reached; shrinking bounds it so the ScrollView has something to scroll.
-  sheetScroll: { flexShrink: 1 },
+  /* The sheet is capped at 86% height, but a flex child does not shrink to fit by
+     default in React Native (flexShrink is 0, unlike the web), so the wrapper that
+     holds the header and the scroll must opt in. Without this the wrapper keeps its
+     full content height, the inner ScrollView never becomes scrollable, and a form
+     taller than the cap pushes its lower fields off the screen. `minHeight: 0` is
+     the matching requirement on web, where a flex item will not shrink past its
+     content unless the automatic minimum is cleared. */
+  sheetInner: { flexShrink: 1, minHeight: 0 },
+  // The same shrink-plus-minimum applies to the scroll itself, so the form
+  // overruns into a scroll rather than the cap.
+  sheetScroll: { flexShrink: 1, minHeight: 0 },
   h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 6 },
   sub: { fontSize: type.label, marginBottom: 12 },
   conv: { fontSize: type.body, fontFamily: font.bold, marginTop: 6 },

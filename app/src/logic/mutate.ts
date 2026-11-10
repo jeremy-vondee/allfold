@@ -20,17 +20,20 @@
    half-applied. */
 
 import type {
-  Account, AccountType, Budget, Category, Holding, HoldingKind,
+  Account, AccountType, AutoPostFrequency, Budget, Category, Holding, HoldingKind,
   Invoice,
   Planned,
+  RateType,
   Term, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
-import { flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
-import { descendantIds } from '../data/categories.ts';
+import { AUTO_POST_FREQUENCIES, RATE_TYPES } from '../types.ts';
+import { articleFor, flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
+import { descendantIds, categoryId } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, isTermKind } from './term.ts';
+import { interestForPeriod, isIncomeKind, planForHolding, postingsDue } from './interest.ts';
 import type { LoadedData } from './store.ts';
 
 /** The result of a mutation: the new dataset, or the reason nothing changed. */
@@ -68,6 +71,11 @@ export interface TransactionInput {
   amount: number;
   cat: string;
   payee: string;
+  /** The idempotency key for an entry the app posts by itself — interest on a
+      fixed-term holding. When set, a second entry carrying the same key is a
+      no-op rather than a duplicate, so reopening the app never double-pays.
+      Absent on every entry the user makes. */
+  auto?: string;
 }
 
 /** Book a transaction against an account and move that account's balance. */
@@ -75,7 +83,13 @@ export function addTransaction(d: LoadedData, input: TransactionInput): Result {
   const account = d.accounts.find((a) => a.id === input.accountId);
   if (!account) return fail('That account does not exist.');
   if (!isNum(input.amount) || input.amount === 0) return fail('Enter an amount.');
-  if (!isText(input.date)) return fail('A date is needed.');
+  if (!isText(input.date)) return fail('Pick a date for this entry.');
+  // An automatic entry is keyed, so posting the same date twice is a no-op. The
+  // dataset is returned untouched, and the caller cannot tell it was already
+  // there — which is the point.
+  if (isText(input.auto) && d.transactions.some((t) => t.auto === input.auto)) {
+    return done(d);
+  }
 
   const tx: Transaction = {
     id: newId('t'),
@@ -84,6 +98,7 @@ export function addTransaction(d: LoadedData, input: TransactionInput): Result {
     amount: input.amount,
     cat: input.cat,
     payee: isText(input.payee) ? input.payee.trim() : 'Transaction',
+    ...(isText(input.auto) ? { auto: input.auto } : {}),
   };
 
   return done({
@@ -280,6 +295,11 @@ export function importTransactions(
 /** One file's rows and the account they go into. */
 export interface ImportBatch {
   accountId: string;
+  /** The currency the file's amounts are in. When set, it must match the
+      account's currency: a pound file into a dollar account is refused rather
+      than silently converted. Optional so an older caller (and the tests) can
+      still import without declaring it. */
+  currency?: string;
   rows: readonly ImportTransactionInput[];
 }
 
@@ -298,6 +318,17 @@ export function importFiles(
 ): Result {
   let acc = d;
   for (const b of batches) {
+    if (b.currency !== undefined) {
+      const account = acc.accounts.find((a) => a.id === b.accountId);
+      if (!account) return fail('That account does not exist.');
+      if (account.currency !== b.currency) {
+        return fail(
+          `${account.name} is ${articleFor(account.currency)} ${nameFor(account.currency)} account, but this ` +
+          `file is in ${nameFor(b.currency)}. Choose ${articleFor(b.currency)} ${nameFor(b.currency)} account to ` +
+          `import into, or change the currency you picked for the file.`,
+        );
+      }
+    }
     const r = importTransactions(acc, b.accountId, b.rows, createMissing);
     if (!r.ok) return r;
     acc = r.data;
@@ -333,7 +364,7 @@ export function addTransfer(d: LoadedData, input: TransferInput): Result {
   if (from.id === to.id) return fail('Pick two different accounts.');
   if (!isNum(input.fromAmount) || input.fromAmount <= 0) return fail('Enter an amount greater than zero.');
   if (!isNum(input.toAmount) || input.toAmount <= 0) return fail('Enter what arrives in the other account.');
-  if (!isText(input.date)) return fail('A date is needed.');
+  if (!isText(input.date)) return fail('Pick a date for this entry.');
 
   const transfer: Transfer = {
     id: newId('x'),
@@ -578,7 +609,7 @@ function currencyMismatch(d: LoadedData, walletId: string, currency: CurrencyCod
 export function addAccount(d: LoadedData, input: AccountInput): Result {
   if (!d.wallets.some((w) => w.id === input.walletId)) return fail('That wallet does not exist.');
   if (!isText(input.name)) return fail('Give the account a name.');
-  if (!isKnownCurrency(input.currency)) return fail('That currency is not one the app knows.');
+  if (!isKnownCurrency(input.currency)) return fail('That is not a currency Allfold recognises.');
   const mismatch = currencyMismatch(d, input.walletId, input.currency);
   if (mismatch) return fail(mismatch);
   const account: Account = {
@@ -613,7 +644,7 @@ export function addAccountWithWallet(
 ): Result {
   // Checked before any wallet is made, so a refused account leaves nothing
   // behind — not even the wallet it would have needed.
-  if (!isKnownCurrency(input.currency)) return fail('That currency is not one the app knows.');
+  if (!isKnownCurrency(input.currency)) return fail('That is not a currency Allfold recognises.');
   if (!isText(input.name)) return fail('Give the account a name.');
 
   if (input.walletId) return addAccount(d, { ...input, walletId: input.walletId });
@@ -655,7 +686,7 @@ export function updateAccount(d: LoadedData, id: string, patch: AccountPatch): R
     const mismatch = currencyMismatch(d, patch.walletId, account.currency);
     if (mismatch) return fail(mismatch);
   }
-  if (patch.balance !== undefined && !isNum(patch.balance)) return fail('That balance is not a number.');
+  if (patch.balance !== undefined && !isNum(patch.balance)) return fail('Enter the balance as a number.');
   return done({
     ...d,
     accounts: d.accounts.map((a) =>
@@ -712,6 +743,15 @@ export interface HoldingInput {
   /** The terms of a fixed deposit or treasury bill. Required for those kinds,
       ignored for the rest: a quoted instrument has no principal or maturity. */
   term?: Term;
+  /** The annual rate a fund or money-market line pays, in percent. Optional, and
+      only kept for an income kind. */
+  rate?: number;
+  /** How that rate is quoted — AER, gross, and so on. */
+  rateType?: RateType;
+  /** The date income began accruing. Optional. */
+  rateStart?: string;
+  /** How often the income is posted to the account. Absent means not posted. */
+  autoPost?: AutoPostFrequency;
 }
 
 /** A fixed-term kind must carry terms that make sense: a principal above zero, a
@@ -730,6 +770,25 @@ function checkTerm(kind: HoldingKind, term: Term | undefined): string | null {
   if (term.rate !== undefined && (!isNum(term.rate) || term.rate < 0)) {
     return 'Enter a rate of zero or more.';
   }
+  if (term.rateType !== undefined && !RATE_TYPES.includes(term.rateType)) {
+    return 'That is not a rate type Allfold recognises.';
+  }
+  if (term.autoPost !== undefined && !AUTO_POST_FREQUENCIES.includes(term.autoPost)) {
+    return 'That is not an interest frequency Allfold recognises.';
+  }
+  return null;
+}
+
+/** An income rate must make sense when given: a rate of zero or more, a known
+    rate type, a readable start date, and a known posting frequency. Returns a
+    message, or null. Only called for the kinds that carry a rate. */
+function checkIncome(rate?: number, rateType?: RateType, rateStart?: string, autoPost?: AutoPostFrequency): string | null {
+  if (rate !== undefined && (!isNum(rate) || rate < 0)) return 'Enter a rate of zero or more.';
+  if (rateType !== undefined && !RATE_TYPES.includes(rateType)) return 'That is not a rate type Allfold recognises.';
+  if (rateStart !== undefined && !isText(rateStart)) return 'That start date is not one Allfold can read.';
+  if (autoPost !== undefined && !AUTO_POST_FREQUENCIES.includes(autoPost)) {
+    return 'That is not an interest frequency Allfold recognises.';
+  }
   return null;
 }
 
@@ -747,12 +806,16 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   if (!isNum(input.qty) || input.qty <= 0) return fail('Enter a quantity greater than zero.');
   if (!isNum(input.avg) || input.avg < 0) return fail('Enter a valid average price.');
   if (!isNum(input.price) || input.price < 0) return fail('Enter a valid price.');
-  if (!isKnownCurrency(input.currency)) return fail('That currency is not one the app knows.');
+  if (!isKnownCurrency(input.currency)) return fail('That is not a currency Allfold recognises.');
   if (input.targetWeight !== undefined && (!isNum(input.targetWeight) || input.targetWeight < 0)) {
     return fail('A target weight must be zero or more.');
   }
   const termError = checkTerm(input.kind, input.term);
   if (termError) return fail(termError);
+  const incomeError = isIncomeKind(input.kind)
+    ? checkIncome(input.rate, input.rateType, input.rateStart, input.autoPost)
+    : null;
+  if (incomeError) return fail(incomeError);
 
   const holding: Holding = {
     id: newId('h'),
@@ -770,6 +833,14 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   // Only a fixed-term kind carries terms. A quoted instrument that arrives with
   // a stray `term` would otherwise accrue, which would be wrong for a share.
   if (isTermKind(input.kind) && input.term) holding.term = input.term;
+  // Only an income kind carries a rate: a stock has no yield to record, and
+  // storing one would show a figure the user never entered.
+  if (isIncomeKind(input.kind)) {
+    if (input.rate !== undefined) holding.rate = input.rate;
+    if (input.rateType !== undefined) holding.rateType = input.rateType;
+    if (isText(input.rateStart)) holding.rateStart = input.rateStart;
+    if (input.autoPost !== undefined) holding.autoPost = input.autoPost;
+  }
   return done({ ...d, holdings: [...d.holdings, holding] });
 }
 
@@ -779,6 +850,12 @@ export interface HoldingPatch {
   price?: number;
   name?: string;
   term?: Term;
+  /** The income rate and its labelling, for a fund or money-market holding. A
+      `null` clears the field rather than leaving a stale figure behind. */
+  rate?: number | null;
+  rateType?: RateType | null;
+  rateStart?: string | null;
+  autoPost?: AutoPostFrequency | null;
 }
 
 export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch): Result {
@@ -793,19 +870,40 @@ export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch): R
     const termError = checkTerm(target.kind, patch.term);
     if (termError) return fail(termError);
   }
+  const income = isIncomeKind(target.kind);
+  const incomeError = income
+    ? checkIncome(
+        patch.rate ?? undefined,
+        patch.rateType ?? undefined,
+        patch.rateStart ?? undefined,
+        patch.autoPost ?? undefined,
+      )
+    : null;
+  if (incomeError) return fail(incomeError);
   const setTerm = patch.term !== undefined && isTermKind(target.kind);
+  // A `null` patch clears the field; `undefined` leaves it as it was. Applied
+  // field by field so a screen can change the rate without touching the rest.
+  const setIncome = (h: Holding): Holding => {
+    if (!income) return h;
+    const next = { ...h };
+    if (patch.rate === null) delete next.rate; else if (patch.rate !== undefined) next.rate = patch.rate;
+    if (patch.rateType === null) delete next.rateType; else if (patch.rateType !== undefined) next.rateType = patch.rateType;
+    if (patch.rateStart === null) delete next.rateStart; else if (patch.rateStart !== undefined) next.rateStart = patch.rateStart;
+    if (patch.autoPost === null) delete next.autoPost; else if (patch.autoPost !== undefined) next.autoPost = patch.autoPost;
+    return next;
+  };
   return done({
     ...d,
     holdings: d.holdings.map((h) =>
       h.id === id
-        ? {
+        ? setIncome({
             ...h,
             qty: patch.qty ?? h.qty,
             avg: patch.avg ?? h.avg,
             price: patch.price ?? h.price,
             name: patch.name !== undefined ? patch.name.trim() || h.name : h.name,
             ...(setTerm ? { term: patch.term } : {}),
-          }
+          })
         : h,
     ),
   });
@@ -820,6 +918,52 @@ export function deleteHolding(d: LoadedData, id: string): Result {
     holdings: d.holdings.filter((h) => h.id !== id),
     trades: (d.trades ?? []).filter((t) => t.holdingId !== id),
   });
+}
+
+/** Post any interest a fixed-term holding has earned but not yet had entered.
+
+    The schedule is the term's own (see logic/interest.ts). Each due date is
+    posted as a transaction keyed `<holdingId>:<date>`, so a date already posted
+    is skipped and reopening the app never double-pays. Nothing is posted before
+    the first period has run, and nothing past maturity.
+
+    The dataset is returned unchanged — the same reference — when there is
+    nothing to post, so a caller can tell "nothing happened" from "posted" and
+    not write to storage on every open. */
+export function postDueInterest(d: LoadedData, holdingId: string, asOf: string, fallbackStart: string): Result {
+  const holding = d.holdings.find((h) => h.id === holdingId);
+  if (!holding) return done(d);
+  const plan = planForHolding(holding, fallbackStart);
+  if (!plan) return done(d);
+  const schedule = postingsDue(plan, asOf);
+  if (!schedule.length) return done(d);
+
+  const posted = new Set(d.transactions.map((t) => t.auto).filter((k): k is string => !!k));
+  // The entry is in the account's currency, so the interest is rounded to that
+  // currency's minor unit — a yen has no sub-unit to post.
+  const currency = d.accounts.find((a) => a.id === holding.accountId)?.currency;
+  if (!currency) return done(d);
+  let acc = d;
+  for (let i = 0; i < schedule.length; i++) {
+    const date = schedule[i];
+    const key = `${holding.id}:${date}`;
+    if (posted.has(key)) continue;
+    const periodStart = i === 0 ? plan.start : schedule[i - 1];
+    const amount = fromMinor(toMinor(interestForPeriod(plan, periodStart, date), currency), currency);
+    // A rounding to zero (a tiny principal, a very short period) is not worth an
+    // entry that would move nothing.
+    if (!(amount > 0)) continue;
+    const next = addTransaction(acc, {
+      accountId: holding.accountId,
+      date,
+      amount,
+      cat: categoryId('Interest'),
+      payee: `Interest · ${holding.name}`,
+      auto: key,
+    });
+    if (next.ok) acc = next.data;
+  }
+  return done(acc);
 }
 
 /* ---------------- pies ---------------- */
@@ -875,7 +1019,7 @@ export function createPie(d: LoadedData, input: PieInput): Result {
     if (s.kind !== 'Stock') {
       return fail('A pie is a stock mix — every slice has to be a Stock. ETFs, funds, money market and crypto live in the wallet beside the pie.');
     }
-    if (!isKnownCurrency(s.currency)) return fail('That currency is not one the app knows.');
+    if (!isKnownCurrency(s.currency)) return fail('That is not a currency Allfold recognises.');
     if (!isNum(s.targetWeight) || s.targetWeight < 0) {
       return fail('Every target weight must be zero or more.');
     }
@@ -945,7 +1089,7 @@ export function createPie(d: LoadedData, input: PieInput): Result {
     a number they chose. */
 export function setPieTargets(d: LoadedData, weights: Record<string, number>): Result {
   const ids = Object.keys(weights);
-  if (ids.length === 0) return fail('There is nothing to weight.');
+  if (ids.length === 0) return fail('Add at least one holding to weight.');
 
   const missing = ids.filter((id) => !d.holdings.some((h) => h.id === id));
   if (missing.length > 0) return fail('One of those holdings no longer exists.');
@@ -1028,7 +1172,7 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
   const account = d.accounts.find((a) => a.id === input.accountId);
   if (!account) return fail('That account does not exist.');
   if (account.type !== 'Investment') return fail('Trades belong in an investment account.');
-  if (!isText(input.date)) return fail('A date is needed.');
+  if (!isText(input.date)) return fail('Pick a date for this entry.');
   if (input.side !== 'Buy' && input.side !== 'Sell') return fail('A trade is a buy or a sell.');
   if (!isNum(input.qty) || input.qty <= 0) return fail('Enter a quantity greater than zero.');
   if (!isNum(input.price) || input.price < 0) return fail('Enter a valid price.');
@@ -1037,7 +1181,7 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
   const extraFxFee = input.fxFee ?? 0;
   if (!isNum(extraFxFee) || extraFxFee < 0) return fail('Enter a valid conversion fee.');
   const fxRate = input.fxRate ?? 1;
-  if (!isNum(fxRate) || fxRate <= 0) return fail('That exchange rate is not usable.');
+  if (!isNum(fxRate) || fxRate <= 0) return fail('Enter an exchange rate greater than zero.');
 
   const existing = input.holdingId
     ? d.holdings.find((h) => h.id === input.holdingId)
@@ -1054,7 +1198,7 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
   const instrument = input.instrument;
   if (!existing && !instrument) return fail('Pick an instrument first.');
   const currency = existing?.currency ?? instrument!.currency;
-  if (!isKnownCurrency(currency)) return fail('That currency is not one the app knows.');
+  if (!isKnownCurrency(currency)) return fail('That is not a currency Allfold recognises.');
   if (!existing && !isText(instrument!.symbol)) return fail('Pick an instrument first.');
 
   const gross = input.qty * input.price * fxRate;
@@ -1065,7 +1209,7 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
   const cash = input.side === 'Buy' ? -(gross + charges) : gross - charges;
 
   if (input.side === 'Sell') {
-    if (!existing) return fail('There is nothing to sell.');
+    if (!existing) return fail('You do not hold any of this, so there is nothing to sell.');
     if (input.qty > existing.qty + 1e-9) {
       return fail(`You only hold ${existing.qty} of ${existing.symbol}.`);
     }
@@ -1285,7 +1429,7 @@ export function updateCategory(d: LoadedData, id: string, patch: CategoryPatch):
 export function deleteCategory(d: LoadedData, id: string): Result {
   const cat = d.categories.find((c) => c.id === id);
   if (!cat) return fail('That category no longer exists.');
-  if (cat.deleted) return fail('That category is already deleted.');
+  if (cat.deleted) return fail('This category is already in the bin.');
 
   const children = d.categories.filter((c) => c.parentId === id && !c.deleted);
   if (children.length > 0) {
@@ -1319,7 +1463,7 @@ export function deleteCategory(d: LoadedData, id: string): Result {
 export function restoreCategory(d: LoadedData, id: string): Result {
   const cat = d.categories.find((c) => c.id === id);
   if (!cat) return fail('That category no longer exists.');
-  if (!cat.deleted) return fail('That category is not deleted.');
+  if (!cat.deleted) return fail('This category is not in the bin.');
   return done({
     ...d,
     categories: d.categories.map((c) => {
@@ -1530,7 +1674,7 @@ export function editInvoice(d: LoadedData, id: string, patch: InvoicePatch): Res
 export function settleInvoice(d: LoadedData, id: string, date?: string): Result {
   const before = d.invoices.find((i) => i.id === id);
   if (!before) return fail('That invoice no longer exists.');
-  if (date !== undefined && !isText(date)) return fail('A date is needed.');
+  if (date !== undefined && !isText(date)) return fail('Pick a date for this entry.');
   return done({
     ...d,
     invoices: d.invoices.map((i) => {

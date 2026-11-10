@@ -75,6 +75,23 @@ export type HoldingKind =
   | 'Fixed deposit'
   | 'Treasury bill';
 
+/** How a stated interest rate is quoted. The figure is a plain annual percent
+    either way; the label says what it means, because 4.5% AER and 4.5% gross are
+    not the same money and a wallet that showed them as one number would be
+    quietly wrong. AER (or APY in the US) is the effective annual rate, so it
+    already folds in compounding; gross is the nominal rate before tax; APR is
+    the nominal annual rate; simple is a plain linear rate. */
+export type RateType = 'AER' | 'APY' | 'Gross' | 'APR' | 'Simple';
+
+/** The rate-type options for a picker, in the order they are offered. AER leads
+    because it is the headline figure a UK saver is shown. */
+export const RATE_TYPES: readonly RateType[] = ['AER', 'APY', 'Gross', 'APR', 'Simple'];
+
+/** The rate types that are effective (compounded), so a figure quoted in one of
+    them already includes the effect of compounding and must not be compounded
+    again when interest is posted. */
+export const EFFECTIVE_RATE_TYPES: readonly RateType[] = ['AER', 'APY'];
+
 /** The terms of a fixed-term investment — a fixed deposit or a treasury bill.
     There is no market price to quote; what there is instead is an amount in, an
     amount out, and a start and maturity between which the money accrues. */
@@ -92,7 +109,23 @@ export interface Term {
       value. Optional: a treasury bill is usually bought at a price and quoted by
       the yield that follows, not the other way round. */
   rate?: number;
+  /** How the rate is quoted — AER, gross, and so on. Optional, and absent means
+      the plain annual figure the app has always shown. */
+  rateType?: RateType;
+  /** True when the interest this term earns is posted to the account as entries
+      of its own, and how often. Absent means nothing is posted automatically:
+      the term just accrues on the holding screen. */
+  autoPost?: AutoPostFrequency;
 }
+
+/** How often a term's interest is posted as a transaction. `never` is not a
+    member: it is the absence of the field, so a term with no auto-posting stores
+    nothing rather than a value that has to be kept in step. */
+export type AutoPostFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+/** The auto-post choices a picker offers, in the order they are shown — the
+    shortest first, so "daily" reads as the most frequent. */
+export const AUTO_POST_FREQUENCIES: readonly AutoPostFrequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
 
 /** A position in an instrument: how much is held, what it cost, what it is worth now. */
 export interface Holding {
@@ -123,6 +156,25 @@ export interface Holding {
       price, so its value is accrued from these rather than quoted. Absent on
       everything else, so an existing holding loads unchanged. */
   term?: Term;
+  /** The annual rate a fund or money-market line pays, in percent. Unlike a
+      stock, an income holding is bought to earn a yield, and the figure the
+      saver was quoted is worth keeping and showing. Absent on anything that is
+      not an income kind, and absent on a stock, so nothing is invented for a
+      position that has no rate. */
+  rate?: number;
+  /** How that rate is quoted — AER, APY, gross, and so on. The figure is a plain
+      annual percent either way; the label says what it means, because 4.5% AER
+      and 4.5% gross are not the same money. Absent means the plain annual
+      figure the app has always shown. */
+  rateType?: RateType;
+  /** The date income began accruing — usually when the holding was bought.
+      Absent means the first day of the current year, so a fund entered without
+      a start date still has a sane first posting rather than none. */
+  rateStart?: string;
+  /** True when the income this holding earns is posted to the account as
+      entries of its own, and how often. Absent means nothing is posted
+      automatically: the holding just earns on paper. */
+  autoPost?: AutoPostFrequency;
 }
 
 /** Which way a trade went. A buy adds units and takes cash; a sell removes units
@@ -212,6 +264,12 @@ export interface Transaction {
   amount: number;
   cat: string;
   payee: string;
+  /** Set only on an entry the app posted by itself — interest on a fixed-term
+      holding. It is the key `<holdingId>:<date>` that makes the posting
+      idempotent: the app posts any due date with no entry carrying that key, so
+      reopening it never double-pays. Absent on every transaction the user
+      entered, so nothing else is mistaken for an automatic one. */
+  auto?: string;
 }
 
 /** A move between two accounts, and the one place currency is allowed to change.

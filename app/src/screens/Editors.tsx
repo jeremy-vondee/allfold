@@ -14,7 +14,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import type { AccountType, CurrencyCode, HoldingKind, Instrument, Term } from '../types';
+import type { AccountType, AutoPostFrequency, CurrencyCode, HoldingKind, Instrument, RateType, Term } from '../types';
+import { AUTO_POST_FREQUENCIES, RATE_TYPES } from '../types';
 import { decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
 import { remainingTemplates } from '../data/walletTemplates';
@@ -28,9 +29,10 @@ import {
   daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
+import { isIncomeKind } from '../logic/interest';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Button, CategoryField, Choice, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
+  Button, CategoryField, Choice, DateField, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
   TextField, currencyChoiceOptions, currencyOptions,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
@@ -72,6 +74,23 @@ export const KIND_LABELS: Record<HoldingKind, string> = {
   Crypto: 'Crypto',
   'Fixed deposit': 'Fixed deposit',
   'Treasury bill': 'Treasury bill',
+};
+
+/** How an auto-post frequency reads in a sentence: "added daily", "added
+    monthly". One place, so the fixed-term editor and the income editor say the
+    same thing. */
+const FREQ_LABELS: Record<AutoPostFrequency, string> = {
+  daily: 'Daily',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  yearly: 'Yearly',
+};
+
+const FREQ_PHRASES: Record<AutoPostFrequency, string> = {
+  daily: 'each day',
+  weekly: 'each week',
+  monthly: 'each month',
+  yearly: 'each year',
 };
 
 /** A distinct glyph per kind. Two glyphs for seven kinds (one for the quoted
@@ -980,6 +999,18 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // the discount (bill), against the face value. The same idea as the transfer's
   // "arrivesTouched" — the side they entered wins, and the other follows.
   const [tAnchor, setTAnchor] = useState<'face' | 'terms'>('face');
+  // How the deposit's rate is quoted, and whether its interest is posted
+  // automatically. Kept with the term so the holding screen and the posted
+  // entries agree about the same figures.
+  const [tRateType, setTRateType] = useState<RateType>(existing?.term?.rateType ?? 'AER');
+  const [tAutoPost, setTAutoPost] = useState<AutoPostFrequency | undefined>(existing?.term?.autoPost);
+  // A fund or money-market line earns a yield rather than only moving with a
+  // quote. The rate and its labelling are held here, apart from the fixed-term
+  // fields, because these kinds have no principal or maturity.
+  const [incRate, setIncRate] = useState(existing?.rate !== undefined ? String(existing.rate) : '');
+  const [incRateType, setIncRateType] = useState<RateType>(existing?.rateType ?? 'AER');
+  const [incStart, setIncStart] = useState(existing?.rateStart ?? ymd(app.data.today));
+  const [incAutoPost, setIncAutoPost] = useState<AutoPostFrequency | undefined>(existing?.autoPost);
 
   // Search results. With the live feed on this is the provider's catalogue,
   // which is the whole market; with it off it is the small built-in list, so the
@@ -1063,6 +1094,11 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // fields the user would then have to leave.
   const activeKind: HoldingKind = existing?.kind ?? picked?.kind ?? (manual ? mKind : 'Stock');
   const termMode = isTermKind(activeKind);
+  // A fund or money-market line earns income: it gets a rate and a posting
+  // schedule, but keeps its quantity and price because it is still a quoted
+  // position. This is the second door onto the same interest machinery.
+  const incomeMode = !termMode && isIncomeKind(activeKind);
+  const incRateV = num(incRate);
   const termCurrency: CurrencyCode = existing?.currency ?? picked?.currency ?? (app.primaryCurrency as CurrencyCode);
   const tPrincipalV = num(tPrincipal);
   const tFaceV = num(tFace);
@@ -1105,6 +1141,8 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           start: tStart,
           maturity: tMaturity,
           ...(storedRate !== undefined && Number.isFinite(storedRate) ? { rate: storedRate } : {}),
+          ...(Number.isFinite(tRateV) ? { rateType: tRateType } : {}),
+          ...(tAutoPost ? { autoPost: tAutoPost } : {}),
         }
       : undefined;
   // What the position is worth today, so the user sees the interest accrued so
@@ -1226,6 +1264,16 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           avg: termMode ? existing.avg : rec.avg,
           price: termMode ? existing.price : rec.price,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
+          // Only an income holding carries a rate; the fields are hidden for
+          // everything else, so nothing is written for a stock.
+          ...(incomeMode
+            ? {
+                rate: Number.isFinite(incRateV) ? incRateV : null,
+                rateType: incRateType,
+                rateStart: incStart,
+                autoPost: incAutoPost ?? null,
+              }
+            : {}),
         })
       : app.addHolding({
           accountId: accId,
@@ -1241,6 +1289,9 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           currency: picked?.currency ?? app.primaryCurrency,
           sector: picked?.sector,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
+          ...(incomeMode && Number.isFinite(incRateV) ? { rate: incRateV } : {}),
+          ...(incomeMode ? { rateType: incRateType, rateStart: incStart } : {}),
+          ...(incomeMode && incAutoPost ? { autoPost: incAutoPost } : {}),
         });
     if (!result.ok) {
       setError(result.error);
@@ -1411,10 +1462,21 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
             />
           </Field>
           <Field label="Start date">
-            <TextField value={tStart} onChangeText={onTermStart} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+            <DateField
+              value={tStart}
+              onChange={onTermStart}
+              placeholder="Pick the start date"
+              accessibilityLabel="Start date"
+            />
           </Field>
           <Field label="Maturity date">
-            <TextField value={tMaturity} onChangeText={onTermMaturity} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+            <DateField
+              value={tMaturity}
+              onChange={onTermMaturity}
+              placeholder="Pick the maturity date"
+              accessibilityLabel="Maturity date"
+              maxYear={new Date().getFullYear() + 30}
+            />
           </Field>
           {bill ? (
             <Field label="Purchase price % of face · optional">
@@ -1447,6 +1509,30 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
             {bill
               ? 'Type either the purchase price or the face value — the other follows.'
               : 'Type either the rate or the face value — the other follows.'}
+          </Text>
+          {!bill ? (
+            <Field label="Rate type">
+              <Choice
+                options={RATE_TYPES.map((t) => ({ value: t, label: t }))}
+                value={tRateType}
+                onChange={setTRateType}
+              />
+            </Field>
+          ) : null}
+          <Field label="Post interest automatically">
+            <Choice
+              options={[
+                { value: 'off', label: 'No' },
+                ...AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] })),
+              ]}
+              value={tAutoPost ?? 'off'}
+              onChange={(v) => setTAutoPost(v === 'off' ? undefined : (v as AutoPostFrequency))}
+            />
+          </Field>
+          <Text style={[s.locked, { color: p.text3 }]}>
+            {tAutoPost
+              ? `Interest is added to the account ${FREQ_PHRASES[tAutoPost]}, from the start date.`
+              : 'The deposit still accrues on the holding screen; nothing is added to the account.'}
           </Text>
           {builtTerm && Number.isFinite(termNowValue) ? (
             <View style={[s.termBox, { backgroundColor: p.surface2, borderColor: p.border }]}>
@@ -1487,6 +1573,56 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           </Field>
         </FieldGroup>
       )}
+
+      {incomeMode ? (
+        <FieldGroup label="The income">
+          {/* A fund or a money-market line is held for its yield, not only for a
+              price that may move. The rate the saver was quoted is worth keeping
+              and labelling, and the schedule says when its interest lands in the
+              account — the same machinery a fixed deposit uses. */}
+          <Field label="Annual rate % · optional">
+            <TextField
+              value={incRate}
+              onChangeText={setIncRate}
+              keyboardType="decimal-pad"
+              placeholder="e.g. 4.5"
+            />
+          </Field>
+          <Field label="Rate type">
+            <Choice
+              options={RATE_TYPES.map((t) => ({ value: t, label: t }))}
+              value={incRateType}
+              onChange={setIncRateType}
+            />
+          </Field>
+          <Field label="Income started">
+            <DateField
+              value={incStart}
+              onChange={setIncStart}
+              placeholder="Pick the date income began"
+              accessibilityLabel="Income start date"
+              maxDate={ymd(app.data.today)}
+            />
+          </Field>
+          <Field label="Post interest automatically">
+            <Choice
+              options={[
+                { value: 'off', label: 'No' },
+                ...AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] })),
+              ]}
+              value={incAutoPost ?? 'off'}
+              onChange={(v) => setIncAutoPost(v === 'off' ? undefined : (v as AutoPostFrequency))}
+            />
+          </Field>
+          {incomeMode && Number.isFinite(incRateV) ? (
+            <Text style={[s.locked, { color: p.text2 }]}>
+              {incAutoPost
+                ? `Interest is added to the account ${FREQ_PHRASES[incAutoPost]}, from ${incStart}.`
+                : 'The holding still earns on paper; nothing is added to the account.'}
+            </Text>
+          ) : null}
+        </FieldGroup>
+      ) : null}
 
       {error ? <Notice message={error} /> : null}
 
@@ -1559,7 +1695,9 @@ export function TradeEditor({
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
   const [fee, setFee] = useState('');
-  const [fxFeePct, setFxFeePct] = useState(() => String(app.settings.fxFeeRate * 100));
+  // Pre-filled from the user's saved default, or left empty so the app is asking
+  // for the rate rather than assuming one. The app never invents a fee.
+  const [fxFeePct, setFxFeePct] = useState(() => (app.settings.fxFeeRate > 0 ? String(app.settings.fxFeeRate * 100) : ''));
   const [saveFxDefault, setSaveFxDefault] = useState(false);
   const [date, setDate] = useState(ymd(app.data.today));
   const [note, setNote] = useState('');
@@ -2028,12 +2166,21 @@ export function TradeEditor({
             </View>
             <Text style={[s.convSub, { color: p.text2 }]}> %</Text>
           </View>
-          <View style={s.fxRow}>
-            <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>
-              Save {fxRatePct ?? 0}% as my default FX fee
+          {/* The app asks for the rate rather than assuming one, so it only offers
+              to remember it once the user has actually given it. */}
+          {fxRateFraction > 0 ? (
+            <View style={s.fxRow}>
+              <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>
+                Save {fxRatePct ?? 0}% as my default FX fee
+              </Text>
+              <Switch value={saveFxDefault} onValueChange={setSaveFxDefault} />
+            </View>
+          ) : (
+            <Text style={[s.convSub, { color: p.text3, marginTop: 6 }]}>
+              Enter what your provider charges to convert. Set it once in Settings to fill this in
+              for every trade.
             </Text>
-            <Switch value={saveFxDefault} onValueChange={setSaveFxDefault} />
-          </View>
+          )}
         </View>
       ) : null}
 

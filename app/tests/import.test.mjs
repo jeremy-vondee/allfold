@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import {
   buildImport, buildImportFromOfx, buildImportFromQif, detectDelimiter, detectFormat, guessMapping,
   isMappingUsable, parseAmount, parseCsv, parseDate, parseOfx, parseOfxDate, parseQif, parseQifDate,
+  accountsForCurrency, rescopeAccount,
 } from '../src/logic/import.ts';
 
 /* ---------------- parsing ---------------- */
@@ -592,4 +593,57 @@ test('an OFX file imports end to end and moves the balance by its total', async 
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.data.transactions.length, 2);
   assert.equal(r.data.accounts[0].balance, 100 - 12.5 + 3000);
+});
+
+/* ---------------- the account must match the file's currency ----------------
+
+   The bug these cover: changing a file's currency left the account picker
+   pointing at an account in the *old* currency, so the rows were booked into a
+   foreign account — silently converted, or rejected. The picker is scoped to the
+   chosen currency, and a stale choice is re-scoped when the currency changes. */
+
+test('accountsForCurrency offers only accounts in that currency', () => {
+  const accounts = [
+    { id: 'gbp1', currency: 'GBP' },
+    { id: 'usd1', currency: 'USD' },
+    { id: 'gbp2', currency: 'GBP' },
+  ];
+  assert.deepEqual(accountsForCurrency(accounts, 'GBP').map((a) => a.id), ['gbp1', 'gbp2']);
+  assert.deepEqual(accountsForCurrency(accounts, 'USD').map((a) => a.id), ['usd1']);
+  assert.deepEqual(accountsForCurrency(accounts, 'EUR'), []);
+});
+
+test('rescopeAccount keeps the account when it matches the currency', () => {
+  const accounts = [{ id: 'gbp1', currency: 'GBP' }, { id: 'usd1', currency: 'USD' }];
+  assert.equal(rescopeAccount(accounts, 'GBP', 'gbp1'), 'gbp1');
+});
+
+test('rescopeAccount moves to a matching account when the currency changes', () => {
+  const accounts = [{ id: 'gbp1', currency: 'GBP' }, { id: 'usd1', currency: 'USD' }];
+  // The file was GBP in gbp1; the user changes it to USD, so gbp1 no longer fits.
+  assert.equal(rescopeAccount(accounts, 'USD', 'gbp1'), 'usd1');
+});
+
+test('rescopeAccount clears the account when no account matches the currency', () => {
+  const accounts = [{ id: 'gbp1', currency: 'GBP' }];
+  assert.equal(rescopeAccount(accounts, 'JPY', 'gbp1'), '', 'no JPY account means no stale choice');
+  assert.equal(rescopeAccount(accounts, 'GBP', ''), 'gbp1', 'an empty choice adopts the first match');
+});
+
+test('importing a GBP file into a USD account is refused, not silently converted', async () => {
+  const { importFiles } = await import('../src/logic/mutate.ts');
+  const d = {
+    wallets: [], categories: [],
+    accounts: [{ id: 'usd1', walletId: 'w1', name: 'Dollar', emoji: '🏦', type: 'Bank', currency: 'USD', balance: 100 }],
+    transactions: [], holdings: [], transfers: [], trades: [], budgets: [], planned: [],
+  };
+  const rows = [{ date: '2026-03-01', amount: 10, payee: 'X', cat: 'c_gr' }];
+  const r = importFiles(d, [{ accountId: 'usd1', currency: 'GBP', rows }], false);
+  assert.equal(r.ok, false, 'a currency mismatch must not be written');
+  // A clear message names the account and both currencies in words a person
+  // reads, not bare codes — "This file is in GBP" tells a non-developer nothing.
+  assert.match(r.error, /Dollar/, 'names the account the user picked');
+  assert.match(r.error, /British Pound/, 'names the file currency in words');
+  assert.match(r.error, /US Dollar/, 'names the account currency in words');
+  assert.doesNotMatch(r.error, /This file is in GBP/, 'no bare-code phrasing');
 });

@@ -135,6 +135,7 @@ export function PullToRefresh({ onRefresh, children, ...rest }: Props) {
   return (
     <View style={s.wrap}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         {...rest}
         ref={setNode}
         refreshControl={
