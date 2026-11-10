@@ -63,7 +63,7 @@ Each is reached from a tab and gets a back button.
 | `pie` | `PieScreen` | An investment wallet run as a pie | "Pie" / "Target mix, drift and rebalance" |
 | `currency` | `CurrencyScreen` | Wallets tab / a currency row | "Currency" / "One currency, its own books" |
 | `categories` | `CategoriesScreen` | Settings | "Categories" / "Labels for transactions and budgets" |
-| `import` | `ImportScreen` | Settings | "Import" / "Bring in a CSV, QIF, OFX, Excel or JSON from another app" |
+| `import` | `ImportScreen` | Settings; the Wallets empty state | "Import" / "Bring in a CSV, QIF, OFX, Excel or JSON from another app" |
 | `backup` | `BackupScreen` | Settings | "Export & backup" / "Save everything to a file, or restore one" |
 
 A special case: the currency route opened with id `__add__` or `__primary__`

@@ -40,6 +40,19 @@ export interface SampleFile {
 
 const enc = new TextEncoder();
 
+/** The MIME a sample is served as, so a downloaded workbook is not mistaken for
+    a text file by the browser. Only the workbook differs; the rest are text. */
+export function sampleMime(format: SampleFile['format']): string {
+  switch (format) {
+    case 'csv': return 'text/csv';
+    case 'qif': return 'text/plain';
+    case 'ofx': return 'application/x-ofx';
+    case 'xlsx': return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    case 'json':
+    case 'backup': return 'application/json';
+  }
+}
+
 /* ---------------- CSV: a bank export ---------------- */
 
 /** A bank's CSV, with its own column names and a separate money-out column, so

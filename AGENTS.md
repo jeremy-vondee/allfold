@@ -310,6 +310,12 @@ Two gotchas found while testing:
 - `src/ui/download.ts` — handing a file to the user on the web, once for both
   screens: `saveFile` (bytes) and `saveTextFile` (UTF-8 text). Web-only by nature;
   returns false off the web so the caller can say so rather than appear to work.
+- `src/ui/SampleFiles.tsx` — the sample files as UI, shared so the two places that
+  show them cannot drift: `useImportSamples()` builds the list once,
+  `SampleDownloadRow` is one row with its Download link, and `TrySampleCard` is
+  the whole card. Shown on the import screen, and on the Wallets home screen while
+  the ledger is still empty — so a first-time user can download a file and open
+  Import without hunting through Settings.
 - `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
   later).
 - `src/logic/text.ts` — pure string rules (first-letter `capitalise`). Kept out
@@ -1380,9 +1386,12 @@ an amount, or a quantity and a price, is refused by name.
   reminders, each with a user-set lead time, are decided but unimplemented.
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
   at once and asks the currency of each. Each format has a **downloadable sample
-  file** on the import screen — one small valid file, built by `logic/samples.ts`
-  from the same generators the tests use — so the user can see the shape before
-  trying their own. A sample is a file to look at, not data in the ledger.
+  file** — one small valid file, built by `logic/samples.ts` from the same
+  generators the tests use — so the user can see the shape before trying their
+  own. A sample is a file to look at, not data in the ledger. The samples are
+  offered on the import screen, and on the Wallets home screen while the ledger is
+  still empty (the `TrySampleCard`), so a first-time user can download one and
+  open Import without going through Settings.
 - **Export and backup to a file is built** (phase 10a). Settings' "Export &
   backup" writes the whole dataset to a plain JSON file and restores one back,
   replacing what is on the device. The backup screen also offers a **sample

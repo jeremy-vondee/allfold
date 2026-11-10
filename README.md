@@ -87,9 +87,11 @@ Worth stating plainly, because the screens exist but the wiring does not:
   takes multiple files at once, asking the currency of each. Both screens offer a
   **sample file to download**: one small valid file in each format on the import
   screen, and a sample backup on the backup screen, so you can see the shape (or
-  try Restore) before touching your own data. A backup file is **not encrypted**
-  yet: it is exactly as private as the device it is saved to. See "No backup to
-  cloud storage yet" and phase 11.
+  try Restore) before touching your own data. The import samples also appear on
+  the Wallets home screen while the ledger is still empty, so a first-time user
+  can download one and open Import without going through Settings. A backup file
+  is **not encrypted** yet: it is exactly as private as the device it is saved to.
+  See "No backup to cloud storage yet" and phase 11.
 - **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
   in this browser or on this device only. The auto-lock control on Settings
   stores your choice but nothing is wired to it.
