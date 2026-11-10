@@ -10,10 +10,6 @@ Delete an entry when its code change lands.
 |---|--------|------------------------|------|
 | 5 | **Sync is user-selectable** in Settings: auto-sync *or* never | decided as "required, no sync button" | reverse a decision |
 | 6 | **Backup to the user's own Google Drive / Dropbox** | not built | new |
-| 8 | **Notifications**: budget turns amber → notify, turns red → notify, upcoming planned payments → notify; each with a user-set lead time (day / hour / 30 min …) | not built | new |
-| 9 | **Import takes multiple files at once**; the app asks the currency of each, then imports | not built | new |
-| 12 | **PWA is installable** — manifest + service worker | no manifest or service worker | new |
-| 16 | **Add motion where it is suitable** — e.g. the bottom sheet follows the finger as it is dragged down, plus other tasteful motion (sheet/tab transitions, list entry, figure changes) | today only the `Modal` `animationType="slide"`, a 0.99 card press-scale and a row fade; no `Animated`, no animation library | new |
 
 ## Doc-only items (no code change)
 
@@ -23,14 +19,7 @@ Delete an entry when its code change lands.
 
 ## Notes
 
-- Item 3: the FX fee is recorded on a trade as `fxFee` (separate from `fee`) and
-  must keep that behaviour; only the *source* of the number changes.
-- Item 10: the existing named periods stay; the custom frame is added *beside*
-  them, not instead of them.
-- Item 14: `Sheet` is used by every editor and the add sheet, so one drag-to-dismiss
-  change covers all of them. The `Modal` uses `animationType="slide"`; dragging
-  needs a gesture (PanResponder/Animated) and must respect reduced-motion.
-- Item 15: "lots of chips" is the trigger — a short fixed choice (e.g. the 2–3
-  Expense/Income/Transfer chips) can stay chips. The long ones (currency, period,
-  compare, trend, view/group/kind) become dropdowns. Reuse `ListPicker`; do not
-  build a second dropdown.
+- Item 5: the sync switch already exists in Settings as "Not built"; it becomes a
+  real choice (auto-sync / never) when sync ships.
+- Item 6: backup to cloud storage reuses the plain JSON the file backup already
+  writes — only the destination changes.

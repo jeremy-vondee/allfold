@@ -73,13 +73,14 @@ cloud.
 - **Themes** — follows the system preference by default; light and dark one tap
   away.
 - **Privacy** — an eye in the bar blurs every figure at once.
+- **Notifications** — a budget that turns amber or red raises a notice, and a
+  planned payment raises a reminder before it falls due, each with a user-set
+  lead time.
 
 ### 4.2 Not built yet
 
 - **No budgets or planned-payment editor** — displayed from sample data; the
   logic is written and tested, the screens are missing.
-- **No notifications** — budget amber/red alerts and upcoming-payment reminders,
-  each with a user-set lead time, are decided but unbuilt.
 - **Import and export are built.** Import reads CSV/QIF/OFX/XLSX/JSON, takes
   multiple files at once and asks the currency of each; each format has a
   downloadable sample file so the shape is visible before the user's own file is

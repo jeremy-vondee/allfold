@@ -1,7 +1,7 @@
 /* Allfold — Settings.
 
    Ported from the prototype's screenSettings. The sections match it, in its
-   order: Appearance, Currencies, Privacy, Security, Data, Account.
+   order: Appearance, Currencies, Privacy, Notifications, Security, Data, Account.
 
    Three things are deliberately not the same as the prototype:
 
@@ -20,7 +20,7 @@ import { useState } from 'react';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
-import { ListPicker, TextField } from '../ui/forms';
+import { ListPicker, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
@@ -28,6 +28,7 @@ import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 import { DELAY_NOTE } from '../logic/quotes';
 import { DEFAULT_FX_FEE_RATE } from '../logic/orderSize';
+import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 
 const THEMES: { id: ThemeName; label: string }[] = [
   { id: 'light', label: 'Light' },
@@ -129,6 +130,63 @@ export function SettingsScreen() {
           onChange={() => app.toggleHidden()}
           last
         />
+      </Card>
+
+      <SectionHead title="NOTIFICATIONS" />
+      <Card>
+        <Text style={[s.title, { color: p.text }]}>What to be told about</Text>
+        <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
+          {app.canNotify
+            ? 'Notices appear while Allfold is open. There is no server to wake the app in the background, so a notice is raised the next time you open it.'
+            : 'The phone build will raise these as system notifications. On the web build they need your browser’s permission.'}
+        </Text>
+
+        <ToggleRow
+          title="Budget alerts"
+          sub="When a budget turns amber near its limit, and again when it goes red"
+          value={app.settings.notifyBudget}
+          onChange={(v) => {
+            app.setSetting('notifyBudget', v);
+            if (v) void app.askNotifyPermission();
+          }}
+        />
+        <ToggleRow
+          title="Upcoming payments"
+          sub="A reminder before a planned payment falls due"
+          value={app.settings.notifyPlanned}
+          onChange={(v) => {
+            app.setSetting('notifyPlanned', v);
+            if (v) void app.askNotifyPermission();
+          }}
+        />
+
+        {app.settings.notifyPlanned ? (
+          <>
+            <Text style={[s.title, { color: p.text, marginTop: 14 }]}>How early</Text>
+            <Text style={[s.sub, { color: p.text2 }]}>
+              How long before a payment is due the reminder arrives.
+            </Text>
+            <ListPicker
+              options={LEAD_TIMES.map((v) => ({ value: v, label: v }))}
+              value={app.settings.notifyLead}
+              onChange={(v) => app.setSetting('notifyLead', v as LeadTime)}
+              placeholder="Pick a time"
+              searchPlaceholder="Search"
+              accessibilityLabel="Reminder lead time"
+            />
+          </>
+        ) : null}
+
+        {app.canNotify && app.notifyPermission !== 'granted' ? (
+          <Notice
+            tone={app.notifyPermission === 'denied' ? 'bad' : 'good'}
+            message={
+              app.notifyPermission === 'denied'
+                ? 'Notifications are blocked for this site. Allow them in your browser’s settings, then reload.'
+                : 'Allow notifications to see these as system notices.'
+            }
+          />
+        ) : null}
       </Card>
 
       <SectionHead title="SECURITY" />
