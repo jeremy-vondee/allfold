@@ -18,7 +18,7 @@
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |
 | 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | **not started** |
-| 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | **partial** — CSV, QIF, OFX and XLSX built, JSON to come |
+| 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
 | 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | not started |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |

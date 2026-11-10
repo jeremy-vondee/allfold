@@ -163,7 +163,7 @@ export function SettingsScreen() {
       <Card>
         <ReadOnlyRow
           title="Import from another app"
-          sub="Wallet by BudgetBakers, Money Manager, CSV, QIF, OFX, Excel"
+          sub="Wallet by BudgetBakers, Money Manager, CSV, QIF, OFX, Excel, JSON"
           action="Open"
           onPress={() => nav.push({ name: 'import', id: '' })}
         />

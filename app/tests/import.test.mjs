@@ -5,9 +5,9 @@
    comma or a newline inside it, a European number, a trailing minus, a date in
    each of the shapes an export uses, a QIF record with a repeated field, an OFX
    file in either of its two shapes — and, the point of the feature, that a row it
-   cannot read is reported rather than dropped. Excel has its own file
-   (`xlsx.test.mjs`); it shares this mapping path, so its number and date parsing
-   is covered here.
+   cannot read is reported rather than dropped. Excel and JSON each have their own
+   file (`xlsx.test.mjs`, `json.test.mjs`); both share this mapping path, so their
+   number and date parsing is covered here.
 
    Run with: npm test */
 
