@@ -80,9 +80,9 @@ Worth stating plainly, because the screens exist but the wiring does not:
   missing.
 - **No notifications.** Budget amber/red alerts and upcoming-payment reminders —
   each with a user-set lead time — are decided but not built.
-- **No export or backup yet.** Nothing writes a backup out, and import reads CSV,
-  QIF and OFX only — XLSX and JSON are still to come. When import takes multiple
-  files at once it asks the currency of each.
+- **No export or backup yet.** Nothing writes a backup out. Import reads every
+  format it promises — CSV, QIF, OFX, Excel (.xlsx) and JSON — and takes multiple
+  files at once, asking the currency of each.
 - **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
   in this browser or on this device only. The auto-lock control on Settings
   stores your choice but nothing is wired to it.
@@ -174,7 +174,7 @@ Two conventions matter when reading the code:
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |
 | 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | not started |
-| 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | **partial** — CSV, QIF and OFX built |
+| 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
 | 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | not started |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |

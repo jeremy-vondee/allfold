@@ -1,10 +1,13 @@
-/* Allfold — CSV import tests.
+/* Allfold — import tests (CSV, QIF and OFX).
 
    The importer's whole job is to be honest about a file it did not write, so
    these pin the parts that are easy to get quietly wrong: a quoted field with a
    comma or a newline inside it, a European number, a trailing minus, a date in
-   each of the shapes an export uses, and — the point of the feature — that a row
-   it cannot read is reported rather than dropped.
+   each of the shapes an export uses, a QIF record with a repeated field, an OFX
+   file in either of its two shapes — and, the point of the feature, that a row it
+   cannot read is reported rather than dropped. Excel and JSON each have their own
+   file (`xlsx.test.mjs`, `json.test.mjs`); both share this mapping path, so their
+   number and date parsing is covered here.
 
    Run with: npm test */
 
@@ -101,6 +104,15 @@ test('parseAmount reads the common shapes', () => {
   assert.equal(parseAmount('£12.50', 'GBP'), 12.5);
   assert.equal(parseAmount('GBP 12.50', 'GBP'), 12.5);
   assert.equal(parseAmount('1,234.56', 'GBP'), 1234.56);
+});
+
+test('parseAmount reads a decimal with fewer digits than the currency', () => {
+  // A spreadsheet stores a true number, so "42.1" is 42.1 — not 421. A full group
+  // of three after the separator is still grouping, so "1.234" stays 1234.
+  assert.equal(parseAmount('42.1', 'GBP'), 42.1);
+  assert.equal(parseAmount('42.12', 'GBP'), 42.12);
+  assert.equal(parseAmount('7.5', 'EUR'), 7.5);
+  assert.equal(parseAmount('1.234', 'GBP'), 1234);
 });
 
 test('parseAmount reads a European number using the currency decimal count', () => {

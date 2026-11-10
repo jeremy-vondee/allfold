@@ -280,10 +280,16 @@ Two gotchas found while testing:
   snapshot.
 - `src/logic/mutate.ts` — every add/edit/delete, pure, returning `Result`.
 - `src/logic/import.ts` — file reading for import: CSV parsing, header→column
-  guessing, and QIF and OFX parsing, each turning text into the rows an import
-  would create. Pure and DOM-free; the screen reads the file into text at the edge
-  and hands the text in. `detectFormat` picks CSV, QIF or OFX from the file's own
-  contents.
+  guessing, and QIF, OFX and JSON parsing, each turning a file into the rows an
+  import would create. Pure and DOM-free; the screen reads the file at the edge
+  and hands the bytes in. `detectFormat` picks CSV, QIF, OFX or JSON from the
+  file's own contents. `DataTable` (headers + rows) is the shape the CSV, Excel
+  and JSON paths share, so `buildImport` and the mapping wizard serve all three.
+- `src/logic/xlsx.ts` — reading an Excel workbook (.xlsx). An .xlsx is a ZIP of
+  XML, so this is the one importer that reads **bytes**: it unpacks the archive
+  with the platform's own `DecompressionStream` (no dependency) and turns each
+  sheet into a `DataTable` the CSV path then handles. Handles shared strings,
+  inline strings, styled serial dates, and both the 1900 and 1904 date systems.
 - `src/logic/store.ts` — the dataset: stored↔domain conversion, minor units,
   validation, seed, load/save. **The only file that converts to minor units.**
 - `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
@@ -1355,8 +1361,8 @@ an amount, or a quantity and a price, is refused by name.
 - **Notifications are not built.** Budget amber/red alerts and upcoming-payment
   reminders, each with a user-set lead time, are decided but unimplemented.
 - **Backup to Google Drive / Dropbox is not built.**
-- **Import reads CSV, QIF and OFX.** It takes multiple files at once and asks the
-  currency of each; XLSX and JSON are still to come.
+- **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
+  at once and asks the currency of each.
 - **Reports take any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
