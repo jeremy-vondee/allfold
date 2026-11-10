@@ -620,6 +620,20 @@ These have all bitten. Each cost real debugging time.
   *destination* siblings, and a category is excluded from clashing with itself. The
   message names the parent when there is one:
   `"Coffee" already exists under Food & Dining.`
+- **A long list is a dropdown, not a chip row.** `ListPicker`
+  (`src/ui/forms.tsx`) is the one dropdown: a trigger showing the current choice,
+  opening an in-place panel with a search box over the list. It is the general
+  answer for **any field whose options can grow** — account type, wallet, currency
+  (via `currencyOptions` / `currencyChoiceOptions`), account, category, and the
+  investment search results and position pickers. `Choice` still exists and is
+  still correct for a **short fixed** choice — the two-to-three-way
+  Expense/Income/Transfer, Buy/Sell, Everyday/Investments, Performance/Allocation
+  rows — where chips read as a toggle and a dropdown would hide both options. The
+  test is not "is it a chip row" but "does the list stay short and fixed": if it
+  grows with the user's data or runs past a handful, make it a `ListPicker`. Two
+  currency helpers keep the rows identical wherever a currency is picked:
+  `currencyOptions()` for every ISO code, `currencyChoiceOptions(codes)` for the
+  user's short list.
 - **Icons are a dropdown, not a chip row.** `IconPicker` (`src/ui/forms.tsx`)
   expands **in place** — the sheet is already a modal, and a modal-on-modal is
   fiddly on a phone — with a search box, one tab per group (the first being

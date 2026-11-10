@@ -34,7 +34,7 @@ Decided changes that refine phases already marked done. Tracked in
 |-------|-------------|
 | 3 | Categories may have children (more than one level deep) |
 | 3 | A small settings icon where categories are used taps through to the categories screen |
-| 1 | Long chip rows become dropdowns |
+| 1 | Long chip rows become dropdowns — **done** (every long picker is a `ListPicker`; only 2–3-way choices stay chips) |
 | 1 | Bottom sheets drag down to dismiss, plus motion where it suits |
 
 ## 2. Why this order

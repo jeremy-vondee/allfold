@@ -128,5 +128,6 @@ Flow changes that are agreed but not yet in the app (see `FIX-QUEUE.md`):
 
 - A small **settings icon** where categories are used taps straight through to
   `CategoriesScreen` to edit — categories are not only reachable from Settings.
-- **Bottom sheets drag down to dismiss.**
-- Long **chip rows become dropdowns**; only short fixed choices stay as chips.
+
+Built since this list was drawn: **bottom sheets drag down to dismiss**, and
+**long chip rows are dropdowns** — only short fixed choices stay as chips.

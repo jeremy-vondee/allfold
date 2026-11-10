@@ -122,10 +122,13 @@ export function PlannedEditor({ id }: { id?: string }) {
       </Field>
 
       <Field label="Repeats">
-        <Choice
+        <ListPicker
           options={FREQUENCIES.map((f) => ({ value: f, label: f }))}
           value={freq}
-          onChange={setFreq}
+          onChange={(v) => setFreq(v as typeof freq)}
+          placeholder="Pick how often"
+          searchPlaceholder="Search"
+          accessibilityLabel="Repeats"
         />
       </Field>
 
