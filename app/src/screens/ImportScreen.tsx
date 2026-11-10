@@ -33,11 +33,10 @@ import {
   type ColumnMapping, type CsvTable, type ImportResult,
 } from '../logic/import';
 
-/** A file the user chose, read into text, with the choices made about it. */
+/** A file the user chose, with the choices made about it. */
 interface PickedFile {
   /** The file's name, shown so the user can tell two files apart. */
   name: string;
-  text: string;
   table: CsvTable;
   currency: string;
   accountId: string;
@@ -85,7 +84,6 @@ export function ImportScreen() {
         const table = parseCsv(f.text);
         return {
           name: f.name,
-          text: f.text,
           table,
           currency: app.primaryCurrency,
           accountId: accounts[0]?.id ?? '',

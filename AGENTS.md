@@ -1301,13 +1301,13 @@ an amount, or a quantity and a price, is refused by name.
 - **Notifications are not built.** Budget amber/red alerts and upcoming-payment
   reminders, each with a user-set lead time, are decided but unimplemented.
 - **Backup to Google Drive / Dropbox is not built.**
-- **Import is not built** — and when it is, it takes multiple files at once and
-  asks the currency of each.
+- **Import reads CSV only.** It takes multiple files at once and asks the currency
+  of each; QIF, OFX, XLSX and JSON are still to come.
 - **Reports take any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
   past date the user enters.
-- **No import/export, no sync, no encryption, no lock screen.** See the README
+- **No export, no sync, no encryption, no lock screen.** See the README
   roadmap for the phase order.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
   make the app install to a home screen and open offline from the last good

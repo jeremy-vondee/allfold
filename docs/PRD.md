@@ -75,9 +75,9 @@ cloud.
   logic is written and tested, the screens are missing.
 - **No notifications** — budget amber/red alerts and upcoming-payment reminders,
   each with a user-set lead time, are decided but unbuilt.
-- **No import or export** — nothing reads CSV/QIF/OFX/XLSX/JSON, nothing writes a
-  backup. Import, when built, takes multiple files at once and asks the currency
-  of each.
+- **No export or backup** — import reads CSV only; QIF, OFX, XLSX and JSON are
+  still to come, and nothing writes a backup. Import takes multiple files at once
+  and asks the currency of each.
 - **No invoices** — you cannot write down what someone owes you, or mark it paid.
   An invoice is a *planned payment coming in*: a person, an amount and a due
   date, which the app already models for money going out. So it belongs beside
