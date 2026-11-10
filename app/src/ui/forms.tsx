@@ -165,7 +165,7 @@ export function Sheet({
     <Modal visible transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose}>
         <Animated.View style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY }] }]}>
-          <Pressable onPress={(e) => e.stopPropagation()}>
+          <Pressable style={s.sheetInner} onPress={(e) => e.stopPropagation()}>
             <View ref={setHeader} {...(Platform.OS === 'web' ? {} : pan.panHandlers)}>
               <View style={[s.grab, { backgroundColor: p.surface3 }]} />
               <Text style={[s.h3, { color: p.text }]}>{title}</Text>
@@ -919,11 +919,20 @@ const s = StyleSheet.create({
     paddingBottom: 28,
     maxHeight: '86%',
   },
+  /* The sheet is capped at 86% of the screen, but a flex child does not shrink
+     to fit by default in React Native (flexShrink is 0, unlike the web), so the
+     content wrapper must opt in. Without this the wrapper keeps its full content
+     height, the inner ScrollView never becomes scrollable, and a form taller
+     than the cap — the planned-payment editor — pushes its Save and Cancel
+     buttons below the screen with no way to reach them. `minHeight: 0` is the
+     matching requirement on web, where a flex item will not shrink past its
+     content unless the automatic minimum is cleared. */
+  sheetInner: { flexShrink: 1, minHeight: 0 },
   grab: { width: 38, height: 4, borderRadius: 99, alignSelf: 'center', marginTop: 6, marginBottom: 16 },
   // A flex child does not shrink to fit by default in React Native (flexShrink
   // is 0, unlike the web), so without this the sheet overruns its cap and the
   // lower fields cannot be reached.
-  scroll: { flexShrink: 1 },
+  scroll: { flexShrink: 1, minHeight: 0 },
   h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 6 },
   sub: { fontSize: type.label, marginBottom: 12 },
   field: { marginBottom: 14 },
