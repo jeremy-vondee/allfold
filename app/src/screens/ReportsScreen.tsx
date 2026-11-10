@@ -17,32 +17,47 @@ import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Divider, Figure, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
-import { ListPicker } from '../ui/forms';
+import { Field, ListPicker, TextField, DateField } from '../ui/forms';
 import { currencyInfo } from '../data/currencies';
 import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
 import { useApp } from '../state/AppState';
+import { useNav } from '../state/nav';
 import {
   type Scope,
-  balanceOf, categoryById, categoryName, currenciesPresent, daysUntil, monthlyTrend, pctChange, periodRange, plannedAmount,
-  plannedCurrencies, plannedFor, plannedLater, plannedTotal, txInRange, totalsByCurrency, txCurrency, COMPARE_MODES, PERIODS, FORECAST_DAYS,
-  type PeriodName,
+  balanceOf, categoryById, categoryName, compareRange, currenciesPresent, customRange, daysUntil, monthlyTrend, parseYmd, pctChange,
+  periodRange, previousSpan, plannedAmount, plannedCurrencies, plannedFor, plannedLater, plannedTotal, txInRange, totalsByCurrency,
+  txCurrency, ymd, COMPARE_MODES, CUSTOM_UNITS, CUSTOM_MAX, PERIODS, FORECAST_DAYS,
+  type CompareMode, type CustomUnit, type PeriodName,
 } from '../logic/finance';
 import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
-import type { CurrencyCode } from '../types';
+import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
 
 export function ReportsScreen() {
   const app = useApp();
+  const nav = useNav();
   const { palette: p } = useTheme();
   const { data } = app;
 
-  const [period, setPeriod] = useState<PeriodName>('This month');
-  const [compare, setCompare] = useState<(typeof COMPARE_MODES)[number]>('Previous period');
+  const [period, setPeriod] = useState<PeriodName | 'Custom'>('This month');
+  const [customCount, setCustomCount] = useState('4');
+  const [customUnit, setCustomUnit] = useState<CustomUnit>('Week');
+  const [compare, setCompare] = useState<CompareMode>('Previous period');
+  const [pastDate, setPastDate] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [reportCurrency, setReportCurrency] = useState<CurrencyCode | null>(null);
   const [trendStyle, setTrendStyle] = useState<TrendStyle>('Bars');
 
-  const range = periodRange(period);
+  // A named window carries its own baseline; a custom one has none, so its
+  // baseline is the same number of days immediately before it.
+  const range: PeriodRange =
+    period === 'Custom'
+      ? { ...customRange(Number(customCount), customUnit, data.today), prev: previousSpan(customRange(Number(customCount), customUnit, data.today)) }
+      : periodRange(period, data.today);
+  // What the "vs" line compares against, which the mode decides.
+  const baseline = compareRange(range, compare, pastDate);
+  const pastDateValid = /^\d{4}-\d{2}-\d{2}$/.test(pastDate) && !Number.isNaN(parseYmd(pastDate).getTime());
+  const isCustom = period === 'Custom';
   // Currencies the user keeps, not just the ones with transactions this period.
   // A currency added in Settings has no transactions yet, so reading only the
   // ledger data made a brand-new ledger invisible here — the chip never
@@ -213,24 +228,73 @@ export function ReportsScreen() {
       <SectionHead title="PERIOD" />
       <View style={s.chips}>
         <ListPicker
-          options={PERIODS.map((pn) => ({ value: pn, label: pn }))}
+          options={[
+            ...PERIODS.map((pn) => ({ value: pn, label: pn })),
+            { value: 'Custom', label: 'Custom…' },
+          ]}
           value={period}
-          onChange={(v) => setPeriod(v as PeriodName)}
+          onChange={(v) => setPeriod(v as PeriodName | 'Custom')}
           placeholder="This month"
           accessibilityLabel="Period"
         />
       </View>
 
+      {isCustom ? (
+        <Card>
+          <View style={s.customRow}>
+            <View style={s.customCount}>
+              <TextField
+                value={customCount}
+                onChangeText={(v) => setCustomCount(v.replace(/[^0-9]/g, '').slice(0, 3))}
+                keyboardType="number-pad"
+                placeholder="4"
+              />
+            </View>
+            <View style={s.customUnit}>
+              <ListPicker
+                options={CUSTOM_UNITS.map((u) => ({ value: u, label: `${u}${Number(customCount) === 1 ? '' : 's'}` }))}
+                value={customUnit}
+                onChange={(v) => setCustomUnit(v as CustomUnit)}
+                placeholder="Weeks"
+                accessibilityLabel="Custom window unit"
+              />
+            </View>
+          </View>
+          <Text style={[s.note, { color: p.text2, marginTop: 8 }]}>
+            {range.label} — {range.start} to {range.end}. Type a number up to {CUSTOM_MAX} and pick days, weeks, months or years.
+          </Text>
+        </Card>
+      ) : null}
+
       <SectionHead title="COMPARE WITH" />
-      <View style={s.chips}>
+      <View style={[s.chips, s.compareField]}>
         <ListPicker
           options={COMPARE_MODES.map((cm) => ({ value: cm, label: cm }))}
           value={compare}
-          onChange={(v) => setCompare(v as (typeof COMPARE_MODES)[number])}
+          onChange={(v) => setCompare(v as CompareMode)}
           placeholder="Previous period"
           accessibilityLabel="Compare with"
         />
       </View>
+
+      {compare === 'Past date' ? (
+        <Card>
+          <Field label="Compare against the window ending">
+            <DateField
+              value={pastDate}
+              onChange={setPastDate}
+              placeholder="Pick a past date"
+              accessibilityLabel="Past date"
+              maxDate={ymd(data.today)}
+            />
+          </Field>
+          <Text style={[s.note, { color: p.text2, marginTop: 8 }]}>
+            {pastDateValid
+              ? `The same length of window, ending ${pastDate} — ${baseline.start} to ${baseline.end}.`
+              : 'Enter a past date to compare against. Until then, the previous period is shown.'}
+          </Text>
+        </Card>
+      ) : null}
 
       {perCurrency.length === 0 ? (
         <Card>
@@ -240,7 +304,7 @@ export function ReportsScreen() {
         </Card>
       ) : (
         perCurrency.map((c) => {
-          const previous = totalsByCurrency(data, range.prev, scope).find((x) => x.currency === c.currency);
+          const previous = totalsByCurrency(data, baseline, scope).find((x) => x.currency === c.currency);
           const before = previous ?? { income: 0, expense: 0, net: 0, currency: c.currency, count: 0 };
 
           const spend: Record<string, number> = {};
@@ -266,7 +330,7 @@ export function ReportsScreen() {
                   </Text>
                 </View>
                 <Compare
-                  label={`vs ${compare === 'Previous year' ? 'previous year' : range.prev.label}`}
+                  label={`vs ${baseline.label}`}
                   currency={c.currency}
                   income={c.income}
                   expense={c.expense}
@@ -323,6 +387,7 @@ export function ReportsScreen() {
               <Row
                 key={t.id}
                 last={i === txList.length - 1}
+                onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
                 avatar={<Avatar label={c.emoji} />}
                 title={t.payee}
                 subtitle={`${categoryName(data, t.cat)} · ${a?.name ?? ''} · ${t.date}`}
@@ -401,6 +466,10 @@ const s = StyleSheet.create({
   headTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   note: { fontSize: type.label, marginTop: 6 },
   chips: { paddingTop: 8, paddingBottom: 4 },
+  // The compare picker sits directly above the results it governs, so give the
+  // picker room below it — otherwise the first result card is pressed right
+  // against the control, and the two read as one cramped block.
+  compareField: { marginBottom: 16 },
   dueHead: { marginTop: 16, marginBottom: 2 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
   compareWrap: { marginTop: 10 },
@@ -410,4 +479,7 @@ const s = StyleSheet.create({
   compareLabel: { fontSize: type.tiny },
   compareValue: { fontSize: type.body, fontFamily: font.bold, marginTop: 2, fontVariant: ['tabular-nums'] },
   compareChange: { fontSize: 12, marginTop: 2, fontVariant: ['tabular-nums'] },
+  customRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  customCount: { width: 96 },
+  customUnit: { flex: 1, minWidth: 0 },
 });

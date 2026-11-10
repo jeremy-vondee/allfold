@@ -70,6 +70,14 @@ export function parseYmd(s: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** How many days a month has, leap years included.
+
+    A date picker reads this so it never offers a day that does not exist — no
+    31 February, no 31 April. `monthIndex` is zero-based, matching `Date`. */
+export function daysInMonth(year: number, monthIndex: number): number {
+  return new Date(year, monthIndex + 1, 0).getDate();
+}
+
 /* ---------------- lookups ---------------- */
 
 export function accountById(data: FinanceData, id: string): Account | undefined {
@@ -699,7 +707,18 @@ export const PERIODS = [
 
 export type PeriodName = (typeof PERIODS)[number];
 
-export const COMPARE_MODES = ['Previous period', 'Previous year'] as const;
+/** The units a custom window is counted in. `Day` is the 4-days-or-2-weeks case;
+    `Year` the 2-years case. Weeks are 7 days, months are calendar months (so
+    "1 month" is a real month, not 30 days). */
+export const CUSTOM_UNITS = ['Day', 'Week', 'Month', 'Year'] as const;
+export type CustomUnit = (typeof CUSTOM_UNITS)[number];
+
+/** The largest count a custom window accepts, so a slipped keypress cannot ask
+    for a window of ten thousand years. */
+export const CUSTOM_MAX = 999;
+
+export const COMPARE_MODES = ['Previous period', 'Previous year', 'Past date'] as const;
+export type CompareMode = (typeof COMPARE_MODES)[number];
 
 /** The window for a named period, plus the equivalent earlier window.
 
@@ -751,6 +770,79 @@ export function periodRange(name: PeriodName, today: Date = DEMO_TODAY): PeriodR
     default:
       return { ...monthOf(y, m), prev: monthOf(y, m - 1) };
   }
+}
+
+/** A custom window of `count` `unit`s ending today.
+
+    The count is clamped to at least 1 and at most CUSTOM_MAX, and a count that
+    is not a whole number is floored — the field is free text, so "0", "-3" and
+    "abc" all have to land somewhere sensible rather than producing a range that
+    runs backwards or spans a century. */
+export function customRange(count: number, unit: CustomUnit, today: Date = DEMO_TODAY): DateRange {
+  const n = Math.min(CUSTOM_MAX, Math.max(1, Math.floor(Number.isFinite(count) ? count : 1)));
+  const start = new Date(today);
+  switch (unit) {
+    case 'Day':
+      start.setDate(start.getDate() - (n - 1));
+      break;
+    case 'Week':
+      start.setDate(start.getDate() - (n * 7 - 1));
+      break;
+    case 'Month':
+      start.setMonth(start.getMonth() - (n - 1));
+      start.setDate(1);
+      break;
+    case 'Year':
+      start.setFullYear(start.getFullYear() - (n - 1));
+      start.setMonth(0);
+      start.setDate(1);
+      break;
+  }
+  return { start: ymd(start), end: ymd(today), label: `Last ${n} ${unit.toLowerCase()}${n === 1 ? '' : 's'}` };
+}
+
+/** The same window, one step earlier — the whole span immediately before it.
+
+    Unlike `periodRange`'s `prev`, which is the *named* period one step back (a
+    calendar month against a calendar month), this walks the exact length of the
+    window. A custom "last 14 days" is therefore compared against the 14 days
+    before it, which is the only like-for-like baseline a free window has. */
+export function previousSpan(range: DateRange): DateRange {
+  const start = parseYmd(range.start);
+  const end = parseYmd(range.end);
+  const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+  const prevEnd = addDays(start, -1);
+  const prevStart = addDays(prevEnd, -(days - 1));
+  return { start: ymd(prevStart), end: ymd(prevEnd), label: `Previous ${days} days` };
+}
+
+/** The window to compare a report against.
+
+    - `Previous period` — the baseline the window itself carries (`range.prev`).
+    - `Previous year` — the *same* window one year earlier. The prototype read
+      `range.prev` here too, so "Previous year" silently showed the previous
+      month; this shifts the actual window by a year instead.
+    - `Past date` — a window of the same length ending on the user's date. If no
+      date is given yet, it falls back to the previous period so the block still
+      has a baseline to show. */
+export function compareRange(range: PeriodRange, mode: CompareMode, pastDate?: string | null): DateRange {
+  if (mode === 'Previous year') {
+    const shift = (s: string) => {
+      const d = parseYmd(s);
+      d.setFullYear(d.getFullYear() - 1);
+      return ymd(d);
+    };
+    return { start: shift(range.start), end: shift(range.end), label: `${range.label} · a year earlier` };
+  }
+  if (mode === 'Past date' && pastDate && /^\d{4}-\d{2}-\d{2}$/.test(pastDate)) {
+    const start = parseYmd(range.start);
+    const end = parseYmd(range.end);
+    const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+    const pastEnd = parseYmd(pastDate);
+    const pastStart = addDays(pastEnd, -(days - 1));
+    return { start: ymd(pastStart), end: ymd(pastEnd), label: `To ${pastDate}` };
+  }
+  return range.prev;
 }
 
 /** A reporting scope: everything, one wallet, or one account. */

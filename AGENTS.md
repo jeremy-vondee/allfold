@@ -775,6 +775,27 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   "next 30 days" is visibly a subset. Amounts are only ever totalled within one
   currency — `plannedAmount()` converts solely for the "all currencies" view, which
   is labelled an estimate.
+- **A report window is a `PeriodRange`, so the baseline travels with it.** Named
+  periods come from `periodRange()`, which carries `prev` — the *named* period one
+  step back. A custom window has no named predecessor, so `previousSpan()` walks
+  the same number of days immediately before it. `compareRange()` then picks the
+  baseline the mode asks for: `Previous period` uses `range.prev`; `Previous year`
+  shifts the *actual* window by a year (the prototype read `prev` here too, so it
+  showed the previous month — this fixed that); `Past date` builds a same-length
+  window ending on the user's date, falling back to `prev` while the date is empty
+  or malformed. A custom count is clamped by `customRange()` to 1…`CUSTOM_MAX`, so
+  "0", "-3" or a stray keypress cannot run the window backwards or span millennia.
+- **The past date is a picker, not a text field.** `DateField` (`ui/forms.tsx`)
+  drills year → month → day: the year list runs newest-first down to `minYear`,
+  the day grid is sized by `daysInMonth()` (so no 31 February), and a `maxDate`
+  dims anything after it — a comparison can only look backwards. Months show as
+  three-letter names, so a probe that looks for the full word will miss them.
+  The custom window is entered only through the "Custom…" panel; there are
+  deliberately no quick chips for the common short windows (4 days, 2 weeks …) —
+  the number-and-unit panel is the single place a window is set.
+- **A report's transactions open, like everywhere else.** The list at the foot of
+  the screen is the same rows as the account view, so each one pushes
+  `editTransaction` — a figure you cannot trace back to its entry is a dead end.
 
 ### Testing the app in a browser
 
@@ -1279,9 +1300,10 @@ an amount, or a quantity and a price, is refused by name.
 - **Backup to Google Drive / Dropbox is not built.**
 - **Import is not built** — and when it is, it takes multiple files at once and
   asks the currency of each.
-- **Reports take only the named periods.** A custom time frame (the user typing
-  their own window — 4 days, 2 weeks, 2 years) and a past-date comparison are
-  decided but not built.
+- **Reports take any window.** The named periods, or a custom one — the user
+  types a number and picks days, weeks, months or years — and the comparison is
+  the previous period, the same window a year earlier, or a window ending on a
+  past date the user enters.
 - **No import/export, no sync, no encryption, no lock screen.** See the README
   roadmap for the phase order.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
