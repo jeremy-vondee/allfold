@@ -404,6 +404,23 @@ export function stockHoldingsForWallet(data: FinanceData, walletId: string): Hol
   return data.holdings.filter((h) => accountIds.has(h.accountId) && h.kind === 'Stock');
 }
 
+/** Whether an investment wallet is run as a pie.
+
+    A pie *is* its target mix, so a wallet has one exactly when at least one of
+    its stock slices carries a stored target weight — the figure `createPie`
+    writes and the weight editor saves. A wallet the user built by adding
+    holdings directly has no targets, and so no pie: the pie feature simply does
+    not apply to it and nothing pie-related is shown for it.
+
+    Derived rather than stored on the wallet, so a wallet can never claim a pie
+    whose weights are not there, and a wallet that gains its first targets
+    becomes a pie without a second flag to keep in step. */
+export function walletHasPie(data: FinanceData, walletId: string): boolean {
+  const wallet = data.wallets.find((w) => w.id === walletId);
+  if (!wallet?.investment) return false;
+  return stockHoldingsForWallet(data, walletId).some((h) => h.targetWeight !== undefined);
+}
+
 /** What a wallet is worth in its own currency: its accounts' cash plus the value
     of the holdings sitting in them.
 
