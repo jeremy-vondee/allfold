@@ -300,6 +300,7 @@ Two gotchas found while testing:
   literal `16` for a horizontal inset.
 - `src/ui/shell.tsx` — status bar, app bar, tab bar, and `Screen` (bar + body).
 - `src/ui/Text.tsx` — **the only place `Text`/`TextInput` may be imported from.**
+- `src/ui/motion.tsx` — reduced-motion-aware transitions (`ScreenFade`, `useEasedFraction`).
 - `src/ui/RateNote.tsx` — the rate line under converted totals.
 - `src/ui/charts.tsx` — donut, sparkline, trend, drawn with react-native-svg.
 
@@ -447,6 +448,20 @@ They do no I/O and read no React state, so they are tested directly in
   wallet first, then list only the accounts inside it, excluding the source.
   Picking a wallet follows it to its first usable account. An account name alone is
   ambiguous once several wallets hold accounts.
+- **An invoice is a debt, not a movement.** It is the mirror of a planned payment
+  coming in — a person, a positive amount, a due date, its own currency — but it
+  never touches an account balance: the money has not moved, and inventing a
+  transaction would double-count when the real one is entered. Settlement is a
+  single field, `paid`: absent means still owed, a `YYYY-MM-DD` means the day it
+  came in. `settleInvoice(d, id)` clears it and `settleInvoice(d, id, date)` sets
+  it, so marking and unmarking are one mutation and unmarking never invents a
+  date. `editInvoice` leaves `paid` alone — correcting an amount must not
+  un-settle. An invoice amount is refused if zero or negative (a bill you owe is a
+  planned payment). `FinanceData.invoices` is optional so blobs written before it
+  existed still load; `invoicesOf()` reads through the optional. Invoices are shown
+  on the **Budgets** tab, beside planned payments, with a per-currency "owed"
+  total (never one converted figure) and overdue debts flagged — on by default, not
+  behind a setting.
 
 ## The design reference is the source of truth — with one exception
 
@@ -566,6 +581,15 @@ These have all bitten. Each cost real debugging time.
 - **The focus ring is removed once, in `ui/Text.tsx`.** `TextInput` appends
   `outlineStyle: 'none'`, so no search bar draws the browser's blue ring. It is a
   web-only property and a no-op on native, hence the `as never` cast.
+- **Motion is a hint, never a gate — and it always yields to reduced motion.**
+  Transitions live in `ui/motion.tsx` and read their durations from
+  `theme.motion` (the prototype's own `.18s` speed and `.22s` sheet rise). A
+  screen fades and lifts when the place changes (`ScreenFade` in `Root`), a
+  sheet rises, and a figure that changes *shape* eases to it (`Progress`'s fill).
+  Two rules: a transition must never delay a readable figure or block a tap, and
+  every animation is dropped under `useReducedMotion` (`ui/a11y.ts`) — the change
+  still lands in full, it just arrives without the movement. Do not add an
+  animation library; the built-in `Animated` API does all of this.
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
@@ -596,23 +620,36 @@ These have all bitten. Each cost real debugging time.
   empty ledgers the user never asked for. `chosenCurrencies` is unit-tested; the
   `completeOnboarding` call is the thin part.
 - **Theme is deliberately not asked.** Onboarding stays one screen, so no theme
-  step exists — the app opens on the dark default and Settings switches it. The
-  earlier note here said it "follows the device from the start"; that changed when
-  dark became the default. "Not asked" is the invariant; what the unasked default
-  *is* lives in `ThemeProvider` (`DEFAULT_THEME`), not in onboarding.
+  step exists — the app opens on whatever `ThemeProvider`'s `DEFAULT_THEME` says
+  (`'system'`, so it follows the device) and Settings switches it. "Not asked" is
+  the invariant; what the unasked default *is* lives in `ThemeProvider`
+  (`DEFAULT_THEME`), not in onboarding.
 
 ### Categories and icons
 
-- **"Add category" always makes a main category; to make a subcategory you tap the
-  category first and add it there.** That is the whole flow. It replaced the old
-  one (a Parent picker on every add, plus inline "+ Sub"/"✕" buttons).
-  `CategoryEditor` lives in `app/src/screens/CategoryEditor.tsx` (it outgrew
-  `Editors.tsx`). Add = Name/Icon/Colour, no Parent field. Edit = the same sheet
-  plus a **Subcategories** section, with the Move field appearing only on a main
-  category with no children (it exists to undo a mistake). Add subcategory
-  (`new:<parentId>` route) fixes the parent and names it in the subtitle. The
-  Categories list is tap-through only — no inline delete; deleting happens on the
-  sheet behind its own confirm step.
+- **Categories nest to any depth; the picker is one field, not two.** A category
+  may have children, and those children may have children. The form can no longer
+  be a "Category + Subcategory" pair, because a pair only reaches two levels: the
+  whole tree is offered in a single `ListPicker`, parents before their children,
+  children indented by `depth`, and each row's `hint` is its parent path
+  (`Investments › Dividends`). `CategoryField` (`ui/forms.tsx`) builds it from
+  `flattenCategories` (`data/categories.ts`), which walks the tree depth-first and
+  falls back to listing anything unreachable (an orphan or a hand-edited cycle) at
+  the top rather than dropping it. The stored value is still one `cat` string —
+  whatever depth the user picks — so nothing downstream changes.
+- **"Add category" makes a main category; to make a subcategory you tap the
+  category first and add it there.** `CategoryEditor` lives in
+  `app/src/screens/CategoryEditor.tsx`. Add = Name/Icon/Colour, no Parent field.
+  Edit = the same sheet plus a **Subcategories** section — now on *every* existing
+  category, not only top-level ones, since a child can hold children of its own.
+  Add subcategory (`new:<parentId>` route) fixes the parent and names it in the
+  subtitle. The Categories list is tap-through only — no inline delete; deleting
+  happens on the sheet behind its own confirm step. The list's "N subcategories"
+  count is the whole subtree (`descendantIds`), not just the first level.
+- **A category can move anywhere except under its own subtree.** `updateCategory`
+  bars a destination inside the category's own descendants (`descendantIds`), which
+  would make a loop; otherwise a category — children and all — may be re-parented
+  freely. There is no longer a "one level deep" refusal.
 - **Duplicate names are refused among siblings.** `addCategory`/`updateCategory`
   reject a name that already exists under the same parent (case- and
   space-insensitive, via `sameName`). Two "Coffee" under *different* parents is
@@ -751,11 +788,9 @@ Consequences built to:
   share one quote. Threading `exchange` through `Holding`, the mutation layer and
   `Quotes` is the fix if that ever matters.
 - **Price tracking is always on — it is not a setting.** Prices track
-  continuously; there is no toggle to switch them off. (The current build still
-  carries a `livePrices` toggle and a `quoteKey`; the decision is that tracking
-  is always on, so that toggle is to be removed.) The key that a provider needs
-  is held on-device and sent only to that provider; there is no server, so the
-  app cannot hide a key for the user.
+  continuously; there is no toggle to switch them off. The key that a provider
+  needs is held on-device and sent only to that provider; there is no server, so
+  the app cannot hide a key for the user.
 
 ### Logo and icons
 

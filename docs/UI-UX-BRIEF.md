@@ -75,7 +75,13 @@ because tabular digits are wider and would loosen running text.
   nested card's own ground.
 - **On web the app is shown at phone width**, in a deliberately square 390×844
   frame — decoration on the preview, not part of the app.
-- **Reduced motion is respected** (`ui/a11y.ts`).
+- **Motion is restrained and always yields to reduced motion.** The prototype's
+  one speed carries into the app (`theme.motion`): a screen fades and lifts when
+  the place changes, a bottom sheet rises, and a figure that changes *shape* (a
+  budget bar) eases to its new size. A transition never delays a readable figure
+  or blocks a tap, and `useReducedMotion` (`ui/a11y.ts`) drops all of it — the
+  change still lands in full, it just arrives without the movement
+  (`ui/motion.tsx`).
 
 ## 4. Components (`ui/components.tsx`)
 

@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CATEGORY_CATALOGUE, categoryId, catalogueCategories, splitCategoryId, subcategoriesOf, topLevelCategories } from '../src/data/categories.ts';
+import { CATEGORY_CATALOGUE, categoryId, catalogueCategories, categoryPath, descendantIds, flattenCategories, subcategoriesOf, topLevelCategories } from '../src/data/categories.ts';
 
 test('every category has a name, an emoji and a colour', () => {
   for (const c of CATEGORY_CATALOGUE) {
@@ -51,45 +51,100 @@ test('a subcategory id folds in its parent, so names may repeat across parents',
   assert.equal(categoryId('Coffee'), 'c_coffee');
 });
 
-test('every catalogue parent resolves to a real entry', () => {
-  const names = new Set(CATEGORY_CATALOGUE.map((c) => c.name));
-  for (const c of CATEGORY_CATALOGUE) {
-    if (c.parent) {
-      assert.ok(names.has(c.parent), `${c.name} names a parent "${c.parent}" that is not in the catalogue`);
-    }
-  }
-});
-
-test('the catalogue nests one level deep only', () => {
+test('the shipped catalogue nests at most one level, though deeper is allowed', () => {
+  // The *model* allows any depth; the shipped list happens to stop at one, and
+  // that is fine. This pins that the catalogue is self-consistent rather than
+  // asserting the limit the model no longer has.
   const byName = new Map(CATEGORY_CATALOGUE.map((c) => [c.name, c]));
   for (const c of CATEGORY_CATALOGUE) {
     if (!c.parent) continue;
-    const parent = byName.get(c.parent);
-    assert.equal(parent.parent, undefined, `${c.name} nests two levels deep under ${c.parent}`);
+    assert.ok(byName.has(c.parent), `${c.name} names a parent that is not in the catalogue`);
   }
 });
 
-test('a subcategory id splits back into its parent and itself', () => {
+test('a category path runs root-first down to the category', () => {
   const cats = [
     { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
     { id: 'c_a1', name: 'A1', emoji: '1️⃣', color: '#000000', parentId: 'c_a' },
+    { id: 'c_a1x', name: 'A1X', emoji: '✖️', color: '#000000', parentId: 'c_a1' },
   ];
-  assert.deepEqual(splitCategoryId(cats, 'c_a1'), { parentId: 'c_a', childId: 'c_a1' });
+  assert.deepEqual(categoryPath(cats, 'c_a1x').map((c) => c.name), ['A', 'A1', 'A1X']);
+  assert.deepEqual(categoryPath(cats, 'c_a').map((c) => c.name), ['A']);
 });
 
-test('a top-level id splits into itself and no subcategory', () => {
-  // The form shows the subcategory field as "None" when a transaction is filed
-  // under the bare category, so this half must come back empty rather than
-  // pointing at the category twice.
+test('a path for an id that no longer exists is empty, not a guess', () => {
   const cats = [{ id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' }];
-  assert.deepEqual(splitCategoryId(cats, 'c_a'), { parentId: 'c_a', childId: '' });
+  assert.deepEqual(categoryPath(cats, 'c_gone'), []);
 });
 
-test('an id that no longer exists still comes back as the parent', () => {
-  // A transaction can outlive the category it names. The form must show that
-  // missing category rather than silently jumping to a different one.
-  const cats = [{ id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' }];
-  assert.deepEqual(splitCategoryId(cats, 'c_gone'), { parentId: 'c_gone', childId: '' });
+test('a path cuts a cycle short rather than looping', () => {
+  // Only possible in hand-edited data, but a walk must still terminate.
+  const cats = [
+    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000', parentId: 'c_b' },
+    { id: 'c_b', name: 'B', emoji: '🅱️', color: '#000000', parentId: 'c_a' },
+  ];
+  assert.deepEqual(categoryPath(cats, 'c_a').map((c) => c.name), ['B', 'A']);
+});
+
+test('descendants are every category below, at any depth', () => {
+  const cats = [
+    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
+    { id: 'c_a1', name: 'A1', emoji: '1️⃣', color: '#000000', parentId: 'c_a' },
+    { id: 'c_a1x', name: 'A1X', emoji: '✖️', color: '#000000', parentId: 'c_a1' },
+    { id: 'c_b', name: 'B', emoji: '🅱️', color: '#000000' },
+  ];
+  assert.deepEqual([...descendantIds(cats, 'c_a')].sort(), ['c_a1', 'c_a1x']);
+  assert.deepEqual([...descendantIds(cats, 'c_a1')], ['c_a1x']);
+  assert.deepEqual([...descendantIds(cats, 'c_b')], []);
+});
+
+test('the flattened tree is depth-first, parents before children, with depth', () => {
+  const cats = [
+    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
+    { id: 'c_b', name: 'B', emoji: '🅱️', color: '#000000' },
+    { id: 'c_a1', name: 'A1', emoji: '1️⃣', color: '#000000', parentId: 'c_a' },
+    { id: 'c_a1x', name: 'A1X', emoji: '✖️', color: '#000000', parentId: 'c_a1' },
+  ];
+  const flat = flattenCategories(cats);
+  assert.deepEqual(flat.map((f) => f.category.name), ['A', 'A1', 'A1X', 'B']);
+  assert.deepEqual(flat.map((f) => f.depth), [0, 1, 2, 0]);
+  assert.equal(flat[2].path, 'A › A1 › A1X');
+});
+
+test('the flattened tree can exclude a whole subtree, for a move', () => {
+  const cats = [
+    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
+    { id: 'c_a1', name: 'A1', emoji: '1️⃣', color: '#000000', parentId: 'c_a' },
+    { id: 'c_b', name: 'B', emoji: '🅱️', color: '#000000' },
+  ];
+  const flat = flattenCategories(cats, new Set(['c_a', 'c_a1']));
+  assert.deepEqual(flat.map((f) => f.category.name), ['B']);
+});
+
+test('the flattened tree offers an orphan at the top level', () => {
+  const cats = [
+    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
+    { id: 'c_x', name: 'Orphan', emoji: '🏷️', color: '#000000', parentId: 'c_missing' },
+  ];
+  assert.deepEqual(flattenCategories(cats).map((f) => f.category.name), ['A', 'Orphan']);
+});
+
+test('the flattened tree hides deleted categories', () => {
+  const cats = [
+    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000' },
+    { id: 'c_b', name: 'B', emoji: '🅱️', color: '#000000', deleted: true },
+    { id: 'c_a1', name: 'A1', emoji: '1️⃣', color: '#000000', parentId: 'c_a', deleted: true },
+  ];
+  assert.deepEqual(flattenCategories(cats).map((f) => f.category.name), ['A']);
+});
+
+test('a flattened cycle is still listed, not dropped', () => {
+  const cats = [
+    { id: 'c_a', name: 'A', emoji: '🅰️', color: '#000000', parentId: 'c_b' },
+    { id: 'c_b', name: 'B', emoji: '🅱️', color: '#000000', parentId: 'c_a' },
+  ];
+  // Both are reachable from the fallback pass, so neither vanishes from a picker.
+  assert.deepEqual(flattenCategories(cats).map((f) => f.category.name).sort(), ['A', 'B']);
 });
 
 test('the category field offers top-level categories, not subcategories', () => {
@@ -133,13 +188,14 @@ test('the seeded investment subcategories hang off Investments', () => {
   for (const name of ['Dividends', 'Capital Gains', 'Investment Fees', 'Brokerage Fees']) {
     assert.ok(children.includes(name), `${name} is a subcategory of Investments`);
   }
-  // The two fields must round-trip: splitting a child's id gives back the parent
-  // the Category field shows and the child the Subcategory field shows.
+  // The field must round-trip: a child's path runs through its parent, so the
+  // picker shows where the choice lives rather than a bare leaf.
   const dividends = cats.find((c) => c.name === 'Dividends');
-  assert.deepEqual(splitCategoryId(cats, dividends.id), {
-    parentId: investments.id,
-    childId: dividends.id,
-  });
+  assert.deepEqual(categoryPath(cats, dividends.id).map((c) => c.name), ['Investments', 'Dividends']);
+  const flat = flattenCategories(cats);
+  const divRow = flat.find((f) => f.category.id === dividends.id);
+  assert.equal(divRow.depth, 1);
+  assert.equal(divRow.path, 'Investments › Dividends');
 });
 
 test('seeding the catalogue yields unique, top-level categories', () => {
