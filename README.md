@@ -86,7 +86,9 @@ Worth stating plainly, because the screens exist but the wiring does not:
 - **Installable PWA.** A web app you open in a browser, installable to a home
   screen: a manifest, home-screen icons and a service worker make it open offline
   from the last good bundle. There is no native App Store / Play Store build yet.
-- **Reports cannot yet be pointed at a past date** for comparison.
+- **Reports take any window you like.** Named periods, or a custom one — type a
+  number and pick days, weeks, months or years — and compare against the previous
+  period, the same window a year earlier, or a past date of your choosing.
 - **Prices are delayed, not live.** The free tier is delayed and rate-limited, so
   a quote carries when it was last moved and the app says so. Nothing here is a
   live trading feed.

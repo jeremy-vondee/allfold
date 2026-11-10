@@ -13,12 +13,12 @@ import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import {
   accountById, accountValue, activeCurrencies, allocationByKind, allocationBySector, categoryById,
-  chosenCurrencies, currenciesPresent, currencyTotals, daysUntil, forecastWindow, holdingCost,
+  chosenCurrencies, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, forecastWindow, holdingCost,
   holdingPrice, holdingValue, holdingsOf, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
-  performanceSeries, periodRange, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost,
+  performanceSeries, periodRange, previousSpan, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost,
   portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet,
   totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
-  walletHasPie, walletTotal, walletValue, walletValueByCurrency, UNCLASSIFIED_SECTOR,
+  walletHasPie, walletTotal, walletValue, walletValueByCurrency, ymd, UNCLASSIFIED_SECTOR, CUSTOM_MAX,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
@@ -624,6 +624,67 @@ test('every named period produces a valid range', () => {
 
 test('a year-long window finds history', () => {
   assert.ok(totalsByCurrency(data, periodRange('This year')).length > 0);
+});
+
+test('a custom window ends today and runs the requested number of days', () => {
+  const today = data.today;
+  const r = customRange(4, 'Day', today);
+  assert.equal(r.end, ymd(today));
+  // 4 days ending today means today plus the 3 before it — a 4-day span, not 5.
+  assert.equal(r.start, ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3)));
+  assert.equal(r.label, 'Last 4 days');
+});
+
+test('a custom window counts weeks as seven days and months as calendar months', () => {
+  const today = data.today;
+  const twoWeeks = customRange(2, 'Week', today);
+  const span = (r) => (new Date(r.end).getTime() - new Date(r.start).getTime()) / 86_400_000 + 1;
+  assert.equal(span(twoWeeks), 14);
+
+  const oneMonth = customRange(1, 'Month', today);
+  // A month starts on the 1st and ends today, so it is at least as long as the
+  // days elapsed — never a fixed 30.
+  assert.ok(oneMonth.start.endsWith('-01'));
+  assert.ok(oneMonth.start <= oneMonth.end);
+});
+
+test('a custom count is clamped, so a slip cannot run the window backwards', () => {
+  const today = data.today;
+  assert.equal(customRange(0, 'Day', today).start, ymd(today));
+  assert.equal(customRange(-5, 'Day', today).start, ymd(today));
+  assert.equal(customRange(2.9, 'Day', today).label, 'Last 2 days');
+  // A huge count is capped rather than spanning millennia.
+  const huge = customRange(1e9, 'Year', today);
+  assert.ok(Number(huge.start.slice(0, 4)) >= today.getFullYear() - CUSTOM_MAX);
+});
+
+test('a custom window is compared against the same number of days before it', () => {
+  const r = customRange(7, 'Day', data.today);
+  const prev = previousSpan(r);
+  assert.ok(prev.end < r.start, 'the baseline must end before the window starts');
+  const span = (x) => (new Date(x.end).getTime() - new Date(x.start).getTime()) / 86_400_000 + 1;
+  assert.equal(span(prev), span(r));
+});
+
+test('Previous year shifts the window a year, not a period', () => {
+  const r = periodRange('This month', data.today);
+  const y = compareRange(r, 'Previous year');
+  assert.equal(y.start.slice(0, 4), String(data.today.getFullYear() - 1));
+  assert.equal(y.end.slice(0, 4), String(data.today.getFullYear() - 1));
+});
+
+test('a past date gives a window of the same length ending on that date', () => {
+  const r = periodRange('This month', data.today);
+  const past = compareRange(r, 'Past date', '2024-03-10');
+  assert.equal(past.end, '2024-03-10');
+  const span = (x) => (new Date(x.end).getTime() - new Date(x.start).getTime()) / 86_400_000 + 1;
+  assert.equal(span(past), span(r));
+});
+
+test('a past date that is missing or malformed falls back to the previous period', () => {
+  const r = periodRange('This month', data.today);
+  assert.deepEqual(compareRange(r, 'Past date', ''), r.prev);
+  assert.deepEqual(compareRange(r, 'Past date', 'not-a-date'), r.prev);
 });
 
 /* ---------------- transactions ---------------- */

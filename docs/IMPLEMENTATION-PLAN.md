@@ -34,7 +34,6 @@ Decided changes that refine phases already marked done. Tracked in
 |-------|-------------|
 | 3 | Categories may have children (more than one level deep) |
 | 3 | A small settings icon where categories are used taps through to the categories screen |
-| 6 | Reports: a custom time frame, and a past-date comparison |
 | 1 | Long chip rows become dropdowns |
 | 1 | Bottom sheets drag down to dismiss, plus motion where it suits |
 

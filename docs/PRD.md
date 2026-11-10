@@ -54,9 +54,11 @@ cloud.
 - **Budgets** — a category against a monthly limit, with a bar that turns amber
   near the limit and red past it.
 - **Reports** — spending by category, a monthly trend, per-currency totals,
-  period comparison, a cash-flow forecast. The window is picked from named
-  periods (this month, last month, last 3/6/12 months, this year, last year,
-  all time).
+  period comparison, a cash-flow forecast. The window is the named periods (this
+  month, last month, last 3/6/12 months, this year, last year, all time) or a
+  custom one the user types (a number of days, weeks, months or years); the
+  comparison is the previous period, the same window a year earlier, or a window
+  ending on a past date.
 - **Investments** — holdings across stocks, ETFs, funds, money markets and crypto,
   each in its own currency; market search plus a hand-entry fallback.
 - **Pies** — a target mix of an investment wallet's **stocks**, with drift and
@@ -90,10 +92,9 @@ cloud.
 - **Installable PWA, no native build.** A manifest, home-screen icons and a
   service worker make the app installable and usable offline. There is no native
   App Store / Play Store build yet.
-- **Reports take only the named periods.** A custom time frame — the user typing
-  their own window, e.g. 4 days, 7 days, 2 weeks, 2 years — is decided but not
-  built. The existing "compare against a past date" is likewise decided, not
-  built.
+- **Reports take any window.** The named periods, or a custom one the user types
+  — a number of days, weeks, months or years — compared against the previous
+  period, the same window a year earlier, or a window ending on a past date.
 - **Prices are delayed, not live** — a quote carries when it last moved.
 
 ### 4.3 Deliberate non-choices
