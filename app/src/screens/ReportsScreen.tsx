@@ -21,6 +21,7 @@ import { Field, ListPicker, TextField, DateField } from '../ui/forms';
 import { currencyInfo } from '../data/currencies';
 import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
 import { useApp } from '../state/AppState';
+import { useNav } from '../state/nav';
 import {
   type Scope,
   balanceOf, categoryById, categoryName, compareRange, currenciesPresent, customRange, daysUntil, monthlyTrend, parseYmd, pctChange,
@@ -34,6 +35,7 @@ import { Text } from '../ui/Text';
 
 export function ReportsScreen() {
   const app = useApp();
+  const nav = useNav();
   const { palette: p } = useTheme();
   const { data } = app;
 
@@ -265,7 +267,7 @@ export function ReportsScreen() {
       ) : null}
 
       <SectionHead title="COMPARE WITH" />
-      <View style={s.chips}>
+      <View style={[s.chips, s.compareField]}>
         <ListPicker
           options={COMPARE_MODES.map((cm) => ({ value: cm, label: cm }))}
           value={compare}
@@ -385,6 +387,7 @@ export function ReportsScreen() {
               <Row
                 key={t.id}
                 last={i === txList.length - 1}
+                onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
                 avatar={<Avatar label={c.emoji} />}
                 title={t.payee}
                 subtitle={`${categoryName(data, t.cat)} · ${a?.name ?? ''} · ${t.date}`}
@@ -463,6 +466,10 @@ const s = StyleSheet.create({
   headTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   note: { fontSize: type.label, marginTop: 6 },
   chips: { paddingTop: 8, paddingBottom: 4 },
+  // The compare picker sits directly above the results it governs, so give the
+  // picker room below it — otherwise the first result card is pressed right
+  // against the control, and the two read as one cramped block.
+  compareField: { marginBottom: 16 },
   dueHead: { marginTop: 16, marginBottom: 2 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
   compareWrap: { marginTop: 10 },

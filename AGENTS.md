@@ -786,6 +786,9 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   The custom window is entered only through the "Custom…" panel; there are
   deliberately no quick chips for the common short windows (4 days, 2 weeks …) —
   the number-and-unit panel is the single place a window is set.
+- **A report's transactions open, like everywhere else.** The list at the foot of
+  the screen is the same rows as the account view, so each one pushes
+  `editTransaction` — a figure you cannot trace back to its entry is a dead end.
 
 ### Testing the app in a browser
 
