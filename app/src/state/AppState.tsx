@@ -38,6 +38,7 @@ import {
   deleteWallet as deleteWalletOp,
   editPlanned as editPlannedOp,
   editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
+  importFiles as importFilesOp,
   restoreCategory as restoreCategoryOp, purgeCategory as purgeCategoryOp,
   setPieTargets as setPieTargetsOp,
   setTransferToAmount as setTransferToAmountOp,
@@ -48,6 +49,7 @@ import {
   type PlannedInput, type PlannedPatch,
   type TradeInput,
   type Result, type TransactionInput, type TransactionPatch, type TransferInput, type TransferPatch,
+  type ImportBatch,
   type WalletInput,
 } from '../logic/mutate';
 
@@ -139,6 +141,12 @@ interface AppState {
 
   /** Remove a transaction and reverse it from the balance. */
   deleteTransaction: (id: string) => Result;
+
+  /** Import files at once, each into its own account, in one write. Either
+      every file lands or none does. When `createMissing` is set, category names
+      the files use that the app does not have are created in the same write, so
+      the labels and the rows that use them land together. */
+  importFiles: (batches: readonly ImportBatch[], createMissing?: boolean) => Result;
 
   /** Move money between two accounts, possibly across currencies. Both legs move
       together; each is stored in its own account's currency. */
@@ -519,6 +527,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     addTransaction: (input) => apply((d) => addTransactionOp(d, input)),
     editTransaction: (id, patch) => apply((d) => editTransactionOp(d, id, patch)),
     deleteTransaction: (id) => apply((d) => deleteTransactionOp(d, id)),
+    importFiles: (batches, createMissing) => apply((d) => importFilesOp(d, batches, createMissing)),
 
     addTransfer: (input) => apply((d) => addTransferOp(d, input)),
     editTransfer: (id, patch) => apply((d) => editTransferOp(d, id, patch)),

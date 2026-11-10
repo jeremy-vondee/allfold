@@ -28,6 +28,9 @@ export type Route =
   /** The category management page. Its id is unused, kept so every route stays
       a plain (name, id) pair. */
   | { name: 'categories'; id: string }
+  /** Import transactions from another app's CSV export. Its id is unused, kept
+      so every route stays a plain (name, id) pair. */
+  | { name: 'import'; id: string }
   /** Editors. `id` is the thing being edited, or a sentinel for "new": the
       editors read it, so the route stays a plain (name, id) pair. */
   | { name: 'editWallet'; id: string }

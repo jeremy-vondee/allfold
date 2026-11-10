@@ -15,7 +15,6 @@ Delete an entry when its code change lands.
 | 5 | **Sync is user-selectable** in Settings: auto-sync *or* never | decided as "required, no sync button" | reverse a decision |
 | 6 | **Backup to the user's own Google Drive / Dropbox** | not built | new |
 | 8 | **Notifications**: budget turns amber → notify, turns red → notify, upcoming planned payments → notify; each with a user-set lead time (day / hour / 30 min …) | not built | new |
-| 9 | **Import takes multiple files at once**; the app asks the currency of each, then imports | not built | new |
 | 11 | **Categories can have children** (more than one level deep) | `mutate.ts#addCategory` **refuses** a parent that is itself a child ("A subcategory cannot have its own subcategories"); `types.ts` documents one-level-only | reverse a decision |
 | 12 | **PWA is installable** — manifest + service worker | no manifest or service worker | new |
 | 15 | **Replace long chip rows with dropdowns** wherever there are lots of chips | `Chip` rows in Reports (currency/period/compare/trend), Invest (view/group/kind), and the add sheet; a `ListPicker` dropdown already exists (`forms.tsx`) | change |

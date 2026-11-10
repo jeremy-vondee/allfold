@@ -21,6 +21,7 @@ import {
   createPie, deleteAccount, deleteCategory, deleteHolding, deletePlanned, deleteTransaction, deleteTransfer, deleteWallet,
   editPlanned, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, updateAccount,
   updateCategory, updateHolding, updateWallet,
+  importTransactions,
 } from '../src/logic/mutate.ts';
 import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
 import { demoData } from '../src/data/demo.ts';
@@ -1331,4 +1332,75 @@ test('editing a holding to invalid terms is refused', () => {
   const r = updateHolding(d, h.id, { term: { ...term, principal: 0 } });
   assert.equal(r.ok, false);
   assert.match(r.error, /principal/i);
+});
+
+/* ---------------- import: many rows, one write ---------------- */
+
+test('importing rows books them all and moves the balance by their sum', () => {
+  const d = fixture();
+  const next = ok(importTransactions(d, 'a_gbp', [
+    { date: '2026-02-01', amount: -12.5, payee: 'Coffee', cat: 'c_food' },
+    { date: '2026-02-02', amount: 3000, payee: 'Salary', cat: 'c_pay' },
+  ])).data;
+  assert.equal(next.transactions.length, 4);
+  assert.equal(bal(next, 'a_gbp'), 100 - 12.5 + 3000);
+});
+
+test('an import with a bad row writes nothing at all', () => {
+  const d = fixture();
+  const r = importTransactions(d, 'a_gbp', [
+    { date: '2026-02-01', amount: -12.5, payee: 'Coffee', cat: 'c_food' },
+    { date: '2026-02-02', amount: 0, payee: 'Zero', cat: 'c_food' },
+  ]);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /row 2/i);
+  assert.equal(bal(d, 'a_gbp'), 100);
+  assert.equal(d.transactions.length, 2);
+});
+
+test('importing into an unknown account is refused', () => {
+  const d = fixture();
+  assert.equal(importTransactions(d, 'a_nope', [{ date: '2026-02-01', amount: -1, payee: 'x', cat: '' }]).ok, false);
+});
+
+test('an empty import is refused rather than a no-op', () => {
+  const d = fixture();
+  assert.equal(importTransactions(d, 'a_gbp', []).ok, false);
+});
+
+test('an imported row with no payee is named "Imported", not left blank', () => {
+  const d = fixture();
+  const next = ok(importTransactions(d, 'a_gbp', [{ date: '2026-02-01', amount: -1, payee: '  ', cat: '' }])).data;
+  assert.equal(next.transactions[0].payee, 'Imported');
+});
+
+test('importing creates the category names the file uses when asked', () => {
+  const d = fixture();
+  const next = ok(importTransactions(d, 'a_gbp', [
+    { date: '2026-02-01', amount: -3, payee: 'Bus', cat: '', catName: 'Travel' },
+    { date: '2026-02-02', amount: -4, payee: 'Train', cat: '', catName: 'Travel' },
+  ], true)).data;
+  // One category for the two rows, not one per row.
+  const travel = next.categories.filter((c) => c.name === 'Travel');
+  assert.equal(travel.length, 1);
+  assert.equal(next.transactions[0].cat, travel[0].id);
+  assert.equal(next.transactions[1].cat, travel[0].id);
+});
+
+test('without createMissing an unmatched name lands as Uncategorised', () => {
+  const d = fixture();
+  const next = ok(importTransactions(d, 'a_gbp', [
+    { date: '2026-02-01', amount: -3, payee: 'Bus', cat: '', catName: 'Travel' },
+  ], false)).data;
+  assert.equal(next.categories.some((c) => c.name === 'Travel'), false);
+  assert.equal(next.transactions[0].cat, '');
+});
+
+test('a name matching an existing category reuses it rather than duplicating', () => {
+  const d = fixture();
+  const next = ok(importTransactions(d, 'a_gbp', [
+    { date: '2026-02-01', amount: -3, payee: 'Cafe', cat: '', catName: 'food' },
+  ], true)).data;
+  assert.equal(next.transactions[0].cat, 'c_food');
+  assert.equal(next.categories.length, d.categories.length);
 });
