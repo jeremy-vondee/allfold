@@ -15,7 +15,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Divider, Figure, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Divider, Figure, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Field, ListPicker, TextField, DateField } from '../ui/forms';
 import { currencyInfo } from '../data/currencies';
@@ -31,20 +31,6 @@ import {
 import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
-
-/** The windows people actually reach for, one tap away.
-
-    A typed window covers anything, but the common short ones — a week, a
-    fortnight — were the hardest to discover behind the "Custom…" step. These
-    chips put them on the surface, and tapping one just fills the same number and
-    unit the custom panel edits, so there is one window state, not two. */
-const QUICK_WINDOWS: { label: string; count: number; unit: CustomUnit }[] = [
-  { label: '4 days', count: 4, unit: 'Day' },
-  { label: '7 days', count: 7, unit: 'Day' },
-  { label: '2 weeks', count: 2, unit: 'Week' },
-  { label: '3 months', count: 3, unit: 'Month' },
-  { label: '2 years', count: 2, unit: 'Year' },
-];
 
 export function ReportsScreen() {
   const app = useApp();
@@ -249,24 +235,6 @@ export function ReportsScreen() {
           placeholder="This month"
           accessibilityLabel="Period"
         />
-      </View>
-
-      <View style={s.quickRow}>
-        {QUICK_WINDOWS.map((w) => {
-          const on = isCustom && customUnit === w.unit && Number(customCount) === w.count;
-          return (
-            <Chip
-              key={w.label}
-              label={w.label}
-              on={on}
-              onPress={() => {
-                setCustomCount(String(w.count));
-                setCustomUnit(w.unit);
-                setPeriod('Custom');
-              }}
-            />
-          );
-        })}
       </View>
 
       {isCustom ? (
@@ -495,7 +463,6 @@ const s = StyleSheet.create({
   headTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
   note: { fontSize: type.label, marginTop: 6 },
   chips: { paddingTop: 8, paddingBottom: 4 },
-  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8, paddingBottom: 4 },
   dueHead: { marginTop: 16, marginBottom: 2 },
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 10 },
   compareWrap: { marginTop: 10 },
