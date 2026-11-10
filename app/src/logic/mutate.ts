@@ -26,6 +26,7 @@ import type {
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
+import { descendantIds } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, isTermKind } from './term.ts';
@@ -1052,14 +1053,13 @@ function duplicateMessage(d: LoadedData, clash: Category): string {
 
 export function addCategory(d: LoadedData, input: CategoryInput): Result {
   if (!isText(input.name)) return fail('Give the category a name.');
-  // Nesting is one level deep: a subcategory cannot itself have children, or the
-  // tree becomes arbitrary and every roll-up has to walk it. A parent that is
-  // already a child is therefore refused, not silently flattened.
+  // Nesting may be any depth, so a parent that is itself a child is fine. The
+  // only things worth refusing are a parent that is missing or deleted — the
+  // first would strand the label, the second would file money under a tombstone.
   if (input.parentId !== undefined) {
     const parent = d.categories.find((c) => c.id === input.parentId);
     if (!parent) return fail('That parent category does not exist.');
     if (parent.deleted) return fail('That parent category is deleted. Restore it first.');
-    if (parent.parentId) return fail('A subcategory cannot have its own subcategories.');
   }
   const clash = duplicateSibling(d, input.name, input.parentId);
   if (clash) return fail(duplicateMessage(d, clash));
@@ -1100,11 +1100,11 @@ export function updateCategory(d: LoadedData, id: string, patch: CategoryPatch):
     const parent = d.categories.find((c) => c.id === patch.parentId);
     if (!parent) return fail('That parent category does not exist.');
     if (parent.deleted) return fail('That parent category is deleted. Restore it first.');
-    if (parent.parentId) return fail('A subcategory cannot have its own subcategories.');
-    // A category that already has children cannot move under another one: its
-    // children would be two levels deep, which this model does not allow.
-    if (d.categories.some((c) => c.parentId === id)) {
-      return fail('Move its subcategories out first — a subcategory cannot have its own.');
+    // Moving a category under one of its own descendants would make a loop, so
+    // the whole subtree is barred as a destination — not just the category
+    // itself. Nesting to any depth is otherwise allowed.
+    if (descendantIds(d.categories, id).has(patch.parentId)) {
+      return fail('A category cannot be moved under one of its own subcategories.');
     }
   }
 
