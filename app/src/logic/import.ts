@@ -20,7 +20,11 @@
 import type { CurrencyCode } from '../types.ts';
 import { decimalsFor } from '../data/currencies.ts';
 
-/** The file formats the importer can read. */
+/** The text file formats the importer can read.
+
+    Excel is not here: an .xlsx is a ZIP of XML, i.e. bytes rather than text, so it
+    is told apart by its opening bytes (`looksLikeZip`, in `xlsx.ts`) before a file
+    is ever decoded as text. */
 export type ImportFormat = 'csv' | 'qif' | 'ofx';
 
 /** Decide a file's format from its contents, not its name.
@@ -43,11 +47,22 @@ export function detectFormat(text: string): ImportFormat | null {
 
 /* ---------------- CSV parsing ---------------- */
 
-/** One parsed CSV file: its header row and the data rows under it. */
-export interface CsvTable {
+/** A file read into a header row and the data rows under it.
+
+    The shape every tabular importer produces — a CSV and an Excel sheet both
+    arrive as this — so the mapping wizard and `buildImport` work on either. */
+export interface DataTable {
   headers: string[];
   /** Data rows, each the same length as `headers` (short rows padded with ''). */
   rows: string[][];
+  /** The 1-based line each data row came from, when the source has real line
+      numbers (a spreadsheet row). Absent for a CSV, whose lines are implied by
+      position. */
+  rowLines?: number[];
+}
+
+/** One parsed CSV file: its header row, its data rows, and the delimiter used. */
+export interface CsvTable extends DataTable {
   /** The field delimiter that was detected: ',' ';' '\t' or '|'. */
   delimiter: string;
 }
@@ -210,11 +225,12 @@ export function isMappingUsable(m: ColumnMapping): boolean {
 
     Exports disagree on almost everything about a number: a leading currency
     symbol, a trailing minus ("12.50-"), an accounting negative ("(12.50)"), and
-    either "1,234.56" or "1.234,56" for the same amount. The last separator that
-    has exactly the currency's decimal count of digits after it is the decimal
-    point; every other separator is grouping and is dropped. When no separator
-    qualifies, the number has no decimals and every separator is grouping — which
-    is why 1.234 in a 2-decimal currency is 1234, not 1.234. */
+    either "1,234.56" or "1.234,56" for the same amount. The last separator is the
+    decimal point when the digits after it are the currency's own decimal count, or
+    fewer — provided they are not a whole group of three, which is what a thousands
+    separator writes. So "42.1" is 42.1 (one digit, not a group) while "1.234" in a
+    2-decimal currency stays 1234 (a full group). Every other separator is grouping
+    and is dropped. */
 export function parseAmount(raw: string, currency: CurrencyCode): number {
   let s = raw.trim();
   if (s.length === 0) return NaN;
@@ -243,12 +259,11 @@ export function parseAmount(raw: string, currency: CurrencyCode): number {
   const lastComma = s.lastIndexOf(',');
   let decimalPos = -1;
   const candidate = Math.max(lastDot, lastComma);
-  if (candidate !== -1 && s.length - candidate - 1 === decimals) {
-    decimalPos = candidate;
-  } else if (decimals === 0 && (lastDot !== -1 || lastComma !== -1)) {
+  if (candidate !== -1 && decimals > 0) {
+    const after = s.length - candidate - 1;
     // A 0-decimal currency (yen, won) writes no decimals, so every separator is
     // grouping: "1,234" is 1234 and "1.234" is 1234.
-    decimalPos = -1;
+    if (after === decimals || (after < decimals && after !== 3)) decimalPos = candidate;
   }
 
   let intPart = s;
@@ -388,7 +403,7 @@ function liveCategoryLookup(
     column is matched to an existing category by name (case- and space-insensitive)
     and left unmatched — visible, not invented — when there is none. */
 export function buildImport(
-  table: CsvTable,
+  table: DataTable,
   mapping: ColumnMapping,
   currency: CurrencyCode,
   categories: readonly { id: string; name: string; deleted?: boolean }[],
@@ -400,7 +415,8 @@ export function buildImport(
   const matchCategory = liveCategoryLookup(categories);
 
   table.rows.forEach((cells, i) => {
-    const line = i + 2; // +2: header is line 1, data starts at line 2.
+    // A spreadsheet knows its own row numbers; a CSV's are implied by position.
+    const line = table.rowLines?.[i] ?? i + 2; // +2: header is line 1, data starts at line 2.
 
     const dateRaw = mapping.date !== null ? cells[mapping.date] ?? '' : '';
     const date = parseDate(dateRaw);
@@ -663,8 +679,10 @@ function lineOf(text: string, index: number): number {
   return line;
 }
 
-/** Decode the handful of XML entities an OFX payee name may carry. */
-function decodeEntities(s: string): string {
+/** Decode the handful of XML entities a payee name may carry.
+
+    Shared by the OFX and Excel readers, whose text arrives XML-escaped. */
+export function decodeEntities(s: string): string {
   return s
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')

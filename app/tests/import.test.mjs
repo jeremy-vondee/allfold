@@ -104,6 +104,15 @@ test('parseAmount reads the common shapes', () => {
   assert.equal(parseAmount('1,234.56', 'GBP'), 1234.56);
 });
 
+test('parseAmount reads a decimal with fewer digits than the currency', () => {
+  // A spreadsheet stores a true number, so "42.1" is 42.1 — not 421. A full group
+  // of three after the separator is still grouping, so "1.234" stays 1234.
+  assert.equal(parseAmount('42.1', 'GBP'), 42.1);
+  assert.equal(parseAmount('42.12', 'GBP'), 42.12);
+  assert.equal(parseAmount('7.5', 'EUR'), 7.5);
+  assert.equal(parseAmount('1.234', 'GBP'), 1234);
+});
+
 test('parseAmount reads a European number using the currency decimal count', () => {
   // 2 decimals: the comma is the decimal point, the dot is grouping.
   assert.equal(parseAmount('1.234,56', 'EUR'), 1234.56);
