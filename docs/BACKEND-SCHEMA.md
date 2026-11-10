@@ -177,12 +177,22 @@ real data exists.
    behind the same seam — see `TRD.md` §5.
 
 **With sync set to "never":** steps 2–3 do not happen. The vault is never
-created, no blob is pushed, and the server is never contacted. Backup (§8) is the
-only route by which data leaves the device, and only when the user asks.
+created, no blob is pushed, and the server is never contacted. Backup to a file
+(below) and the cloud backup in §8 are the only routes by which data leaves the
+device, and only when the user asks.
 
 ## 8. Backup to the user's own cloud drive
 
-Backup is **separate from sync** and uses the user's own storage, not ours.
+Two backups exist. The **file backup** is built: Settings' "Export & backup"
+writes the whole dataset to a single plain JSON file the user keeps, and restores
+one back. It is **not encrypted** — it is exactly as private as where it is
+stored — and it shares the dataset's stored shape (`logic/backup.ts` reuses
+`toStored`/`parseStored`), not the E2EE envelope.
+
+The **cloud backup** below is not built.
+
+Backup to the cloud is **separate from sync** and uses the user's own storage,
+not ours.
 
 - **Google Drive** via the `drive.appdata` scope (non-sensitive — no Google
   verification needed). **Dropbox** via its equivalent "App Folder" scope.

@@ -80,9 +80,13 @@ Worth stating plainly, because the screens exist but the wiring does not:
   missing.
 - **No notifications.** Budget amber/red alerts and upcoming-payment reminders —
   each with a user-set lead time — are decided but not built.
-- **No export or backup yet.** Nothing writes a backup out. Import reads every
-  format it promises — CSV, QIF, OFX, Excel (.xlsx) and JSON — and takes multiple
-  files at once, asking the currency of each.
+- **Export and backup to a file.** Settings' "Export & backup" writes everything
+  — every wallet, account, transaction, holding and budget — to a single JSON
+  file you keep, and reads one back to replace what is on this device. Import
+  reads every format it promises — CSV, QIF, OFX, Excel (.xlsx) and JSON — and
+  takes multiple files at once, asking the currency of each. A backup file is
+  **not encrypted** yet: it is exactly as private as the device it is saved to.
+  See "No backup to cloud storage yet" and phase 11.
 - **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
   in this browser or on this device only. The auto-lock control on Settings
   stores your choice but nothing is wired to it.
@@ -175,6 +179,7 @@ Two conventions matter when reading the code:
 | 8 | Prices: delayed quotes behind one seam | done |
 | 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | not started |
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
+| 10a | Export and backup to a file (plain JSON, unencrypted) | done |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
 | 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | not started |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |
@@ -224,8 +229,10 @@ Phase 11 above. What is true now:
 - Secrets are kept out of the repository; `.gitignore` covers the usual suspects.
 
 What is **not** true yet, and should not be assumed: there is no encryption at
-rest, no passphrase, no lock, and no backup. Anyone with access to the browser
-profile can read the data.
+rest, no passphrase and no lock. A backup file can be written and restored, but
+it is **plain JSON, not encrypted** — anyone who opens it reads your figures. The
+backup that is encrypted at rest arrives with the security work (phase 11).
+Anyone with access to the browser profile can read the data.
 
 ## Licence
 

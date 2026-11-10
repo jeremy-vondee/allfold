@@ -292,6 +292,12 @@ Two gotchas found while testing:
   inline strings, styled serial dates, and both the 1900 and 1904 date systems.
 - `src/logic/store.ts` — the dataset: stored↔domain conversion, minor units,
   validation, seed, load/save. **The only file that converts to minor units.**
+- `src/logic/backup.ts` — export and restore: wraps a dataset in the backup
+  envelope (`buildBackup`), reads one back (`readBackup`), names the file
+  (`backupFilename`) and counts what is in it (`backupCounts`). It reuses the
+  store's own `toStored`/`parseStored` round-trip rather than inventing a second
+  format, so a backup and the saved dataset can never disagree. `BackupSource` is
+  `Parameters<typeof toStored>[0]`, so the two cannot drift.
 - `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
   later).
 - `src/logic/text.ts` — pure string rules (first-letter `capitalise`). Kept out
@@ -1360,14 +1366,18 @@ an amount, or a quantity and a price, is refused by name.
 
 - **Notifications are not built.** Budget amber/red alerts and upcoming-payment
   reminders, each with a user-set lead time, are decided but unimplemented.
-- **Backup to Google Drive / Dropbox is not built.**
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
   at once and asks the currency of each.
+- **Export and backup to a file is built** (phase 10a). Settings' "Export &
+  backup" writes the whole dataset to a plain JSON file and restores one back,
+  replacing what is on the device. The file is **not encrypted** — see phase 11.
+- **Backup to Google Drive / Dropbox is not built.**
 - **Reports take any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
   past date the user enters.
-- **No export, no sync, no encryption, no lock screen.** See the README
+- **No sync, no encryption, no lock screen.** Export and backup to a *file* is
+  built (phase 10a), but the file is plain JSON, not encrypted. See the README
   roadmap for the phase order.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
   make the app install to a home screen and open offline from the last good

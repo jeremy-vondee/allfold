@@ -33,6 +33,7 @@ import { PieEditor } from '../screens/PieEditor';
 import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { ImportScreen } from '../screens/ImportScreen';
+import { BackupScreen } from '../screens/BackupScreen';
 import { AddSheet } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import {
@@ -82,6 +83,7 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   currency: { title: 'Currency', sub: 'One currency, its own books' },
   categories: { title: 'Categories', sub: 'Labels for transactions and budgets' },
   import: { title: 'Import', sub: 'Bring in a CSV, QIF, OFX, Excel or JSON from another app' },
+  backup: { title: 'Export & backup', sub: 'Save everything to a file, or restore one' },
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
@@ -254,6 +256,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <CategoriesScreen />;
     case 'import':
       return <ImportScreen />;
+    case 'backup':
+      return <BackupScreen />;
   }
 }
 

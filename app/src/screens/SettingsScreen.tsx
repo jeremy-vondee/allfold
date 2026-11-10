@@ -165,7 +165,12 @@ export function SettingsScreen() {
           action="Open"
           onPress={() => nav.push({ name: 'import', id: '' })}
         />
-        <ReadOnlyRow title="Export & backup" sub="Encrypted file" action="Not built" />
+        <ReadOnlyRow
+          title="Export & backup"
+          sub="Save everything to a file, or restore one"
+          action="Open"
+          onPress={() => nav.push({ name: 'backup', id: '' })}
+        />
         <ReadOnlyRow title="Sync" sub="Automatic · end-to-end encrypted" action="Not built" />
         <Pressable
           onPress={app.resetData}
