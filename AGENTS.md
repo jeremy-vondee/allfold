@@ -79,7 +79,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 588 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 586 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -119,7 +119,7 @@ so a reload always picks up the current bundle.
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
 | `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template plus the service-worker registration), `manifest.json` (PWA), `sw.js` (offline cache), and stable icon URLs. |
-| `app/tests/` | 588 tests across 22 files, `node --test`, no network. |
+| `app/tests/` | 586 tests across 22 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -449,7 +449,7 @@ They do no I/O and read no React state, so they are tested directly in
   A category is a label, not the money, so `deleteCategory` never touches a
   transaction. A category nothing refers to is removed; one that transactions (or
   a planned payment) still name is kept as a **tombstone** — `deleted: true`,
-  hidden from every picker (`topLevelCategories`/`subcategoriesOf` skip it) and
+  hidden from every picker (`flattenCategories` skips it, subtree and all) and
   shown greyed with a "Deleted" tag, so the row still reads what it was. It is
   restored with `restoreCategory` (clears the flag; nothing re-points), or removed
   for good with `purgeCategory`, which is the *only* path that re-points — to the
