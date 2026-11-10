@@ -10,7 +10,7 @@
 
 import type {
   Account, Budget, Category, CurrencyCode, CurrencyTotals, DateRange,
-  Holding, LedgerTotals, PeriodRange, Planned, Trade, Transaction, Transfer, Wallet,
+  Holding, Invoice, LedgerTotals, PeriodRange, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { conv } from './money.ts';
 import type { Rates } from './rates.ts';
@@ -39,6 +39,10 @@ export interface FinanceData {
   trades?: Trade[];
   budgets: Budget[];
   planned: Planned[];
+  /** Money owed to the user. Optional so a snapshot built before invoices
+      existed — and every test fixture that predates them — still type-checks;
+      with none, nothing is owed. */
+  invoices?: Invoice[];
   /** The currency a single figure is shown in, and the pivot for conversions. */
   displayCurrency: CurrencyCode;
   /** Live rates, passed in rather than imported. A function that read a
@@ -1072,4 +1076,52 @@ export function plannedLater(data: FinanceData, currency?: CurrencyCode | null, 
   return data.planned
     .filter((p) => p.next > w.end && (!currency || p.currency === currency))
     .sort((a, b) => a.next.localeCompare(b.next));
+}
+
+/** Every invoice on record, outstanding or settled. */
+export function invoicesOf(data: FinanceData): Invoice[] {
+  return data.invoices ?? [];
+}
+
+/** The invoices still owed, soonest due first.
+
+    Overdue ones are not separated out here: they are the most urgent, so they
+    come first, and the screen marks them rather than hiding them in a list of
+    their own — "who owes me" is one question, and a debt that is late is still
+    a debt. Settled invoices are excluded; they are history, not a thing to chase. */
+export function invoicesOwed(data: FinanceData): Invoice[] {
+  return invoicesOf(data)
+    .filter((i) => i.paid === undefined)
+    .sort((a, b) => a.due.localeCompare(b.due));
+}
+
+/** The invoices already settled, most recently due first. */
+export function invoicesSettled(data: FinanceData): Invoice[] {
+  return invoicesOf(data)
+    .filter((i) => i.paid !== undefined)
+    .sort((a, b) => b.due.localeCompare(a.due));
+}
+
+/** True when an unpaid invoice is past its due date. */
+export function isOverdue(i: Invoice, today: Date = DEMO_TODAY): boolean {
+  return i.paid === undefined && i.due < ymd(today);
+}
+
+/** The total still owed, in ONE currency.
+
+    Pass invoices already filtered to a single currency. Like every other total
+    here, it is never summed across currencies: what is owed in pounds and what is
+    owed in naira are two answers, and one converted figure would be an estimate
+    dressed up as a fact. */
+export function owedTotal(invoices: Invoice[]): number {
+  return invoices.reduce((sum, i) => sum + i.amount, 0);
+}
+
+/** The currencies owed money is denominated in, display currency first. */
+export function owedCurrencies(data: FinanceData, invoices: Invoice[]): CurrencyCode[] {
+  return [...new Set(invoices.map((i) => i.currency))].sort((a, b) => {
+    if (a === data.displayCurrency) return -1;
+    if (b === data.displayCurrency) return 1;
+    return a.localeCompare(b);
+  });
 }
