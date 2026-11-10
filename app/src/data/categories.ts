@@ -20,7 +20,8 @@ export interface CatalogueCategory {
   color: string;
   /** The catalogue entry this one nests under, named rather than id-referenced
       so the catalogue reads top-to-bottom without a lookup. Absent means a
-      top-level category. Nesting is one level deep — see `types.ts`. */
+      top-level category. Nesting may be any depth — see `types.ts`; the shipped
+      list happens to stop at one level. */
   parent?: string;
 }
 
@@ -117,30 +118,101 @@ export function topLevelCategories(categories: readonly Category[]): Category[] 
 
 /** The subcategories directly under one category, in catalogue order.
 
-    Nesting is one level deep, so this is the whole subtree. An empty list means
-    the category has no subcategories, and the form should not offer the field at
-    all rather than show a picker with nothing in it. Deleted subcategories are
-    excluded, for the same reason as above. */
+    Nesting may be several levels deep, so this returns only the *immediate*
+    children — a whole-subtree walk is `flattenCategories` (for a picker) or
+    `descendantIds` (for a guard). An empty list means the category has no
+    children. Deleted categories are excluded, for the same reason as above. */
 export function subcategoriesOf(categories: readonly Category[], parentId: string): Category[] {
   return categories.filter((c) => c.parentId === parentId && !isDeleted(c));
 }
 
-/** A stored category id, split into the top-level category it belongs to and the
-    subcategory under it, if any.
+/** The chain from a top-level category down to this one, root first.
 
-    A transaction stores one category id, and that id may name either a top-level
-    category or a subcategory. The form shows two fields, so it needs both halves
-    back: a plain category leaves the subcategory empty, a subcategory fills both.
+    This is how a single field names a deeply nested choice: "Food & Dining ›
+    Coffee › Flat White" is the path, and the category itself is the last element.
+    A missing id gives an empty chain, and a cycle in hand-edited data is cut
+    short rather than looping forever. */
+export function categoryPath(categories: readonly Category[], id: string): Category[] {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const path: Category[] = [];
+  const seen = new Set<string>();
+  let cur = byId.get(id);
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    path.unshift(cur);
+    cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+  }
+  return path;
+}
 
-    An id that no longer exists comes back unchanged as the parent, so the form
-    shows the missing category rather than silently selecting a different one. */
-export function splitCategoryId(
+/** Every category beneath this one, at any depth. Used to stop a category being
+    moved under one of its own descendants, which would tear the tree into a
+    cycle. */
+export function descendantIds(categories: readonly Category[], id: string): Set<string> {
+  const children = new Map<string, string[]>();
+  for (const c of categories) {
+    if (!c.parentId) continue;
+    const list = children.get(c.parentId) ?? [];
+    list.push(c.id);
+    children.set(c.parentId, list);
+  }
+  const out = new Set<string>();
+  const stack = [...(children.get(id) ?? [])];
+  while (stack.length > 0) {
+    const next = stack.pop()!;
+    if (out.has(next)) continue;
+    out.add(next);
+    stack.push(...(children.get(next) ?? []));
+  }
+  return out;
+}
+
+/** One row of the flattened tree: the category, how deep it sits, and its full
+    path, so a single dropdown can offer a whole hierarchy and a search result
+    still says where it lives. */
+export interface FlatCategory {
+  category: Category;
+  depth: number;
+  path: string;
+}
+
+/** The live categories as a depth-first list, ready for one indented dropdown.
+
+    A tree several levels deep cannot be two fields any more, so the form offers
+    the whole thing at once. Order is catalogue order among siblings, parents
+    before their children. A category whose parent is missing or deleted is shown
+    at the top rather than dropped, and one caught in a cycle (only possible in
+    hand-edited data) is still shown rather than vanishing — nothing becomes
+    unreachable. `exclude` drops a whole subtree, which a "move" flow uses to
+    keep a category out of its own descendants. */
+export function flattenCategories(
   categories: readonly Category[],
-  id: string,
-): { parentId: string; childId: string } {
-  const cat = categories.find((c) => c.id === id);
-  if (!cat) return { parentId: id, childId: '' };
-  return cat.parentId ? { parentId: cat.parentId, childId: cat.id } : { parentId: cat.id, childId: '' };
+  exclude?: ReadonlySet<string>,
+): FlatCategory[] {
+  const live = categories.filter((c) => !isDeleted(c) && !exclude?.has(c.id));
+  const byId = new Map(live.map((c) => [c.id, c]));
+  const children = new Map<string, Category[]>();
+  for (const c of live) {
+    if (c.parentId && c.parentId !== c.id && byId.has(c.parentId)) {
+      const list = children.get(c.parentId) ?? [];
+      list.push(c);
+      children.set(c.parentId, list);
+    }
+  }
+  const isRoot = (c: Category) => !c.parentId || c.parentId === c.id || !byId.has(c.parentId);
+  const out: FlatCategory[] = [];
+  const visited = new Set<string>();
+  const walk = (c: Category, depth: number, prefix: string) => {
+    if (visited.has(c.id)) return;
+    visited.add(c.id);
+    const path = prefix ? `${prefix} › ${c.name}` : c.name;
+    out.push({ category: c, depth, path });
+    for (const k of children.get(c.id) ?? []) walk(k, depth + 1, path);
+  };
+  for (const c of live) if (isRoot(c)) walk(c, 0, '');
+  // Anything the roots could not reach (a cycle) is still listed, at the top.
+  for (const c of live) if (!visited.has(c.id)) walk(c, 0, '');
+  return out;
 }
 
 /** The whole catalogue as categories ready to store, each with its derived id and

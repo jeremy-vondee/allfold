@@ -40,6 +40,10 @@ converted for display but never silently mixed.
   feed converts between them, and the app always says how old a rate is.
 - **Budgets** — track a category against a monthly limit, with a bar that turns
   amber near the limit and red past it.
+- **Invoices** — record what someone owes you (a person, an amount, a due date, in
+  its own currency) and mark it paid when the money arrives. Shown beside your
+  planned payments, with a running "owed" total per currency and anything overdue
+  flagged.
 - **Reports** — spending by category, a monthly trend chart, per-currency totals,
   period comparison, and a cash-flow forecast built from planned payments.
 - **Investments** — holdings across stocks, ETFs, funds, money markets and
@@ -164,7 +168,8 @@ Two conventions matter when reading the code:
 | 2 | Storage: integer minor units, validation, seed, persistence | done |
 | 3 | Wallets, accounts, transactions, categories — real data entry | done |
 | 4 | Multi-currency: rates, conversion, per-currency ledgers | done |
-| 5 | Budgets and planned payments | **partial** — display only, no editor |
+| 5 | Budgets and planned payments | done |
+| 5a | Invoices — who owes you, mark paid, beside planned payments | done |
 | 6 | Reports and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |

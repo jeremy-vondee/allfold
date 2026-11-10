@@ -41,7 +41,7 @@ side (`logic/store.ts`, `types.ts`) is:
 
 - **One blob** — `allfold.data.v1` — holding the whole dataset: wallets,
   accounts, holdings, trades, transactions, transfers, budgets, planned,
-  categories. Small (thousands of rows), read whole, written whole.
+  invoices, categories. Small (thousands of rows), read whole, written whole.
 - Amounts as **integer minor units**, each with its currency alongside.
 - A **schema version** inside the blob, with a top-up on load for older blobs.
 
@@ -159,7 +159,7 @@ real data exists.
 ## 6. What syncs and what does not
 
 - **Syncs:** the data blob (wallets, accounts, holdings, trades, transactions,
-  transfers, budgets, planned, categories).
+  transfers, budgets, planned, invoices, categories).
 - **Does not sync (stays local, per device):** the `Settings` object
   (`shortNumbers`, `flipHide`, `autoLock`) — these are device preferences.
 - **Derived, never synced:** every total, ledger, allocation and forecast. They

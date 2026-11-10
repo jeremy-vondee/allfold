@@ -53,6 +53,11 @@ cloud.
   daily reference rate feed; the age of a rate is always shown.
 - **Budgets** — a category against a monthly limit, with a bar that turns amber
   near the limit and red past it.
+- **Invoices** — what someone owes you: a person, an amount and a due date, in its
+  own currency, marked paid when the money arrives. Shown beside planned payments,
+  on by default. The "who still owes me, and when is it due?" answer, per
+  currency — a pound invoice and a naira invoice are never summed into one
+  figure.
 - **Reports** — spending by category, a monthly trend, per-currency totals,
   period comparison, a cash-flow forecast. The window is the named periods (this
   month, last month, last 3/6/12 months, this year, last year, all time) or a
@@ -75,17 +80,9 @@ cloud.
   logic is written and tested, the screens are missing.
 - **No notifications** — budget amber/red alerts and upcoming-payment reminders,
   each with a user-set lead time, are decided but unbuilt.
-- **No export or backup** — import reads CSV, QIF, OFX, Excel (.xlsx) and JSON;
-  nothing writes a backup. Import takes multiple files at once and asks the
-  currency of each.
-- **No invoices** — you cannot write down what someone owes you, or mark it paid.
-  An invoice is a *planned payment coming in*: a person, an amount and a due
-  date, which the app already models for money going out. So it belongs beside
-  planned payments, not in a section of its own, and it is planned for after the
-  current round of work. It will be **on by default, not tucked behind a
-  setting** — a feature nobody can find is a feature nobody uses — and the
-  question it answers ("who still owes me, and when is it due?") is worth
-  answering even for someone who bills only now and then.
+- **No import or export** — nothing reads CSV/QIF/OFX/XLSX/JSON, nothing writes a
+  backup. Import, when built, takes multiple files at once and asks the currency
+  of each.
 - **No accounts or sync** — no sign-in, no encryption, no lock screen. Data lives
   in this browser or device only.
 - **No cloud backup yet** — Google Drive and Dropbox are planned.

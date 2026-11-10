@@ -23,7 +23,7 @@
    `loadData` produces the domain shape, `saveData` consumes it. */
 
 import type {
-  Account, AccountType, Budget, Category, Holding, HoldingKind, Planned,
+  Account, AccountType, Budget, Category, Holding, HoldingKind, Invoice, Planned,
   Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
@@ -36,7 +36,7 @@ import { seedRates } from './rates.ts';
 import type { Quotes } from './quotes.ts';
 import { DEMO_TODAY } from './finance.ts';
 import {
-  ACCOUNTS, BUDGETS, CATEGORIES, HOLDINGS, PLANNED, TRADES, TRANSACTIONS, TRANSFERS, WALLETS,
+  ACCOUNTS, BUDGETS, CATEGORIES, HOLDINGS, INVOICES, PLANNED, TRADES, TRANSACTIONS, TRANSFERS, WALLETS,
 } from '../data/demo.ts';
 
 /** The key the whole dataset lives under. One blob, not a table per type: the
@@ -160,6 +160,17 @@ interface StoredPlanned {
   unused?: boolean;
 }
 
+/** An invoice as stored: minor units of its own currency. */
+interface StoredInvoice {
+  id: string;
+  payee: string;
+  amountMinor: number;
+  currency: CurrencyCode;
+  due: string;
+  paid?: string;
+  note: string;
+}
+
 export interface StoredData {
   version: 1;
   /** Which catalogue the categories were seeded from. A blob written before
@@ -180,6 +191,9 @@ export interface StoredData {
   trades?: StoredTrade[];
   budgets: StoredBudget[];
   planned: StoredPlanned[];
+  /** Optional so a blob written before invoices existed still parses — it is a
+      dataset with no debts recorded, not a broken one. */
+  invoices?: StoredInvoice[];
 }
 
 /* ---------------- the domain shape the screens use ---------------- */
@@ -198,6 +212,7 @@ export interface LoadedData {
   trades: Trade[];
   budgets: Budget[];
   planned: Planned[];
+  invoices: Invoice[];
 }
 
 /* ---------------- validation ---------------- */
@@ -281,6 +296,18 @@ const okPlanned = (v: unknown): boolean => {
   );
 };
 
+/** An invoice must name who owes, an amount and a due date. `paid` is optional —
+    its absence is exactly what "still owed" means — but when present it must be
+    a string, or a hand-edited blob could store a settlement that never happened. */
+const okInvoice = (v: unknown): boolean => {
+  const i = v as StoredInvoice;
+  return (
+    !!i && isStr(i.id) && isStr(i.payee) && isNum(i.amountMinor) &&
+    isKnownCurrency(i.currency) && isStr(i.due) && isStr(i.note) &&
+    (i.paid === undefined || isStr(i.paid))
+  );
+};
+
 /** A transfer must name two different accounts and carry both legs as numbers.
     A malformed one is dropped rather than guessed at, because a half-readable
     transfer would move a balance the wrong way. */
@@ -351,6 +378,9 @@ export function parseStored(raw: unknown): StoredData | null {
     trades: keep<StoredTrade>(Array.isArray(d.trades) ? d.trades : [], okTrade),
     budgets: keep<StoredBudget>(d.budgets, okBudget),
     planned: keep<StoredPlanned>(d.planned, okPlanned),
+    // Absent on a blob written before invoices existed; an empty list there is
+    // exactly right — a dataset with nothing owed recorded.
+    invoices: keep<StoredInvoice>(Array.isArray(d.invoices) ? d.invoices : [], okInvoice),
   };
 }
 
@@ -546,6 +576,16 @@ export function toStored(data: LoadedData): StoredData {
       if (p.unused) s.unused = true;
       return s;
     }),
+    invoices: data.invoices.map((i) => {
+      const s: StoredInvoice = {
+        id: i.id, payee: i.payee, amountMinor: toMinor(i.amount, i.currency),
+        currency: i.currency, due: i.due, note: i.note,
+      };
+      // An absent `paid` is the "still owed" state, so it is omitted, never
+      // written as undefined.
+      if (i.paid !== undefined) s.paid = i.paid;
+      return s;
+    }),
   };
 }
 
@@ -624,6 +664,14 @@ export function fromStored(s: StoredData): LoadedData {
       if (p.unused) out.unused = true;
       return out;
     }),
+    invoices: (s.invoices ?? []).map((i) => {
+      const out: Invoice = {
+        id: i.id, payee: i.payee, amount: fromMinor(i.amountMinor, i.currency),
+        currency: i.currency, due: i.due, note: i.note,
+      };
+      if (i.paid !== undefined) out.paid = i.paid;
+      return out;
+    }),
   };
 }
 
@@ -644,6 +692,7 @@ export function seedData(): LoadedData {
     trades: TRADES,
     budgets: BUDGETS,
     planned: PLANNED,
+    invoices: INVOICES,
   };
 }
 
@@ -662,6 +711,7 @@ export function emptyData(): LoadedData {
     trades: [],
     budgets: [],
     planned: [],
+    invoices: [],
   };
 }
 
