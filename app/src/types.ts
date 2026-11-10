@@ -264,6 +264,34 @@ export interface Planned {
   unused?: boolean;
 }
 
+/** Money someone owes you: a person, an amount and a due date.
+
+    An invoice is the mirror of a planned payment. A `Planned` records money
+    *moving* — rent going out, a salary coming in, on a repeating schedule. An
+    invoice records a *debt*: one person owes one amount by one date, once. It is
+    deliberately not a `Planned` with a flag, because the two answer different
+    questions — "what will my balance look like" versus "who still owes me, and
+    when is it due" — and a debt that repeats is a standing arrangement, not an
+    invoice.
+
+    The amount is positive: it is what you are owed. `paid` is the day it was
+    settled, absent while the money is still outstanding, so "owed" and "settled"
+    are read from one field rather than a separate status that could disagree
+    with the date beside it. */
+export interface Invoice {
+  id: string;
+  /** Who owes you. */
+  payee: string;
+  /** Positive: the amount owed to you, in `currency`. */
+  amount: number;
+  currency: CurrencyCode;
+  /** ISO date the money is due. */
+  due: string;
+  /** ISO date it was settled. Absent while it is still owed. */
+  paid?: string;
+  note: string;
+}
+
 /** A named reporting window, plus the equivalent earlier window to compare against. */
 export interface DateRange {
   start: string;

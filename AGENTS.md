@@ -447,6 +447,20 @@ They do no I/O and read no React state, so they are tested directly in
   wallet first, then list only the accounts inside it, excluding the source.
   Picking a wallet follows it to its first usable account. An account name alone is
   ambiguous once several wallets hold accounts.
+- **An invoice is a debt, not a movement.** It is the mirror of a planned payment
+  coming in — a person, a positive amount, a due date, its own currency — but it
+  never touches an account balance: the money has not moved, and inventing a
+  transaction would double-count when the real one is entered. Settlement is a
+  single field, `paid`: absent means still owed, a `YYYY-MM-DD` means the day it
+  came in. `settleInvoice(d, id)` clears it and `settleInvoice(d, id, date)` sets
+  it, so marking and unmarking are one mutation and unmarking never invents a
+  date. `editInvoice` leaves `paid` alone — correcting an amount must not
+  un-settle. An invoice amount is refused if zero or negative (a bill you owe is a
+  planned payment). `FinanceData.invoices` is optional so blobs written before it
+  existed still load; `invoicesOf()` reads through the optional. Invoices are shown
+  on the **Budgets** tab, beside planned payments, with a per-currency "owed"
+  total (never one converted figure) and overdue debts flagged — on by default, not
+  behind a setting.
 
 ## The design reference is the source of truth — with one exception
 

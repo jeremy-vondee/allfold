@@ -227,7 +227,7 @@ test('a catalogue that gained entries tops up an existing blob', () => {
         { id: 'c_mine', name: 'My Own Label', emoji: '🏷️', color: '#000000' },
         { id: 'c_food_dining', name: 'Food & Dining', emoji: '🍽️', color: '#f5a524' },
       ],
-      accounts: [], holdings: [], transactions: [], transfers: [], trades: [], budgets: [], planned: [],
+      accounts: [], holdings: [], transactions: [], transfers: [], trades: [], budgets: [], planned: [], invoices: [],
     }),
   });
   const { data } = loadData(kv);
@@ -246,7 +246,7 @@ test('a user\'s edits to a seeded category are not overwritten by the top-up', (
       version: 1,
       wallets: [{ id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '', currency: 'GBP' }],
       categories: [{ id: 'c_groceries', name: 'Groceries', emoji: '🥕', color: '#123456' }],
-      accounts: [], holdings: [], transactions: [], transfers: [], trades: [], budgets: [], planned: [],
+      accounts: [], holdings: [], transactions: [], transfers: [], trades: [], budgets: [], planned: [], invoices: [],
     }),
   });
   const { data } = loadData(kv);
@@ -367,6 +367,7 @@ test('a legacy blob with no wallet currency is given one, and the accounts stay'
       transfers: [],
       budgets: [],
       planned: [],
+      invoices: [],
     }),
   });
   const { data } = loadData(kv);
@@ -391,6 +392,7 @@ test('a legacy multi-currency wallet is split, and no account is lost', () => {
       transfers: [],
       budgets: [],
       planned: [],
+      invoices: [],
     }),
   });
   const { data } = loadData(kv);
@@ -415,7 +417,7 @@ test('a legacy multi-currency INVESTMENT wallet is left whole, not split', () =>
         { id: 'a1', walletId: 'w1', name: 'Stocks', emoji: '📈', type: 'Investment', currency: 'GBP', balanceMinor: 10000 },
         { id: 'a2', walletId: 'w1', name: 'US Brokerage', emoji: '🏛️', type: 'Investment', currency: 'USD', balanceMinor: 5000 },
       ],
-      categories: [], transactions: [], transfers: [], budgets: [], planned: [],
+      categories: [], transactions: [], transfers: [], budgets: [], planned: [], invoices: [],
     }),
   });
   const { data } = loadData(kv);
@@ -435,7 +437,7 @@ test('the split is stable, so reloading does not keep creating wallets', () => {
       { id: 'a1', walletId: 'w1', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balanceMinor: 10000 },
       { id: 'a2', walletId: 'w1', name: 'Dollars', emoji: '💵', type: 'Bank', currency: 'USD', balanceMinor: 5000 },
     ],
-    categories: [], transactions: [], transfers: [], budgets: [], planned: [],
+    categories: [], transactions: [], transfers: [], budgets: [], planned: [], invoices: [],
   });
   const first = loadData(memoryStore({ [DATA_KEY]: blob })).data;
   const second = loadData(memoryStore({ [DATA_KEY]: blob })).data;
@@ -448,7 +450,7 @@ test('a wallet already in one currency is left exactly as it was', () => {
       version: 1,
       wallets: [{ id: 'w1', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: 'mine', currency: 'GBP' }],
       accounts: [{ id: 'a1', walletId: 'w1', name: 'Current', emoji: '🏦', type: 'Bank', currency: 'GBP', balanceMinor: 10000 }],
-      categories: [], transactions: [], transfers: [], budgets: [], planned: [],
+      categories: [], transactions: [], transfers: [], budgets: [], planned: [], invoices: [],
     }),
   });
   const { data } = loadData(kv);
@@ -465,7 +467,7 @@ test('a currency-less wallet falls back to the primary currency, not hardcoded G
       version: 1,
       wallets: [{ id: 'w1', name: 'Empty', emoji: '💼', tint: '#2f6bff', note: '' }],
       accounts: [],
-      categories: [], transactions: [], transfers: [], budgets: [], planned: [],
+      categories: [], transactions: [], transfers: [], budgets: [], planned: [], invoices: [],
     }),
   });
   const { data } = loadData(kv, 'USD');
@@ -486,7 +488,7 @@ test('a transaction with no account is dropped, not stored as GBP', () => {
         { id: 't1', accountId: 'a1', date: '2026-01-01', cat: 'c1', payee: 'Kept', amountMinor: 500 },
         { id: 't2', accountId: 'gone', date: '2026-01-02', cat: 'c1', payee: 'Orphan', amountMinor: 999 },
       ],
-      transfers: [], budgets: [], planned: [],
+      transfers: [], budgets: [], planned: [], invoices: [],
     }),
   });
   const { data } = loadData(kv);

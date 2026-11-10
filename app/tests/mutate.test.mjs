@@ -17,12 +17,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  addAccount, addAccountWithWallet, addCategory, addHolding, addPlanned, addTransaction, addTransfer, addWallet,
-  createPie, deleteAccount, deleteCategory, deleteHolding, deletePlanned, deleteTransaction, deleteTransfer, deleteWallet,
-  editPlanned, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, updateAccount,
+  addAccount, addAccountWithWallet, addCategory, addHolding, addInvoice, addPlanned, addTransaction, addTransfer, addWallet,
+  createPie, deleteAccount, deleteCategory, deleteHolding, deleteInvoice, deletePlanned, deleteTransaction, deleteTransfer, deleteWallet,
+  editInvoice, editPlanned, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, settleInvoice, updateAccount,
   updateCategory, updateHolding, updateWallet,
 } from '../src/logic/mutate.ts';
-import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
+import { DATA_KEY, toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
 import { demoData } from '../src/data/demo.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
 import { fxBetween } from '../src/logic/finance.ts';
@@ -54,7 +54,7 @@ function fixture() {
   const holdings = [
     { id: 'h_1', accountId: 'a_inv', kind: 'Stock', symbol: 'AAPL', name: 'Apple', qty: 2, avg: 100, price: 120, currency: 'GBP' },
   ];
-  return { wallets, accounts, categories, transactions, holdings, transfers: [], trades: [], budgets: [], planned: [] };
+  return { wallets, accounts, categories, transactions, holdings, transfers: [], trades: [], budgets: [], planned: [], invoices: [] };
 }
 
 const bal = (d, id) => d.accounts.find((a) => a.id === id).balance;
@@ -1027,6 +1027,85 @@ test('a planned payment survives a save and load round-trip in its own currency'
   const reloaded = loadData(store).data;
   assert.equal(reloaded.planned[0].amount, -450000);
   assert.equal(reloaded.planned[0].currency, 'NGN');
+});
+
+/* ---------------- invoices ---------------- */
+
+const invoice = { payee: 'Acme Design Co', amount: 2400, currency: 'GBP', due: '2026-02-15', note: 'November retainer' };
+
+test('adding an invoice records who owes, how much and when it is due', () => {
+  const d = ok(addInvoice(fixture(), invoice)).data;
+  assert.equal(d.invoices.length, 1);
+  assert.equal(d.invoices[0].payee, 'Acme Design Co');
+  assert.equal(d.invoices[0].amount, 2400);
+  assert.equal(d.invoices[0].currency, 'GBP');
+  assert.equal(d.invoices[0].due, '2026-02-15');
+  // A new invoice is owed: `paid` is absent, not a separate status flag.
+  assert.equal(d.invoices[0].paid, undefined);
+});
+
+test('an invoice refuses a zero or negative amount, a missing name and a missing due date', () => {
+  assert.ok(!addInvoice(fixture(), { ...invoice, amount: 0 }).ok);
+  assert.ok(!addInvoice(fixture(), { ...invoice, amount: -100 }).ok, 'a debt you owe is a planned payment, not an invoice');
+  assert.ok(!addInvoice(fixture(), { ...invoice, payee: '   ' }).ok);
+  assert.ok(!addInvoice(fixture(), { ...invoice, due: '' }).ok);
+  assert.ok(!addInvoice(fixture(), { ...invoice, currency: 'XYZ' }).ok);
+});
+
+test('editing an invoice re-checks every field and leaves settlement alone', () => {
+  let d = ok(addInvoice(fixture(), invoice)).data;
+  const id = d.invoices[0].id;
+  d = ok(settleInvoice(d, id, '2026-02-10')).data;
+  d = ok(editInvoice(d, id, { amount: 2600 })).data;
+  assert.equal(d.invoices[0].amount, 2600);
+  // Correcting the amount must not un-settle it.
+  assert.equal(d.invoices[0].paid, '2026-02-10');
+  // A bad patch leaves the invoice as it was, not half-applied.
+  assert.ok(!editInvoice(d, id, { amount: 0 }).ok);
+  assert.equal(d.invoices[0].amount, 2600);
+});
+
+test('an invoice is marked paid with the day it came in, and unmarked without guessing a date', () => {
+  let d = ok(addInvoice(fixture(), invoice)).data;
+  const id = d.invoices[0].id;
+  d = ok(settleInvoice(d, id, '2026-02-10')).data;
+  assert.equal(d.invoices[0].paid, '2026-02-10');
+  // Unmarking clears the date rather than inventing one.
+  d = ok(settleInvoice(d, id)).data;
+  assert.equal(d.invoices[0].paid, undefined);
+});
+
+test('deleting an invoice removes it', () => {
+  let d = ok(addInvoice(fixture(), invoice)).data;
+  const id = d.invoices[0].id;
+  d = ok(deleteInvoice(d, id)).data;
+  assert.equal(d.invoices.length, 0);
+});
+
+test('an invoice survives a save and load round-trip, settled or not', () => {
+  const store = memoryStore();
+  let d = ok(addInvoice(fixture(), { ...invoice, payee: 'Chidi Okafor', amount: 320000, currency: 'NGN' })).data;
+  d = ok(addInvoice(d, invoice)).data;
+  const settledId = d.invoices.find((i) => i.payee === 'Acme Design Co').id;
+  d = ok(settleInvoice(d, settledId, '2026-02-10')).data;
+  saveData(store, d);
+
+  const reloaded = loadData(store).data;
+  const owed = reloaded.invoices.find((i) => i.payee === 'Chidi Okafor');
+  const paid = reloaded.invoices.find((i) => i.payee === 'Acme Design Co');
+  assert.equal(owed.amount, 320000);
+  assert.equal(owed.currency, 'NGN');
+  assert.equal(owed.paid, undefined, 'an unsettled invoice stays unsettled through the round-trip');
+  assert.equal(paid.paid, '2026-02-10', 'a settled invoice keeps its settlement day');
+});
+
+test('a blob written before invoices existed loads with none, rather than failing', () => {
+  const store = memoryStore();
+  const blob = toStored(fixture());
+  delete blob.invoices;
+  store.set(DATA_KEY, JSON.stringify(blob));
+  const reloaded = loadData(store).data;
+  assert.deepEqual(reloaded.invoices, []);
 });
 
 /* ---------------- persistence: the edits survive a reload ---------------- */

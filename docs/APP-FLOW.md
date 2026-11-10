@@ -109,7 +109,7 @@ editor.
                           └──────────┘
    AddSheet ◀── add ── (floating button, on any tab)
                           ┌──────────┐
-                          │ Budgets  │   (display only — no editor yet)
+                          │ Budgets  │──▶ editBudget / editPlanned / editInvoice
                           └──────────┘
                           ┌──────────┐
                           │ Reports  │

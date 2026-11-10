@@ -13,7 +13,8 @@
 | 2 | Storage: integer minor units, validation, seed, persistence | done |
 | 3 | Wallets, accounts, transactions, categories — real data entry | done |
 | 4 | Multi-currency: rates, conversion, per-currency ledgers | done |
-| 5 | Budgets and planned payments | **partial** — display only, no editor |
+| 5 | Budgets and planned payments | done |
+| 5a | Invoices — who owes you, mark paid, beside planned payments | done |
 | 6 | Reports and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |
