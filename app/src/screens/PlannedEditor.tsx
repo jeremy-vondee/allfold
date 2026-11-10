@@ -12,7 +12,7 @@
    the same thing. */
 
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';

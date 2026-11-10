@@ -399,7 +399,7 @@ They do no I/O and read no React state, so they are tested directly in
   A category is a label, not the money, so `deleteCategory` never touches a
   transaction. A category nothing refers to is removed; one that transactions (or
   a planned payment) still name is kept as a **tombstone** — `deleted: true`,
-  hidden from every picker (`topLevelCategories`/`subcategoriesOf` skip it) and
+  hidden from every picker (`flattenCategories` skips it, subtree and all) and
   shown greyed with a "Deleted" tag, so the row still reads what it was. It is
   restored with `restoreCategory` (clears the flag; nothing re-points), or removed
   for good with `purgeCategory`, which is the *only* path that re-points — to the
