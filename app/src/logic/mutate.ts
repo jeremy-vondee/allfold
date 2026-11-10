@@ -21,6 +21,7 @@
 
 import type {
   Account, AccountType, Budget, Category, Holding, HoldingKind,
+  Invoice,
   Planned,
   Term, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
@@ -1329,4 +1330,89 @@ export function editPlanned(d: LoadedData, id: string, patch: PlannedPatch): Res
 export function deletePlanned(d: LoadedData, id: string): Result {
   if (!d.planned.some((p) => p.id === id)) return fail('That planned payment no longer exists.');
   return done({ ...d, planned: d.planned.filter((p) => p.id !== id) });
+}
+
+/* ---------------- invoices ---------------- */
+
+export interface InvoiceInput {
+  payee: string;
+  amount: number;
+  currency: CurrencyCode;
+  due: string;
+  note: string;
+}
+
+export interface InvoicePatch extends Partial<InvoiceInput> {}
+
+/** An invoice's fields, checked once for both add and edit.
+
+    The amount must be positive: an invoice is what someone owes *you*, so a
+    negative one would be a bill you owe, which is a planned payment and belongs
+    in that list. Zero is refused for the same reason a payment of nothing is
+    refused — it is not a debt. The due date is kept as typed; the app never
+    reinterprets "when". */
+function invoiceFields(input: InvoiceInput): { ok: true; fields: InvoiceInput } | { ok: false; error: string } {
+  if (!isText(input.payee)) return { ok: false, error: 'A name is needed.' };
+  if (!isNum(input.amount) || input.amount <= 0) return { ok: false, error: 'Enter an amount greater than zero.' };
+  if (!isKnownCurrency(input.currency)) return { ok: false, error: 'Pick a currency.' };
+  if (!isText(input.due)) return { ok: false, error: 'A due date is needed.' };
+  return {
+    ok: true,
+    fields: {
+      payee: input.payee.trim(),
+      amount: input.amount,
+      currency: input.currency,
+      due: input.due.trim(),
+      note: typeof input.note === 'string' ? input.note.trim() : '',
+    },
+  };
+}
+
+/** Record money someone owes you. */
+export function addInvoice(d: LoadedData, input: InvoiceInput): Result {
+  const checked = invoiceFields(input);
+  if (!checked.ok) return fail(checked.error);
+  const invoice: Invoice = { id: newId('inv'), ...checked.fields };
+  return done({ ...d, invoices: [invoice, ...d.invoices] });
+}
+
+/** Change an invoice. An edit does not settle it: `paid` is untouched, so
+    correcting a name or an amount cannot accidentally mark it paid. */
+export function editInvoice(d: LoadedData, id: string, patch: InvoicePatch): Result {
+  const before = d.invoices.find((i) => i.id === id);
+  if (!before) return fail('That invoice no longer exists.');
+  const checked = invoiceFields({ ...before, ...patch });
+  if (!checked.ok) return fail(checked.error);
+  return done({
+    ...d,
+    invoices: d.invoices.map((i) => (i.id === id ? { ...i, ...checked.fields } : i)),
+  });
+}
+
+/** Mark an invoice paid, or clear the mark to put it back to owed.
+
+    `date` is the day it was settled. Passing nothing clears it, which is how a
+    mis-tap is undone — the alternative, a separate "unmark" that guesses the
+    date, would store a settlement day the user never chose. */
+export function settleInvoice(d: LoadedData, id: string, date?: string): Result {
+  const before = d.invoices.find((i) => i.id === id);
+  if (!before) return fail('That invoice no longer exists.');
+  if (date !== undefined && !isText(date)) return fail('A date is needed.');
+  return done({
+    ...d,
+    invoices: d.invoices.map((i) => {
+      if (i.id !== id) return i;
+      if (date === undefined) {
+        const { paid, ...rest } = i;
+        return rest;
+      }
+      return { ...i, paid: date.trim() };
+    }),
+  });
+}
+
+/** Remove an invoice. */
+export function deleteInvoice(d: LoadedData, id: string): Result {
+  if (!d.invoices.some((i) => i.id === id)) return fail('That invoice no longer exists.');
+  return done({ ...d, invoices: d.invoices.filter((i) => i.id !== id) });
 }

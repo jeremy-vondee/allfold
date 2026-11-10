@@ -30,20 +30,24 @@ import {
   addAccount as addAccountOp, addAccountWithWallet as addAccountWithWalletOp,
   addCategory as addCategoryOp, addHolding as addHoldingOp,
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
+  addInvoice as addInvoiceOp,
   addPlanned as addPlannedOp,
   createPie as createPieOp,
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
-  deleteHolding as deleteHoldingOp, deletePlanned as deletePlannedOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
+  deleteHolding as deleteHoldingOp, deleteInvoice as deleteInvoiceOp, deletePlanned as deletePlannedOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
   recordTrade as recordTradeOp,
   deleteWallet as deleteWalletOp,
+  editInvoice as editInvoiceOp,
   editPlanned as editPlannedOp,
   editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
   restoreCategory as restoreCategoryOp, purgeCategory as purgeCategoryOp,
   setPieTargets as setPieTargetsOp,
+  settleInvoice as settleInvoiceOp,
   setTransferToAmount as setTransferToAmountOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
+  type InvoiceInput, type InvoicePatch,
   type PieInput,
   type PlannedInput, type PlannedPatch,
   type TradeInput,
@@ -196,6 +200,13 @@ interface AppState {
   addPlanned: (input: PlannedInput) => Result;
   editPlanned: (id: string, patch: PlannedPatch) => Result;
   deletePlanned: (id: string) => Result;
+
+  /** Invoices: money someone owes you, with a due date. */
+  addInvoice: (input: InvoiceInput) => Result;
+  editInvoice: (id: string, patch: InvoicePatch) => Result;
+  /** Mark an invoice paid (`date` given) or owed again (`date` omitted). */
+  settleInvoice: (id: string, date?: string) => Result;
+  deleteInvoice: (id: string) => Result;
 
   /** Erase all stored data and reload the seed. */
   resetData: () => void;
@@ -554,6 +565,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     addPlanned: (input) => apply((d) => addPlannedOp(d, input)),
     editPlanned: (id, patch) => apply((d) => editPlannedOp(d, id, patch)),
     deletePlanned: (id) => apply((d) => deletePlannedOp(d, id)),
+
+    addInvoice: (input) => apply((d) => addInvoiceOp(d, input)),
+    editInvoice: (id, patch) => apply((d) => editInvoiceOp(d, id, patch)),
+    settleInvoice: (id, date) => apply((d) => settleInvoiceOp(d, id, date)),
+    deleteInvoice: (id) => apply((d) => deleteInvoiceOp(d, id)),
 
     resetData: () => {
       clearData(kv);
