@@ -187,6 +187,23 @@ export const type = {
   tiny: 12,
 } as const;
 
+/* Motion.
+
+   The prototype sets one speed (`.18s`) on every transition and gives the sheet
+   a slightly longer rise (`.22s`, `cubic-bezier(.2,.9,.3,1)`); this carries the
+   same numbers so the app feels like the prototype rather than merely resembling
+   it. Durations are short on purpose — motion here is a hint that something
+   changed, not a performance, and a figure must never wait on an animation to
+   become readable. */
+export const motion = {
+  /** The everyday transition: a tab change, a screen change, a state flip. */
+  speed: 180,
+  /** The sheet's own rise, a touch slower so it reads as heavier than a fade. */
+  sheet: 220,
+  /** How long a figure takes to count from its old value to its new one. */
+  figure: 320,
+} as const;
+
 /** Money wants columns to line up. Satoshi's default figures are proportional —
     a "1" is narrower than a "4" — so a stack of amounts comes out ragged and
     hard to compare at a glance. Tabular figures give every digit the same

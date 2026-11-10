@@ -20,7 +20,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { font, metric, type } from './theme';
+import { font, metric, motion, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
 import { Text, TextInput } from './Text';
@@ -86,7 +86,7 @@ export function Sheet({
       onClose();
       return;
     }
-    Animated.timing(translateY, { toValue: 600, duration: 180, useNativeDriver: false }).start(onClose);
+    Animated.timing(translateY, { toValue: 600, duration: motion.sheet, useNativeDriver: false }).start(onClose);
   };
   const trackRef = useRef(track);
   trackRef.current = track;

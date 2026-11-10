@@ -35,7 +35,10 @@ Decided changes that refine phases already marked done. Tracked in
 |-------|-------------|
 | 3 | A small settings icon where categories are used taps through to the categories screen |
 | 1 | Long chip rows become dropdowns |
-| 1 | Bottom sheets drag down to dismiss, plus motion where it suits |
+
+Built since this list was drawn: **bottom sheets drag down to dismiss**, and
+**motion where it suits** — a screen fades and lifts when the place changes, and
+a figure that changes shape eases to its new size (`ui/motion.tsx`).
 
 ## 2. Why this order
 

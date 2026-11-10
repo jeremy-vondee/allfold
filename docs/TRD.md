@@ -57,6 +57,7 @@ ui/
   Text.tsx            The Text wrapper (applies the type ramp)
   ThemeProvider.tsx   light / dark / system; follows the system preference
   a11y.ts             Reduced-motion and accessibility helpers
+  motion.tsx          Reduced-motion-aware transitions (screen fade, eased figure)
   Icon.tsx            The inline SVG icon set
   RateNote.tsx        The "rate is N hours old" note
   theme.ts            Design tokens: palettes, metrics, type, fonts

@@ -14,6 +14,7 @@
 
 import React from 'react';
 import {
+  Animated,
   Pressable,
   StyleSheet,
   View,
@@ -25,6 +26,7 @@ import {
 import { HERO_INK, HERO_NEG, HERO_POS, font, metric, tabular, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
+import { useEasedFraction } from './motion';
 import { useApp } from '../state/AppState';
 import { Text } from './Text';
 
@@ -347,14 +349,23 @@ export function Divider() {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: p.separator, marginVertical: 8 }} />;
 }
 
-/** A progress bar, for a budget. Turns amber near the limit and red past it. */
+/** A progress bar, for a budget. Turns amber near the limit and red past it.
+
+    The fill eases to its new width when the spend behind it changes, so the bar
+    reads as having moved rather than jumped. The width is a *shape*, not a
+    figure, so animating it can never show a wrong number — which is why this is
+    the figure-change motion and a counting number is not. */
 export function Progress({ value, warnAt = 0.8 }: { value: number; warnAt?: number }) {
   const { palette: p } = useTheme();
   const pct = Math.max(0, Math.min(1, value));
   const color = value > 1 ? p.neg : value >= warnAt ? p.warn : p.accent;
+  const width = useEasedFraction(pct).interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0%', '100%'],
+  });
   return (
     <View style={[s.progress, { backgroundColor: p.surface3 }]}>
-      <View style={[s.progressFill, { width: `${pct * 100}%`, backgroundColor: color }]} />
+      <Animated.View style={[s.progressFill, { width, backgroundColor: color }]} />
     </View>
   );
 }

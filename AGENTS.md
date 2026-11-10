@@ -300,6 +300,7 @@ Two gotchas found while testing:
   literal `16` for a horizontal inset.
 - `src/ui/shell.tsx` — status bar, app bar, tab bar, and `Screen` (bar + body).
 - `src/ui/Text.tsx` — **the only place `Text`/`TextInput` may be imported from.**
+- `src/ui/motion.tsx` — reduced-motion-aware transitions (`ScreenFade`, `useEasedFraction`).
 - `src/ui/RateNote.tsx` — the rate line under converted totals.
 - `src/ui/charts.tsx` — donut, sparkline, trend, drawn with react-native-svg.
 
@@ -580,6 +581,15 @@ These have all bitten. Each cost real debugging time.
 - **The focus ring is removed once, in `ui/Text.tsx`.** `TextInput` appends
   `outlineStyle: 'none'`, so no search bar draws the browser's blue ring. It is a
   web-only property and a no-op on native, hence the `as never` cast.
+- **Motion is a hint, never a gate — and it always yields to reduced motion.**
+  Transitions live in `ui/motion.tsx` and read their durations from
+  `theme.motion` (the prototype's own `.18s` speed and `.22s` sheet rise). A
+  screen fades and lifts when the place changes (`ScreenFade` in `Root`), a
+  sheet rises, and a figure that changes *shape* eases to it (`Progress`'s fill).
+  Two rules: a transition must never delay a readable figure or block a tap, and
+  every animation is dropped under `useReducedMotion` (`ui/a11y.ts`) — the change
+  still lands in full, it just arrives without the movement. Do not add an
+  animation library; the built-in `Animated` API does all of this.
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields

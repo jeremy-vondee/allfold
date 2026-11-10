@@ -35,10 +35,3 @@ Delete an entry when its code change lands.
   Expense/Income/Transfer chips) can stay chips. The long ones (currency, period,
   compare, trend, view/group/kind) become dropdowns. Reuse `ListPicker`; do not
   build a second dropdown.
-- Item 16: motion is a **feel** item, so keep it restrained and always honour
-  reduced motion (`useReducedMotion`, `ui/a11y.ts`). The drag-to-dismiss (item 14)
-  is the flagship case: the sheet should track the finger and settle open or closed
-  on release. Decide whether to use the built-in `Animated` API or add
-  `react-native-reanimated` — the project has no animation library today and
-  deliberately keeps dependencies few, so prefer `Animated` unless it can't do the
-  gesture. Motion must never delay a figure or block a tap.
