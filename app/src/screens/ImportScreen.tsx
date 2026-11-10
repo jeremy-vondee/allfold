@@ -8,10 +8,15 @@
    if a row cannot be read it is shown rather than dropped.
 
    Multiple files at once is the decided shape. Each file is independent — its own
-   currency, its own columns, its own account — because a CSV from one bank and a
-   CSV from another have nothing in common but the extension, and forcing them
-   through one set of choices would misread at least one of them. The files are
-   committed together, so either all of them land or none does.
+   currency, its own account, and its own columns where it has them — because a
+   file from one bank and a file from another have nothing in common but the
+   extension, and forcing them through one set of choices would misread at least
+   one of them. The files are committed together, so either all of them land or
+   none does.
+
+   A CSV carries its column mapping and shows the mapping panel; a QIF names its
+   own fields and needs no mapping, so it shows a short note instead. The format is
+   read from the file's contents, not its name.
 
    The only web-only piece is reading the chosen files into text; everything
    below that is the pure logic in `logic/import.ts`, which is tested without a

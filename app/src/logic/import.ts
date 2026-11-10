@@ -1,16 +1,18 @@
 /* Allfold — importing transactions from another app.
 
-   The first format is CSV, because it is the one every other app can produce and
-   the one whose shape cannot be assumed: a bank export, a Wallet by BudgetBakers
-   export and a hand-kept spreadsheet are all "CSV" and none of them agrees on the
-   column order, the date format or how a minus sign is written. So the importer
-   does not guess once and hope — it reads the file's own header row, proposes a
-   mapping, and lets the user correct it before anything is written. Nothing here
-   touches the store; it turns text into a preview, and the screen decides whether
-   to commit it.
+   Two formats so far. CSV came first, because it is the one every other app can
+   produce and the one whose shape cannot be assumed: a bank export, a Wallet by
+   BudgetBakers export and a hand-kept spreadsheet are all "CSV" and none of them
+   agrees on the column order, the date format or how a minus sign is written. So
+   the CSV importer does not guess once and hope — it reads the file's own header
+   row, proposes a mapping, and lets the user correct it before anything is
+   written. QIF came next, and needs none of that: its fields name themselves, so
+   it is read straight into the same preview. `detectFormat` decides which reader
+   a file needs from its contents, not its name. Nothing here touches the store;
+   it turns text into a preview, and the screen decides whether to commit it.
 
    Everything is pure and takes its inputs explicitly, so the whole thing is
-   testable in plain Node with no DOM: a CSV string in, rows out. The DOM only
+   testable in plain Node with no DOM: a file's text in, rows out. The DOM only
    appears at the very edge, where a file is read into text. */
 
 import type { CurrencyCode } from '../types.ts';
