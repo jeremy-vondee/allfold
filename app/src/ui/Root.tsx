@@ -16,6 +16,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
 import { Screen, TabBar } from './shell';
+import { ScreenFade } from './motion';
 import { useNav } from '../state/nav';
 import { useApp } from '../state/AppState';
 import type { AccountType, CurrencyCode, HoldingKind } from '../types';
@@ -140,15 +141,22 @@ export function Root() {
         {/* Screen renders the app bar outside the hide-figures blur, so the eye
             stays tappable. See ui/shell.tsx. */}
         <Screen title={meta.title} sub={meta.sub} back={!!pushed}>
-          {pushed ?? (
-            <>
-              {tab === 'wallets' ? <WalletsScreen /> : null}
-              {tab === 'invest' ? <InvestScreen /> : null}
-              {tab === 'budgets' ? <BudgetsScreen /> : null}
-              {tab === 'reports' ? <ReportsScreen /> : null}
-              {tab === 'settings' ? <SettingsScreen /> : null}
-            </>
-          )}
+          {/* The body fades and lifts when the place changes — a tab switch, or a
+              screen pushed or popped — so navigation reads as movement rather
+              than an instant swap. Keyed on the *base* route, so opening an
+              editor (a sheet over the screen below it) does not replay the
+              transition behind the sheet. */}
+          <ScreenFade trigger={pushed ? `${baseRoute!.name}:${baseRoute!.id}` : tab}>
+            {pushed ?? (
+              <>
+                {tab === 'wallets' ? <WalletsScreen /> : null}
+                {tab === 'invest' ? <InvestScreen /> : null}
+                {tab === 'budgets' ? <BudgetsScreen /> : null}
+                {tab === 'reports' ? <ReportsScreen /> : null}
+                {tab === 'settings' ? <SettingsScreen /> : null}
+              </>
+            )}
+          </ScreenFade>
         </Screen>
         <TabBar onAdd={() => push({ name: 'add', id: '' })} />
         {modal}

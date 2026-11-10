@@ -128,5 +128,9 @@ Flow changes that are agreed but not yet in the app (see `FIX-QUEUE.md`):
 
 - A small **settings icon** where categories are used taps straight through to
   `CategoriesScreen` to edit — categories are not only reachable from Settings.
-- **Bottom sheets drag down to dismiss.**
 - Long **chip rows become dropdowns**; only short fixed choices stay as chips.
+
+Built since this list was drawn: **bottom sheets drag down to dismiss**, and
+**motion where it suits** — a tab or screen change fades and lifts, a sheet
+rises, and a figure that changes shape (a budget bar) eases to its new size.
+Reduced motion drops all of it (`ui/a11y.ts`, `ui/motion.tsx`).
