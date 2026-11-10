@@ -1274,9 +1274,6 @@ an amount, or a quantity and a price, is refused by name.
 
 ### Known gaps
 
-- **No budgets or planned-payment editor.** The data displays but cannot be edited
-  from the UI. `setBudget` exists in `mutate.ts` and is tested; only the screen is
-  missing.
 - **Notifications are not built.** Budget amber/red alerts and upcoming-payment
   reminders, each with a user-set lead time, are decided but unimplemented.
 - **Backup to Google Drive / Dropbox is not built.**

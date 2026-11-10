@@ -30,11 +30,13 @@ import {
   addAccount as addAccountOp, addAccountWithWallet as addAccountWithWalletOp,
   addCategory as addCategoryOp, addHolding as addHoldingOp,
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
+  addPlanned as addPlannedOp,
   createPie as createPieOp,
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
-  deleteHolding as deleteHoldingOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
+  deleteHolding as deleteHoldingOp, deletePlanned as deletePlannedOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
   recordTrade as recordTradeOp,
   deleteWallet as deleteWalletOp,
+  editPlanned as editPlannedOp,
   editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
   restoreCategory as restoreCategoryOp, purgeCategory as purgeCategoryOp,
   setPieTargets as setPieTargetsOp,
@@ -43,6 +45,7 @@ import {
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
   type PieInput,
+  type PlannedInput, type PlannedPatch,
   type TradeInput,
   type Result, type TransactionInput, type TransactionPatch, type TransferInput, type TransferPatch,
   type WalletInput,
@@ -188,6 +191,11 @@ interface AppState {
 
   setBudget: (cat: string, limit: number) => Result;
   deleteBudget: (cat: string) => Result;
+
+  /** Planned payments: money expected to move, out or in, on a date. */
+  addPlanned: (input: PlannedInput) => Result;
+  editPlanned: (id: string, patch: PlannedPatch) => Result;
+  deletePlanned: (id: string) => Result;
 
   /** Erase all stored data and reload the seed. */
   resetData: () => void;
@@ -542,6 +550,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     setBudget: (cat, limit) => apply((d) => setBudgetOp(d, cat, limit)),
     deleteBudget: (cat) => apply((d) => deleteBudgetOp(d, cat)),
+
+    addPlanned: (input) => apply((d) => addPlannedOp(d, input)),
+    editPlanned: (id, patch) => apply((d) => editPlannedOp(d, id, patch)),
+    deletePlanned: (id) => apply((d) => deletePlannedOp(d, id)),
 
     resetData: () => {
       clearData(kv);

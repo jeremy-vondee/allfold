@@ -41,6 +41,11 @@ export type Route =
   | { name: 'editTrade'; id: string }
   | { name: 'editCategory'; id: string }
   | { name: 'editTransaction'; id: string }
+  /** A monthly limit against a category. `id` is the category it is set
+      against, or `new` for one not yet chosen. */
+  | { name: 'editBudget'; id: string }
+  /** Money expected to move on a date. `id` is the payment, or `new`. */
+  | { name: 'editPlanned'; id: string }
   /** A move between two accounts. `id` is the transfer, or `new:<accountId>`
       for one starting in that account. */
   | { name: 'editTransfer'; id: string }

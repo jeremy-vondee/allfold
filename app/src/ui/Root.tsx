@@ -37,6 +37,8 @@ import {
   AccountEditor, HoldingEditor, TradeEditor, TransactionEditor, TransferEditor, WalletEditor,
 } from '../screens/Editors';
 import { CategoryEditor } from '../screens/CategoryEditor';
+import { BudgetEditor } from '../screens/BudgetEditor';
+import { PlannedEditor } from '../screens/PlannedEditor';
 
 /** Editors take a plain (name, id) route, so "new" is encoded in the id: an id
     beginning `new:` means create, and anything after the colon is the parent to
@@ -157,6 +159,7 @@ export function Root() {
 
 const EDITOR_ROUTES = [
   'editWallet', 'editAccount', 'editHolding', 'editPie', 'editTrade', 'editCategory', 'editTransaction', 'editTransfer',
+  'editBudget', 'editPlanned',
 ] as const;
 
 /** Routes that render as a modal sheet over the screen below them. The editors,
@@ -210,6 +213,12 @@ function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       );
     case 'editTransfer':
       return <TransferEditor id={existing} fromAccountId={parent} />;
+    case 'editBudget':
+      // `id` is the category the budget is set against; `new` means none chosen
+      // yet, and the editor's own field decides it.
+      return <BudgetEditor id={route.id === 'new' ? undefined : route.id} />;
+    case 'editPlanned':
+      return <PlannedEditor id={existing} />;
     default:
       return null;
   }

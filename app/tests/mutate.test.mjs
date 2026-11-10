@@ -17,9 +17,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  addAccount, addAccountWithWallet, addCategory, addHolding, addTransaction, addTransfer, addWallet,
-  createPie, deleteAccount, deleteCategory, deleteHolding, deleteTransaction, deleteTransfer, deleteWallet,
-  editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, updateAccount,
+  addAccount, addAccountWithWallet, addCategory, addHolding, addPlanned, addTransaction, addTransfer, addWallet,
+  createPie, deleteAccount, deleteCategory, deleteHolding, deletePlanned, deleteTransaction, deleteTransfer, deleteWallet,
+  editPlanned, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, updateAccount,
   updateCategory, updateHolding, updateWallet,
 } from '../src/logic/mutate.ts';
 import { toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
@@ -961,6 +961,56 @@ test('setting a budget for a category adds it, then updates it', () => {
   const twice = ok(setBudget(once, 'c_food', 250)).data;
   assert.equal(twice.budgets.length, 1);
   assert.equal(twice.budgets[0].limit, 250);
+});
+
+/* ---------------- planned payments ---------------- */
+
+const planned = { payee: 'Rent', amount: -1250, currency: 'GBP', cat: 'c_food', next: '2026-02-01', freq: 'Monthly' };
+
+test('adding a planned payment keeps its amount and its own currency', () => {
+  const d = ok(addPlanned(fixture(), planned)).data;
+  assert.equal(d.planned.length, 1);
+  assert.equal(d.planned[0].payee, 'Rent');
+  assert.equal(d.planned[0].amount, -1250);
+  assert.equal(d.planned[0].currency, 'GBP');
+});
+
+test('a planned payment may be income as well as expense', () => {
+  const d = ok(addPlanned(fixture(), { ...planned, payee: 'Salary', amount: 3000 })).data;
+  assert.equal(d.planned[0].amount, 3000);
+});
+
+test('a planned payment refuses a zero amount, a missing payee, and an unknown frequency', () => {
+  assert.ok(!addPlanned(fixture(), { ...planned, amount: 0 }).ok);
+  assert.ok(!addPlanned(fixture(), { ...planned, payee: '   ' }).ok);
+  assert.ok(!addPlanned(fixture(), { ...planned, freq: 'Fortnightly-ish' }).ok);
+  assert.ok(!addPlanned(fixture(), { ...planned, cat: 'c_missing' }).ok);
+});
+
+test('editing a planned payment re-checks every field', () => {
+  let d = ok(addPlanned(fixture(), planned)).data;
+  const id = d.planned[0].id;
+  d = ok(editPlanned(d, id, { amount: -1300 })).data;
+  assert.equal(d.planned[0].amount, -1300);
+  // A bad patch leaves the payment as it was, not half-applied.
+  assert.ok(!editPlanned(d, id, { amount: 0 }).ok);
+  assert.equal(d.planned[0].amount, -1300);
+});
+
+test('deleting a planned payment removes it', () => {
+  let d = ok(addPlanned(fixture(), planned)).data;
+  const id = d.planned[0].id;
+  d = ok(deletePlanned(d, id)).data;
+  assert.equal(d.planned.length, 0);
+});
+
+test('a planned payment survives a save and load round-trip in its own currency', () => {
+  const store = memoryStore();
+  let d = ok(addPlanned(fixture(), { ...planned, payee: 'Rent — Lekki', amount: -450000, currency: 'NGN' })).data;
+  saveData(store, d);
+  const reloaded = loadData(store).data;
+  assert.equal(reloaded.planned[0].amount, -450000);
+  assert.equal(reloaded.planned[0].currency, 'NGN');
 });
 
 /* ---------------- persistence: the edits survive a reload ---------------- */
