@@ -264,7 +264,19 @@ export interface ColumnMapping {
       when a `debit`/`credit` pair is present, which already carries the sign. */
   type: number | null;
   payee: number | null;
+  /** A free-text note column — "Notes", "Memo", "Remarks" — used as the payee
+      when the payee column is blank. Many exports carry the useful description
+      here and leave the payee empty, so a file that has one would otherwise read
+      every row as a bare "Imported". */
+  note: number | null;
   category: number | null;
+  /** A column naming each row's own currency. A file with one can hold rows in
+      more than one currency, so this is read per row rather than assumed once. */
+  currency: number | null;
+  /** A column naming each row's own account — a "Wallet by BudgetBakers" export
+      has one. A file with it feeds several accounts, and each is created if the
+      user does not have it yet, instead of every row being lumped into one. */
+  account: number | null;
 }
 
 const HEADER_HINTS: Record<keyof ColumnMapping, RegExp[]> = {
@@ -295,8 +307,11 @@ const HEADER_HINTS: Record<keyof ColumnMapping, RegExp[]> = {
     /^deposit\s*\/?\s*withdrawal$/i,
     /^withdrawal\s*\/?\s*deposit$/i,
   ],
-  payee: [/^payee$/i, /^name$/i, /^description$/i, /^details$/i, /^merchant$/i, /^narrative$/i, /^note/i, /^memo$/i],
+  payee: [/^payee$/i, /^name$/i, /^description$/i, /^details$/i, /^merchant$/i, /^narrative$/i],
+  note: [/^notes?$/i, /^memo$/i, /^remarks?$/i, /^comment/i],
   category: [/^category$/i, /^categories$/i, /^cat$/i, /^tag/i],
+  currency: [/^currency$/i, /^ccy$/i, /^cur$/i, /^currency\s*code$/i],
+  account: [/^account$/i, /^account\s*name$/i, /^wallet$/i, /^account\s*id$/i],
 };
 
 /** Propose a mapping from the file's own headers.
@@ -344,8 +359,15 @@ export function guessMapping(headers: string[]): ColumnMapping {
   const amount = debit === null && credit === null ? take(HEADER_HINTS.amount) : null;
   const category = take(HEADER_HINTS.category);
   const payee = take(HEADER_HINTS.payee);
+  // The note column is taken only when the payee column is not the same one, and
+  // after the payee, so a "Note" that is the file's only description still becomes
+  // the payee (the payee hints list "narrative"/"description" before it) while a
+  // file that has both keeps them apart.
+  const note = take(HEADER_HINTS.note);
+  const currency = take(HEADER_HINTS.currency);
+  const account = take(HEADER_HINTS.account);
 
-  return { date, amount, debit, credit, type, payee, category };
+  return { date, amount, debit, credit, type, payee, note, category, currency, account };
 }
 
 /** True when the mapping can turn a row into an amount: one signed column, or
@@ -510,6 +532,12 @@ export interface PreviewRow {
   /** The category name the file gave, when it could not be matched. Kept so the
       screen can say "Coffee" rather than a bare Uncategorised. */
   unmatchedCategory?: string;
+  /** The row's own currency, when the file names one per row. Absent when the
+      file is single-currency and the whole file's currency applies. */
+  currency?: string;
+  /** The row's own account name, when the file names one per row. Absent when
+      the file goes into a single chosen account. */
+  account?: string;
 }
 
 /** A row the import could not use, with the reason, so nothing is dropped in
@@ -790,7 +818,20 @@ export function buildImport(
       return;
     }
 
-    const payee = (mapping.payee !== null ? (cells[mapping.payee] ?? '').trim() : '') || 'Imported';
+    const payeeCell = (mapping.payee !== null ? (cells[mapping.payee] ?? '').trim() : '');
+    // A blank payee falls back to the note column, which is where a Wallet-style
+    // export puts the useful description. Only then the literal "Imported", so a
+    // row that has neither still reads as something.
+    const noteCell = mapping.note !== null ? (cells[mapping.note] ?? '').trim() : '';
+    const payee = payeeCell || noteCell || 'Imported';
+
+    // The row's own currency and account, when the file names them per row. The
+    // currency is only kept when the app recognises it; an unrecognised value is
+    // dropped so the file's single currency (or the fallback) still applies
+    // rather than an amount being labelled with a code the app cannot read.
+    const curCell = mapping.currency !== null ? (cells[mapping.currency] ?? '').trim().toUpperCase() : '';
+    const rowCurrency = isKnownCurrency(curCell) ? curCell : undefined;
+    const account = mapping.account !== null ? (cells[mapping.account] ?? '').trim() || undefined : undefined;
 
     let cat = '';
     let unmatchedCategory: string | undefined;
@@ -804,7 +845,7 @@ export function buildImport(
       }
     }
 
-    rows.push({ line, date, amount, payee, cat, unmatchedCategory });
+    rows.push({ line, date, amount, payee, cat, unmatchedCategory, currency: rowCurrency, account });
   });
 
   return {
@@ -812,6 +853,70 @@ export function buildImport(
     skipped,
     unmatchedCategories: [...unmatched.entries()].map(([name, count]) => ({ name, count })),
   };
+}
+
+/* ---------------- grouping a file's rows into accounts ---------------- */
+
+/** One account's share of a file, ready to become an import batch. */
+export interface ImportGroup {
+  /** The account the rows go into, or '' when one must be created. */
+  accountId: string;
+  /** The currency the rows are in — the account's currency too. */
+  currency: string;
+  /** The name for an account to create, when the file names one. Absent means
+      the import names it after the currency, as it always has. */
+  accountName?: string;
+  /** The account type to create, when the file's own account section names one. */
+  accountType?: AccountType;
+  rows: PreviewRow[];
+}
+
+/** Split a file's rows into the accounts they belong to, in file order.
+
+    A file is no longer assumed to be one account in one currency. A "Wallet by
+    BudgetBakers" export carries an Account column and a Currency column, so one
+    file can hold pounds in a bank account, cedis in a cash account and dollars in
+    a card — and lumping them into a single account would both mislabel the money
+    and merge three balances into one. So each row's own currency and account are
+    read where the file names them, an account the user already has is reused, and
+    one they do not is created by the import.
+
+    The groups come out in the order the accounts first appear in the file, which
+    is the order the user sees in the file itself — so the preview, and the
+    accounts created, follow the file rather than an arbitrary sort. */
+export function groupImport(
+  rows: readonly PreviewRow[],
+  fallbackCurrency: string,
+  fallbackAccountId: string,
+  accounts: readonly { id: string; name: string; currency: string }[],
+): ImportGroup[] {
+  const groups = new Map<string, ImportGroup>();
+  const byName = (name: string, currency: string) =>
+    accounts.find((a) => a.currency === currency && a.name.trim().toLowerCase() === name.trim().toLowerCase());
+
+  for (const row of rows) {
+    const currency = row.currency ?? fallbackCurrency;
+    let accountId = fallbackAccountId;
+    let accountName: string | undefined;
+    if (row.account) {
+      const existing = byName(row.account, currency);
+      if (existing) accountId = existing.id;
+      else {
+        accountId = '';
+        accountName = row.account;
+      }
+    } else if (accountId) {
+      // A chosen account only applies when it is in the row's currency; a row the
+      // file puts in another currency must not land in it.
+      const chosen = accounts.find((a) => a.id === accountId);
+      if (!chosen || chosen.currency !== currency) accountId = '';
+    }
+    const key = `${currency}\u0000${accountId || `new:${(accountName ?? '').toLowerCase()}`}`;
+    const group = groups.get(key);
+    if (group) group.rows.push(row);
+    else groups.set(key, { accountId, currency, accountName, rows: [row] });
+  }
+  return [...groups.values()];
 }
 
 /* ---------------- QIF parsing ---------------- */

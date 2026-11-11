@@ -329,18 +329,23 @@ export function importFiles(
   createMissing = false,
 ): Result {
   let acc = d;
-  // Accounts created by this import, by currency, so two files in the same
-  // currency land in the same new account rather than making two.
+  // Accounts created by this import, keyed by currency *and* name, so two files
+  // in the same currency with the same name land in one new account rather than
+  // making two, while two named accounts in one currency (a "Cash" and a "Bank"
+  // both in GHS, as a Wallet export carries) each get their own.
   const createdFor = new Map<string, string>();
+  const createdKey = (currency: string, name: string) => `${currency}\u0000${name.trim().toLowerCase()}`;
 
   for (const b of batches) {
     let accountId = b.accountId;
 
     if (!accountId && b.currency !== undefined) {
-      accountId = createdFor.get(b.currency) ?? '';
+      const name = b.accountName?.trim() || `${nameFor(b.currency)} account`;
+      const key = createdKey(b.currency, b.accountName?.trim() || '');
+      accountId = createdFor.get(key) ?? '';
       if (!accountId) {
         const r = addAccountWithWallet(acc, {
-          name: b.accountName?.trim() || `${nameFor(b.currency)} account`,
+          name,
           emoji: flagFor(b.currency),
           type: b.accountType ?? 'Bank',
           currency: b.currency,
@@ -348,7 +353,7 @@ export function importFiles(
         if (!r.ok) return r;
         acc = r.data;
         accountId = acc.accounts[acc.accounts.length - 1].id;
-        createdFor.set(b.currency, accountId);
+        createdFor.set(key, accountId);
       }
     }
 

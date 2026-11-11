@@ -298,7 +298,17 @@ Two gotchas found while testing:
   column signs an all-positive amount column — without it a file that writes every
   amount positive and puts the direction in a column imports as all income. Only a
   value `parseDirectionSign` recognises is applied, so a "Type" that is really a
-  card type is left alone.
+  card type is left alone. The mapping also carries **per-row `currency` and
+  `account` columns**: a Wallet-by-BudgetBakers export names both on every row, so
+  one file can hold pounds in a bank account and cedis in a cash account.
+  `buildImport` reads each row's own currency (only a code the app knows) and
+  account name, and `groupImport` splits a file's rows into one group per
+  account, in the order the accounts first appear in the file. A group whose
+  account the user already has (matched by name **and** currency) reuses it; the
+  rest are created by the import. A file with neither column gives one group, the
+  common single-account case. A `note` column is used as the payee when the payee
+  cell is blank — a Wallet export often leaves the payee empty and puts the useful
+  text in the note.
 - `src/logic/xlsx.ts` — reading an Excel workbook (.xlsx). An .xlsx is a ZIP of
   XML, so this is the one importer that reads **bytes**: it unpacks the archive
   with the platform's own `DecompressionStream` (no dependency) and turns each

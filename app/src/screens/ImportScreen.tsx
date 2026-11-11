@@ -38,9 +38,9 @@ import { Text } from '../ui/Text';
 import { figure } from '../logic/money';
 import { nameFor } from '../data/currencies';
 import {
-  buildImport, buildImportFromOfx, buildImportFromQif, detectAccountType, detectCurrency, detectFormat, guessMapping,
+  buildImport, buildImportFromOfx, buildImportFromQif, detectAccountType, detectCurrency, detectFormat, groupImport, guessMapping,
   isMappingUsable, parseCsv, parseJson, parseOfx, parseQif, statesCurrency, accountNameFor, accountsForCurrency, rescopeAccount,
-  type ColumnMapping, type CurrencyEvidence, type DataTable, type ImportResult, type OfxRecord, type QifRecord,
+  type ColumnMapping, type CurrencyEvidence, type DataTable, type ImportGroup, type ImportResult, type OfxRecord, type QifRecord,
 } from '../logic/import';
 import type { AccountType } from '../types';
 import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
@@ -76,7 +76,10 @@ const FIELDS: { key: keyof ColumnMapping; label: string; optional?: boolean }[] 
   { key: 'debit', label: 'Money out', optional: true },
   { key: 'credit', label: 'Money in', optional: true },
   { key: 'payee', label: 'Payee or description' },
+  { key: 'note', label: 'Note — used as the payee when that is blank', optional: true },
   { key: 'category', label: 'Category', optional: true },
+  { key: 'account', label: 'Account — one file, many accounts', optional: true },
+  { key: 'currency', label: 'Currency of each row', optional: true },
 ];
 
 export function ImportScreen() {
@@ -219,6 +222,12 @@ export function ImportScreen() {
       file always can, because it names its own fields. */
   const fileUsable = (f: PickedFile): boolean => (f.format === 'qif' || f.format === 'ofx' ? true : isMappingUsable(f.mapping));
 
+  /** One file's rows split into the accounts they belong to, in file order. A
+      single-account file gives one group, which is the common case; a file that
+      names an account or a currency per row gives one per account. */
+  const groupsFor = (f: PickedFile, i: number): ImportGroup[] =>
+    groupImport(previews[i].rows, f.currency, f.accountId, accounts);
+
   const importable = files.reduce((n, f, i) => n + (fileUsable(f) ? previews[i].rows.length : 0), 0);
   const skippedCount = previews.reduce((n, r) => n + r.skipped.length, 0);
   // A file with no account yet is still ready: the import creates one in the
@@ -227,19 +236,24 @@ export function ImportScreen() {
 
   const run = () => {
     setError(null);
-    const batches = files.map((f, i) => ({
-      accountId: f.accountId,
-      currency: f.currency,
-      accountType: f.accountType,
-      accountName: accountNameFor(f.currency),
-      rows: previews[i].rows.map((r) => ({
-        date: r.date,
-        amount: r.amount,
-        payee: r.payee,
-        cat: r.cat,
-        catName: r.unmatchedCategory,
+    // Every file's rows are flattened into one batch per account, in the order the
+    // accounts appear in the file. A batch with no account is created by the
+    // import, named after the file's own account name when it carries one.
+    const batches = files.flatMap((f, i) =>
+      groupsFor(f, i).map((g) => ({
+        accountId: g.accountId,
+        currency: g.currency,
+        accountType: g.accountType ?? f.accountType,
+        accountName: g.accountName ?? accountNameFor(g.currency),
+        rows: g.rows.map((r) => ({
+          date: r.date,
+          amount: r.amount,
+          payee: r.payee,
+          cat: r.cat,
+          catName: r.unmatchedCategory,
+        })),
       })),
-    }));
+    );
     const result = app.importFiles(batches, createMissing);
     if (!result.ok) {
       setError(result.error);
@@ -303,6 +317,13 @@ export function ImportScreen() {
         const usable = fileUsable(f);
         const table = tableOf(f);
         const rowCount = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? table.rows.length : f.records.length;
+        // A file that names an account or a currency on every row is split by
+        // them, so the single-currency and single-account pickers below are
+        // replaced by a read-out of what the file itself says.
+        const namesAccounts = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? f.mapping.account !== null : false;
+        const namesCurrency = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? f.mapping.currency !== null : false;
+        const groups = fileUsable(f) ? groupsFor(f, i) : [];
+        const groupCurrencies = [...new Set(groups.map((g) => g.currency))];
         return (
           <Card key={`${f.name}-${i}`}>
             <View style={s.fileHead}>
@@ -334,41 +355,71 @@ export function ImportScreen() {
               </Field>
             ) : null}
 
-            <Field label="Currency of this file">
-              <ListPicker
-                options={currencyOptions()}
-                value={f.currency}
-                onChange={(v) => patchFile(i, { currency: v, accountId: rescopeAccount(accounts, v, f.accountId), currencySource: 'manual' })}
-                placeholder="Pick a currency"
-                searchPlaceholder="Search currencies"
-                accessibilityLabel={`Currency of ${f.name}`}
-              />
-            </Field>
-            <Text style={[s.hint, { color: p.text3 }]}>
-              {f.currencySource === 'manual'
-                ? 'Set by you.'
-                : f.currencySource === 'detected'
-                  ? `Read from the file — ${nameFor(f.currency)}. Change it if that is wrong.`
-                  : `The file does not say, so this is your main currency (${f.currency}). Change it if the file is in another.`}
-            </Text>
+            {namesAccounts || namesCurrency ? (
+              <>
+                <Text style={[s.fieldGroupLabel, { color: p.text2 }]}>WHAT THE FILE SAYS</Text>
+                <Text style={[s.hint, { color: p.text3 }]}>
+                  This file names {namesAccounts ? 'an account' : ''}{namesAccounts && namesCurrency ? ' and ' : ''}
+                  {namesCurrency ? 'a currency' : ''} on every row, so it is split by them rather than sent to one
+                  account — {groups.length} account{groups.length === 1 ? '' : 's'} in {groupCurrencies.length}{' '}
+                  currenc{groupCurrencies.length === 1 ? 'y' : 'ies'}. Each account the app does not have is created.
+                </Text>
+                <View style={s.groupList}>
+                  {groups.map((g, gi) => {
+                    const existing = g.accountId ? accounts.find((a) => a.id === g.accountId) : undefined;
+                    return (
+                      <View key={gi} style={[s.groupRow, { borderBottomColor: p.border }]}>
+                        <Text style={[s.groupName, { color: p.text }]} numberOfLines={1}>
+                          {existing ? existing.name : g.accountName || accountNameFor(g.currency)}
+                        </Text>
+                        <Text style={[s.groupMeta, { color: p.text3 }]}>
+                          {g.currency} · {g.rows.length} row{g.rows.length === 1 ? '' : 's'}
+                          {existing ? '' : ' · new account'}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </>
+            ) : (
+              <>
+                <Field label="Currency of this file">
+                  <ListPicker
+                    options={currencyOptions()}
+                    value={f.currency}
+                    onChange={(v) => patchFile(i, { currency: v, accountId: rescopeAccount(accounts, v, f.accountId), currencySource: 'manual' })}
+                    placeholder="Pick a currency"
+                    searchPlaceholder="Search currencies"
+                    accessibilityLabel={`Currency of ${f.name}`}
+                  />
+                </Field>
+                <Text style={[s.hint, { color: p.text3 }]}>
+                  {f.currencySource === 'manual'
+                    ? 'Set by you.'
+                    : f.currencySource === 'detected'
+                      ? `Read from the file — ${nameFor(f.currency)}. Change it if that is wrong.`
+                      : `The file does not say, so this is your main currency (${f.currency}). Change it if the file is in another.`}
+                </Text>
 
-            <Field label="Import into">
-              <ListPicker
-                options={accountOptionsFor(f.currency)}
-                value={f.accountId}
-                onChange={(v) => patchFile(i, { accountId: v })}
-                placeholder={accountOptionsFor(f.currency).length === 0 ? `New ${f.currency} account will be created` : 'Pick an account'}
-                searchPlaceholder="Search accounts"
-                accessibilityLabel={`Account for ${f.name}`}
-              />
-            </Field>
-            {accountOptionsFor(f.currency).length === 0 ? (
-              <Text style={[s.hint, { color: p.text3 }]}>
-                You have no {nameFor(f.currency)} account, so one is created for you — a
-                {' '}{f.accountType.toLowerCase()} account named “{accountNameFor(f.currency)}”. Its
-                {' '}amounts stay in {f.currency}, in their own ledger.
-              </Text>
-            ) : null}
+                <Field label="Import into">
+                  <ListPicker
+                    options={accountOptionsFor(f.currency)}
+                    value={f.accountId}
+                    onChange={(v) => patchFile(i, { accountId: v })}
+                    placeholder={accountOptionsFor(f.currency).length === 0 ? `New ${f.currency} account will be created` : 'Pick an account'}
+                    searchPlaceholder="Search accounts"
+                    accessibilityLabel={`Account for ${f.name}`}
+                  />
+                </Field>
+                {accountOptionsFor(f.currency).length === 0 ? (
+                  <Text style={[s.hint, { color: p.text3 }]}>
+                    You have no {nameFor(f.currency)} account, so one is created for you — a
+                    {' '}{f.accountType.toLowerCase()} account named “{accountNameFor(f.currency)}”. Its
+                    {' '}amounts stay in {f.currency}, in their own ledger.
+                  </Text>
+                ) : null}
+              </>
+            )}
 
             {f.format === 'qif' ? (
               <Text style={[s.hint, { color: p.text3 }]}>
@@ -484,7 +535,7 @@ function PreviewSummary({ preview, currency }: { preview: ImportResult; currency
             ) : null}
           </Text>
           <Text style={[s.previewAmount, { color: r.amount < 0 ? p.neg : p.pos }]}>
-            {figure(r.amount, currency, 12)}
+            {figure(r.amount, r.currency ?? currency, 12)}
           </Text>
         </View>
       ))}
@@ -525,12 +576,6 @@ function PreviewSummary({ preview, currency }: { preview: ImportResult; currency
 function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8Array }[]) => void }) {
   const { palette: p } = useTheme();
   const [busy, setBusy] = useState(false);
-  // The OS file dialog is opened by the browser and can take a beat to appear,
-  // with no way for the app to know when it does. Without a state change on the
-  // tap the card sits unchanged through that gap, which reads as "the tap did
-  // nothing" and invites a second tap. `picking` paints an immediate "Opening…"
-  // and is cleared the moment the dialog resolves — a file chosen, or cancelled.
-  const [picking, setPicking] = useState(false);
 
   const open = () => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -538,14 +583,9 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8
     input.type = 'file';
     input.accept = '.csv,.qif,.ofx,.xlsx,.json,text/csv,text/plain,application/qif,application/x-ofx,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     input.multiple = true;
-    const settle = () => setPicking(false);
-    // `cancel` fires on the browsers that report a dismissed dialog; the others
-    // simply never fire `change`, so `picking` is cleared on the next open too.
-    input.oncancel = settle;
     input.onchange = () => {
       const chosen = Array.from(input.files ?? []);
-      if (chosen.length === 0) return settle();
-      setPicking(false);
+      if (chosen.length === 0) return;
       setBusy(true);
       Promise.all(
         chosen.map(
@@ -564,7 +604,6 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8
         onFiles(files);
       });
     };
-    setPicking(true);
     input.click();
   };
 
@@ -573,7 +612,7 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8
       <View style={s.pickRow}>
         <View style={s.pickMeta}>
           <Text style={[s.title, { color: p.text }]}>
-            {busy ? 'Reading…' : picking ? 'Opening your files…' : 'Add CSV, QIF, OFX, Excel or JSON files'}
+            {busy ? 'Reading…' : 'Add CSV, QIF, OFX, Excel or JSON files'}
           </Text>
           <Text style={[s.sub, { color: p.text2 }]}>
             {Platform.OS === 'web'
@@ -619,4 +658,9 @@ const s = StyleSheet.create({
   previewMore: { fontSize: type.tiny, marginTop: 6 },
   skipped: { marginTop: 12 },
   skipLine: { fontSize: type.tiny, lineHeight: 16 },
+
+  groupList: { marginTop: 4, marginBottom: 8 },
+  groupRow: { paddingVertical: 6, borderBottomWidth: 1 },
+  groupName: { fontSize: type.label },
+  groupMeta: { fontSize: type.tiny, marginTop: 2 },
 });

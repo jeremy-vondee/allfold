@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildImport, buildImportFromOfx, buildImportFromQif, detectAccountType, detectCurrency, detectDelimiter, detectFormat,
-  guessMapping, isMappingUsable, parseAmount, parseDirectionSign, parseCsv, parseDate, parseOfx, parseOfxDate, parseQif, parseQifDate,
+  groupImport, guessMapping, isMappingUsable, parseAmount, parseDirectionSign, parseCsv, parseDate, parseOfx, parseOfxDate, parseQif, parseQifDate,
   statesCurrency, accountNameFor, accountsForCurrency, rescopeAccount,
 } from '../src/logic/import.ts';
 
@@ -92,7 +92,20 @@ test('guessMapping recognises a debit/credit pair', () => {
 });
 
 test('a mapping with no amount column is not usable', () => {
-  assert.equal(isMappingUsable({ date: 0, amount: null, debit: null, credit: null, type: null, payee: 1, category: null }), false);
+  assert.equal(isMappingUsable({ date: 0, amount: null, debit: null, credit: null, type: null, payee: 1, note: null, category: null, currency: null, account: null }), false);
+});
+
+test('guessMapping reads a Note column apart from the payee', () => {
+  const m = guessMapping(['Date', 'Amount', 'Payee', 'Note']);
+  assert.equal(m.payee, 2);
+  assert.equal(m.note, 3);
+  assert.notEqual(m.payee, m.note);
+});
+
+test('guessMapping reads the Account and Currency columns', () => {
+  const m = guessMapping(['Date', 'Account', 'Amount', 'Currency']);
+  assert.equal(m.account, 1);
+  assert.equal(m.currency, 3);
 });
 
 /* ---------------- amount parsing ---------------- */
@@ -214,6 +227,72 @@ test('buildImport negates a debit column and keeps a credit column positive', ()
   const r = buildImport(table, guessMapping(table.headers), 'GBP', CATS);
   assert.equal(r.rows[0].amount, -12.5);
   assert.equal(r.rows[1].amount, 3000);
+});
+
+test('buildImport reads a row’s own currency, so two currencies are not lumped', () => {
+  const table = parseCsv('Date,Amount,Currency\n2026-03-04,10,GHS\n2026-03-05,20,USD\n');
+  const r = buildImport(table, guessMapping(table.headers), 'GHS', CATS);
+  assert.equal(r.rows[0].currency, 'GHS');
+  assert.equal(r.rows[1].currency, 'USD');
+});
+
+test('buildImport drops a currency the app does not recognise, leaving the file’s own', () => {
+  const table = parseCsv('Date,Amount,Currency\n2026-03-04,10,ZZZ\n');
+  const r = buildImport(table, guessMapping(table.headers), 'GHS', CATS);
+  assert.equal(r.rows[0].currency, undefined);
+});
+
+test('buildImport reads a row’s own account name', () => {
+  const table = parseCsv('Date,Amount,Account\n2026-03-04,10,Cash\n2026-03-05,20,Bank\n');
+  const r = buildImport(table, guessMapping(table.headers), 'GHS', CATS);
+  assert.equal(r.rows[0].account, 'Cash');
+  assert.equal(r.rows[1].account, 'Bank');
+});
+
+test('buildImport falls back to the note column for the payee when it is blank', () => {
+  const table = parseCsv('Date,Amount,Payee,Note\n2026-03-04,10,,Bought coffee\n2026-03-05,20,Tesco,Weekly shop\n');
+  const r = buildImport(table, guessMapping(table.headers), 'GBP', CATS);
+  assert.equal(r.rows[0].payee, 'Bought coffee');
+  assert.equal(r.rows[1].payee, 'Tesco');
+});
+
+/* ---------------- grouping one file into several accounts ---------------- */
+
+test('groupImport splits a two-currency file into one group per account, in file order', () => {
+  const table = parseCsv(
+    'Date,Amount,Currency,Account\n' +
+      '2026-03-04,10,GHS,Cash\n' +
+      '2026-03-05,20,USD,Bank\n' +
+      '2026-03-06,30,GHS,Cash\n',
+  );
+  const r = buildImport(table, guessMapping(table.headers), 'GHS', CATS);
+  const groups = groupImport(r.rows, 'GHS', '', [{ id: 'a1', name: 'Cash', currency: 'GHS' }]);
+  assert.equal(groups.length, 2);
+  // File order: Cash (GHS) first, then Bank (USD).
+  assert.equal(groups[0].accountId, 'a1');
+  assert.equal(groups[0].currency, 'GHS');
+  assert.equal(groups[0].rows.length, 2);
+  assert.equal(groups[1].accountId, '');
+  assert.equal(groups[1].currency, 'USD');
+  assert.equal(groups[1].accountName, 'Bank');
+  assert.equal(groups[1].rows.length, 1);
+});
+
+test('groupImport reuses an existing account by name and currency, and makes a new one otherwise', () => {
+  const table = parseCsv('Date,Amount,Currency,Account\n2026-03-04,10,GHS,Cash\n2026-03-05,20,GHS,Cash\n');
+  const r = buildImport(table, guessMapping(table.headers), 'GHS', CATS);
+  const groups = groupImport(r.rows, 'GHS', '', [{ id: 'a9', name: 'cash', currency: 'GHS' }]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].accountId, 'a9'); // matched case-insensitively
+});
+
+test('groupImport keeps a single-currency file in the chosen account', () => {
+  const table = parseCsv('Date,Amount\n2026-03-04,10\n2026-03-05,20\n');
+  const r = buildImport(table, guessMapping(table.headers), 'GHS', CATS);
+  const groups = groupImport(r.rows, 'GHS', 'a1', [{ id: 'a1', name: 'Current', currency: 'GHS' }]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].accountId, 'a1');
+  assert.equal(groups[0].rows.length, 2);
 });
 
 /* ---------------- the all-income import bug ---------------- */
@@ -380,6 +459,50 @@ test('a file whose category the app lacks creates it on the way in', async () =>
   const transport = r.data.categories.find((c) => c.name === 'Transport');
   assert.ok(transport);
   assert.equal(r.data.transactions[0].cat, transport.id);
+});
+
+test('a two-currency file creates an account per currency and moves each balance', async () => {
+  const { importFiles } = await import('../src/logic/mutate.ts');
+  const table = parseCsv(
+    'Date,Amount,Currency,Account\n' +
+      '2026-03-01,10,GHS,Cash\n' +
+      '2026-03-02,20,USD,Bank\n' +
+      '2026-03-03,30,GHS,Cash\n',
+  );
+  const built = buildImport(table, guessMapping(table.headers), 'GHS', []);
+  const accounts = [{ id: 'a1', name: 'Cash', currency: 'GHS' }];
+  const groups = groupImport(built.rows, 'GHS', '', accounts);
+
+  const d = {
+    wallets: [], categories: [],
+    accounts: [{ id: 'a1', walletId: 'w1', name: 'Cash', emoji: '💵', type: 'Bank', currency: 'GHS', balance: 0 }],
+    transactions: [], holdings: [], transfers: [], trades: [], budgets: [], planned: [],
+  };
+  const r = importFiles(
+    d,
+    groups.map((g) => ({
+      accountId: g.accountId,
+      currency: g.currency,
+      accountName: g.accountName,
+      rows: g.rows.map((x) => ({ date: x.date, amount: x.amount, payee: x.payee, cat: x.cat })),
+    })),
+    false,
+  );
+  assert.equal(r.ok, true, JSON.stringify(r));
+  // Two accounts: the existing GHS "Cash" and a new USD "Bank".
+  assert.equal(r.data.accounts.length, 2);
+  const cash = r.data.accounts.find((a) => a.id === 'a1');
+  const bank = r.data.accounts.find((a) => a.currency === 'USD');
+  assert.ok(bank);
+  assert.equal(bank.name, 'Bank');
+  assert.equal(cash.balance, 40); // 10 + 30
+  assert.equal(bank.balance, 20);
+  assert.equal(r.data.transactions.length, 3);
+  // Every row's currency matches its account's.
+  for (const t of r.data.transactions) {
+    const acc = r.data.accounts.find((a) => a.id === t.accountId);
+    assert.equal(acc.currency, built.rows.find((x) => x.amount === t.amount).currency);
+  }
 });
 
 /* ---------------- QIF ---------------- */
