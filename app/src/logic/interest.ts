@@ -26,7 +26,7 @@
    record, so the app posts any date that has fallen due and has no entry yet, and
    stays correct even if it was closed for a while. */
 
-import type { AutoPostFrequency, Holding, HoldingKind, RateType, Term } from '../types.ts';
+import type { AutoPostFrequency, Holding, HoldingKind, RateType } from '../types.ts';
 import { addDays, parseYmd, ymd } from './finance.ts';
 
 /** The kinds that earn a yield rather than only moving with a quote: a fund and a

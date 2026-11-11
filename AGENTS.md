@@ -285,6 +285,14 @@ Two gotchas found while testing:
   and hands the bytes in. `detectFormat` picks CSV, QIF, OFX or JSON from the
   file's own contents. `DataTable` (headers + rows) is the shape the CSV, Excel
   and JSON paths share, so `buildImport` and the mapping wizard serve all three.
+  `guessMapping` reads the money-out/money-in pair **before** the single signed
+  `amount` column, so a file whose only amount column is named "Debit Amount" is
+  read as a debit rather than swallowed by the broad amount hint. A `type` column
+  ("Debit"/"Credit", "DR"/"CR") is read too, and `buildImport` uses it to sign an
+  all-positive amount column — without it a file that writes every amount positive
+  and puts the direction in a column imports as all income. Only a value
+  `parseDirectionSign` recognises is applied, so a "Type" that is really a card
+  type is left alone.
 - `src/logic/xlsx.ts` — reading an Excel workbook (.xlsx). An .xlsx is a ZIP of
   XML, so this is the one importer that reads **bytes**: it unpacks the archive
   with the platform's own `DecompressionStream` (no dependency) and turns each
@@ -1433,8 +1441,12 @@ an amount, or a quantity and a price, is refused by name.
   an OFX bank statement, becomes a Bank / Credit card / Cash account, else Bank).
   So a foreign-currency file is never a dead end, and its amounts land in their own
   currency instead of being booked into the primary one. The detected currency and
-  account are shown and stay correctable before anything is written. Each format
-  has a **downloadable sample file** — one small valid file, built by
+  account are shown and stay correctable before anything is written. **The
+  direction of every row is read from the file, not assumed:** a money-out /
+  money-in column pair is preferred over a single amount column, a signed amount
+  keeps its sign, and a "Debit"/"Credit" (or "DR"/"CR") direction column signs an
+  all-positive amount column — so a bank export is never read as all income. Each
+  format has a **downloadable sample file** — one small valid file, built by
   `logic/samples.ts` from the same generators the tests use — so the user can see
   the shape before trying their own. A sample is a file to look at, not data in
   the ledger. The samples are offered on the import screen, and on the Wallets

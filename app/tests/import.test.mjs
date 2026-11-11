@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildImport, buildImportFromOfx, buildImportFromQif, detectAccountType, detectCurrency, detectDelimiter, detectFormat,
-  guessMapping, isMappingUsable, parseAmount, parseCsv, parseDate, parseOfx, parseOfxDate, parseQif, parseQifDate,
+  guessMapping, isMappingUsable, parseAmount, parseDirectionSign, parseCsv, parseDate, parseOfx, parseOfxDate, parseQif, parseQifDate,
   statesCurrency, accountNameFor, accountsForCurrency, rescopeAccount,
 } from '../src/logic/import.ts';
 
@@ -92,7 +92,7 @@ test('guessMapping recognises a debit/credit pair', () => {
 });
 
 test('a mapping with no amount column is not usable', () => {
-  assert.equal(isMappingUsable({ date: 0, amount: null, debit: null, credit: null, payee: 1, category: null }), false);
+  assert.equal(isMappingUsable({ date: 0, amount: null, debit: null, credit: null, type: null, payee: 1, category: null }), false);
 });
 
 /* ---------------- amount parsing ---------------- */
@@ -214,6 +214,66 @@ test('buildImport negates a debit column and keeps a credit column positive', ()
   const r = buildImport(table, guessMapping(table.headers), 'GBP', CATS);
   assert.equal(r.rows[0].amount, -12.5);
   assert.equal(r.rows[1].amount, 3000);
+});
+
+/* ---------------- the all-income import bug ---------------- */
+
+// A file whose only amount column is named "Debit Amount" used to be read as a
+// single *signed* amount: the broad `/amount/i` hint claimed the debit column
+// before the debit/credit pair was considered, so a "Debit Amount"/"Credit
+// Amount" export imported the credit rows and silently dropped every debit. The
+// pair now wins, so both directions land with the right sign.
+test('a "Debit Amount"/"Credit Amount" export reads both directions, not just the credit', () => {
+  const table = parseCsv(
+    'Date,Description,Debit Amount,Credit Amount,Balance\n' +
+      '2026-03-04,Coffee,3.20,,996.80\n' +
+      '2026-03-05,Salary,,2500.00,3496.80\n',
+  );
+  const m = guessMapping(table.headers);
+  assert.equal(m.debit, 2);
+  assert.equal(m.credit, 3);
+  assert.equal(m.amount, null);
+  const r = buildImport(table, m, 'GBP', CATS);
+  assert.equal(r.rows.length, 2);
+  assert.equal(r.rows[0].amount, -3.2);
+  assert.equal(r.rows[1].amount, 2500);
+});
+
+// A file that writes every amount positive and puts the direction in a "Type"
+// column used to import as all income, because the column was ignored entirely.
+// The type now signs the amount — this is the exact "reads everything as income
+// even when there are deductions" report.
+test('a positive amount column is signed by a Debit/Credit type column', () => {
+  const table = parseCsv(
+    'Date,Type,Amount,Description\n' +
+      '2026-03-04,DEBIT,3.20,Coffee\n' +
+      '2026-03-05,CREDIT,2500.00,Salary\n',
+  );
+  const m = guessMapping(table.headers);
+  assert.equal(m.amount, 2);
+  assert.equal(m.type, 1);
+  const r = buildImport(table, m, 'GBP', CATS);
+  assert.equal(r.rows[0].amount, -3.2);
+  assert.equal(r.rows[1].amount, 2500);
+});
+
+test('a Type column that is not a direction leaves the amount’s own sign alone', () => {
+  const table = parseCsv('Date,Type,Amount\n2026-03-04,Visa,-3.20\n');
+  const m = guessMapping(table.headers);
+  assert.equal(m.type, 1);
+  const r = buildImport(table, m, 'GBP', CATS);
+  assert.equal(r.rows[0].amount, -3.2);
+});
+
+test('parseDirectionSign reads the words and codes, and neither for anything else', () => {
+  assert.equal(parseDirectionSign('Debit'), -1);
+  assert.equal(parseDirectionSign('WITHDRAWAL'), -1);
+  assert.equal(parseDirectionSign('DR'), -1);
+  assert.equal(parseDirectionSign('Credit'), 1);
+  assert.equal(parseDirectionSign('Deposit'), 1);
+  assert.equal(parseDirectionSign('CR'), 1);
+  assert.equal(parseDirectionSign('Visa'), 0);
+  assert.equal(parseDirectionSign(''), 0);
 });
 
 /* ---------------- the whole path the screen runs ---------------- */

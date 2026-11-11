@@ -72,6 +72,7 @@ function tableOf(f: PickedFile): DataTable {
 const FIELDS: { key: keyof ColumnMapping; label: string; optional?: boolean }[] = [
   { key: 'date', label: 'Date' },
   { key: 'amount', label: 'Amount' },
+  { key: 'type', label: 'Debit/Credit', optional: true },
   { key: 'debit', label: 'Money out', optional: true },
   { key: 'credit', label: 'Money in', optional: true },
   { key: 'payee', label: 'Payee or description' },

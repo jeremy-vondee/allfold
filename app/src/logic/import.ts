@@ -258,6 +258,11 @@ export interface ColumnMapping {
       are null the signed `amount` column is used instead. */
   debit: number | null;
   credit: number | null;
+  /** A direction column — "Debit"/"Credit", "DR"/"CR", "Withdrawal"/"Deposit".
+      Many exports write every amount positive and put the direction here, so
+      without it a whole file reads as income. Signs the `amount` column; ignored
+      when a `debit`/`credit` pair is present, which already carries the sign. */
+  type: number | null;
   payee: number | null;
   category: number | null;
 }
@@ -267,6 +272,11 @@ const HEADER_HINTS: Record<keyof ColumnMapping, RegExp[]> = {
   amount: [/^amount$/i, /amount/i, /^value$/i, /^sum$/i],
   debit: [/^debit/i, /^paid out$/i, /^money out$/i, /^out$/i, /^withdrawal/i],
   credit: [/^credit/i, /^paid in$/i, /^money in$/i, /^in$/i, /^deposit/i],
+  // Deliberately narrow: a "Type" that is not a direction (a card type, a
+  // payment scheme) must not be claimed here, so only headers that name a
+  // direction are offered. `buildImport` applies it only to a value it
+  // recognises, so an unclaimed column is harmless.
+  type: [/^type$/i, /^debit\s*\/?\s*credit$/i, /^dr\s*\/?\s*cr$/i, /^direction$/i, /^transaction type$/i],
   payee: [/^payee$/i, /^name$/i, /^description$/i, /^details$/i, /^merchant$/i, /^narrative$/i, /^note/i, /^memo$/i],
   category: [/^category$/i, /^categories$/i, /^cat$/i, /^tag/i],
 };
@@ -298,13 +308,21 @@ export function guessMapping(headers: string[]): ColumnMapping {
   };
 
   const date = take(HEADER_HINTS.date);
-  const amount = take(HEADER_HINTS.amount);
+  // The money-out / money-in pair is read before the single "amount" hint, so a
+  // column named "Debit Amount" is claimed as the debit column rather than
+  // swallowed by the broad `/amount/i` pattern as a signed amount. Without this
+  // order a "Debit Amount"/"Credit Amount" export took the debit column as the
+  // amount and dropped every debit row.
   const debit = take(HEADER_HINTS.debit);
   const credit = take(HEADER_HINTS.credit);
+  // Only fall back to a single signed amount column when the file has no
+  // money-out / money-in pair, so the two are never both set for one column.
+  const amount = debit === null && credit === null ? take(HEADER_HINTS.amount) : null;
+  const type = take(HEADER_HINTS.type);
   const category = take(HEADER_HINTS.category);
   const payee = take(HEADER_HINTS.payee);
 
-  return { date, amount, debit, credit, payee, category };
+  return { date, amount, debit, credit, type, payee, category };
 }
 
 /** True when the mapping can turn a row into an amount: one signed column, or
@@ -374,6 +392,22 @@ export function parseAmount(raw: string, currency: CurrencyCode): number {
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** The direction a `type` cell names, as a sign for the amount column.
+
+    Returns -1 for an outgoing movement, +1 for an incoming one, and 0 when the
+    cell names neither — so an unrecognised value (a card type, a blank) leaves
+    the amount's own sign alone rather than guessing. Both the full words banks
+    write and the two-letter codes are accepted, and a negative word ("Debit",
+    "Withdrawal", "Out", "DR") is matched before a positive one, so "Debit"
+    cannot be read as a credit. */
+export function parseDirectionSign(raw: string): -1 | 0 | 1 {
+  const s = raw.trim().toLowerCase();
+  if (s.length === 0) return 0;
+  if (/^(debit|dr|withdrawal|w\/?d|out|outgoing|payment|paid out|money out|expense|expenditure)$/.test(s)) return -1;
+  if (/^(credit|cr|deposit|in|incoming|receipt|paid in|money in|income|refund)$/.test(s)) return 1;
+  return 0;
+}
 
 /** Read a date as ISO `YYYY-MM-DD`, or null.
 
@@ -717,6 +751,15 @@ export function buildImport(
       amount = Number.isFinite(out) ? out : Number.isFinite(inn) ? inn : NaN;
     } else if (mapping.amount !== null) {
       amount = parseAmount(cells[mapping.amount] ?? '', currency);
+      // A direction column ("Debit"/"Credit") overrides the amount's own sign,
+      // because a file that carries one writes every amount positive. Only a
+      // value the app recognises is applied, so a "Type" that is really a card
+      // type is left alone; and a magnitude is signed, never zeroed, so a
+      // "Credit" of 0 stays 0 and is skipped below as it should be.
+      if (mapping.type !== null && Number.isFinite(amount)) {
+        const sign = parseDirectionSign(cells[mapping.type] ?? '');
+        if (sign !== 0) amount = Math.abs(amount) * sign;
+      }
     }
 
     if (!Number.isFinite(amount) || amount === 0) {
