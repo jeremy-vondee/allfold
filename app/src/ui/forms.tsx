@@ -614,9 +614,14 @@ export function DateField({
   const selected = valid ? parseYmd(value) : null;
   const today = new Date();
   const first = minYear ?? 1970;
+  // A `maxDate` caps the whole picker, not just the day grid: with it set the
+  // year list stops at that date's year and the month grid stops at its month,
+  // so a past-only field cannot be walked into the future and then found empty.
+  const maxDateYear = maxDate ? Number(maxDate.slice(0, 4)) : undefined;
+  const maxDateMonth = maxDate ? Number(maxDate.slice(5, 7)) - 1 : undefined;
   // A selected date beyond the cap still has to be shown, or reopening the
   // picker on it would silently move the year.
-  const last = Math.max(maxYear ?? today.getFullYear(), selected ? selected.getFullYear() : 0);
+  const last = Math.max(maxDateYear ?? maxYear ?? today.getFullYear(), selected ? selected.getFullYear() : 0);
   const years: number[] = [];
   for (let y = last; y >= first; y--) years.push(y);
 
@@ -698,9 +703,11 @@ export function DateField({
             <View style={s.dateGrid}>
               {Array.from({ length: 12 }, (_, m) => {
                 const on = m === month;
+                const tooLate = maxDateMonth !== undefined && year === maxDateYear && m > maxDateMonth;
                 return (
                   <Pressable
                     key={m}
+                    disabled={tooLate}
                     onPress={() => { setMonth(m); setStep('day'); }}
                     accessibilityRole="button"
                     accessibilityLabel={monthLabel(m)}
@@ -708,6 +715,7 @@ export function DateField({
                       s.dateCell,
                       { borderColor: p.border },
                       on && { backgroundColor: p.accentSoft, borderColor: p.accent },
+                      tooLate && { opacity: 0.3 },
                     ]}
                   >
                     <Text style={[s.dateCellText, { color: on ? p.accent : p.text }]}>

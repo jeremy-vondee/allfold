@@ -53,6 +53,13 @@ export interface Account {
   currency: CurrencyCode;
   /** Negative means money owed, as on a credit card. Never converted in place. */
   balance: number;
+  /** True when the account is kept out of every total — a shared pot, a
+      forgotten card, a ledger being tracked but not counted. It is still
+      listed, still holds its transactions, and its own screen still shows its
+      balance; it is only left out of net worth, the wallet total and the
+      allocation. Absent means counted, so an account written before this
+      existed loads as counted. */
+  excluded?: boolean;
 }
 
 export type AccountType =
@@ -175,6 +182,12 @@ export interface Holding {
       entries of its own, and how often. Absent means nothing is posted
       automatically: the holding just earns on paper. */
   autoPost?: AutoPostFrequency;
+  /** True when the position is kept out of every total — a legacy holding, a
+      position being watched but not counted. It is still listed and its own
+      screen still shows it; it is only left out of the portfolio value, the
+      allocation and the wallet total. Absent means counted, so a holding
+      written before this existed loads as counted. */
+  excluded?: boolean;
 }
 
 /** Which way a trade went. A buy adds units and takes cash; a sell removes units

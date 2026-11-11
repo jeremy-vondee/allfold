@@ -12,7 +12,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, categoryName, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
+import { categoryById, categoryName, countedHoldings, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -34,17 +34,21 @@ export function AccountScreen({ id }: { id: string }) {
   const tx = data.transactions.filter((t) => t.accountId === id);
   const transfers = transfersOf(data, id);
   const holdings = holdingsOf(data, id);
+  // The hero counts only the holdings that are in the totals: a position the
+  // user excluded is still listed below, but it does not move the account's
+  // worth, so this screen cannot disagree with the wallet and Invest tabs.
+  const counted = countedHoldings(data).filter((h) => h.accountId === id);
   // Live quotes when the feed is on, the stored price otherwise. A holding may
   // be priced in a currency other than the account's — a USD stock held from a
   // GBP account — so each is converted into the account's currency before it is
   // added. Without that a dollar figure would be summed into a sterling total at
   // par, and the hero would be a number of no currency at all.
   const priceOfHolding = (h: (typeof holdings)[number]) => holdingPrice(data, h).price;
-  const portfolio = holdings.reduce(
+  const portfolio = counted.reduce(
     (sum, h) => sum + conv(holdingValue(h, priceOfHolding(h)), h.currency, account.currency, data.rates.gbpPerUnit),
     0,
   );
-  const cost = holdings.reduce(
+  const cost = counted.reduce(
     (sum, h) => sum + conv(holdingCost(h), h.currency, account.currency, data.rates.gbpPerUnit),
     0,
   );

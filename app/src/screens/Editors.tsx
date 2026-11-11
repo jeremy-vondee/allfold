@@ -36,6 +36,7 @@ import {
   TextField, currencyChoiceOptions, currencyOptions,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
+import { Toggle } from '../ui/components';
 import { StyleSheet, Switch, View } from 'react-native';
 import { font, type } from '../ui/theme';
 
@@ -167,6 +168,7 @@ export function AccountEditor({
     return app.data.wallets.find((w) => w.currency === wanted)?.id ?? '';
   });
   const [balance, setBalance] = useState(existing ? String(existing.balance) : '0');
+  const [excluded, setExcluded] = useState(!!existing?.excluded);
   const [error, setError] = useState<string | null>(null);
 
   // Only the currencies the user keeps, plus the one this account is already in
@@ -197,11 +199,13 @@ export function AccountEditor({
       ? app.updateAccount(existing.id, {
           name, emoji, type: accType, walletId: wallet,
           balance: Number.isFinite(parsed) ? parsed : existing.balance,
+          excluded,
         })
       : app.addAccountWithWallet({
           walletId: wallet || undefined,
           name, emoji, type: accType, currency,
           balance: value,
+          excluded,
         });
     if (!result.ok) {
       setError(result.error);
@@ -302,6 +306,17 @@ export function AccountEditor({
 
       <Field label={existing ? 'Balance' : 'Starting balance'}>
         <TextField value={balance} onChangeText={setBalance} keyboardType="decimal-pad" placeholder="0.00" />
+      </Field>
+
+      <Field label="Counted in totals">
+        <View style={s.toggleRow}>
+          <Text style={[s.toggleHint, { color: p.text2 }]}>
+            {excluded
+              ? 'Left out of net worth, the wallet total and the allocation. Its own screen still shows it.'
+              : 'Counted in net worth, the wallet total and the allocation.'}
+          </Text>
+          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Counted in totals" />
+        </View>
       </Field>
 
       {error ? <Notice message={error} /> : null}
@@ -969,6 +984,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
     existing ? String(round2(existing.qty * existing.avg)) : '',
   );
   const [anchor, setAnchor] = useState<PositionAnchor>('amount');
+  const [excluded, setExcluded] = useState(!!existing?.excluded);
   const [error, setError] = useState<string | null>(null);
   // Entering an instrument by hand. The search is a catalogue, and a catalogue is
   // never complete: a small fund, a private holding, a bond the provider does not
@@ -1016,7 +1032,13 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   const [incRate, setIncRate] = useState(existing?.rate !== undefined ? String(existing.rate) : '');
   const [incRateType, setIncRateType] = useState<RateType>(existing?.rateType ?? 'AER');
   const [incStart, setIncStart] = useState(existing?.rateStart ?? ymd(app.data.today));
-  const [incAutoPost, setIncAutoPost] = useState<AutoPostFrequency | undefined>(existing?.autoPost);
+  // A fund or money-market line accrues its yield every day, so a new one posts
+  // daily unless the user says otherwise. An existing holding keeps whatever it
+  // was saved with — including "off" — so opening the editor never silently
+  // switches posting on for a position the user deliberately left alone.
+  const [incAutoPost, setIncAutoPost] = useState<AutoPostFrequency | undefined>(
+    existing ? existing.autoPost : 'daily',
+  );
 
   // Search results. With the live feed on this is the provider's catalogue,
   // which is the whole market; with it off it is the small built-in list, so the
@@ -1266,19 +1288,27 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   };
 
   const save = () => {
-    // Fill in whatever the user left blank — the amount alone is enough — before
-    // handing the three stored numbers to the mutation.
-    const rec = reconcilePosition({ amount, qty, avg, price });
+    // A fixed-term investment is one whole thing, not units: the sizing boxes
+    // are not on screen at all, so `reconcilePosition` — which reads the amount,
+    // quantity and two prices and refuses when the amount is missing — must not
+    // run for a term. Running it anyway is what made every save of a fixed
+    // deposit or treasury bill fail with "Enter the amount invested", on a form
+    // with no amount box to fill.
+    const rec = termMode
+      ? ({ ok: true as const, qty: 1, avg: NaN, price: NaN })
+      : reconcilePosition({ amount, qty, avg, price });
     if (!rec.ok) {
       setError(rec.error);
       return;
     }
+    const principal = Number.isFinite(tPrincipalV) ? tPrincipalV : NaN;
     const result = existing
       ? app.updateHolding(existing.id, {
           qty: termMode ? existing.qty : rec.qty,
           avg: termMode ? existing.avg : rec.avg,
           price: termMode ? existing.price : rec.price,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
+          excluded,
           // Only an income holding carries a rate; the fields are hidden for
           // everything else, so nothing is written for a stock.
           ...(incomeMode
@@ -1299,10 +1329,11 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           // a single unit whose price is the principal, and its value is accrued
           // from the terms from there on. A quantity is meaningless for a deposit.
           qty: termMode ? 1 : rec.qty,
-          avg: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : rec.avg,
-          price: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : rec.price,
+          avg: termMode ? principal : rec.avg,
+          price: termMode ? principal : rec.price,
           currency: picked?.currency ?? app.primaryCurrency,
           sector: picked?.sector,
+          excluded,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
           ...(incomeMode && Number.isFinite(incRateV) ? { rate: incRateV } : {}),
           ...(incomeMode ? { rateType: incRateType, rateStart: incStart } : {}),
@@ -1489,6 +1520,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               onChange={onTermStart}
               placeholder="Pick the start date"
               accessibilityLabel="Start date"
+              maxDate={ymd(app.data.today)}
             />
           </Field>
           <Field label="Maturity date">
@@ -1653,6 +1685,17 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           ) : null}
         </FieldGroup>
       ) : null}
+
+      <Field label="Counted in totals">
+        <View style={s.toggleRow}>
+          <Text style={[s.toggleHint, { color: p.text2 }]}>
+            {excluded
+              ? 'Left out of the portfolio value, the allocation and the wallet total. It is still listed.'
+              : 'Counted in the portfolio value, the allocation and the wallet total.'}
+          </Text>
+          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Counted in totals" />
+        </View>
+      </Field>
 
       {error ? <Notice message={error} /> : null}
 
@@ -2241,6 +2284,8 @@ export function TradeEditor({
 
 const s = StyleSheet.create({
   locked: { fontSize: type.label, marginTop: 6 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  toggleHint: { flex: 1, fontSize: type.label, lineHeight: 18 },
   preview: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
   convBox: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 14 },
   convText: { fontSize: type.body, fontFamily: font.bold },

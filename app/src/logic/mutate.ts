@@ -44,6 +44,18 @@ export type Result =
 const fail = (error: string): Result => ({ ok: false, error });
 const done = (data: LoadedData): Result => ({ ok: true, data });
 
+/** Apply the `excluded` flag to a merged row. Absent means "counted in", so
+    clearing it must *remove* the key — spreading the old row first would leave a
+    stale `true` behind, and the toggle could then never be turned back on. An
+    `undefined` patch leaves the row as it was. */
+function applyExcluded<T extends { excluded?: boolean }>(row: T, patch: boolean | undefined): T {
+  if (patch === undefined) return row;
+  const next = { ...row };
+  if (patch) next.excluded = true;
+  else delete next.excluded;
+  return next;
+}
+
 /** A fresh id. Prefixed by kind so a stray id in a log says what it names. */
 function newId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -622,6 +634,8 @@ export interface AccountInput {
   type: AccountType;
   currency: CurrencyCode;
   balance?: number;
+  /** Kept out of every total. Absent means counted. */
+  excluded?: boolean;
 }
 
 /** Refuse an account whose currency does not match its wallet's.
@@ -660,6 +674,7 @@ export function addAccount(d: LoadedData, input: AccountInput): Result {
     currency: input.currency,
     balance: isNum(input.balance) ? input.balance : 0,
   };
+  if (input.excluded) account.excluded = true;
   return done({ ...d, accounts: [...d.accounts, account] });
 }
 
@@ -711,6 +726,9 @@ export interface AccountPatch {
   emoji?: string;
   type?: AccountType;
   balance?: number;
+  /** Kept out of every total. A `false` brings it back in; `undefined` leaves it
+      as it was. */
+  excluded?: boolean;
 }
 
 export function updateAccount(d: LoadedData, id: string, patch: AccountPatch): Result {
@@ -730,14 +748,17 @@ export function updateAccount(d: LoadedData, id: string, patch: AccountPatch): R
     ...d,
     accounts: d.accounts.map((a) =>
       a.id === id
-        ? {
-            ...a,
-            walletId: patch.walletId ?? a.walletId,
-            name: patch.name !== undefined ? patch.name.trim() || a.name : a.name,
-            emoji: patch.emoji !== undefined && isText(patch.emoji) ? patch.emoji : a.emoji,
-            type: patch.type ?? a.type,
-            balance: patch.balance ?? a.balance,
-          }
+        ? applyExcluded(
+            {
+              ...a,
+              walletId: patch.walletId ?? a.walletId,
+              name: patch.name !== undefined ? patch.name.trim() || a.name : a.name,
+              emoji: patch.emoji !== undefined && isText(patch.emoji) ? patch.emoji : a.emoji,
+              type: patch.type ?? a.type,
+              balance: patch.balance ?? a.balance,
+            },
+            patch.excluded,
+          )
         : a,
     ),
   });
@@ -791,6 +812,8 @@ export interface HoldingInput {
   rateStart?: string;
   /** How often the income is posted to the account. Absent means not posted. */
   autoPost?: AutoPostFrequency;
+  /** Kept out of every total. Absent means counted. */
+  excluded?: boolean;
 }
 
 /** A fixed-term kind must carry terms that make sense: a principal above zero, a
@@ -880,6 +903,7 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
     if (isText(input.rateStart)) holding.rateStart = input.rateStart;
     if (input.autoPost !== undefined) holding.autoPost = input.autoPost;
   }
+  if (input.excluded) holding.excluded = true;
   return done({ ...d, holdings: [...d.holdings, holding] });
 }
 
@@ -895,6 +919,8 @@ export interface HoldingPatch {
   rateType?: RateType | null;
   rateStart?: string | null;
   autoPost?: AutoPostFrequency | null;
+  /** Kept out of every total. `false` brings it back in; `undefined` leaves it. */
+  excluded?: boolean;
 }
 
 export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch): Result {
@@ -935,14 +961,17 @@ export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch): R
     ...d,
     holdings: d.holdings.map((h) =>
       h.id === id
-        ? setIncome({
-            ...h,
-            qty: patch.qty ?? h.qty,
-            avg: patch.avg ?? h.avg,
-            price: patch.price ?? h.price,
-            name: patch.name !== undefined ? patch.name.trim() || h.name : h.name,
-            ...(setTerm ? { term: patch.term } : {}),
-          })
+        ? applyExcluded(
+            setIncome({
+              ...h,
+              qty: patch.qty ?? h.qty,
+              avg: patch.avg ?? h.avg,
+              price: patch.price ?? h.price,
+              name: patch.name !== undefined ? patch.name.trim() || h.name : h.name,
+              ...(setTerm ? { term: patch.term } : {}),
+            }),
+            patch.excluded,
+          )
         : h,
     ),
   });

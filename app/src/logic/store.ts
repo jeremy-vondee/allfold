@@ -57,6 +57,9 @@ interface StoredAccount {
   type: AccountType;
   currency: CurrencyCode;
   balanceMinor: number;
+  /** Optional: absent means counted, so a blob written before excluding existed
+      loads unchanged. */
+  excluded?: boolean;
 }
 
 /** A holding as stored: quantity stays fractional (shares are not integers), the
@@ -91,6 +94,9 @@ interface StoredHolding {
   /** How often the income is posted as entries of its own. Absent means it is
       not posted automatically. */
   autoPost?: string;
+  /** Optional: absent means counted, so a blob written before excluding existed
+      loads unchanged. */
+  excluded?: boolean;
 }
 
 /** The terms as stored: the two money figures are minor units of the holding's
@@ -269,7 +275,8 @@ const okAccount = (v: unknown): boolean => {
   const a = v as StoredAccount;
   return (
     !!a && isStr(a.id) && isStr(a.walletId) && isStr(a.name) &&
-    ACCOUNT_TYPES.includes(a.type) && isKnownCurrency(a.currency) && isNum(a.balanceMinor)
+    ACCOUNT_TYPES.includes(a.type) && isKnownCurrency(a.currency) && isNum(a.balanceMinor) &&
+    (a.excluded === undefined || typeof a.excluded === 'boolean')
   );
 };
 
@@ -284,7 +291,8 @@ const okHolding = (v: unknown): boolean => {
     (h.rate === undefined || isNum(h.rate)) &&
     (h.rateType === undefined || RATE_TYPES.includes(h.rateType as RateType)) &&
     (h.rateStart === undefined || isStr(h.rateStart)) &&
-    (h.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(h.autoPost as AutoPostFrequency))
+    (h.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(h.autoPost as AutoPostFrequency)) &&
+    (h.excluded === undefined || typeof h.excluded === 'boolean')
   );
 };
 
@@ -527,6 +535,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
     accounts: data.accounts.map((a) => ({
       id: a.id, walletId: a.walletId, name: a.name, emoji: a.emoji, type: a.type,
       currency: a.currency, balanceMinor: toMinor(a.balance, a.currency),
+      ...(a.excluded ? { excluded: true } : {}),
     })),
     holdings: data.holdings.map((h) => ({
       id: h.id, accountId: h.accountId, kind: h.kind, symbol: h.symbol, name: h.name,
@@ -551,6 +560,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       ...(h.rateType !== undefined ? { rateType: h.rateType } : {}),
       ...(h.rateStart !== undefined ? { rateStart: h.rateStart } : {}),
       ...(h.autoPost !== undefined ? { autoPost: h.autoPost } : {}),
+      ...(h.excluded ? { excluded: true } : {}),
     })),
     transactions: data.transactions
       // An amount with no account has no currency to be a minor unit of, so the
@@ -638,6 +648,7 @@ export function fromStored(s: StoredData): LoadedData {
   const accounts: Account[] = s.accounts.map((a) => ({
     id: a.id, walletId: a.walletId, name: a.name, emoji: a.emoji, type: a.type,
     currency: a.currency, balance: fromMinor(a.balanceMinor, a.currency),
+    ...(a.excluded ? { excluded: true } : {}),
   }));
   const byId = new Map(accounts.map((a) => [a.id, a]));
   return {
@@ -667,6 +678,7 @@ export function fromStored(s: StoredData): LoadedData {
       ...(h.rateType !== undefined ? { rateType: h.rateType as RateType } : {}),
       ...(h.rateStart !== undefined ? { rateStart: h.rateStart } : {}),
       ...(h.autoPost !== undefined ? { autoPost: h.autoPost as AutoPostFrequency } : {}),
+      ...(h.excluded ? { excluded: true } : {}),
     })),
     transactions: s.transactions
       .filter((t) => byId.has(t.accountId))

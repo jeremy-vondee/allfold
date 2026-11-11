@@ -326,6 +326,46 @@ export function Tag({ label }: { label: string }) {
   );
 }
 
+/** A two-state switch drawn as a track and a knob.
+
+    Every other on/off choice in the app is a pair of chips, which suits a form
+    but crowds a list row, where the control sits beside a figure. This is the
+    compact switch those rows need, and it doubles as the inline control in the
+    account and holding editors so the two places read the same. A `Pressable`
+    with `accessibilityRole="switch"`, so a screen reader announces the state and
+    not just the label. */
+export function Toggle({
+  on,
+  onPress,
+  accessibilityLabel,
+}: {
+  on: boolean;
+  onPress: () => void;
+  accessibilityLabel?: string;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={10}
+      style={[
+        s.toggleTrack,
+        { backgroundColor: on ? p.accent : p.surface3, borderColor: on ? p.accent : p.border },
+      ]}
+    >
+      <View
+        style={[
+          s.toggleKnob,
+          { backgroundColor: '#ffffff', transform: [{ translateX: on ? 16 : 0 }] },
+        ]}
+      />
+    </Pressable>
+  );
+}
+
 /** Section heading, with an optional action on the right. */
 export function SectionHead({
   title,
@@ -534,6 +574,15 @@ const s = StyleSheet.create({
     marginLeft: 4,
   },
   pillText: { fontSize: type.tiny, fontFamily: font.black, letterSpacing: 0.5, textTransform: 'uppercase' },
+  toggleTrack: {
+    width: 40,
+    height: 24,
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 2,
+    justifyContent: 'center',
+  },
+  toggleKnob: { width: 18, height: 18, borderRadius: 999 },
   shead: {
     flexDirection: 'row',
     alignItems: 'baseline',

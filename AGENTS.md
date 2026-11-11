@@ -610,6 +610,12 @@ These have all bitten. Each cost real debugging time.
 - **`unused: undefined` is not the same as an absent key.** `deepStrictEqual` fails
   on it, and so does a byte-for-byte round-trip. `toStored`/`fromStored` omit the
   field rather than write `undefined`.
+- **An optional flag that means "on" only when present must be *deleted*, not set
+  false, to clear it.** `excluded` is stored as an absent key when false, so a
+  merge that spreads the old row first (`{ ...a, ...(flag ? { flag: true } : {}) }`)
+  leaves a stale `true` in place and the toggle can never be turned back on. The
+  merge has to drop the key: `updateAccount`/`updateHolding` route through
+  `applyExcluded`, which deletes it when the patch is `false`.
 - **A transaction with no account is dropped.** It has no currency, so it cannot be
   a minor unit of anything, and guessing one is a silently wrong figure.
 

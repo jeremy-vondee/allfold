@@ -20,7 +20,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead, Tag, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
@@ -362,6 +362,7 @@ export function InvestScreen() {
                     avatar={<TickerBadge symbol={h.symbol} />}
                     title={h.symbol}
                     subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
+                    titlePill={h.excluded ? <Tag label="Not counted" /> : undefined}
                     amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
                     amountSub={
                       <MaybeHidden><Text style={{ fontSize: 12, color: (dPct ?? gain) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
@@ -370,7 +371,16 @@ export function InvestScreen() {
                           : `${gain >= 0 ? '+' : ''}${figure(gain, h.currency, ROW_ROOM)} · ${pctChange(v, c) >= 0 ? '+' : ''}${pctChange(v, c).toFixed(1)}%`}
                       </Text></MaybeHidden>
                     }
-                    right={priced.live ? <LiveDot /> : undefined}
+                    right={
+                      <View style={s.rowRight}>
+                        {priced.live ? <LiveDot /> : null}
+                        <Toggle
+                          on={!h.excluded}
+                          onPress={() => app.updateHolding(h.id, { excluded: !h.excluded })}
+                          accessibilityLabel={`${h.symbol} counted in totals`}
+                        />
+                      </View>
+                    }
                   />
                 );
               })}
@@ -448,6 +458,7 @@ const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  rowRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   note: { fontSize: type.tiny, marginTop: 8 },
   heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 12 },
   heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },

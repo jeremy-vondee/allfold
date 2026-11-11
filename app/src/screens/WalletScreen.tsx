@@ -12,7 +12,7 @@ import { StyleSheet, View } from 'react-native';
 import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Avatar, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead,
+  Avatar, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead, Tag, Toggle,
 } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
@@ -74,7 +74,7 @@ export function WalletScreen({ id }: { id: string }) {
         ...a,
         color: INVEST_KIND_COLORS[a.name] ?? (a.name === 'Cash' ? '#12a150' : '#98a2b3'),
       }))
-    : list.map((a, i) => ({
+    : list.filter((a) => !a.excluded).map((a, i) => ({
         name: a.name,
         value: Math.abs(accountValue(data, a)),
         color: CHART_COLORS[i % CHART_COLORS.length],
@@ -156,6 +156,7 @@ export function WalletScreen({ id }: { id: string }) {
               avatar={<Avatar label={a.emoji} />}
               title={a.name}
               subtitle={`${a.type} · ${a.currency}`}
+              titlePill={a.excluded ? <Tag label="Not counted" /> : undefined}
               amount={<AmountText text={figure(worth, a.currency, ROW_ROOM)} />}
               amountSub={
                 a.currency !== cur ? (
@@ -164,7 +165,16 @@ export function WalletScreen({ id }: { id: string }) {
                   </Text></MaybeHidden>
                 ) : undefined
               }
-              right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+              right={
+                <View style={s.rowRight}>
+                  <Toggle
+                    on={!a.excluded}
+                    onPress={() => app.updateAccount(a.id, { excluded: !a.excluded })}
+                    accessibilityLabel={`${a.name} counted in totals`}
+                  />
+                  <Text style={[s.chev, { color: p.text3 }]}>›</Text>
+                </View>
+              }
             />
             );
           })
@@ -217,4 +227,5 @@ const s = StyleSheet.create({
   donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 20 },
   conv: { fontSize: 12, marginTop: 2 },
   chev: { fontSize: 18 },
+  rowRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });
