@@ -29,7 +29,7 @@ import {
   daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
-import { isIncomeKind } from '../logic/interest';
+import { QUOTED_KINDS, hasSector, instrumentFields, kindTitleCase } from '../logic/instrumentFields';
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Button, CategoryField, Choice, DateField, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
@@ -107,10 +107,16 @@ export const KIND_ICONS: Record<HoldingKind, string> = {
   'Treasury bill': '🧾',
 };
 
-function KindPicker({ value, onChange }: { value: HoldingKind; onChange: (k: HoldingKind) => void }) {
+function KindPicker({ value, onChange, kinds = HOLDING_KINDS }: {
+  value: HoldingKind;
+  onChange: (k: HoldingKind) => void;
+  /** The kinds to offer. A trade is a unit-price buy or sell, so its form
+      offers only the quoted kinds; the holding form offers all seven. */
+  kinds?: readonly HoldingKind[];
+}) {
   return (
     <ListPicker
-      options={HOLDING_KINDS.map((k) => ({
+      options={kinds.map((k) => ({
         value: k,
         label: KIND_LABELS[k],
         lead: KIND_ICONS[k],
@@ -1067,6 +1073,10 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // identifier the rest of the app keys on. Everything else still needs both.
   const manualName = mName.trim();
   const manualSymbol = mSymbol.trim() || (isTermKind(mKind) ? manualName : '');
+  // The sector is only read back for a kind that has one: a sector typed while
+  // the kind was Stock is not carried onto a coin the user then switched to,
+  // because the field is not shown and the value would be a leftover.
+  const manualSector = hasSector(mKind) ? mSector.trim() : '';
   const manualInstrument: Instrument | null =
     manual && manualSymbol && manualName
       ? {
@@ -1075,7 +1085,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           kind: mKind,
           currency: mCurrency,
           exchange: 'By hand',
-          sector: mSector.trim() || undefined,
+          sector: manualSector || undefined,
         }
       : null;
   const picked = manual ? manualInstrument : pick;
@@ -1093,11 +1103,16 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // "add a fixed deposit" lands on the deposit fields rather than on the sizing
   // fields the user would then have to leave.
   const activeKind: HoldingKind = existing?.kind ?? picked?.kind ?? (manual ? mKind : 'Stock');
-  const termMode = isTermKind(activeKind);
+  // The form's shape follows the kind, decided in one place: a fixed-term
+  // investment shows its terms, a fund or money-market line earns a rate, and
+  // only an equity shows a Sector. Reading the rule here rather than gating each
+  // field by hand is what keeps the shape honest as kinds are added.
+  const fields = instrumentFields(activeKind);
+  const termMode = fields.terms;
   // A fund or money-market line earns income: it gets a rate and a posting
   // schedule, but keeps its quantity and price because it is still a quoted
   // position. This is the second door onto the same interest machinery.
-  const incomeMode = !termMode && isIncomeKind(activeKind);
+  const incomeMode = fields.income;
   const incRateV = num(incRate);
   const termCurrency: CurrencyCode = existing?.currency ?? picked?.currency ?? (app.primaryCurrency as CurrencyCode);
   const tPrincipalV = num(tPrincipal);
@@ -1322,10 +1337,15 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
     );
   }
 
+  // The kind is only settled once a catalogue hit is picked or the user is
+  // entering one by hand; during the search nothing is chosen yet, so the title
+  // stays generic rather than naming the fallback kind.
+  const titleKind = existing?.kind ?? picked?.kind ?? (manual ? mKind : undefined);
+
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? 'Edit holding' : termMode ? `Add ${KIND_LABELS[activeKind].toLowerCase()}` : 'Add holding'}
+      title={existing ? 'Edit holding' : titleKind ? `Add ${kindTitleCase(KIND_LABELS[titleKind])}` : 'Add holding'}
       subtitle={
         termMode
           ? 'What went in, what comes out, and the dates between. Its value accrues rather than being quoted.'
@@ -1396,7 +1416,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   named, not quoted, so the Symbol field is not asked for. The
                   mutation already falls back to the name when a symbol is
                   blank, so a term saved without one is stored correctly. */}
-              {!termMode ? (
+              {fields.symbol ? (
                 <Field label="Symbol">
                   <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
                 </Field>
@@ -1419,10 +1439,12 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   accessibilityLabel="Instrument currency"
                 />
               </Field>
-              {/* Sector drives the allocation pie, which is stocks only, so a
-                  fixed-term investment has no slice to be filed into. Asking for
-                  one would be a field with nowhere to go. */}
-              {!termMode ? (
+              {/* The Sector belongs to the instruments that have an industry to
+                  file: a share, an ETF and a fund. A coin and a money-market line
+                  are not equities, and a fixed-term investment has no slice in
+                  the pie at all, so the field is not offered for them — a field
+                  with nothing real to put in it just reads as the stock form. */}
+              {fields.sector ? (
                 <Field label="Sector">
                   <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
                 </Field>
@@ -1774,7 +1796,9 @@ export function TradeEditor({
           kind: mKind,
           currency: mCurrency,
           exchange: 'By hand',
-          sector: mSector.trim() || undefined,
+          // Only an equity carries a sector; a coin or a money-market line has
+          // none, so a value typed before the kind was switched is not saved.
+          sector: hasSector(mKind) ? mSector.trim() || undefined : undefined,
         }
       : null;
   const chosen = manual ? manualInstrument : pick;
@@ -2006,7 +2030,7 @@ export function TradeEditor({
                 <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" />
               </Field>
               <Field label="Kind">
-                <KindPicker value={mKind} onChange={setMKind} />
+                <KindPicker value={mKind} onChange={setMKind} kinds={QUOTED_KINDS} />
               </Field>
               <Field label="Priced in">
                 <ListPicker
@@ -2018,9 +2042,15 @@ export function TradeEditor({
                   accessibilityLabel="Instrument currency"
                 />
               </Field>
-              <Field label="Sector">
-                <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
-              </Field>
+              {/* Only an equity is filed under an industry sector. A coin and a
+                  money-market line have no industry, so the field is not offered
+                  for them — a field with nothing real to put in it reads as the
+                  stock form the hand-entry is meant to leave behind. */}
+              {hasSector(mKind) ? (
+                <Field label="Sector">
+                  <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
+                </Field>
+              ) : null}
               <Button label="Search the catalogue instead" variant="ghost" onPress={() => setManual(false)} />
             </>
           ) : (

@@ -1,0 +1,79 @@
+/* Allfold — which fields the hand-entry instrument form shows, per kind.
+
+   The hand-entry form is not one form. A share, a coin and a fixed deposit are
+   different shapes of thing, and the fields a person fills in follow the kind
+   they picked. The rule lives here, in one place, so the holding editor and the
+   trade form cannot drift apart about what a kind needs — and so a new kind is
+   a row here, not an edit in three screens.
+
+   Two ideas decide it:
+
+   - **A fixed-term investment is named, not tickered.** A deposit or a bill is
+     sold by its terms, not quoted, so it has no symbol, no sector and no
+     quantity-and-price to size — it has a principal, a rate and dates.
+   - **Only an equity has an industry sector.** A share, an ETF and a fund are
+     classified by industry in the allocation's sector view; a coin and a
+     money-market line have no industry — their "sector" would only restate their
+     kind — so the field is not offered for them. Asking for one would be a field
+     with nothing real to put in it. */
+
+import type { HoldingKind } from '../types.ts';
+import { isIncomeKind } from './interest.ts';
+import { isTermKind } from './term.ts';
+
+/** The kinds with an industry sector to record: the equity instruments. A share
+    is the obvious one; an ETF and a fund are baskets of shares, and the demo
+    files them under a sector ("Diversified"). A coin and a money-market line are
+    not equities, so they have none. */
+export const SECTOR_KINDS: readonly HoldingKind[] = ['Stock', 'ETF', 'Fund'];
+
+/** True when the hand-entry form should offer a Sector for this kind. */
+export function hasSector(kind: HoldingKind): boolean {
+  return SECTOR_KINDS.includes(kind);
+}
+
+/** True when a kind is quoted — priced by the market, bought and sold by the
+    unit. The complement of a fixed-term investment. A trade is a unit-price
+    buy or sell, so a term kind has no trade to record and is not offered. */
+export function isQuotedKind(kind: HoldingKind): boolean {
+  return !isTermKind(kind);
+}
+
+/** The quoted kinds, in the order the picker lists them. What a trade form
+    offers, since a trade is a unit-price buy or sell. */
+export const QUOTED_KINDS: readonly HoldingKind[] = [
+  'Stock', 'ETF', 'Fund', 'Money market', 'Crypto',
+];
+
+/** The field groups the hand-entry form shows for a kind. */
+export interface InstrumentFields {
+  /** The ticker. A quoted instrument has one; a fixed-term investment does not. */
+  symbol: boolean;
+  /** The industry sector, for the sector view. Equity instruments only. */
+  sector: boolean;
+  /** Quantity, cost and price — how a quoted position is sized. */
+  position: boolean;
+  /** The annual rate and its posting schedule. A fund or a money-market line. */
+  income: boolean;
+  /** Principal, rate-or-discount and dates. A fixed deposit or a treasury bill. */
+  terms: boolean;
+}
+
+/** The fields to show for a kind. The single answer the form reads. */
+export function instrumentFields(kind: HoldingKind): InstrumentFields {
+  const terms = isTermKind(kind);
+  return {
+    symbol: !terms,
+    sector: hasSector(kind),
+    position: !terms,
+    income: !terms && isIncomeKind(kind),
+    terms,
+  };
+}
+
+/** How a kind's label reads inside a sentence or a title: "Add fixed deposit",
+    but "Add ETF" — an all-capitals label is an acronym, not a word to
+    lower-case. */
+export function kindTitleCase(label: string): string {
+  return /^[A-Z0-9]+$/.test(label) ? label : label.toLowerCase();
+}

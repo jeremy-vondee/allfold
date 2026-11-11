@@ -1359,8 +1359,22 @@ and the holding screen cannot disagree about the arithmetic.
 **A fixed-term investment has no symbol.** A deposit or a bill is named, not
 quoted, so the hand-entry form hides the Symbol field for those kinds and the
 holding's symbol falls back to its name (`addHolding` already does this). The
-Sector field is hidden too — the pie is stocks only, so a term has no slice to be
-filed into — and the sheet's title says which kind is being added.
+Sector field is hidden too — a term has no slice to be filed into — and the
+sheet's title says which kind is being added.
+
+**The hand-entry form's shape is one rule, not a field-by-field guess.**
+`logic/instrumentFields.ts` (`instrumentFields`) is the single answer to which
+groups a kind shows: a term kind shows its terms; a fund or money-market line
+earns a rate and keeps its quantity and price; only an equity — a Stock, an ETF
+and a Fund — is offered a **Sector**, because a coin and a money-market line have
+no industry (their "sector" would only restate their kind) and a term has no
+slice. The holding editor and the trade form both read it, so they cannot drift
+apart about what a kind needs. A trade is a unit-price buy or sell, so its form
+offers only the **quoted** kinds (`QUOTED_KINDS`) — a fixed deposit or a bill has
+no unit price to trade and is not in its picker. The title names the kind for
+every kind ("Add ETF", "Add money market"), upper-casing an acronym
+(`kindTitleCase`). This is the answer to "the add by hand form is showing stock
+entries": the leak was a Sector field shown for kinds that have no industry.
 
 **A hand-entered kind counts before the symbol does.** In hand-entry, `picked` is
 null until the required fields are typed, so `activeKind` falls back to the typed
