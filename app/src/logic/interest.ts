@@ -73,6 +73,28 @@ export function interestForPeriod(plan: InterestPlan, periodStart: string, perio
   return plan.principal * (plan.rate / 100) * (span / 365);
 }
 
+/** The interest earned from the start up to `asOf`, capped at maturity — what the
+    holding has earned on paper so far, whether or not it has been posted to the
+    account. Simple interest over the whole span, so it agrees with the sum of the
+    individual postings (see `interestForPeriod`) rather than compounding on top
+    of them. Zero before the start date or when there is no rate or principal. */
+export function accruedInterest(plan: InterestPlan, asOf: string): number {
+  if (plan.rate === undefined || plan.principal <= 0) return 0;
+  const end = plan.maturity && plan.maturity < asOf ? plan.maturity : asOf;
+  const span = daysBetween(plan.start, end);
+  if (span === undefined || span <= 0) return 0;
+  return plan.principal * (plan.rate / 100) * (span / 365);
+}
+
+/** The interest earned in one day: the principal at the annual rate over a single
+    day. This is the figure the "per day" line shows, and it is the same whether
+    the posting schedule is daily, weekly or monthly — the schedule says when the
+    money lands, not how fast it accrues. Zero when there is no rate or principal. */
+export function dailyInterest(plan: InterestPlan): number {
+  if (plan.rate === undefined || plan.principal <= 0) return 0;
+  return plan.principal * (plan.rate / 100) / 365;
+}
+
 /** The dates interest is posted on, from `start` forward at the plan's frequency,
     up to and including any date on or before `asOf` and never past maturity (or,
     for an open-ended plan, never past `asOf`).
@@ -122,15 +144,26 @@ export function planForHolding(h: Holding, fallbackStart: string): InterestPlan 
     };
   }
   if (isIncomeKind(h.kind) && h.autoPost) {
-    return {
-      principal: h.qty * h.avg,
-      rate: h.rate,
-      rateType: h.rateType,
-      start: h.rateStart ?? fallbackStart,
-      autoPost: h.autoPost,
-    };
+    return incomePlan(h, fallbackStart);
   }
   return undefined;
+}
+
+/** The plan an income holding earns *on paper*, whether or not its interest is
+    posted to the account. The holding screen reads this so a fund with a rate but
+    posting turned off still shows what it has earned — the editor promises it
+    "still earns on paper", and a promise with no figure behind it is the
+    calculation that "isn't showing". Undefined for a kind that is not an income
+    holding, or one with no rate to accrue. */
+export function incomePlan(h: Holding, fallbackStart: string): InterestPlan | undefined {
+  if (!isIncomeKind(h.kind) || h.rate === undefined) return undefined;
+  return {
+    principal: h.qty * h.avg,
+    rate: h.rate,
+    rateType: h.rateType,
+    start: h.rateStart ?? fallbackStart,
+    autoPost: h.autoPost,
+  };
 }
 
 /** Advance a date by `n` whole steps of the frequency. Daily is one day, weekly

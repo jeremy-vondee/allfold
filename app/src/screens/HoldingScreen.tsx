@@ -26,7 +26,7 @@ import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
-import { isIncomeKind } from '../logic/interest';
+import { accruedInterest, dailyInterest, incomePlan, isIncomeKind } from '../logic/interest';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 import type { Holding } from '../types';
@@ -52,6 +52,16 @@ export function HoldingScreen({ id }: { id: string }) {
   const gain = value - cost;
   const up = gain >= 0;
   const account = data.accounts.find((a) => a.id === h.accountId);
+  // A fund or money-market line earns a yield, and its screen has to show the
+  // calculation — what it has earned so far and what it earns a day. Without it
+  // the rate can be set and the schedule turned on with nothing appearing to
+  // happen, which is exactly the "the calculation for daily isn't showing"
+  // complaint. Measured from the same plan the poster uses, so the two agree.
+  const plan = isIncomeKind(h.kind)
+    ? incomePlan(h, `${data.today.getFullYear()}-01-01`)
+    : undefined;
+  const accrued = plan ? accruedInterest(plan, ymd(data.today)) : 0;
+  const perDay = plan ? dailyInterest(plan) : 0;
 
   // A fixed-term investment is not traded and has no market price, so the
   // break-even and price cards below say nothing about it. It gets its own
@@ -213,6 +223,35 @@ export function HoldingScreen({ id }: { id: string }) {
             kind of rate than the one the statement gave. */}
         {isIncomeKind(h.kind) && h.rate !== undefined ? (
           <Stat title="Annual rate" sub={h.rateType ?? 'AER'} value={`${h.rate.toFixed(2)}%`} />
+        ) : null}
+        {/* The calculation itself: what the position has earned so far, and the
+            daily figure. Without this the rate and the schedule can both be set
+            with nothing visible to show for them. The accrued line is shown even
+            when posting is off, because the position earns on paper either way;
+            the posting line says whether that interest has also landed in the
+            account. */}
+        {plan ? (
+          <Stat
+            title="Interest accrued"
+            sub={`since ${plan.start}`}
+            value={figure(accrued, h.currency, ROW_ROOM)}
+            valueColor={accrued > 0 ? p.pos : undefined}
+          />
+        ) : null}
+        {plan ? (
+          <Stat
+            title="Interest per day"
+            sub={h.autoPost ? `${figure(perDay * 30, h.currency, ROW_ROOM)} a month` : 'earns on paper — posting is off'}
+            value={figure(perDay, h.currency, ROW_ROOM)}
+            valueColor={perDay > 0 ? p.pos : undefined}
+          />
+        ) : null}
+        {plan && h.autoPost ? (
+          <Stat
+            title="Posted to the account"
+            sub={h.autoPost === 'daily' ? 'each day' : `each ${h.autoPost.replace('ly', '')}`}
+            value={h.autoPost.charAt(0).toUpperCase() + h.autoPost.slice(1)}
+          />
         ) : null}
         <Stat title="Account" value={account?.name ?? '—'} last />
       </Card>

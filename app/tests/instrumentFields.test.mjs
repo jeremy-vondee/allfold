@@ -13,7 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { QUOTED_KINDS, SECTOR_KINDS, hasSector, instrumentFields, isQuotedKind, kindTitleCase } from '../src/logic/instrumentFields.ts';
+import { QUOTED_KINDS, SECTOR_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, isQuotedKind, kindTitleCase } from '../src/logic/instrumentFields.ts';
 
 const KINDS = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill'];
 
@@ -33,9 +33,36 @@ test('a fund and a money-market line earn a rate, and are still quoted positions
     const f = instrumentFields(kind);
     assert.equal(f.income, true, `${kind} earns a rate`);
     assert.equal(f.position, true, `${kind} is still a quoted position`);
-    assert.equal(f.symbol, true, `${kind} still has a ticker`);
     assert.equal(f.terms, false, `${kind} has no fixed term`);
   }
+  // A money-market line is bought and sold by the unit and is tickered; a mutual
+  // fund is entered by the amount put in and is named, not tickered — see the
+  // dedicated test below.
+  assert.equal(instrumentFields('Money market').symbol, true, 'a money-market line has a ticker');
+});
+
+test('a mutual fund is named, not tickered — no Symbol field', () => {
+  // The user's instruction: "remove the symbols for the mutual funds". A saver
+  // knows what they put in, not the fund's ticker, so the Symbol field is not
+  // asked for. The complement — every other quoted kind keeps its ticker.
+  assert.equal(instrumentFields('Fund').symbol, false, 'a mutual fund has no Symbol field');
+  assert.equal(hasSymbol('Fund'), false);
+  for (const kind of ['Stock', 'ETF', 'Money market', 'Crypto']) {
+    assert.equal(instrumentFields(kind).symbol, true, `${kind} still has a ticker`);
+    assert.equal(hasSymbol(kind), true);
+  }
+  // A fixed-term investment is named too, so it has no ticker either.
+  for (const kind of ['Fixed deposit', 'Treasury bill']) {
+    assert.equal(hasSymbol(kind), false, `${kind} has no ticker`);
+  }
+});
+
+test('a holding reads as its ticker, or its name when it is not tickered', () => {
+  // A quoted instrument reads as its symbol; a fund and a fixed-term investment
+  // read as their name, so no list shows a ticker the user never gave.
+  assert.equal(holdingLabel({ kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.' }), 'AAPL');
+  assert.equal(holdingLabel({ kind: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy' }), 'HSBC Global Strategy');
+  assert.equal(holdingLabel({ kind: 'Fixed deposit', symbol: 'My deposit', name: 'My deposit' }), 'My deposit');
 });
 
 test('a mutual fund is entered by amount alone, with no unit fields', () => {

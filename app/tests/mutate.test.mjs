@@ -1378,6 +1378,27 @@ test('a fixed-term holding with a blank symbol takes its name as the symbol', ()
   assert.equal(h.symbol, '90-DAY BILL');
 });
 
+test('a fund with a blank symbol takes its name as the symbol', () => {
+  // A mutual fund is entered by the amount put in, not a ticker, so the form does
+  // not ask for one. The stored symbol is what the rest of the app keys on, so it
+  // falls back to the name rather than being left empty.
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fund', symbol: '', name: 'HSBC Global Strategy',
+    qty: 1, avg: 500, price: 500, currency: 'GBP', rate: 5,
+  })).data;
+  const h = d.holdings.find((x) => x.name === 'HSBC Global Strategy');
+  assert.ok(h, 'the fund was not added');
+  assert.equal(h.symbol, 'HSBC GLOBAL STRATEGY');
+});
+
+test('a stock with a blank symbol is still refused', () => {
+  // A stock is found by its ticker, so a blank one is not a holding — the name
+  // does not stand in for it, as it does for a fund or a deposit.
+  assert.equal(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Stock', symbol: '', name: 'Apple', qty: 1, avg: 10, price: 12, currency: 'GBP',
+  }).ok, false);
+});
+
 test('a face value below the principal is refused', () => {
   const r = addHolding(fixture(), {
     accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',

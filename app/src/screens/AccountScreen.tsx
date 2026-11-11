@@ -13,6 +13,7 @@ import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { categoryById, categoryName, countedHoldings, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
+import { holdingLabel } from '../logic/instrumentFields';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -121,7 +122,7 @@ export function AccountScreen({ id }: { id: string }) {
                     last={false}
                     onPress={() => nav.push({ name: 'holding', id: h.id })}
                     avatar={<Avatar label={h.kind === 'Crypto' ? '₿' : h.kind === 'ETF' ? '📊' : '🏢'} />}
-                    title={`${h.symbol} · ${h.name}`}
+                    title={holdingLabel(h) === h.name ? h.name : `${holdingLabel(h)} · ${h.name}`}
                     subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${h.kind}`}
                     amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
                     amountSub={
