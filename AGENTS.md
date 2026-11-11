@@ -285,14 +285,20 @@ Two gotchas found while testing:
   and hands the bytes in. `detectFormat` picks CSV, QIF, OFX or JSON from the
   file's own contents. `DataTable` (headers + rows) is the shape the CSV, Excel
   and JSON paths share, so `buildImport` and the mapping wizard serve all three.
-  `guessMapping` reads the money-out/money-in pair **before** the single signed
-  `amount` column, so a file whose only amount column is named "Debit Amount" is
-  read as a debit rather than swallowed by the broad amount hint. A `type` column
-  ("Debit"/"Credit", "DR"/"CR") is read too, and `buildImport` uses it to sign an
-  all-positive amount column — without it a file that writes every amount positive
-  and puts the direction in a column imports as all income. Only a value
-  `parseDirectionSign` recognises is applied, so a "Type" that is really a card
-  type is left alone.
+  `guessMapping` reads the direction column **before** the money-out/money-in
+  pair, and the pair **before** the single signed `amount` column, so a file whose
+  only amount column is named "Debit Amount" is read as a debit rather than
+  swallowed by the broad amount hint, and a single "Debit/Credit" column (which
+  `/^debit/i` also matches) is claimed as the direction column rather than as a
+  half-set debit. `take` skips columns already claimed *inside* its pattern loop,
+  so the debit search falls through to a later pattern instead of stopping. The
+  direction names accepted are `Type`, `Debit/Credit`, `Dr/Cr`, `Direction`,
+  `Transaction type`, `Income/Expense`, `Money In/Out`, `In/Out` and
+  `Deposit/Withdrawal`, in either order and with or without the slash. A `type`
+  column signs an all-positive amount column — without it a file that writes every
+  amount positive and puts the direction in a column imports as all income. Only a
+  value `parseDirectionSign` recognises is applied, so a "Type" that is really a
+  card type is left alone.
 - `src/logic/xlsx.ts` — reading an Excel workbook (.xlsx). An .xlsx is a ZIP of
   XML, so this is the one importer that reads **bytes**: it unpacks the archive
   with the platform's own `DecompressionStream` (no dependency) and turns each

@@ -265,6 +265,54 @@ test('a Type column that is not a direction leaves the amount’s own sign alone
   assert.equal(r.rows[0].amount, -3.2);
 });
 
+// A bank export that spells the direction column "Income/Expense" — as the
+// user's file does — used to be ignored, so every positive amount read as
+// income. It is a direction column like "Type" and must be claimed.
+test('an "Income/Expense" column is read as the direction column', () => {
+  const table = parseCsv(
+    'Date,Category,Income/Expense,Description,Amount\n' +
+      '2026-03-04,Food,Expense,Coffee,3.20\n' +
+      '2026-03-05,Salary,Income,Salary,2500.00\n',
+  );
+  const m = guessMapping(table.headers);
+  assert.equal(m.type, 2);
+  assert.equal(m.amount, 4);
+  const r = buildImport(table, m, 'GBP', CATS);
+  assert.equal(r.rows[0].amount, -3.2);
+  assert.equal(r.rows[1].amount, 2500);
+});
+
+test('guessMapping reads the paired direction headers in either order and spacing', () => {
+  for (const header of ['Income/Expense', 'Income / Expense', 'Expense/Income', 'Money Out/In', 'Dr/Cr', 'Debit/Credit']) {
+    const m = guessMapping(['Date', header, 'Amount']);
+    assert.equal(m.type, 1, `${header} should be the direction column`);
+    assert.equal(m.amount, 2, `${header} must not steal the amount column`);
+  }
+});
+
+// A single "Debit/Credit" column names a direction per row. `/^debit/i` also
+// matches it, so it used to be claimed as the debit column and the file read as
+// having no amount at all — every row skipped.
+test('a single "Debit/Credit" column imports both directions', () => {
+  const table = parseCsv('Date,Debit/Credit,Amount,Description\n2026-03-04,Debit,3.20,Coffee\n2026-03-05,Credit,2500.00,Salary\n');
+  const m = guessMapping(table.headers);
+  assert.equal(m.type, 1);
+  assert.equal(m.amount, 2);
+  assert.equal(m.debit, null);
+  const r = buildImport(table, m, 'GBP', CATS);
+  assert.equal(r.rows[0].amount, -3.2);
+  assert.equal(r.rows[1].amount, 2500);
+});
+
+// A "Paid out"/"Paid in" pair must still win when a direction column is absent,
+// and the broad debit pattern must fall through to it rather than stop at nothing.
+test('the debit/credit pair is still read when there is no direction column', () => {
+  const m = guessMapping(['Date', 'Paid out', 'Paid in', 'Description']);
+  assert.equal(m.debit, 1);
+  assert.equal(m.credit, 2);
+  assert.equal(m.type, null);
+});
+
 test('parseDirectionSign reads the words and codes, and neither for anything else', () => {
   assert.equal(parseDirectionSign('Debit'), -1);
   assert.equal(parseDirectionSign('WITHDRAWAL'), -1);

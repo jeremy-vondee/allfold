@@ -275,20 +275,29 @@ const HEADER_HINTS: Record<keyof ColumnMapping, RegExp[]> = {
   // Deliberately narrow: a "Type" that is not a direction (a card type, a
   // payment scheme) must not be claimed here, so only headers that name a
   // direction are offered. `buildImport` applies it only to a value it
-  // recognises, so an unclaimed column is harmless.
-  type: [/^type$/i, /^debit\s*\/?\s*credit$/i, /^dr\s*\/?\s*cr$/i, /^direction$/i, /^transaction type$/i],
+  // recognises, so an unclaimed column is harmless. The paired names are listed
+  // in both orders, and with or without a slash, because an export writes the
+  // same column as "Income/Expense" or "Income / Expense" interchangeably.
+  type: [
+    /^type$/i,
+    /^debit\s*\/?\s*credit$/i,
+    /^credit\s*\/?\s*debit$/i,
+    /^dr\s*\/?\s*cr$/i,
+    /^cr\s*\/?\s*dr$/i,
+    /^direction$/i,
+    /^transaction\s*type$/i,
+    /^income\s*\/?\s*expense$/i,
+    /^expense\s*\/?\s*income$/i,
+    /^money\s*in\s*\/?\s*out$/i,
+    /^money\s*out\s*\/?\s*in$/i,
+    /^in\s*\/?\s*out$/i,
+    /^out\s*\/?\s*in$/i,
+    /^deposit\s*\/?\s*withdrawal$/i,
+    /^withdrawal\s*\/?\s*deposit$/i,
+  ],
   payee: [/^payee$/i, /^name$/i, /^description$/i, /^details$/i, /^merchant$/i, /^narrative$/i, /^note/i, /^memo$/i],
   category: [/^category$/i, /^categories$/i, /^cat$/i, /^tag/i],
 };
-
-/** The first header index matching any of `patterns`, or null. */
-function firstMatch(headers: string[], patterns: RegExp[]): number | null {
-  for (const p of patterns) {
-    const i = headers.findIndex((h) => p.test(h.trim()));
-    if (i !== -1) return i;
-  }
-  return null;
-}
 
 /** Propose a mapping from the file's own headers.
 
@@ -301,13 +310,28 @@ function firstMatch(headers: string[], patterns: RegExp[]): number | null {
 export function guessMapping(headers: string[]): ColumnMapping {
   const used = new Set<number>();
   const take = (patterns: RegExp[]): number | null => {
-    const i = firstMatch(headers, patterns);
-    if (i === null || used.has(i)) return null;
-    used.add(i);
-    return i;
+    // Try each pattern in turn, and within a pattern the first header not already
+    // claimed. Skipping used columns *inside* the loop matters: a broad pattern
+    // like `/^debit/i` matches "Debit/Credit" too, so if that column is already the
+    // direction column the debit search must fall through to a later pattern
+    // (e.g. "Paid out") rather than give up and claim nothing.
+    for (const p of patterns) {
+      const i = headers.findIndex((h, idx) => !used.has(idx) && p.test(h.trim()));
+      if (i !== -1) {
+        used.add(i);
+        return i;
+      }
+    }
+    return null;
   };
 
   const date = take(HEADER_HINTS.date);
+  // The direction column is read before the money-out / money-in pair. A single
+  // column named "Debit/Credit" (or "Income/Expense", "Dr/Cr") names a direction
+  // per row, not a debit amount — but `/^debit/i` in the debit hints matches it, so
+  // claiming it as the debit column left the pair half-set and every row unreadable.
+  // Taking it as the direction column first is what makes such a file import.
+  const type = take(HEADER_HINTS.type);
   // The money-out / money-in pair is read before the single "amount" hint, so a
   // column named "Debit Amount" is claimed as the debit column rather than
   // swallowed by the broad `/amount/i` pattern as a signed amount. Without this
@@ -318,7 +342,6 @@ export function guessMapping(headers: string[]): ColumnMapping {
   // Only fall back to a single signed amount column when the file has no
   // money-out / money-in pair, so the two are never both set for one column.
   const amount = debit === null && credit === null ? take(HEADER_HINTS.amount) : null;
-  const type = take(HEADER_HINTS.type);
   const category = take(HEADER_HINTS.category);
   const payee = take(HEADER_HINTS.payee);
 

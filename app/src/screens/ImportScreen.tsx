@@ -24,7 +24,7 @@
    the pure logic in `logic/import.ts` and `logic/xlsx.ts`, which is tested without
    a browser. */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { metric, type } from '../ui/theme';
@@ -198,11 +198,22 @@ export function ImportScreen() {
 
   // The preview is recomputed from the current choices rather than stored, so a
   // change to a mapping, a sheet or a currency is reflected the moment it is made.
-  const previews: ImportResult[] = files.map((f) => {
-    if (f.format === 'qif') return buildImportFromQif(f.records, f.currency, app.data.categories);
-    if (f.format === 'ofx') return buildImportFromOfx(f.records);
-    return buildImport(tableOf(f), f.mapping, f.currency, app.data.categories);
-  });
+  // It is memoised on those choices alone: without this it ran `buildImport` over
+  // the whole file on *every* render, so any tap that re-rendered the screen — a
+  // toggle, a mapping dropdown — re-read every row and the buttons felt sticky on
+  // a large import. The dependency is the `files` array itself, because every
+  // patch (currency, account, mapping, sheet) replaces the object it touches.
+  const previews: ImportResult[] = useMemo(
+    () =>
+      files.map((f) => {
+        if (f.format === 'qif') return buildImportFromQif(f.records, f.currency, app.data.categories);
+        if (f.format === 'ofx') return buildImportFromOfx(f.records);
+        return buildImport(tableOf(f), f.mapping, f.currency, app.data.categories);
+      }),
+    // `app.data.categories` is read only by the CSV/JSON/XLSX branches; a category
+    // edit is rare and cheap to redo, so it is a dependency rather than a stale read.
+    [files, app.data.categories],
+  );
 
   /** A file is usable when it has a mapping that can yield an amount — a QIF or OFX
       file always can, because it names its own fields. */
@@ -514,6 +525,12 @@ function PreviewSummary({ preview, currency }: { preview: ImportResult; currency
 function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8Array }[]) => void }) {
   const { palette: p } = useTheme();
   const [busy, setBusy] = useState(false);
+  // The OS file dialog is opened by the browser and can take a beat to appear,
+  // with no way for the app to know when it does. Without a state change on the
+  // tap the card sits unchanged through that gap, which reads as "the tap did
+  // nothing" and invites a second tap. `picking` paints an immediate "Opening…"
+  // and is cleared the moment the dialog resolves — a file chosen, or cancelled.
+  const [picking, setPicking] = useState(false);
 
   const open = () => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -521,9 +538,14 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8
     input.type = 'file';
     input.accept = '.csv,.qif,.ofx,.xlsx,.json,text/csv,text/plain,application/qif,application/x-ofx,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     input.multiple = true;
+    const settle = () => setPicking(false);
+    // `cancel` fires on the browsers that report a dismissed dialog; the others
+    // simply never fire `change`, so `picking` is cleared on the next open too.
+    input.oncancel = settle;
     input.onchange = () => {
       const chosen = Array.from(input.files ?? []);
-      if (chosen.length === 0) return;
+      if (chosen.length === 0) return settle();
+      setPicking(false);
       setBusy(true);
       Promise.all(
         chosen.map(
@@ -542,6 +564,7 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8
         onFiles(files);
       });
     };
+    setPicking(true);
     input.click();
   };
 
@@ -550,7 +573,7 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8
       <View style={s.pickRow}>
         <View style={s.pickMeta}>
           <Text style={[s.title, { color: p.text }]}>
-            {busy ? 'Reading…' : 'Add CSV, QIF, OFX, Excel or JSON files'}
+            {busy ? 'Reading…' : picking ? 'Opening your files…' : 'Add CSV, QIF, OFX, Excel or JSON files'}
           </Text>
           <Text style={[s.sub, { color: p.text2 }]}>
             {Platform.OS === 'web'
