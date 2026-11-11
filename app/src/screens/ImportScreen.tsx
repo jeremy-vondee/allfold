@@ -36,11 +36,13 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { Text } from '../ui/Text';
 import { figure } from '../logic/money';
+import { nameFor } from '../data/currencies';
 import {
-  buildImport, buildImportFromOfx, buildImportFromQif, detectFormat, guessMapping, isMappingUsable,
-  parseCsv, parseJson, parseOfx, parseQif, accountsForCurrency, rescopeAccount,
-  type ColumnMapping, type DataTable, type ImportResult, type OfxRecord, type QifRecord,
+  buildImport, buildImportFromOfx, buildImportFromQif, detectAccountType, detectCurrency, detectFormat, guessMapping,
+  isMappingUsable, parseCsv, parseJson, parseOfx, parseQif, statesCurrency, accountNameFor, accountsForCurrency, rescopeAccount,
+  type ColumnMapping, type CurrencyEvidence, type DataTable, type ImportResult, type OfxRecord, type QifRecord,
 } from '../logic/import';
+import type { AccountType } from '../types';
 import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
 
 /** A file the user chose, with the choices made about it.
@@ -54,11 +56,11 @@ import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
     An Excel workbook holds several sheets, so it carries them all and remembers
     which one is chosen — the mapping belongs to that sheet. */
 type PickedFile =
-  | { format: 'csv'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping }
-  | { format: 'json'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping }
-  | { format: 'xlsx'; name: string; sheets: Sheet[]; sheetIndex: number; currency: string; accountId: string; mapping: ColumnMapping }
-  | { format: 'qif'; name: string; records: QifRecord[]; currency: string; accountId: string }
-  | { format: 'ofx'; name: string; records: OfxRecord[]; currency: string; accountId: string };
+  | { format: 'csv'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
+  | { format: 'json'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
+  | { format: 'xlsx'; name: string; sheets: Sheet[]; sheetIndex: number; currency: string; accountId: string; mapping: ColumnMapping; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
+  | { format: 'qif'; name: string; records: QifRecord[]; currency: string; accountId: string; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
+  | { format: 'ofx'; name: string; records: OfxRecord[]; currency: string; accountId: string; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' };
 
 /** The table a file offers the mapping panel: a CSV's or JSON's own, or the chosen
     sheet of a workbook. */
@@ -113,11 +115,28 @@ export function ImportScreen() {
   const addFiles = async (picked: { name: string; bytes: Uint8Array }[]) => {
     setError(null);
     setDone(null);
-    const shared = (name: string) => ({
-      name,
-      currency: app.primaryCurrency,
-      accountId: rescopeAccount(accounts, app.primaryCurrency, ''),
+
+    /** The currency evidence a table offers: its headers, its rows (for a
+        dedicated currency column) and a sample of its cells (for a symbol on the
+        amounts). */
+    const tableEvidence = (t: DataTable): CurrencyEvidence => ({
+      headers: t.headers,
+      rows: t.rows,
+      cells: t.rows.slice(0, 50).flat(),
     });
+
+    /** Decide a file's currency and the account it goes into. The currency comes
+        from the file when it says (see `detectCurrency`); when the user has no
+        account in it, the account is left empty so the import creates one. */
+    const decide = (evidence: CurrencyEvidence, accountType: AccountType) => {
+      const currency = detectCurrency(evidence, app.primaryCurrency);
+      return {
+        currency,
+        currencySource: (statesCurrency(evidence) ? 'detected' : 'fallback') as 'detected' | 'fallback',
+        accountId: rescopeAccount(accounts, currency, ''),
+        accountType,
+      };
+    };
 
     const added: PickedFile[] = [];
     for (const f of picked) {
@@ -130,9 +149,10 @@ export function ImportScreen() {
             continue;
           }
           const first = sheets[0];
+          const decision = decide(tableEvidence(first), 'Bank');
           added.push({
-            format: 'xlsx', ...shared(f.name), sheets, sheetIndex: 0,
-            mapping: guessMapping(first.headers),
+            format: 'xlsx', name: f.name, sheets, sheetIndex: 0,
+            mapping: guessMapping(first.headers), ...decision,
           });
         } catch (e) {
           setError(`“${f.name}” could not be read as an Excel workbook (${e instanceof Error ? e.message : 'unknown error'}).`);
@@ -142,24 +162,25 @@ export function ImportScreen() {
 
       const text = new TextDecoder('utf-8').decode(f.bytes);
       const format = detectFormat(text);
-      if (format === 'qif') added.push({ format: 'qif', ...shared(f.name), records: parseQif(text) });
-      else if (format === 'ofx') added.push({ format: 'ofx', ...shared(f.name), records: parseOfx(text) });
+      const accountType = detectAccountType(text);
+      if (format === 'qif') added.push({ format: 'qif', name: f.name, records: parseQif(text), ...decide({ text }, accountType) });
+      else if (format === 'ofx') added.push({ format: 'ofx', name: f.name, records: parseOfx(text), ...decide({ text }, accountType) });
       else if (format === 'json') {
         const table = parseJson(text);
         if (table === null) {
           setError(`“${f.name}” could not be read as JSON — no list of records was found in it.`);
           continue;
         }
-        added.push({ format: 'json', ...shared(f.name), table, mapping: guessMapping(table.headers) });
+        added.push({ format: 'json', name: f.name, table, mapping: guessMapping(table.headers), ...decide(tableEvidence(table), accountType) });
       } else {
         const table = parseCsv(text);
-        added.push({ format: 'csv', ...shared(f.name), table, mapping: guessMapping(table.headers) });
+        added.push({ format: 'csv', name: f.name, table, mapping: guessMapping(table.headers), ...decide(tableEvidence(table), accountType) });
       }
     }
     setFiles((prev) => [...prev, ...added]);
   };
 
-  const patchFile = (i: number, patch: Partial<{ currency: string; accountId: string; mapping: ColumnMapping }>) => {
+  const patchFile = (i: number, patch: Partial<{ currency: string; accountId: string; mapping: ColumnMapping; currencySource: 'detected' | 'fallback' | 'manual' }>) => {
     setFiles((prev) => prev.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   };
 
@@ -188,13 +209,17 @@ export function ImportScreen() {
 
   const importable = files.reduce((n, f, i) => n + (fileUsable(f) ? previews[i].rows.length : 0), 0);
   const skippedCount = previews.reduce((n, r) => n + r.skipped.length, 0);
-  const ready = files.length > 0 && files.every((f, i) => fileUsable(f) && f.accountId && previews[i].rows.length > 0);
+  // A file with no account yet is still ready: the import creates one in the
+  // file's currency, so a foreign-currency file is never a dead end.
+  const ready = files.length > 0 && files.every((f, i) => fileUsable(f) && previews[i].rows.length > 0);
 
   const run = () => {
     setError(null);
     const batches = files.map((f, i) => ({
       accountId: f.accountId,
       currency: f.currency,
+      accountType: f.accountType,
+      accountName: accountNameFor(f.currency),
       rows: previews[i].rows.map((r) => ({
         date: r.date,
         amount: r.amount,
@@ -231,8 +256,9 @@ export function ImportScreen() {
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <Text style={[s.lede, { color: p.text2 }]}>
         Import takes CSV, QIF, OFX, Excel and JSON files from another app — a bank export, a Wallet by
-        BudgetBakers export, a spreadsheet, a JSON dump. Add one or more files, say what currency
-        each is in and which account it goes into, check what the app read, then import.
+        BudgetBakers export, a spreadsheet, a JSON dump. Add one or more files and the app works out
+        each file's currency on its own, creating the account it needs, so you can just check what it
+        read and import.
       </Text>
 
       <SectionHead title="NOT SURE WHAT TO EXPECT?" />
@@ -300,23 +326,37 @@ export function ImportScreen() {
               <ListPicker
                 options={currencyOptions()}
                 value={f.currency}
-                onChange={(v) => patchFile(i, { currency: v, accountId: rescopeAccount(accounts, v, f.accountId) })}
+                onChange={(v) => patchFile(i, { currency: v, accountId: rescopeAccount(accounts, v, f.accountId), currencySource: 'manual' })}
                 placeholder="Pick a currency"
                 searchPlaceholder="Search currencies"
                 accessibilityLabel={`Currency of ${f.name}`}
               />
             </Field>
+            <Text style={[s.hint, { color: p.text3 }]}>
+              {f.currencySource === 'manual'
+                ? 'Set by you.'
+                : f.currencySource === 'detected'
+                  ? `Read from the file — ${nameFor(f.currency)}. Change it if that is wrong.`
+                  : `The file does not say, so this is your main currency (${f.currency}). Change it if the file is in another.`}
+            </Text>
 
             <Field label="Import into">
               <ListPicker
                 options={accountOptionsFor(f.currency)}
                 value={f.accountId}
                 onChange={(v) => patchFile(i, { accountId: v })}
-                placeholder={accountOptionsFor(f.currency).length === 0 ? `No ${f.currency} account — add one` : 'Pick an account'}
+                placeholder={accountOptionsFor(f.currency).length === 0 ? `New ${f.currency} account will be created` : 'Pick an account'}
                 searchPlaceholder="Search accounts"
                 accessibilityLabel={`Account for ${f.name}`}
               />
             </Field>
+            {accountOptionsFor(f.currency).length === 0 ? (
+              <Text style={[s.hint, { color: p.text3 }]}>
+                You have no {nameFor(f.currency)} account, so one is created for you — a
+                {' '}{f.accountType.toLowerCase()} account named “{accountNameFor(f.currency)}”. Its
+                {' '}amounts stay in {f.currency}, in their own ledger.
+              </Text>
+            ) : null}
 
             {f.format === 'qif' ? (
               <Text style={[s.hint, { color: p.text3 }]}>

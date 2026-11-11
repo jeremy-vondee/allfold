@@ -294,12 +294,18 @@ export function importTransactions(
 
 /** One file's rows and the account they go into. */
 export interface ImportBatch {
+  /** The account the rows go into. Empty means "none yet": the import creates
+      one in `currency`, so a foreign-currency file is never a dead end. */
   accountId: string;
   /** The currency the file's amounts are in. When set, it must match the
       account's currency: a pound file into a dollar account is refused rather
       than silently converted. Optional so an older caller (and the tests) can
       still import without declaring it. */
   currency?: string;
+  /** The type for an account the import creates. Defaults to 'Bank'. */
+  accountType?: AccountType;
+  /** The name for an account the import creates. Defaults to "<Currency> account". */
+  accountName?: string;
   rows: readonly ImportTransactionInput[];
 }
 
@@ -310,16 +316,44 @@ export interface ImportBatch {
     one mutation rather than one per file — is what keeps a multi-file import
     atomic: every mutation in a single gesture would otherwise start from the
     same snapshot and the last would clobber the rest, and a failure on the third
-    file would leave the first two imported with no way to say so. */
+    file would leave the first two imported with no way to say so.
+
+    A batch with no account — the file is in a currency the user has no account
+    in — gets one created here, in the same write, so the rows have somewhere
+    honest to land instead of being booked into a different currency's account.
+    The account is created once per currency: two files in the same currency
+    share the one account, and a currency that already has an account uses it. */
 export function importFiles(
   d: LoadedData,
   batches: readonly ImportBatch[],
   createMissing = false,
 ): Result {
   let acc = d;
+  // Accounts created by this import, by currency, so two files in the same
+  // currency land in the same new account rather than making two.
+  const createdFor = new Map<string, string>();
+
   for (const b of batches) {
+    let accountId = b.accountId;
+
+    if (!accountId && b.currency !== undefined) {
+      accountId = createdFor.get(b.currency) ?? '';
+      if (!accountId) {
+        const r = addAccountWithWallet(acc, {
+          name: b.accountName?.trim() || `${nameFor(b.currency)} account`,
+          emoji: flagFor(b.currency),
+          type: b.accountType ?? 'Bank',
+          currency: b.currency,
+        });
+        if (!r.ok) return r;
+        acc = r.data;
+        accountId = acc.accounts[acc.accounts.length - 1].id;
+        createdFor.set(b.currency, accountId);
+      }
+    }
+
     if (b.currency !== undefined) {
-      const account = acc.accounts.find((a) => a.id === b.accountId);
+      const account = acc.accounts.find((a) => a.id === accountId);
       if (!account) return fail('That account does not exist.');
       if (account.currency !== b.currency) {
         return fail(
@@ -329,7 +363,7 @@ export function importFiles(
         );
       }
     }
-    const r = importTransactions(acc, b.accountId, b.rows, createMissing);
+    const r = importTransactions(acc, accountId, b.rows, createMissing);
     if (!r.ok) return r;
     acc = r.data;
   }

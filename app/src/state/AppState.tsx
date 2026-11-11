@@ -580,6 +580,18 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     });
   };
 
+  /** Make sure a currency is one of the user's ledgers. Rejects a code the app
+      cannot label, rather than storing an amount it can never convert or name. */
+  const ensureCurrency = (c: CurrencyCode) => {
+    if (!isKnownCurrency(c)) return;
+    setActive((prev) => {
+      if (prev.includes(c)) return prev;
+      const next = [...prev, c];
+      kv.set(K.active, next.join(','));
+      return next;
+    });
+  };
+
   const value: AppState = {
     data,
     rates,
@@ -620,7 +632,18 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     addTransaction: (input) => apply((d) => addTransactionOp(d, input)),
     editTransaction: (id, patch) => apply((d) => editTransactionOp(d, id, patch)),
     deleteTransaction: (id) => apply((d) => deleteTransactionOp(d, id)),
-    importFiles: (batches, createMissing) => apply((d) => importFilesOp(d, batches, createMissing)),
+    importFiles: (batches, createMissing) => {
+      const result = apply((d) => importFilesOp(d, batches, createMissing));
+      // A file in a currency the user keeps no ledger for still creates an
+      // account in it (see `importFiles`), and that currency should then appear
+      // as one of their ledgers rather than only as an account's home. Adding it
+      // here keeps the two in step: the account exists, so the ledger it sits in
+      // is one of the user's own.
+      if (result.ok) {
+        for (const b of batches) if (b.currency) ensureCurrency(b.currency as CurrencyCode);
+      }
+      return result;
+    },
 
     addTransfer: (input) => apply((d) => addTransferOp(d, input)),
     editTransfer: (id, patch) => apply((d) => editTransferOp(d, id, patch)),
@@ -693,17 +716,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     displayCurrency,
 
     activeCurrencies,
-    addCurrency: (c) => {
-      // Reject a code the app cannot label, rather than storing an amount it can
-      // never convert or name.
-      if (!isKnownCurrency(c)) return;
-      setActive((prev) => {
-        if (prev.includes(c)) return prev;
-        const next = [...prev, c];
-        kv.set(K.active, next.join(','));
-        return next;
-      });
-    },
+    addCurrency: ensureCurrency,
     removeCurrency: (c) => {
       setActive((prev) => {
         // Removing the last ledger is not allowed, and neither is removing the

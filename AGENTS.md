@@ -1425,13 +1425,21 @@ an amount, or a quantity and a price, is refused by name.
   PWA has no background process, a notice is raised while the app is open, not
   pushed to a closed app.
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
-  at once and asks the currency of each. Each format has a **downloadable sample
-  file** — one small valid file, built by `logic/samples.ts` from the same
-  generators the tests use — so the user can see the shape before trying their
-  own. A sample is a file to look at, not data in the ledger. The samples are
-  offered on the import screen, and on the Wallets home screen while the ledger is
-  still empty (the `TrySampleCard`), so a first-time user can download one and
-  open Import without going through Settings.
+  at once and **works out each file's currency from the file itself** — an OFX
+  `<CURDEF>` tag, a currency column or code in a header, or a currency symbol on
+  the amounts — rather than asking. When the detected currency has no account yet,
+  the import **creates one**: a wallet and an account in that currency, the account
+  typed from the file (a QIF `!Type:Bank` / `!Type:CCard` / `!Type:Cash` section, or
+  an OFX bank statement, becomes a Bank / Credit card / Cash account, else Bank).
+  So a foreign-currency file is never a dead end, and its amounts land in their own
+  currency instead of being booked into the primary one. The detected currency and
+  account are shown and stay correctable before anything is written. Each format
+  has a **downloadable sample file** — one small valid file, built by
+  `logic/samples.ts` from the same generators the tests use — so the user can see
+  the shape before trying their own. A sample is a file to look at, not data in
+  the ledger. The samples are offered on the import screen, and on the Wallets
+  home screen while the ledger is still empty (the `TrySampleCard`), so a
+  first-time user can download one and open Import without going through Settings.
 - **Export and backup to a file is built** (phase 10a). Settings' "Export &
   backup" writes the whole dataset to a plain JSON file and restores one back,
   replacing what is on the device. The backup screen also offers a **sample

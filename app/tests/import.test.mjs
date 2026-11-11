@@ -15,9 +15,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  buildImport, buildImportFromOfx, buildImportFromQif, detectDelimiter, detectFormat, guessMapping,
-  isMappingUsable, parseAmount, parseCsv, parseDate, parseOfx, parseOfxDate, parseQif, parseQifDate,
-  accountsForCurrency, rescopeAccount,
+  buildImport, buildImportFromOfx, buildImportFromQif, detectAccountType, detectCurrency, detectDelimiter, detectFormat,
+  guessMapping, isMappingUsable, parseAmount, parseCsv, parseDate, parseOfx, parseOfxDate, parseQif, parseQifDate,
+  statesCurrency, accountNameFor, accountsForCurrency, rescopeAccount,
 } from '../src/logic/import.ts';
 
 /* ---------------- parsing ---------------- */
@@ -646,4 +646,148 @@ test('importing a GBP file into a USD account is refused, not silently converted
   assert.match(r.error, /British Pound/, 'names the file currency in words');
   assert.match(r.error, /US Dollar/, 'names the account currency in words');
   assert.doesNotMatch(r.error, /This file is in GBP/, 'no bare-code phrasing');
+});
+
+/* ---------------- working out the file's currency, and its account ----------------
+
+   Jeremy's ask: stop asking which currency a file is in, work it out, and when
+   the user has no account in it, make one — so a foreign-currency file is never a
+   dead end and its amounts are never booked into the primary currency. The worked
+   example is GBP primary and a cedi file. */
+
+test('detectCurrency reads an OFX CURDEF, whatever the fallback', () => {
+  const ofx = ['<OFX>', '<STMTRS>', '<CURDEF>GHS', '<BANKTRANLIST>', '</STMTRS>', '</OFX>'].join('\n');
+  assert.equal(detectCurrency({ text: ofx }, 'GBP'), 'GHS');
+});
+
+test('detectCurrency reads a currency column, cell by cell', () => {
+  const headers = ['Date', 'Amount', 'Currency'];
+  const rows = [['2026-03-04', '-12.40', 'GHS'], ['2026-03-05', '3000', 'GHS']];
+  assert.equal(detectCurrency({ headers, rows }, 'GBP'), 'GHS');
+});
+
+test('detectCurrency reads a code written into a header', () => {
+  assert.equal(detectCurrency({ headers: ['Date', 'Amount (GHS)', 'Payee'] }, 'GBP'), 'GHS');
+  assert.equal(detectCurrency({ headers: ['Date', 'Amount', 'Balance GBP'] }, 'USD'), 'GBP');
+});
+
+test('detectCurrency reads an unambiguous currency symbol on the amounts', () => {
+  assert.equal(detectCurrency({ cells: ['GH₵12.40', 'GH₵3,000.00'] }, 'GBP'), 'GHS');
+  assert.equal(detectCurrency({ cells: ['€12,40', '€3.000,00'] }, 'GBP'), 'EUR');
+});
+
+test('detectCurrency leaves an ambiguous symbol to the fallback', () => {
+  // "$" and "£" each stand for several currencies, so a lone one is not a decision.
+  assert.equal(detectCurrency({ cells: ['$12.40', '$3,000.00'] }, 'GBP'), 'GBP');
+  // …unless the user's own currency is one the symbol stands for.
+  assert.equal(detectCurrency({ cells: ['$12.40'] }, 'USD'), 'USD');
+  assert.equal(detectCurrency({ cells: ['£12.40'] }, 'GBP'), 'GBP');
+});
+
+test('detectCurrency falls back when the file says nothing', () => {
+  assert.equal(detectCurrency({ headers: ['Date', 'Amount', 'Payee'], cells: ['-12.40'] }, 'GBP'), 'GBP');
+});
+
+test('detectCurrency prefers the stated currency over a weaker hint', () => {
+  // A CURDEF outweighs a stray symbol, so the strongest evidence wins.
+  const ofx = '<CURDEF>GHS</CURDEF>';
+  assert.equal(detectCurrency({ text: ofx, cells: ['£12.40'] }, 'GBP'), 'GHS');
+});
+
+test('statesCurrency separates "the file said so" from "we assumed"', () => {
+  assert.equal(statesCurrency({ text: '<CURDEF>GHS' }), true);
+  assert.equal(statesCurrency({ headers: ['Amount (GHS)'] }), true);
+  assert.equal(statesCurrency({ cells: ['GH₵12.40'] }), true);
+  assert.equal(statesCurrency({ headers: ['Date', 'Amount'], cells: ['-12.40'] }), false);
+  // An ambiguous symbol is not the file stating anything.
+  assert.equal(statesCurrency({ cells: ['$12.40'] }), false);
+});
+
+test('detectAccountType reads the QIF section and the OFX card wrapper', () => {
+  assert.equal(detectAccountType('!Type:Bank\nD1/1/2026'), 'Bank');
+  assert.equal(detectAccountType('!Type:CCard\nD1/1/2026'), 'Credit card');
+  assert.equal(detectAccountType('!Type:Cash\nD1/1/2026'), 'Cash');
+  assert.equal(detectAccountType('<OFX>\n<CCACCTFROM><ACCTID>1</CCACCTFROM>'), 'Credit card');
+  assert.equal(detectAccountType('Date,Amount\n2026-03-04,-1'), 'Bank', 'a plain CSV is a bank account');
+  assert.equal(detectAccountType(undefined), 'Bank');
+});
+
+test('accountNameFor names a created account after its currency', () => {
+  assert.equal(accountNameFor('GHS'), 'Ghanaian Cedi account');
+});
+
+/* The worked example: GBP is the main currency, the import is in cedis, and the
+   user has no cedi account. The import detects GHS, creates the cedi wallet and
+   account, and lands the amounts in cedis — not in the primary currency. */
+test('a cedi file under a GBP primary creates a GHS account and keeps cedi amounts', async () => {
+  const { importFiles } = await import('../src/logic/mutate.ts');
+  // A cedi export states its currency — here in the header, "Amount (GHS)".
+  const csv = ['Date,Amount (GHS),Payee', '2026-03-04,-12.40,Chop bar', '2026-03-05,3000,Salary'].join('\n');
+  const table = parseCsv(csv);
+  const currency = detectCurrency({ headers: table.headers, rows: table.rows, cells: table.rows.flat() }, 'GBP');
+  assert.equal(currency, 'GHS', 'the file is read as cedis, not the GBP primary');
+  assert.equal(statesCurrency({ headers: table.headers }), true, 'the file said so');
+
+  const built = buildImport(table, guessMapping(table.headers), currency, []);
+  assert.equal(built.rows.length, 2);
+
+  // The ledger has a GBP account and nothing in cedis.
+  const d = {
+    wallets: [{ id: 'w_gbp', name: 'Everyday', emoji: '💳', tint: '#2f6bff', note: '', currency: 'GBP' }],
+    categories: [],
+    accounts: [{ id: 'a_gbp', walletId: 'w_gbp', name: 'Monzo', emoji: '🟠', type: 'Bank', currency: 'GBP', balance: 100 }],
+    transactions: [], holdings: [], transfers: [], trades: [], budgets: [], planned: [],
+  };
+  // The screen leaves the account empty when there is none in the file's currency.
+  assert.equal(rescopeAccount(d.accounts, currency, ''), '', 'no cedi account yet');
+
+  const r = importFiles(
+    d,
+    [{ accountId: '', currency, accountType: detectAccountType(csv), accountName: accountNameFor(currency), rows: built.rows }],
+    true,
+  );
+  assert.equal(r.ok, true, JSON.stringify(r));
+
+  // A GHS wallet and account were created, and the GBP account was left alone.
+  const ghsWallet = r.data.wallets.find((w) => w.currency === 'GHS');
+  assert.ok(ghsWallet, 'a cedi wallet was created');
+  const ghsAccount = r.data.accounts.find((a) => a.currency === 'GHS');
+  assert.ok(ghsAccount, 'a cedi account was created');
+  assert.equal(ghsAccount.walletId, ghsWallet.id, 'the account sits in the cedi wallet');
+  assert.equal(ghsAccount.name, 'Ghanaian Cedi account');
+  assert.equal(ghsAccount.type, 'Bank');
+  assert.equal(r.data.accounts.find((a) => a.id === 'a_gbp').balance, 100, 'the GBP balance is untouched');
+
+  // The amounts are cedis: -12.40 + 3000 = 2987.60, in the cedi account.
+  assert.equal(ghsAccount.balance, 2987.6);
+  assert.equal(r.data.transactions.length, 2);
+  assert.ok(r.data.transactions.every((t) => t.accountId === ghsAccount.id), 'rows land in the cedi account');
+});
+
+test('two cedi files share the one cedi account the import creates', async () => {
+  const { importFiles } = await import('../src/logic/mutate.ts');
+  const d = { wallets: [], categories: [], accounts: [], transactions: [], holdings: [], transfers: [], trades: [], budgets: [], planned: [] };
+  const row = (amount) => ({ date: '2026-03-04', amount, payee: 'X', cat: '' });
+  const r = importFiles(d, [
+    { accountId: '', currency: 'GHS', rows: [row(-10)] },
+    { accountId: '', currency: 'GHS', rows: [row(-5)] },
+  ], false);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.accounts.length, 1, 'one cedi account, not two');
+  assert.equal(r.data.wallets.length, 1, 'one cedi wallet, not two');
+  assert.equal(r.data.accounts[0].balance, -15);
+});
+
+test('an existing account in the file currency is used, not a new one', async () => {
+  const { importFiles } = await import('../src/logic/mutate.ts');
+  const d = {
+    wallets: [{ id: 'w', name: 'Cedi', emoji: '🇬🇭', tint: '#2f6bff', note: '', currency: 'GHS' }],
+    categories: [],
+    accounts: [{ id: 'a_ghs', walletId: 'w', name: 'GTBank', emoji: '🇬🇭', type: 'Bank', currency: 'GHS', balance: 0 }],
+    transactions: [], holdings: [], transfers: [], trades: [], budgets: [], planned: [],
+  };
+  const r = importFiles(d, [{ accountId: 'a_ghs', currency: 'GHS', rows: [{ date: '2026-03-04', amount: -10, payee: 'X', cat: '' }] }], false);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.accounts.length, 1, 'no second account was made');
+  assert.equal(r.data.accounts[0].balance, -10);
 });

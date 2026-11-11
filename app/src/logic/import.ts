@@ -21,8 +21,8 @@
    testable in plain Node with no DOM: a file's bytes in, rows out. The DOM only
    appears at the very edge, where a file is read. */
 
-import type { CurrencyCode } from '../types.ts';
-import { decimalsFor } from '../data/currencies.ts';
+import type { AccountType, CurrencyCode } from '../types.ts';
+import { ALL_CURRENCIES, currencyInfo, decimalsFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
 
 /** The text file formats the importer can read.
 
@@ -516,6 +516,164 @@ export function rescopeAccount(
   const matching = accountsForCurrency(accounts, currency);
   if (matching.some((a) => a.id === currentId)) return currentId;
   return matching[0]?.id ?? '';
+}
+
+/* ---------------- working out a file's currency ---------------- */
+
+/** The evidence a file offers about its own currency.
+
+    A file's rows are amounts in one currency, and the file usually says which,
+    in one of four ways — so the importer reads them rather than asking. `text`
+    is the raw file, for the one format that names its currency outright (an OFX
+    `<CURDEF>` tag); `headers` and `rows`/`cells` are the table a CSV, JSON or
+    Excel file gives, scanned for a currency code or a currency symbol. */
+export interface CurrencyEvidence {
+  /** The file's raw text, for an OFX `<CURDEF>` tag. */
+  text?: string;
+  /** Column headers, scanned for a currency code (e.g. "Amount (GHS)"). */
+  headers?: readonly string[];
+  /** The rows, so a dedicated currency column can be read cell by cell. */
+  rows?: readonly (readonly string[])[];
+  /** A flat sample of the cells, scanned for a currency symbol on the amounts. */
+  cells?: readonly string[];
+}
+
+/** A currency symbol that is a glyph (not plain letters) to the codes it stands
+    for. A letter-only "symbol" ("Rs", "kr", "FCFA") is left out: it is too easy
+    to read by accident, and the codes it stands for are ambiguous anyway. The
+    bare cedi sign is added by hand because the generated table writes "GH₵". */
+const SYMBOL_TO_CODES: ReadonlyMap<string, readonly CurrencyCode[]> = (() => {
+  const m = new Map<string, CurrencyCode[]>();
+  const add = (symbol: string, code: CurrencyCode) => {
+    const list = m.get(symbol) ?? [];
+    if (!list.includes(code)) list.push(code);
+    m.set(symbol, list);
+  };
+  for (const code of ALL_CURRENCIES) {
+    const symbol = currencyInfo(code)?.symbol ?? '';
+    if (symbol && /[^\p{L}\p{N}\s]/u.test(symbol)) add(symbol, code);
+  }
+  add('₵', 'GHS');
+  return m;
+})();
+
+const KNOWN_CODES: ReadonlySet<string> = new Set(ALL_CURRENCIES);
+
+/** Every currency code a string names, as whole upper-case words. A code has to
+    be written the way ISO writes it, so a header "All" or "Top" is not read as
+    the Lek or the Paʻanga; "(GBP)" and "GHS amount" are. */
+function codesIn(text: string): string[] {
+  const found: string[] = [];
+  for (const token of text.split(/[^A-Za-z]+/)) {
+    if (token.length === 3 && token === token.toUpperCase() && KNOWN_CODES.has(token)) found.push(token);
+  }
+  return found;
+}
+
+/** The header index of a column that names a currency, or -1. */
+function currencyColumn(headers: readonly string[]): number {
+  return headers.findIndex((h) => /^\s*(currency|ccy|cur)\s*$/i.test(h));
+}
+
+/** Work out a file's currency, or `fallback` when the file does not say.
+
+    The evidence is weighed, not read in order, so the strongest wins: an OFX
+    `<CURDEF>` is the file stating its currency outright; a currency column or a
+    code in a header is the file naming it; a currency symbol on the amounts is
+    the file showing it. An **ambiguous** symbol — "$" and "£" each stand for
+    several currencies — only settles the question when the fallback is one of
+    them, so a sterling file read with a sterling primary stays sterling rather
+    than being guessed into the dollar. When nothing settles it, the fallback
+    (the user's primary currency) is returned, which is the same starting point
+    the screen used before, but now the file gets to overrule it. */
+export function detectCurrency(ev: CurrencyEvidence, fallback: CurrencyCode): CurrencyCode {
+  const scores = new Map<CurrencyCode, number>();
+  const add = (code: CurrencyCode, weight: number) => scores.set(code, (scores.get(code) ?? 0) + weight);
+
+  // 1. OFX states its currency outright.
+  const curdef = ev.text?.match(/<CURDEF>\s*([A-Za-z]{3})/i)?.[1];
+  if (curdef && isKnownCurrency(curdef.toUpperCase())) add(curdef.toUpperCase(), 100);
+
+  // 2. A dedicated currency column names it, cell by cell.
+  if (ev.headers && ev.rows) {
+    const col = currencyColumn(ev.headers);
+    if (col !== -1) {
+      for (const row of ev.rows) {
+        const code = (row[col] ?? '').trim().toUpperCase();
+        if (KNOWN_CODES.has(code)) add(code, 90);
+      }
+    }
+  }
+
+  // 3. A code written into a header — "Amount (GHS)", "Balance GBP".
+  for (const h of ev.headers ?? []) for (const code of codesIn(h)) add(code, 70);
+
+  // 4. A currency symbol on the amounts.
+  const symbols = new Set<string>();
+  for (const cell of ev.cells ?? []) {
+    for (const symbol of SYMBOL_TO_CODES.keys()) if (cell.includes(symbol)) symbols.add(symbol);
+  }
+  for (const symbol of symbols) {
+    const codes = SYMBOL_TO_CODES.get(symbol) ?? [];
+    if (codes.length === 0) continue;
+    if (codes.length === 1) add(codes[0], 60);
+    else if (codes.includes(fallback)) add(fallback, 60); // an ambiguous symbol, settled by the user's own currency
+    else for (const code of codes) add(code, 30); // ambiguous and not the user's — leave it to the fallback
+  }
+
+  let best: CurrencyCode | null = null;
+  let bestScore = 0;
+  let tie = false;
+  for (const [code, score] of scores) {
+    if (score > bestScore) { best = code; bestScore = score; tie = false; }
+    else if (score === bestScore && code !== best) tie = true;
+  }
+  // A tie is not a decision: fall back to the user's own currency rather than
+  // pick one of two equally-supported codes arbitrarily.
+  if (best === null || bestScore === 0 || tie) return fallback;
+  return best;
+}
+
+/** True when the file itself says which currency it is in — an OFX `<CURDEF>`,
+    a currency column, a code in a header, or an unambiguous symbol — as opposed
+    to the detector merely falling back to the user's primary currency. The screen
+    uses this to say "read from the file" versus "assumed; change it if wrong". */
+export function statesCurrency(ev: CurrencyEvidence): boolean {
+  if (ev.text && /<CURDEF>\s*[A-Za-z]{3}/i.test(ev.text)) return true;
+  if (ev.headers && ev.rows) {
+    const col = currencyColumn(ev.headers);
+    if (col !== -1 && ev.rows.some((row) => KNOWN_CODES.has((row[col] ?? '').trim().toUpperCase()))) return true;
+  }
+  for (const h of ev.headers ?? []) if (codesIn(h).length > 0) return true;
+  for (const cell of ev.cells ?? []) {
+    for (const [symbol, codes] of SYMBOL_TO_CODES) {
+      if (cell.includes(symbol) && codes.length === 1) return true;
+    }
+  }
+  return false;
+}
+
+/** The account type a file's own account section names, or 'Bank'.
+
+    QIF opens each section with `!Type:Bank` / `!Type:CCard` / `!Type:Cash`, and
+    OFX wraps a card statement in `<CCACCTFROM>` — that is the file's own account
+    category, so an account created for it is typed to match rather than assumed
+    to be a bank. A file that names no type (a plain CSV) is a bank account. */
+export function detectAccountType(text: string | undefined): AccountType {
+  if (!text) return 'Bank';
+  const qif = text.match(/^\s*!\s*type:\s*(\w+)/im)?.[1]?.toLowerCase();
+  if (qif === 'ccard' || qif === 'creditcard' || qif === 'credit') return 'Credit card';
+  if (qif === 'cash') return 'Cash';
+  if (qif === 'bank' || qif === 'invst' || qif === 'oth') return 'Bank';
+  if (/<CCACCTFROM\b/i.test(text)) return 'Credit card';
+  return 'Bank';
+}
+
+/** The name to give an account created for a file in this currency, so a new
+    "Ghanaian Cedi account" reads as one of the user's own rather than as
+    "Imported". */
+export function accountNameFor(currency: CurrencyCode): string {
+  return `${nameFor(currency)} account`;
 }
 
 /** Turn mapped table rows into transactions for one account's currency.
