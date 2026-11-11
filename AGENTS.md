@@ -456,12 +456,28 @@ They do no I/O and read no React state, so they are tested directly in
   a real back-stack. An editor is reachable from more than one screen (a holding
   from Invest *and* from an account), so it must not assume where it came from.
 - **The add sheet is a modal on the same back-stack, not a `Root` flag.** It rides
-  the stack as a route (`{ name: 'add' }`) exactly like an editor, so a screen
+  the stack as a route (`{ name: 'add', id }`) exactly like an editor, so a screen
   pushed from inside it — the category manager, via the gear on the Category field
   — lands on top and Back returns to the sheet, not to the tab behind it. When the
   sheet was a boolean in `Root`, the gear had to *close* the sheet to make room for
   the manager, so Back dropped the user onto the tab with their half-filled form
-  gone. Keep the sheet on the stack; do not reintroduce an `adding` flag.
+  gone. Keep the sheet on the stack; do not reintroduce an `adding` flag. The
+  route `id` carries the sheet's mode (`''` for the transaction form, `instrument`
+  for the picker), so a screen pushed *over* it and popped back reopens the sheet
+  on the form the user left it on — the sheet unmounts while the pushed screen is
+  on top, so local mode state would reset to the transaction form.
+- **A prerequisite editor opened from the sheet leaves the sheet on the stack.**
+  The sheet's Investment picker hands off to the holding editor, which needs an
+  investment account (and an account needs a wallet). `pickInstrument` and
+  `addOffMarket` in `AddSheet.tsx` close the sheet (`onClose`) **only when they
+  are actually handing off** to `editHolding`; when a prerequisite is missing they
+  push the prerequisite editor and leave the sheet in place, so saving or
+  cancelling the account returns to the sheet the user was working in. Closing the
+  sheet first (which the flow used to do, before pushing the prerequisite) popped
+  it before the prerequisite existed, so creating the account stranded the user on
+  the tab behind it with the investment they had just picked gone. The Invest
+  tab's own empty-state CTA (`InvestScreen.tsx`) has no sheet to preserve and
+  pushes the same prerequisite editors directly.
 - **A new wallet with no accounts still shows**, labelled "No accounts yet" —
   filtering empty wallets out made a freshly created wallet vanish.
 - **Holdings show for an Investment account even when it is empty**, otherwise
@@ -1409,16 +1425,21 @@ sheet's title says which kind is being added.
 **The hand-entry form's shape is one rule, not a field-by-field guess.**
 `logic/instrumentFields.ts` (`instrumentFields`) is the single answer to which
 groups a kind shows: a term kind shows its terms; a fund or money-market line
-earns a rate and keeps its quantity and price; only an equity — a Stock, an ETF
-and a Fund — is offered a **Sector**, because a coin and a money-market line have
-no industry (their "sector" would only restate their kind) and a term has no
-slice. The holding editor and the trade form both read it, so they cannot drift
-apart about what a kind needs. A trade is a unit-price buy or sell, so its form
-offers only the **quoted** kinds (`QUOTED_KINDS`) — a fixed deposit or a bill has
-no unit price to trade and is not in its picker. The title names the kind for
-every kind ("Add ETF", "Add money market"), upper-casing an acronym
+earns a rate; only an equity — a Stock, an ETF and a Fund — is offered a
+**Sector**, because a coin and a money-market line have no industry (their
+"sector" would only restate their kind) and a term has no slice. The sizing group
+(`position`) is the amount invested plus, for a unit-priced instrument, the
+quantity and the two prices (`units`); a **mutual fund** is the one quoted kind
+entered by the amount alone — a saver knows "I put £500 in", not how many units
+it bought, so `units` is false for `Fund` and the quantity/price fields are not
+asked for. The holding editor and the trade form both read it, so they cannot
+drift apart about what a kind needs. A trade is a unit-price buy or sell, so its
+form offers only the **quoted** kinds (`QUOTED_KINDS`) — a fixed deposit or a
+bill has no unit price to trade and is not in its picker. The title names the
+kind for every kind ("Add ETF", "Add money market"), upper-casing an acronym
 (`kindTitleCase`). This is the answer to "the add by hand form is showing stock
-entries": the leak was a Sector field shown for kinds that have no industry.
+entries": the leak was a Sector field shown for kinds that have no industry, and
+the mutual-fund unit fields are the same leak one kind over.
 
 **A hand-entered kind counts before the symbol does.** In hand-entry, `picked` is
 null until the required fields are typed, so `activeKind` falls back to the typed

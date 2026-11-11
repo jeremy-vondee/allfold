@@ -27,18 +27,37 @@ import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
 import type { CurrencyCode, HoldingKind, Instrument } from '../types';
 
-type Mode = 'transaction' | 'transfer' | 'instrument';
+export type Mode = 'transaction' | 'transfer' | 'instrument';
 /** The entry kind shown as one row of chips at the top of the sheet. Expense,
     Income and Transfer are the same idea — a movement of money — so they sit
     together rather than being split across two tabs. */
 type Kind = 'Expense' | 'Income' | 'Transfer';
 
-export function AddSheet({ onClose }: { onClose: () => void }) {
+/** The mode a route id names, for the sheet to open on. The id is `''` for the
+    transaction form and the mode's own name otherwise, so a sheet pushed over
+    and popped back returns to the form the user was in. */
+export function modeFromRouteId(id: string): Mode {
+  return id === 'instrument' || id === 'transfer' ? id : 'transaction';
+}
+
+/** The route id that names a mode — the inverse of `modeFromRouteId`. */
+export function routeIdForMode(mode: Mode): string {
+  return mode === 'transaction' ? '' : mode;
+}
+
+export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: () => void; initialMode?: Mode }) {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
   const drag = useSheetDrag(onClose);
-  const [mode, setMode] = useState<Mode>('transaction');
+  // The mode is held on the route, not in local state, so that a screen pushed
+  // *over* the sheet — the prerequisite account editor, the category manager —
+  // and popped back reopens the sheet on the form the user left it on. Local
+  // state would reset to the transaction form, because the sheet unmounts while
+  // the pushed screen is on top. The kind chip row keeps its own state: it never
+  // pushes a screen, so nothing can lose it.
+  const mode = initialMode;
+  const setMode = (m: Mode) => nav.replace({ name: 'add', id: routeIdForMode(m) });
   const [kind, setKind] = useState<Kind>('Expense');
 
   // Picking an instrument is the whole point of the sheet's Investment mode, so
@@ -46,13 +65,19 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   // can only look at. The prerequisite is the same one the Invest tab guards:
   // a holding needs an investment account, and an account needs a wallet, so a
   // fresh install is walked through both instead of landing on a dead end.
-  // The catalogue entry's own kind rides along, so the editor opens on the form
-  // that fits it — a stock on the sizing fields, a fund the same.
+  //
+  // The sheet is closed **only when it is actually handing off** to the holding
+  // editor. When a prerequisite is missing there is nothing to hand off to yet,
+  // so the sheet stays on the stack and the prerequisite editor opens over it —
+  // saving or cancelling then returns to the sheet the user was working in.
+  // Closing it first (which the whole flow used to do) popped the sheet before
+  // the prerequisite existed, so creating the account landed the user on the tab
+  // behind it with the investment they had just picked gone.
   const pickInstrument = (inst: Instrument) => {
-    onClose();
     const needs = investPrerequisite(app.data);
     if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
     if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
+    onClose();
     nav.push({ name: 'editHolding', id: `new:::${inst.kind}:${inst.symbol}` });
   };
 
@@ -61,12 +86,14 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   // opens the holding editor already in hand-entry, so the user types the thing
   // rather than hunting the catalogue for a near-match to rename. The optional
   // kind seeds the form, so "Add a fixed deposit" lands on the term fields rather
-  // than on a stock's sizing fields the user then has to change.
+  // than on a stock's sizing fields the user then has to change. Same
+  // prerequisite handling as `pickInstrument`: the sheet stays put until the
+  // editor it is handing off to can actually open.
   const addOffMarket = (kind?: HoldingKind) => {
-    onClose();
     const needs = investPrerequisite(app.data);
     if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
     if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
+    onClose();
     nav.push({ name: 'editHolding', id: `new:::${kind ?? ''}::off` });
   };
 

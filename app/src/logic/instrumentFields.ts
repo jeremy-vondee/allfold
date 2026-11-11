@@ -51,8 +51,17 @@ export interface InstrumentFields {
   symbol: boolean;
   /** The industry sector, for the sector view. Equity instruments only. */
   sector: boolean;
-  /** Quantity, cost and price — how a quoted position is sized. */
+  /** The sizing group: the amount invested, and — for a unit-priced instrument —
+      the quantity and prices beside it. A quoted kind has it; a fixed-term
+      investment does not, its terms standing in its place. */
   position: boolean;
+  /** The unit fields inside the sizing group — quantity, average price paid and
+      current price. Asked for a unit-priced instrument (a share, an ETF, a
+      money-market line, a coin) but not for a **mutual fund**, which is entered
+      by the amount invested and its rate: a saver thinks "I put £500 in", not
+      "I hold 37.3 units at £13.40", so the unit fields would ask for figures the
+      user has no reason to have to hand. */
+  units: boolean;
   /** The annual rate and its posting schedule. A fund or a money-market line. */
   income: boolean;
   /** Principal, rate-or-discount and dates. A fixed deposit or a treasury bill. */
@@ -62,10 +71,15 @@ export interface InstrumentFields {
 /** The fields to show for a kind. The single answer the form reads. */
 export function instrumentFields(kind: HoldingKind): InstrumentFields {
   const terms = isTermKind(kind);
+  const position = !terms;
   return {
     symbol: !terms,
     sector: hasSector(kind),
-    position: !terms,
+    position,
+    // A mutual fund is the one quoted kind entered by amount alone. Every other
+    // quoted kind — a share, an ETF, a money-market line, a coin — is sized by
+    // the unit, so its quantity and prices are asked for.
+    units: position && kind !== 'Fund',
     income: !terms && isIncomeKind(kind),
     terms,
   };

@@ -1572,27 +1572,35 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
         </FieldGroup>
       ) : (
         <FieldGroup label="The position">
-          {/* Four fields, two of them the cost basis. The amount is the one people
-              think in ("I invested £500"), so it comes first; fill in either the
-              quantity or the average paid beside it and the other follows. The
-              current price is separate — what the position is worth, not what it
-              cost — and a position with only an amount is saved as one unit that
-              cost it. */}
+          {/* The amount is the one figure people think in ("I invested £500"),
+              so it is always asked for. Beside it, a unit-priced instrument asks
+              for the quantity and the prices that size it — fill in either the
+              quantity or the average paid and the other follows, and a position
+              with only an amount is saved as one unit that cost it. A **mutual
+              fund** is the exception: it is entered by the amount alone, because
+              a saver knows what they put in, not how many units it bought, so
+              the unit fields are not asked for (see logic/instrumentFields.ts).
+              The current price is separate — what the position is worth, not what
+              it cost. */}
           <Field label={`Amount invested · ${picked?.currency ?? app.primaryCurrency}`}>
             <TextField value={amount} onChangeText={onAmount} keyboardType="decimal-pad" placeholder="e.g. 500" />
           </Field>
 
-          <Field label="Quantity">
-            <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
-          </Field>
+          {fields.units ? (
+            <>
+              <Field label="Quantity">
+                <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
+              </Field>
 
-          <Field label="Average price paid">
-            <TextField value={avg} onChangeText={onAvg} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
-          </Field>
+              <Field label="Average price paid">
+                <TextField value={avg} onChangeText={onAvg} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
+              </Field>
 
-          <Field label="Current price">
-            <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 14.00" />
-          </Field>
+              <Field label="Current price">
+                <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 14.00" />
+              </Field>
+            </>
+          ) : null}
         </FieldGroup>
       )}
 

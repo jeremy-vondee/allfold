@@ -38,6 +38,25 @@ test('a fund and a money-market line earn a rate, and are still quoted positions
   }
 });
 
+test('a mutual fund is entered by amount alone, with no unit fields', () => {
+  // A saver knows what they put in, not how many units it bought, so the
+  // quantity and the two prices are not asked for. The amount and the rate are.
+  const f = instrumentFields('Fund');
+  assert.equal(f.units, false, 'a mutual fund has no unit fields');
+  assert.equal(f.position, true, 'it is still sized — by the amount invested');
+  assert.equal(f.income, true, 'and it still earns a rate');
+
+  // Every other quoted kind keeps its unit fields: a share, an ETF, a
+  // money-market line and a coin are all bought and sold by the unit.
+  for (const kind of ['Stock', 'ETF', 'Money market', 'Crypto']) {
+    assert.equal(instrumentFields(kind).units, true, `${kind} is sized by the unit`);
+  }
+  // A term kind has neither the unit fields nor the sizing group at all.
+  for (const kind of ['Fixed deposit', 'Treasury bill']) {
+    assert.equal(instrumentFields(kind).units, false, `${kind} has no unit fields`);
+  }
+});
+
 test('only an equity is filed under an industry sector', () => {
   for (const kind of KINDS) {
     const expected = ['Stock', 'ETF', 'Fund'].includes(kind);
