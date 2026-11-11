@@ -18,7 +18,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -241,7 +241,10 @@ export function HoldingScreen({ id }: { id: string }) {
         <>
           <SectionHead title="TRADES" />
           <Card>
-            {trades.map((t, i) => (
+            <CappedList
+              items={trades}
+              moreLabel="trade"
+              render={(t, i) => (
               <Row
                 key={t.id}
                 last={i === trades.length - 1}
@@ -284,7 +287,8 @@ export function HoldingScreen({ id }: { id: string }) {
                   ) : undefined
                 }
               />
-            ))}
+              )}
+            />
           </Card>
         </>
       ) : null}

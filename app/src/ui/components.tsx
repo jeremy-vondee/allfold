@@ -12,7 +12,7 @@
    - the hero is a flat brand-blue panel, not a plain card, and its green/red are
      lifted for a coloured background. */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Animated,
   Pressable,
@@ -188,6 +188,59 @@ export function Row({
     >
       {body}
     </Pressable>
+  );
+}
+
+/** A list of `Row`s that renders only as many as the eye can reach, and grows a
+    screenful at a time.
+
+    A ledger a user has just imported can hold thousands of transactions, and
+    React Native has no `FlatList` here (the app is a `ScrollView` per screen), so
+    mapping the whole list mounted every row at once: opening a 3,000-row account
+    built ~30,000 nodes in one commit and froze the screen for seconds, which is
+    what "the buttons are slow" turned out to be — the tap landed while the thread
+    was busy. Capping the first render and revealing the rest on demand keeps the
+    DOM proportional to what is on screen.
+
+    The cap is a *view* limit, never a data one: nothing is dropped, the count of
+    what is held back is shown, and "Show more" adds another screenful. */
+export function CappedList<T>({
+  items,
+  render,
+  initial = 50,
+  step = 50,
+  moreLabel,
+}: {
+  items: readonly T[];
+  render: (item: T, index: number) => React.ReactNode;
+  /** How many rows the first paint shows. */
+  initial?: number;
+  /** How many more each "Show more" reveals. */
+  step?: number;
+  /** Names the rows, for the count and the reveal button ("transaction"). */
+  moreLabel: string;
+}) {
+  const { palette: p } = useTheme();
+  const [shown, setShown] = useState(initial);
+  const visible = items.slice(0, shown);
+  const remaining = items.length - visible.length;
+  return (
+    <>
+      {visible.map((item, i) => render(item, i))}
+      {remaining > 0 ? (
+        <Pressable
+          onPress={() => setShown((n) => n + step)}
+          accessibilityRole="button"
+          accessibilityLabel={`Show ${Math.min(step, remaining)} more of ${remaining} remaining ${moreLabel}${remaining === 1 ? '' : 's'}`}
+          style={s.moreBtn}
+        >
+          <Text style={[s.moreText, { color: p.accent }]}>
+            Show {Math.min(step, remaining)} more · {remaining} {moreLabel}
+            {remaining === 1 ? '' : 's'} hidden
+          </Text>
+        </Pressable>
+      ) : null}
+    </>
   );
 }
 
@@ -459,6 +512,8 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowLast: { borderBottomWidth: 0 },
+  moreBtn: { paddingVertical: 14, alignItems: 'center' },
+  moreText: { fontSize: type.label, fontFamily: font.bold },
   rowMeta: { flex: 1, minWidth: 0 },
   rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   rowTitle: { fontSize: type.body, fontFamily: font.bold },

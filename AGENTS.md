@@ -631,6 +631,16 @@ These have all bitten. Each cost real debugging time.
 
 ### UI and layout
 
+- **Long lists render through `CappedList`, never a bare `.map`.** The app has no
+  `FlatList` (each screen is a `ScrollView`), so mapping a whole ledger mounted
+  every row: opening an account with a just-imported 3,000-row history built
+  ~30,000 nodes in one commit and froze the screen for seconds — taps that landed
+  during the freeze were swallowed, which is what "the buttons are slow" turned out
+  to be. `CappedList` (`ui/components.tsx`) paints the first 50 rows and reveals 50
+  more per "Show more", showing how many are held back. The cap is a *view* limit,
+  never a data one. Use it for any list that can grow without bound — account and
+  currency transactions, a holding's trades. A list already bounded by the logic
+  (Reports caps its own rows at 40; the import preview shows 8) needs no change.
 - **The add button floats above the bar, not inside it.** It is a 64px circle
   pinned to `bottom: metric.tabbar, right: 18`, so its underside sits exactly on
   the bar's top edge and it overlaps nothing. This replaced the old design where

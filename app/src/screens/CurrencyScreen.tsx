@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { Avatar, CappedList, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
@@ -113,30 +113,34 @@ export function CurrencyScreen({ id }: { id: string }) {
         {tx.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>Nothing in this currency this month.</Text>
         ) : (
-          tx.map((t, i) => {
-            const c = categoryById(data, t.cat);
-            return (
-              <Row
-                key={t.id}
-                last={i === tx.length - 1}
-                onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
-                avatar={<Avatar label={c.emoji} />}
-                title={t.payee}
-                subtitle={`${categoryName(data, t.cat)} · ${t.date}`}
-                amount={
-                  <Figure text={figure(t.amount, cur, ROW_ROOM)}
-                    numberOfLines={1}
-                    style={{
-                      fontSize: type.body,
-                      fontFamily: font.bold,
-                      color: t.amount < 0 ? p.neg : p.pos,
-                      fontVariant: ['tabular-nums'],
-                    }}
-                   />
-                }
-              />
-            );
-          })
+          <CappedList
+            items={tx}
+            moreLabel="transaction"
+            render={(t, i) => {
+              const c = categoryById(data, t.cat);
+              return (
+                <Row
+                  key={t.id}
+                  last={i === tx.length - 1}
+                  onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
+                  avatar={<Avatar label={c.emoji} />}
+                  title={t.payee}
+                  subtitle={`${categoryName(data, t.cat)} · ${t.date}`}
+                  amount={
+                    <Figure text={figure(t.amount, cur, ROW_ROOM)}
+                      numberOfLines={1}
+                      style={{
+                        fontSize: type.body,
+                        fontFamily: font.bold,
+                        color: t.amount < 0 ? p.neg : p.pos,
+                        fontVariant: ['tabular-nums'],
+                      }}
+                     />
+                  }
+                />
+              );
+            }}
+          />
         )}
       </Card>
 
