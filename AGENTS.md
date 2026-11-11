@@ -399,6 +399,16 @@ Two gotchas found while testing:
   donut are all exercised by the seed rather than only by a test fixture. Demo
   holdings equal the sum of demo trades — add a trade with a holding, not just a
   holding, or the position and its history disagree.
+- **Two ways to start over, and they are not the same thing.** `startEmpty`
+  (AppState) replaces the ledger with an empty one and keeps the currency
+  preferences — the "Start fresh" button on the Wallets sample banner, and the
+  **Clear all data** row in Settings → DATA. `resetData` throws the ledger away
+  and reseeds the sample — the **Reset to demo data** row beside it. The two rows
+  sit together and say plainly which is which, because "reset" alone reads as
+  either one. Neither is undoable, so each asks first (a confirm row, not a nested
+  modal), and Clear all data is the one a real user reaches for once they have
+  their own data in: it must leave a valid, empty, *seeded=false* ledger, never a
+  bare `null` that would reseed on the next load.
 
 ## Editing rules (Phase 3)
 
