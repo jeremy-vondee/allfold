@@ -285,6 +285,30 @@ Two gotchas found while testing:
   and hands the bytes in. `detectFormat` picks CSV, QIF, OFX or JSON from the
   file's own contents. `DataTable` (headers + rows) is the shape the CSV, Excel
   and JSON paths share, so `buildImport` and the mapping wizard serve all three.
+  `guessMapping` reads the direction column **before** the money-out/money-in
+  pair, and the pair **before** the single signed `amount` column, so a file whose
+  only amount column is named "Debit Amount" is read as a debit rather than
+  swallowed by the broad amount hint, and a single "Debit/Credit" column (which
+  `/^debit/i` also matches) is claimed as the direction column rather than as a
+  half-set debit. `take` skips columns already claimed *inside* its pattern loop,
+  so the debit search falls through to a later pattern instead of stopping. The
+  direction names accepted are `Type`, `Debit/Credit`, `Dr/Cr`, `Direction`,
+  `Transaction type`, `Income/Expense`, `Money In/Out`, `In/Out` and
+  `Deposit/Withdrawal`, in either order and with or without the slash. A `type`
+  column signs an all-positive amount column — without it a file that writes every
+  amount positive and puts the direction in a column imports as all income. Only a
+  value `parseDirectionSign` recognises is applied, so a "Type" that is really a
+  card type is left alone. The mapping also carries **per-row `currency` and
+  `account` columns**: a Wallet-by-BudgetBakers export names both on every row, so
+  one file can hold pounds in a bank account and cedis in a cash account.
+  `buildImport` reads each row's own currency (only a code the app knows) and
+  account name, and `groupImport` splits a file's rows into one group per
+  account, in the order the accounts first appear in the file. A group whose
+  account the user already has (matched by name **and** currency) reuses it; the
+  rest are created by the import. A file with neither column gives one group, the
+  common single-account case. A `note` column is used as the payee when the payee
+  cell is blank — a Wallet export often leaves the payee empty and puts the useful
+  text in the note.
 - `src/logic/xlsx.ts` — reading an Excel workbook (.xlsx). An .xlsx is a ZIP of
   XML, so this is the one importer that reads **bytes**: it unpacks the archive
   with the platform's own `DecompressionStream` (no dependency) and turns each
@@ -399,6 +423,16 @@ Two gotchas found while testing:
   donut are all exercised by the seed rather than only by a test fixture. Demo
   holdings equal the sum of demo trades — add a trade with a holding, not just a
   holding, or the position and its history disagree.
+- **Two ways to start over, and they are not the same thing.** `startEmpty`
+  (AppState) replaces the ledger with an empty one and keeps the currency
+  preferences — the "Start fresh" button on the Wallets sample banner, and the
+  **Clear all data** row in Settings → DATA. `resetData` throws the ledger away
+  and reseeds the sample — the **Reset to demo data** row beside it. The two rows
+  sit together and say plainly which is which, because "reset" alone reads as
+  either one. Neither is undoable, so each asks first (a confirm row, not a nested
+  modal), and Clear all data is the one a real user reaches for once they have
+  their own data in: it must leave a valid, empty, *seeded=false* ledger, never a
+  bare `null` that would reseed on the next load.
 
 ## Editing rules (Phase 3)
 
@@ -422,12 +456,28 @@ They do no I/O and read no React state, so they are tested directly in
   a real back-stack. An editor is reachable from more than one screen (a holding
   from Invest *and* from an account), so it must not assume where it came from.
 - **The add sheet is a modal on the same back-stack, not a `Root` flag.** It rides
-  the stack as a route (`{ name: 'add' }`) exactly like an editor, so a screen
+  the stack as a route (`{ name: 'add', id }`) exactly like an editor, so a screen
   pushed from inside it — the category manager, via the gear on the Category field
   — lands on top and Back returns to the sheet, not to the tab behind it. When the
   sheet was a boolean in `Root`, the gear had to *close* the sheet to make room for
   the manager, so Back dropped the user onto the tab with their half-filled form
-  gone. Keep the sheet on the stack; do not reintroduce an `adding` flag.
+  gone. Keep the sheet on the stack; do not reintroduce an `adding` flag. The
+  route `id` carries the sheet's mode (`''` for the transaction form, `instrument`
+  for the picker), so a screen pushed *over* it and popped back reopens the sheet
+  on the form the user left it on — the sheet unmounts while the pushed screen is
+  on top, so local mode state would reset to the transaction form.
+- **A prerequisite editor opened from the sheet leaves the sheet on the stack.**
+  The sheet's Investment picker hands off to the holding editor, which needs an
+  investment account (and an account needs a wallet). `pickInstrument` and
+  `addOffMarket` in `AddSheet.tsx` close the sheet (`onClose`) **only when they
+  are actually handing off** to `editHolding`; when a prerequisite is missing they
+  push the prerequisite editor and leave the sheet in place, so saving or
+  cancelling the account returns to the sheet the user was working in. Closing the
+  sheet first (which the flow used to do, before pushing the prerequisite) popped
+  it before the prerequisite existed, so creating the account stranded the user on
+  the tab behind it with the investment they had just picked gone. The Invest
+  tab's own empty-state CTA (`InvestScreen.tsx`) has no sheet to preserve and
+  pushes the same prerequisite editors directly.
 - **A new wallet with no accounts still shows**, labelled "No accounts yet" —
   filtering empty wallets out made a freshly created wallet vanish.
 - **Holdings show for an Investment account even when it is empty**, otherwise
@@ -560,6 +610,12 @@ These have all bitten. Each cost real debugging time.
 - **`unused: undefined` is not the same as an absent key.** `deepStrictEqual` fails
   on it, and so does a byte-for-byte round-trip. `toStored`/`fromStored` omit the
   field rather than write `undefined`.
+- **An optional flag that means "on" only when present must be *deleted*, not set
+  false, to clear it.** `excluded` is stored as an absent key when false, so a
+  merge that spreads the old row first (`{ ...a, ...(flag ? { flag: true } : {}) }`)
+  leaves a stale `true` in place and the toggle can never be turned back on. The
+  merge has to drop the key: `updateAccount`/`updateHolding` route through
+  `applyExcluded`, which deletes it when the patch is `false`.
 - **A transaction with no account is dropped.** It has no currency, so it cannot be
   a minor unit of anything, and guessing one is a silently wrong figure.
 
@@ -613,6 +669,16 @@ These have all bitten. Each cost real debugging time.
 
 ### UI and layout
 
+- **Long lists render through `CappedList`, never a bare `.map`.** The app has no
+  `FlatList` (each screen is a `ScrollView`), so mapping a whole ledger mounted
+  every row: opening an account with a just-imported 3,000-row history built
+  ~30,000 nodes in one commit and froze the screen for seconds — taps that landed
+  during the freeze were swallowed, which is what "the buttons are slow" turned out
+  to be. `CappedList` (`ui/components.tsx`) paints the first 50 rows and reveals 50
+  more per "Show more", showing how many are held back. The cap is a *view* limit,
+  never a data one. Use it for any list that can grow without bound — account and
+  currency transactions, a holding's trades. A list already bounded by the logic
+  (Reports caps its own rows at 40; the import preview shows 8) needs no change.
 - **The add button floats above the bar, not inside it.** It is a 64px circle
   pinned to `bottom: metric.tabbar, right: 18`, so its underside sits exactly on
   the bar's top edge and it overlaps nothing. This replaced the old design where
@@ -1359,8 +1425,27 @@ and the holding screen cannot disagree about the arithmetic.
 **A fixed-term investment has no symbol.** A deposit or a bill is named, not
 quoted, so the hand-entry form hides the Symbol field for those kinds and the
 holding's symbol falls back to its name (`addHolding` already does this). The
-Sector field is hidden too — the pie is stocks only, so a term has no slice to be
-filed into — and the sheet's title says which kind is being added.
+Sector field is hidden too — a term has no slice to be filed into — and the
+sheet's title says which kind is being added.
+
+**The hand-entry form's shape is one rule, not a field-by-field guess.**
+`logic/instrumentFields.ts` (`instrumentFields`) is the single answer to which
+groups a kind shows: a term kind shows its terms; a fund or money-market line
+earns a rate; only an equity — a Stock, an ETF and a Fund — is offered a
+**Sector**, because a coin and a money-market line have no industry (their
+"sector" would only restate their kind) and a term has no slice. The sizing group
+(`position`) is the amount invested plus, for a unit-priced instrument, the
+quantity and the two prices (`units`); a **mutual fund** is the one quoted kind
+entered by the amount alone — a saver knows "I put £500 in", not how many units
+it bought, so `units` is false for `Fund` and the quantity/price fields are not
+asked for. The holding editor and the trade form both read it, so they cannot
+drift apart about what a kind needs. A trade is a unit-price buy or sell, so its
+form offers only the **quoted** kinds (`QUOTED_KINDS`) — a fixed deposit or a
+bill has no unit price to trade and is not in its picker. The title names the
+kind for every kind ("Add ETF", "Add money market"), upper-casing an acronym
+(`kindTitleCase`). This is the answer to "the add by hand form is showing stock
+entries": the leak was a Sector field shown for kinds that have no industry, and
+the mutual-fund unit fields are the same leak one kind over.
 
 **A hand-entered kind counts before the symbol does.** In hand-entry, `picked` is
 null until the required fields are typed, so `activeKind` falls back to the typed
@@ -1401,13 +1486,25 @@ an amount, or a quantity and a price, is refused by name.
   PWA has no background process, a notice is raised while the app is open, not
   pushed to a closed app.
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
-  at once and asks the currency of each. Each format has a **downloadable sample
-  file** — one small valid file, built by `logic/samples.ts` from the same
-  generators the tests use — so the user can see the shape before trying their
-  own. A sample is a file to look at, not data in the ledger. The samples are
-  offered on the import screen, and on the Wallets home screen while the ledger is
-  still empty (the `TrySampleCard`), so a first-time user can download one and
-  open Import without going through Settings.
+  at once and **works out each file's currency from the file itself** — an OFX
+  `<CURDEF>` tag, a currency column or code in a header, or a currency symbol on
+  the amounts — rather than asking. When the detected currency has no account yet,
+  the import **creates one**: a wallet and an account in that currency, the account
+  typed from the file (a QIF `!Type:Bank` / `!Type:CCard` / `!Type:Cash` section, or
+  an OFX bank statement, becomes a Bank / Credit card / Cash account, else Bank).
+  So a foreign-currency file is never a dead end, and its amounts land in their own
+  currency instead of being booked into the primary one. The detected currency and
+  account are shown and stay correctable before anything is written. **The
+  direction of every row is read from the file, not assumed:** a money-out /
+  money-in column pair is preferred over a single amount column, a signed amount
+  keeps its sign, and a "Debit"/"Credit" (or "DR"/"CR") direction column signs an
+  all-positive amount column — so a bank export is never read as all income. Each
+  format has a **downloadable sample file** — one small valid file, built by
+  `logic/samples.ts` from the same generators the tests use — so the user can see
+  the shape before trying their own. A sample is a file to look at, not data in
+  the ledger. The samples are offered on the import screen, and on the Wallets
+  home screen while the ledger is still empty (the `TrySampleCard`), so a
+  first-time user can download one and open Import without going through Settings.
 - **Export and backup to a file is built** (phase 10a). Settings' "Export &
   backup" writes the whole dataset to a plain JSON file and restores one back,
   replacing what is on the device. The backup screen also offers a **sample

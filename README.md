@@ -90,12 +90,16 @@ Worth stating plainly — the limits of what is there, and what is still missing
   — every wallet, account, transaction, holding and budget — to a single JSON
   file you keep, and reads one back to replace what is on this device. Import
   reads every format it promises — CSV, QIF, OFX, Excel (.xlsx) and JSON — and
-  takes multiple files at once, asking the currency of each. Both screens offer a
-  **sample file to download**: one small valid file in each format on the import
-  screen, and a sample backup on the backup screen, so you can see the shape (or
-  try Restore) before touching your own data. The import samples also appear on
-  the Wallets home screen while the ledger is still empty, so a first-time user
-  can download one and open Import without going through Settings. A backup file
+  takes multiple files at once. It **works out each file's currency from the file
+  itself** (an OFX `<CURDEF>`, a currency code or symbol in the file) instead of
+  asking, and **creates the account for you** when you have none in that currency,
+  so a foreign-currency file is never a dead end and its amounts stay in their own
+  currency. Both screens offer a **sample file to download**: one small valid file
+  in each format on the import screen, and a sample backup on the backup screen, so
+  you can see the shape (or try Restore) before touching your own data. The import
+  samples also appear on the Wallets home screen while the ledger is still empty,
+  so a first-time user can download one and open Import without going through
+  Settings. A backup file
   is **not encrypted** yet: it is exactly as private as the device it is saved to.
   See "No backup to cloud storage yet" and phase 11.
 - **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives

@@ -14,7 +14,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import type { AccountType, CurrencyCode, HoldingKind, Instrument, Term } from '../types';
+import type { AccountType, AutoPostFrequency, CurrencyCode, HoldingKind, Instrument, RateType, Term } from '../types';
+import { AUTO_POST_FREQUENCIES, RATE_TYPES } from '../types';
 import { decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
 import { remainingTemplates } from '../data/walletTemplates';
@@ -28,12 +29,14 @@ import {
   daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
+import { QUOTED_KINDS, hasSector, instrumentFields, kindTitleCase } from '../logic/instrumentFields';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Button, CategoryField, Choice, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
+  Button, CategoryField, Choice, DateField, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
   TextField, currencyChoiceOptions, currencyOptions,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
+import { Toggle } from '../ui/components';
 import { StyleSheet, Switch, View } from 'react-native';
 import { font, type } from '../ui/theme';
 
@@ -74,6 +77,23 @@ export const KIND_LABELS: Record<HoldingKind, string> = {
   'Treasury bill': 'Treasury bill',
 };
 
+/** How an auto-post frequency reads in a sentence: "added daily", "added
+    monthly". One place, so the fixed-term editor and the income editor say the
+    same thing. */
+const FREQ_LABELS: Record<AutoPostFrequency, string> = {
+  daily: 'Daily',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  yearly: 'Yearly',
+};
+
+const FREQ_PHRASES: Record<AutoPostFrequency, string> = {
+  daily: 'each day',
+  weekly: 'each week',
+  monthly: 'each month',
+  yearly: 'each year',
+};
+
 /** A distinct glyph per kind. Two glyphs for seven kinds (one for the quoted
     instruments, one for the fixed-term ones) made the dropdown read as two
     choices, not seven; a share and a coin looked identical. Shared by the
@@ -88,10 +108,16 @@ export const KIND_ICONS: Record<HoldingKind, string> = {
   'Treasury bill': '🧾',
 };
 
-function KindPicker({ value, onChange }: { value: HoldingKind; onChange: (k: HoldingKind) => void }) {
+function KindPicker({ value, onChange, kinds = HOLDING_KINDS }: {
+  value: HoldingKind;
+  onChange: (k: HoldingKind) => void;
+  /** The kinds to offer. A trade is a unit-price buy or sell, so its form
+      offers only the quoted kinds; the holding form offers all seven. */
+  kinds?: readonly HoldingKind[];
+}) {
   return (
     <ListPicker
-      options={HOLDING_KINDS.map((k) => ({
+      options={kinds.map((k) => ({
         value: k,
         label: KIND_LABELS[k],
         lead: KIND_ICONS[k],
@@ -142,6 +168,7 @@ export function AccountEditor({
     return app.data.wallets.find((w) => w.currency === wanted)?.id ?? '';
   });
   const [balance, setBalance] = useState(existing ? String(existing.balance) : '0');
+  const [excluded, setExcluded] = useState(!!existing?.excluded);
   const [error, setError] = useState<string | null>(null);
 
   // Only the currencies the user keeps, plus the one this account is already in
@@ -172,11 +199,13 @@ export function AccountEditor({
       ? app.updateAccount(existing.id, {
           name, emoji, type: accType, walletId: wallet,
           balance: Number.isFinite(parsed) ? parsed : existing.balance,
+          excluded,
         })
       : app.addAccountWithWallet({
           walletId: wallet || undefined,
           name, emoji, type: accType, currency,
           balance: value,
+          excluded,
         });
     if (!result.ok) {
       setError(result.error);
@@ -277,6 +306,17 @@ export function AccountEditor({
 
       <Field label={existing ? 'Balance' : 'Starting balance'}>
         <TextField value={balance} onChangeText={setBalance} keyboardType="decimal-pad" placeholder="0.00" />
+      </Field>
+
+      <Field label="Counted in totals">
+        <View style={s.toggleRow}>
+          <Text style={[s.toggleHint, { color: p.text2 }]}>
+            {excluded
+              ? 'Left out of net worth, the wallet total and the allocation. Its own screen still shows it.'
+              : 'Counted in net worth, the wallet total and the allocation.'}
+          </Text>
+          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Counted in totals" />
+        </View>
       </Field>
 
       {error ? <Notice message={error} /> : null}
@@ -944,6 +984,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
     existing ? String(round2(existing.qty * existing.avg)) : '',
   );
   const [anchor, setAnchor] = useState<PositionAnchor>('amount');
+  const [excluded, setExcluded] = useState(!!existing?.excluded);
   const [error, setError] = useState<string | null>(null);
   // Entering an instrument by hand. The search is a catalogue, and a catalogue is
   // never complete: a small fund, a private holding, a bond the provider does not
@@ -980,6 +1021,24 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // the discount (bill), against the face value. The same idea as the transfer's
   // "arrivesTouched" — the side they entered wins, and the other follows.
   const [tAnchor, setTAnchor] = useState<'face' | 'terms'>('face');
+  // How the deposit's rate is quoted, and whether its interest is posted
+  // automatically. Kept with the term so the holding screen and the posted
+  // entries agree about the same figures.
+  const [tRateType, setTRateType] = useState<RateType>(existing?.term?.rateType ?? 'AER');
+  const [tAutoPost, setTAutoPost] = useState<AutoPostFrequency | undefined>(existing?.term?.autoPost);
+  // A fund or money-market line earns a yield rather than only moving with a
+  // quote. The rate and its labelling are held here, apart from the fixed-term
+  // fields, because these kinds have no principal or maturity.
+  const [incRate, setIncRate] = useState(existing?.rate !== undefined ? String(existing.rate) : '');
+  const [incRateType, setIncRateType] = useState<RateType>(existing?.rateType ?? 'AER');
+  const [incStart, setIncStart] = useState(existing?.rateStart ?? ymd(app.data.today));
+  // A fund or money-market line accrues its yield every day, so a new one posts
+  // daily unless the user says otherwise. An existing holding keeps whatever it
+  // was saved with — including "off" — so opening the editor never silently
+  // switches posting on for a position the user deliberately left alone.
+  const [incAutoPost, setIncAutoPost] = useState<AutoPostFrequency | undefined>(
+    existing ? existing.autoPost : 'daily',
+  );
 
   // Search results. With the live feed on this is the provider's catalogue,
   // which is the whole market; with it off it is the small built-in list, so the
@@ -1036,6 +1095,10 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // identifier the rest of the app keys on. Everything else still needs both.
   const manualName = mName.trim();
   const manualSymbol = mSymbol.trim() || (isTermKind(mKind) ? manualName : '');
+  // The sector is only read back for a kind that has one: a sector typed while
+  // the kind was Stock is not carried onto a coin the user then switched to,
+  // because the field is not shown and the value would be a leftover.
+  const manualSector = hasSector(mKind) ? mSector.trim() : '';
   const manualInstrument: Instrument | null =
     manual && manualSymbol && manualName
       ? {
@@ -1044,7 +1107,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           kind: mKind,
           currency: mCurrency,
           exchange: 'By hand',
-          sector: mSector.trim() || undefined,
+          sector: manualSector || undefined,
         }
       : null;
   const picked = manual ? manualInstrument : pick;
@@ -1062,7 +1125,17 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // "add a fixed deposit" lands on the deposit fields rather than on the sizing
   // fields the user would then have to leave.
   const activeKind: HoldingKind = existing?.kind ?? picked?.kind ?? (manual ? mKind : 'Stock');
-  const termMode = isTermKind(activeKind);
+  // The form's shape follows the kind, decided in one place: a fixed-term
+  // investment shows its terms, a fund or money-market line earns a rate, and
+  // only an equity shows a Sector. Reading the rule here rather than gating each
+  // field by hand is what keeps the shape honest as kinds are added.
+  const fields = instrumentFields(activeKind);
+  const termMode = fields.terms;
+  // A fund or money-market line earns income: it gets a rate and a posting
+  // schedule, but keeps its quantity and price because it is still a quoted
+  // position. This is the second door onto the same interest machinery.
+  const incomeMode = fields.income;
+  const incRateV = num(incRate);
   const termCurrency: CurrencyCode = existing?.currency ?? picked?.currency ?? (app.primaryCurrency as CurrencyCode);
   const tPrincipalV = num(tPrincipal);
   const tFaceV = num(tFace);
@@ -1105,6 +1178,8 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           start: tStart,
           maturity: tMaturity,
           ...(storedRate !== undefined && Number.isFinite(storedRate) ? { rate: storedRate } : {}),
+          ...(Number.isFinite(tRateV) ? { rateType: tRateType } : {}),
+          ...(tAutoPost ? { autoPost: tAutoPost } : {}),
         }
       : undefined;
   // What the position is worth today, so the user sees the interest accrued so
@@ -1213,19 +1288,37 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   };
 
   const save = () => {
-    // Fill in whatever the user left blank — the amount alone is enough — before
-    // handing the three stored numbers to the mutation.
-    const rec = reconcilePosition({ amount, qty, avg, price });
+    // A fixed-term investment is one whole thing, not units: the sizing boxes
+    // are not on screen at all, so `reconcilePosition` — which reads the amount,
+    // quantity and two prices and refuses when the amount is missing — must not
+    // run for a term. Running it anyway is what made every save of a fixed
+    // deposit or treasury bill fail with "Enter the amount invested", on a form
+    // with no amount box to fill.
+    const rec = termMode
+      ? ({ ok: true as const, qty: 1, avg: NaN, price: NaN })
+      : reconcilePosition({ amount, qty, avg, price });
     if (!rec.ok) {
       setError(rec.error);
       return;
     }
+    const principal = Number.isFinite(tPrincipalV) ? tPrincipalV : NaN;
     const result = existing
       ? app.updateHolding(existing.id, {
           qty: termMode ? existing.qty : rec.qty,
           avg: termMode ? existing.avg : rec.avg,
           price: termMode ? existing.price : rec.price,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
+          excluded,
+          // Only an income holding carries a rate; the fields are hidden for
+          // everything else, so nothing is written for a stock.
+          ...(incomeMode
+            ? {
+                rate: Number.isFinite(incRateV) ? incRateV : null,
+                rateType: incRateType,
+                rateStart: incStart,
+                autoPost: incAutoPost ?? null,
+              }
+            : {}),
         })
       : app.addHolding({
           accountId: accId,
@@ -1236,11 +1329,15 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           // a single unit whose price is the principal, and its value is accrued
           // from the terms from there on. A quantity is meaningless for a deposit.
           qty: termMode ? 1 : rec.qty,
-          avg: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : rec.avg,
-          price: termMode ? (Number.isFinite(tPrincipalV) ? tPrincipalV : NaN) : rec.price,
+          avg: termMode ? principal : rec.avg,
+          price: termMode ? principal : rec.price,
           currency: picked?.currency ?? app.primaryCurrency,
           sector: picked?.sector,
+          excluded,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
+          ...(incomeMode && Number.isFinite(incRateV) ? { rate: incRateV } : {}),
+          ...(incomeMode ? { rateType: incRateType, rateStart: incStart } : {}),
+          ...(incomeMode && incAutoPost ? { autoPost: incAutoPost } : {}),
         });
     if (!result.ok) {
       setError(result.error);
@@ -1271,10 +1368,15 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
     );
   }
 
+  // The kind is only settled once a catalogue hit is picked or the user is
+  // entering one by hand; during the search nothing is chosen yet, so the title
+  // stays generic rather than naming the fallback kind.
+  const titleKind = existing?.kind ?? picked?.kind ?? (manual ? mKind : undefined);
+
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? 'Edit holding' : termMode ? `Add ${KIND_LABELS[activeKind].toLowerCase()}` : 'Add holding'}
+      title={existing ? 'Edit holding' : titleKind ? `Add ${kindTitleCase(KIND_LABELS[titleKind])}` : 'Add holding'}
       subtitle={
         termMode
           ? 'What went in, what comes out, and the dates between. Its value accrues rather than being quoted.'
@@ -1345,7 +1447,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   named, not quoted, so the Symbol field is not asked for. The
                   mutation already falls back to the name when a symbol is
                   blank, so a term saved without one is stored correctly. */}
-              {!termMode ? (
+              {fields.symbol ? (
                 <Field label="Symbol">
                   <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
                 </Field>
@@ -1368,10 +1470,12 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   accessibilityLabel="Instrument currency"
                 />
               </Field>
-              {/* Sector drives the allocation pie, which is stocks only, so a
-                  fixed-term investment has no slice to be filed into. Asking for
-                  one would be a field with nowhere to go. */}
-              {!termMode ? (
+              {/* The Sector belongs to the instruments that have an industry to
+                  file: a share, an ETF and a fund. A coin and a money-market line
+                  are not equities, and a fixed-term investment has no slice in
+                  the pie at all, so the field is not offered for them — a field
+                  with nothing real to put in it just reads as the stock form. */}
+              {fields.sector ? (
                 <Field label="Sector">
                   <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
                 </Field>
@@ -1411,10 +1515,22 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
             />
           </Field>
           <Field label="Start date">
-            <TextField value={tStart} onChangeText={onTermStart} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+            <DateField
+              value={tStart}
+              onChange={onTermStart}
+              placeholder="Pick the start date"
+              accessibilityLabel="Start date"
+              maxDate={ymd(app.data.today)}
+            />
           </Field>
           <Field label="Maturity date">
-            <TextField value={tMaturity} onChangeText={onTermMaturity} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+            <DateField
+              value={tMaturity}
+              onChange={onTermMaturity}
+              placeholder="Pick the maturity date"
+              accessibilityLabel="Maturity date"
+              maxYear={new Date().getFullYear() + 30}
+            />
           </Field>
           {bill ? (
             <Field label="Purchase price % of face · optional">
@@ -1448,6 +1564,30 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               ? 'Type either the purchase price or the face value — the other follows.'
               : 'Type either the rate or the face value — the other follows.'}
           </Text>
+          {!bill ? (
+            <Field label="Rate type">
+              <Choice
+                options={RATE_TYPES.map((t) => ({ value: t, label: t }))}
+                value={tRateType}
+                onChange={setTRateType}
+              />
+            </Field>
+          ) : null}
+          <Field label="Post interest automatically">
+            <Choice
+              options={[
+                { value: 'off', label: 'No' },
+                ...AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] })),
+              ]}
+              value={tAutoPost ?? 'off'}
+              onChange={(v) => setTAutoPost(v === 'off' ? undefined : (v as AutoPostFrequency))}
+            />
+          </Field>
+          <Text style={[s.locked, { color: p.text3 }]}>
+            {tAutoPost
+              ? `Interest is added to the account ${FREQ_PHRASES[tAutoPost]}, from the start date.`
+              : 'The deposit still accrues on the holding screen; nothing is added to the account.'}
+          </Text>
           {builtTerm && Number.isFinite(termNowValue) ? (
             <View style={[s.termBox, { backgroundColor: p.surface2, borderColor: p.border }]}>
               <Text style={[s.locked, { color: p.text2 }]}>Worth today (accrued)</Text>
@@ -1464,29 +1604,98 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
         </FieldGroup>
       ) : (
         <FieldGroup label="The position">
-          {/* Four fields, two of them the cost basis. The amount is the one people
-              think in ("I invested £500"), so it comes first; fill in either the
-              quantity or the average paid beside it and the other follows. The
-              current price is separate — what the position is worth, not what it
-              cost — and a position with only an amount is saved as one unit that
-              cost it. */}
+          {/* The amount is the one figure people think in ("I invested £500"),
+              so it is always asked for. Beside it, a unit-priced instrument asks
+              for the quantity and the prices that size it — fill in either the
+              quantity or the average paid and the other follows, and a position
+              with only an amount is saved as one unit that cost it. A **mutual
+              fund** is the exception: it is entered by the amount alone, because
+              a saver knows what they put in, not how many units it bought, so
+              the unit fields are not asked for (see logic/instrumentFields.ts).
+              The current price is separate — what the position is worth, not what
+              it cost. */}
           <Field label={`Amount invested · ${picked?.currency ?? app.primaryCurrency}`}>
             <TextField value={amount} onChangeText={onAmount} keyboardType="decimal-pad" placeholder="e.g. 500" />
           </Field>
 
-          <Field label="Quantity">
-            <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
-          </Field>
+          {fields.units ? (
+            <>
+              <Field label="Quantity">
+                <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
+              </Field>
 
-          <Field label="Average price paid">
-            <TextField value={avg} onChangeText={onAvg} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
-          </Field>
+              <Field label="Average price paid">
+                <TextField value={avg} onChangeText={onAvg} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
+              </Field>
 
-          <Field label="Current price">
-            <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 14.00" />
-          </Field>
+              <Field label="Current price">
+                <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 14.00" />
+              </Field>
+            </>
+          ) : null}
         </FieldGroup>
       )}
+
+      {incomeMode ? (
+        <FieldGroup label="The income">
+          {/* A fund or a money-market line is held for its yield, not only for a
+              price that may move. The rate the saver was quoted is worth keeping
+              and labelling, and the schedule says when its interest lands in the
+              account — the same machinery a fixed deposit uses. */}
+          <Field label="Annual rate % · optional">
+            <TextField
+              value={incRate}
+              onChangeText={setIncRate}
+              keyboardType="decimal-pad"
+              placeholder="e.g. 4.5"
+            />
+          </Field>
+          <Field label="Rate type">
+            <Choice
+              options={RATE_TYPES.map((t) => ({ value: t, label: t }))}
+              value={incRateType}
+              onChange={setIncRateType}
+            />
+          </Field>
+          <Field label="Income started">
+            <DateField
+              value={incStart}
+              onChange={setIncStart}
+              placeholder="Pick the date income began"
+              accessibilityLabel="Income start date"
+              maxDate={ymd(app.data.today)}
+            />
+          </Field>
+          <Field label="Post interest automatically">
+            <Choice
+              options={[
+                { value: 'off', label: 'No' },
+                ...AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] })),
+              ]}
+              value={incAutoPost ?? 'off'}
+              onChange={(v) => setIncAutoPost(v === 'off' ? undefined : (v as AutoPostFrequency))}
+            />
+          </Field>
+          {incomeMode && Number.isFinite(incRateV) ? (
+            <Text style={[s.locked, { color: p.text2 }]}>
+              {incAutoPost
+                ? `Interest is added to the account ${FREQ_PHRASES[incAutoPost]}, from ${incStart}.`
+                : 'The holding still earns on paper; nothing is added to the account.'}
+            </Text>
+          ) : null}
+        </FieldGroup>
+      ) : null}
+
+      <Field label="Counted in totals">
+        <View style={s.toggleRow}>
+          <Text style={[s.toggleHint, { color: p.text2 }]}>
+            {excluded
+              ? 'Left out of the portfolio value, the allocation and the wallet total. It is still listed.'
+              : 'Counted in the portfolio value, the allocation and the wallet total.'}
+          </Text>
+          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Counted in totals" />
+        </View>
+      </Field>
 
       {error ? <Notice message={error} /> : null}
 
@@ -1559,7 +1768,9 @@ export function TradeEditor({
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
   const [fee, setFee] = useState('');
-  const [fxFeePct, setFxFeePct] = useState(() => String(app.settings.fxFeeRate * 100));
+  // Pre-filled from the user's saved default, or left empty so the app is asking
+  // for the rate rather than assuming one. The app never invents a fee.
+  const [fxFeePct, setFxFeePct] = useState(() => (app.settings.fxFeeRate > 0 ? String(app.settings.fxFeeRate * 100) : ''));
   const [saveFxDefault, setSaveFxDefault] = useState(false);
   const [date, setDate] = useState(ymd(app.data.today));
   const [note, setNote] = useState('');
@@ -1636,7 +1847,9 @@ export function TradeEditor({
           kind: mKind,
           currency: mCurrency,
           exchange: 'By hand',
-          sector: mSector.trim() || undefined,
+          // Only an equity carries a sector; a coin or a money-market line has
+          // none, so a value typed before the kind was switched is not saved.
+          sector: hasSector(mKind) ? mSector.trim() || undefined : undefined,
         }
       : null;
   const chosen = manual ? manualInstrument : pick;
@@ -1868,7 +2081,7 @@ export function TradeEditor({
                 <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" />
               </Field>
               <Field label="Kind">
-                <KindPicker value={mKind} onChange={setMKind} />
+                <KindPicker value={mKind} onChange={setMKind} kinds={QUOTED_KINDS} />
               </Field>
               <Field label="Priced in">
                 <ListPicker
@@ -1880,9 +2093,15 @@ export function TradeEditor({
                   accessibilityLabel="Instrument currency"
                 />
               </Field>
-              <Field label="Sector">
-                <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
-              </Field>
+              {/* Only an equity is filed under an industry sector. A coin and a
+                  money-market line have no industry, so the field is not offered
+                  for them — a field with nothing real to put in it reads as the
+                  stock form the hand-entry is meant to leave behind. */}
+              {hasSector(mKind) ? (
+                <Field label="Sector">
+                  <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
+                </Field>
+              ) : null}
               <Button label="Search the catalogue instead" variant="ghost" onPress={() => setManual(false)} />
             </>
           ) : (
@@ -2028,12 +2247,21 @@ export function TradeEditor({
             </View>
             <Text style={[s.convSub, { color: p.text2 }]}> %</Text>
           </View>
-          <View style={s.fxRow}>
-            <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>
-              Save {fxRatePct ?? 0}% as my default FX fee
+          {/* The app asks for the rate rather than assuming one, so it only offers
+              to remember it once the user has actually given it. */}
+          {fxRateFraction > 0 ? (
+            <View style={s.fxRow}>
+              <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>
+                Save {fxRatePct ?? 0}% as my default FX fee
+              </Text>
+              <Switch value={saveFxDefault} onValueChange={setSaveFxDefault} />
+            </View>
+          ) : (
+            <Text style={[s.convSub, { color: p.text3, marginTop: 6 }]}>
+              Enter what your provider charges to convert. Set it once in Settings to fill this in
+              for every trade.
             </Text>
-            <Switch value={saveFxDefault} onValueChange={setSaveFxDefault} />
-          </View>
+          )}
         </View>
       ) : null}
 
@@ -2056,6 +2284,8 @@ export function TradeEditor({
 
 const s = StyleSheet.create({
   locked: { fontSize: type.label, marginTop: 6 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  toggleHint: { flex: 1, fontSize: type.label, lineHeight: 18 },
   preview: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
   convBox: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 14 },
   convText: { fontSize: type.body, fontFamily: font.bold },

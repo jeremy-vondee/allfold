@@ -27,6 +27,7 @@ import type {
   Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
+import { AUTO_POST_FREQUENCIES, RATE_TYPES, type AutoPostFrequency, type RateType } from '../types.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
 import { catalogueCategories } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
@@ -56,6 +57,9 @@ interface StoredAccount {
   type: AccountType;
   currency: CurrencyCode;
   balanceMinor: number;
+  /** Optional: absent means counted, so a blob written before excluding existed
+      loads unchanged. */
+  excluded?: boolean;
 }
 
 /** A holding as stored: quantity stays fractional (shares are not integers), the
@@ -79,6 +83,20 @@ interface StoredHolding {
   /** Optional: the terms of a fixed deposit or treasury bill. Absent on every
       other kind, so a blob written before these existed loads unchanged. */
   term?: StoredTerm;
+  /** Optional: the annual rate a fund or money-market line pays, in percent.
+      Absent on everything that is not an income kind. */
+  rate?: number;
+  /** How that rate is quoted — AER, gross, and so on. A plain string so a blob
+      written before rate types existed loads unchanged. */
+  rateType?: string;
+  /** The date income began accruing, when the user gave one. */
+  rateStart?: string;
+  /** How often the income is posted as entries of its own. Absent means it is
+      not posted automatically. */
+  autoPost?: string;
+  /** Optional: absent means counted, so a blob written before excluding existed
+      loads unchanged. */
+  excluded?: boolean;
 }
 
 /** The terms as stored: the two money figures are minor units of the holding's
@@ -90,6 +108,12 @@ interface StoredTerm {
   start: string;
   maturity: string;
   rate?: number;
+  /** How the rate is quoted — AER, gross, and so on. A plain string so a blob
+      written before rate types existed loads unchanged. */
+  rateType?: string;
+  /** How often the interest is posted as entries of its own. Absent means it is
+      not posted automatically. */
+  autoPost?: string;
 }
 
 /** A transaction as stored: the amount is minor units of the account's currency,
@@ -101,6 +125,9 @@ interface StoredTransaction {
   amountMinor: number;
   cat: string;
   payee: string;
+  /** The idempotency key on an entry the app posted by itself. Absent on every
+      transaction the user entered. */
+  auto?: string;
 }
 
 /** A transfer as stored: each leg is minor units of its own account's currency,
@@ -232,7 +259,9 @@ const okTerm = (v: unknown): boolean => {
   return (
     !!t && isNum(t.principalMinor) && isNum(t.faceValueMinor) &&
     isStr(t.start) && isStr(t.maturity) &&
-    (t.rate === undefined || isNum(t.rate))
+    (t.rate === undefined || isNum(t.rate)) &&
+    (t.rateType === undefined || RATE_TYPES.includes(t.rateType as RateType)) &&
+    (t.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(t.autoPost as AutoPostFrequency))
   );
 };
 
@@ -246,7 +275,8 @@ const okAccount = (v: unknown): boolean => {
   const a = v as StoredAccount;
   return (
     !!a && isStr(a.id) && isStr(a.walletId) && isStr(a.name) &&
-    ACCOUNT_TYPES.includes(a.type) && isKnownCurrency(a.currency) && isNum(a.balanceMinor)
+    ACCOUNT_TYPES.includes(a.type) && isKnownCurrency(a.currency) && isNum(a.balanceMinor) &&
+    (a.excluded === undefined || typeof a.excluded === 'boolean')
   );
 };
 
@@ -257,7 +287,12 @@ const okHolding = (v: unknown): boolean => {
     isStr(h.symbol) && isNum(h.qty) && isNum(h.avgMinor) && isNum(h.priceMinor) &&
     isKnownCurrency(h.currency) &&
     (h.term === undefined || okTerm(h.term)) &&
-    (h.targetWeight === undefined || (isNum(h.targetWeight) && h.targetWeight >= 0))
+    (h.targetWeight === undefined || (isNum(h.targetWeight) && h.targetWeight >= 0)) &&
+    (h.rate === undefined || isNum(h.rate)) &&
+    (h.rateType === undefined || RATE_TYPES.includes(h.rateType as RateType)) &&
+    (h.rateStart === undefined || isStr(h.rateStart)) &&
+    (h.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(h.autoPost as AutoPostFrequency)) &&
+    (h.excluded === undefined || typeof h.excluded === 'boolean')
   );
 };
 
@@ -279,7 +314,8 @@ const okTransaction = (v: unknown): boolean => {
   const t = v as StoredTransaction;
   return (
     !!t && isStr(t.id) && isStr(t.accountId) && isStr(t.date) && isStr(t.cat) &&
-    isStr(t.payee) && isNum(t.amountMinor)
+    isStr(t.payee) && isNum(t.amountMinor) &&
+    (t.auto === undefined || isStr(t.auto))
   );
 };
 
@@ -499,6 +535,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
     accounts: data.accounts.map((a) => ({
       id: a.id, walletId: a.walletId, name: a.name, emoji: a.emoji, type: a.type,
       currency: a.currency, balanceMinor: toMinor(a.balance, a.currency),
+      ...(a.excluded ? { excluded: true } : {}),
     })),
     holdings: data.holdings.map((h) => ({
       id: h.id, accountId: h.accountId, kind: h.kind, symbol: h.symbol, name: h.name,
@@ -514,9 +551,16 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
               start: h.term.start,
               maturity: h.term.maturity,
               ...(h.term.rate !== undefined ? { rate: h.term.rate } : {}),
+              ...(h.term.rateType !== undefined ? { rateType: h.term.rateType } : {}),
+              ...(h.term.autoPost !== undefined ? { autoPost: h.term.autoPost } : {}),
             },
           }
         : {}),
+      ...(h.rate !== undefined ? { rate: h.rate } : {}),
+      ...(h.rateType !== undefined ? { rateType: h.rateType } : {}),
+      ...(h.rateStart !== undefined ? { rateStart: h.rateStart } : {}),
+      ...(h.autoPost !== undefined ? { autoPost: h.autoPost } : {}),
+      ...(h.excluded ? { excluded: true } : {}),
     })),
     transactions: data.transactions
       // An amount with no account has no currency to be a minor unit of, so the
@@ -529,6 +573,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
         return {
           id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
           amountMinor: toMinor(t.amount, currency),
+          ...(t.auto ? { auto: t.auto } : {}),
         };
       }),
     transfers: (data.transfers ?? [])
@@ -603,6 +648,7 @@ export function fromStored(s: StoredData): LoadedData {
   const accounts: Account[] = s.accounts.map((a) => ({
     id: a.id, walletId: a.walletId, name: a.name, emoji: a.emoji, type: a.type,
     currency: a.currency, balance: fromMinor(a.balanceMinor, a.currency),
+    ...(a.excluded ? { excluded: true } : {}),
   }));
   const byId = new Map(accounts.map((a) => [a.id, a]));
   return {
@@ -623,15 +669,23 @@ export function fromStored(s: StoredData): LoadedData {
               start: h.term.start,
               maturity: h.term.maturity,
               ...(h.term.rate !== undefined ? { rate: h.term.rate } : {}),
+              ...(h.term.rateType !== undefined ? { rateType: h.term.rateType as RateType } : {}),
+              ...(h.term.autoPost !== undefined ? { autoPost: h.term.autoPost as AutoPostFrequency } : {}),
             },
           }
         : {}),
+      ...(h.rate !== undefined ? { rate: h.rate } : {}),
+      ...(h.rateType !== undefined ? { rateType: h.rateType as RateType } : {}),
+      ...(h.rateStart !== undefined ? { rateStart: h.rateStart } : {}),
+      ...(h.autoPost !== undefined ? { autoPost: h.autoPost as AutoPostFrequency } : {}),
+      ...(h.excluded ? { excluded: true } : {}),
     })),
     transactions: s.transactions
       .filter((t) => byId.has(t.accountId))
       .map((t) => ({
         id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
         amount: fromMinor(t.amountMinor, byId.get(t.accountId)!.currency),
+        ...(t.auto ? { auto: t.auto } : {}),
       })),
     transfers: (s.transfers ?? [])
       .filter((t) => byId.has(t.fromAccountId) && byId.has(t.toAccountId))

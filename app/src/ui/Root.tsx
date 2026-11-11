@@ -34,7 +34,7 @@ import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { ImportScreen } from '../screens/ImportScreen';
 import { BackupScreen } from '../screens/BackupScreen';
-import { AddSheet } from '../screens/AddSheet';
+import { AddSheet, modeFromRouteId } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import {
   AccountEditor, HoldingEditor, TradeEditor, TransactionEditor, TransferEditor, WalletEditor,
@@ -186,7 +186,7 @@ function renderModal(
   route: NonNullable<ReturnType<typeof useNav>['route']>,
   back: () => void,
 ) {
-  if (route.name === 'add') return <AddSheet onClose={back} />;
+  if (route.name === 'add') return <AddSheet onClose={back} initialMode={modeFromRouteId(route.id)} />;
   return renderEditor(route);
 }
 

@@ -42,27 +42,28 @@ export { capitalise };
 const pointY = (e: TouchEvent | MouseEvent) =>
   'touches' in e ? (e.touches[0]?.clientY ?? e.changedTouches[0].clientY) : e.clientY;
 
-/** The sheet chrome every editor shares: scrim, grab handle, title, scroll.
+/** The drag-to-dismiss every bottom sheet shares.
 
-    The sheet can be dragged down with a hand. The grab handle is the affordance,
-    but the whole sheet is the target: a drag that starts on the sheet pulls it,
-    and on release it either settles open (it was a nudge) or follows the finger
-    past the threshold and closes. The drag is only armed when the content is
-    already scrolled to the top, so a normal scroll never doubles as a dismiss.
-    With reduced motion the sheet does not animate — it closes on a decisive
-    flick and snaps back otherwise. */
-export function Sheet({
-  onClose,
-  title,
-  subtitle,
-  children,
-}: {
-  onClose: () => void;
-  title: string;
-  subtitle?: string;
-  children: React.ReactNode;
-}) {
-  const { palette: p } = useTheme();
+    The grab handle is the affordance, but the whole sheet is the target: a drag
+    that starts anywhere on the surface pulls it, and on release it settles open
+    (a nudge) or follows past the threshold and closes. A drag that begins in a
+    field is a text selection, not a dismiss, and a drag that begins in a list
+    already scrolled away from its top is that list scrolling — neither moves the
+    sheet.
+
+    Native drives it with `PanResponder` on the header. Web cannot: react-native-web
+    drops the gesture once the scrim's `Pressable` holds the responder (the same
+    reason the pull gesture cannot use `PanResponder` — see `PullToRefresh.tsx`), so
+    the drag is read from the DOM directly on the whole surface, and a pointer
+    gesture is a mouse on a desktop and a touch on a phone — one pair of handlers
+    covers both. With reduced motion the sheet does not animate: it closes on a
+    decisive flick and snaps back otherwise.
+
+    Returns the offset to bind to the sheet's transform, a ref for the draggable
+    surface (web), the pan handlers to spread on the header (native), a scroll
+    handler that arms the native drag only at the top, and the reduced-motion
+    flag so the caller can pick its animation. */
+export function useSheetDrag(onClose: () => void) {
   const reduceMotion = useReducedMotion();
 
   const translateY = useRef(new Animated.Value(0)).current;
@@ -93,8 +94,8 @@ export function Sheet({
   const settleRef = useRef(settle);
   settleRef.current = settle;
 
-  // Native: a real touch gesture. Let a tap through untouched; only claim a
-  // real downward drag.
+  // Native: a real touch gesture on the header. Let a tap through untouched;
+  // only claim a real downward drag.
   const pan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_e, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
@@ -105,12 +106,9 @@ export function Sheet({
     }),
   ).current;
 
-  // Web: a mouse drag. react-native-web's responder system drops the drag once
-  // the scrim's Pressable holds the responder (the same reason the pull-to-
-  // refresh gesture cannot use PanResponder — see `PullToRefresh.tsx`), so the
-  // gesture is driven from the DOM directly. A pointer gesture is a mouse on a
-  // desktop browser and a touch on a phone; read the coordinate from whichever
-  // arrived, so one pair of handlers covers both.
+  // Web: the drag is read from the DOM directly (see above). A pointer gesture is
+  // a mouse on a desktop browser and a touch on a phone; read the coordinate from
+  // whichever arrived, so one pair of handlers covers both.
   const dragging = useRef(false);
   const startY = useRef(0);
   type WebHandlers = {
@@ -122,11 +120,19 @@ export function Sheet({
   if (!webHandlersRef.current) {
     webHandlersRef.current = {
       start: (e) => {
-        // Only from the top: a drag that begins mid-scroll is a scroll.
-        if (!atTop.current) return;
+        const target = e.target as HTMLElement | null;
+        // A drag that begins in a field is selecting text in it, not a dismiss.
+        if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+        // A drag that begins in a list already scrolled away from its top is that
+        // list scrolling, not a dismiss; the header has no scroller and so always
+        // pulls. Walk the ancestors up to the sheet surface to find one.
+        for (let n = target; n && n !== (e.currentTarget as HTMLElement | null); n = n.parentElement) {
+          const cs = getComputedStyle(n);
+          if (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight && n.scrollTop > 0) return;
+        }
         dragging.current = true;
         startY.current = pointY(e);
-        // Follow the pointer past the header — a downward drag runs off its
+        // Follow the pointer past the surface — a downward drag runs off its
         // bottom edge — so the move/up listeners live on the document.
         document.addEventListener('mousemove', webHandlersRef.current!.move);
         document.addEventListener('mouseup', webHandlersRef.current!.end);
@@ -147,26 +153,54 @@ export function Sheet({
       },
     };
   }
-  const webHandlers = webHandlersRef.current;
+  const web = webHandlersRef.current;
 
-  const setHeader = useCallback(
+  const surfaceRef = useCallback(
     (node: unknown) => {
       if (Platform.OS !== 'web') return;
       const ref = node as { node?: HTMLElement } | HTMLElement | null;
       const el = (ref && 'addEventListener' in ref ? ref : ref?.node) as HTMLElement | null | undefined;
       if (!el?.addEventListener) return;
-      el.addEventListener('mousedown', webHandlers.start);
-      el.addEventListener('touchstart', webHandlers.start, { passive: true });
+      el.addEventListener('mousedown', web.start);
+      el.addEventListener('touchstart', web.start, { passive: true });
     },
-    [webHandlers],
+    [web],
   );
 
+  const onScroll = useCallback((e: { nativeEvent: { contentOffset: { y: number } } }) => {
+    atTop.current = e.nativeEvent.contentOffset.y <= 0;
+  }, []);
+
+  return { translateY, reduceMotion, surfaceRef, panHandlers: pan.panHandlers, onScroll };
+}
+
+/** The sheet chrome every editor shares: scrim, grab handle, title, scroll.
+
+    The whole sheet can be dragged down to dismiss — see `useSheetDrag` for how
+    the gesture is captured on each platform. */
+export function Sheet({
+  onClose,
+  title,
+  subtitle,
+  children,
+}: {
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  const { palette: p } = useTheme();
+  const drag = useSheetDrag(onClose);
+
   return (
-    <Modal visible transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
+    <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose}>
-        <Animated.View style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY }] }]}>
+        <Animated.View
+          ref={drag.surfaceRef}
+          style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY: drag.translateY }] }]}
+        >
           <Pressable style={s.sheetInner} onPress={(e) => e.stopPropagation()}>
-            <View ref={setHeader} {...(Platform.OS === 'web' ? {} : pan.panHandlers)}>
+            <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
               <View style={[s.grab, { backgroundColor: p.surface3 }]} />
               <Text style={[s.h3, { color: p.text }]}>{title}</Text>
               {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
@@ -175,9 +209,7 @@ export function Sheet({
               style={s.scroll}
               keyboardShouldPersistTaps="handled"
               scrollEventThrottle={16}
-              onScroll={(e) => {
-                atTop.current = e.nativeEvent.contentOffset.y <= 0;
-              }}
+              onScroll={drag.onScroll}
             >
               {children}
             </ScrollView>
@@ -561,6 +593,7 @@ export function DateField({
   placeholder = 'Pick a date',
   accessibilityLabel,
   minYear,
+  maxYear,
   maxDate,
 }: {
   value: string;
@@ -568,6 +601,10 @@ export function DateField({
   placeholder?: string;
   accessibilityLabel?: string;
   minYear?: number;
+  /** The last year the picker offers. Defaults to the current year, so a report
+      can only compare against the past; a maturity date, which is usually ahead,
+      passes a later one. */
+  maxYear?: number;
   maxDate?: string;
 }) {
   const { palette: p } = useTheme();
@@ -577,7 +614,14 @@ export function DateField({
   const selected = valid ? parseYmd(value) : null;
   const today = new Date();
   const first = minYear ?? 1970;
-  const last = today.getFullYear();
+  // A `maxDate` caps the whole picker, not just the day grid: with it set the
+  // year list stops at that date's year and the month grid stops at its month,
+  // so a past-only field cannot be walked into the future and then found empty.
+  const maxDateYear = maxDate ? Number(maxDate.slice(0, 4)) : undefined;
+  const maxDateMonth = maxDate ? Number(maxDate.slice(5, 7)) - 1 : undefined;
+  // A selected date beyond the cap still has to be shown, or reopening the
+  // picker on it would silently move the year.
+  const last = Math.max(maxDateYear ?? maxYear ?? today.getFullYear(), selected ? selected.getFullYear() : 0);
   const years: number[] = [];
   for (let y = last; y >= first; y--) years.push(y);
 
@@ -659,9 +703,11 @@ export function DateField({
             <View style={s.dateGrid}>
               {Array.from({ length: 12 }, (_, m) => {
                 const on = m === month;
+                const tooLate = maxDateMonth !== undefined && year === maxDateYear && m > maxDateMonth;
                 return (
                   <Pressable
                     key={m}
+                    disabled={tooLate}
                     onPress={() => { setMonth(m); setStep('day'); }}
                     accessibilityRole="button"
                     accessibilityLabel={monthLabel(m)}
@@ -669,6 +715,7 @@ export function DateField({
                       s.dateCell,
                       { borderColor: p.border },
                       on && { backgroundColor: p.accentSoft, borderColor: p.accent },
+                      tooLate && { opacity: 0.3 },
                     ]}
                   >
                     <Text style={[s.dateCellText, { color: on ? p.accent : p.text }]}>
@@ -782,6 +829,7 @@ export function IconPicker({
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
               contentContainerStyle={s.pickerTabs}
             >
               {groups.map((g) => {

@@ -18,7 +18,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -26,6 +26,7 @@ import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
+import { isIncomeKind } from '../logic/interest';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 import type { Holding } from '../types';
@@ -207,6 +208,12 @@ export function HoldingScreen({ id }: { id: string }) {
         <Stat title="Average price paid" value={figure(h.avg, h.currency, ROW_ROOM)} />
         <Stat title="Quantity" value={String(h.qty)} />
         <Stat title="Total cost" value={figure(cost, h.currency, ROW_ROOM)} />
+        {/* The yield the saver was quoted, labelled with how it is quoted — AER,
+            APY, gross and the rest — so the figure is not read as a different
+            kind of rate than the one the statement gave. */}
+        {isIncomeKind(h.kind) && h.rate !== undefined ? (
+          <Stat title="Annual rate" sub={h.rateType ?? 'AER'} value={`${h.rate.toFixed(2)}%`} />
+        ) : null}
         <Stat title="Account" value={account?.name ?? '—'} last />
       </Card>
 
@@ -218,6 +225,14 @@ export function HoldingScreen({ id }: { id: string }) {
           <Action label="Buy more" onPress={() => nav.push({ name: 'editTrade', id: `new:${h.accountId}:${h.id}:Buy` })} />
           <Action label="Sell" onPress={() => nav.push({ name: 'editTrade', id: `new:${h.accountId}:${h.id}:Sell` })} tone={p.neg} />
         </View>
+        {/* A fund or money-market line can carry a yield and a posting schedule,
+            and this is the only screen that position appears on. Without this
+            door the rate could be set once and never corrected. */}
+        {isIncomeKind(h.kind) ? (
+          <View style={[s.actions, { marginTop: 12 }]}>
+            <Action label="Edit income" onPress={() => nav.push({ name: 'editHolding', id: h.id })} />
+          </View>
+        ) : null}
       </Card>
 
       {/* The trades behind this position, newest first. A position is what is
@@ -226,7 +241,10 @@ export function HoldingScreen({ id }: { id: string }) {
         <>
           <SectionHead title="TRADES" />
           <Card>
-            {trades.map((t, i) => (
+            <CappedList
+              items={trades}
+              moreLabel="trade"
+              render={(t, i) => (
               <Row
                 key={t.id}
                 last={i === trades.length - 1}
@@ -269,7 +287,8 @@ export function HoldingScreen({ id }: { id: string }) {
                   ) : undefined
                 }
               />
-            ))}
+              )}
+            />
           </Card>
         </>
       ) : null}

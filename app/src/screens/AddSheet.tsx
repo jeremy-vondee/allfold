@@ -9,15 +9,14 @@
    demo catalogue for a real quote lookup. */
 
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { useReducedMotion } from '../ui/a11y';
 import { Chip, Figure, Row } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
-import { capitalise, CategoryField, ListPicker, currencyChoiceOptions } from '../ui/forms';
+import { capitalise, CategoryField, ListPicker, currencyChoiceOptions, useSheetDrag } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -28,18 +27,37 @@ import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
 import type { CurrencyCode, HoldingKind, Instrument } from '../types';
 
-type Mode = 'transaction' | 'transfer' | 'instrument';
+export type Mode = 'transaction' | 'transfer' | 'instrument';
 /** The entry kind shown as one row of chips at the top of the sheet. Expense,
     Income and Transfer are the same idea — a movement of money — so they sit
     together rather than being split across two tabs. */
 type Kind = 'Expense' | 'Income' | 'Transfer';
 
-export function AddSheet({ onClose }: { onClose: () => void }) {
+/** The mode a route id names, for the sheet to open on. The id is `''` for the
+    transaction form and the mode's own name otherwise, so a sheet pushed over
+    and popped back returns to the form the user was in. */
+export function modeFromRouteId(id: string): Mode {
+  return id === 'instrument' || id === 'transfer' ? id : 'transaction';
+}
+
+/** The route id that names a mode — the inverse of `modeFromRouteId`. */
+export function routeIdForMode(mode: Mode): string {
+  return mode === 'transaction' ? '' : mode;
+}
+
+export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: () => void; initialMode?: Mode }) {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
-  const reduceMotion = useReducedMotion();
-  const [mode, setMode] = useState<Mode>('transaction');
+  const drag = useSheetDrag(onClose);
+  // The mode is held on the route, not in local state, so that a screen pushed
+  // *over* the sheet — the prerequisite account editor, the category manager —
+  // and popped back reopens the sheet on the form the user left it on. Local
+  // state would reset to the transaction form, because the sheet unmounts while
+  // the pushed screen is on top. The kind chip row keeps its own state: it never
+  // pushes a screen, so nothing can lose it.
+  const mode = initialMode;
+  const setMode = (m: Mode) => nav.replace({ name: 'add', id: routeIdForMode(m) });
   const [kind, setKind] = useState<Kind>('Expense');
 
   // Picking an instrument is the whole point of the sheet's Investment mode, so
@@ -47,13 +65,19 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   // can only look at. The prerequisite is the same one the Invest tab guards:
   // a holding needs an investment account, and an account needs a wallet, so a
   // fresh install is walked through both instead of landing on a dead end.
-  // The catalogue entry's own kind rides along, so the editor opens on the form
-  // that fits it — a stock on the sizing fields, a fund the same.
+  //
+  // The sheet is closed **only when it is actually handing off** to the holding
+  // editor. When a prerequisite is missing there is nothing to hand off to yet,
+  // so the sheet stays on the stack and the prerequisite editor opens over it —
+  // saving or cancelling then returns to the sheet the user was working in.
+  // Closing it first (which the whole flow used to do) popped the sheet before
+  // the prerequisite existed, so creating the account landed the user on the tab
+  // behind it with the investment they had just picked gone.
   const pickInstrument = (inst: Instrument) => {
-    onClose();
     const needs = investPrerequisite(app.data);
     if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
     if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
+    onClose();
     nav.push({ name: 'editHolding', id: `new:::${inst.kind}:${inst.symbol}` });
   };
 
@@ -62,12 +86,14 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   // opens the holding editor already in hand-entry, so the user types the thing
   // rather than hunting the catalogue for a near-match to rename. The optional
   // kind seeds the form, so "Add a fixed deposit" lands on the term fields rather
-  // than on a stock's sizing fields the user then has to change.
+  // than on a stock's sizing fields the user then has to change. Same
+  // prerequisite handling as `pickInstrument`: the sheet stays put until the
+  // editor it is handing off to can actually open.
   const addOffMarket = (kind?: HoldingKind) => {
-    onClose();
     const needs = investPrerequisite(app.data);
     if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
     if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
+    onClose();
     nav.push({ name: 'editHolding', id: `new:::${kind ?? ''}::off` });
   };
 
@@ -95,35 +121,41 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal visible transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
+    <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose}>
-        <Pressable
-          style={[s.sheet, { backgroundColor: p.surface }]}
-          onPress={(e) => e.stopPropagation()}
+        <Animated.View
+          ref={drag.surfaceRef}
+          style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY: drag.translateY }] }]}
         >
-          <View style={[s.grab, { backgroundColor: p.surface3 }]} />
+          <Pressable style={s.sheetInner} onPress={(e) => e.stopPropagation()}>
+            <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
+              <View style={[s.grab, { backgroundColor: p.surface3 }]} />
 
-          <View style={s.modeRow}>
-            <Chip
-              label="Transaction"
-              on={mode !== 'instrument'}
-              onPress={showTransaction}
-            />
-            <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
-          </View>
+              <View style={s.modeRow}>
+                <Chip
+                  label="Transaction"
+                  on={mode !== 'instrument'}
+                  onPress={showTransaction}
+                />
+                <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
+              </View>
+            </View>
 
-          {mode === 'transaction' ? (
-            <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
-              <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
-            </ScrollView>
-          ) : mode === 'transfer' ? (
-            <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
-              <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
-            </ScrollView>
-          ) : (
-            <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
-          )}
-        </Pressable>
+            {mode === 'transaction' ? (
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={drag.onScroll}>
+                <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
+              </ScrollView>
+            ) : mode === 'transfer' ? (
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={drag.onScroll}>
+                <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
+              </ScrollView>
+            ) : (
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={drag.onScroll}>
+                <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
+              </ScrollView>
+            )}
+          </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
@@ -821,11 +853,17 @@ const s = StyleSheet.create({
     maxHeight: '86%',
   },
   grab: { width: 38, height: 4, borderRadius: 99, alignSelf: 'center', marginTop: 6, marginBottom: 16 },
-  // The sheet is capped at 86% of the screen, but a flex child does not shrink
-  // to fit by default in React Native (flexShrink is 0, unlike the web). Without
-  // this the form simply overran the cap and the lower fields could not be
-  // reached; shrinking bounds it so the ScrollView has something to scroll.
-  sheetScroll: { flexShrink: 1 },
+  /* The sheet is capped at 86% height, but a flex child does not shrink to fit by
+     default in React Native (flexShrink is 0, unlike the web), so the wrapper that
+     holds the header and the scroll must opt in. Without this the wrapper keeps its
+     full content height, the inner ScrollView never becomes scrollable, and a form
+     taller than the cap pushes its lower fields off the screen. `minHeight: 0` is
+     the matching requirement on web, where a flex item will not shrink past its
+     content unless the automatic minimum is cleared. */
+  sheetInner: { flexShrink: 1, minHeight: 0 },
+  // The same shrink-plus-minimum applies to the scroll itself, so the form
+  // overruns into a scroll rather than the cap.
+  sheetScroll: { flexShrink: 1, minHeight: 0 },
   h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 6 },
   sub: { fontSize: type.label, marginBottom: 12 },
   conv: { fontSize: type.body, fontFamily: font.bold, marginTop: 6 },

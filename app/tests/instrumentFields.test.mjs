@@ -1,0 +1,100 @@
+/* Allfold — the hand-entry form's shape, per kind.
+
+   The user's complaint was that "the add by hand form is showing stock
+   entries" — a crypto or a fixed deposit opened on the same fields a share
+   does. The form is meant to follow the kind: a fixed-term investment is named
+   and its terms typed, a fund or money-market line earns a rate, and a coin is
+   not an equity so it is not filed under an industry sector.
+
+   The rule that decides this is one pure function (`instrumentFields`), and
+   these tests pin it for every kind, so a new kind cannot quietly inherit the
+   stock shape. Run with: npm test */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { QUOTED_KINDS, SECTOR_KINDS, hasSector, instrumentFields, isQuotedKind, kindTitleCase } from '../src/logic/instrumentFields.ts';
+
+const KINDS = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill'];
+
+test('a fixed-term investment is named and its terms typed, not tickered', () => {
+  for (const kind of ['Fixed deposit', 'Treasury bill']) {
+    const f = instrumentFields(kind);
+    assert.equal(f.terms, true, `${kind} has terms`);
+    assert.equal(f.symbol, false, `${kind} has no ticker`);
+    assert.equal(f.sector, false, `${kind} has no sector`);
+    assert.equal(f.position, false, `${kind} has no quantity-and-price to size`);
+    assert.equal(f.income, false, `${kind} is not an income kind`);
+  }
+});
+
+test('a fund and a money-market line earn a rate, and are still quoted positions', () => {
+  for (const kind of ['Fund', 'Money market']) {
+    const f = instrumentFields(kind);
+    assert.equal(f.income, true, `${kind} earns a rate`);
+    assert.equal(f.position, true, `${kind} is still a quoted position`);
+    assert.equal(f.symbol, true, `${kind} still has a ticker`);
+    assert.equal(f.terms, false, `${kind} has no fixed term`);
+  }
+});
+
+test('a mutual fund is entered by amount alone, with no unit fields', () => {
+  // A saver knows what they put in, not how many units it bought, so the
+  // quantity and the two prices are not asked for. The amount and the rate are.
+  const f = instrumentFields('Fund');
+  assert.equal(f.units, false, 'a mutual fund has no unit fields');
+  assert.equal(f.position, true, 'it is still sized — by the amount invested');
+  assert.equal(f.income, true, 'and it still earns a rate');
+
+  // Every other quoted kind keeps its unit fields: a share, an ETF, a
+  // money-market line and a coin are all bought and sold by the unit.
+  for (const kind of ['Stock', 'ETF', 'Money market', 'Crypto']) {
+    assert.equal(instrumentFields(kind).units, true, `${kind} is sized by the unit`);
+  }
+  // A term kind has neither the unit fields nor the sizing group at all.
+  for (const kind of ['Fixed deposit', 'Treasury bill']) {
+    assert.equal(instrumentFields(kind).units, false, `${kind} has no unit fields`);
+  }
+});
+
+test('only an equity is filed under an industry sector', () => {
+  for (const kind of KINDS) {
+    const expected = ['Stock', 'ETF', 'Fund'].includes(kind);
+    assert.equal(instrumentFields(kind).sector, expected, `${kind} sector = ${expected}`);
+    assert.equal(hasSector(kind), expected);
+  }
+  // A coin and a money-market line have no industry: their "sector" would only
+  // restate their kind, which is the stock shape the complaint named.
+  assert.equal(instrumentFields('Crypto').sector, false);
+  assert.equal(instrumentFields('Money market').sector, false);
+});
+
+test('a quoted instrument is sized by quantity and price; a term is not', () => {
+  for (const kind of KINDS) {
+    const f = instrumentFields(kind);
+    assert.equal(f.position, !f.terms, `${kind}: position is the inverse of terms`);
+  }
+});
+
+test('the sector kinds are exactly the equity kinds', () => {
+  assert.deepEqual([...SECTOR_KINDS].sort(), ['ETF', 'Fund', 'Stock']);
+});
+
+test('a title names the kind, keeping an acronym upper-case', () => {
+  assert.equal(kindTitleCase('Fixed deposit'), 'fixed deposit');
+  assert.equal(kindTitleCase('Mutual fund'), 'mutual fund');
+  assert.equal(kindTitleCase('ETF'), 'ETF');
+  assert.equal(kindTitleCase('Stock'), 'stock');
+});
+
+test('a trade is a unit-price buy or sell, so only quoted kinds are offered', () => {
+  assert.deepEqual([...QUOTED_KINDS], ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto']);
+  for (const kind of KINDS) {
+    assert.equal(isQuotedKind(kind), !['Fixed deposit', 'Treasury bill'].includes(kind), kind);
+  }
+  // Every quoted kind can be sized by quantity and price; a term kind cannot.
+  for (const kind of QUOTED_KINDS) {
+    assert.equal(instrumentFields(kind).position, true, `${kind} is sized by quantity`);
+    assert.equal(instrumentFields(kind).terms, false, `${kind} has no fixed term`);
+  }
+});

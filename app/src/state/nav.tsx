@@ -60,7 +60,11 @@ export type Route =
   /** The add sheet — the centre button's transaction and instrument form. It
       rides the stack like an editor rather than being Root's own flag, so
       opening the category manager from it and coming back returns to the sheet
-      with its form intact, not to the tab behind it. `id` is unused. */
+      with its form intact, not to the tab behind it. `id` carries the mode the
+      sheet is in (`''` for the transaction form, `instrument` for the picker),
+      so a screen pushed *over* the sheet — the prerequisite account editor, the
+      category manager — and popped back leaves the sheet on the mode the user
+      left it on, rather than remounting it on the default. */
   | { name: 'add'; id: string };
 
 interface Nav {
@@ -73,6 +77,11 @@ interface Nav {
   stack: Route[];
   setTab: (t: Tab) => void;
   push: (r: Route) => void;
+  /** Swap the top of the stack for another route. A screen that pushes *itself*
+      again — the add sheet, changing the mode it is in — uses this rather than
+      `push`, which would leave the previous instance below it and make Back
+      return to a stale copy of the same sheet. */
+  replace: (r: Route) => void;
   back: () => void;
 }
 
@@ -94,6 +103,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
         setTabState(t);
       },
       push: (r) => setStack((s) => [...s, r]),
+      replace: (r) => setStack((s) => (s.length ? [...s.slice(0, -1), r] : [r])),
       back: () => setStack((s) => s.slice(0, -1)),
     }),
     [tab, stack],

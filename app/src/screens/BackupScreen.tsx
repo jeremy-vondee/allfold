@@ -126,7 +126,7 @@ export function BackupScreen() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <Text style={[s.lede, { color: p.text2 }]}>
         A backup is a file holding everything in Allfold — every wallet, account, transaction,
         holding and budget. Keep it somewhere safe: it is the only copy that survives losing this

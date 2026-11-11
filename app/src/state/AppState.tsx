@@ -20,8 +20,7 @@ import {
   fetchQuotes, isQuoteStale, quoteAgeLabel, wantsRefresh, QUOTES_TTL_MS, type Quotes,
 } from '../logic/quotes';
 import type { FinanceData } from '../logic/finance';
-import { chosenCurrencies } from '../logic/finance';
-import { DEFAULT_FX_FEE_RATE } from '../logic/orderSize';
+import { chosenCurrencies, ymd } from '../logic/finance';
 import { noticesFor, LEAD_TIMES, type LeadTime } from '../logic/notify';
 import { canNotify, deliver, notificationPermission, requestNotificationPermission, type Permission } from '../ui/notify';
 import { defaultStore, readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
@@ -43,6 +42,7 @@ import {
   editPlanned as editPlannedOp,
   editTransaction as editTransactionOp, editTransfer as editTransferOp, setBudget as setBudgetOp,
   importFiles as importFilesOp,
+  postDueInterest as postDueInterestOp,
   restoreCategory as restoreCategoryOp, purgeCategory as purgeCategoryOp,
   setPieTargets as setPieTargetsOp,
   settleInvoice as settleInvoiceOp,
@@ -93,7 +93,8 @@ export interface Settings {
   quoteKey: string;
   /** The user's default FX fee, as a fraction (0.0015 = 0.15%). Applied to the
       converted amount on a cross-currency trade, pre-filled in the trade form
-      and editable there. Starts at DEFAULT_FX_FEE_RATE. */
+      and editable there. Starts **unset** (0): the app asks the user for their
+      rate and remembers it, and never assumes one on their behalf. */
   fxFeeRate: number;
   /** How long the app may sit idle before it locks, as one of AUTO_LOCK's
       labels. Persisted so the choice is not asked again — but see the note in
@@ -329,7 +330,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     shortNumbers: readBool(kv, K.shortNumbers, false),
     flipHide: readBool(kv, K.flipHide, false),
     quoteKey: kv.get(K.quoteKey) ?? '',
-    fxFeeRate: readNumber(kv, K.fxFeeRate, DEFAULT_FX_FEE_RATE),
+    // Unset until the user gives a rate: nothing is assumed on their behalf.
+    fxFeeRate: readNumber(kv, K.fxFeeRate, 0),
     autoLock: kv.get(K.autoLock) ?? '1 min',
     notifyBudget: readBool(kv, K.notifyBudget, true),
     notifyPlanned: readBool(kv, K.notifyPlanned, true),
@@ -534,6 +536,33 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     return result;
   };
 
+  // Post any interest that has fallen due on a fixed-term holding. Runs whenever
+  // the dataset changes, which includes opening the app, so a deposit left alone
+  // for months catches up the moment it is looked at. The posting is keyed per
+  // date, so it is idempotent and this cannot double-pay; the ref stops it
+  // reprocessing a dataset it has already been over, so it settles in one pass.
+  const interestSeen = useRef<LoadedData | null>(null);
+  useEffect(() => {
+    if (interestSeen.current === loaded) return;
+    interestSeen.current = loaded;
+    // The same "today" the screens read, so a posting lands on the day the
+    // holding screen's accrual has already reached rather than a day ahead of it.
+    const asOf = ymd(data.today);
+    // A fund entered without a start date begins accruing at the start of the
+    // current year, which is a sane, visible date rather than none.
+    const fallbackStart = `${data.today.getFullYear()}-01-01`;
+    let next = loaded;
+    for (const h of loaded.holdings) {
+      const r = postDueInterestOp(next, h.id, asOf, fallbackStart);
+      if (r.ok && r.data !== next) next = r.data;
+    }
+    if (next !== loaded) {
+      saveData(kv, next);
+      setLoaded(next);
+      setSeeded(false);
+    }
+  }, [loaded, kv, data.today]);
+
   // Every setter writes through to the store. Kept as small named functions
   // rather than a generic persist(), so the key each value uses is visible at
   // the point the value changes.
@@ -543,6 +572,18 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     kv.set(K.primary, c);
     // A primary currency that has no ledger would make the Wallets hero empty,
     // so choosing one also makes sure it is active.
+    setActive((prev) => {
+      if (prev.includes(c)) return prev;
+      const next = [...prev, c];
+      kv.set(K.active, next.join(','));
+      return next;
+    });
+  };
+
+  /** Make sure a currency is one of the user's ledgers. Rejects a code the app
+      cannot label, rather than storing an amount it can never convert or name. */
+  const ensureCurrency = (c: CurrencyCode) => {
+    if (!isKnownCurrency(c)) return;
     setActive((prev) => {
       if (prev.includes(c)) return prev;
       const next = [...prev, c];
@@ -591,7 +632,18 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     addTransaction: (input) => apply((d) => addTransactionOp(d, input)),
     editTransaction: (id, patch) => apply((d) => editTransactionOp(d, id, patch)),
     deleteTransaction: (id) => apply((d) => deleteTransactionOp(d, id)),
-    importFiles: (batches, createMissing) => apply((d) => importFilesOp(d, batches, createMissing)),
+    importFiles: (batches, createMissing) => {
+      const result = apply((d) => importFilesOp(d, batches, createMissing));
+      // A file in a currency the user keeps no ledger for still creates an
+      // account in it (see `importFiles`), and that currency should then appear
+      // as one of their ledgers rather than only as an account's home. Adding it
+      // here keeps the two in step: the account exists, so the ledger it sits in
+      // is one of the user's own.
+      if (result.ok) {
+        for (const b of batches) if (b.currency) ensureCurrency(b.currency as CurrencyCode);
+      }
+      return result;
+    },
 
     addTransfer: (input) => apply((d) => addTransferOp(d, input)),
     editTransfer: (id, patch) => apply((d) => editTransferOp(d, id, patch)),
@@ -664,17 +716,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     displayCurrency,
 
     activeCurrencies,
-    addCurrency: (c) => {
-      // Reject a code the app cannot label, rather than storing an amount it can
-      // never convert or name.
-      if (!isKnownCurrency(c)) return;
-      setActive((prev) => {
-        if (prev.includes(c)) return prev;
-        const next = [...prev, c];
-        kv.set(K.active, next.join(','));
-        return next;
-      });
-    },
+    addCurrency: ensureCurrency,
     removeCurrency: (c) => {
       setActive((prev) => {
         // Removing the last ledger is not allowed, and neither is removing the

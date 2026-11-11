@@ -24,7 +24,7 @@
    the pure logic in `logic/import.ts` and `logic/xlsx.ts`, which is tested without
    a browser. */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { metric, type } from '../ui/theme';
@@ -36,11 +36,13 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { Text } from '../ui/Text';
 import { figure } from '../logic/money';
+import { nameFor } from '../data/currencies';
 import {
-  buildImport, buildImportFromOfx, buildImportFromQif, detectFormat, guessMapping, isMappingUsable,
-  parseCsv, parseJson, parseOfx, parseQif,
-  type ColumnMapping, type DataTable, type ImportResult, type OfxRecord, type QifRecord,
+  buildImport, buildImportFromOfx, buildImportFromQif, detectAccountType, detectCurrency, detectFormat, groupImport, guessMapping,
+  isMappingUsable, parseCsv, parseJson, parseOfx, parseQif, statesCurrency, accountNameFor, accountsForCurrency, rescopeAccount,
+  type ColumnMapping, type CurrencyEvidence, type DataTable, type ImportGroup, type ImportResult, type OfxRecord, type QifRecord,
 } from '../logic/import';
+import type { AccountType } from '../types';
 import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
 
 /** A file the user chose, with the choices made about it.
@@ -54,11 +56,11 @@ import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
     An Excel workbook holds several sheets, so it carries them all and remembers
     which one is chosen — the mapping belongs to that sheet. */
 type PickedFile =
-  | { format: 'csv'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping }
-  | { format: 'json'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping }
-  | { format: 'xlsx'; name: string; sheets: Sheet[]; sheetIndex: number; currency: string; accountId: string; mapping: ColumnMapping }
-  | { format: 'qif'; name: string; records: QifRecord[]; currency: string; accountId: string }
-  | { format: 'ofx'; name: string; records: OfxRecord[]; currency: string; accountId: string };
+  | { format: 'csv'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
+  | { format: 'json'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
+  | { format: 'xlsx'; name: string; sheets: Sheet[]; sheetIndex: number; currency: string; accountId: string; mapping: ColumnMapping; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
+  | { format: 'qif'; name: string; records: QifRecord[]; currency: string; accountId: string; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
+  | { format: 'ofx'; name: string; records: OfxRecord[]; currency: string; accountId: string; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' };
 
 /** The table a file offers the mapping panel: a CSV's or JSON's own, or the chosen
     sheet of a workbook. */
@@ -70,10 +72,14 @@ function tableOf(f: PickedFile): DataTable {
 const FIELDS: { key: keyof ColumnMapping; label: string; optional?: boolean }[] = [
   { key: 'date', label: 'Date' },
   { key: 'amount', label: 'Amount' },
+  { key: 'type', label: 'Debit/Credit', optional: true },
   { key: 'debit', label: 'Money out', optional: true },
   { key: 'credit', label: 'Money in', optional: true },
   { key: 'payee', label: 'Payee or description' },
+  { key: 'note', label: 'Note — used as the payee when that is blank', optional: true },
   { key: 'category', label: 'Category', optional: true },
+  { key: 'account', label: 'Account — one file, many accounts', optional: true },
+  { key: 'currency', label: 'Currency of each row', optional: true },
 ];
 
 export function ImportScreen() {
@@ -91,11 +97,14 @@ export function ImportScreen() {
   const samples = useImportSamples();
 
   const accounts = app.data.accounts;
-  const accountOptions = accounts.map((a) => ({
-    value: a.id,
-    label: `${a.name} (${a.currency})`,
-    hint: a.emoji,
-  }));
+  /** The account choices for one file: only accounts in that file's currency,
+      so a pound file can never be pointed at a dollar account. */
+  const accountOptionsFor = (currency: string) =>
+    accountsForCurrency(accounts, currency).map((a) => ({
+      value: a.id,
+      label: `${a.name} (${a.currency})`,
+      hint: a.emoji,
+    }));
 
   /** Add the chosen files, reading each into rows and guessing a table's mapping.
 
@@ -110,7 +119,28 @@ export function ImportScreen() {
   const addFiles = async (picked: { name: string; bytes: Uint8Array }[]) => {
     setError(null);
     setDone(null);
-    const shared = (name: string) => ({ name, currency: app.primaryCurrency, accountId: accounts[0]?.id ?? '' });
+
+    /** The currency evidence a table offers: its headers, its rows (for a
+        dedicated currency column) and a sample of its cells (for a symbol on the
+        amounts). */
+    const tableEvidence = (t: DataTable): CurrencyEvidence => ({
+      headers: t.headers,
+      rows: t.rows,
+      cells: t.rows.slice(0, 50).flat(),
+    });
+
+    /** Decide a file's currency and the account it goes into. The currency comes
+        from the file when it says (see `detectCurrency`); when the user has no
+        account in it, the account is left empty so the import creates one. */
+    const decide = (evidence: CurrencyEvidence, accountType: AccountType) => {
+      const currency = detectCurrency(evidence, app.primaryCurrency);
+      return {
+        currency,
+        currencySource: (statesCurrency(evidence) ? 'detected' : 'fallback') as 'detected' | 'fallback',
+        accountId: rescopeAccount(accounts, currency, ''),
+        accountType,
+      };
+    };
 
     const added: PickedFile[] = [];
     for (const f of picked) {
@@ -123,9 +153,10 @@ export function ImportScreen() {
             continue;
           }
           const first = sheets[0];
+          const decision = decide(tableEvidence(first), 'Bank');
           added.push({
-            format: 'xlsx', ...shared(f.name), sheets, sheetIndex: 0,
-            mapping: guessMapping(first.headers),
+            format: 'xlsx', name: f.name, sheets, sheetIndex: 0,
+            mapping: guessMapping(first.headers), ...decision,
           });
         } catch (e) {
           setError(`“${f.name}” could not be read as an Excel workbook (${e instanceof Error ? e.message : 'unknown error'}).`);
@@ -135,24 +166,25 @@ export function ImportScreen() {
 
       const text = new TextDecoder('utf-8').decode(f.bytes);
       const format = detectFormat(text);
-      if (format === 'qif') added.push({ format: 'qif', ...shared(f.name), records: parseQif(text) });
-      else if (format === 'ofx') added.push({ format: 'ofx', ...shared(f.name), records: parseOfx(text) });
+      const accountType = detectAccountType(text);
+      if (format === 'qif') added.push({ format: 'qif', name: f.name, records: parseQif(text), ...decide({ text }, accountType) });
+      else if (format === 'ofx') added.push({ format: 'ofx', name: f.name, records: parseOfx(text), ...decide({ text }, accountType) });
       else if (format === 'json') {
         const table = parseJson(text);
         if (table === null) {
           setError(`“${f.name}” could not be read as JSON — no list of records was found in it.`);
           continue;
         }
-        added.push({ format: 'json', ...shared(f.name), table, mapping: guessMapping(table.headers) });
+        added.push({ format: 'json', name: f.name, table, mapping: guessMapping(table.headers), ...decide(tableEvidence(table), accountType) });
       } else {
         const table = parseCsv(text);
-        added.push({ format: 'csv', ...shared(f.name), table, mapping: guessMapping(table.headers) });
+        added.push({ format: 'csv', name: f.name, table, mapping: guessMapping(table.headers), ...decide(tableEvidence(table), accountType) });
       }
     }
     setFiles((prev) => [...prev, ...added]);
   };
 
-  const patchFile = (i: number, patch: Partial<{ currency: string; accountId: string; mapping: ColumnMapping }>) => {
+  const patchFile = (i: number, patch: Partial<{ currency: string; accountId: string; mapping: ColumnMapping; currencySource: 'detected' | 'fallback' | 'manual' }>) => {
     setFiles((prev) => prev.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   };
 
@@ -169,32 +201,59 @@ export function ImportScreen() {
 
   // The preview is recomputed from the current choices rather than stored, so a
   // change to a mapping, a sheet or a currency is reflected the moment it is made.
-  const previews: ImportResult[] = files.map((f) => {
-    if (f.format === 'qif') return buildImportFromQif(f.records, f.currency, app.data.categories);
-    if (f.format === 'ofx') return buildImportFromOfx(f.records);
-    return buildImport(tableOf(f), f.mapping, f.currency, app.data.categories);
-  });
+  // It is memoised on those choices alone: without this it ran `buildImport` over
+  // the whole file on *every* render, so any tap that re-rendered the screen — a
+  // toggle, a mapping dropdown — re-read every row and the buttons felt sticky on
+  // a large import. The dependency is the `files` array itself, because every
+  // patch (currency, account, mapping, sheet) replaces the object it touches.
+  const previews: ImportResult[] = useMemo(
+    () =>
+      files.map((f) => {
+        if (f.format === 'qif') return buildImportFromQif(f.records, f.currency, app.data.categories);
+        if (f.format === 'ofx') return buildImportFromOfx(f.records);
+        return buildImport(tableOf(f), f.mapping, f.currency, app.data.categories);
+      }),
+    // `app.data.categories` is read only by the CSV/JSON/XLSX branches; a category
+    // edit is rare and cheap to redo, so it is a dependency rather than a stale read.
+    [files, app.data.categories],
+  );
 
   /** A file is usable when it has a mapping that can yield an amount — a QIF or OFX
       file always can, because it names its own fields. */
   const fileUsable = (f: PickedFile): boolean => (f.format === 'qif' || f.format === 'ofx' ? true : isMappingUsable(f.mapping));
 
+  /** One file's rows split into the accounts they belong to, in file order. A
+      single-account file gives one group, which is the common case; a file that
+      names an account or a currency per row gives one per account. */
+  const groupsFor = (f: PickedFile, i: number): ImportGroup[] =>
+    groupImport(previews[i].rows, f.currency, f.accountId, accounts);
+
   const importable = files.reduce((n, f, i) => n + (fileUsable(f) ? previews[i].rows.length : 0), 0);
   const skippedCount = previews.reduce((n, r) => n + r.skipped.length, 0);
-  const ready = files.length > 0 && files.every((f, i) => fileUsable(f) && f.accountId && previews[i].rows.length > 0);
+  // A file with no account yet is still ready: the import creates one in the
+  // file's currency, so a foreign-currency file is never a dead end.
+  const ready = files.length > 0 && files.every((f, i) => fileUsable(f) && previews[i].rows.length > 0);
 
   const run = () => {
     setError(null);
-    const batches = files.map((f, i) => ({
-      accountId: f.accountId,
-      rows: previews[i].rows.map((r) => ({
-        date: r.date,
-        amount: r.amount,
-        payee: r.payee,
-        cat: r.cat,
-        catName: r.unmatchedCategory,
+    // Every file's rows are flattened into one batch per account, in the order the
+    // accounts appear in the file. A batch with no account is created by the
+    // import, named after the file's own account name when it carries one.
+    const batches = files.flatMap((f, i) =>
+      groupsFor(f, i).map((g) => ({
+        accountId: g.accountId,
+        currency: g.currency,
+        accountType: g.accountType ?? f.accountType,
+        accountName: g.accountName ?? accountNameFor(g.currency),
+        rows: g.rows.map((r) => ({
+          date: r.date,
+          amount: r.amount,
+          payee: r.payee,
+          cat: r.cat,
+          catName: r.unmatchedCategory,
+        })),
       })),
-    }));
+    );
     const result = app.importFiles(batches, createMissing);
     if (!result.ok) {
       setError(result.error);
@@ -205,7 +264,7 @@ export function ImportScreen() {
 
   if (done !== null) {
     return (
-      <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+      <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <Card>
           <Text style={[s.title, { color: p.text }]}>
             Imported {done} transaction{done === 1 ? '' : 's'}
@@ -220,11 +279,12 @@ export function ImportScreen() {
   }
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <Text style={[s.lede, { color: p.text2 }]}>
         Import takes CSV, QIF, OFX, Excel and JSON files from another app — a bank export, a Wallet by
-        BudgetBakers export, a spreadsheet, a JSON dump. Add one or more files, say what currency
-        each is in and which account it goes into, check what the app read, then import.
+        BudgetBakers export, a spreadsheet, a JSON dump. Add one or more files and the app works out
+        each file's currency on its own, creating the account it needs, so you can just check what it
+        read and import.
       </Text>
 
       <SectionHead title="NOT SURE WHAT TO EXPECT?" />
@@ -257,6 +317,13 @@ export function ImportScreen() {
         const usable = fileUsable(f);
         const table = tableOf(f);
         const rowCount = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? table.rows.length : f.records.length;
+        // A file that names an account or a currency on every row is split by
+        // them, so the single-currency and single-account pickers below are
+        // replaced by a read-out of what the file itself says.
+        const namesAccounts = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? f.mapping.account !== null : false;
+        const namesCurrency = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? f.mapping.currency !== null : false;
+        const groups = fileUsable(f) ? groupsFor(f, i) : [];
+        const groupCurrencies = [...new Set(groups.map((g) => g.currency))];
         return (
           <Card key={`${f.name}-${i}`}>
             <View style={s.fileHead}>
@@ -288,27 +355,71 @@ export function ImportScreen() {
               </Field>
             ) : null}
 
-            <Field label="Currency of this file">
-              <ListPicker
-                options={currencyOptions()}
-                value={f.currency}
-                onChange={(v) => patchFile(i, { currency: v })}
-                placeholder="Pick a currency"
-                searchPlaceholder="Search currencies"
-                accessibilityLabel={`Currency of ${f.name}`}
-              />
-            </Field>
+            {namesAccounts || namesCurrency ? (
+              <>
+                <Text style={[s.fieldGroupLabel, { color: p.text2 }]}>WHAT THE FILE SAYS</Text>
+                <Text style={[s.hint, { color: p.text3 }]}>
+                  This file names {namesAccounts ? 'an account' : ''}{namesAccounts && namesCurrency ? ' and ' : ''}
+                  {namesCurrency ? 'a currency' : ''} on every row, so it is split by them rather than sent to one
+                  account — {groups.length} account{groups.length === 1 ? '' : 's'} in {groupCurrencies.length}{' '}
+                  currenc{groupCurrencies.length === 1 ? 'y' : 'ies'}. Each account the app does not have is created.
+                </Text>
+                <View style={s.groupList}>
+                  {groups.map((g, gi) => {
+                    const existing = g.accountId ? accounts.find((a) => a.id === g.accountId) : undefined;
+                    return (
+                      <View key={gi} style={[s.groupRow, { borderBottomColor: p.border }]}>
+                        <Text style={[s.groupName, { color: p.text }]} numberOfLines={1}>
+                          {existing ? existing.name : g.accountName || accountNameFor(g.currency)}
+                        </Text>
+                        <Text style={[s.groupMeta, { color: p.text3 }]}>
+                          {g.currency} · {g.rows.length} row{g.rows.length === 1 ? '' : 's'}
+                          {existing ? '' : ' · new account'}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </>
+            ) : (
+              <>
+                <Field label="Currency of this file">
+                  <ListPicker
+                    options={currencyOptions()}
+                    value={f.currency}
+                    onChange={(v) => patchFile(i, { currency: v, accountId: rescopeAccount(accounts, v, f.accountId), currencySource: 'manual' })}
+                    placeholder="Pick a currency"
+                    searchPlaceholder="Search currencies"
+                    accessibilityLabel={`Currency of ${f.name}`}
+                  />
+                </Field>
+                <Text style={[s.hint, { color: p.text3 }]}>
+                  {f.currencySource === 'manual'
+                    ? 'Set by you.'
+                    : f.currencySource === 'detected'
+                      ? `Read from the file — ${nameFor(f.currency)}. Change it if that is wrong.`
+                      : `The file does not say, so this is your main currency (${f.currency}). Change it if the file is in another.`}
+                </Text>
 
-            <Field label="Import into">
-              <ListPicker
-                options={accountOptions}
-                value={f.accountId}
-                onChange={(v) => patchFile(i, { accountId: v })}
-                placeholder="Pick an account"
-                searchPlaceholder="Search accounts"
-                accessibilityLabel={`Account for ${f.name}`}
-              />
-            </Field>
+                <Field label="Import into">
+                  <ListPicker
+                    options={accountOptionsFor(f.currency)}
+                    value={f.accountId}
+                    onChange={(v) => patchFile(i, { accountId: v })}
+                    placeholder={accountOptionsFor(f.currency).length === 0 ? `New ${f.currency} account will be created` : 'Pick an account'}
+                    searchPlaceholder="Search accounts"
+                    accessibilityLabel={`Account for ${f.name}`}
+                  />
+                </Field>
+                {accountOptionsFor(f.currency).length === 0 ? (
+                  <Text style={[s.hint, { color: p.text3 }]}>
+                    You have no {nameFor(f.currency)} account, so one is created for you — a
+                    {' '}{f.accountType.toLowerCase()} account named “{accountNameFor(f.currency)}”. Its
+                    {' '}amounts stay in {f.currency}, in their own ledger.
+                  </Text>
+                ) : null}
+              </>
+            )}
 
             {f.format === 'qif' ? (
               <Text style={[s.hint, { color: p.text3 }]}>
@@ -424,7 +535,7 @@ function PreviewSummary({ preview, currency }: { preview: ImportResult; currency
             ) : null}
           </Text>
           <Text style={[s.previewAmount, { color: r.amount < 0 ? p.neg : p.pos }]}>
-            {figure(r.amount, currency, 12)}
+            {figure(r.amount, r.currency ?? currency, 12)}
           </Text>
         </View>
       ))}
@@ -547,4 +658,9 @@ const s = StyleSheet.create({
   previewMore: { fontSize: type.tiny, marginTop: 6 },
   skipped: { marginTop: 12 },
   skipLine: { fontSize: type.tiny, lineHeight: 16 },
+
+  groupList: { marginTop: 4, marginBottom: 8 },
+  groupRow: { paddingVertical: 6, borderBottomWidth: 1 },
+  groupName: { fontSize: type.label },
+  groupMeta: { fontSize: type.tiny, marginTop: 2 },
 });

@@ -171,6 +171,28 @@ export function transferDestination(
 
 /* ---------------- wallet and portfolio totals ---------------- */
 
+/** Accounts the totals count.
+
+    An account the user excluded is still listed, still holds its transactions,
+    and its own screen still shows its balance — it is only left out of every
+    sum. So the exclusion is read here, at the point of summing, rather than
+    anywhere the account is looked up. */
+export function countedAccounts(data: FinanceData): Account[] {
+  return data.accounts.filter((a) => !a.excluded);
+}
+
+/** Holdings the totals count.
+
+    A position the user excluded is left out, and so is every position in an
+    excluded account: the account's cash is already out of the totals, and
+    counting the investments inside it while dropping its cash would be half a
+    decision. Each screen that lists holdings still shows them all; only the sums
+    read this. */
+export function countedHoldings(data: FinanceData): Holding[] {
+  const live = new Set(countedAccounts(data).map((a) => a.id));
+  return data.holdings.filter((h) => !h.excluded && live.has(h.accountId));
+}
+
 /** A wallet's cash total, in the wallet's own (reporting) currency.
 
     A plain wallet holds one currency, so this is a plain sum — nothing is
@@ -185,7 +207,7 @@ export function transferDestination(
     currency. A wallet that holds only its reporting currency converts nothing
     and sums exactly, as before. */
 export function walletTotal(data: FinanceData, wallet: Wallet): number {
-  return data.accounts
+  return countedAccounts(data)
     .filter((a) => a.walletId === wallet.id)
     .reduce((sum, a) => sum + conv(a.balance, a.currency, wallet.currency, data.rates.gbpPerUnit), 0);
 }
@@ -268,6 +290,46 @@ export interface AllocationSlice {
   color: string;
 }
 
+/** The holdings grouped by instrument kind, biggest group first.
+
+    The Invest tab lists holdings; grouping them by what they are turns a flat
+    list into the shape of the portfolio — "most of my money is in stocks, a
+    little in crypto" — which is the question the tab exists to answer. A group
+    carries its own total (in the display currency, the same figure the pie uses,
+    so a group heading and its slice agree) so a section can be read at a glance
+    without adding the rows up by eye.
+
+    Only kinds the user actually holds appear, and the order is by value, so the
+    largest exposure leads. A holding is never dropped: every one lands in the
+    group for its kind. */
+export interface HoldingGroup {
+  kind: string;
+  holdings: Holding[];
+  /** The group's total, in the display currency. */
+  value: number;
+}
+
+export function holdingsByKind(data: FinanceData): HoldingGroup[] {
+  const acc = new Map<string, Holding[]>();
+  // Every holding is listed, excluded ones included: a position the user took
+  // out of the totals is still a position, and hiding it would leave no way to
+  // put it back. Only the group's figure reads the counted set, so a group's
+  // total is what the hero counts rather than a sum the hero contradicts.
+  const counted = new Set(countedHoldings(data).map((h) => h.id));
+  for (const h of data.holdings) {
+    const list = acc.get(h.kind);
+    if (list) list.push(h);
+    else acc.set(h.kind, [h]);
+  }
+  return [...acc.entries()]
+    .map(([kind, holdings]) => ({
+      kind,
+      holdings,
+      value: holdings.filter((h) => counted.has(h.id)).reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
+    }))
+    .sort((a, b) => b.value - a.value);
+}
+
 /** The allocation pie, grouped by instrument kind.
 
     Each holding is converted into the display currency before it is summed, so a
@@ -277,7 +339,7 @@ export interface AllocationSlice {
     only correct when the display currency is GBP. */
 export function allocationByKind(data: FinanceData, colors: Record<string, string>): AllocationSlice[] {
   const acc: Record<string, number> = {};
-  for (const h of data.holdings) {
+  for (const h of countedHoldings(data)) {
     acc[h.kind] = (acc[h.kind] ?? 0) + holdingValueInDisplay(data, h);
   }
   return Object.entries(acc)
@@ -300,7 +362,7 @@ export const UNCLASSIFIED_SECTOR = 'Unclassified';
     `UNCLASSIFIED_SECTOR`. */
 export function allocationBySector(data: FinanceData, colors: Record<string, string>): AllocationSlice[] {
   const acc: Record<string, number> = {};
-  for (const h of data.holdings) {
+  for (const h of countedHoldings(data)) {
     const sector = h.sector || UNCLASSIFIED_SECTOR;
     acc[sector] = (acc[sector] ?? 0) + holdingValueInDisplay(data, h);
   }
@@ -325,11 +387,11 @@ export function walletAllocationByKind(
   data: FinanceData,
   walletId: string,
 ): AllocationSlice[] {
-  const accounts = data.accounts.filter((a) => a.walletId === walletId);
+  const accounts = countedAccounts(data).filter((a) => a.walletId === walletId);
   const accountIds = new Set(accounts.map((a) => a.id));
   const reporting = data.wallets.find((w) => w.id === walletId)?.currency ?? data.displayCurrency;
   const byKind: Record<string, number> = {};
-  for (const h of data.holdings) {
+  for (const h of countedHoldings(data)) {
     if (!accountIds.has(h.accountId)) continue;
     const value = conv(
       holdingValue(h, holdingPrice(data, h).price),
@@ -412,8 +474,12 @@ export function pieSlicesForWallet(data: FinanceData, walletId: string): Slice[]
     The single definition of "what a pie is made of", so the screen, the editor
     and the mutation layer cannot drift apart on it. */
 export function stockHoldingsForWallet(data: FinanceData, walletId: string): Holding[] {
-  const accountIds = new Set(data.accounts.filter((a) => a.walletId === walletId).map((a) => a.id));
-  return data.holdings.filter((h) => accountIds.has(h.accountId) && h.kind === 'Stock');
+  const accountIds = new Set(
+    countedAccounts(data)
+      .filter((a) => a.walletId === walletId)
+      .map((a) => a.id),
+  );
+  return countedHoldings(data).filter((h) => accountIds.has(h.accountId) && h.kind === 'Stock');
 }
 
 /** Whether an investment wallet is run as a pie.
@@ -447,8 +513,12 @@ export function walletHasPie(data: FinanceData, walletId: string): boolean {
     accounts are. Nothing is blended across wallets. */
 export function walletValue(data: FinanceData, wallet: Wallet): number {
   const cash = walletTotal(data, wallet);
-  const accounts = new Set(data.accounts.filter((a) => a.walletId === wallet.id).map((a) => a.id));
-  const holdings = data.holdings
+  const accounts = new Set(
+    countedAccounts(data)
+      .filter((a) => a.walletId === wallet.id)
+      .map((a) => a.id),
+  );
+  const holdings = countedHoldings(data)
     .filter((h) => accounts.has(h.accountId))
     .reduce(
       (sum, h) => sum + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit),
@@ -476,7 +546,7 @@ export function walletValueByCurrency(
   data: FinanceData,
   walletId: string,
 ): { currency: CurrencyCode; cash: number; holdings: number; total: number }[] {
-  const accounts = data.accounts.filter((a) => a.walletId === walletId);
+  const accounts = countedAccounts(data).filter((a) => a.walletId === walletId);
   const byCurrency = new Map<CurrencyCode, { cash: number; holdings: number }>();
   const bucket = (c: CurrencyCode) => {
     let b = byCurrency.get(c);
@@ -488,7 +558,7 @@ export function walletValueByCurrency(
   };
   const accountById = new Map(accounts.map((a) => [a.id, a]));
   for (const a of accounts) bucket(a.currency).cash += a.balance;
-  for (const h of data.holdings) {
+  for (const h of countedHoldings(data)) {
     const account = accountById.get(h.accountId);
     if (!account) continue;
     const value = conv(
@@ -507,11 +577,11 @@ export function walletValueByCurrency(
 
 /** The whole portfolio's value in the display currency. */
 export function portfolioValue(data: FinanceData): number {
-  return data.holdings.reduce((s, h) => s + holdingValueInDisplay(data, h), 0);
+  return countedHoldings(data).reduce((s, h) => s + holdingValueInDisplay(data, h), 0);
 }
 
 export function portfolioCost(data: FinanceData): number {
-  return data.holdings.reduce((s, h) => s + conv(holdingCost(h), h.currency, data.displayCurrency, data.rates.gbpPerUnit), 0);
+  return countedHoldings(data).reduce((s, h) => s + conv(holdingCost(h), h.currency, data.displayCurrency, data.rates.gbpPerUnit), 0);
 }
 
 /** One point on a reconstructed performance curve. */
@@ -550,7 +620,7 @@ export interface PerformancePoint {
     shows. */
 export function performanceSeries(
   data: FinanceData,
-  holdings: Holding[] = data.holdings,
+  holdings: Holding[] = countedHoldings(data),
 ): PerformancePoint[] {
   const trades = data.trades ?? [];
   const today = ymd(data.today);
@@ -607,7 +677,7 @@ function priceKnownAt(h: Holding, date: string, trades: Trade[]): number {
 export function portfolioDayChange(data: FinanceData): number | undefined {
   let change = 0;
   let any = false;
-  for (const h of data.holdings) {
+  for (const h of countedHoldings(data)) {
     const p = holdingPrice(data, h);
     const d = dayChange(p);
     if (d === undefined) continue;
@@ -656,7 +726,7 @@ export function holdingDayChangePct(data: FinanceData, h: Holding): number | und
     adding the two at par is a number of no currency. The wallet row and the
     account screen both read this, so they cannot disagree. */
 export function accountValue(data: FinanceData, account: Account): number {
-  const holdings = holdingsOf(data, account.id);
+  const holdings = countedHoldings(data).filter((h) => h.accountId === account.id);
   return (
     account.balance +
     holdings.reduce(
@@ -669,7 +739,7 @@ export function accountValue(data: FinanceData, account: Account): number {
 
 /** One account's worth, converted into the display currency. */
 export function accountValueInDisplay(data: FinanceData, account: Account): number {
-  const holdings = holdingsOf(data, account.id);
+  const holdings = countedHoldings(data).filter((h) => h.accountId === account.id);
   return (
     conv(account.balance, account.currency, data.displayCurrency, data.rates.gbpPerUnit) +
     holdings.reduce((s, h) => s + holdingValueInDisplay(data, h), 0)
@@ -684,7 +754,7 @@ export function accountValueInDisplay(data: FinanceData, account: Account): numb
     the previous version skipped those accounts' balances entirely, which quietly
     removed their uninvested cash from the total. */
 export function netWorth(data: FinanceData): number {
-  return data.accounts.reduce((s, a) => s + accountValueInDisplay(data, a), 0);
+  return countedAccounts(data).reduce((s, a) => s + accountValueInDisplay(data, a), 0);
 }
 
 /** Total spent per category, as positive numbers.
@@ -951,10 +1021,10 @@ export function currencyTotals(
   currency: CurrencyCode,
   today: Date = DEMO_TODAY,
 ): LedgerTotals {
-  const accounts = currencyAccounts(data, currency);
+  const accounts = countedAccounts(data).filter((a) => a.currency === currency);
   const balance = accounts.reduce((s, a) => s + a.balance, 0);
   const ids = new Set(accounts.map((a) => a.id));
-  const invested = data.holdings
+  const invested = countedHoldings(data)
     .filter((h) => ids.has(h.accountId))
     .reduce(
       (s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, currency, data.rates.gbpPerUnit),
@@ -1067,7 +1137,7 @@ export function plannedCurrencies(data: FinanceData, planned: Planned[]): Curren
 /** What the accounts in one currency hold, added up — never converted. The
     per-currency counterpart of `netWorth`. */
 export function balanceOf(data: FinanceData, currency: CurrencyCode): number {
-  return data.accounts.filter((a) => a.currency === currency).reduce((s, a) => s + a.balance, 0);
+  return countedAccounts(data).filter((a) => a.currency === currency).reduce((s, a) => s + a.balance, 0);
 }
 
 /** Planned payments beyond the window — the "later" list. */

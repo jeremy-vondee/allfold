@@ -21,8 +21,8 @@
    testable in plain Node with no DOM: a file's bytes in, rows out. The DOM only
    appears at the very edge, where a file is read. */
 
-import type { CurrencyCode } from '../types.ts';
-import { decimalsFor } from '../data/currencies.ts';
+import type { AccountType, CurrencyCode } from '../types.ts';
+import { ALL_CURRENCIES, currencyInfo, decimalsFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
 
 /** The text file formats the importer can read.
 
@@ -258,8 +258,25 @@ export interface ColumnMapping {
       are null the signed `amount` column is used instead. */
   debit: number | null;
   credit: number | null;
+  /** A direction column — "Debit"/"Credit", "DR"/"CR", "Withdrawal"/"Deposit".
+      Many exports write every amount positive and put the direction here, so
+      without it a whole file reads as income. Signs the `amount` column; ignored
+      when a `debit`/`credit` pair is present, which already carries the sign. */
+  type: number | null;
   payee: number | null;
+  /** A free-text note column — "Notes", "Memo", "Remarks" — used as the payee
+      when the payee column is blank. Many exports carry the useful description
+      here and leave the payee empty, so a file that has one would otherwise read
+      every row as a bare "Imported". */
+  note: number | null;
   category: number | null;
+  /** A column naming each row's own currency. A file with one can hold rows in
+      more than one currency, so this is read per row rather than assumed once. */
+  currency: number | null;
+  /** A column naming each row's own account — a "Wallet by BudgetBakers" export
+      has one. A file with it feeds several accounts, and each is created if the
+      user does not have it yet, instead of every row being lumped into one. */
+  account: number | null;
 }
 
 const HEADER_HINTS: Record<keyof ColumnMapping, RegExp[]> = {
@@ -267,18 +284,35 @@ const HEADER_HINTS: Record<keyof ColumnMapping, RegExp[]> = {
   amount: [/^amount$/i, /amount/i, /^value$/i, /^sum$/i],
   debit: [/^debit/i, /^paid out$/i, /^money out$/i, /^out$/i, /^withdrawal/i],
   credit: [/^credit/i, /^paid in$/i, /^money in$/i, /^in$/i, /^deposit/i],
-  payee: [/^payee$/i, /^name$/i, /^description$/i, /^details$/i, /^merchant$/i, /^narrative$/i, /^note/i, /^memo$/i],
+  // Deliberately narrow: a "Type" that is not a direction (a card type, a
+  // payment scheme) must not be claimed here, so only headers that name a
+  // direction are offered. `buildImport` applies it only to a value it
+  // recognises, so an unclaimed column is harmless. The paired names are listed
+  // in both orders, and with or without a slash, because an export writes the
+  // same column as "Income/Expense" or "Income / Expense" interchangeably.
+  type: [
+    /^type$/i,
+    /^debit\s*\/?\s*credit$/i,
+    /^credit\s*\/?\s*debit$/i,
+    /^dr\s*\/?\s*cr$/i,
+    /^cr\s*\/?\s*dr$/i,
+    /^direction$/i,
+    /^transaction\s*type$/i,
+    /^income\s*\/?\s*expense$/i,
+    /^expense\s*\/?\s*income$/i,
+    /^money\s*in\s*\/?\s*out$/i,
+    /^money\s*out\s*\/?\s*in$/i,
+    /^in\s*\/?\s*out$/i,
+    /^out\s*\/?\s*in$/i,
+    /^deposit\s*\/?\s*withdrawal$/i,
+    /^withdrawal\s*\/?\s*deposit$/i,
+  ],
+  payee: [/^payee$/i, /^name$/i, /^description$/i, /^details$/i, /^merchant$/i, /^narrative$/i],
+  note: [/^notes?$/i, /^memo$/i, /^remarks?$/i, /^comment/i],
   category: [/^category$/i, /^categories$/i, /^cat$/i, /^tag/i],
+  currency: [/^currency$/i, /^ccy$/i, /^cur$/i, /^currency\s*code$/i],
+  account: [/^account$/i, /^account\s*name$/i, /^wallet$/i, /^account\s*id$/i],
 };
-
-/** The first header index matching any of `patterns`, or null. */
-function firstMatch(headers: string[], patterns: RegExp[]): number | null {
-  for (const p of patterns) {
-    const i = headers.findIndex((h) => p.test(h.trim()));
-    if (i !== -1) return i;
-  }
-  return null;
-}
 
 /** Propose a mapping from the file's own headers.
 
@@ -291,20 +325,49 @@ function firstMatch(headers: string[], patterns: RegExp[]): number | null {
 export function guessMapping(headers: string[]): ColumnMapping {
   const used = new Set<number>();
   const take = (patterns: RegExp[]): number | null => {
-    const i = firstMatch(headers, patterns);
-    if (i === null || used.has(i)) return null;
-    used.add(i);
-    return i;
+    // Try each pattern in turn, and within a pattern the first header not already
+    // claimed. Skipping used columns *inside* the loop matters: a broad pattern
+    // like `/^debit/i` matches "Debit/Credit" too, so if that column is already the
+    // direction column the debit search must fall through to a later pattern
+    // (e.g. "Paid out") rather than give up and claim nothing.
+    for (const p of patterns) {
+      const i = headers.findIndex((h, idx) => !used.has(idx) && p.test(h.trim()));
+      if (i !== -1) {
+        used.add(i);
+        return i;
+      }
+    }
+    return null;
   };
 
   const date = take(HEADER_HINTS.date);
-  const amount = take(HEADER_HINTS.amount);
+  // The direction column is read before the money-out / money-in pair. A single
+  // column named "Debit/Credit" (or "Income/Expense", "Dr/Cr") names a direction
+  // per row, not a debit amount — but `/^debit/i` in the debit hints matches it, so
+  // claiming it as the debit column left the pair half-set and every row unreadable.
+  // Taking it as the direction column first is what makes such a file import.
+  const type = take(HEADER_HINTS.type);
+  // The money-out / money-in pair is read before the single "amount" hint, so a
+  // column named "Debit Amount" is claimed as the debit column rather than
+  // swallowed by the broad `/amount/i` pattern as a signed amount. Without this
+  // order a "Debit Amount"/"Credit Amount" export took the debit column as the
+  // amount and dropped every debit row.
   const debit = take(HEADER_HINTS.debit);
   const credit = take(HEADER_HINTS.credit);
+  // Only fall back to a single signed amount column when the file has no
+  // money-out / money-in pair, so the two are never both set for one column.
+  const amount = debit === null && credit === null ? take(HEADER_HINTS.amount) : null;
   const category = take(HEADER_HINTS.category);
   const payee = take(HEADER_HINTS.payee);
+  // The note column is taken only when the payee column is not the same one, and
+  // after the payee, so a "Note" that is the file's only description still becomes
+  // the payee (the payee hints list "narrative"/"description" before it) while a
+  // file that has both keeps them apart.
+  const note = take(HEADER_HINTS.note);
+  const currency = take(HEADER_HINTS.currency);
+  const account = take(HEADER_HINTS.account);
 
-  return { date, amount, debit, credit, payee, category };
+  return { date, amount, debit, credit, type, payee, note, category, currency, account };
 }
 
 /** True when the mapping can turn a row into an amount: one signed column, or
@@ -374,6 +437,22 @@ export function parseAmount(raw: string, currency: CurrencyCode): number {
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** The direction a `type` cell names, as a sign for the amount column.
+
+    Returns -1 for an outgoing movement, +1 for an incoming one, and 0 when the
+    cell names neither — so an unrecognised value (a card type, a blank) leaves
+    the amount's own sign alone rather than guessing. Both the full words banks
+    write and the two-letter codes are accepted, and a negative word ("Debit",
+    "Withdrawal", "Out", "DR") is matched before a positive one, so "Debit"
+    cannot be read as a credit. */
+export function parseDirectionSign(raw: string): -1 | 0 | 1 {
+  const s = raw.trim().toLowerCase();
+  if (s.length === 0) return 0;
+  if (/^(debit|dr|withdrawal|w\/?d|out|outgoing|payment|paid out|money out|expense|expenditure)$/.test(s)) return -1;
+  if (/^(credit|cr|deposit|in|incoming|receipt|paid in|money in|income|refund)$/.test(s)) return 1;
+  return 0;
+}
 
 /** Read a date as ISO `YYYY-MM-DD`, or null.
 
@@ -453,6 +532,12 @@ export interface PreviewRow {
   /** The category name the file gave, when it could not be matched. Kept so the
       screen can say "Coffee" rather than a bare Uncategorised. */
   unmatchedCategory?: string;
+  /** The row's own currency, when the file names one per row. Absent when the
+      file is single-currency and the whole file's currency applies. */
+  currency?: string;
+  /** The row's own account name, when the file names one per row. Absent when
+      the file goes into a single chosen account. */
+  account?: string;
 }
 
 /** A row the import could not use, with the reason, so nothing is dropped in
@@ -485,6 +570,195 @@ function liveCategoryLookup(
     if (!key) return '';
     return live.find((c) => c.name.trim().toLowerCase() === key)?.id ?? '';
   };
+}
+
+/** The accounts a file can be imported into: those in the file's own currency.
+
+    A file's rows are amounts in one currency, and an account holds one currency.
+    Importing a pound file into a dollar account would either convert the figures
+    silently — a fiction the app cannot justify — or land pounds in a dollar
+    balance. Neither is honest, so the picker only offers accounts whose currency
+    is the file's, and the write refuses a mismatch as a second line of defence. */
+export function accountsForCurrency<T extends { currency: string }>(
+  accounts: readonly T[],
+  currency: string,
+): T[] {
+  return accounts.filter((a) => a.currency === currency);
+}
+
+/** The account to keep when a file's currency is chosen or changed.
+
+    The chosen account is kept when it is still in the file's currency. When it is
+    not — because the user changed the currency — the choice is re-scoped to the
+    first account in the new currency, or cleared when there is none, so a stale
+    account in the old currency can never be carried into the import. An empty
+    choice adopts the first match, so a single-currency file is ready at once. */
+export function rescopeAccount(
+  accounts: readonly { id: string; currency: string }[],
+  currency: string,
+  currentId: string,
+): string {
+  const matching = accountsForCurrency(accounts, currency);
+  if (matching.some((a) => a.id === currentId)) return currentId;
+  return matching[0]?.id ?? '';
+}
+
+/* ---------------- working out a file's currency ---------------- */
+
+/** The evidence a file offers about its own currency.
+
+    A file's rows are amounts in one currency, and the file usually says which,
+    in one of four ways — so the importer reads them rather than asking. `text`
+    is the raw file, for the one format that names its currency outright (an OFX
+    `<CURDEF>` tag); `headers` and `rows`/`cells` are the table a CSV, JSON or
+    Excel file gives, scanned for a currency code or a currency symbol. */
+export interface CurrencyEvidence {
+  /** The file's raw text, for an OFX `<CURDEF>` tag. */
+  text?: string;
+  /** Column headers, scanned for a currency code (e.g. "Amount (GHS)"). */
+  headers?: readonly string[];
+  /** The rows, so a dedicated currency column can be read cell by cell. */
+  rows?: readonly (readonly string[])[];
+  /** A flat sample of the cells, scanned for a currency symbol on the amounts. */
+  cells?: readonly string[];
+}
+
+/** A currency symbol that is a glyph (not plain letters) to the codes it stands
+    for. A letter-only "symbol" ("Rs", "kr", "FCFA") is left out: it is too easy
+    to read by accident, and the codes it stands for are ambiguous anyway. The
+    bare cedi sign is added by hand because the generated table writes "GH₵". */
+const SYMBOL_TO_CODES: ReadonlyMap<string, readonly CurrencyCode[]> = (() => {
+  const m = new Map<string, CurrencyCode[]>();
+  const add = (symbol: string, code: CurrencyCode) => {
+    const list = m.get(symbol) ?? [];
+    if (!list.includes(code)) list.push(code);
+    m.set(symbol, list);
+  };
+  for (const code of ALL_CURRENCIES) {
+    const symbol = currencyInfo(code)?.symbol ?? '';
+    if (symbol && /[^\p{L}\p{N}\s]/u.test(symbol)) add(symbol, code);
+  }
+  add('₵', 'GHS');
+  return m;
+})();
+
+const KNOWN_CODES: ReadonlySet<string> = new Set(ALL_CURRENCIES);
+
+/** Every currency code a string names, as whole upper-case words. A code has to
+    be written the way ISO writes it, so a header "All" or "Top" is not read as
+    the Lek or the Paʻanga; "(GBP)" and "GHS amount" are. */
+function codesIn(text: string): string[] {
+  const found: string[] = [];
+  for (const token of text.split(/[^A-Za-z]+/)) {
+    if (token.length === 3 && token === token.toUpperCase() && KNOWN_CODES.has(token)) found.push(token);
+  }
+  return found;
+}
+
+/** The header index of a column that names a currency, or -1. */
+function currencyColumn(headers: readonly string[]): number {
+  return headers.findIndex((h) => /^\s*(currency|ccy|cur)\s*$/i.test(h));
+}
+
+/** Work out a file's currency, or `fallback` when the file does not say.
+
+    The evidence is weighed, not read in order, so the strongest wins: an OFX
+    `<CURDEF>` is the file stating its currency outright; a currency column or a
+    code in a header is the file naming it; a currency symbol on the amounts is
+    the file showing it. An **ambiguous** symbol — "$" and "£" each stand for
+    several currencies — only settles the question when the fallback is one of
+    them, so a sterling file read with a sterling primary stays sterling rather
+    than being guessed into the dollar. When nothing settles it, the fallback
+    (the user's primary currency) is returned, which is the same starting point
+    the screen used before, but now the file gets to overrule it. */
+export function detectCurrency(ev: CurrencyEvidence, fallback: CurrencyCode): CurrencyCode {
+  const scores = new Map<CurrencyCode, number>();
+  const add = (code: CurrencyCode, weight: number) => scores.set(code, (scores.get(code) ?? 0) + weight);
+
+  // 1. OFX states its currency outright.
+  const curdef = ev.text?.match(/<CURDEF>\s*([A-Za-z]{3})/i)?.[1];
+  if (curdef && isKnownCurrency(curdef.toUpperCase())) add(curdef.toUpperCase(), 100);
+
+  // 2. A dedicated currency column names it, cell by cell.
+  if (ev.headers && ev.rows) {
+    const col = currencyColumn(ev.headers);
+    if (col !== -1) {
+      for (const row of ev.rows) {
+        const code = (row[col] ?? '').trim().toUpperCase();
+        if (KNOWN_CODES.has(code)) add(code, 90);
+      }
+    }
+  }
+
+  // 3. A code written into a header — "Amount (GHS)", "Balance GBP".
+  for (const h of ev.headers ?? []) for (const code of codesIn(h)) add(code, 70);
+
+  // 4. A currency symbol on the amounts.
+  const symbols = new Set<string>();
+  for (const cell of ev.cells ?? []) {
+    for (const symbol of SYMBOL_TO_CODES.keys()) if (cell.includes(symbol)) symbols.add(symbol);
+  }
+  for (const symbol of symbols) {
+    const codes = SYMBOL_TO_CODES.get(symbol) ?? [];
+    if (codes.length === 0) continue;
+    if (codes.length === 1) add(codes[0], 60);
+    else if (codes.includes(fallback)) add(fallback, 60); // an ambiguous symbol, settled by the user's own currency
+    else for (const code of codes) add(code, 30); // ambiguous and not the user's — leave it to the fallback
+  }
+
+  let best: CurrencyCode | null = null;
+  let bestScore = 0;
+  let tie = false;
+  for (const [code, score] of scores) {
+    if (score > bestScore) { best = code; bestScore = score; tie = false; }
+    else if (score === bestScore && code !== best) tie = true;
+  }
+  // A tie is not a decision: fall back to the user's own currency rather than
+  // pick one of two equally-supported codes arbitrarily.
+  if (best === null || bestScore === 0 || tie) return fallback;
+  return best;
+}
+
+/** True when the file itself says which currency it is in — an OFX `<CURDEF>`,
+    a currency column, a code in a header, or an unambiguous symbol — as opposed
+    to the detector merely falling back to the user's primary currency. The screen
+    uses this to say "read from the file" versus "assumed; change it if wrong". */
+export function statesCurrency(ev: CurrencyEvidence): boolean {
+  if (ev.text && /<CURDEF>\s*[A-Za-z]{3}/i.test(ev.text)) return true;
+  if (ev.headers && ev.rows) {
+    const col = currencyColumn(ev.headers);
+    if (col !== -1 && ev.rows.some((row) => KNOWN_CODES.has((row[col] ?? '').trim().toUpperCase()))) return true;
+  }
+  for (const h of ev.headers ?? []) if (codesIn(h).length > 0) return true;
+  for (const cell of ev.cells ?? []) {
+    for (const [symbol, codes] of SYMBOL_TO_CODES) {
+      if (cell.includes(symbol) && codes.length === 1) return true;
+    }
+  }
+  return false;
+}
+
+/** The account type a file's own account section names, or 'Bank'.
+
+    QIF opens each section with `!Type:Bank` / `!Type:CCard` / `!Type:Cash`, and
+    OFX wraps a card statement in `<CCACCTFROM>` — that is the file's own account
+    category, so an account created for it is typed to match rather than assumed
+    to be a bank. A file that names no type (a plain CSV) is a bank account. */
+export function detectAccountType(text: string | undefined): AccountType {
+  if (!text) return 'Bank';
+  const qif = text.match(/^\s*!\s*type:\s*(\w+)/im)?.[1]?.toLowerCase();
+  if (qif === 'ccard' || qif === 'creditcard' || qif === 'credit') return 'Credit card';
+  if (qif === 'cash') return 'Cash';
+  if (qif === 'bank' || qif === 'invst' || qif === 'oth') return 'Bank';
+  if (/<CCACCTFROM\b/i.test(text)) return 'Credit card';
+  return 'Bank';
+}
+
+/** The name to give an account created for a file in this currency, so a new
+    "Ghanaian Cedi account" reads as one of the user's own rather than as
+    "Imported". */
+export function accountNameFor(currency: CurrencyCode): string {
+  return `${nameFor(currency)} account`;
 }
 
 /** Turn mapped table rows into transactions for one account's currency.
@@ -528,6 +802,15 @@ export function buildImport(
       amount = Number.isFinite(out) ? out : Number.isFinite(inn) ? inn : NaN;
     } else if (mapping.amount !== null) {
       amount = parseAmount(cells[mapping.amount] ?? '', currency);
+      // A direction column ("Debit"/"Credit") overrides the amount's own sign,
+      // because a file that carries one writes every amount positive. Only a
+      // value the app recognises is applied, so a "Type" that is really a card
+      // type is left alone; and a magnitude is signed, never zeroed, so a
+      // "Credit" of 0 stays 0 and is skipped below as it should be.
+      if (mapping.type !== null && Number.isFinite(amount)) {
+        const sign = parseDirectionSign(cells[mapping.type] ?? '');
+        if (sign !== 0) amount = Math.abs(amount) * sign;
+      }
     }
 
     if (!Number.isFinite(amount) || amount === 0) {
@@ -535,7 +818,20 @@ export function buildImport(
       return;
     }
 
-    const payee = (mapping.payee !== null ? (cells[mapping.payee] ?? '').trim() : '') || 'Imported';
+    const payeeCell = (mapping.payee !== null ? (cells[mapping.payee] ?? '').trim() : '');
+    // A blank payee falls back to the note column, which is where a Wallet-style
+    // export puts the useful description. Only then the literal "Imported", so a
+    // row that has neither still reads as something.
+    const noteCell = mapping.note !== null ? (cells[mapping.note] ?? '').trim() : '';
+    const payee = payeeCell || noteCell || 'Imported';
+
+    // The row's own currency and account, when the file names them per row. The
+    // currency is only kept when the app recognises it; an unrecognised value is
+    // dropped so the file's single currency (or the fallback) still applies
+    // rather than an amount being labelled with a code the app cannot read.
+    const curCell = mapping.currency !== null ? (cells[mapping.currency] ?? '').trim().toUpperCase() : '';
+    const rowCurrency = isKnownCurrency(curCell) ? curCell : undefined;
+    const account = mapping.account !== null ? (cells[mapping.account] ?? '').trim() || undefined : undefined;
 
     let cat = '';
     let unmatchedCategory: string | undefined;
@@ -549,7 +845,7 @@ export function buildImport(
       }
     }
 
-    rows.push({ line, date, amount, payee, cat, unmatchedCategory });
+    rows.push({ line, date, amount, payee, cat, unmatchedCategory, currency: rowCurrency, account });
   });
 
   return {
@@ -557,6 +853,70 @@ export function buildImport(
     skipped,
     unmatchedCategories: [...unmatched.entries()].map(([name, count]) => ({ name, count })),
   };
+}
+
+/* ---------------- grouping a file's rows into accounts ---------------- */
+
+/** One account's share of a file, ready to become an import batch. */
+export interface ImportGroup {
+  /** The account the rows go into, or '' when one must be created. */
+  accountId: string;
+  /** The currency the rows are in — the account's currency too. */
+  currency: string;
+  /** The name for an account to create, when the file names one. Absent means
+      the import names it after the currency, as it always has. */
+  accountName?: string;
+  /** The account type to create, when the file's own account section names one. */
+  accountType?: AccountType;
+  rows: PreviewRow[];
+}
+
+/** Split a file's rows into the accounts they belong to, in file order.
+
+    A file is no longer assumed to be one account in one currency. A "Wallet by
+    BudgetBakers" export carries an Account column and a Currency column, so one
+    file can hold pounds in a bank account, cedis in a cash account and dollars in
+    a card — and lumping them into a single account would both mislabel the money
+    and merge three balances into one. So each row's own currency and account are
+    read where the file names them, an account the user already has is reused, and
+    one they do not is created by the import.
+
+    The groups come out in the order the accounts first appear in the file, which
+    is the order the user sees in the file itself — so the preview, and the
+    accounts created, follow the file rather than an arbitrary sort. */
+export function groupImport(
+  rows: readonly PreviewRow[],
+  fallbackCurrency: string,
+  fallbackAccountId: string,
+  accounts: readonly { id: string; name: string; currency: string }[],
+): ImportGroup[] {
+  const groups = new Map<string, ImportGroup>();
+  const byName = (name: string, currency: string) =>
+    accounts.find((a) => a.currency === currency && a.name.trim().toLowerCase() === name.trim().toLowerCase());
+
+  for (const row of rows) {
+    const currency = row.currency ?? fallbackCurrency;
+    let accountId = fallbackAccountId;
+    let accountName: string | undefined;
+    if (row.account) {
+      const existing = byName(row.account, currency);
+      if (existing) accountId = existing.id;
+      else {
+        accountId = '';
+        accountName = row.account;
+      }
+    } else if (accountId) {
+      // A chosen account only applies when it is in the row's currency; a row the
+      // file puts in another currency must not land in it.
+      const chosen = accounts.find((a) => a.id === accountId);
+      if (!chosen || chosen.currency !== currency) accountId = '';
+    }
+    const key = `${currency}\u0000${accountId || `new:${(accountName ?? '').toLowerCase()}`}`;
+    const group = groups.get(key);
+    if (group) group.rows.push(row);
+    else groups.set(key, { accountId, currency, accountName, rows: [row] });
+  }
+  return [...groups.values()];
 }
 
 /* ---------------- QIF parsing ---------------- */

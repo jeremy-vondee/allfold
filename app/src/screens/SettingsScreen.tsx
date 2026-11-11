@@ -20,14 +20,13 @@ import { useState } from 'react';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
-import { ListPicker, Notice, TextField } from '../ui/forms';
+import { Button, ListPicker, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 import { DELAY_NOTE } from '../logic/quotes';
-import { DEFAULT_FX_FEE_RATE } from '../logic/orderSize';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 
 const THEMES: { id: ThemeName; label: string }[] = [
@@ -47,7 +46,7 @@ export function SettingsScreen() {
   const primaryInfo = currencyInfo(app.primaryCurrency);
 
   return (
-    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+    <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <SectionHead title="APPEARANCE" />
       <Card>
         <Text style={[s.title, { color: p.text }]}>Theme</Text>
@@ -230,19 +229,22 @@ export function SettingsScreen() {
           onPress={() => nav.push({ name: 'backup', id: '' })}
         />
         <ReadOnlyRow title="Sync" sub="Automatic · end-to-end encrypted" action="Not built" />
-        <Pressable
-          onPress={app.resetData}
-          accessibilityRole="button"
-          style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border, marginTop: 12 }]}
-        >
-          <View style={s.pickMeta}>
-            <Text style={[s.pickTitle, { color: p.neg }]}>Reset to demo data</Text>
-            <Text style={[s.pickSub, { color: p.text2 }]} numberOfLines={2}>
-              Replaces everything on this device with the sample dataset. Your entries are
-              lost, and there is no undo.
-            </Text>
-          </View>
-        </Pressable>
+        {/* Two ways to start over, side by side so the difference is plain:
+            Clear all data leaves you an empty app, Reset to demo data puts the
+            sample back. Both are destructive and neither is undoable, so each
+            asks first — a confirm row, not a nested modal (see DeleteButton). */}
+        <DangerRow
+          title="Clear all data"
+          sub="Removes every wallet, account, holding and entry, leaving an empty app. Your currency choices stay. This cannot be undone."
+          confirmLabel="Yes, clear everything"
+          onConfirm={app.startEmpty}
+        />
+        <DangerRow
+          title="Reset to demo data"
+          sub="Replaces everything on this device with the sample dataset. Your entries are lost, and there is no undo."
+          confirmLabel="Yes, replace with the sample"
+          onConfirm={app.resetData}
+        />
       </Card>
 
       <SectionHead title="ACCOUNT" />
@@ -283,9 +285,9 @@ export function SettingsScreen() {
           <View style={s.statMeta}>
             <Text style={[s.title, { color: p.text }]}>Rate</Text>
             <Text style={[s.sub, { color: p.text2 }]}>
-              {app.settings.fxFeeRate === DEFAULT_FX_FEE_RATE
-                ? 'Still the 0.15% starting point — set your own'
-                : 'Your own rate'}
+              {app.settings.fxFeeRate > 0
+                ? 'Your own rate'
+                : 'Not set yet — enter the rate your provider charges'}
             </Text>
           </View>
           <View style={s.fxInput}>
@@ -456,6 +458,65 @@ function ReadOnlyRow({
   );
 }
 
+/** A destructive action that asks first. Pressing the row swaps in a confirm
+    row — the same shape `DeleteButton` uses, so a nested modal is avoided and a
+    mistaken tap costs one more tap rather than every entry on the device. */
+function DangerRow({
+  title,
+  sub,
+  confirmLabel,
+  onConfirm,
+}: {
+  title: string;
+  sub: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}) {
+  const { palette: p } = useTheme();
+  const [confirming, setConfirming] = useState(false);
+
+  if (confirming) {
+    return (
+      <View style={[s.dangerRow, { backgroundColor: p.surface2, borderColor: p.border }]}>
+        <Text style={[s.pickSub, { color: p.text2 }]}>
+          {title} — this cannot be undone.
+        </Text>
+        <View style={s.confirmRow}>
+          <View style={{ flex: 1 }}>
+            <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button
+              label={confirmLabel}
+              variant="danger"
+              onPress={() => {
+                setConfirming(false);
+                onConfirm();
+              }}
+            />
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={() => setConfirming(true)}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border, marginTop: 12 }]}
+    >
+      <View style={s.pickMeta}>
+        <Text style={[s.pickTitle, { color: p.neg }]}>{title}</Text>
+        <Text style={[s.pickSub, { color: p.text2 }]} numberOfLines={3}>
+          {sub}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
@@ -475,6 +536,15 @@ const s = StyleSheet.create({
   pickMeta: { flex: 1, minWidth: 0 },
   pickTitle: { fontSize: 15, fontFamily: font.bold },
   pickSub: { fontSize: type.label, marginTop: 1 },
+  dangerRow: {
+    gap: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginTop: 12,
+  },
+  confirmRow: { flexDirection: 'row', gap: 8 },
   statRow: {
     flexDirection: 'row',
     alignItems: 'center',

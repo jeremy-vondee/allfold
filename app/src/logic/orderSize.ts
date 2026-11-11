@@ -14,10 +14,10 @@
    the user entered to "help" them is the kind of thing that loses data.
 
    The fee is here rather than in a screen because it is money. The rate is the
-   user's own — set in Settings, pre-filled in the trade form — and defaults to
-   0.15% only until they change it. It is applied to the *converted* amount, not
-   the trade's own currency value, which is why a cross-currency buy costs
-   slightly more than the headline. */
+   user's own — set in Settings, pre-filled in the trade form from that setting —
+   and nothing is assumed before they set it. It is applied to the *converted*
+   amount, not the trade's own currency value, which is why a cross-currency buy
+   costs slightly more than the headline. */
 
 /** Which of amount/quantity the user is fixing. The price is never an anchor: it
     is the figure the market sets, not one the user chooses, so typing it always
@@ -29,12 +29,6 @@ export interface SizeFields {
   qty: string;
   price: string;
 }
-
-/** The FX fee the app assumes before the user has set their own: 0.15% on the
-    converted amount. It is only a starting point — the fee is the user's to set
-    in Settings, and the trade form lets them change it per trade. Named for the
-    fee, not for any one broker. */
-export const DEFAULT_FX_FEE_RATE = 0.0015;
 
 function parse(s: string): number | undefined {
   if (!s.trim()) return undefined;
@@ -237,8 +231,13 @@ export function reconcilePosition(f: PositionFields): ReconciledPosition {
 }
 
 /** The FX fee on a converted amount, to 2dp. Always positive: it is a cost of
-    converting, whether the trade is a buy or a sell. */
-export function fxFee(convertedAmount: number, rate: number = DEFAULT_FX_FEE_RATE): number {
-  if (!Number.isFinite(convertedAmount)) return 0;
+    converting, whether the trade is a buy or a sell.
+
+    The rate is the user's own and is **required**: the app asks for it and
+    remembers the answer, and until they give one the fee is zero. There is no
+    assumed rate — inventing one would put a broker's charge on a trade the user
+    never agreed to. */
+export function fxFee(convertedAmount: number, rate: number): number {
+  if (!Number.isFinite(convertedAmount) || !Number.isFinite(rate)) return 0;
   return round(Math.abs(convertedAmount) * rate, 2);
 }

@@ -12,7 +12,7 @@
    - the hero is a flat brand-blue panel, not a plain card, and its green/red are
      lifted for a coloured background. */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Animated,
   Pressable,
@@ -191,6 +191,59 @@ export function Row({
   );
 }
 
+/** A list of `Row`s that renders only as many as the eye can reach, and grows a
+    screenful at a time.
+
+    A ledger a user has just imported can hold thousands of transactions, and
+    React Native has no `FlatList` here (the app is a `ScrollView` per screen), so
+    mapping the whole list mounted every row at once: opening a 3,000-row account
+    built ~30,000 nodes in one commit and froze the screen for seconds, which is
+    what "the buttons are slow" turned out to be — the tap landed while the thread
+    was busy. Capping the first render and revealing the rest on demand keeps the
+    DOM proportional to what is on screen.
+
+    The cap is a *view* limit, never a data one: nothing is dropped, the count of
+    what is held back is shown, and "Show more" adds another screenful. */
+export function CappedList<T>({
+  items,
+  render,
+  initial = 50,
+  step = 50,
+  moreLabel,
+}: {
+  items: readonly T[];
+  render: (item: T, index: number) => React.ReactNode;
+  /** How many rows the first paint shows. */
+  initial?: number;
+  /** How many more each "Show more" reveals. */
+  step?: number;
+  /** Names the rows, for the count and the reveal button ("transaction"). */
+  moreLabel: string;
+}) {
+  const { palette: p } = useTheme();
+  const [shown, setShown] = useState(initial);
+  const visible = items.slice(0, shown);
+  const remaining = items.length - visible.length;
+  return (
+    <>
+      {visible.map((item, i) => render(item, i))}
+      {remaining > 0 ? (
+        <Pressable
+          onPress={() => setShown((n) => n + step)}
+          accessibilityRole="button"
+          accessibilityLabel={`Show ${Math.min(step, remaining)} more of ${remaining} remaining ${moreLabel}${remaining === 1 ? '' : 's'}`}
+          style={s.moreBtn}
+        >
+          <Text style={[s.moreText, { color: p.accent }]}>
+            Show {Math.min(step, remaining)} more · {remaining} {moreLabel}
+            {remaining === 1 ? '' : 's'} hidden
+          </Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
+}
+
 /** A round avatar tile. Square-ish corners as the prototype has, not a circle. */
 export function Avatar({ label, size = 40, mono }: { label: string; size?: number; mono?: boolean }) {
   const { palette: p } = useTheme();
@@ -273,12 +326,53 @@ export function Tag({ label }: { label: string }) {
   );
 }
 
+/** A two-state switch drawn as a track and a knob.
+
+    Every other on/off choice in the app is a pair of chips, which suits a form
+    but crowds a list row, where the control sits beside a figure. This is the
+    compact switch those rows need, and it doubles as the inline control in the
+    account and holding editors so the two places read the same. A `Pressable`
+    with `accessibilityRole="switch"`, so a screen reader announces the state and
+    not just the label. */
+export function Toggle({
+  on,
+  onPress,
+  accessibilityLabel,
+}: {
+  on: boolean;
+  onPress: () => void;
+  accessibilityLabel?: string;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={10}
+      style={[
+        s.toggleTrack,
+        { backgroundColor: on ? p.accent : p.surface3, borderColor: on ? p.accent : p.border },
+      ]}
+    >
+      <View
+        style={[
+          s.toggleKnob,
+          { backgroundColor: '#ffffff', transform: [{ translateX: on ? 16 : 0 }] },
+        ]}
+      />
+    </Pressable>
+  );
+}
+
 /** Section heading, with an optional action on the right. */
 export function SectionHead({
   title,
   action,
   onAction,
   level = 2,
+  meta,
 }: {
   title: string;
   action?: string;
@@ -286,6 +380,10 @@ export function SectionHead({
   /** Heading level for screen readers. Sections sit under the screen title, so
       the default is 2; a section inside a section can ask for 3. */
   level?: 2 | 3;
+  /** A quiet figure shown at the right of the heading — a group's total, say.
+      Text, not a link: it reports, it does not act, so it must not look
+      tappable beside a real action. */
+  meta?: string;
 }) {
   const { palette: p } = useTheme();
   return (
@@ -299,10 +397,19 @@ export function SectionHead({
       >
         {title}
       </Text>
-      {action ? (
-        <Pressable onPress={onAction} hitSlop={8}>
-          <Text style={[s.sheadLink, { color: p.accent }]}>{action}</Text>
-        </Pressable>
+      {meta || action ? (
+        <View style={s.sheadRight}>
+          {meta ? (
+            <Text style={[s.sheadMeta, { color: p.text2 }]} numberOfLines={1}>
+              {meta}
+            </Text>
+          ) : null}
+          {action ? (
+            <Pressable onPress={onAction} hitSlop={8}>
+              <Text style={[s.sheadLink, { color: p.accent }]}>{action}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -445,6 +552,8 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowLast: { borderBottomWidth: 0 },
+  moreBtn: { paddingVertical: 14, alignItems: 'center' },
+  moreText: { fontSize: type.label, fontFamily: font.bold },
   rowMeta: { flex: 1, minWidth: 0 },
   rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   rowTitle: { fontSize: type.body, fontFamily: font.bold },
@@ -465,6 +574,15 @@ const s = StyleSheet.create({
     marginLeft: 4,
   },
   pillText: { fontSize: type.tiny, fontFamily: font.black, letterSpacing: 0.5, textTransform: 'uppercase' },
+  toggleTrack: {
+    width: 40,
+    height: 24,
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 2,
+    justifyContent: 'center',
+  },
+  toggleKnob: { width: 18, height: 18, borderRadius: 999 },
   shead: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -473,7 +591,9 @@ const s = StyleSheet.create({
     marginBottom: 10,
     paddingHorizontal: 2,
   },
-  sheadTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
+  sheadTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2, flexShrink: 1 },
+  sheadRight: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  sheadMeta: { fontSize: type.label, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   sheadLink: { fontSize: type.label, fontFamily: font.bold },
   empty: { padding: 28, alignItems: 'center', gap: 6 },
   emptyBtn: { marginTop: 14, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 999 },
