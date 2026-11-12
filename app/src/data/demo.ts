@@ -12,10 +12,12 @@
 import type {
   Account, Budget, Category, Holding, Instrument, Invoice, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
-import { catalogueCategories } from './categories.ts';
+import { catalogueCategories, categoryId } from './categories.ts';
 import { seedRates } from '../logic/rates.ts';
 import type { Rates } from '../logic/rates.ts';
-import { DEMO_TODAY } from '../logic/finance.ts';
+import { DEMO_TODAY, ymd } from '../logic/finance.ts';
+import { isIncomeKind, interestForPeriod, planForHolding, postingsDue } from '../logic/interest.ts';
+import { fromMinor, toMinor } from '../logic/money.ts';
 
 /* ---- Wallets: each holds one currency and shows one exact total ---- */
 export const WALLETS: Wallet[] = [
@@ -29,8 +31,13 @@ export const WALLETS: Wallet[] = [
   { id: 'w_invest', name: 'Investments', emoji: '📈', tint: '#00c805', note: 'Portfolio', investment: true, currency: 'GBP' },
 ];
 
-/* ---- Accounts live under exactly one wallet, in the wallet's currency ---- */
-export const ACCOUNTS: Account[] = [
+/* ---- Accounts live under exactly one wallet, in the wallet's currency.
+
+   The investment account's balance is credited below by the interest the demo has
+   already posted, so `ACCOUNTS` is exported after the trades are known rather than
+   here — the posting is money that really did land, and the balance must include
+   it or the demo's own figures would not add up. ---- */
+const ACCOUNTS_BASE: Account[] = [
   { id: 'a_monzo', walletId: 'w_everyday', name: 'Monzo Current', emoji: '🟠', type: 'Bank', currency: 'GBP', balance: 2841.62 },
   { id: 'a_starling', walletId: 'w_everyday', name: 'Starling', emoji: '🟣', type: 'Bank', currency: 'GBP', balance: 1120.05 },
   { id: 'a_cash', walletId: 'w_everyday', name: 'Cash', emoji: '💵', type: 'Cash', currency: 'GBP', balance: 85.0 },
@@ -88,16 +95,28 @@ export const HOLDINGS: Holding[] = [
   { id: 'h2', accountId: 'a_stocks', kind: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', targetWeight: 25 },
   { id: 'h3', accountId: 'a_stocks', kind: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500 (Dist)', qty: 40, avg: 62.15, price: 78.3, currency: 'GBP', sector: 'Diversified' },
   { id: 'h4', accountId: 'a_stocks', kind: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', qty: 25, avg: 88.4, price: 96.1, currency: 'GBP', sector: 'Diversified' },
-  // Two income holdings with a *changing* position, so the demo shows what a
-  // deposit and a withdrawal do to the arithmetic. HSBC-G was opened and then
+  // Two income holdings with a *changing* position and a *changing* rate, so the
+  // demo shows what a deposit, a withdrawal and a rate move each do to the
+  // arithmetic — over two years, not one quarter. HSBC-G was opened and then
   // topped up (120 units at a £1.90 average from buys at 1.85 and 2.15); CSH2 was
   // opened larger and then partly withdrawn (50 units left of 60 bought at 10.02).
   // Their interest follows the money: it steps up on the day of the top-up and
   // down on the day of the sale, rather than earning on the closing balance for
   // the whole span. The `rateStart` is the opening buy's date, so nothing accrues
   // before the position existed.
-  { id: 'h5', accountId: 'a_stocks', kind: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.90, price: 2.04, currency: 'GBP', rate: 3.4, rateType: 'AER', rateStart: '2026-05-06' },
-  { id: 'h6', accountId: 'a_stocks', kind: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', rate: 4.75, rateType: 'AER', rateStart: '2026-05-19' },
+  //
+  // Each also carries a rate *history* (`rateChanges`), because a rate is a fact
+  // that holds for a span, not one figure for all time: HSBC-G was quoted 3.10%
+  // and moved to 3.40% this year; CSH2 was quoted 5.10% and moved down to 4.75%
+  // when the base rate fell. Interest already posted for an earlier period is
+  // computed at the rate in force *then*, so the change is forward-only — the
+  // months before it do not move.
+  //
+  // `autoPost: 'monthly'` makes each post its interest to the account on the
+  // anniversary of its opening. The postings are generated below, so opening the
+  // demo shows a populated "Interest posted" section rather than an empty one.
+  { id: 'h5', accountId: 'a_stocks', kind: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.90, price: 2.04, currency: 'GBP', rate: 3.4, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 3.1 }, { from: '2026-01-01', rate: 3.4 }], autoPost: 'monthly' },
+  { id: 'h6', accountId: 'a_stocks', kind: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', rate: 4.75, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 5.1 }, { from: '2025-08-06', rate: 4.75 }], autoPost: 'monthly' },
   { id: 'h7', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.0125, avg: 38200, price: 51400, currency: 'GBP', sector: 'Crypto' },
   { id: 'h8', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.35, avg: 2100, price: 2480, currency: 'GBP', sector: 'Crypto' },
   { id: 'h9', accountId: 'a_stocks', kind: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 5, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary', targetWeight: 15 },
@@ -274,7 +293,10 @@ function buildHistory(): Transaction[] {
   return out;
 }
 
-export const TRANSACTIONS: Transaction[] = [...CURATED_TX, ...buildHistory()];
+/** The hand-written history, before the posted interest is folded in. Kept apart
+    so the interest (which depends on the trades, defined below) can be appended
+    once they are known. */
+const TX_BASE: Transaction[] = [...CURATED_TX, ...buildHistory()];
 
 /* ---- Transfers: the same history, seen as moves between accounts.
 
@@ -302,28 +324,91 @@ export const TRANSFERS: Transfer[] = [
    little uninvested cash, so the demo's own numbers add up: a cash account's
    balance is the money not yet invested, and its holdings are separate. ---- */
 export const TRADES: Trade[] = [
-  { id: 'tr1', holdingId: 'h1', date: '2026-03-04', side: 'Buy', qty: 12, price: 158.2, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1405.82, note: 'Opening position' },
-  { id: 'tr2', holdingId: 'h2', date: '2026-03-18', side: 'Buy', qty: 6, price: 302.1, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1342.32, note: 'Opening position' },
-  { id: 'tr3', holdingId: 'h3', date: '2026-04-02', side: 'Buy', qty: 40, price: 62.15, currency: 'GBP', fee: 0, fxRate: 1, cash: -2486, note: 'Opening position' },
-  { id: 'tr4', holdingId: 'h4', date: '2026-04-21', side: 'Buy', qty: 25, price: 88.4, currency: 'GBP', fee: 0, fxRate: 1, cash: -2210, note: 'Opening position' },
+  { id: 'tr1', holdingId: 'h1', date: '2024-11-12', side: 'Buy', qty: 12, price: 158.2, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1405.82, note: 'Opening position' },
+  { id: 'tr2', holdingId: 'h2', date: '2024-12-03', side: 'Buy', qty: 6, price: 302.1, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1342.32, note: 'Opening position' },
+  { id: 'tr3', holdingId: 'h3', date: '2025-01-14', side: 'Buy', qty: 40, price: 62.15, currency: 'GBP', fee: 0, fxRate: 1, cash: -2486, note: 'Opening position' },
+  { id: 'tr4', holdingId: 'h4', date: '2025-02-25', side: 'Buy', qty: 25, price: 88.4, currency: 'GBP', fee: 0, fxRate: 1, cash: -2210, note: 'Opening position' },
   // h5 and h6 carry a *changing* position on purpose, so the demo exercises the
   // deposit- and withdrawal-aware interest and the cost basis that tracks the
   // trades. HSBC-G: opened at 1.85, topped up at 2.15. CSH2: opened larger, then
-  // partly withdrawn — the sale takes the average cost of the units with it.
-  { id: 'tr5a', holdingId: 'h5', date: '2026-05-06', side: 'Buy', qty: 100, price: 1.85, currency: 'GBP', fee: 0, fxRate: 1, cash: -185, note: 'Opening position' },
-  { id: 'tr5b', holdingId: 'h5', date: '2026-09-08', side: 'Buy', qty: 20, price: 2.15, currency: 'GBP', fee: 0, fxRate: 1, cash: -43, note: 'Top-up' },
-  { id: 'tr6a', holdingId: 'h6', date: '2026-05-19', side: 'Buy', qty: 60, price: 10.02, currency: 'GBP', fee: 0, fxRate: 1, cash: -601.2, note: 'Opening position' },
-  { id: 'tr6b', holdingId: 'h6', date: '2026-09-15', side: 'Sell', qty: 10, price: 10.50, currency: 'GBP', fee: 0, fxRate: 1, cash: 105, realised: 4.8, note: 'Partial withdrawal' },
-  { id: 'tr7', holdingId: 'h7', date: '2026-06-03', side: 'Buy', qty: 0.0125, price: 38200, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -480, note: 'Opening position' },
-  { id: 'tr8', holdingId: 'h8', date: '2026-06-24', side: 'Buy', qty: 0.35, price: 2100, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -737.5, note: 'Opening position' },
-  { id: 'tr9', holdingId: 'h9', date: '2026-07-08', side: 'Buy', qty: 5, price: 312.5, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1157.25, note: 'Opening position' },
-  { id: 'tr10', holdingId: 'h10', date: '2026-07-22', side: 'Buy', qty: 200, price: 5.42, currency: 'GBP', fee: 1, fxRate: 1, cash: -1085, note: 'Opening position' },
-  { id: 'tr11', holdingId: 'h11', date: '2026-08-05', side: 'Buy', qty: 60, price: 95.0, currency: 'EUR', fee: 3, fxRate: 0.85, cash: -4848, note: 'Opening position' },
-  { id: 'tr12', holdingId: 'h12', date: '2026-08-19', side: 'Buy', qty: 8, price: 470.0, currency: 'USD', fee: 2, fxRate: 0.74, cash: -2784.4, note: 'Opening position' },
+  // partly withdrawn — the sale takes the average cost of the units with it. Both
+  // were opened at the same date two years back, so their posted interest covers
+  // a full two years by the demo's today.
+  { id: 'tr5a', holdingId: 'h5', date: '2024-11-06', side: 'Buy', qty: 100, price: 1.85, currency: 'GBP', fee: 0, fxRate: 1, cash: -185, note: 'Opening position' },
+  { id: 'tr5b', holdingId: 'h5', date: '2025-09-08', side: 'Buy', qty: 20, price: 2.15, currency: 'GBP', fee: 0, fxRate: 1, cash: -43, note: 'Top-up' },
+  { id: 'tr6a', holdingId: 'h6', date: '2024-11-06', side: 'Buy', qty: 60, price: 10.02, currency: 'GBP', fee: 0, fxRate: 1, cash: -601.2, note: 'Opening position' },
+  { id: 'tr6b', holdingId: 'h6', date: '2025-09-15', side: 'Sell', qty: 10, price: 10.50, currency: 'GBP', fee: 0, fxRate: 1, cash: 105, realised: 4.8, note: 'Partial withdrawal' },
+  { id: 'tr7', holdingId: 'h7', date: '2025-03-10', side: 'Buy', qty: 0.0125, price: 38200, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -480, note: 'Opening position' },
+  { id: 'tr8', holdingId: 'h8', date: '2025-04-22', side: 'Buy', qty: 0.35, price: 2100, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -737.5, note: 'Opening position' },
+  { id: 'tr9', holdingId: 'h9', date: '2025-06-05', side: 'Buy', qty: 5, price: 312.5, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1157.25, note: 'Opening position' },
+  { id: 'tr10', holdingId: 'h10', date: '2025-07-18', side: 'Buy', qty: 200, price: 5.42, currency: 'GBP', fee: 1, fxRate: 1, cash: -1085, note: 'Opening position' },
+  { id: 'tr11', holdingId: 'h11', date: '2025-08-29', side: 'Buy', qty: 60, price: 95.0, currency: 'EUR', fee: 3, fxRate: 0.85, cash: -4848, note: 'Opening position' },
+  { id: 'tr12', holdingId: 'h12', date: '2025-10-14', side: 'Buy', qty: 8, price: 470.0, currency: 'USD', fee: 2, fxRate: 0.74, cash: -2784.4, note: 'Opening position' },
   // The USD leg's opening buy. Booked in the USD account, so it converts nothing:
   // the instrument is priced in dollars and the cash moves in dollars.
-  { id: 'tr13', holdingId: 'h13', date: '2026-09-09', side: 'Buy', qty: 3, price: 480.0, currency: 'USD', fee: 1, fxRate: 1, cash: -1441, note: 'Opening position' },
+  { id: 'tr13', holdingId: 'h13', date: '2025-11-26', side: 'Buy', qty: 3, price: 480.0, currency: 'USD', fee: 1, fxRate: 1, cash: -1441, note: 'Opening position' },
 ];
+
+/* ---- The interest the demo has already posted.
+
+   HSBC-G and CSH2 earn a yield and post it to the Stocks & Shares account on a
+   schedule, so the demo has to carry the entries those postings created — the
+   transactions *are* the record. They are generated here by the same arithmetic
+   the app posts with (`planForHolding` + `postingsDue` + `interestForPeriod`),
+   not written out by hand, so the seed and a live posting can never disagree: a
+   figure typed here would drift from the calculation the moment either changed.
+
+   `asOf` is the demo's own `today`, so the demo opens on the interest it has
+   posted up to that day. Because every date is already posted, the app's own
+   poster finds nothing to add on load and the seed stays untouched — which is
+   what keeps the "Sample data" banner showing and stops opening the app being a
+   write. Each entry carries an `auto` key, exactly as a posted one does, so the
+   holding screen lists it under "Interest posted". */
+function buildInterestPostings(): Transaction[] {
+  const asOf = ymd(DEMO_TODAY);
+  const fallbackStart = `${DEMO_TODAY.getFullYear()}-01-01`;
+  const out: Transaction[] = [];
+  for (const h of HOLDINGS) {
+    if (!isIncomeKind(h.kind)) continue;
+    const plan = planForHolding(h, fallbackStart, TRADES);
+    if (!plan) continue;
+    const currency = ACCOUNTS_BASE.find((a) => a.id === h.accountId)?.currency ?? h.currency;
+    const schedule = postingsDue(plan, asOf);
+    for (let i = 0; i < schedule.length; i++) {
+      const periodStart = i === 0 ? plan.start : schedule[i - 1];
+      const amount = fromMinor(toMinor(interestForPeriod(plan, periodStart, schedule[i]), currency), currency);
+      if (amount <= 0) continue;
+      out.push({
+        id: `auto_${h.id}_${schedule[i]}`,
+        accountId: h.accountId,
+        date: schedule[i],
+        amount,
+        cat: categoryId('Interest'),
+        payee: `Interest · ${h.name}`,
+        auto: `${h.id}:${schedule[i]}`,
+      });
+    }
+  }
+  return out;
+}
+
+const INTEREST_POSTINGS: Transaction[] = buildInterestPostings();
+
+export const TRANSACTIONS: Transaction[] = [...TX_BASE, ...INTEREST_POSTINGS];
+
+/** The accounts, with the posted interest credited to the investment account's
+    balance. `postDueInterest` moves the balance when it posts, so the seed has to
+    carry the same money or the demo's cash would be short by what it has paid. */
+export const ACCOUNTS: Account[] = (() => {
+  const credited = new Map<string, number>();
+  for (const t of INTEREST_POSTINGS) {
+    credited.set(t.accountId, (credited.get(t.accountId) ?? 0) + t.amount);
+  }
+  return ACCOUNTS_BASE.map((a) => {
+    const extra = credited.get(a.id);
+    return extra ? { ...a, balance: Math.round((a.balance + extra) * 100) / 100 } : a;
+  });
+})();
 
 export const BUDGETS: Budget[] = [
   { id: 'b1', cat: 'c_groceries', limit: 320, spent: 184.22 },

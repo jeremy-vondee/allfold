@@ -423,6 +423,20 @@ Two gotchas found while testing:
   donut are all exercised by the seed rather than only by a test fixture. Demo
   holdings equal the sum of demo trades — add a trade with a holding, not just a
   holding, or the position and its history disagree.
+- **The demo exercises the income features, over about two years.** The
+  investment history starts ~2 years before `DEMO_TODAY` (not one quarter), so the
+  multi-year and "last year" windows have something to show. HSBC-G and CSH2 carry
+  a **`rateChanges` history** (a forward-only rate move), `autoPost: 'monthly'`,
+  and a `rateStart` two years back. Their posted interest is **generated in
+  `demo.ts` by the same arithmetic the app posts with** (`planForHolding` +
+  `postingsDue` + `interestForPeriod`), never typed by hand — a hand-written
+  figure would drift from the calculation. Because every due date is already
+  posted, the app's own poster finds nothing to add on load, so the seed stays
+  untouched (the "Sample data" banner keeps showing and opening the app is not a
+  write). The posted money is **credited to the investment account's balance** in
+  `ACCOUNTS` (built after the postings), or the demo's own figures would not add
+  up. Changing a rate, a `rateStart`, a trade date or an `autoPost` in the demo
+  therefore changes the seed's balances — rebuild and re-check the finance tests.
 - **Two ways to start over, and they are not the same thing.** `startEmpty`
   (AppState) replaces the ledger with an empty one and keeps the currency
   preferences — the "Start fresh" button on the Wallets sample banner, and the
@@ -857,14 +871,21 @@ Consequences built to:
   each trade's price at its date (a real observation), a fixed term's accrual, and
   today's price for the final point. Between two trades the last known price is
   held flat — honest, because the price moved but nothing recorded it. Each point
-  carries `value` and `cost`, and the card plots the **gain** (`value - cost`), not
-  the value: the value rises whenever money is added, so a percentage against it
-  reads as growth when it is mostly contributions. The gain starts at nothing
-  invested and ends on today's P/L — the same figure the hero shows — so the curve
-  says what the portfolio earned, not what was put in. `HoldingScreen` uses the
-  same function on one holding; a holding with no trades has no history, so it
-  says so rather than drawing a shape. Never reintroduce a hardcoded "indicative"
-  curve.
+  carries `value` and `cost`, and the card plots the **value** (`pt.value`) over
+  time with the **cost** as a faint solid rule beneath it, both on one shared
+  scale, and **fills the band between them** — that band is the profit or loss,
+  and it collapses to nothing where the two lines meet, so it never draws a stray
+  mark. The two lines end on the hero's value and cost. A **gain** line
+  (`value - cost`) was tried first and rejected: it starts at nothing, so a long
+  run of contributions-without-growth sits flat at zero and the whole curve
+  flattens against the final spike. Plotting the value pair instead shows both
+  what was invested and what it became, and makes a two-year history actually read
+  as two years. A **dashed** cost line was also tried and rejected: the two series
+  coincide for most of the span, so the dashes showed only at the right edge,
+  where they read as a glitch. `HoldingScreen` uses the same function on one
+  holding and plots its value (no cost line); a holding with no trades has no
+  history, so it says so rather than drawing a shape. Never reintroduce a
+  hardcoded "indicative" curve.
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
   module, so swapping providers touches one file. `Holding.price` stays the

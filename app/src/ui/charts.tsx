@@ -152,36 +152,54 @@ export function Legend({ parts, stacked = false }: { parts: Part[]; stacked?: bo
   );
 }
 
-/** A filled line, for the portfolio trend. */
+/** A filled line, for the portfolio trend. With a `compare` series the area
+    between the two lines is filled — that band is the gain, and it collapses to
+    nothing wherever the two lines meet — and both series are drawn on the *same*
+    scale, scaled to both together rather than each to itself, or the cost line
+    would not line up with the value line above it. */
 export function Sparkline({
   points,
+  compare,
   up = true,
   width = 320,
   height = 90,
 }: {
   points: number[];
+  compare?: number[];
   up?: boolean;
   width?: number;
   height?: number;
 }) {
   const { palette: p } = useTheme();
-  const min = Math.min(...points);
-  const max = Math.max(...points);
+  const all = compare ? [...points, ...compare] : points;
+  const min = Math.min(...all);
+  const max = Math.max(...all);
   const range = max - min || 1;
   const color = up ? p.pos : p.neg;
 
-  const d = points
-    .map((pt, i) => {
-      const x = (i / (points.length - 1)) * width;
-      const y = height - ((pt - min) / range) * (height - 14) - 7;
-      return `${i ? 'L' : 'M'}${x},${y}`;
-    })
-    .join(' ');
+  const at = (arr: number[]) =>
+    arr.map((v, i) => ({ x: (i / (arr.length - 1)) * width, y: height - ((v - min) / range) * (height - 14) - 7 }));
+  const line = (pts: { x: number; y: number }[]) => pts.map((pt, i) => `${i ? 'L' : 'M'}${pt.x},${pt.y}`).join(' ');
+
+  const vp = at(points);
+  const cp = compare ? at(compare) : [];
+  const d = line(vp);
+  // Along the value line, then back along the cost line reversed, closed: the
+  // band between them. It has no area where the two lines meet, so it vanishes
+  // rather than drawing a rule the eye would read as a stray mark.
+  const band = cp.length ? `${d} ${[...cp].reverse().map((pt) => `L${pt.x},${pt.y}`).join(' ')} Z` : '';
 
   return (
     <MaybeHidden>
       <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
-        <Path d={`${d} L${width},${height} L0,${height} Z`} fill={color} opacity={0.12} />
+        {band ? (
+          <Path d={band} fill={color} opacity={0.18} />
+        ) : (
+          <Path d={`${d} L${width},${height} L0,${height} Z`} fill={color} opacity={0.12} />
+        )}
+        {cp.length ? (
+          <Path d={line(cp)} fill="none" stroke={p.text3} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
+        ) : null}
         <Path d={d} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
       </Svg>
     </MaybeHidden>

@@ -111,13 +111,15 @@ export function InvestScreen() {
 
   // The performance curve is reconstructed from what the app actually recorded
   // — each trade's price at its date, a fixed-term's accrual, today's price —
-  // and plots the *gain* (value minus cost), not the value. The value rises
-  // whenever money is added, so a chart of it says more about contributions than
-  // about performance; the gain starts at nothing invested and ends on today's
-  // profit or loss, the same figure the hero shows. See performanceSeries.
+  // and plots the *value* over time, with the money put in (the cost) drawn as a
+  // muted rule beneath it. The gap between the two lines is the profit or loss
+  // at each point, and the two lines end on the hero's value and cost. A gain
+  // line (value − cost) was tried first and starts at nothing, which flattens the
+  // whole curve against the final spike; the value pair shows both what was
+  // invested and what it became. See performanceSeries.
   const series = performanceSeries(data);
-  const curve = series.map((pt) => pt.value - pt.cost);
-  const perfEnd = curve.length ? curve[curve.length - 1] : 0;
+  const curve = series.map((pt) => pt.value);
+  const costCurve = series.map((pt) => pt.cost);
 
   // What the freshness line should say. An error leads only when there is no
   // usable batch: a rejected key or a rate-limited feed otherwise looks exactly
@@ -230,14 +232,18 @@ export function InvestScreen() {
         ) : (
           <View style={s.perfWrap}>
             <View style={s.perfHead}>
-              <Text style={[s.perfLabel, { color: p.text2 }]}>GAIN SINCE YOU STARTED</Text>
+              <Text style={[s.perfLabel, { color: p.text2 }]}>PORTFOLIO VALUE</Text>
               <MaybeHidden>
-                <Text style={[s.perfValue, { color: perfEnd >= 0 ? p.pos : p.neg }]}>
-                  {perfEnd >= 0 ? '+' : ''}{figure(perfEnd, app.displayCurrency, ROW_ROOM)}
+                <Text style={[s.perfValue, { color: up ? p.pos : p.neg }]}>
+                  {up ? '+' : ''}{figure(pl, app.displayCurrency, ROW_ROOM)}
                 </Text>
               </MaybeHidden>
             </View>
-            <Sparkline points={curve} up={perfEnd >= 0} />
+            <Sparkline points={curve} compare={costCurve} up={up} />
+            <View style={s.perfLegend}>
+              <Text style={[s.perfLegendItem, { color: up ? p.pos : p.neg }]}>— value</Text>
+              <Text style={[s.perfLegendItem, { color: p.text3 }]}>— cost</Text>
+            </View>
             <Text style={[s.note, { color: p.text3 }]}>
               Rebuilt from the prices recorded on your trades, a fixed term's accrual, and today's price — the free
               feed returns no price history, so between trades the last known price is held flat.
@@ -470,6 +476,8 @@ const s = StyleSheet.create({
   perfHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 2 },
   perfLabel: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   perfValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+  perfLegend: { flexDirection: 'row', gap: 12, marginTop: 6 },
+  perfLegendItem: { fontSize: type.tiny },
   tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', gap: 6 },
   group: { marginBottom: 8 },
