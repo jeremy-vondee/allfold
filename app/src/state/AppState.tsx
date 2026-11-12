@@ -15,7 +15,7 @@ import { AppState as NativeAppState } from 'react-native';
 import type { CurrencyCode } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
-import { ageLabel, isStale, loadRates, memoryCache, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
+import { ageLabel, isStale, loadRates, persistentRatesCache, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import {
   fetchQuotes, isQuoteStale, quoteAgeLabel, wantsRefresh, QUOTES_TTL_MS, type Quotes,
 } from '../logic/quotes';
@@ -360,7 +360,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // Setting it here is idempotent, so a re-render costs nothing.
   setDefaultShortNumbers(settings.shortNumbers);
 
-  const cache = useMemo(() => memoryCache(null), []);
+  // Shared with the service worker, so a rate fetched in the background while
+  // the app was closed is waiting on the next open rather than being re-fetched.
+  const cache = useMemo(() => persistentRatesCache(), []);
 
   // Pull-to-refresh waits for the effects below to settle, so it needs a way to
   // hear "that fetch finished". A ref holds the pending resolver; the effect's

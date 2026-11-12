@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 
 import {
   ageLabel, fetchRates, isStale, loadRates, memoryCache, parseRatesResponse,
+  ratesFromStored,
   RATES_ENDPOINT, RATES_TTL_MS, seedRates,
 } from '../src/logic/rates.ts';
 import { conv } from '../src/logic/money.ts';
@@ -199,4 +200,28 @@ test('a fetched rate is saved for next time', async () => {
   await loadRates(cache, fakeFetch, Date.now());
   const held = await cache.load();
   assert.equal(held?.source, 'api.exchangerate.fun');
+});
+
+/* The service worker writes a raw feed body into the shared cache and the app
+   writes a normalised `Rates`; `ratesFromStored` has to read both, because the
+   two writers live in different worlds and only agree on the cache entry. */
+test('ratesFromStored reads a normalised Rates the app wrote', () => {
+  const held = { gbpPerUnit: { GBP: 1, USD: 0.756072 }, fetchedAt: 5, source: 'api.exchangerate.fun' };
+  const r = ratesFromStored(held);
+  assert.equal(r, held, 'a normalised entry is returned as-is');
+});
+
+test('ratesFromStored reads a raw feed body the worker wrote', () => {
+  const r = ratesFromStored(FEED);
+  assert.ok(r, 'a raw body is parsed');
+  assert.equal(r.source, 'api.exchangerate.fun');
+  assert.ok(Math.abs(r.gbpPerUnit.USD - 0.756072) < 1e-12);
+});
+
+test('ratesFromStored treats anything unreadable as no cached rate', () => {
+  // A corrupt or half-written entry must cost one fetch, not take the app down.
+  assert.equal(ratesFromStored(null), null);
+  assert.equal(ratesFromStored('nonsense'), null);
+  assert.equal(ratesFromStored({ base: 'EUR', rates: { GBP: 0.8 } }), null);
+  assert.equal(ratesFromStored({ base: 'USD', error: 'currency is error' }), null);
 });

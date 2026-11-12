@@ -118,8 +118,8 @@ so a reload always picks up the current bundle.
 | `app/src/ui/` | Shell (status/app/tab bars), shared components, charts, theming. |
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
-| `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template plus the service-worker registration), `manifest.json` (PWA), `sw.js` (offline cache), and stable icon URLs. |
-| `app/tests/` | 586 tests across 22 files, `node --test`, no network. |
+| `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template plus the service-worker registration and the periodic-sync request), `manifest.json` (PWA), `sw.js` (offline cache + the background rates refresh), and stable icon URLs. |
+| `app/tests/` | 700 tests across 28 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -626,6 +626,16 @@ These have all bitten. Each cost real debugging time.
   foregrounded, so a backgrounded app does not poll for figures nobody sees. This
   mirrors the quotes timer; do not fetch rates only at launch and leave a stale
   figure on screen.
+- **A closed app is refreshed by a periodic background sync, where available.**
+  The timer above stops when the tab closes, so `sw.js` also handles a
+  `periodicsync` event that fetches the feed and writes the raw body to Cache
+  Storage. The app reads that entry on open (`persistentRatesCache`). This is
+  best-effort — Chrome-only, and the browser decides the cadence — so it is a
+  bonus, never a guarantee: the open-time refresh is what the app relies on. The
+  worker must not parse the feed; it stores bytes, and `ratesFromStored` accepts
+  either a raw body (from the worker) or a normalised `Rates` (from the app). A
+  test (`sw.test.mjs`) pins the shared cache name, URL, tag and endpoint so the
+  two sources cannot drift apart.
 
 ### Storage
 
@@ -1546,3 +1556,11 @@ an amount, or a quantity and a price, is refused by name.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
   make the app install to a home screen and open offline from the last good
   bundle. There is no native build yet.
+- **Rates refresh in the background where the platform allows it.** The service
+  worker handles a periodic background sync that fetches the rate feed while the
+  app is closed, writing the raw body to a Cache Storage entry the app also reads
+  (`allfold-rates`). This is best-effort: the browser decides whether and how
+  often to run it (Chrome and Chromium-based browsers only; Safari and Firefox do
+  not implement Periodic Background Sync at all), so the app always refreshes on
+  open too. The worker stores the body unparsed — the rate inversion stays in
+  `logic/rates.ts`, in one place.
