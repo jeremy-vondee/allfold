@@ -134,11 +134,12 @@ disabled:
 - **FX — `logic/rates.ts`.** `api.exchangerate.fun` (no key, CORS-enabled, all 166
   currencies). Cached with a TTL (`RATES_TTL_MS`, 1h); `isStale` / `ageLabel`
   say how old a rate is. `loadRates` reads cache → network with a seed fallback
-  (`seedRates`), so the app works offline. The cache is Cache Storage
-  (`persistentRatesCache`), shared with the service worker, which refreshes the
-  feed on a periodic background sync and writes the raw body there; the app
-  normalises it on read. Refreshes on open, on foreground, on a 1h timer while
-  open, and (Chrome only) in the background while closed.
+  (`seedRates`), so the app works offline. The cache and the background refresh
+  are platform-split (`logic/ratesRuntime.ts` / `.native.ts`): web uses Cache
+  Storage (shared with the service worker's periodic sync); a device uses SQLite
+  (`logic/ratesDb.ts`, shared with an `expo-background-task`). Both refresh on
+  open, on foreground and on a 1h timer while open, and best-effort in the
+  background while closed.
 - **Prices — `logic/quotes.ts`.** `api.twelvedata.com`. Price tracking is
   **always on** (not a user setting). Quote TTL 5 minutes; `isQuoteStale` /
   `quoteAgeLabel` / `wantsRefresh` govern freshness; `DELAY_NOTE` states plainly
