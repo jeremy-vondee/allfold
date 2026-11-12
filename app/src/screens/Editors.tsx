@@ -26,7 +26,7 @@ import { searchSymbols, fetchPriceOn } from '../logic/quotes';
 import { fxOn } from '../logic/rates';
 import { resolveSize, resolvePosition, reconcilePosition, fxFee, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
 import {
-  daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue, rateFromFaceValue,
+  daysBetween, faceValueFromRate, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
 import { accruedInterest, dailyInterest, type InterestPlan } from '../logic/interest';
