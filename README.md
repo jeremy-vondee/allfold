@@ -110,6 +110,12 @@ Worth stating plainly — the limits of what is there, and what is still missing
 - **Installable PWA.** A web app you open in a browser, installable to a home
   screen: a manifest, home-screen icons and a service worker make it open offline
   from the last good bundle. There is no native App Store / Play Store build yet.
+- **Rates keep themselves current.** The app refreshes the rate feed on open, on
+  returning to it, and on a timer while it is open. On browsers that support it
+  (Chrome and other Chromium browsers — Safari and Firefox do not), a periodic
+  background sync also refreshes the feed while the app is closed, so the next
+  open already has a current rate. Where the platform does not allow that, the
+  app simply refreshes when you open it, and always shows how old the rate is.
 - **Reports take any window you like.** Named periods, or a custom one — type a
   number and pick days, weeks, months or years — and compare against the previous
   period, the same window a year earlier, or a past date of your choosing.

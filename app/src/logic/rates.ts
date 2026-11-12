@@ -231,3 +231,66 @@ export function memoryCache(initial: Rates | null = null): RatesCache {
     },
   };
 }
+
+/** Where the app and the service worker share a fetched rate.
+
+    Both the page and the worker can reach Cache Storage, which is the only store
+    they have in common — a worker has no `localStorage`. So a rate the worker
+    fetched while the app was closed is waiting when the app next opens, which is
+    the whole point of a background refresh.
+
+    The value stored is either a normalised `Rates` (written by the app) or a raw
+    feed body (written by the worker, which does no parsing); `ratesFromStored`
+    accepts both. */
+export const RATES_CACHE_NAME = 'allfold-rates';
+export const RATES_CACHE_URL = '/__rates__';
+
+/** The tag for the background sync that refreshes the feed. The page registers
+    it and the worker listens for it, so the two must agree. */
+export const RATES_SYNC_TAG = 'rates-refresh';
+
+/** Accept either shape that can be sitting in the shared cache: a normalised
+    `Rates` the app wrote, or a raw feed body the service worker wrote.
+
+    Anything unreadable is treated as "no cached rate", so a corrupt or
+    half-written entry costs one fetch rather than taking the app down. Pure, so
+    it is tested directly. */
+export function ratesFromStored(raw: unknown): Rates | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if ('gbpPerUnit' in raw && typeof (raw as Rates).gbpPerUnit === 'object') return raw as Rates;
+  try {
+    return parseRatesResponse(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** A rates cache in Cache Storage, shared with the service worker.
+
+    Falls back to memory where Cache Storage is unavailable — a non-secure
+    origin, or a runtime without it — so the app still works; the rate simply does
+    not survive a reload. */
+export function persistentRatesCache(
+  cacheStorage: CacheStorage | undefined = typeof caches !== 'undefined' ? caches : undefined,
+): RatesCache {
+  if (!cacheStorage) return memoryCache();
+  const open = () => cacheStorage.open(RATES_CACHE_NAME);
+  return {
+    async load() {
+      try {
+        const hit = await (await open()).match(RATES_CACHE_URL);
+        return hit ? ratesFromStored(await hit.json()) : null;
+      } catch {
+        return null;
+      }
+    },
+    async save(rates) {
+      try {
+        await (await open()).put(RATES_CACHE_URL, new Response(JSON.stringify(rates)));
+      } catch {
+        // A cache that refuses the write (quota, private mode) must not break
+        // the fetch that produced the rate.
+      }
+    },
+  };
+}

@@ -58,11 +58,21 @@
     <div id="root"></div>
     <!-- Register the service worker so the app is installable and opens offline.
          Only over https or localhost: a service worker on an insecure origin is
-         rejected anyway, and skipping it keeps a plain-file preview honest. -->
+         rejected anyway, and skipping it keeps a plain-file preview honest.
+
+         Then ask for a periodic background sync, so the rate feed is refreshed
+         while the app is closed and the next open finds a current rate. The
+         browser decides whether to grant it (it weighs how much the app is used)
+         and how often to run it, so this is a request, not a guarantee — the app
+         must still refresh on open. `minInterval` is an hour, matching the feed's
+         cadence; the browser may run it less often but never more. -->
     <script>
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/sw.js').catch(function () {});
+          navigator.serviceWorker.register('/sw.js').then(function (reg) {
+            if (!('periodicSync' in reg)) return;
+            reg.periodicSync.register('rates-refresh', { minInterval: 60 * 60 * 1000 }).catch(function () {});
+          }).catch(function () {});
         });
       }
     </script>
