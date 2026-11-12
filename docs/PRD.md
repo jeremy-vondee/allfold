@@ -49,8 +49,8 @@ cloud.
 - **Transactions** — income and expense, with user-managed categories.
 - **Transfers** — between two accounts, including across currencies; the rate and
   converted amount are shown and the arriving figure is editable.
-- **Multiple currencies** — 166, each with correct names, symbols and decimals; a
-  daily reference rate feed; the age of a rate is always shown.
+- **Multiple currencies** — 166, each with correct names, symbols and decimals; an
+  hourly reference rate feed; the age of a rate is always shown.
 - **Budgets and planned payments** — a category against a monthly limit, with a
   bar that turns amber near the limit and red past it, and the payments you
   expect. Both are editable: a budget's limit and category, and a payment's

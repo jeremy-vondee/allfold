@@ -30,21 +30,19 @@ export interface Rates {
 
 /** How long a fetched rate is treated as current.
 
-    Set to a day and a bit, not an hour, because of what the feed actually is:
-    it publishes once a day and then does not move. A one-hour TTL marked a
-    perfectly current daily rate as stale within an hour of fetching it, so the
-    rate line under the hero sat on its warning colour almost permanently and
-    the app looked like it was failing when it was not.
+    The feed publishes about once an hour and then does not move. The TTL's job
+    is to notice a *missed* publish, so it wants to be a little longer than the
+    publish interval: a quote from within the last hour is normal, and a rate
+    still unrefreshed after the hour means a publish was missed. */
+export const RATES_TTL_MS = 60 * 60 * 1000; // 1 hour
 
-    The TTL's job is to notice a *missed* publish, so it wants to be a little
-    longer than the publish interval: a day-old quote is normal, and a rate
-    still unrefreshed after 26 hours means a publish was missed. */
-export const RATES_TTL_MS = 26 * 60 * 60 * 1000; // 26 hours
+/** The default feed. No API key, CORS-enabled (`*`), and it covers every
+    currency the app offers — verified, including NGN, KES, GHS and AED, which
+    the ECB-based feeds omit.
 
-/** The default feed. No API key, CORS-enabled, and it covers all 24 currencies
-    the app offers — verified, including NGN, KES, GHS and AED, which the
-    ECB-based feeds omit. */
-export const RATES_ENDPOINT = 'https://open.er-api.com/v6/latest/GBP';
+    Quoted base USD, so the parser divides out the USD leg; see
+    `parseRatesResponse`. */
+export const RATES_ENDPOINT = 'https://api.exchangerate.fun/latest?base=USD';
 
 /** A last-resort seed, used only before the first fetch completes and when the
     device is offline with no cache.
@@ -93,25 +91,34 @@ export function ageLabel(rates: Rates, now: number = Date.now()): string {
 
 /** The shape of the feed's response, as far as we rely on it. */
 interface ErApiResponse {
-  result?: string;
-  base_code?: string;
-  time_last_update_unix?: number;
+  /** A Unix timestamp in seconds for when the rates were published. */
+  timestamp?: number;
+  /** The currency the rates are quoted against. Expected to be USD. */
+  base?: string;
+  /** An error message, present instead of `rates` when the request is bad. */
+  error?: string;
   rates?: Record<string, number>;
 }
 
 /** Turn a feed response into normalised rates. Pure, so it is tested directly.
 
-    The feed quotes "units per base", so GBP per unit is the reciprocal. GBP
-    itself is pinned to exactly 1 rather than inverted, so the pivot stays exact.
-    A currency the feed omits keeps its seed value rather than becoming
-    undefined, which would silently convert as if it were GBP. */
+    The feed quotes USD as its base: `rates[X]` is how many units of X one USD
+    buys. GBP per unit of X is therefore `rates.GBP / rates[X]` — one X is
+    `1/rates[X]` USD, and one USD is `rates.GBP` GBP. GBP itself is pinned to
+    exactly 1 rather than divided out, so the pivot stays exact. A currency the
+    feed omits keeps its seed value rather than becoming undefined, which would
+    silently convert as if it were GBP. */
 export function parseRatesResponse(json: unknown, now: number = Date.now()): Rates {
   const res = json as ErApiResponse;
-  if (!res || res.result === 'error' || !res.rates) {
+  if (!res || res.error || !res.rates) {
     throw new Error('Rate feed returned no usable rates');
   }
-  if (res.base_code && res.base_code !== 'GBP') {
-    throw new Error(`Rate feed base is ${res.base_code}, expected GBP`);
+  if (res.base && res.base !== 'USD') {
+    throw new Error(`Rate feed base is ${res.base}, expected USD`);
+  }
+  const usdToGbp = res.rates.GBP;
+  if (typeof usdToGbp !== 'number' || usdToGbp <= 0) {
+    throw new Error('Rate feed has no usable GBP leg');
   }
 
   const gbpPerUnit: Record<CurrencyCode, number> = { ...SEED_GBP_PER_UNIT };
@@ -120,18 +127,19 @@ export function parseRatesResponse(json: unknown, now: number = Date.now()): Rat
       gbpPerUnit.GBP = 1;
       continue;
     }
-    const unitsPerGbp = res.rates[code];
-    if (typeof unitsPerGbp === 'number' && unitsPerGbp > 0) {
-      gbpPerUnit[code] = 1 / unitsPerGbp;
+    const unitsPerUsd = res.rates[code];
+    if (typeof unitsPerUsd === 'number' && unitsPerUsd > 0) {
+      gbpPerUnit[code] = usdToGbp / unitsPerUsd;
     }
   }
 
   return {
     gbpPerUnit,
     // Prefer the feed's own timestamp: it is when the rate was set, which is
-    // more honest than when we happened to download it.
-    fetchedAt: res.time_last_update_unix ? res.time_last_update_unix * 1000 : now,
-    source: 'open.er-api.com',
+    // more honest than when we happened to download it. The feed reports
+    // seconds; the app works in milliseconds.
+    fetchedAt: res.timestamp ? res.timestamp * 1000 : now,
+    source: 'api.exchangerate.fun',
   };
 }
 

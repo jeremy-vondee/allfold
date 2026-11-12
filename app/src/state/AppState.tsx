@@ -15,7 +15,7 @@ import { AppState as NativeAppState } from 'react-native';
 import type { CurrencyCode } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
-import { ageLabel, isStale, loadRates, memoryCache, seedRates, type Rates } from '../logic/rates';
+import { ageLabel, isStale, loadRates, memoryCache, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import {
   fetchQuotes, isQuoteStale, quoteAgeLabel, wantsRefresh, QUOTES_TTL_MS, type Quotes,
 } from '../logic/quotes';
@@ -313,6 +313,12 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [ratesError, setRatesError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
+  // The latest rates, readable from the refresh timer below without making the
+  // interval depend on `rates` (which would tear it down and rebuild it on every
+  // fetch).
+  const ratesRef = useRef<Rates>(rates);
+  ratesRef.current = rates;
+
   const [primaryCurrency, setPrimary] = useState<CurrencyCode>(initialPrimary);
   // Estimates follow the primary currency. The old `allfold.display` key is
   // simply no longer read, so an existing install keeps its primary and its
@@ -383,6 +389,40 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       cancelled = true;
     };
   }, [cache, nonce]);
+
+  /* Refresh the rates on a schedule, rather than only on launch or a pull.
+
+     The feed publishes about hourly, so the timer ticks at the TTL: re-poll no
+     more often than a rate is allowed to be considered current, and skip a tick
+     whose cached rate is still fresh (the feed is a shared public service and a
+     fresh rate is still current).
+
+     A timer alone is not enough. A phone that was asleep for hours comes back
+     with an interval that either fired in the background or was suspended, so
+     the rate is refreshed on returning to the foreground too — that is the
+     moment the user is looking at it. The timer only ticks while the app is
+     foregrounded, so a backgrounded app does not poll for figures nobody sees. */
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!isStale(ratesRef.current)) return;
+      setNonce((n) => n + 1);
+    }, RATES_TTL_MS);
+
+    const onVisible = () => setNonce((n) => n + 1);
+    const sub = NativeAppState.addEventListener('change', (next) => {
+      if (next === 'active') onVisible();
+    });
+    const onWebVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') onVisible();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onWebVisible);
+
+    return () => {
+      clearInterval(id);
+      sub.remove();
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onWebVisible);
+    };
+  }, []);
 
   /* Live instrument quotes. Opt-in, because the feed is keyed and it sends the
      symbols held to a third party — neither is something to do behind the

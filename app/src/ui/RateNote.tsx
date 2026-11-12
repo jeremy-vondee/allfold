@@ -4,12 +4,12 @@
    the rate behind it. A rate that failed to refresh keeps its old timestamp and
    is labelled, never presented as current.
 
-   The wording matters more than it looks. The feed behind this is a daily
-   reference feed: it publishes once a day and then does not move. Calling that
-   "live" would set an expectation the app cannot meet — the first user to watch
-   a converted total and see it not budge would rightly call it a bug. So the
-   line says what the rate is and how old it is, and the age is the number that
-   changes, not the rate.
+   The wording matters more than it looks. The feed behind this publishes about
+   once an hour and then does not move. Calling that "live" would set an
+   expectation the app cannot meet — the first user to watch a converted total
+   and see it not budge would rightly call it a bug. So the line says what the
+   rate is and how old it is, and the age is the number that changes, not the
+   rate.
 
    Genuinely intraday rates need a server-side proxy (see AGENTS.md), because
    the intraday feeds do not send CORS headers. Until then, this says so. */
@@ -38,7 +38,7 @@ export function RateNote({
       <Text style={[s.text, { color }]} numberOfLines={3}>
         {estimated
           ? 'Rates: offline estimate — not current. Tap retry.'
-          : `Reference rates, updated once a day (${age}). Not an intraday rate.`}
+          : `Reference rates, updated hourly (${age}). Not an intraday rate.`}
       </Text>
       {estimated && onRetry ? (
         <Pressable onPress={onRetry} hitSlop={8}>

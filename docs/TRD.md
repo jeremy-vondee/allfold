@@ -39,7 +39,7 @@ logic/
   mutate.ts           The edits: add / edit / delete, each returning a Result
   store.ts            The one persisted blob; load / save / validate; seed
   storage.ts          The KeyValueStore seam
-  rates.ts            FX: the daily feed, caching, staleness, age label
+  rates.ts            FX: the hourly feed, caching, staleness, age label
   quotes.ts           Prices: the quote / search seam, parsing, staleness
   pie.ts              Pie maths: drift, rebalance, order sizing
   orderSize.ts        Sizing a rebalance order
@@ -125,8 +125,8 @@ The model is the spine of the product. Its rules:
 Two network features, each isolated to one module so it can be replaced or
 disabled:
 
-- **FX — `logic/rates.ts`.** `open.er-api.com` (no key, CORS-enabled, all 166
-  currencies). Cached with a TTL (`RATES_TTL_MS`, 26h); `isStale` / `ageLabel`
+- **FX — `logic/rates.ts`.** `api.exchangerate.fun` (no key, CORS-enabled, all 166
+  currencies). Cached with a TTL (`RATES_TTL_MS`, 1h); `isStale` / `ageLabel`
   say how old a rate is. `loadRates` reads cache → network with a seed fallback
   (`seedRates`), so the app works offline.
 - **Prices — `logic/quotes.ts`.** `api.twelvedata.com`. Price tracking is
