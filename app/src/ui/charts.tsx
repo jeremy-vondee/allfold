@@ -152,36 +152,56 @@ export function Legend({ parts, stacked = false }: { parts: Part[]; stacked?: bo
   );
 }
 
-/** A filled line, for the portfolio trend. */
+/** A filled line, for the portfolio trend. An optional `compare` series is drawn
+    on the *same* scale — scaled to both series together, not to itself — so the
+    gap between the two lines is the profit or loss at every point. The value line
+    keeps the trend colour; the compare line is a muted dashed rule beneath it. */
 export function Sparkline({
   points,
+  compare,
   up = true,
   width = 320,
   height = 90,
 }: {
   points: number[];
+  compare?: number[];
   up?: boolean;
   width?: number;
   height?: number;
 }) {
   const { palette: p } = useTheme();
-  const min = Math.min(...points);
-  const max = Math.max(...points);
+  const all = compare ? [...points, ...compare] : points;
+  const min = Math.min(...all);
+  const max = Math.max(...all);
   const range = max - min || 1;
   const color = up ? p.pos : p.neg;
 
-  const d = points
-    .map((pt, i) => {
-      const x = (i / (points.length - 1)) * width;
-      const y = height - ((pt - min) / range) * (height - 14) - 7;
-      return `${i ? 'L' : 'M'}${x},${y}`;
-    })
-    .join(' ');
+  const pathOf = (arr: number[]) =>
+    arr
+      .map((pt, i) => {
+        const x = (i / (arr.length - 1)) * width;
+        const y = height - ((pt - min) / range) * (height - 14) - 7;
+        return `${i ? 'L' : 'M'}${x},${y}`;
+      })
+      .join(' ');
+  const d = pathOf(points);
+  const cd = compare ? pathOf(compare) : '';
 
   return (
     <MaybeHidden>
       <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
         <Path d={`${d} L${width},${height} L0,${height} Z`} fill={color} opacity={0.12} />
+        {cd ? (
+          <Path
+            d={cd}
+            fill="none"
+            stroke={p.text3}
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        ) : null}
         <Path d={d} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
       </Svg>
     </MaybeHidden>

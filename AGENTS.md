@@ -860,14 +860,17 @@ Consequences built to:
   each trade's price at its date (a real observation), a fixed term's accrual, and
   today's price for the final point. Between two trades the last known price is
   held flat — honest, because the price moved but nothing recorded it. Each point
-  carries `value` and `cost`, and the card plots the **gain** (`value - cost`), not
-  the value: the value rises whenever money is added, so a percentage against it
-  reads as growth when it is mostly contributions. The gain starts at nothing
-  invested and ends on today's P/L — the same figure the hero shows — so the curve
-  says what the portfolio earned, not what was put in. `HoldingScreen` uses the
-  same function on one holding; a holding with no trades has no history, so it
-  says so rather than drawing a shape. Never reintroduce a hardcoded "indicative"
-  curve.
+  carries `value` and `cost`, and the card plots the **value** (`pt.value`) with
+  the money put in (the **cost**) as a muted dashed rule beneath it, both scaled
+  together so the gap between the lines is the profit or loss at each point; the
+  two lines end on the hero's value and cost. A **gain** line (`value - cost`) was
+  tried first and rejected: it starts at nothing, so a long run of
+  contributions-without-growth sits flat at zero and the whole curve flattens
+  against the final spike. Plotting the value pair instead shows both what was
+  invested and what it became, and makes a two-year history actually read as two
+  years. `HoldingScreen` uses the same function on one holding and plots its value
+  (no cost line); a holding with no trades has no history, so it says so rather
+  than drawing a shape. Never reintroduce a hardcoded "indicative" curve.
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
   module, so swapping providers touches one file. `Holding.price` stays the

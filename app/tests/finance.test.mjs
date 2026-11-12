@@ -914,6 +914,25 @@ test('performanceSeries ends on the same value the hero shows', () => {
   assert.equal(series[series.length - 1].date, '2026-11-06', 'the last point is today');
 });
 
+test('the performance curve plots value against cost, both rising over the span', () => {
+  // The Invest card plots the value line with the cost line beneath it, scaled
+  // together, so the gap between them is the profit at each point. The value
+  // must climb across the span (it is what the demo's two-year history is for),
+  // the cost must never sit above the value on a portfolio in profit, and the
+  // two must end on the hero's value and cost. A gain line (value - cost) was
+  // rejected: it starts flat at zero and hides the span.
+  const series = performanceSeries(data);
+  const value = series.map((p) => p.value);
+  const cost = series.map((p) => p.cost);
+  assert.ok(value[value.length - 1] > value[0], 'the value line rises across the span');
+  for (let i = 0; i < series.length; i++) {
+    assert.ok(cost[i] <= value[i] + 0.01, `cost does not exceed value at ${series[i].date}`);
+  }
+  assert.equal(value[value.length - 1], portfolioValue(data));
+  assert.equal(cost[cost.length - 1], portfolioCost(data));
+  assert.ok(value[value.length - 1] - cost[cost.length - 1] > 0, 'the demo ends in profit');
+});
+
 test('performanceSeries is ordered by date and holds a known price between trades', () => {
   const series = performanceSeries(data);
   const dates = series.map((p) => p.date);
