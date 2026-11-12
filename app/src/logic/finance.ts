@@ -635,24 +635,69 @@ export function performanceSeries(
     let value = 0;
     let cost = 0;
     for (const h of holdings) {
-      const units = unitsHeldAt(h, date, trades);
+      const { units, cost: atCost } = positionAt(h, date, trades);
       if (!units) continue;
       const price = isToday ? holdingPrice(data, h).price : priceKnownAt(h, date, trades);
       value += conv(units * price, h.currency, data.displayCurrency, data.rates.gbpPerUnit);
-      cost += conv(units * h.avg, h.currency, data.displayCurrency, data.rates.gbpPerUnit);
+      cost += conv(atCost, h.currency, data.displayCurrency, data.rates.gbpPerUnit);
     }
     return { date, value, cost };
   });
 }
 
-/** Units of a holding held on a date: the net of its trades up to that date, a
-    term's quantity from its start, or — for a holding with no recorded history —
-    its current quantity, treated as held throughout. */
-function unitsHeldAt(h: Holding, date: string, trades: Trade[]): number {
-  if (h.term) return date >= h.term.start ? h.qty : 0;
-  const own = trades.filter((t) => t.holdingId === h.id);
-  if (own.length === 0) return h.qty;
-  return own.reduce((units, t) => (t.date <= date ? units + (t.side === 'Buy' ? t.qty : -t.qty) : units), 0);
+/** The units held on a date and what they cost, by average cost: a buy adds the
+    units and what it paid, a sell removes the units and the running average cost
+    of what it takes out.
+
+    The cost is read from the trades *as they stood on that date*, not from the
+    holding's current `avg`. That matters because `avg` moves when money is added:
+    a top-up at a different price would otherwise rewrite the cost of every
+    earlier point, so a purchase that had earned nothing would suddenly show a
+    loss it never had. Reading each date's own basis keeps the past fixed and the
+    gain a record of what the portfolio earned, not of what was put in.
+
+    A holding entered by hand has no opening trade, so the part of the position
+    the trades do not explain is taken to have been held from the start — the same
+    convention the interest figures use. A fixed term enters on its start date at
+    its own cost, and a holding with no trades at all is its current position
+    throughout, as before. */
+function positionAt(h: Holding, date: string, trades: Trade[]): { units: number; cost: number } {
+  if (h.term) return date >= h.term.start ? { units: h.qty, cost: h.qty * h.avg } : { units: 0, cost: 0 };
+  const own = trades
+    .filter((t) => t.holdingId === h.id)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  if (own.length === 0) return { units: h.qty, cost: h.qty * h.avg };
+  const end = tradedAt(own, '9999-12-31');
+  // What the trades leave unexplained, held from the start. It can be negative —
+  // a position edited down by hand is less than the trades that built it — so the
+  // offset is subtracted rather than clamped away.
+  const openingUnits = h.qty - end.units;
+  const openingCost = h.qty * h.avg - end.cost;
+  const at = tradedAt(own, date);
+  return {
+    units: Math.max(0, at.units + openingUnits),
+    cost: Math.max(0, at.cost + openingCost),
+  };
+}
+
+/** The units and their average cost the trades build by `date`, walking them
+    oldest-first. A sell removes the running average cost of the units it takes
+    out, so a partly-sold position keeps its per-unit cost. */
+function tradedAt(trades: Trade[], date: string): { units: number; cost: number } {
+  let units = 0;
+  let cost = 0;
+  for (const t of trades) {
+    if (t.date > date) break;
+    if (t.side === 'Buy') {
+      units += t.qty;
+      cost += t.qty * t.price;
+    } else if (units > 0) {
+      const sold = Math.min(t.qty, units);
+      cost -= (cost / units) * sold;
+      units -= sold;
+    }
+  }
+  return { units, cost };
 }
 
 /** The last price known on or before a date: a term's accrued value, the most
