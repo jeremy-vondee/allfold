@@ -492,7 +492,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   }, [quotesEnabled]);
 
   const data = useMemo(
-    () => withContext(loaded, displayCurrency, rates, undefined, quotes),
+    // The current day, read here and nowhere else, so every screen agrees on what
+    // "today" is. Without it the app would fall back to the demo's fixed date and
+    // never advance, so a fund added today would accrue on paper and post nothing.
+    () => withContext(loaded, displayCurrency, rates, new Date(), quotes),
     [loaded, displayCurrency, rates, quotes],
   );
 
