@@ -764,7 +764,7 @@ export function holdingDayChangePct(data: FinanceData, h: Holding): number | und
     balance from net worth on the grounds that it would be counted twice, but the
     balance and the holdings are different money: the balance is what has not been
     invested yet. Excluding it dropped the uninvested cash out of net worth
-    entirely — £412.60 on the demo's Stocks & Shares account alone.
+    entirely — £411.40 on the demo's Stocks & Shares account alone.
 
     The conversion matters as much as the addition: an account may hold an
     instrument priced in another currency (a USD stock from a GBP account), and

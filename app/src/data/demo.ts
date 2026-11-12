@@ -47,7 +47,7 @@ export const ACCOUNTS: Account[] = [
   { id: 'a_wise', walletId: 'w_travel', name: 'Wise Multi', emoji: '🌍', type: 'Bank', currency: 'EUR', balance: 410.0 },
   { id: 'a_jpy', walletId: 'w_japan', name: 'Japan Pot', emoji: '🇯🇵', type: 'Cash', currency: 'JPY', balance: 52000 },
 
-  { id: 'a_stocks', walletId: 'w_invest', name: 'Stocks & Shares', emoji: '📈', type: 'Investment', currency: 'GBP', balance: 412.6 },
+  { id: 'a_stocks', walletId: 'w_invest', name: 'Stocks & Shares', emoji: '📈', type: 'Investment', currency: 'GBP', balance: 411.4 },
   { id: 'a_coinbase', walletId: 'w_invest', name: 'Coinbase', emoji: '₿', type: 'Crypto', currency: 'GBP', balance: 38.2 },
   // A second currency inside the same investment wallet. An investment wallet is
   // the one wallet allowed to hold several: the USD leg holds a US stock bought
@@ -58,7 +58,7 @@ export const ACCOUNTS: Account[] = [
 
 /* ---- Investment holdings. `price` stands in for a live quote.
 
-   Three things are deliberate here.
+   Four things are deliberate here.
 
    The **stocks carry target weights**, so the demo's investment wallet is a
    funded pie with real drift to look at rather than a flat even split. They sum
@@ -77,14 +77,27 @@ export const ACCOUNTS: Account[] = [
    carve-out this wallet exists for — a plain wallet holds one currency, an
    investment wallet may hold several — and NVDA is still a slice of the same
    pie, converted into sterling for the weights. So the demo exercises the whole
-   model: one investment wallet, one pie, two currencies inside it. ---- */
+   model: one investment wallet, one pie, two currencies inside it.
+
+   Two **income holdings have a position that changed** — one topped up, one
+   partly sold — so the deposit- and withdrawal-aware interest and the cost basis
+   that follows the trades both have something real to show. See their trades
+   below. ---- */
 export const HOLDINGS: Holding[] = [
   { id: 'h1', accountId: 'a_stocks', kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', targetWeight: 25 },
   { id: 'h2', accountId: 'a_stocks', kind: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', targetWeight: 25 },
   { id: 'h3', accountId: 'a_stocks', kind: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500 (Dist)', qty: 40, avg: 62.15, price: 78.3, currency: 'GBP', sector: 'Diversified' },
   { id: 'h4', accountId: 'a_stocks', kind: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', qty: 25, avg: 88.4, price: 96.1, currency: 'GBP', sector: 'Diversified' },
-  { id: 'h5', accountId: 'a_stocks', kind: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.85, price: 2.04, currency: 'GBP', rate: 3.4, rateType: 'AER' },
-  { id: 'h6', accountId: 'a_stocks', kind: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', rate: 4.75, rateType: 'AER' },
+  // Two income holdings with a *changing* position, so the demo shows what a
+  // deposit and a withdrawal do to the arithmetic. HSBC-G was opened and then
+  // topped up (120 units at a £1.90 average from buys at 1.85 and 2.15); CSH2 was
+  // opened larger and then partly withdrawn (50 units left of 60 bought at 10.02).
+  // Their interest follows the money: it steps up on the day of the top-up and
+  // down on the day of the sale, rather than earning on the closing balance for
+  // the whole span. The `rateStart` is the opening buy's date, so nothing accrues
+  // before the position existed.
+  { id: 'h5', accountId: 'a_stocks', kind: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.90, price: 2.04, currency: 'GBP', rate: 3.4, rateType: 'AER', rateStart: '2026-05-06' },
+  { id: 'h6', accountId: 'a_stocks', kind: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', rate: 4.75, rateType: 'AER', rateStart: '2026-05-19' },
   { id: 'h7', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.0125, avg: 38200, price: 51400, currency: 'GBP', sector: 'Crypto' },
   { id: 'h8', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.35, avg: 2100, price: 2480, currency: 'GBP', sector: 'Crypto' },
   { id: 'h9', accountId: 'a_stocks', kind: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 5, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary', targetWeight: 15 },
@@ -282,6 +295,8 @@ export const TRANSFERS: Transfer[] = [
    than positions with no past. Each buy reconstructs its holding exactly: qty
    and price match the holding's, and `cash` is the sterling (or dollar) that
    left the account, converted at the seed rate and with the commission added.
+   Two holdings go further than an opening buy — HSBC-G is topped up and CSH2 is
+   partly sold — so the demo also carries a position that changed over time.
 
    The account balances below were then set from the sum of these trades plus a
    little uninvested cash, so the demo's own numbers add up: a cash account's
@@ -291,8 +306,14 @@ export const TRADES: Trade[] = [
   { id: 'tr2', holdingId: 'h2', date: '2026-03-18', side: 'Buy', qty: 6, price: 302.1, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1342.32, note: 'Opening position' },
   { id: 'tr3', holdingId: 'h3', date: '2026-04-02', side: 'Buy', qty: 40, price: 62.15, currency: 'GBP', fee: 0, fxRate: 1, cash: -2486, note: 'Opening position' },
   { id: 'tr4', holdingId: 'h4', date: '2026-04-21', side: 'Buy', qty: 25, price: 88.4, currency: 'GBP', fee: 0, fxRate: 1, cash: -2210, note: 'Opening position' },
-  { id: 'tr5', holdingId: 'h5', date: '2026-05-06', side: 'Buy', qty: 120, price: 1.85, currency: 'GBP', fee: 0, fxRate: 1, cash: -222, note: 'Opening position' },
-  { id: 'tr6', holdingId: 'h6', date: '2026-05-19', side: 'Buy', qty: 50, price: 10.02, currency: 'GBP', fee: 0, fxRate: 1, cash: -501, note: 'Opening position' },
+  // h5 and h6 carry a *changing* position on purpose, so the demo exercises the
+  // deposit- and withdrawal-aware interest and the cost basis that tracks the
+  // trades. HSBC-G: opened at 1.85, topped up at 2.15. CSH2: opened larger, then
+  // partly withdrawn — the sale takes the average cost of the units with it.
+  { id: 'tr5a', holdingId: 'h5', date: '2026-05-06', side: 'Buy', qty: 100, price: 1.85, currency: 'GBP', fee: 0, fxRate: 1, cash: -185, note: 'Opening position' },
+  { id: 'tr5b', holdingId: 'h5', date: '2026-09-08', side: 'Buy', qty: 20, price: 2.15, currency: 'GBP', fee: 0, fxRate: 1, cash: -43, note: 'Top-up' },
+  { id: 'tr6a', holdingId: 'h6', date: '2026-05-19', side: 'Buy', qty: 60, price: 10.02, currency: 'GBP', fee: 0, fxRate: 1, cash: -601.2, note: 'Opening position' },
+  { id: 'tr6b', holdingId: 'h6', date: '2026-09-15', side: 'Sell', qty: 10, price: 10.50, currency: 'GBP', fee: 0, fxRate: 1, cash: 105, realised: 4.8, note: 'Partial withdrawal' },
   { id: 'tr7', holdingId: 'h7', date: '2026-06-03', side: 'Buy', qty: 0.0125, price: 38200, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -480, note: 'Opening position' },
   { id: 'tr8', holdingId: 'h8', date: '2026-06-24', side: 'Buy', qty: 0.35, price: 2100, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -737.5, note: 'Opening position' },
   { id: 'tr9', holdingId: 'h9', date: '2026-07-08', side: 'Buy', qty: 5, price: 312.5, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1157.25, note: 'Opening position' },

@@ -297,7 +297,7 @@ test('walletValue on a cash wallet is just its balance', () => {
 
 test('accountValue is cash plus holdings, not the cash balance alone', () => {
   // The regression the user hit: the wallet's account row showed `balance` —
-  // the uninvested cash — so the demo's Stocks & Shares account read £412.60
+  // the uninvested cash — so the demo's Stocks & Shares account read £411.40
   // while its own screen read the full total. The row now reads `accountValue`,
   // the same definition the account screen uses.
   const acct = data.accounts.find((a) => a.id === 'a_stocks');

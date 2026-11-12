@@ -142,7 +142,7 @@ export function WalletScreen({ id }: { id: string }) {
             // Each account is shown in its OWN currency, and at what it is
             // *worth* — cash plus holdings — not at its stored balance, which is
             // only the uninvested cash. The two differ on any account holding a
-            // position: the demo's Stocks & Shares account has £412.60 of cash
+            // position: the demo's Stocks & Shares account has £411.40 of cash
             // and £29,700-odd of stock, and showing the balance alone made it
             // look almost empty while its own screen showed the full figure.
             // `accountValue` is the one definition both read, so the row and the

@@ -515,16 +515,34 @@ test('every demo holding is exactly the sum of its trades', () => {
   // the position is what the trades left behind, not a separate made-up figure.
   // If someone edits a holding without touching its trades, the history screen
   // and the position disagree, and one of them is lying to the user.
+  //
+  // The cost is walked the way the app walks it — average cost, so a buy adds
+  // what it paid and a sell removes the running average for the units it takes
+  // out. A sell therefore leaves the average where it was, which is the rule a
+  // naive "signed quantity × price" sum gets wrong the moment a demo holds a
+  // position it has partly sold.
   const data = demoData('GBP');
   for (const h of data.holdings) {
     // A fixed-term investment is entered directly, not traded: nothing quotes it
     // and nothing buys or sells it after the start, so it has no trade history
     // and the rule below does not apply to it.
     if (h.term) continue;
-    const trades = data.trades.filter((t) => t.holdingId === h.id);
+    const trades = data.trades
+      .filter((t) => t.holdingId === h.id)
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     assert.ok(trades.length > 0, `${h.symbol} has no trade history`);
-    const qty = trades.reduce((s, t) => s + (t.side === 'Buy' ? t.qty : -t.qty), 0);
-    const cost = trades.reduce((s, t) => s + (t.side === 'Buy' ? t.qty : -t.qty) * t.price, 0);
+    let qty = 0;
+    let cost = 0;
+    for (const t of trades) {
+      if (t.side === 'Buy') {
+        qty += t.qty;
+        cost += t.qty * t.price;
+      } else if (qty > 0) {
+        const sold = Math.min(t.qty, qty);
+        cost -= (cost / qty) * sold;
+        qty -= sold;
+      }
+    }
     assert.ok(Math.abs(qty - h.qty) < 1e-9, `${h.symbol} quantity is the trades' net`);
     assert.ok(Math.abs(cost / qty - h.avg) < 0.01, `${h.symbol} average is the trades' weighted cost`);
   }
