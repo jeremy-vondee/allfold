@@ -1593,6 +1593,73 @@ test('a fund posts interest from its invested cost', () => {
   assert.ok(Math.abs(posted[0].amount - 5.1) < 0.01, `posted ${posted[0].amount}`);
 });
 
+test('switching a fund from daily to monthly replaces its daily entries', () => {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
+      rateStart: '2026-01-01', autoPost: 'daily',
+    },
+  ];
+  const daily = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const dailyCount = daily.transactions.filter((t) => t.auto).length;
+  assert.equal(dailyCount, 31, 'a day per day across January');
+
+  // The user switches to monthly. The old daily entries no longer describe the
+  // holding, so posting must reconcile — not just add the monthly ones on top.
+  const switched = {
+    ...daily,
+    holdings: daily.holdings.map((h) => (h.id === 'h_fund' ? { ...h, autoPost: 'monthly' } : h)),
+  };
+  const next = ok(postDueInterest(switched, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const posted = next.transactions.filter((t) => t.auto);
+  assert.equal(posted.length, 1, 'one monthly posting, not the daily ones plus it');
+  assert.equal(posted[0].date, '2026-02-01');
+  // One month of interest on £1000 at 6% over 31 days.
+  assert.ok(Math.abs(posted[0].amount - 5.1) < 0.01, `posted ${posted[0].amount}`);
+});
+
+test('changing a fund\'s rate rewrites its posted entries', () => {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
+      rateStart: '2026-01-01', autoPost: 'monthly',
+    },
+  ];
+  const first = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const before = first.transactions.find((t) => t.auto).amount;
+
+  // Correct the rate upward. The already-posted month is now worth more, so the
+  // entry is rewritten rather than left at the old figure.
+  const corrected = {
+    ...first,
+    holdings: first.holdings.map((h) => (h.id === 'h_fund' ? { ...h, rate: 12 } : h)),
+  };
+  const next = ok(postDueInterest(corrected, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const posted = next.transactions.filter((t) => t.auto);
+  assert.equal(posted.length, 1);
+  assert.ok(Math.abs(posted[0].amount - before * 2) < 0.01, `was ${before}, now ${posted[0].amount}`);
+});
+
+test('a fund with no rate posts nothing', () => {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rateStart: '2026-01-01', autoPost: 'monthly',
+    },
+  ];
+  const r = postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01');
+  assert.equal(r.ok, true);
+  assert.equal(r.data, d);
+});
+
 test('addHolding keeps a rate only on an income kind', () => {
   const d = fixture();
   const income = ok(addHolding(d, {

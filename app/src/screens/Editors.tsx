@@ -1033,13 +1033,11 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   const [incRate, setIncRate] = useState(existing?.rate !== undefined ? String(existing.rate) : '');
   const [incRateType, setIncRateType] = useState<RateType>(existing?.rateType ?? 'AER');
   const [incStart, setIncStart] = useState(existing?.rateStart ?? ymd(app.data.today));
-  // A fund or money-market line accrues its yield every day, so a new one posts
-  // daily unless the user says otherwise. An existing holding keeps whatever it
-  // was saved with — including "off" — so opening the editor never silently
-  // switches posting on for a position the user deliberately left alone.
-  const [incAutoPost, setIncAutoPost] = useState<AutoPostFrequency | undefined>(
-    existing ? existing.autoPost : 'daily',
-  );
+  // A fund or money-market line earns income, so its interest is always posted on
+  // a schedule — there is no "off". A new one posts daily; an existing one keeps
+  // the frequency it was saved with, falling back to daily for one saved before a
+  // frequency was required.
+  const [incAutoPost, setIncAutoPost] = useState<AutoPostFrequency>(existing?.autoPost ?? 'daily');
 
   // Search results. With the live feed on this is the provider's catalogue,
   // which is the whole market; with it off it is the small built-in list, so the
@@ -1326,7 +1324,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                 rate: Number.isFinite(incRateV) ? incRateV : null,
                 rateType: incRateType,
                 rateStart: incStart,
-                autoPost: incAutoPost ?? null,
+                autoPost: incAutoPost,
               }
             : {}),
         })
@@ -1346,8 +1344,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           excluded,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
           ...(incomeMode && Number.isFinite(incRateV) ? { rate: incRateV } : {}),
-          ...(incomeMode ? { rateType: incRateType, rateStart: incStart } : {}),
-          ...(incomeMode && incAutoPost ? { autoPost: incAutoPost } : {}),
+          ...(incomeMode ? { rateType: incRateType, rateStart: incStart, autoPost: incAutoPost } : {}),
         });
     if (!result.ok) {
       setError(result.error);
@@ -1680,19 +1677,14 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           </Field>
           <Field label="Post interest automatically">
             <Choice
-              options={[
-                { value: 'off', label: 'No' },
-                ...AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] })),
-              ]}
-              value={incAutoPost ?? 'off'}
-              onChange={(v) => setIncAutoPost(v === 'off' ? undefined : (v as AutoPostFrequency))}
+              options={AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] }))}
+              value={incAutoPost}
+              onChange={(v) => setIncAutoPost(v as AutoPostFrequency)}
             />
           </Field>
           {incomeMode && Number.isFinite(incRateV) ? (
             <Text style={[s.locked, { color: p.text2 }]}>
-              {incAutoPost
-                ? `Interest is added to the account ${FREQ_PHRASES[incAutoPost]}, from ${incStart}.`
-                : 'The holding still earns on paper; nothing is added to the account.'}
+              {`Interest is added to the account ${FREQ_PHRASES[incAutoPost]}, from ${incStart}.`}
             </Text>
           ) : null}
           {/* The calculation itself, before it is saved. The rate and the schedule

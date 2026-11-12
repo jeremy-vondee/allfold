@@ -18,7 +18,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Avatar } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -97,6 +97,16 @@ export function HoldingScreen({ id }: { id: string }) {
   // directly has none, which is honest: there is no history to show.
   const trades = (data.trades ?? [])
     .filter((t) => t.holdingId === h.id)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+  // The interest the app has actually posted to the account for this holding,
+  // newest first. The rate and the schedule can be set and the entries written,
+  // yet without this the money moves with nothing on the position's own screen to
+  // show for it — the "I thought it would show the transaction" complaint. Only
+  // the app's own entries are listed (they carry the `auto` key), so the user's
+  // own transactions never appear here.
+  const posted = data.transactions
+    .filter((t) => t.auto !== undefined && t.auto.startsWith(`${h.id}:`))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 
   // This holding's value over time, rebuilt from its own trades (each carries
@@ -273,6 +283,38 @@ export function HoldingScreen({ id }: { id: string }) {
           </View>
         ) : null}
       </Card>
+
+      {/* The interest posted to the account for this position, newest first. This
+          is the record the rate and the schedule produce, so it belongs on the
+          position that earns it — otherwise the money moves and nothing here says
+          why. */}
+      {posted.length > 0 ? (
+        <>
+          <SectionHead title="INTEREST POSTED" />
+          <Card>
+            <CappedList
+              items={posted}
+              moreLabel="posting"
+              render={(t, i) => (
+                <Row
+                  key={t.id}
+                  last={i === posted.length - 1}
+                  avatar={<Avatar label="📈" />}
+                  title={t.payee}
+                  subtitle={t.date}
+                  amount={
+                    <MaybeHidden>
+                      <Text style={{ fontSize: type.body, fontFamily: font.bold, color: p.pos, fontVariant: ['tabular-nums'] }}>
+                        {figure(t.amount, account?.currency ?? h.currency, ROW_ROOM)}
+                      </Text>
+                    </MaybeHidden>
+                  }
+                />
+              )}
+            />
+          </Card>
+        </>
+      ) : null}
 
       {/* The trades behind this position, newest first. A position is what is
           held now; this is how it got there. */}
