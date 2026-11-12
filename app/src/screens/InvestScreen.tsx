@@ -241,8 +241,8 @@ export function InvestScreen() {
             </View>
             <Sparkline points={curve} compare={costCurve} up={up} />
             <View style={s.perfLegend}>
-              <Text style={[s.perfLegendItem, { color: p.text3 }]}>— value</Text>
-              <Text style={[s.perfLegendItem, { color: p.text3 }]}>┄ cost</Text>
+              <Text style={[s.perfLegendItem, { color: up ? p.pos : p.neg }]}>— value</Text>
+              <Text style={[s.perfLegendItem, { color: p.text3 }]}>— cost</Text>
             </View>
             <Text style={[s.note, { color: p.text3 }]}>
               Rebuilt from the prices recorded on your trades, a fixed term's accrual, and today's price — the free

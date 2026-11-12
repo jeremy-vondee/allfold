@@ -860,17 +860,21 @@ Consequences built to:
   each trade's price at its date (a real observation), a fixed term's accrual, and
   today's price for the final point. Between two trades the last known price is
   held flat — honest, because the price moved but nothing recorded it. Each point
-  carries `value` and `cost`, and the card plots the **value** (`pt.value`) with
-  the money put in (the **cost**) as a muted dashed rule beneath it, both scaled
-  together so the gap between the lines is the profit or loss at each point; the
-  two lines end on the hero's value and cost. A **gain** line (`value - cost`) was
-  tried first and rejected: it starts at nothing, so a long run of
-  contributions-without-growth sits flat at zero and the whole curve flattens
-  against the final spike. Plotting the value pair instead shows both what was
-  invested and what it became, and makes a two-year history actually read as two
-  years. `HoldingScreen` uses the same function on one holding and plots its value
-  (no cost line); a holding with no trades has no history, so it says so rather
-  than drawing a shape. Never reintroduce a hardcoded "indicative" curve.
+  carries `value` and `cost`, and the card plots the **value** (`pt.value`) over
+  time with the **cost** as a faint solid rule beneath it, both on one shared
+  scale, and **fills the band between them** — that band is the profit or loss,
+  and it collapses to nothing where the two lines meet, so it never draws a stray
+  mark. The two lines end on the hero's value and cost. A **gain** line
+  (`value - cost`) was tried first and rejected: it starts at nothing, so a long
+  run of contributions-without-growth sits flat at zero and the whole curve
+  flattens against the final spike. Plotting the value pair instead shows both
+  what was invested and what it became, and makes a two-year history actually read
+  as two years. A **dashed** cost line was also tried and rejected: the two series
+  coincide for most of the span, so the dashes showed only at the right edge,
+  where they read as a glitch. `HoldingScreen` uses the same function on one
+  holding and plots its value (no cost line); a holding with no trades has no
+  history, so it says so rather than drawing a shape. Never reintroduce a
+  hardcoded "indicative" curve.
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
   module, so swapping providers touches one file. `Holding.price` stays the
