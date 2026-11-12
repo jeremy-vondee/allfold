@@ -229,7 +229,7 @@ Two gotchas found while testing:
 - **Free data sources that DO work from a browser** (verified
   `access-control-allow-origin: *`): Twelve Data (800/day, 8/min, free key),
   Finnhub (60/min, free key), CoinGecko (crypto, no key), Frankfurter (ECB FX, no
-  key), exchangerate-api (FX, no key).
+  key), exchangerate-api / api.exchangerate.fun (FX, no key).
 - **Alpha Vantage free tier is only 25 requests/day** — too low to use.
 - **True live streaming is not free.** Poll every 1–5 min; looks live for personal
   use.
@@ -626,9 +626,11 @@ These have all bitten. Each cost real debugging time.
 
 ### Money and rates
 
-- **Rate direction.** The feed quotes *units per GBP*; the app stores *GBP per
-  unit*. Invert once, on ingest. A double inversion gives a plausible-looking wrong
-  number (~£1,285 instead of ~£706 for $950), so it is tested explicitly.
+- **Rate direction.** The feed quotes *units per USD*; the app stores *GBP per
+  unit*. A currency's GBP value is the USD→GBP leg divided by its own USD leg,
+  computed once on ingest. Getting the leg the wrong way round gives a
+  plausible-looking wrong number (~£1,278 instead of ~£718 for $950), so it is
+  tested explicitly.
 - **Decimals are per currency.** 32 currencies use none (JPY, KRW, VND). `fmt`
   reads the count from ICU data; a fixed 2 renders "¥52,000.00", which is wrong.
 - **Hermes lacks `Intl.DisplayNames`.** Never resolve currency names at runtime on
@@ -640,10 +642,19 @@ These have all bitten. Each cost real debugging time.
   exact or converted totals drift in the last digits.
 - **A rate that fails to refresh keeps its old timestamp** and is labelled stale.
   Do not present a stale rate as live.
-- **The rate TTL must outlast the feed.** `RATES_TTL_MS` is 26 hours, not an hour,
-  because the feed publishes once a day. At one hour a perfectly current rate was
-  flagged stale within the hour, so the rate line sat on its warning colour almost
-  permanently and the app looked broken. There is a regression test.
+- **The rate TTL must match the feed's publish interval.** `RATES_TTL_MS` is one
+  hour, because the feed (`api.exchangerate.fun`) publishes about hourly. The TTL
+  exists to notice a *missed* publish, so it wants to be a little longer than the
+  interval — not so short that a current rate is flagged stale (the old daily feed
+  with a one-hour TTL did exactly that and the app looked broken), and not so long
+  that a missed publish goes unnoticed. There is a regression test.
+- **Rates refresh on a schedule, not only on launch.** A timer in `AppState`
+  re-fetches every `RATES_TTL_MS`, skipping a tick whose cached rate is still
+  fresh, and also refreshes on returning to the foreground (a phone asleep for
+  hours has a timer that fired or was suspended). The timer only ticks while
+  foregrounded, so a backgrounded app does not poll for figures nobody sees. This
+  mirrors the quotes timer; do not fetch rates only at launch and leave a stale
+  figure on screen.
 
 ### Storage
 
@@ -1175,8 +1186,11 @@ lands in one pass across FX and quotes together.
 
 Measured, repeatedly:
 
-- `open.er-api.com` (the current feed) — CORS `*`, but **daily**: one update per
-  day, ~20h old in practice. It is a reference rate.
+- `api.exchangerate.fun` (the current feed) — CORS `*`, and **about hourly**: one
+  update per hour, timestamped at the top of the hour. It is a reference rate, not
+  intraday.
+- `open.er-api.com` (the previous feed) — CORS `*`, but **daily**: one update per
+  day, ~20h old in practice.
 - `fawazahmed` on jsdelivr — CORS `*`, also **daily** (a `date` field, no time).
 - `frankfurter` (ECB) — no CORS, and daily.
 - **Yahoo FX** (`query1.finance.yahoo.com/v8/finance/chart/GBPUSD=X`) — genuinely
@@ -1187,7 +1201,7 @@ Measured, repeatedly:
 So genuine intraday FX needs a server-side proxy we control. Options, in order of
 preference: a Cloudflare Worker (free tier) proxying Yahoo; a Vercel/Netlify
 function; or a paid keyed provider. Until then the UI must say "reference rates,
-updated once a day" — **never** "live". Jeremy expected real-time and was told it
+updated hourly" — **never** "live". Jeremy expected real-time and was told it
 was live; that expectation is the bug to avoid repeating.
 
 ### Fixed bugs (keep the fixes)

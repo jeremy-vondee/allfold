@@ -36,7 +36,7 @@ converted for display but never silently mixed.
   The form shows the rate and the converted amount, and lets you overwrite the
   arriving figure with what your bank actually delivered.
 - **Multiple currencies** — 166 of them, each with correct names, symbols and
-  decimal rules (the yen has none, the dinar has three). A daily reference rate
+  decimal rules (the yen has none, the dinar has three). An hourly reference rate
   feed converts between them, and the app always says how old a rate is.
 - **Budgets and planned payments** — track a category against a monthly limit,
   with a bar that turns amber near the limit and red past it, and list the
@@ -222,7 +222,7 @@ feature set is complete.
 | React Native + Expo + TypeScript | One codebase for web now and both app stores later, without a second rewrite. |
 | React Native Web | The same components render in a browser, which is what makes the web version free. |
 | Local storage, SQLite later | Offline-first by default. There is no server, so there is nothing to trust with your data. |
-| `open.er-api.com` for FX | No API key, CORS-enabled, and it covers all 166 currencies the app offers — including NGN, KES and GHS, which the ECB-based feeds omit. |
+| `api.exchangerate.fun` for FX | No API key, CORS-enabled, and it covers all 166 currencies the app offers — including NGN, KES and GHS, which the ECB-based feeds omit. |
 | Twelve Data for prices | Free tier covers stocks, ETFs and crypto through one provider, behind a seam so it can be replaced. |
 
 Two things are deliberate non-choices:

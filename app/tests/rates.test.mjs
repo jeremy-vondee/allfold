@@ -1,10 +1,12 @@
 /* Allfold — live rate tests.
 
    The riskiest logic in the app is the direction of the rate table: the provider
-   quotes "units per GBP" and this app needs "GBP per unit", and getting that
-   backwards would invert every figure without throwing. So the inversion is
-   tested against the provider's real response shape, and the caching rules are
-   tested with a fake fetch rather than the network.
+   quotes every currency against USD ("units per USD") and this app needs "GBP
+   per unit", so a currency's GBP value is the USD->GBP leg divided by its own
+   USD leg — and getting that backwards would invert every figure without
+   throwing. So the normalisation is tested against the provider's real response
+   shape, and the caching rules are tested with a fake fetch rather than the
+   network.
 
    Run with: npm test */
 
@@ -13,79 +15,90 @@ import assert from 'node:assert/strict';
 
 import {
   ageLabel, fetchRates, isStale, loadRates, memoryCache, parseRatesResponse,
-  RATES_TTL_MS, seedRates,
+  RATES_ENDPOINT, RATES_TTL_MS, seedRates,
 } from '../src/logic/rates.ts';
 import { conv } from '../src/logic/money.ts';
 
-/** A trimmed copy of the provider's real response: base GBP, "units per GBP". */
+/** A trimmed copy of the provider's real response: base USD, "units per USD". */
 const FEED = {
-  result: 'success',
-  provider: 'https://www.exchangerate-api.com',
-  base_code: 'GBP',
-  time_last_update_unix: 1793923351, // 2026-11-06
+  timestamp: 1794506400, // 2026-11-12 18:00 UTC
+  base: 'USD',
   rates: {
-    GBP: 1,
-    USD: 1.346049,
-    EUR: 1.198913,
-    NGN: 1796.965976,
-    JPY: 212.496698,
-    KWD: 0.3812,
+    USD: 1,
+    GBP: 0.756072,
+    EUR: 0.905194,
+    NGN: 1346.9,
+    JPY: 159.7735,
+    KWD: 0.309737,
   },
 };
 
-test('the feed direction is inverted exactly once', () => {
+test('the endpoint asks for a USD base, which is what the parser expects', () => {
+  assert.match(RATES_ENDPOINT, /^https:\/\/api\.exchangerate\.fun\/latest\?base=USD$/);
+});
+
+test('each rate is the USD->GBP leg divided by the currency\'s own USD leg', () => {
   const r = parseRatesResponse(FEED);
-  // The feed says 1 GBP buys 1.346 USD, so 1 USD is 1/1.346 = 0.7429 GBP.
-  assert.ok(Math.abs(r.gbpPerUnit.USD - 1 / 1.346049) < 1e-12);
+  // The feed says 1 USD buys 0.756 GBP and 1.3469... NGN; so one NGN is
+  // 0.756 / 1346.9 GBP.
+  assert.ok(Math.abs(r.gbpPerUnit.USD - 0.756072) < 1e-12);
   assert.ok(r.gbpPerUnit.USD < 1, 'a dollar is worth less than a pound');
   // NGN is the opposite case: the feed quotes a huge number, so one naira is tiny.
+  assert.ok(Math.abs(r.gbpPerUnit.NGN - 0.756072 / 1346.9) < 1e-12);
   assert.ok(r.gbpPerUnit.NGN < 0.001);
 });
 
-test('the pivot is pinned to exactly 1, not inverted', () => {
-  // Inverting GBP would give 1/1, which happens to be 1 — but the pin is what
-  // keeps it exact rather than relying on the arithmetic.
+test('the pivot is pinned to exactly 1, not divided out', () => {
+  // Dividing GBP by itself would give 1 anyway, but the pin is what keeps it
+  // exact rather than relying on the arithmetic.
   const r = parseRatesResponse(FEED);
   assert.equal(r.gbpPerUnit.GBP, 1);
 });
 
 test('a parsed rate converts to the figure the prototype showed', () => {
-  // $950 at the live rate is about £706, close to the prototype's seeded £703.
+  // $950 at the live rate is about £718, close to the prototype's seeded £703.
   const r = parseRatesResponse(FEED);
   const gbp = conv(950, 'USD', 'GBP', r.gbpPerUnit);
-  assert.ok(gbp > 700 && gbp < 710, `expected ~£706, got ${gbp}`);
+  assert.ok(gbp > 715 && gbp < 722, `expected ~£718, got ${gbp}`);
 });
 
 test('a double inversion is detectable, because it would give a nonsense figure', () => {
   const r = parseRatesResponse(FEED);
-  // If the inversion were applied twice, 950 USD would become ~£1,285.
+  // If the leg were applied the wrong way round, 950 USD would become ~£1,278.
   const wrong = conv(950, 'USD', 'GBP', { ...r.gbpPerUnit, USD: 1.346049 });
-  assert.ok(wrong > 1200, 'this is the figure a double inversion would produce');
+  assert.ok(wrong > 1200, 'this is the figure a wrong-way-round rate would produce');
   assert.ok(conv(950, 'USD', 'GBP', r.gbpPerUnit) < 800);
 });
 
 test('the feed timestamp is preferred over the download time', () => {
   const r = parseRatesResponse(FEED, 999_000);
-  assert.equal(r.fetchedAt, 1793923351 * 1000);
+  assert.equal(r.fetchedAt, 1794506400 * 1000);
 });
 
 test('a currency the feed omits keeps its seed value rather than becoming undefined', () => {
   // An undefined rate would fall through as if it were GBP and silently
   // mis-convert every amount in that currency.
-  const r = parseRatesResponse({ ...FEED, rates: { GBP: 1, USD: 1.35 } });
+  const r = parseRatesResponse({ ...FEED, rates: { USD: 1, GBP: 0.756, JPY: 159 } });
   assert.equal(typeof r.gbpPerUnit.NGN, 'number');
   assert.ok(r.gbpPerUnit.NGN > 0);
 });
 
 test('a feed that reports an error is rejected', () => {
-  assert.throws(() => parseRatesResponse({ result: 'error', rates: null }), /no usable rates/);
+  assert.throws(() => parseRatesResponse({ error: 'currency is error', rates: null }), /no usable rates/);
 });
 
 test('a feed with the wrong base is rejected rather than misread', () => {
-  // If the base were USD, every rate would be relative to the wrong pivot.
+  // If the base were GBP, every rate would be relative to the wrong pivot.
   assert.throws(
-    () => parseRatesResponse({ ...FEED, base_code: 'USD' }),
-    /expected GBP/,
+    () => parseRatesResponse({ ...FEED, base: 'GBP' }),
+    /expected USD/,
+  );
+});
+
+test('a feed with no GBP leg is rejected rather than guessed', () => {
+  assert.throws(
+    () => parseRatesResponse({ ...FEED, rates: { USD: 1, EUR: 0.9 } }),
+    /no usable GBP leg/,
   );
 });
 
@@ -115,13 +128,13 @@ test('a rate older than the TTL is stale', () => {
   assert.equal(isStale(fresh), false);
 });
 
-test('the TTL outlasts the feed, which publishes once a day', () => {
-  // A regression guard. The feed is daily, so a one-hour TTL marked a current
-  // rate stale within the hour and the UI sat on its warning colour. The TTL
-  // must be longer than the publish interval, or it warns about nothing.
-  assert.ok(RATES_TTL_MS > 24 * 60 * 60 * 1000, `TTL ${RATES_TTL_MS}ms is shorter than a day`);
-  const dayOld = { gbpPerUnit: { GBP: 1 }, fetchedAt: Date.now() - 23 * 60 * 60 * 1000, source: 'test' };
-  assert.equal(isStale(dayOld), false, 'a day-old daily quote is still current');
+test('the TTL outlasts the feed, which publishes about once an hour', () => {
+  // A regression guard. The TTL must be a little longer than the publish
+  // interval, or it warns about nothing; and it must not be so long that a
+  // missed publish goes unnoticed.
+  assert.ok(RATES_TTL_MS >= 60 * 60 * 1000, `TTL ${RATES_TTL_MS}ms is shorter than the publish interval`);
+  const halfHour = { gbpPerUnit: { GBP: 1 }, fetchedAt: Date.now() - 30 * 60 * 1000, source: 'test' };
+  assert.equal(isStale(halfHour), false, 'a half-hour-old hourly quote is still current');
 });
 
 test('age is reported in the largest sensible unit', () => {
@@ -144,7 +157,7 @@ test('a fresh cache is used without hitting the network', async () => {
   const cache = memoryCache({ ...parseRatesResponse(FEED, now), fetchedAt: now });
   const r = await loadRates(cache, fakeFetch, now);
   assert.equal(called, 0, 'a fresh cached rate should avoid the network entirely');
-  assert.equal(r.source, 'open.er-api.com');
+  assert.equal(r.source, 'api.exchangerate.fun');
 });
 
 test('a stale cache triggers a refresh', async () => {
@@ -156,17 +169,17 @@ test('a stale cache triggers a refresh', async () => {
   const stale = { gbpPerUnit: { GBP: 1 }, fetchedAt: 0, source: 'seed' };
   const r = await loadRates(memoryCache(stale), fakeFetch, Date.now());
   assert.equal(called, 1);
-  assert.equal(r.source, 'open.er-api.com');
+  assert.equal(r.source, 'api.exchangerate.fun');
 });
 
 test('a failed refresh keeps the last known rate instead of losing it', async () => {
   const failing = async () => {
     throw new Error('offline');
   };
-  const cached = { gbpPerUnit: { GBP: 1, USD: 0.7 }, fetchedAt: 1, source: 'open.er-api.com' };
+  const cached = { gbpPerUnit: { GBP: 1, USD: 0.7 }, fetchedAt: 1, source: 'api.exchangerate.fun' };
   const r = await loadRates(memoryCache(cached), failing, Date.now());
   // The old rate is returned, and its age is carried so the UI can label it.
-  assert.equal(r.source, 'open.er-api.com');
+  assert.equal(r.source, 'api.exchangerate.fun');
   assert.equal(r.gbpPerUnit.USD, 0.7);
   assert.equal(isStale(r, Date.now()), true, 'it must be reported as old, not as current');
 });
@@ -185,5 +198,5 @@ test('a fetched rate is saved for next time', async () => {
   const fakeFetch = async () => ({ ok: true, json: async () => FEED });
   await loadRates(cache, fakeFetch, Date.now());
   const held = await cache.load();
-  assert.equal(held?.source, 'open.er-api.com');
+  assert.equal(held?.source, 'api.exchangerate.fun');
 });
