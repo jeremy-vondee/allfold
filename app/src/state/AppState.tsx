@@ -77,6 +77,7 @@ const K = {
   notifyBudget: 'allfold.notifyBudget',
   notifyPlanned: 'allfold.notifyPlanned',
   notifyLead: 'allfold.notifyLead',
+  issuerName: 'allfold.issuerName',
 } as const;
 
 /** The user's switches, as opposed to their data. */
@@ -107,6 +108,10 @@ export interface Settings {
   /** How far ahead of a planned payment its reminder arrives, as one of
       LEAD_TIMES' labels. */
   notifyLead: LeadTime;
+  /** The user's own name, written at the top of an invoice PDF they send on.
+      Optional — an invoice with no name on it is still a valid record, so an
+      empty value simply leaves the line off rather than blocking the export. */
+  issuerName: string;
 }
 
 interface AppState {
@@ -336,6 +341,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     notifyBudget: readBool(kv, K.notifyBudget, true),
     notifyPlanned: readBool(kv, K.notifyPlanned, true),
     notifyLead: readChoice(kv, K.notifyLead, LEAD_TIMES, '1 day before'),
+    issuerName: kv.get(K.issuerName) ?? '',
   }));
 
   // money.ts formats in fifty places that have no access to this context, so
@@ -769,6 +775,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         notifyBudget: K.notifyBudget,
         notifyPlanned: K.notifyPlanned,
         notifyLead: K.notifyLead,
+        issuerName: K.issuerName,
       };
       const v = typeof val === 'boolean' ? (val ? '1' : '0') : String(val);
       kv.set(storageKey[key], v);

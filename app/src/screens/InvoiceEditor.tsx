@@ -21,7 +21,9 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Button, Choice, DateField, DeleteButton, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { type } from '../ui/theme';
+import { saveFile } from '../ui/download';
 import { invoicesOf, ymd } from '../logic/finance';
+import { invoicePdf, invoicePdfFilename } from '../logic/invoicePdf';
 import type { CurrencyCode } from '../types';
 
 export function InvoiceEditor({ id }: { id?: string }) {
@@ -41,9 +43,31 @@ export function InvoiceEditor({ id }: { id?: string }) {
   const [settled, setSettled] = useState(existing?.paid !== undefined);
   const [paidDate, setPaidDate] = useState(existing?.paid ?? ymd(app.data.today));
   const [error, setError] = useState<string | null>(null);
+  const [savedPdf, setSavedPdf] = useState(false);
 
   const parsed = Number.parseFloat(amount.replace(/[^0-9.]/g, ''));
   const valid = Number.isFinite(parsed) && parsed > 0 && payee.trim().length > 0 && due.trim().length > 0;
+
+  // The PDF is built from what is on screen, not from what is stored, so a user
+  // can adjust a figure and export it in one go without saving the change first.
+  const savePdf = () => {
+    if (!valid) {
+      setError('Enter a name, an amount greater than zero, and a due date.');
+      return;
+    }
+    const draft = {
+      id: existing?.id ?? 'new',
+      payee,
+      amount: parsed,
+      currency,
+      due,
+      note,
+      ...(settled ? { paid: paidDate } : {}),
+    };
+    const bytes = invoicePdf(draft, { issuer: app.settings.issuerName });
+    setError(null);
+    setSavedPdf(saveFile(invoicePdfFilename(draft), bytes, 'application/pdf'));
+  };
 
   const save = () => {
     if (!valid) {
@@ -156,8 +180,10 @@ export function InvoiceEditor({ id }: { id?: string }) {
       </Text>
 
       {error ? <Notice message={error} /> : null}
+      {savedPdf ? <Notice tone="good" message="Saved. The PDF is in your downloads." /> : null}
 
       <Button label={existing ? 'Save changes' : 'Add invoice'} onPress={save} disabled={!valid} />
+      <Button label="Save as PDF" variant="ghost" onPress={savePdf} disabled={!valid} />
       {existing ? <DeleteButton label="Delete invoice" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>
