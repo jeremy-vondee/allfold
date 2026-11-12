@@ -23,7 +23,7 @@
    `loadData` produces the domain shape, `saveData` consumes it. */
 
 import type {
-  Account, AccountType, Budget, Category, Holding, HoldingKind, Invoice, Planned,
+  Account, AccountType, Budget, Category, Holding, HoldingKind, Invoice, InvoiceDetails, Planned,
   Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
@@ -206,6 +206,9 @@ interface StoredInvoice {
   due: string;
   paid?: string;
   note: string;
+  /** The optional details, when any were given. Absent on a simple invoice and
+      on a blob written before details existed, which is why it is optional. */
+  details?: InvoiceDetails;
 }
 
 export interface StoredData {
@@ -356,8 +359,18 @@ const okInvoice = (v: unknown): boolean => {
   return (
     !!i && isStr(i.id) && isStr(i.payee) && isNum(i.amountMinor) &&
     isKnownCurrency(i.currency) && isStr(i.due) && isStr(i.note) &&
-    (i.paid === undefined || isStr(i.paid))
+    (i.paid === undefined || isStr(i.paid)) &&
+    okInvoiceDetails(i.details)
   );
+};
+
+/** The optional details, when present, must be an object whose every value is a
+    string. A hand-edited blob with a number or a nested object is dropped rather
+    than trusted, so a bad detail cannot reach the PDF and be printed as junk. */
+const okInvoiceDetails = (v: unknown): boolean => {
+  if (v === undefined) return true;
+  if (typeof v !== 'object' || v === null) return false;
+  return Object.values(v as Record<string, unknown>).every(isStr);
 };
 
 /** A transfer must name two different accounts and carry both legs as numbers.
@@ -653,6 +666,9 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       // An absent `paid` is the "still owed" state, so it is omitted, never
       // written as undefined.
       if (i.paid !== undefined) s.paid = i.paid;
+      // Details are absent on a simple invoice; written only when there are some,
+      // so a simple invoice's stored form is byte-for-byte what it always was.
+      if (i.details && Object.keys(i.details).length > 0) s.details = i.details;
       return s;
     }),
   };
@@ -749,6 +765,7 @@ export function fromStored(s: StoredData): LoadedData {
         currency: i.currency, due: i.due, note: i.note,
       };
       if (i.paid !== undefined) out.paid = i.paid;
+      if (i.details && Object.keys(i.details).length > 0) out.details = i.details;
       return out;
     }),
   };

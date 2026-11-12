@@ -1,14 +1,9 @@
-/* Allfold — invoices as a CSV to open in a spreadsheet.
+/* Allfold — an invoice as a CSV to open in a spreadsheet.
 
     The PDF in `invoicePdf.ts` is a *document* — one invoice, laid out to send to
     the person who owes you. This is a *data* file: the same facts as columns, so
     they can be sorted, filtered, summed or handed to an accountant. Two exports,
     two jobs; neither is a fallback for the other.
-
-    One schema serves both cases. The editor writes a single invoice, the list
-    writes them all, and they are the same columns, so a folder of one-invoice files
-    and a file of every invoice concatenate without a header mismatch. That is the
-    point of building both from one `row` function rather than two string builders.
 
     Two choices are worth stating, because they are what makes the file *useful*
     rather than merely present:
@@ -18,12 +13,23 @@
       would be a second delimiter. The number and the code are the machine-readable
       pair; a human reading the file still sees both.
     - `status` ("Outstanding"/"Paid") sits beside the raw `paid` date, not instead
-      of it. The word is what a person reads; the date is what a formula sorts. */
+      of it. The word is what a person reads; the date is what a formula sorts.
+
+    The optional "more details" (an invoice number, the customer's email, the
+    payment terms) are the last columns, in the same order the editor shows them
+    and the PDF prints them. A simple invoice leaves them all empty, so the file
+    is still one row of the facts the user gave — nothing is invented to fill a
+    column. */
 import { csvBytes, csvText } from './csv.ts';
+import { INVOICE_DETAIL_FIELDS } from '../types.ts';
 import type { Invoice } from '../types.ts';
 
-/** The columns, in order. One list, so the header and every row cannot drift. */
-export const INVOICE_CSV_HEADERS = ['payee', 'amount', 'currency', 'due', 'paid', 'status', 'note'] as const;
+/** The columns, in order. One list, so the header and every row cannot drift.
+    The base facts come first, then every optional detail field, in the spec's
+    order — so the two halves cannot fall out of step with the editor. */
+export const INVOICE_CSV_HEADERS = [
+  'payee', 'amount', 'currency', 'due', 'paid', 'status', 'note', ...INVOICE_DETAIL_FIELDS,
+] as const;
 
 /** One invoice as a row of cells, in header order. */
 function row(i: Invoice): (string | number)[] {
@@ -35,6 +41,7 @@ function row(i: Invoice): (string | number)[] {
     i.paid ?? '',
     i.paid ? 'Paid' : 'Outstanding',
     i.note,
+    ...INVOICE_DETAIL_FIELDS.map((key) => i.details?.[key] ?? ''),
   ];
 }
 
@@ -44,21 +51,13 @@ export function invoiceCsvText(invoice: Invoice): string {
   return csvText(INVOICE_CSV_HEADERS, [row(invoice)]);
 }
 
-/** Many invoices as one CSV table. The rows are taken in the order given, so the
-    caller decides (the list passes them owed-first, as shown on screen). */
-export function invoicesCsvText(invoices: readonly Invoice[]): string {
-  return csvText(INVOICE_CSV_HEADERS, invoices.map(row));
-}
-
-/** The bytes to download: the table with a UTF-8 BOM and CRLF, so Excel opens a
-    `£` or a `€` correctly. This is what the screens hand to `saveFile`. */
+/** The bytes to download: the table with CRLF rows. UTF-8, no byte-order mark —
+    the mark shows as a stray symbol before the `payee` heading in viewers that do
+    not strip it, and the machine-readable columns (a bare amount, a currency code,
+    ISO dates) are ASCII, so a spreadsheet reads the file right without one. This
+    is what the screen hands to `saveFile`. */
 export function invoiceCsvBytes(invoice: Invoice): Uint8Array {
   return csvBytes(INVOICE_CSV_HEADERS, [row(invoice)]);
-}
-
-/** The bytes to download for many invoices. */
-export function invoicesCsvBytes(invoices: readonly Invoice[]): Uint8Array {
-  return csvBytes(INVOICE_CSV_HEADERS, invoices.map(row));
 }
 
 /** Slug a name the way `invoicePdfFilename` does, so the two files for one invoice
@@ -79,10 +78,4 @@ function slug(name: string): string {
     matching the PDF's, so a folder of them sorts and reads sensibly. */
 export function invoiceCsvFilename(invoice: Invoice): string {
   return `invoice-${slug(invoice.payee)}-${invoice.due}.csv`;
-}
-
-/** The filename the whole list is downloaded as, stamped with the day it was made
-    so several exports in a folder stay distinct. */
-export function invoicesCsvFilename(asOf: string): string {
-  return `invoices-${asOf}.csv`;
 }

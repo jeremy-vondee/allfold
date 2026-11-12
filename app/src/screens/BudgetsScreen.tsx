@@ -10,19 +10,16 @@
    user plans live on one screen rather than being split across the app. */
 
 import { StyleSheet, View } from 'react-native';
-import { useState } from 'react';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
-import { Button, Notice } from '../ui/forms';
+import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, categoryName, daysUntil, invoicesOwed, invoicesSettled, isOverdue, owedCurrencies, owedTotal, plannedFor, ymd } from '../logic/finance';
+import { categoryById, categoryName, daysUntil, invoicesOwed, invoicesSettled, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
-import { invoicesCsvBytes, invoicesCsvFilename } from '../logic/invoiceCsv';
-import { saveFile } from '../ui/download';
 import { Text } from '../ui/Text';
 
 export function BudgetsScreen() {
@@ -46,16 +43,6 @@ export function BudgetsScreen() {
   const owed = invoicesOwed(data);
   const settled = invoicesSettled(data);
   const owedIn = owedCurrencies(data, owed);
-  const [exported, setExported] = useState(false);
-
-  // Every invoice — owed and settled — as one CSV, in the order shown: what is
-  // still owed first, then the settled history. This is the data-file sibling of
-  // the per-invoice PDF, and the same columns the editor's own CSV uses.
-  const exportAll = () => {
-    const all = [...owed, ...settled];
-    const bytes = invoicesCsvBytes(all);
-    setExported(saveFile(invoicesCsvFilename(ymd(data.today)), bytes, 'text/csv'));
-  };
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -231,10 +218,6 @@ export function BudgetsScreen() {
           variant="ghost"
           onPress={() => nav.push({ name: 'editInvoice', id: 'new' })}
         />
-        {owed.length + settled.length > 0 ? (
-          <Button label="Export all as CSV" variant="ghost" onPress={exportAll} />
-        ) : null}
-        {exported ? <Notice tone="good" message="Saved. The CSV is in your downloads." /> : null}
       </Card>
     </PullToRefresh>
   );

@@ -307,6 +307,7 @@ export function TextField({
   keyboardType,
   autoCapitalize,
   autoFocus,
+  multiline,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -314,6 +315,10 @@ export function TextField({
   keyboardType?: 'default' | 'decimal-pad' | 'number-pad';
   autoCapitalize?: 'none' | 'characters' | 'words';
   autoFocus?: boolean;
+  /** A field that takes more than one line — an address, a set of payment terms.
+      Grows to a few lines and top-aligns the text, rather than the single-line
+      height every other field uses. */
+  multiline?: boolean;
 }) {
   const { palette: p } = useTheme();
   const caps = autoCapitalize ?? (keyboardType ? undefined : 'words');
@@ -327,7 +332,13 @@ export function TextField({
       keyboardType={keyboardType}
       autoCapitalize={autoCapitalize}
       autoFocus={autoFocus}
-      style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
+      multiline={multiline}
+      numberOfLines={multiline ? 3 : undefined}
+      style={[
+        s.input,
+        { color: p.text, backgroundColor: p.surface2, borderColor: p.border },
+        multiline ? s.inputMultiline : null,
+      ]}
     />
   );
 }
@@ -1017,6 +1028,11 @@ const s = StyleSheet.create({
     borderRadius: metric.radiusSm,
     borderWidth: 1,
     fontSize: type.body,
+  },
+  inputMultiline: {
+    minHeight: metric.tap * 3,
+    paddingTop: 10,
+    textAlignVertical: 'top',
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 2 },
   pickerTrigger: {

@@ -1054,6 +1054,34 @@ test('an invoice refuses a zero or negative amount, a missing name and a missing
   assert.ok(!addInvoice(fixture(), { ...invoice, currency: 'XYZ' }).ok);
 });
 
+test('an invoice with no details stores none, so a simple invoice is unchanged', () => {
+  const d = ok(addInvoice(fixture(), invoice)).data;
+  assert.equal(d.invoices[0].details, undefined);
+});
+
+test('the optional details are trimmed, blanks dropped and unknown keys ignored', () => {
+  const d = ok(addInvoice(fixture(), {
+    ...invoice,
+    details: { number: '  INV-0042  ', email: '', phone: '   ', po: 'PO-9', nonsense: 'x' },
+  })).data;
+  assert.deepEqual(d.invoices[0].details, { number: 'INV-0042', po: 'PO-9' });
+});
+
+test('all-blank details are dropped rather than stored as an empty object', () => {
+  const d = ok(addInvoice(fixture(), { ...invoice, details: { number: '  ', email: '' } })).data;
+  assert.equal(d.invoices[0].details, undefined);
+});
+
+test('editing an invoice can add and clear details', () => {
+  let d = ok(addInvoice(fixture(), invoice)).data;
+  const id = d.invoices[0].id;
+  d = ok(editInvoice(d, id, { details: { number: 'INV-1', email: 'a@b.co' } })).data;
+  assert.deepEqual(d.invoices[0].details, { number: 'INV-1', email: 'a@b.co' });
+  // Clearing every field removes the details block entirely, back to a simple invoice.
+  d = ok(editInvoice(d, id, { details: { number: '', email: '  ' } })).data;
+  assert.equal(d.invoices[0].details, undefined);
+});
+
 test('editing an invoice re-checks every field and leaves settlement alone', () => {
   let d = ok(addInvoice(fixture(), invoice)).data;
   const id = d.invoices[0].id;

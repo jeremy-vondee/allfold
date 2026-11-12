@@ -574,7 +574,9 @@ They do no I/O and read no React state, so they are tested directly in
   existed still load; `invoicesOf()` reads through the optional. Invoices are shown
   on the **Budgets** tab, beside planned payments, with a per-currency "owed"
   total (never one converted figure) and overdue debts flagged — on by default, not
-  behind a setting.
+  behind a setting. The demo ships one invoice with the full "more details" block
+  (so a fresh install shows a fuller invoice as well as simple ones) and the rest
+  as name, amount and date.
 - **An invoice can be saved as a PDF to send on.** `logic/invoicePdf.ts` writes a
   one-page A4 document by hand — no library and no server, the same ethos as
   `xlsx.ts` and the import samples, so it works offline. It is pure and DOM-free:
@@ -583,24 +585,45 @@ They do no I/O and read no React state, so they are tested directly in
   not in WinAnsi (₦, ₹, ₾ …) falls back to the ISO code rather than being dropped
   or mangled. The document carries the issuer's name when they have given one
   (Settings › Your name), the payee, the amount in the invoice's own currency, the
-  due date, whether it is settled, and the note. The invoice is a *record*, so the
-  PDF never invents a business identity, tax or sequential numbering the app does
-  not have.
-- **An invoice, or the whole list, can be saved as a CSV.** `logic/invoiceCsv.ts`
+  due date, whether it is settled, and the note. When the user has added any of
+  the optional "more details" (below), those are printed too, in two columns under
+  the note, in the same groups and order the editor shows them. The footer carries
+  the Allfold mark — the logo's folded-note ribbon, redrawn as filled vector
+  facets rather than an embedded bitmap, so the file stays image-free and the mark
+  stays crisp at any size — beside the line "Created with Allfold". The invoice is
+  a *record*, so the PDF never invents a business identity, tax or sequential
+  numbering the app does not have.
+- **An invoice can carry optional "more details".** A simple invoice is a name, an
+  amount and a due date, and stays exactly that: the extra fields sit behind a
+  "More details" control the user opens, and a simple invoice stores and exports
+  byte-for-byte what it always did. The fields are grouped the way an invoice form
+  usually is — *Your business*, *Customer*, *Invoice details*, *Payment* — and the
+  one spec that names them, `logic/invoiceDetails.ts` (`INVOICE_DETAIL_GROUPS`),
+  is read by the editor, the store and the PDF, so what is shown, stored and
+  printed cannot drift. Every field is optional and stored as a trimmed string;
+  a blank one is dropped, so "no details" is one shape (`undefined`) and an
+  invoice with none stores no `details` key. `cleanInvoiceDetails` is the single
+  cleaner, used by the store on save, by the editor before it builds a PDF draft,
+  and by the mutation that records the invoice. These are *printed strings*, not a
+  VAT line: no rate is applied and the "owed" totals are untouched.
+- **An invoice can be saved as a CSV.** `logic/invoiceCsv.ts`
   writes the table; `logic/csv.ts` is the writer underneath it (`csvCell` quotes a
   field only when it must — delimiter, quote or newline — and doubles the quotes
   inside, RFC 4180, the exact inverse of `parseCsv` in `import.ts`). The downloaded
-  file is UTF-8 with a BOM, so Excel opens a `£` or a `€` correctly rather than as
-  mojibake, and rows are CRLF. `csvText` is the bare table (no BOM, so it
+  file is UTF-8 with CRLF rows and **no byte-order mark** — a BOM shows as a stray
+  "ï»¿" before the first heading (`payee`) in viewers that do not strip it, and the
+  machine-readable columns (a bare amount, a currency code, ISO dates) are ASCII, so
+  a spreadsheet reads the file right without one; the app's own sample CSVs carry
+  none either. `csvText` is the bare table (LF, no BOM, so it
   round-trips through `parseCsv`) and `csvBytes` is what the screen downloads; the
-  columns are one schema for one invoice and for the whole
-  list: `payee, amount, currency, due, paid, status, note`. The amount is written
+  columns are `payee, amount, currency, due, paid, status, note`, then one column
+  per optional detail field (in the editor's order, empty when the invoice does not
+  carry it). The amount is written
   as a plain number and the currency is its own column — never a formatted `£1.50`,
   which a spreadsheet would read as text and refuse to sum. `status` is
   "Outstanding" or "Paid" beside the raw `paid` date, so the file is readable as
-  well as machine-sortable. The editor exports the invoice on screen; the invoices
-  list exports every one. The CSV is a *data* file, the PDF a *document*; they are
-  separate exports for separate jobs.
+  well as machine-sortable. The editor exports the invoice on screen. The CSV is a
+  *data* file, the PDF a *document*; they are separate exports for separate jobs.
 
 ## The design reference is the source of truth — with one exception
 
