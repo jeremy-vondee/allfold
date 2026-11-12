@@ -345,6 +345,10 @@ test('an income holding round-trips its rate and schedule', () => {
     id: 'h_income', accountId: seed.accounts[0].id, kind: 'Money market', symbol: 'MM',
     name: 'Money Market', qty: 100, avg: 1, price: 1.02, currency: 'GBP',
     rate: 4.5, rateType: 'AER', rateStart: '2026-02-01', autoPost: 'monthly',
+    rateChanges: [
+      { from: '2026-02-01', rate: 4.0 },
+      { from: '2026-05-01', rate: 4.5 },
+    ],
   };
   const back = fromStored(toStored({ ...seed, holdings: [...seed.holdings, income] }))
     .holdings.find((h) => h.id === 'h_income');

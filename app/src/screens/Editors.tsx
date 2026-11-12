@@ -29,7 +29,7 @@ import {
   daysBetween, faceValueFromRate, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
-import { accruedInterest, dailyInterest, type InterestPlan } from '../logic/interest';
+import { accruedInterest, dailyInterest, recordRateChange, type InterestPlan } from '../logic/interest';
 import { QUOTED_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, kindTitleCase } from '../logic/instrumentFields';
 import { useTheme } from '../ui/ThemeProvider';
 import {
@@ -1140,19 +1140,28 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // paid; a mutual fund is entered by the amount invested. The same figures the
   // save path builds, so the preview and the saved holding agree.
   const incPrincipal = fields.units ? num(qty) * num(avg) : num(amount);
-  const incPlan: InterestPlan | undefined =
-    incomeMode && Number.isFinite(incRateV) && Number.isFinite(incPrincipal) && incPrincipal > 0
-      ? {
-          principal: incPrincipal,
-          rate: incRateV,
-          start: incStart,
-          autoPost: incAutoPost,
-          // Editing a fund that was topped up, the preview reads its history so
-          // the accrued figure matches the holding screen rather than assuming a
-          // single principal for the whole span.
-          ...(existing ? { trades: (app.data.trades ?? []).filter((t) => t.holdingId === existing.id).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) } : {}),
-        }
-      : undefined;
+  const incPlan: InterestPlan | undefined = (() => {
+    if (!(incomeMode && Number.isFinite(incRateV) && Number.isFinite(incPrincipal) && incPrincipal > 0)) return undefined;
+    // Editing a holding whose rate is being changed: the preview carries the same
+    // forward-only schedule the save will write, so a past period still reads at
+    // the rate it had and the two never disagree.
+    const today = ymd(app.data.today);
+    const schedule =
+      existing && existing.rate !== incRateV
+        ? recordRateChange({ ...existing, rateStart: incStart }, incRateV, today, `${app.data.today.getFullYear()}-01-01`).rateChanges
+        : existing?.rateChanges;
+    return {
+      principal: incPrincipal,
+      rate: incRateV,
+      ...(schedule && schedule.length ? { rateChanges: schedule } : {}),
+      start: incStart,
+      autoPost: incAutoPost,
+      // Editing a fund that was topped up, the preview reads its history so the
+      // accrued figure matches the holding screen rather than assuming a single
+      // principal for the whole span.
+      ...(existing ? { trades: (app.data.trades ?? []).filter((t) => t.holdingId === existing.id).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) } : {}),
+    };
+  })();
   const termCurrency: CurrencyCode = existing?.currency ?? picked?.currency ?? (app.primaryCurrency as CurrencyCode);
   const tPrincipalV = num(tPrincipal);
   const tFaceV = num(tFace);

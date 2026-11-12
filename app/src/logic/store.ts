@@ -91,6 +91,9 @@ interface StoredHolding {
   rateType?: string;
   /** The date income began accruing, when the user gave one. */
   rateStart?: string;
+  /** The rate history: the rate in force before the current one, each with the
+      day it took effect, oldest first. Absent when the rate has never changed. */
+  rateChanges?: StoredRateChange[];
   /** How often the income is posted as entries of its own. Absent means it is
       not posted automatically. */
   autoPost?: string;
@@ -114,6 +117,13 @@ interface StoredTerm {
   /** How often the interest is posted as entries of its own. Absent means it is
       not posted automatically. */
   autoPost?: string;
+}
+
+/** A rate that took effect from a date, as stored. The rate is a plain percent,
+    not money, so it is a bare number. */
+interface StoredRateChange {
+  from: string;
+  rate: number;
 }
 
 /** A transaction as stored: the amount is minor units of the account's currency,
@@ -280,6 +290,11 @@ const okAccount = (v: unknown): boolean => {
   );
 };
 
+const okRateChange = (v: unknown): boolean => {
+  const c = v as StoredRateChange;
+  return !!c && isStr(c.from) && isNum(c.rate) && c.rate >= 0;
+};
+
 const okHolding = (v: unknown): boolean => {
   const h = v as StoredHolding;
   return (
@@ -291,6 +306,7 @@ const okHolding = (v: unknown): boolean => {
     (h.rate === undefined || isNum(h.rate)) &&
     (h.rateType === undefined || RATE_TYPES.includes(h.rateType as RateType)) &&
     (h.rateStart === undefined || isStr(h.rateStart)) &&
+    (h.rateChanges === undefined || (Array.isArray(h.rateChanges) && h.rateChanges.every(okRateChange))) &&
     (h.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(h.autoPost as AutoPostFrequency)) &&
     (h.excluded === undefined || typeof h.excluded === 'boolean')
   );
@@ -559,6 +575,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       ...(h.rate !== undefined ? { rate: h.rate } : {}),
       ...(h.rateType !== undefined ? { rateType: h.rateType } : {}),
       ...(h.rateStart !== undefined ? { rateStart: h.rateStart } : {}),
+      ...(h.rateChanges && h.rateChanges.length ? { rateChanges: h.rateChanges.map((c) => ({ from: c.from, rate: c.rate })) } : {}),
       ...(h.autoPost !== undefined ? { autoPost: h.autoPost } : {}),
       ...(h.excluded ? { excluded: true } : {}),
     })),
@@ -677,6 +694,7 @@ export function fromStored(s: StoredData): LoadedData {
       ...(h.rate !== undefined ? { rate: h.rate } : {}),
       ...(h.rateType !== undefined ? { rateType: h.rateType as RateType } : {}),
       ...(h.rateStart !== undefined ? { rateStart: h.rateStart } : {}),
+      ...(h.rateChanges && h.rateChanges.length ? { rateChanges: h.rateChanges.map((c) => ({ from: c.from, rate: c.rate })) } : {}),
       ...(h.autoPost !== undefined ? { autoPost: h.autoPost as AutoPostFrequency } : {}),
       ...(h.excluded ? { excluded: true } : {}),
     })),

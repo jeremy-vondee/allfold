@@ -26,7 +26,7 @@
    record, so the app posts any date that has fallen due and has no entry yet, and
    stays correct even if it was closed for a while. */
 
-import type { AutoPostFrequency, Holding, HoldingKind, RateType, Trade } from '../types.ts';
+import type { AutoPostFrequency, Holding, HoldingKind, RateChange, RateType, Trade } from '../types.ts';
 import { addDays, parseYmd, ymd } from './finance.ts';
 
 /** The kinds that earn a yield rather than only moving with a quote: a fund and a
@@ -54,6 +54,12 @@ export interface InterestPlan {
   principal: number;
   rate?: number;
   rateType?: RateType;
+  /** The rate history: the rate in force before the current one, each with the
+      day it took effect, oldest first. Interest for a period is worked out at the
+      rate in force at the period's start, so a rate change moves only the periods
+      from its own day on and leaves the earlier ones exactly as they were
+      computed. Absent means the rate has never changed. */
+  rateChanges?: RateChange[];
   start: string;
   /** The date accrual stops. Absent means open-ended — a fund with no maturity —
       so postings run up to the as-of date instead. */
@@ -117,29 +123,52 @@ export function costBasisAt(plan: InterestPlan, date: string): number {
   return basis > 0 ? basis : 0;
 }
 
-/** Interest earned over a span, where the money at work may change within it.
+/** The annual rate in force on `date`, in percent: the latest rate change on or
+    before it, or the plan's own `rate` when no change has happened yet. This is
+    what makes a rate change forward-only — a period is worked out at the rate that
+    held on its own day, so changing the rate today leaves every earlier period
+    computing to the figure it always did. */
+export function rateAt(plan: InterestPlan, date: string): number | undefined {
+  const changes = plan.rateChanges;
+  if (changes && changes.length) {
+    let rate: number | undefined;
+    for (const c of changes) {
+      if (c.from <= date) rate = c.rate;
+      else break;
+    }
+    if (rate !== undefined) return rate;
+  }
+  return plan.rate;
+}
 
-    The span is walked in stretches divided by the dates the basis changes, each
-    stretch earning on the sum in force across it. Reading the basis at the start
-    of each stretch is what makes a deposit earn only from its own day and leaves
-    the earlier days alone — and it is the one convention every caller shares, so
-    the accrued figure and the sum of the postings are equal by construction.
-    With no history the basis is the plan's principal throughout, which is the old
-    constant behaviour. */
+/** Interest earned over a span, where the money at work and the rate may both
+    change within it.
+
+    The span is walked in stretches divided by the dates the basis or the rate
+    changes, each stretch earning on the sum and at the rate in force across it.
+    Reading the basis and the rate at the start of each stretch is what makes a
+    deposit earn only from its own day and a rate change apply only from its own
+    day — and it is the one convention every caller shares, so the accrued figure
+    and the sum of the postings are equal by construction. With no history the
+    basis is the plan's principal and the rate is the plan's own rate throughout,
+    which is the old constant behaviour. */
 function interestOverSpan(plan: InterestPlan, from: string, to: string): number {
-  if (plan.rate === undefined || to <= from) return 0;
-  const rate = plan.rate / 100;
+  if (plan.rate === undefined && !(plan.rateChanges && plan.rateChanges.length)) return 0;
+  if (to <= from) return 0;
   const trades = plan.trades ?? [];
-  const changes = trades
-    .filter((t) => t.date > from && t.date < to)
-    .map((t) => t.date)
-    .sort();
+  const changes = [
+    ...trades.filter((t) => t.date > from && t.date < to).map((t) => t.date),
+    ...(plan.rateChanges ?? []).filter((c) => c.from > from && c.from < to).map((c) => c.from),
+  ].sort();
   let total = 0;
   let cursor = from;
   for (const date of [...changes, to]) {
     const basis = costBasisAt(plan, cursor);
+    const rate = rateAt(plan, cursor);
     const span = daysBetween(cursor, date);
-    if (basis > 0 && span !== undefined && span > 0) total += basis * rate * (span / 365);
+    if (basis > 0 && rate !== undefined && span !== undefined && span > 0) {
+      total += basis * (rate / 100) * (span / 365);
+    }
     cursor = date;
   }
   return total;
@@ -168,7 +197,7 @@ export function interestForPeriod(plan: InterestPlan, periodStart: string, perio
     walked in steps, each day's slice earning on the sum in force then, so a later
     deposit does not backdate its interest over the earlier months. */
 export function accruedInterest(plan: InterestPlan, asOf: string): number {
-  if (plan.rate === undefined) return 0;
+  if (plan.rate === undefined && !(plan.rateChanges && plan.rateChanges.length)) return 0;
   const end = plan.maturity && plan.maturity < asOf ? plan.maturity : asOf;
   if (end <= plan.start) return 0;
   return interestOverSpan(plan, plan.start, end);
@@ -184,10 +213,12 @@ export function accruedInterest(plan: InterestPlan, asOf: string): number {
     larger sum once the deposit has landed. Omitted, it falls back to the plan's
     own principal, which is the figure for a position with no history. */
 export function dailyInterest(plan: InterestPlan, asOf?: string): number {
-  if (plan.rate === undefined) return 0;
-  const basis = costBasisAt(plan, asOf ?? plan.start);
+  const date = asOf ?? plan.start;
+  const rate = rateAt(plan, date);
+  if (rate === undefined) return 0;
+  const basis = costBasisAt(plan, date);
   if (basis <= 0) return 0;
-  return basis * (plan.rate / 100) / 365;
+  return basis * (rate / 100) / 365;
 }
 
 /** The interest earned so far in the calendar year `asOf` falls in — from 1
@@ -276,10 +307,61 @@ export function incomePlan(h: Holding, fallbackStart: string, trades: Trade[] = 
     principal: h.qty * h.avg,
     rate: h.rate,
     rateType: h.rateType,
+    ...(h.rateChanges && h.rateChanges.length ? { rateChanges: [...h.rateChanges].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)) } : {}),
     start: h.rateStart ?? fallbackStart,
     autoPost: h.autoPost,
     ...(own.length ? { trades: [...own].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) } : {}),
   };
+}
+
+/** Fold a new rate into an income holding, dated.
+
+    A rate holds for a span, so changing it must not restate the periods already
+    posted. The rate in force up to `asOf` is written into the schedule with the
+    day it took effect, and the new rate takes over from `asOf`. Interest for a
+    past period is then worked out at the rate that held then, so the entries
+    already posted recompute to the same figure and are left alone. A change on a
+    day that already has one replaces it, so correcting a rate twice in a day
+    leaves one entry rather than two.
+
+    With no `asOf` there is no day to date the change to, so the rate is simply
+    replaced and the whole span recomputes — the old behaviour, kept for a caller
+    with no day to hand. The app always passes the current day. */
+export function recordRateChange(h: Holding, rate: number, asOf?: string, fallbackStart?: string): Holding {
+  if (h.rate === rate) return h;
+  // Replacing the rate outright drops any schedule: there is no earlier span the
+  // schedule was protecting, so leaving it behind would date a rate that no
+  // longer applies.
+  const replaced = (): Holding => {
+    const next = { ...h, rate };
+    delete next.rateChanges;
+    return next;
+  };
+  // The day accrual began: the holding's own start, or the fallback the app uses
+  // when the user gave none (the start of the current year).
+  const begin = h.rateStart ?? fallbackStart;
+  // No day to date the change to, or the holding has not begun earning yet, so
+  // there is no earlier span to protect: the rate is simply replaced.
+  if (asOf === undefined || h.rate === undefined || begin === undefined || asOf <= begin) {
+    return replaced();
+  }
+  const schedule: RateChange[] = h.rateChanges
+    ? h.rateChanges.map((c) => ({ ...c }))
+    : [{ from: begin, rate: h.rate }];
+  const at = schedule.findIndex((c) => c.from === asOf);
+  if (at >= 0) schedule[at] = { from: asOf, rate };
+  else schedule.push({ from: asOf, rate });
+  schedule.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+  // Drop a rate that changes nothing — the opening entry's figure repeated, or a
+  // change corrected back to the one in force — so the schedule stays the shortest
+  // description of what the rate actually was.
+  const compact: RateChange[] = [];
+  for (const c of schedule) {
+    if (compact.length && compact[compact.length - 1].rate === c.rate) continue;
+    compact.push(c);
+  }
+  if (compact.length <= 1) return replaced();
+  return { ...h, rate, rateChanges: compact };
 }
 
 /** Advance a date by `n` whole steps of the frequency. Daily is one day, weekly

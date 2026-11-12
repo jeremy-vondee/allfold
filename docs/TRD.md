@@ -89,6 +89,12 @@ The model is the spine of the product. Its rules:
 - A **Term** describes a fixed-term investment (fixed deposit, treasury bill):
   principal, face value, start, maturity, optional rate. There is no market price;
   value accrues from these.
+- A **rate change** is a dated fact on an income holding: the annual rate that
+  took effect from a date. The holding's `rate` is the rate in force now, and its
+  `rateChanges` carry the earlier figures. Interest for a past period is worked out
+  with the rate that was in force *then*, never the current one, so correcting a
+  rate moves only the periods from the change onwards and leaves the entries
+  already posted alone — the same rule as a trade, and for the same reason.
 
 ## 4. Money rules
 

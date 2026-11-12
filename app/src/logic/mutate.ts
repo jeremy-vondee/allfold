@@ -34,7 +34,7 @@ import { fromMinor, toMinor } from './money.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, isTermKind } from './term.ts';
 import { hasSymbol } from './instrumentFields.ts';
-import { interestForPeriod, isIncomeKind, planForHolding, postingsDue } from './interest.ts';
+import { interestForPeriod, isIncomeKind, planForHolding, postingsDue, recordRateChange } from './interest.ts';
 import type { LoadedData } from './store.ts';
 
 /** The result of a mutation: the new dataset, or the reason nothing changed. */
@@ -916,7 +916,9 @@ export interface HoldingPatch {
   name?: string;
   term?: Term;
   /** The income rate and its labelling, for a fund or money-market holding. A
-      `null` clears the field rather than leaving a stale figure behind. */
+      `null` clears the field rather than leaving a stale figure behind. A change
+      to `rate` is dated to `asOf`, so it applies from that day on and leaves the
+      interest already posted for earlier periods exactly as it was. */
   rate?: number | null;
   rateType?: RateType | null;
   rateStart?: string | null;
@@ -925,7 +927,15 @@ export interface HoldingPatch {
   excluded?: boolean;
 }
 
-export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch): Result {
+/** The day a patch is applied on, so a rate change can be dated, and the fallback
+    start a holding with no `rateStart` accrues from. Omitted, a rate change
+    applies to the whole span — the behaviour a test or a backfill wants. */
+export interface HoldingPatchOptions {
+  asOf?: string;
+  fallbackStart?: string;
+}
+
+export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch, opts: HoldingPatchOptions = {}): Result {
   const target = d.holdings.find((h) => h.id === id);
   if (!target) return fail('That holding no longer exists.');
   if (patch.qty !== undefined && (!isNum(patch.qty) || patch.qty <= 0)) {
@@ -950,12 +960,21 @@ export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch): R
   const setTerm = patch.term !== undefined && isTermKind(target.kind);
   // A `null` patch clears the field; `undefined` leaves it as it was. Applied
   // field by field so a screen can change the rate without touching the rest.
+  // A rate change is folded into the schedule dated to `asOf`, so it applies from
+  // that day on and the interest already posted for earlier periods is untouched.
   const setIncome = (h: Holding): Holding => {
     if (!income) return h;
     const next = { ...h };
-    if (patch.rate === null) delete next.rate; else if (patch.rate !== undefined) next.rate = patch.rate;
-    if (patch.rateType === null) delete next.rateType; else if (patch.rateType !== undefined) next.rateType = patch.rateType;
     if (patch.rateStart === null) delete next.rateStart; else if (patch.rateStart !== undefined) next.rateStart = patch.rateStart;
+    if (patch.rate === null) {
+      delete next.rate;
+      delete next.rateChanges;
+    } else if (patch.rate !== undefined) {
+      const folded = recordRateChange(next, patch.rate, opts.asOf, opts.fallbackStart);
+      next.rate = folded.rate;
+      if (folded.rateChanges !== undefined) next.rateChanges = folded.rateChanges;
+    }
+    if (patch.rateType === null) delete next.rateType; else if (patch.rateType !== undefined) next.rateType = patch.rateType;
     if (patch.autoPost === null) delete next.autoPost; else if (patch.autoPost !== undefined) next.autoPost = patch.autoPost;
     return next;
   };

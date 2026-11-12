@@ -1656,7 +1656,7 @@ test('a top-up does not restate the postings made before it', () => {
   assert.ok(Math.abs(april.amount - 1500 * 0.05 * (30 / 365)) < 0.01, `april ${april.amount}`);
 });
 
-test('changing a fund\'s rate rewrites its posted entries', () => {
+test('changing a fund\'s rate leaves the postings already made alone', () => {
   const d = fixture();
   d.holdings = [
     ...d.holdings,
@@ -1667,18 +1667,76 @@ test('changing a fund\'s rate rewrites its posted entries', () => {
     },
   ];
   const first = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
-  const before = first.transactions.find((t) => t.auto).amount;
+  const january = first.transactions.find((t) => t.auto);
+  assert.ok(Math.abs(january.amount - 1000 * 0.06 * (31 / 365)) < 0.01, `january ${january.amount}`);
 
-  // Correct the rate upward. The already-posted month is now worth more, so the
-  // entry is rewritten rather than left at the old figure.
-  const corrected = {
-    ...first,
-    holdings: first.holdings.map((h) => (h.id === 'h_fund' ? { ...h, rate: 12 } : h)),
-  };
-  const next = ok(postDueInterest(corrected, 'h_fund', '2026-02-01', '2026-01-01')).data;
-  const posted = next.transactions.filter((t) => t.auto);
-  assert.equal(posted.length, 1);
-  assert.ok(Math.abs(posted[0].amount - before * 2) < 0.01, `was ${before}, now ${posted[0].amount}`);
+  // Raise the rate on 1 February, through the same path the editor uses. The rate
+  // holds from that day on: January was earned at 6%, so its entry must not move.
+  const raised = ok(updateHolding(first, 'h_fund', { rate: 12 }, { asOf: '2026-02-01' })).data;
+  const next = ok(postDueInterest(raised, 'h_fund', '2026-03-01', '2026-01-01')).data;
+  const posted = next.transactions.filter((t) => t.auto).sort((a, b) => (a.date < b.date ? -1 : 1));
+  assert.equal(posted.length, 2, 'January and February, no restatement');
+  // January is exactly as it was posted.
+  assert.ok(Math.abs(posted[0].amount - january.amount) < 0.01, `january was ${january.amount}, now ${posted[0].amount}`);
+  // February, the month the change took effect, earns at the new 12%.
+  assert.ok(Math.abs(posted[1].amount - 1000 * 0.12 * (28 / 365)) < 0.01, `february ${posted[1].amount}`);
+});
+
+test('a rate change is recorded as a dated schedule on the holding', () => {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
+      rateStart: '2026-01-01', autoPost: 'monthly',
+    },
+  ];
+  const next = ok(updateHolding(d, 'h_fund', { rate: 12 }, { asOf: '2026-02-01' })).data;
+  const fund = next.holdings.find((h) => h.id === 'h_fund');
+  assert.equal(fund.rate, 12);
+  assert.deepEqual(fund.rateChanges, [
+    { from: '2026-01-01', rate: 6 },
+    { from: '2026-02-01', rate: 12 },
+  ]);
+});
+
+test('a rate change on the day income began replaces the rate rather than dating it', () => {
+  // Nothing has accrued yet, so there is no earlier span to protect and the rate
+  // is simply replaced — no schedule is left behind.
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
+      rateStart: '2026-02-01', autoPost: 'monthly',
+    },
+  ];
+  const next = ok(updateHolding(d, 'h_fund', { rate: 9 }, { asOf: '2026-02-01' })).data;
+  const fund = next.holdings.find((h) => h.id === 'h_fund');
+  assert.equal(fund.rate, 9);
+  assert.equal(fund.rateChanges, undefined);
+});
+
+test('correcting a rate twice in a day leaves one change, not two', () => {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
+      rateStart: '2026-01-01', autoPost: 'monthly',
+    },
+  ];
+  const once = ok(updateHolding(d, 'h_fund', { rate: 12 }, { asOf: '2026-02-01' })).data;
+  const twice = ok(updateHolding(once, 'h_fund', { rate: 8 }, { asOf: '2026-02-01' })).data;
+  const fund = twice.holdings.find((h) => h.id === 'h_fund');
+  assert.equal(fund.rate, 8);
+  assert.deepEqual(fund.rateChanges, [
+    { from: '2026-01-01', rate: 6 },
+    { from: '2026-02-01', rate: 8 },
+  ]);
 });
 
 test('a fund with no rate posts nothing', () => {
