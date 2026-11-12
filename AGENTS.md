@@ -572,6 +572,21 @@ They do no I/O and read no React state, so they are tested directly in
   due date, whether it is settled, and the note. The invoice is a *record*, so the
   PDF never invents a business identity, tax or sequential numbering the app does
   not have.
+- **An invoice, or the whole list, can be saved as a CSV.** `logic/invoiceCsv.ts`
+  writes the table; `logic/csv.ts` is the writer underneath it (`csvCell` quotes a
+  field only when it must — delimiter, quote or newline — and doubles the quotes
+  inside, RFC 4180, the exact inverse of `parseCsv` in `import.ts`). The downloaded
+  file is UTF-8 with a BOM, so Excel opens a `£` or a `€` correctly rather than as
+  mojibake, and rows are CRLF. `csvText` is the bare table (no BOM, so it
+  round-trips through `parseCsv`) and `csvBytes` is what the screen downloads; the
+  columns are one schema for one invoice and for the whole
+  list: `payee, amount, currency, due, paid, status, note`. The amount is written
+  as a plain number and the currency is its own column — never a formatted `£1.50`,
+  which a spreadsheet would read as text and refuse to sum. `status` is
+  "Outstanding" or "Paid" beside the raw `paid` date, so the file is readable as
+  well as machine-sortable. The editor exports the invoice on screen; the invoices
+  list exports every one. The CSV is a *data* file, the PDF a *document*; they are
+  separate exports for separate jobs.
 
 ## The design reference is the source of truth — with one exception
 

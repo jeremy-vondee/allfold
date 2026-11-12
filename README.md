@@ -45,7 +45,8 @@ converted for display but never silently mixed.
 - **Invoices** — record what someone owes you (a person, an amount, a due date, in
   its own currency) and mark it paid when the money arrives. Shown beside your
   planned payments, with a running "owed" total per currency and anything overdue
-  flagged. Any invoice can be saved as a PDF to send to the person who owes you.
+  flagged. Any invoice can be saved as a PDF to send to the person who owes you,
+  or as a CSV — one invoice or the whole list — to open in a spreadsheet.
 - **Reports** — spending by category, a monthly trend chart, per-currency totals,
   period comparison, and a cash-flow forecast built from planned payments.
 - **Investments** — holdings across stocks, ETFs, funds, money markets and

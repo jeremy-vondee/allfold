@@ -24,7 +24,8 @@ import { type } from '../ui/theme';
 import { saveFile } from '../ui/download';
 import { invoicesOf, ymd } from '../logic/finance';
 import { invoicePdf, invoicePdfFilename } from '../logic/invoicePdf';
-import type { CurrencyCode } from '../types';
+import { invoiceCsvBytes, invoiceCsvFilename } from '../logic/invoiceCsv';
+import type { CurrencyCode, Invoice } from '../types';
 
 export function InvoiceEditor({ id }: { id?: string }) {
   const app = useApp();
@@ -44,29 +45,47 @@ export function InvoiceEditor({ id }: { id?: string }) {
   const [paidDate, setPaidDate] = useState(existing?.paid ?? ymd(app.data.today));
   const [error, setError] = useState<string | null>(null);
   const [savedPdf, setSavedPdf] = useState(false);
+  const [savedCsv, setSavedCsv] = useState(false);
 
   const parsed = Number.parseFloat(amount.replace(/[^0-9.]/g, ''));
   const valid = Number.isFinite(parsed) && parsed > 0 && payee.trim().length > 0 && due.trim().length > 0;
 
-  // The PDF is built from what is on screen, not from what is stored, so a user
-  // can adjust a figure and export it in one go without saving the change first.
+  // The invoice as it stands on screen, ready to export or save. Both the PDF and
+  // the CSV are built from this, not from what is stored, so a user can adjust a
+  // figure and export it in one go without saving the change first — and the two
+  // files can never disagree about what the invoice says.
+  const draft = (): Invoice => ({
+    id: existing?.id ?? 'new',
+    payee,
+    amount: parsed,
+    currency,
+    due,
+    note,
+    ...(settled ? { paid: paidDate } : {}),
+  });
+
+  // Both exports need the same guard, so it lives once.
+  const readyToExport = (): boolean => {
+    if (valid) return true;
+    setError('Enter a name, an amount greater than zero, and a due date.');
+    return false;
+  };
+
   const savePdf = () => {
-    if (!valid) {
-      setError('Enter a name, an amount greater than zero, and a due date.');
-      return;
-    }
-    const draft = {
-      id: existing?.id ?? 'new',
-      payee,
-      amount: parsed,
-      currency,
-      due,
-      note,
-      ...(settled ? { paid: paidDate } : {}),
-    };
-    const bytes = invoicePdf(draft, { issuer: app.settings.issuerName });
+    if (!readyToExport()) return;
+    const invoice = draft();
+    const bytes = invoicePdf(invoice, { issuer: app.settings.issuerName });
     setError(null);
-    setSavedPdf(saveFile(invoicePdfFilename(draft), bytes, 'application/pdf'));
+    setSavedPdf(saveFile(invoicePdfFilename(invoice), bytes, 'application/pdf'));
+  };
+
+  // The same invoice as a one-row CSV: a data file to open in a spreadsheet,
+  // beside the PDF which is a document to send on.
+  const saveCsv = () => {
+    if (!readyToExport()) return;
+    const invoice = draft();
+    setError(null);
+    setSavedCsv(saveFile(invoiceCsvFilename(invoice), invoiceCsvBytes(invoice), 'text/csv'));
   };
 
   const save = () => {
@@ -181,9 +200,11 @@ export function InvoiceEditor({ id }: { id?: string }) {
 
       {error ? <Notice message={error} /> : null}
       {savedPdf ? <Notice tone="good" message="Saved. The PDF is in your downloads." /> : null}
+      {savedCsv ? <Notice tone="good" message="Saved. The CSV is in your downloads." /> : null}
 
       <Button label={existing ? 'Save changes' : 'Add invoice'} onPress={save} disabled={!valid} />
       <Button label="Save as PDF" variant="ghost" onPress={savePdf} disabled={!valid} />
+      <Button label="Save as CSV" variant="ghost" onPress={saveCsv} disabled={!valid} />
       {existing ? <DeleteButton label="Delete invoice" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>
