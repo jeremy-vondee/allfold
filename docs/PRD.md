@@ -62,9 +62,11 @@ cloud.
   currency — a pound invoice and a naira invoice are never summed into one
   figure. Any invoice can be **saved as a PDF** to send to the person who owes
   you: a clean one-page document with the amount, the due date and a note, and
-  the issuer's own name if they have given one. The PDF is written in the browser
-  with no server and no library — the same way the app writes a backup — so it
-  works offline like everything else.
+  the issuer's own name if they have given one. Any invoice — or the whole list —
+  can also be **saved as a CSV** to open in a spreadsheet, so the same facts can
+  be sorted, summed or handed to an accountant. Both files are written in the
+  browser with no server and no library — the same way the app writes a backup —
+  so they work offline like everything else.
 - **Reports** — spending by category, a monthly trend, per-currency totals,
   period comparison, a cash-flow forecast. The window is the named periods (this
   month, last month, last 3/6/12 months, this year, last year, all time) or a
