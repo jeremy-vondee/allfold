@@ -297,7 +297,7 @@ test('walletValue on a cash wallet is just its balance', () => {
 
 test('accountValue is cash plus holdings, not the cash balance alone', () => {
   // The regression the user hit: the wallet's account row showed `balance` —
-  // the uninvested cash — so the demo's Stocks & Shares account read £412.60
+  // the uninvested cash — so the demo's Stocks & Shares account read £411.40
   // while its own screen read the full total. The row now reads `accountValue`,
   // the same definition the account screen uses.
   const acct = data.accounts.find((a) => a.id === 'a_stocks');
@@ -905,10 +905,12 @@ test('the stress data finds its investment wallet by flag, not by id', () => {
 
 test('performanceSeries ends on the same value the hero shows', () => {
   // The curve and the hero must agree on the last figure, or the screen shows
-  // two different totals for one portfolio. The final point is today's value.
+  // two different totals for one portfolio. The final point is today's value,
+  // and its cost is the portfolio cost the hero's gain is measured against.
   const series = performanceSeries(data);
   assert.ok(series.length >= 2, 'the demo has trades, so it has more than one point');
   assert.equal(series[series.length - 1].value, portfolioValue(data));
+  assert.equal(series[series.length - 1].cost, portfolioCost(data), 'the last cost is the hero\'s cost');
   assert.equal(series[series.length - 1].date, '2026-11-06', 'the last point is today');
 });
 
@@ -942,6 +944,101 @@ test('performanceSeries counts a fixed-term from its start, at its accrued value
   assert.equal(series[0].date, deposit.term.start, 'it enters the curve on its start date');
   assert.ok(series[series.length - 1].value > series[0].value, 'and accrues between then and today');
 });
+
+test('a top-up does not rewrite the cost of the points before it', () => {
+  // The bug this guards: the historical cost was read from the holding's current
+  // `avg`, so buying more at a different price moved the cost of every earlier
+  // point — a purchase that had earned nothing would suddenly show a loss. The
+  // past must stay fixed when money is added later.
+  const fund = {
+    id: 'h_top', accountId: data.accounts[0].id, kind: 'Fund', symbol: 'TOP',
+    name: 'Topped fund', qty: 10, avg: 100, price: 110, currency: 'GBP',
+  };
+  const opening = {
+    id: 'tr_open', holdingId: 'h_top', date: '2026-02-01', side: 'Buy',
+    qty: 10, price: 100, currency: 'GBP', fee: 0, fxRate: 1, cash: -1000,
+  };
+  const base = { ...data, holdings: [...data.holdings, fund], trades: [...(data.trades ?? []), opening] };
+  const before = performanceSeries(base, [fund]);
+  const firstBefore = before[0];
+
+  // Buy 10 more at double the price, later.
+  const topped = {
+    ...base,
+    holdings: base.holdings.map((h) => (h.id === 'h_top' ? { ...h, qty: 20, avg: 150 } : h)),
+    trades: [
+      { id: 'tr_top', holdingId: 'h_top', date: '2026-09-01', side: 'Buy', qty: 10, price: 200, currency: 'GBP', fee: 0, fxRate: 1, cash: -2000 },
+      ...base.trades,
+    ],
+  };
+  const after = performanceSeries(topped, [toppedHolding(topped, 'h_top')]);
+  // The first point is the opening buy; it must be byte-for-byte what it was.
+  assert.deepEqual(after[0], firstBefore, 'the opening point is untouched by the later top-up');
+  // The top-up adds a point, and the cost there reflects both buys.
+  const atTop = after.find((p) => p.date === '2026-09-01');
+  assert.ok(atTop, 'the top-up adds a point');
+  assert.equal(atTop.cost, 3000, 'cost is both buys: 10×100 + 10×200');
+  // The final cost matches the holding's own cost — the hero's figure.
+  assert.ok(Math.abs(after[after.length - 1].cost - holdingCost(toppedHolding(topped, 'h_top'))) < 1e-9);
+});
+
+test('a withdrawal lowers the cost from its own day, leaving earlier points alone', () => {
+  // The mirror of a top-up: selling part of a position removes the average cost
+  // of the units sold from that date on, and the points before the sale keep the
+  // cost they had. A second buy at a different price before the sale makes the
+  // per-date cost differ from `units × today's avg`, so this catches the old
+  // read-every-date-at-the-current-average mistake too.
+  const opening = {
+    id: 'tr_o2', holdingId: 'h_sell', date: '2026-02-01', side: 'Buy',
+    qty: 10, price: 100, currency: 'GBP', fee: 0, fxRate: 1, cash: -1000,
+  };
+  const secondBuy = {
+    id: 'tr_b2', holdingId: 'h_sell', date: '2026-05-01', side: 'Buy',
+    qty: 10, price: 200, currency: 'GBP', fee: 0, fxRate: 1, cash: -2000,
+  };
+  const sold = {
+    id: 'tr_s2', holdingId: 'h_sell', date: '2026-08-01', side: 'Sell',
+    qty: 8, price: 120, currency: 'GBP', fee: 0, fxRate: 1, cash: 960,
+  };
+  const fund = {
+    id: 'h_sell', accountId: data.accounts[0].id, kind: 'Fund', symbol: 'SEL',
+    name: 'Part-sold fund', qty: 12, avg: 150, price: 120, currency: 'GBP',
+  };
+  const d = { ...data, holdings: [...data.holdings, fund], trades: [sold, secondBuy, opening, ...(data.trades ?? [])] };
+  const series = performanceSeries(d, [fund]);
+  const atOpening = series.find((p) => p.date === '2026-02-01');
+  const afterSale = series.find((p) => p.date === '2026-08-01');
+  // The opening buy cost £1,000 — not the £1,500 a read at today's £150 avg gives.
+  assert.equal(atOpening.cost, 1000, 'the opening point keeps the cost it had');
+  // Twenty units cost £3,000; selling 8 of 20 takes 8/20 of that with them.
+  assert.equal(afterSale.cost, 1800, 'the sale removes the average cost of the units sold');
+  assert.ok(series[series.length - 1].cost <= afterSale.cost + 1e-9, 'and it stays down');
+});
+
+test('a hand-added holding keeps its whole position before a later trade', () => {
+  // A fund entered by hand has no opening trade, so the part of the position the
+  // trades do not explain is held from the start; the months before a top-up must
+  // not show a position the user never had as empty.
+  const fund = {
+    id: 'h_hand2', accountId: data.accounts[0].id, kind: 'Fund', symbol: 'HAN',
+    name: 'Hand then topped', qty: 15, avg: 100, price: 100, currency: 'GBP',
+  };
+  const topUp = {
+    id: 'tr_h2', holdingId: 'h_hand2', date: '2026-09-01', side: 'Buy',
+    qty: 5, price: 100, currency: 'GBP', fee: 0, fxRate: 1, cash: -500,
+  };
+  const d = { ...data, holdings: [...data.holdings, fund], trades: [topUp, ...(data.trades ?? [])] };
+  const series = performanceSeries(d, [fund]);
+  // Before the top-up the £1,000 unexplained position is already there.
+  const early = series.find((p) => p.date === '2026-09-01');
+  assert.equal(early.cost, 1500, 'the whole £1,500 position, 10 unexplained + 5 bought');
+  assert.equal(early.value, 1500, 'counted at its cost when price equals cost');
+});
+
+function toppedHolding(d, id) {
+  return d.holdings.find((h) => h.id === id);
+}
+
 
 /* ---------------- holdings grouped by kind ---------------- */
 

@@ -917,6 +917,19 @@ Consequences built to:
   continuously; there is no toggle to switch them off. The key that a provider
   needs is held on-device and sent only to that provider; there is no server, so
   the app cannot hide a key for the user.
+- **A rate change applies forward only — it never restates the past.** A fund or
+  money-market rate is a fact that holds for a span, so changing it must not move
+  the interest already posted. The holding carries a dated `rateChanges` schedule
+  (`rate` is the figure in force now; the schedule holds the earlier ones), and
+  `rateAt` reads the rate in force on a given day. Interest for a past period is
+  worked out at the rate that held *then*, so the entries already posted recompute
+  to the same figure and reconciliation leaves them alone — the exact mirror of
+  how a top-up earns only from its own day. The editor dates a change to today
+  (`updateHolding` passes `asOf`), the preview carries the same schedule the save
+  will write, and a change dated on the day income began (nothing accrued yet) or
+  corrected back to the current rate simply replaces the rate with no schedule
+  left behind. Do not go back to recomputing the whole span at the current rate:
+  that rewrites posted history, which is the bug this fixes.
 
 ### Logo and icons
 

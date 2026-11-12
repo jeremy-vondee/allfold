@@ -130,6 +130,19 @@ export interface Term {
     nothing rather than a value that has to be kept in step. */
 export type AutoPostFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
+/** A rate that took effect from a date — one entry in an income holding's rate
+    schedule. A rate is a fact that holds for a span, not one figure for all time:
+    a saver's bank moves the rate, and the interest already posted must not move
+    with it. Interest for a past period is worked out with the rate in force
+    *then*, so this is the rate analogue of a trade. */
+export interface RateChange {
+  /** ISO date the rate took effect. Interest for a period from this day on is
+      worked out at `rate`. */
+  from: string;
+  /** Annual rate in percent, from `from`. */
+  rate: number;
+}
+
 /** The auto-post choices a picker offers, in the order they are shown — the
     shortest first, so "daily" reads as the most frequent. */
 export const AUTO_POST_FREQUENCIES: readonly AutoPostFrequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
@@ -178,6 +191,13 @@ export interface Holding {
       Absent means the first day of the current year, so a fund entered without
       a start date still has a sane first posting rather than none. */
   rateStart?: string;
+  /** The rate history: the rate in force before the current one, each with the
+      day it took effect, oldest first. `rate` is the rate in force now; this
+      carries the figures that came before it. Absent means the rate has never
+      changed, so a holding entered with one rate and left alone stores nothing
+      extra — and a rate change applies from its own day, leaving the periods
+      already posted computed with the rate they had. */
+  rateChanges?: RateChange[];
   /** True when the income this holding earns is posted to the account as
       entries of its own, and how often. Absent means nothing is posted
       automatically: the holding just earns on paper. */

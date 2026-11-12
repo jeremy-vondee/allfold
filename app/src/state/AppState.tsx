@@ -669,7 +669,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     deleteWallet: (id) => apply((d) => deleteWalletOp(d, id)),
 
     addHolding: (input) => apply((d) => addHoldingOp(d, input)),
-    updateHolding: (id, patch) => apply((d) => updateHoldingOp(d, id, patch)),
+    // The rate change is dated to today, so it applies from today on and leaves
+    // the interest already posted for earlier periods exactly as it was.
+    updateHolding: (id, patch) =>
+      apply((d) => updateHoldingOp(d, id, patch, { asOf: ymd(data.today), fallbackStart: `${data.today.getFullYear()}-01-01` })),
     deleteHolding: (id) => apply((d) => deleteHoldingOp(d, id)),
     recordTrade: (input) => apply((d) => recordTradeOp(d, input)),
 

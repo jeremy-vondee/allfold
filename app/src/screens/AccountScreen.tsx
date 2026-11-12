@@ -58,8 +58,8 @@ export function AccountScreen({ id }: { id: string }) {
   // An account's stored balance is its **uninvested cash**, not what it is worth.
   // On an account that holds positions the two are different numbers, and calling
   // the cash figure "balance" made a funded account look nearly empty — the
-  // sterling account held £412.60 of cash and £12,659 of stock, and the screen
-  // showed the £412.60 as if that were the account. So the hero leads with the
+  // sterling account held £411.40 of cash and £12,659 of stock, and the screen
+  // showed the £411.40 as if that were the account. So the hero leads with the
   // total when there are holdings, and names the cash and the portfolio beneath
   // it. With no holdings the total *is* the cash, and the plain balance reads
   // better than a breakdown of one.

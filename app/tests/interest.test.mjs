@@ -11,7 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { POSTINGS_PER_YEAR, accruedInterest, dailyInterest, incomePlan, interestForPeriod, planForHolding, postingsDue, ytdInterest } from '../src/logic/interest.ts';
+import { POSTINGS_PER_YEAR, accruedInterest, costBasisAt, dailyInterest, incomePlan, interestForPeriod, planForHolding, postingsDue, rateAt, recordRateChange, ytdInterest } from '../src/logic/interest.ts';
 
 const base = { principal: 1200, faceValue: 1260, start: '2026-01-01', maturity: '2027-01-01' };
 
@@ -220,4 +220,262 @@ test('an income plan is exposed even when posting is off', () => {
   assert.equal(incomePlan({ id: 'h1', kind: 'Fund', qty: 100, avg: 10 }, '2026-01-01'), undefined);
   // A stock is never an income plan, rate or not.
   assert.equal(incomePlan({ id: 'h1', kind: 'Stock', qty: 100, avg: 10, rate: 5 }, '2026-01-01'), undefined);
+});
+
+/* ---------------- money added later ---------------- */
+
+const buy = (date, qty, price) => ({ id: `t${date}${qty}`, holdingId: 'h1', date, side: 'Buy', qty, price, currency: 'GBP', fee: 0, fxRate: 1, cash: 0 });
+
+test('a deposit earns only from its own day, not back over the months before', () => {
+  // £1,000 from January, topped up by £500 on 1 April. The first quarter earns
+  // on £1,000; only from April does the £1,500 count. A single principal for the
+  // whole span would overstate the earlier months.
+  const plan = {
+    principal: 1500, rate: 5, start: '2026-01-01', autoPost: 'monthly',
+    trades: [buy('2026-01-01', 100, 10), buy('2026-04-01', 50, 10)],
+  };
+  // 1 Jan -> 1 Apr is 90 days on £1,000; 1 Apr -> 1 Jul is 91 days on £1,500.
+  const expected = 1000 * 0.05 * (90 / 365) + 1500 * 0.05 * (91 / 365);
+  assert.ok(Math.abs(accruedInterest(plan, '2026-07-01') - expected) < 1e-9);
+  // The deposit does not backdate: accrued just before it is the small sum only.
+  assert.ok(Math.abs(accruedInterest(plan, '2026-04-01') - 1000 * 0.05 * (90 / 365)) < 1e-9);
+});
+
+test('a deposit leaves the postings before it untouched', () => {
+  // The whole point: adding money must not restate history. January's posting is
+  // the same before and after the April deposit.
+  const opening = buy('2026-01-01', 100, 10);
+  const deposit = buy('2026-04-01', 50, 10);
+  const before = { principal: 1000, rate: 5, start: '2026-01-01', autoPost: 'monthly', trades: [opening] };
+  const after = { principal: 1500, rate: 5, start: '2026-01-01', autoPost: 'monthly', trades: [opening, deposit] };
+  const jan = interestForPeriod(before, '2026-01-01', '2026-02-01');
+  assert.ok(Math.abs(interestForPeriod(after, '2026-01-01', '2026-02-01') - jan) < 1e-12);
+  assert.ok(Math.abs(jan - 1000 * 0.05 * (31 / 365)) < 1e-9);
+  // A later period uses the larger sum, so it is not simply the old figure.
+  assert.ok(interestForPeriod(after, '2026-04-01', '2026-05-01') > jan);
+});
+
+test('postings sum to the accrued figure even when a deposit lands mid-period', () => {
+  // A deposit inside a posting period earns from its own day within it, so the
+  // sum of the entries still equals the accrued figure exactly.
+  const plan = {
+    principal: 1500, rate: 5, start: '2026-01-01', autoPost: 'monthly',
+    trades: [buy('2026-01-01', 100, 10), buy('2026-02-15', 50, 10)],
+  };
+  const due = postingsDue(plan, '2026-05-01');
+  let posted = 0;
+  let prev = plan.start;
+  for (const d of due) {
+    posted += interestForPeriod(plan, prev, d);
+    prev = d;
+  }
+  assert.ok(Math.abs(posted - accruedInterest(plan, '2026-05-01')) < 1e-9);
+});
+
+test('a sell lowers the money at work from its own day', () => {
+  // Selling units takes their cost out of the basis, so interest after the sale
+  // is earned on less — the mirror of a deposit. The principal is the position
+  // now (50 units × £10), and the trades explain it, so nothing is "opening".
+  const plan = {
+    principal: 500, rate: 5, start: '2026-01-01', autoPost: 'monthly',
+    trades: [
+      buy('2026-01-01', 100, 10),
+      { id: 's1', holdingId: 'h1', date: '2026-04-01', side: 'Sell', qty: 50, price: 10, currency: 'GBP', fee: 0, fxRate: 1, cash: 0 },
+    ],
+  };
+  const expected = 1000 * 0.05 * (90 / 365) + 500 * 0.05 * (91 / 365);
+  assert.ok(Math.abs(accruedInterest(plan, '2026-07-01') - expected) < 1e-9);
+  assert.ok(Math.abs(costBasisAt(plan, '2026-04-01') - 500) < 1e-9);
+});
+
+test('a hand-added fund keeps its opening amount before a later top-up', () => {
+  // A fund entered by hand has no opening trade, so the part of the position the
+  // history does not explain is taken to have been held from the start; without
+  // that, the months before the top-up would earn nothing.
+  const plan = {
+    principal: 1500, rate: 5, start: '2026-01-01', autoPost: 'monthly',
+    trades: [buy('2026-04-01', 50, 10)], // £500 added; £1,000 unexplained
+  };
+  const expected = 1000 * 0.05 * (90 / 365) + 1500 * 0.05 * (91 / 365);
+  assert.ok(Math.abs(accruedInterest(plan, '2026-07-01') - expected) < 1e-9);
+});
+
+test('a position edited down by hand tracks the position, not the trades', () => {
+  // The trades still say £1,000 was paid, but the user has edited the position
+  // down to £500. The money at work must follow the position the user holds, so
+  // the unexplained part is subtracted rather than ignored.
+  const plan = {
+    principal: 500, rate: 5, start: '2026-01-01', autoPost: 'monthly',
+    trades: [buy('2026-01-01', 100, 10)],
+  };
+  assert.ok(Math.abs(costBasisAt(plan, '2026-03-01') - 500) < 1e-9);
+  assert.ok(Math.abs(accruedInterest(plan, '2026-04-01') - 500 * 0.05 * (90 / 365)) < 1e-9);
+});
+
+test('a plan with no trade history is the old constant principal', () => {
+  // No history (a fixed term, a fund with none) keeps every day on the one
+  // principal, so nothing that predates trades changes its figure.
+  const plan = { principal: 1000, rate: 5, start: '2026-01-01' };
+  assert.ok(Math.abs(accruedInterest(plan, '2026-04-01') - 1000 * 0.05 * (90 / 365)) < 1e-9);
+  assert.ok(Math.abs(dailyInterest(plan) - 1000 * 0.05 / 365) < 1e-12);
+});
+
+/* ---------------- a rate that changes ---------------- */
+
+test('the rate in force is the latest change on or before the day', () => {
+  const plan = {
+    principal: 1000, rate: 8, start: '2026-01-01',
+    rateChanges: [
+      { from: '2026-01-01', rate: 5 },
+      { from: '2026-04-01', rate: 8 },
+    ],
+  };
+  assert.equal(rateAt(plan, '2026-01-01'), 5);
+  assert.equal(rateAt(plan, '2026-03-31'), 5);
+  assert.equal(rateAt(plan, '2026-04-01'), 8, 'the change applies from its own day');
+  assert.equal(rateAt(plan, '2026-09-01'), 8);
+  // With no history the plan's own rate is the one in force throughout.
+  assert.equal(rateAt({ principal: 1000, rate: 5, start: '2026-01-01' }, '2026-09-01'), 5);
+});
+
+test('a rate change applies from its own day, not over the months before', () => {
+  // 5% from January, raised to 8% on 1 April. The first quarter earns at 5%;
+  // only from April does 8% count. A single rate for the whole span would
+  // restate the earlier months, which is the thing this fixes.
+  const plan = {
+    principal: 1000, rate: 8, start: '2026-01-01', autoPost: 'monthly',
+    rateChanges: [
+      { from: '2026-01-01', rate: 5 },
+      { from: '2026-04-01', rate: 8 },
+    ],
+  };
+  // 1 Jan -> 1 Apr is 90 days at 5%; 1 Apr -> 1 Jul is 91 days at 8%.
+  const expected = 1000 * 0.05 * (90 / 365) + 1000 * 0.08 * (91 / 365);
+  assert.ok(Math.abs(accruedInterest(plan, '2026-07-01') - expected) < 1e-9);
+  // Just before the change, only the old rate has counted.
+  assert.ok(Math.abs(accruedInterest(plan, '2026-04-01') - 1000 * 0.05 * (90 / 365)) < 1e-9);
+});
+
+test('the periods before a rate change recompute to the same figure', () => {
+  // The whole point: a January posting is the same before and after a change
+  // made in April, so reconciling leaves the entry alone.
+  const before = { principal: 1000, rate: 5, start: '2026-01-01', autoPost: 'monthly' };
+  const after = {
+    principal: 1000, rate: 8, start: '2026-01-01', autoPost: 'monthly',
+    rateChanges: [{ from: '2026-01-01', rate: 5 }, { from: '2026-04-01', rate: 8 }],
+  };
+  const jan = interestForPeriod(before, '2026-01-01', '2026-02-01');
+  assert.ok(Math.abs(interestForPeriod(after, '2026-01-01', '2026-02-01') - jan) < 1e-12);
+  assert.ok(Math.abs(jan - 1000 * 0.05 * (31 / 365)) < 1e-9);
+  // A later period uses the new rate, so it is not simply the old figure.
+  assert.ok(interestForPeriod(after, '2026-04-01', '2026-05-01') > jan);
+});
+
+test('the day figure reads the rate in force on the day asked', () => {
+  const plan = {
+    principal: 1000, rate: 8, start: '2026-01-01',
+    rateChanges: [{ from: '2026-01-01', rate: 5 }, { from: '2026-04-01', rate: 8 }],
+  };
+  assert.ok(Math.abs(dailyInterest(plan, '2026-02-01') - 1000 * 0.05 / 365) < 1e-12);
+  assert.ok(Math.abs(dailyInterest(plan, '2026-05-01') - 1000 * 0.08 / 365) < 1e-12);
+});
+
+test('a rate change and a deposit can land in the same span', () => {
+  // The money at work and the rate both step, so a span is split at both kinds
+  // of date: 1 Jan -> 1 Apr on £1,000 at 5%, then 1 Apr -> 1 Jul on £1,500 at 8%.
+  const plan = {
+    principal: 1500, rate: 8, start: '2026-01-01', autoPost: 'monthly',
+    rateChanges: [{ from: '2026-01-01', rate: 5 }, { from: '2026-04-01', rate: 8 }],
+    trades: [buy('2026-01-01', 100, 10), buy('2026-04-01', 50, 10)],
+  };
+  const expected = 1000 * 0.05 * (90 / 365) + 1500 * 0.08 * (91 / 365);
+  assert.ok(Math.abs(accruedInterest(plan, '2026-07-01') - expected) < 1e-9);
+});
+
+test('postings sum to the accrued figure across a rate change', () => {
+  // The accrued figure and the sum of the entries still agree when the rate
+  // changes, because both are measured by the same span walker.
+  const plan = {
+    principal: 1000, rate: 8, start: '2026-01-01', autoPost: 'monthly',
+    rateChanges: [{ from: '2026-01-01', rate: 5 }, { from: '2026-04-01', rate: 8 }],
+  };
+  const due = postingsDue(plan, '2026-07-01');
+  let posted = 0;
+  let prev = plan.start;
+  for (const d of due) {
+    posted += interestForPeriod(plan, prev, d);
+    prev = d;
+  }
+  assert.ok(Math.abs(posted - accruedInterest(plan, '2026-07-01')) < 1e-9);
+});
+
+test('recording a rate change dates it and keeps the earlier rate', () => {
+  const fund = {
+    id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01',
+  };
+  const changed = recordRateChange(fund, 12, '2026-02-01');
+  assert.equal(changed.rate, 12);
+  assert.deepEqual(changed.rateChanges, [
+    { from: '2026-01-01', rate: 6 },
+    { from: '2026-02-01', rate: 12 },
+  ]);
+});
+
+test('recording the same rate changes nothing', () => {
+  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
+  assert.equal(recordRateChange(fund, 6, '2026-02-01'), fund);
+});
+
+test('a rate change on the day income began replaces the rate, with no schedule', () => {
+  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-02-01' };
+  const changed = recordRateChange(fund, 9, '2026-02-01');
+  assert.equal(changed.rate, 9);
+  assert.equal(changed.rateChanges, undefined);
+});
+
+test('a rate corrected back to the one in force drops the change', () => {
+  // Raise 6% to 12% in February, then correct it back to 6% the same day: the
+  // schedule should read as though the rate never moved.
+  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
+  const raised = recordRateChange(fund, 12, '2026-02-01');
+  const back = recordRateChange(raised, 6, '2026-02-01');
+  assert.equal(back.rate, 6);
+  assert.equal(back.rateChanges, undefined);
+});
+
+test('a second rate change appends to the schedule', () => {
+  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
+  const first = recordRateChange(fund, 8, '2026-02-01');
+  const second = recordRateChange(first, 5, '2026-05-01');
+  assert.equal(second.rate, 5);
+  assert.deepEqual(second.rateChanges, [
+    { from: '2026-01-01', rate: 6 },
+    { from: '2026-02-01', rate: 8 },
+    { from: '2026-05-01', rate: 5 },
+  ]);
+  // The rate in force reads correctly across all three spans.
+  const plan = { principal: 1000, start: '2026-01-01', rate: 5, rateChanges: second.rateChanges };
+  assert.equal(rateAt(plan, '2026-01-15'), 6);
+  assert.equal(rateAt(plan, '2026-03-15'), 8);
+  assert.equal(rateAt(plan, '2026-06-15'), 5);
+});
+
+test('recording a rate with no day to hand replaces the rate outright', () => {
+  // A caller with no asOf cannot date the change, so the rate applies to the
+  // whole span — the behaviour a backfill or a test wants.
+  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
+  const changed = recordRateChange(fund, 9);
+  assert.equal(changed.rate, 9);
+  assert.equal(changed.rateChanges, undefined);
+});
+
+test('incomePlan carries the rate schedule into the plan', () => {
+  const fund = {
+    id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 8, rateStart: '2026-01-01',
+    rateChanges: [{ from: '2026-01-01', rate: 5 }, { from: '2026-04-01', rate: 8 }],
+  };
+  const plan = incomePlan(fund, '2026-01-01');
+  assert.deepEqual(plan.rateChanges, fund.rateChanges);
+  assert.equal(rateAt(plan, '2026-02-01'), 5);
+  assert.equal(rateAt(plan, '2026-05-01'), 8);
 });
