@@ -392,7 +392,7 @@ function buildInterestPostings(): Transaction[] {
   return out;
 }
 
-export const INTEREST_POSTINGS: Transaction[] = buildInterestPostings();
+const INTEREST_POSTINGS: Transaction[] = buildInterestPostings();
 
 export const TRANSACTIONS: Transaction[] = [...TX_BASE, ...INTEREST_POSTINGS];
 
