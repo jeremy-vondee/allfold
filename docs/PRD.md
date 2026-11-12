@@ -60,7 +60,11 @@ cloud.
   own currency, marked paid when the money arrives. Shown beside planned payments,
   on by default. The "who still owes me, and when is it due?" answer, per
   currency — a pound invoice and a naira invoice are never summed into one
-  figure.
+  figure. Any invoice can be **saved as a PDF** to send to the person who owes
+  you: a clean one-page document with the amount, the due date and a note, and
+  the issuer's own name if they have given one. The PDF is written in the browser
+  with no server and no library — the same way the app writes a backup — so it
+  works offline like everything else.
 - **Reports** — spending by category, a monthly trend, per-currency totals,
   period comparison, a cash-flow forecast. The window is the named periods (this
   month, last month, last 3/6/12 months, this year, last year, all time) or a

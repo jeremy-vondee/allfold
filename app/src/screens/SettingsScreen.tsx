@@ -299,6 +299,20 @@ export function SettingsScreen() {
         </View>
       </Card>
 
+      <SectionHead title="YOUR DETAILS" />
+      <Card>
+        <Text style={[s.title, { color: p.text }]}>Your name</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          Written at the top of an invoice you save as a PDF to send on. Optional — leave it
+          blank and the invoice still carries everything the person who owes you needs.
+        </Text>
+        <TextField
+          value={app.settings.issuerName}
+          onChangeText={(v) => app.setSetting('issuerName', v)}
+          placeholder="e.g. Your name or business"
+        />
+      </Card>
+
       <SectionHead title="LIVE PRICES" />
       <Card>
         <Text style={[s.title, { color: p.text }]}>Market prices are always on</Text>

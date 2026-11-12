@@ -561,6 +561,17 @@ They do no I/O and read no React state, so they are tested directly in
   on the **Budgets** tab, beside planned payments, with a per-currency "owed"
   total (never one converted figure) and overdue debts flagged — on by default, not
   behind a setting.
+- **An invoice can be saved as a PDF to send on.** `logic/invoicePdf.ts` writes a
+  one-page A4 document by hand — no library and no server, the same ethos as
+  `xlsx.ts` and the import samples, so it works offline. It is pure and DOM-free:
+  it returns `Uint8Array` bytes, and the screen hands them to `saveFile`. Text is
+  drawn in a base-14 Helvetica with WinAnsi encoding, so a currency symbol that is
+  not in WinAnsi (₦, ₹, ₾ …) falls back to the ISO code rather than being dropped
+  or mangled. The document carries the issuer's name when they have given one
+  (Settings › Your name), the payee, the amount in the invoice's own currency, the
+  due date, whether it is settled, and the note. The invoice is a *record*, so the
+  PDF never invents a business identity, tax or sequential numbering the app does
+  not have.
 
 ## The design reference is the source of truth — with one exception
 

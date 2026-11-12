@@ -15,6 +15,7 @@
 | 4 | Multi-currency: rates, conversion, per-currency ledgers | done |
 | 5 | Budgets and planned payments | done |
 | 5a | Invoices — who owes you, mark paid, beside planned payments | done |
+| 5b | An invoice saved as a PDF to send on (written by hand, no library) | done |
 | 6 | Reports and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |
