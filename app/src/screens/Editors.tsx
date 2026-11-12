@@ -1142,7 +1142,16 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   const incPrincipal = fields.units ? num(qty) * num(avg) : num(amount);
   const incPlan: InterestPlan | undefined =
     incomeMode && Number.isFinite(incRateV) && Number.isFinite(incPrincipal) && incPrincipal > 0
-      ? { principal: incPrincipal, rate: incRateV, start: incStart, autoPost: incAutoPost }
+      ? {
+          principal: incPrincipal,
+          rate: incRateV,
+          start: incStart,
+          autoPost: incAutoPost,
+          // Editing a fund that was topped up, the preview reads its history so
+          // the accrued figure matches the holding screen rather than assuming a
+          // single principal for the whole span.
+          ...(existing ? { trades: (app.data.trades ?? []).filter((t) => t.holdingId === existing.id).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) } : {}),
+        }
       : undefined;
   const termCurrency: CurrencyCode = existing?.currency ?? picked?.currency ?? (app.primaryCurrency as CurrencyCode);
   const tPrincipalV = num(tPrincipal);
@@ -1695,11 +1704,11 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
             <View style={[s.termBox, { backgroundColor: p.surface2, borderColor: p.border }]}>
               <Text style={[s.locked, { color: p.text2 }]}>Earns a day</Text>
               <Text style={[s.termBig, { color: p.text }]}>
-                {figure(dailyInterest(incPlan), termCurrency, ROW_ROOM)}
+                {figure(dailyInterest(incPlan, ymd(app.data.today)), termCurrency, ROW_ROOM)}
               </Text>
               <Text style={[s.locked, { color: p.text2 }]}>
                 {figure(accruedInterest(incPlan, ymd(app.data.today)), termCurrency, ROW_ROOM)} accrued since {incStart} ·{' '}
-                {figure(dailyInterest(incPlan) * 365, termCurrency, ROW_ROOM)} a year at {incRateV.toFixed(2)}%
+                {figure(dailyInterest(incPlan, ymd(app.data.today)) * 365, termCurrency, ROW_ROOM)} a year at {incRateV.toFixed(2)}%
               </Text>
             </View>
           ) : null}

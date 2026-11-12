@@ -56,12 +56,13 @@ export function HoldingScreen({ id }: { id: string }) {
   // calculation — what it has earned so far and what it earns a day. Without it
   // the rate can be set and the schedule turned on with nothing appearing to
   // happen, which is exactly the "the calculation for daily isn't showing"
-  // complaint. Measured from the same plan the poster uses, so the two agree.
+  // complaint. Measured from the same plan the poster uses, so the two agree —
+  // including the holding's trades, so money added later earns only from its date.
   const plan = isIncomeKind(h.kind)
-    ? incomePlan(h, `${data.today.getFullYear()}-01-01`)
+    ? incomePlan(h, `${data.today.getFullYear()}-01-01`, data.trades ?? [])
     : undefined;
   const accrued = plan ? accruedInterest(plan, ymd(data.today)) : 0;
-  const perDay = plan ? dailyInterest(plan) : 0;
+  const perDay = plan ? dailyInterest(plan, ymd(data.today)) : 0;
   // The rate's own year-to-date figure — what the quoted rate has earned since
   // the start of the calendar year, or the plan's own start when that is later.
   const ytd = plan ? ytdInterest(plan, ymd(data.today)) : 0;

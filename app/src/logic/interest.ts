@@ -26,7 +26,7 @@
    record, so the app posts any date that has fallen due and has no entry yet, and
    stays correct even if it was closed for a while. */
 
-import type { AutoPostFrequency, Holding, HoldingKind, RateType } from '../types.ts';
+import type { AutoPostFrequency, Holding, HoldingKind, RateType, Trade } from '../types.ts';
 import { addDays, parseYmd, ymd } from './finance.ts';
 
 /** The kinds that earn a yield rather than only moving with a quote: a fund and a
@@ -42,7 +42,14 @@ export function isIncomeKind(kind: HoldingKind): boolean {
 /** What the interest arithmetic needs, from either a fixed-term holding (a
     `Term`) or an open-ended income holding (a fund or money-market line): an
     amount earning a rate from a date, on a posting schedule. A `Term` fits as it
-    stands; an income holding is measured from its invested cost. */
+    stands; an income holding is measured from its invested cost.
+
+    `trades` is what makes a fund's interest follow the money rather than a single
+    figure: money added later earns only from the day it lands, so the amount
+    earning interest is a step function of the date, not one constant. Absent (or
+    empty) means the position never changed — a fixed term, or a fund entered by
+    hand with no history — and the principal is `qty × avg` for the whole span, as
+    before. */
 export interface InterestPlan {
   principal: number;
   rate?: number;
@@ -52,6 +59,9 @@ export interface InterestPlan {
       so postings run up to the as-of date instead. */
   maturity?: string;
   autoPost?: AutoPostFrequency;
+  /** The holding's trade history, so a later deposit is not backdated. Sorted by
+      date ascending when present. */
+  trades?: Trade[];
 }
 
 /** How many postings there are in a year at each frequency. */
@@ -62,37 +72,122 @@ export const POSTINGS_PER_YEAR: Record<AutoPostFrequency, number> = {
   yearly: 1,
 };
 
-/** The amount posted on one date: the principal at the stated annual rate for the
-    days since the previous posting. Simple interest over the period, so a weekly
-    posting pays a fifty-second of the year and a monthly one a twelfth. Returns
-    zero when the plan has no usable rate, principal or dates. */
+/** The cost basis the recorded trades build by `date`, by average cost: a buy adds
+    what it paid, a sell removes the running average for the units it takes out. */
+function tradedBasisAt(trades: Trade[], date: string): number {
+  let qty = 0;
+  let basis = 0;
+  for (const t of trades) {
+    if (t.date > date) break;
+    if (t.side === 'Buy') {
+      qty += t.qty;
+      basis += t.qty * t.price;
+    } else if (qty > 0) {
+      const sold = Math.min(t.qty, qty);
+      basis -= (basis / qty) * sold;
+      qty -= sold;
+    }
+  }
+  return basis > 0 ? basis : 0;
+}
+
+/** The money at work on a date: the cost of the units held then.
+
+    A fund that was topped up earns on the smaller sum until the deposit lands and
+    the larger one after, so the amount is stepped by the trade history rather than
+    fixed at today's `qty × avg`. A buy adds what it paid, a sell removes the
+    average cost of the units sold — the same average-cost basis the holding's own
+    `avg` is built on, so the two never disagree.
+
+    A holding entered by hand has no opening trade, so the part of the position the
+    history does not account for is taken to have been bought at the plan's start:
+    without it, a hand-added fund topped up later would earn nothing before the
+    top-up. With no history at all (a fixed term, a fund with none) the basis is
+    the plan's principal for every date, which is the old constant behaviour. */
+export function costBasisAt(plan: InterestPlan, date: string): number {
+  const trades = plan.trades;
+  if (!trades || trades.length === 0) return plan.principal;
+  // What the trades leave unexplained, held from the start: the position the
+  // holding shows beyond what the recorded trades built. It can be negative — a
+  // position edited down by hand is less than the trades that built it — and the
+  // offset then subtracts the difference from every date, so the basis tracks the
+  // position the user actually holds rather than the trades alone.
+  const opening = plan.principal - tradedBasisAt(trades, '9999-12-31');
+  const basis = tradedBasisAt(trades, date) + opening;
+  return basis > 0 ? basis : 0;
+}
+
+/** Interest earned over a span, where the money at work may change within it.
+
+    The span is walked in stretches divided by the dates the basis changes, each
+    stretch earning on the sum in force across it. Reading the basis at the start
+    of each stretch is what makes a deposit earn only from its own day and leaves
+    the earlier days alone — and it is the one convention every caller shares, so
+    the accrued figure and the sum of the postings are equal by construction.
+    With no history the basis is the plan's principal throughout, which is the old
+    constant behaviour. */
+function interestOverSpan(plan: InterestPlan, from: string, to: string): number {
+  if (plan.rate === undefined || to <= from) return 0;
+  const rate = plan.rate / 100;
+  const trades = plan.trades ?? [];
+  const changes = trades
+    .filter((t) => t.date > from && t.date < to)
+    .map((t) => t.date)
+    .sort();
+  let total = 0;
+  let cursor = from;
+  for (const date of [...changes, to]) {
+    const basis = costBasisAt(plan, cursor);
+    const span = daysBetween(cursor, date);
+    if (basis > 0 && span !== undefined && span > 0) total += basis * rate * (span / 365);
+    cursor = date;
+  }
+  return total;
+}
+
+/** The amount posted on one date: the money at work over the period, at the
+    stated annual rate for the days in it. Simple interest over the period, so a
+    weekly posting pays a fifty-second of the year and a monthly one a twelfth.
+    Returns zero when the plan has no usable rate, principal or dates.
+
+    A deposit landing inside the period earns from its own day within it, so the
+    posting covering the deposit is the sum of the days before and after, not a
+    whole period on the larger sum. */
 export function interestForPeriod(plan: InterestPlan, periodStart: string, periodEnd: string): number {
-  if (!plan.autoPost || plan.rate === undefined || plan.principal <= 0) return 0;
-  const span = daysBetween(periodStart, periodEnd);
-  if (span === undefined || span <= 0) return 0;
-  return plan.principal * (plan.rate / 100) * (span / 365);
+  if (!plan.autoPost) return 0;
+  return interestOverSpan(plan, periodStart, periodEnd);
 }
 
 /** The interest earned from the start up to `asOf`, capped at maturity — what the
     holding has earned on paper so far, whether or not it has been posted to the
     account. Simple interest over the whole span, so it agrees with the sum of the
     individual postings (see `interestForPeriod`) rather than compounding on top
-    of them. Zero before the start date or when there is no rate or principal. */
+    of them. Zero before the start date or when there is no rate or principal.
+
+    Where the money at work changed — a fund that was topped up — the span is
+    walked in steps, each day's slice earning on the sum in force then, so a later
+    deposit does not backdate its interest over the earlier months. */
 export function accruedInterest(plan: InterestPlan, asOf: string): number {
-  if (plan.rate === undefined || plan.principal <= 0) return 0;
+  if (plan.rate === undefined) return 0;
   const end = plan.maturity && plan.maturity < asOf ? plan.maturity : asOf;
-  const span = daysBetween(plan.start, end);
-  if (span === undefined || span <= 0) return 0;
-  return plan.principal * (plan.rate / 100) * (span / 365);
+  if (end <= plan.start) return 0;
+  return interestOverSpan(plan, plan.start, end);
 }
 
-/** The interest earned in one day: the principal at the annual rate over a single
-    day. This is the figure the "per day" line shows, and it is the same whether
-    the posting schedule is daily, weekly or monthly — the schedule says when the
-    money lands, not how fast it accrues. Zero when there is no rate or principal. */
-export function dailyInterest(plan: InterestPlan): number {
-  if (plan.rate === undefined || plan.principal <= 0) return 0;
-  return plan.principal * (plan.rate / 100) / 365;
+/** The interest earned in one day: the money at work at the annual rate over a
+    single day. This is the figure the "per day" line shows, and it is the same
+    whether the posting schedule is daily, weekly or monthly — the schedule says
+    when the money lands, not how fast it accrues. Zero when there is no rate or no
+    money at work.
+
+    `asOf` is the day to read the money at work on, so a fund topped up reads the
+    larger sum once the deposit has landed. Omitted, it falls back to the plan's
+    own principal, which is the figure for a position with no history. */
+export function dailyInterest(plan: InterestPlan, asOf?: string): number {
+  if (plan.rate === undefined) return 0;
+  const basis = costBasisAt(plan, asOf ?? plan.start);
+  if (basis <= 0) return 0;
+  return basis * (plan.rate / 100) / 365;
 }
 
 /** The interest earned so far in the calendar year `asOf` falls in — from 1
@@ -146,7 +241,7 @@ export function firstPeriodStart(plan: InterestPlan): string {
     a fixed-term holding uses its terms, an income holding (a fund, a money-market
     line) is measured from its invested cost — `qty × avg` — from the date income
     began, or the fallback when the user gave none. */
-export function planForHolding(h: Holding, fallbackStart: string): InterestPlan | undefined {
+export function planForHolding(h: Holding, fallbackStart: string, trades: Trade[] = []): InterestPlan | undefined {
   if (h.term) {
     if (!h.term.autoPost) return undefined;
     return {
@@ -159,7 +254,7 @@ export function planForHolding(h: Holding, fallbackStart: string): InterestPlan 
     };
   }
   if (isIncomeKind(h.kind) && h.autoPost) {
-    return incomePlan(h, fallbackStart);
+    return incomePlan(h, fallbackStart, trades);
   }
   return undefined;
 }
@@ -169,15 +264,21 @@ export function planForHolding(h: Holding, fallbackStart: string): InterestPlan 
     posting turned off still shows what it has earned — the editor promises it
     "still earns on paper", and a promise with no figure behind it is the
     calculation that "isn't showing". Undefined for a kind that is not an income
-    holding, or one with no rate to accrue. */
-export function incomePlan(h: Holding, fallbackStart: string): InterestPlan | undefined {
+    holding, or one with no rate to accrue.
+
+    `trades` is the holding's own history, so the money at work follows what was
+    actually paid in and a later deposit earns only from its own date. Sorted
+    oldest-first here, because the store keeps trades newest-first. */
+export function incomePlan(h: Holding, fallbackStart: string, trades: Trade[] = []): InterestPlan | undefined {
   if (!isIncomeKind(h.kind) || h.rate === undefined) return undefined;
+  const own = trades.filter((t) => t.holdingId === h.id);
   return {
     principal: h.qty * h.avg,
     rate: h.rate,
     rateType: h.rateType,
     start: h.rateStart ?? fallbackStart,
     autoPost: h.autoPost,
+    ...(own.length ? { trades: [...own].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) } : {}),
   };
 }
 

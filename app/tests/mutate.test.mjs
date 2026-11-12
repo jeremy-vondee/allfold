@@ -1621,6 +1621,41 @@ test('switching a fund from daily to monthly replaces its daily entries', () => 
   assert.ok(Math.abs(posted[0].amount - 5.1) < 0.01, `posted ${posted[0].amount}`);
 });
 
+test('a top-up does not restate the postings made before it', () => {
+  // The complaint this whole change answers: adding money to a fund must not
+  // rewrite what earlier months earned. Post January on £1,000, then buy £500
+  // more in April and reconcile — January's entry is left exactly as it was,
+  // and only the periods from the deposit on earn on the larger sum.
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 5, rateType: 'AER',
+      rateStart: '2026-01-01', autoPost: 'monthly',
+    },
+  ];
+  d.trades = [
+    { id: 'tr_open', holdingId: 'h_fund', date: '2026-01-01', side: 'Buy', qty: 100, price: 10, currency: 'GBP', fee: 0, fxRate: 1, cash: -1000 },
+  ];
+  const jan = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const janEntry = jan.transactions.find((t) => t.auto);
+  assert.ok(Math.abs(janEntry.amount - 1000 * 0.05 * (31 / 365)) < 0.01, `jan ${janEntry.amount}`);
+
+  // Buy £500 more on 1 April, through the same path the app uses.
+  const topped = ok(recordTrade(jan, {
+    accountId: 'a_inv', holdingId: 'h_fund', side: 'Buy', qty: 50, price: 10, date: '2026-04-01',
+  })).data;
+  // Post up to 1 May: February and March are the small sum, April onward larger.
+  const next = ok(postDueInterest(topped, 'h_fund', '2026-05-01', '2026-01-01')).data;
+  const posted = next.transactions.filter((t) => t.auto).sort((a, b) => (a.date < b.date ? -1 : 1));
+  // January's entry is untouched by the deposit.
+  assert.ok(Math.abs(posted[0].amount - janEntry.amount) < 0.01, `jan was ${janEntry.amount}, now ${posted[0].amount}`);
+  // April, the month the deposit landed, earns on the larger £1,500.
+  const april = posted.find((t) => t.date === '2026-05-01');
+  assert.ok(Math.abs(april.amount - 1500 * 0.05 * (30 / 365)) < 0.01, `april ${april.amount}`);
+});
+
 test('changing a fund\'s rate rewrites its posted entries', () => {
   const d = fixture();
   d.holdings = [

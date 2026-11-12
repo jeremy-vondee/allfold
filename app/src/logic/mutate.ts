@@ -1020,7 +1020,10 @@ export function postDueInterest(d: LoadedData, holdingId: string, asOf: string, 
 
   // What the schedule says should be there now, keyed the same way the entries
   // are. A frequency change rebuilds this from scratch, so stale entries fall out.
-  const plan = planForHolding(holding, fallbackStart);
+  // The holding's own trades go in, so a fund that was topped up pays the earlier
+  // postings on the smaller sum and only the later ones on the larger — a deposit
+  // does not restate the months before it.
+  const plan = planForHolding(holding, fallbackStart, d.trades ?? []);
   const schedule = plan ? postingsDue(plan, asOf) : [];
   const want = new Map<string, number>();
   for (let i = 0; i < schedule.length; i++) {
