@@ -922,7 +922,8 @@ test('performanceSeries is ordered by date and holds a known price between trade
   // flat: every point after the buy and before today carries the same value.
   const aapl = data.holdings.find((h) => h.symbol === 'AAPL');
   const aaplSeries = performanceSeries(data, [aapl]);
-  assert.equal(aaplSeries[0].date, '2026-03-04', 'the series starts at the buy');
+  const aaplBuy = data.trades.find((t) => t.holdingId === aapl.id);
+  assert.equal(aaplSeries[0].date, aaplBuy.date, 'the series starts at the buy');
   assert.equal(aaplSeries.length, 2, 'one trade and today: two points');
 });
 
@@ -1071,4 +1072,63 @@ test('a kind with one holding is still its own group', () => {
   assert.equal(groups.length, 1);
   assert.equal(groups[0].kind, 'Crypto');
   assert.equal(groups[0].holdings.length, 1);
+});
+
+/* ---------------- the demo exercises the recent features ---------------- */
+
+test('the demo investment history spans about two years, not one quarter', () => {
+  // The demo is the only place the app is seen working before a user has data of
+  // their own, so its history has to reach back far enough that the year-over-year
+  // and "last year" windows have something to show. Trades used to start six
+  // months before today, which made every multi-year window look like the same
+  // few months. Two years is the floor.
+  const first = [...data.trades].sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+  const spanDays = (data.today.getTime() - new Date(`${first.date}T00:00:00Z`).getTime()) / 86_400_000;
+  assert.ok(spanDays > 700, `the oldest trade is ${Math.round(spanDays)} days back; want more than 700`);
+});
+
+test('the demo income holdings carry a rate history, so a rate move is visible', () => {
+  // A single `rate` is one figure for all time; the forward-only rate change is
+  // only exercised when a holding carries a `rateChanges` history with more than
+  // one entry. The demo must ship that, or the feature has nothing to show.
+  const withHistory = data.holdings.filter((h) => (h.rateChanges?.length ?? 0) > 1);
+  assert.ok(withHistory.length >= 1, 'at least one income holding has moved its rate');
+  for (const h of withHistory) {
+    const froms = h.rateChanges.map((c) => c.from);
+    assert.deepEqual(froms, [...froms].sort(), `${h.symbol} rate changes are in date order`);
+    assert.equal(h.rateChanges[0].from, h.rateStart, `${h.symbol} starts its history at rateStart`);
+  }
+});
+
+test('the demo posts interest, so the holding screen is not empty', () => {
+  // The posted-interest section only fills when there are entries the app wrote
+  // itself (they carry an `auto` key). The demo generates them from the same
+  // arithmetic the app posts with, so this pins both that they exist and that
+  // they are keyed the way the poster keys them.
+  const posted = data.transactions.filter((t) => t.auto);
+  assert.ok(posted.length > 0, 'the demo has posted some interest');
+  const incomeIds = new Set(
+    data.holdings.filter((h) => h.autoPost && !h.term).map((h) => h.id),
+  );
+  assert.ok(incomeIds.size > 0, 'the demo has a holding set to post');
+  for (const t of posted) {
+    const holdingId = t.auto.split(':')[0];
+    assert.ok(incomeIds.has(holdingId), `posted entry belongs to an auto-post holding (${t.auto})`);
+    assert.ok(t.amount > 0, 'posted interest is a credit');
+  }
+});
+
+test('the demo cash account balance includes the interest it has posted', () => {
+  // A posted entry moves the account balance. The seed has to carry the same
+  // money, or the demo's cash would be short by exactly what it has paid out and
+  // its own figures would not add up.
+  const account = data.accounts.find((a) => a.id === 'a_stocks');
+  const posted = data.transactions.filter((t) => t.auto && t.accountId === account.id);
+  const credited = posted.reduce((s, t) => s + t.amount, 0);
+  assert.ok(credited > 0, 'the investment account has posted interest');
+  // The balance is the base plus that interest; the base is a clean figure, so the
+  // balance carries the credited pennies. Read it back: the two differ by exactly
+  // the credited amount, to the penny.
+  const base = 411.4;
+  assert.ok(Math.abs(account.balance - (base + credited)) < 0.005, 'balance is base plus posted interest');
 });

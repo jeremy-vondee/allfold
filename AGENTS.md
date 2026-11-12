@@ -423,6 +423,20 @@ Two gotchas found while testing:
   donut are all exercised by the seed rather than only by a test fixture. Demo
   holdings equal the sum of demo trades — add a trade with a holding, not just a
   holding, or the position and its history disagree.
+- **The demo exercises the income features, over about two years.** The
+  investment history starts ~2 years before `DEMO_TODAY` (not one quarter), so the
+  multi-year and "last year" windows have something to show. HSBC-G and CSH2 carry
+  a **`rateChanges` history** (a forward-only rate move), `autoPost: 'monthly'`,
+  and a `rateStart` two years back. Their posted interest is **generated in
+  `demo.ts` by the same arithmetic the app posts with** (`planForHolding` +
+  `postingsDue` + `interestForPeriod`), never typed by hand — a hand-written
+  figure would drift from the calculation. Because every due date is already
+  posted, the app's own poster finds nothing to add on load, so the seed stays
+  untouched (the "Sample data" banner keeps showing and opening the app is not a
+  write). The posted money is **credited to the investment account's balance** in
+  `ACCOUNTS` (built after the postings), or the demo's own figures would not add
+  up. Changing a rate, a `rateStart`, a trade date or an `autoPost` in the demo
+  therefore changes the seed's balances — rebuild and re-check the finance tests.
 - **Two ways to start over, and they are not the same thing.** `startEmpty`
   (AppState) replaces the ledger with an empty one and keeps the currency
   preferences — the "Start fresh" button on the Wallets sample banner, and the
