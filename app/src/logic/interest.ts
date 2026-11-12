@@ -95,6 +95,21 @@ export function dailyInterest(plan: InterestPlan): number {
   return plan.principal * (plan.rate / 100) / 365;
 }
 
+/** The interest earned so far in the calendar year `asOf` falls in — from 1
+    January, or the plan's own start when that is later, up to `asOf`, capped at
+    maturity. The year-to-date figure a saver reads against the quoted rate when
+    the frame is the calendar year rather than the term. Measured as the
+    difference of two accruals, so it never counts a day before the plan began
+    and never runs past maturity, and it agrees with `accruedInterest`.
+
+    The baseline is 1 January itself, not 31 December: a day's interest accrues
+    over the span up to that date, so subtracting the accrual at 1 January leaves
+    exactly the days of this year. */
+export function ytdInterest(plan: InterestPlan, asOf: string): number {
+  const year = parseYmd(asOf).getFullYear();
+  return accruedInterest(plan, asOf) - accruedInterest(plan, `${year}-01-01`);
+}
+
 /** The dates interest is posted on, from `start` forward at the plan's frequency,
     up to and including any date on or before `asOf` and never past maturity (or,
     for an open-ended plan, never past `asOf`).

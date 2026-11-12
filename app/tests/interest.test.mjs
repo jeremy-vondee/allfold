@@ -11,7 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { POSTINGS_PER_YEAR, accruedInterest, dailyInterest, incomePlan, interestForPeriod, planForHolding, postingsDue } from '../src/logic/interest.ts';
+import { POSTINGS_PER_YEAR, accruedInterest, dailyInterest, incomePlan, interestForPeriod, planForHolding, postingsDue, ytdInterest } from '../src/logic/interest.ts';
 
 const base = { principal: 1200, faceValue: 1260, start: '2026-01-01', maturity: '2027-01-01' };
 
@@ -163,6 +163,32 @@ test('accrued interest is capped at maturity', () => {
   const atMaturity = accruedInterest(plan, '2026-04-01');
   assert.ok(Math.abs(accruedInterest(plan, '2027-01-01') - atMaturity) < 1e-12);
   assert.ok(Math.abs(atMaturity - 1200 * 0.05 * (90 / 365)) < 1e-9);
+});
+
+test('year-to-date interest counts only this calendar year', () => {
+  // A plan that began last year has accrued far more than this year's share;
+  // the YTD figure is the part earned since 1 January, not the whole accrual.
+  const plan = { principal: 1000, rate: 5, start: '2025-06-01' };
+  const expected = 1000 * 0.05 * (31 / 365); // 1 Jan -> 1 Feb, 31 days
+  assert.ok(Math.abs(ytdInterest(plan, '2026-02-01') - expected) < 1e-9);
+  assert.ok(ytdInterest(plan, '2026-02-01') < accruedInterest(plan, '2026-02-01'));
+});
+
+test('year-to-date interest starts at the plan, not before it', () => {
+  // A plan that begins mid-year counts from its own start, so a January
+  // baseline does not credit days before the money went in.
+  const plan = { principal: 1000, rate: 5, start: '2026-01-15' };
+  assert.ok(Math.abs(ytdInterest(plan, '2026-02-01') - 1000 * 0.05 * (17 / 365)) < 1e-9);
+  // And nothing at all before the start date.
+  assert.strictEqual(ytdInterest(plan, '2026-01-01'), 0);
+});
+
+test('year-to-date interest is capped at maturity', () => {
+  const plan = { principal: 1200, rate: 5, start: '2026-01-01', maturity: '2026-01-15' };
+  const atMaturity = 1200 * 0.05 * (14 / 365);
+  assert.ok(Math.abs(ytdInterest(plan, '2026-01-15') - atMaturity) < 1e-9);
+  // Long after maturity it does not keep climbing.
+  assert.ok(Math.abs(ytdInterest(plan, '2026-06-01') - atMaturity) < 1e-9);
 });
 
 test('accrued interest agrees with the sum of the daily postings', () => {

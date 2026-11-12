@@ -26,7 +26,7 @@ import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
-import { accruedInterest, dailyInterest, incomePlan, isIncomeKind } from '../logic/interest';
+import { accruedInterest, dailyInterest, incomePlan, isIncomeKind, ytdInterest } from '../logic/interest';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 import type { Holding } from '../types';
@@ -62,6 +62,10 @@ export function HoldingScreen({ id }: { id: string }) {
     : undefined;
   const accrued = plan ? accruedInterest(plan, ymd(data.today)) : 0;
   const perDay = plan ? dailyInterest(plan) : 0;
+  // The rate's own year-to-date figure — what the quoted rate has earned since
+  // the start of the calendar year, or the plan's own start when that is later.
+  const ytd = plan ? ytdInterest(plan, ymd(data.today)) : 0;
+  const ytdFrom = plan && plan.start > `${data.today.getFullYear()}-01-01` ? plan.start : `${data.today.getFullYear()}-01-01`;
 
   // A fixed-term investment is not traded and has no market price, so the
   // break-even and price cards below say nothing about it. It gets its own
@@ -234,6 +238,17 @@ export function HoldingScreen({ id }: { id: string }) {
         {isIncomeKind(h.kind) && h.rate !== undefined ? (
           <Stat title="Annual rate" sub={h.rateType ?? 'AER'} value={`${h.rate.toFixed(2)}%`} />
         ) : null}
+        {/* What the quoted rate has actually earned since 1 January, the frame a
+            saver reads a rate in. Shown beside the rate so the two are read
+            together: a rate is a promise, this is what it has paid this year. */}
+        {plan ? (
+          <Stat
+            title="Interest this year"
+            sub={`since ${ytdFrom}`}
+            value={figure(ytd, h.currency, ROW_ROOM)}
+            valueColor={ytd > 0 ? p.pos : undefined}
+          />
+        ) : null}
         {/* The calculation itself: what the position has earned so far, and the
             daily figure. Without this the rate and the schedule can both be set
             with nothing visible to show for them. The accrued line is shown even
@@ -395,6 +410,8 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
   const accrued = termAccruedInterest(term, today);
   const matured = termMatured(term, today);
   const rate = termRate(term);
+  const ytd = ytdInterest(term, today);
+  const ytdFrom = term.start > `${data.today.getFullYear()}-01-01` ? term.start : `${data.today.getFullYear()}-01-01`;
   const days = daysBetween(term.start, term.maturity);
   const daysToGo = daysBetween(today, term.maturity);
   const progress = days && days > 0 ? Math.min(1, Math.max(0, (days - (daysToGo ?? 0)) / days)) : 0;
@@ -426,6 +443,15 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         {rate !== undefined ? (
           <Stat title="Annual rate" sub="simple interest" value={`${rate.toFixed(2)}%`} />
         ) : null}
+        {/* What the rate has earned since 1 January (or the term's start, if
+            later), capped at maturity — the same year frame the income screen
+            shows, so a rate is read with what it has paid this year beside it. */}
+        <Stat
+          title="Interest this year"
+          sub={`since ${ytdFrom}`}
+          value={figure(ytd, holding.currency, ROW_ROOM)}
+          valueColor={ytd > 0 ? p.pos : undefined}
+        />
         <Stat
           title={matured ? 'Matured on' : 'Matures in'}
           sub={matured ? 'the money is due' : term.maturity}
