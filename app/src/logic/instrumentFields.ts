@@ -32,6 +32,16 @@ export function hasSector(kind: HoldingKind): boolean {
   return SECTOR_KINDS.includes(kind);
 }
 
+/** True when a kind is known by a ticker, so the Symbol field is offered. A
+    quoted instrument is bought and sold by its ticker; a fixed-term investment
+    is named, and a **mutual fund** is entered by the amount put in and its rate
+    — a saver knows "I put £500 in the HSBC Global Strategy", not "I hold the
+    ticker HSBC-G" — so neither is asked for a symbol. The complement of the
+    `symbol` flag below, exposed by name for the callers that key on it. */
+export function hasSymbol(kind: HoldingKind): boolean {
+  return !isTermKind(kind) && kind !== 'Fund';
+}
+
 /** True when a kind is quoted — priced by the market, bought and sold by the
     unit. The complement of a fixed-term investment. A trade is a unit-price
     buy or sell, so a term kind has no trade to record and is not offered. */
@@ -47,7 +57,9 @@ export const QUOTED_KINDS: readonly HoldingKind[] = [
 
 /** The field groups the hand-entry form shows for a kind. */
 export interface InstrumentFields {
-  /** The ticker. A quoted instrument has one; a fixed-term investment does not. */
+  /** The ticker. A quoted instrument has one; a fixed-term investment is named
+      and a **mutual fund** is entered by its amount, so neither is asked for one
+      (see `hasSymbol`). */
   symbol: boolean;
   /** The industry sector, for the sector view. Equity instruments only. */
   sector: boolean;
@@ -73,7 +85,7 @@ export function instrumentFields(kind: HoldingKind): InstrumentFields {
   const terms = isTermKind(kind);
   const position = !terms;
   return {
-    symbol: !terms,
+    symbol: hasSymbol(kind),
     sector: hasSector(kind),
     position,
     // A mutual fund is the one quoted kind entered by amount alone. Every other
@@ -90,4 +102,13 @@ export function instrumentFields(kind: HoldingKind): InstrumentFields {
     lower-case. */
 export function kindTitleCase(label: string): string {
   return /^[A-Z0-9]+$/.test(label) ? label : label.toLowerCase();
+}
+
+/** How a holding reads in a list row or a heading. A tickered instrument reads
+    as its ticker; a fund or a fixed-term investment is named rather than quoted,
+    so it reads as its name — the list never shows a symbol the user never gave.
+    The one place the rule lives, so the invest list, the account list and the
+    holding screen cannot disagree about how a position is labelled. */
+export function holdingLabel(h: { kind: HoldingKind; symbol: string; name: string }): string {
+  return hasSymbol(h.kind) ? h.symbol : h.name;
 }

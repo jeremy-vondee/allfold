@@ -32,6 +32,7 @@ import {
   portfolioDayChange, portfolioDayChangePct, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
+import { holdingLabel } from '../logic/instrumentFields';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { DELAY_NOTE } from '../logic/quotes';
 import { Text } from '../ui/Text';
@@ -359,9 +360,9 @@ export function InvestScreen() {
                     key={h.id}
                     last={i === g.holdings.length - 1}
                     onPress={() => nav.push({ name: 'holding', id: h.id })}
-                    avatar={<TickerBadge symbol={h.symbol} />}
-                    title={h.symbol}
-                    subtitle={`${h.name}${account ? ` · ${account.name}` : ''}`}
+                    avatar={<TickerBadge symbol={holdingLabel(h)} />}
+                    title={holdingLabel(h)}
+                    subtitle={[holdingLabel(h) !== h.name ? h.name : null, account?.name].filter(Boolean).join(' · ')}
                     titlePill={h.excluded ? <Tag label="Not counted" /> : undefined}
                     amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
                     amountSub={
@@ -377,7 +378,7 @@ export function InvestScreen() {
                         <Toggle
                           on={!h.excluded}
                           onPress={() => app.updateHolding(h.id, { excluded: !h.excluded })}
-                          accessibilityLabel={`${h.symbol} counted in totals`}
+                          accessibilityLabel={`${holdingLabel(h)} counted in totals`}
                         />
                       </View>
                     }
@@ -399,9 +400,9 @@ export function InvestScreen() {
               key={h.id}
               last={i === movers.length - 1}
               onPress={() => nav.push({ name: 'holding', id: h.id })}
-              avatar={<TickerBadge symbol={h.symbol} />}
-              title={h.symbol}
-              subtitle={h.name}
+              avatar={<TickerBadge symbol={holdingLabel(h)} />}
+              title={holdingLabel(h)}
+              subtitle={holdingLabel(h) !== h.name ? h.name : undefined}
               amount={
                 <Figure
                   text={`${r >= 0 ? '+' : ''}${r.toFixed(2)}%`}

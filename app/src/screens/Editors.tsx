@@ -29,7 +29,8 @@ import {
   daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
-import { QUOTED_KINDS, hasSector, instrumentFields, kindTitleCase } from '../logic/instrumentFields';
+import { accruedInterest, dailyInterest, type InterestPlan } from '../logic/interest';
+import { QUOTED_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, kindTitleCase } from '../logic/instrumentFields';
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Button, CategoryField, Choice, DateField, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
@@ -1032,13 +1033,11 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   const [incRate, setIncRate] = useState(existing?.rate !== undefined ? String(existing.rate) : '');
   const [incRateType, setIncRateType] = useState<RateType>(existing?.rateType ?? 'AER');
   const [incStart, setIncStart] = useState(existing?.rateStart ?? ymd(app.data.today));
-  // A fund or money-market line accrues its yield every day, so a new one posts
-  // daily unless the user says otherwise. An existing holding keeps whatever it
-  // was saved with — including "off" — so opening the editor never silently
-  // switches posting on for a position the user deliberately left alone.
-  const [incAutoPost, setIncAutoPost] = useState<AutoPostFrequency | undefined>(
-    existing ? existing.autoPost : 'daily',
-  );
+  // A fund or money-market line earns income, so its interest is always posted on
+  // a schedule — there is no "off". A new one posts daily; an existing one keeps
+  // the frequency it was saved with, falling back to daily for one saved before a
+  // frequency was required.
+  const [incAutoPost, setIncAutoPost] = useState<AutoPostFrequency>(existing?.autoPost ?? 'daily');
 
   // Search results. With the live feed on this is the provider's catalogue,
   // which is the whole market; with it off it is the small built-in list, so the
@@ -1094,7 +1093,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // enough, and the symbol falls back to the name so the holding still has the
   // identifier the rest of the app keys on. Everything else still needs both.
   const manualName = mName.trim();
-  const manualSymbol = mSymbol.trim() || (isTermKind(mKind) ? manualName : '');
+  const manualSymbol = mSymbol.trim() || (hasSymbol(mKind) ? '' : manualName);
   // The sector is only read back for a kind that has one: a sector typed while
   // the kind was Stock is not carried onto a coin the user then switched to,
   // because the field is not shown and the value would be a leftover.
@@ -1136,6 +1135,15 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // position. This is the second door onto the same interest machinery.
   const incomeMode = fields.income;
   const incRateV = num(incRate);
+  // The principal the rate is measured on, and a live preview of what it earns.
+  // A unit-priced income kind (a money-market line) is sized by quantity × average
+  // paid; a mutual fund is entered by the amount invested. The same figures the
+  // save path builds, so the preview and the saved holding agree.
+  const incPrincipal = fields.units ? num(qty) * num(avg) : num(amount);
+  const incPlan: InterestPlan | undefined =
+    incomeMode && Number.isFinite(incRateV) && Number.isFinite(incPrincipal) && incPrincipal > 0
+      ? { principal: incPrincipal, rate: incRateV, start: incStart, autoPost: incAutoPost }
+      : undefined;
   const termCurrency: CurrencyCode = existing?.currency ?? picked?.currency ?? (app.primaryCurrency as CurrencyCode);
   const tPrincipalV = num(tPrincipal);
   const tFaceV = num(tFace);
@@ -1316,7 +1324,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                 rate: Number.isFinite(incRateV) ? incRateV : null,
                 rateType: incRateType,
                 rateStart: incStart,
-                autoPost: incAutoPost ?? null,
+                autoPost: incAutoPost,
               }
             : {}),
         })
@@ -1336,8 +1344,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           excluded,
           ...(termMode && builtTerm ? { term: builtTerm } : {}),
           ...(incomeMode && Number.isFinite(incRateV) ? { rate: incRateV } : {}),
-          ...(incomeMode ? { rateType: incRateType, rateStart: incStart } : {}),
-          ...(incomeMode && incAutoPost ? { autoPost: incAutoPost } : {}),
+          ...(incomeMode ? { rateType: incRateType, rateStart: incStart, autoPost: incAutoPost } : {}),
         });
     if (!result.ok) {
       setError(result.error);
@@ -1387,7 +1394,8 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
         <FieldGroup label="The instrument">
           <Field label="Instrument">
             <Text style={[s.locked, { color: p.text2 }]}>
-              {existing.symbol} · {existing.name} ({existing.kind}, {existing.currency})
+              {holdingLabel(existing)}
+              {holdingLabel(existing) !== existing.name ? ` · ${existing.name}` : ''} ({existing.kind}, {existing.currency})
             </Text>
           </Field>
         </FieldGroup>
@@ -1443,10 +1451,11 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               <Field label="Kind">
                 <KindPicker value={mKind} onChange={setMKind} />
               </Field>
-              {/* A fixed-term investment has no ticker: a deposit or a bill is
-                  named, not quoted, so the Symbol field is not asked for. The
-                  mutation already falls back to the name when a symbol is
-                  blank, so a term saved without one is stored correctly. */}
+              {/* A fixed-term investment is named and a mutual fund is entered by
+                  the amount put in, so neither is asked for a ticker — a saver
+                  knows "I put £500 in the HSBC Global Strategy", not its ticker.
+                  The mutation falls back to the name when the symbol is blank, so
+                  the holding still has the identifier the app keys on. */}
               {fields.symbol ? (
                 <Field label="Symbol">
                   <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
@@ -1457,7 +1466,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   value={mName}
                   onChangeText={setMName}
                   placeholder={termMode ? 'e.g. 1-year Fixed Deposit' : 'e.g. Vanguard S&P 500'}
-                  autoFocus={termMode}
+                  autoFocus={!fields.symbol}
                 />
               </Field>
               <Field label="Priced in">
@@ -1668,20 +1677,31 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           </Field>
           <Field label="Post interest automatically">
             <Choice
-              options={[
-                { value: 'off', label: 'No' },
-                ...AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] })),
-              ]}
-              value={incAutoPost ?? 'off'}
-              onChange={(v) => setIncAutoPost(v === 'off' ? undefined : (v as AutoPostFrequency))}
+              options={AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] }))}
+              value={incAutoPost}
+              onChange={(v) => setIncAutoPost(v as AutoPostFrequency)}
             />
           </Field>
           {incomeMode && Number.isFinite(incRateV) ? (
             <Text style={[s.locked, { color: p.text2 }]}>
-              {incAutoPost
-                ? `Interest is added to the account ${FREQ_PHRASES[incAutoPost]}, from ${incStart}.`
-                : 'The holding still earns on paper; nothing is added to the account.'}
+              {`Interest is added to the account ${FREQ_PHRASES[incAutoPost]}, from ${incStart}.`}
             </Text>
+          ) : null}
+          {/* The calculation itself, before it is saved. The rate and the schedule
+              are worth nothing to look at without a figure, and this is the moment
+              the user is deciding — so the day's interest and the year's are shown
+              here as well as on the holding screen. */}
+          {incPlan ? (
+            <View style={[s.termBox, { backgroundColor: p.surface2, borderColor: p.border }]}>
+              <Text style={[s.locked, { color: p.text2 }]}>Earns a day</Text>
+              <Text style={[s.termBig, { color: p.text }]}>
+                {figure(dailyInterest(incPlan), termCurrency, ROW_ROOM)}
+              </Text>
+              <Text style={[s.locked, { color: p.text2 }]}>
+                {figure(accruedInterest(incPlan, ymd(app.data.today)), termCurrency, ROW_ROOM)} accrued since {incStart} ·{' '}
+                {figure(dailyInterest(incPlan) * 365, termCurrency, ROW_ROOM)} a year at {incRateV.toFixed(2)}%
+              </Text>
+            </View>
           ) : null}
         </FieldGroup>
       ) : null}
@@ -1840,9 +1860,9 @@ export function TradeEditor({
   // the sizing, the cash preview and the save path do not have to know which door
   // was used.
   const manualInstrument: Instrument | null =
-    manual && mSymbol.trim() && mName.trim()
+    manual && mName.trim() && (mSymbol.trim() || !hasSymbol(mKind))
       ? {
-          symbol: mSymbol.trim().toUpperCase(),
+          symbol: (mSymbol.trim() || mName.trim()).toUpperCase(),
           name: mName.trim(),
           kind: mKind,
           currency: mCurrency,
@@ -2071,14 +2091,16 @@ export function TradeEditor({
             <>
               {/* The catalogue does not have everything — a small fund, a private
                   holding, a bond the provider skips. These fields are the way to
-                  record a trade in one anyway. Symbol and name are what make the
-                  instrument real; the rest carry a sensible default so a fast
-                  entry is one field and a Tab. */}
-              <Field label="Symbol">
-                <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
-              </Field>
+                  record a trade in one anyway. Name and symbol are what make the
+                  instrument real; a mutual fund is entered by its amount, so it
+                  is named rather than tickered and the Symbol field is left out. */}
+              {hasSymbol(mKind) ? (
+                <Field label="Symbol">
+                  <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
+                </Field>
+              ) : null}
               <Field label="Name">
-                <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" />
+                <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" autoFocus={!hasSymbol(mKind)} />
               </Field>
               <Field label="Kind">
                 <KindPicker value={mKind} onChange={setMKind} kinds={QUOTED_KINDS} />

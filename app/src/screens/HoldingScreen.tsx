@@ -18,7 +18,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Avatar } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -26,7 +26,7 @@ import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
-import { isIncomeKind } from '../logic/interest';
+import { accruedInterest, dailyInterest, incomePlan, isIncomeKind, ytdInterest } from '../logic/interest';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 import type { Holding } from '../types';
@@ -52,6 +52,20 @@ export function HoldingScreen({ id }: { id: string }) {
   const gain = value - cost;
   const up = gain >= 0;
   const account = data.accounts.find((a) => a.id === h.accountId);
+  // A fund or money-market line earns a yield, and its screen has to show the
+  // calculation — what it has earned so far and what it earns a day. Without it
+  // the rate can be set and the schedule turned on with nothing appearing to
+  // happen, which is exactly the "the calculation for daily isn't showing"
+  // complaint. Measured from the same plan the poster uses, so the two agree.
+  const plan = isIncomeKind(h.kind)
+    ? incomePlan(h, `${data.today.getFullYear()}-01-01`)
+    : undefined;
+  const accrued = plan ? accruedInterest(plan, ymd(data.today)) : 0;
+  const perDay = plan ? dailyInterest(plan) : 0;
+  // The rate's own year-to-date figure — what the quoted rate has earned since
+  // the start of the calendar year, or the plan's own start when that is later.
+  const ytd = plan ? ytdInterest(plan, ymd(data.today)) : 0;
+  const ytdFrom = plan && plan.start > `${data.today.getFullYear()}-01-01` ? plan.start : `${data.today.getFullYear()}-01-01`;
 
   // A fixed-term investment is not traded and has no market price, so the
   // break-even and price cards below say nothing about it. It gets its own
@@ -87,6 +101,16 @@ export function HoldingScreen({ id }: { id: string }) {
   // directly has none, which is honest: there is no history to show.
   const trades = (data.trades ?? [])
     .filter((t) => t.holdingId === h.id)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+  // The interest the app has actually posted to the account for this holding,
+  // newest first. The rate and the schedule can be set and the entries written,
+  // yet without this the money moves with nothing on the position's own screen to
+  // show for it — the "I thought it would show the transaction" complaint. Only
+  // the app's own entries are listed (they carry the `auto` key), so the user's
+  // own transactions never appear here.
+  const posted = data.transactions
+    .filter((t) => t.auto !== undefined && t.auto.startsWith(`${h.id}:`))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 
   // This holding's value over time, rebuilt from its own trades (each carries
@@ -214,6 +238,46 @@ export function HoldingScreen({ id }: { id: string }) {
         {isIncomeKind(h.kind) && h.rate !== undefined ? (
           <Stat title="Annual rate" sub={h.rateType ?? 'AER'} value={`${h.rate.toFixed(2)}%`} />
         ) : null}
+        {/* What the quoted rate has actually earned since 1 January, the frame a
+            saver reads a rate in. Shown beside the rate so the two are read
+            together: a rate is a promise, this is what it has paid this year. */}
+        {plan ? (
+          <Stat
+            title="Interest this year"
+            sub={`since ${ytdFrom}`}
+            value={figure(ytd, h.currency, ROW_ROOM)}
+            valueColor={ytd > 0 ? p.pos : undefined}
+          />
+        ) : null}
+        {/* The calculation itself: what the position has earned so far, and the
+            daily figure. Without this the rate and the schedule can both be set
+            with nothing visible to show for them. The accrued line is shown even
+            when posting is off, because the position earns on paper either way;
+            the posting line says whether that interest has also landed in the
+            account. */}
+        {plan ? (
+          <Stat
+            title="Interest accrued"
+            sub={`since ${plan.start}`}
+            value={figure(accrued, h.currency, ROW_ROOM)}
+            valueColor={accrued > 0 ? p.pos : undefined}
+          />
+        ) : null}
+        {plan ? (
+          <Stat
+            title="Interest per day"
+            sub={h.autoPost ? `${figure(perDay * 30, h.currency, ROW_ROOM)} a month` : 'earns on paper — posting is off'}
+            value={figure(perDay, h.currency, ROW_ROOM)}
+            valueColor={perDay > 0 ? p.pos : undefined}
+          />
+        ) : null}
+        {plan && h.autoPost ? (
+          <Stat
+            title="Posted to the account"
+            sub={h.autoPost === 'daily' ? 'each day' : `each ${h.autoPost.replace('ly', '')}`}
+            value={h.autoPost.charAt(0).toUpperCase() + h.autoPost.slice(1)}
+          />
+        ) : null}
         <Stat title="Account" value={account?.name ?? '—'} last />
       </Card>
 
@@ -234,6 +298,38 @@ export function HoldingScreen({ id }: { id: string }) {
           </View>
         ) : null}
       </Card>
+
+      {/* The interest posted to the account for this position, newest first. This
+          is the record the rate and the schedule produce, so it belongs on the
+          position that earns it — otherwise the money moves and nothing here says
+          why. */}
+      {posted.length > 0 ? (
+        <>
+          <SectionHead title="INTEREST POSTED" />
+          <Card>
+            <CappedList
+              items={posted}
+              moreLabel="posting"
+              render={(t, i) => (
+                <Row
+                  key={t.id}
+                  last={i === posted.length - 1}
+                  avatar={<Avatar label="📈" />}
+                  title={t.payee}
+                  subtitle={t.date}
+                  amount={
+                    <MaybeHidden>
+                      <Text style={{ fontSize: type.body, fontFamily: font.bold, color: p.pos, fontVariant: ['tabular-nums'] }}>
+                        {figure(t.amount, account?.currency ?? h.currency, ROW_ROOM)}
+                      </Text>
+                    </MaybeHidden>
+                  }
+                />
+              )}
+            />
+          </Card>
+        </>
+      ) : null}
 
       {/* The trades behind this position, newest first. A position is what is
           held now; this is how it got there. */}
@@ -314,6 +410,8 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
   const accrued = termAccruedInterest(term, today);
   const matured = termMatured(term, today);
   const rate = termRate(term);
+  const ytd = ytdInterest(term, today);
+  const ytdFrom = term.start > `${data.today.getFullYear()}-01-01` ? term.start : `${data.today.getFullYear()}-01-01`;
   const days = daysBetween(term.start, term.maturity);
   const daysToGo = daysBetween(today, term.maturity);
   const progress = days && days > 0 ? Math.min(1, Math.max(0, (days - (daysToGo ?? 0)) / days)) : 0;
@@ -345,6 +443,15 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         {rate !== undefined ? (
           <Stat title="Annual rate" sub="simple interest" value={`${rate.toFixed(2)}%`} />
         ) : null}
+        {/* What the rate has earned since 1 January (or the term's start, if
+            later), capped at maturity — the same year frame the income screen
+            shows, so a rate is read with what it has paid this year beside it. */}
+        <Stat
+          title="Interest this year"
+          sub={`since ${ytdFrom}`}
+          value={figure(ytd, holding.currency, ROW_ROOM)}
+          valueColor={ytd > 0 ? p.pos : undefined}
+        />
         <Stat
           title={matured ? 'Matured on' : 'Matures in'}
           sub={matured ? 'the money is due' : term.maturity}

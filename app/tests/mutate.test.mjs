@@ -1378,6 +1378,27 @@ test('a fixed-term holding with a blank symbol takes its name as the symbol', ()
   assert.equal(h.symbol, '90-DAY BILL');
 });
 
+test('a fund with a blank symbol takes its name as the symbol', () => {
+  // A mutual fund is entered by the amount put in, not a ticker, so the form does
+  // not ask for one. The stored symbol is what the rest of the app keys on, so it
+  // falls back to the name rather than being left empty.
+  const d = ok(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Fund', symbol: '', name: 'HSBC Global Strategy',
+    qty: 1, avg: 500, price: 500, currency: 'GBP', rate: 5,
+  })).data;
+  const h = d.holdings.find((x) => x.name === 'HSBC Global Strategy');
+  assert.ok(h, 'the fund was not added');
+  assert.equal(h.symbol, 'HSBC GLOBAL STRATEGY');
+});
+
+test('a stock with a blank symbol is still refused', () => {
+  // A stock is found by its ticker, so a blank one is not a holding — the name
+  // does not stand in for it, as it does for a fund or a deposit.
+  assert.equal(addHolding(fixture(), {
+    accountId: 'a_inv', kind: 'Stock', symbol: '', name: 'Apple', qty: 1, avg: 10, price: 12, currency: 'GBP',
+  }).ok, false);
+});
+
 test('a face value below the principal is refused', () => {
   const r = addHolding(fixture(), {
     accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
@@ -1570,6 +1591,73 @@ test('a fund posts interest from its invested cost', () => {
   assert.equal(posted.length, 1);
   // 1000 × 6% for 31 days = 5.10.
   assert.ok(Math.abs(posted[0].amount - 5.1) < 0.01, `posted ${posted[0].amount}`);
+});
+
+test('switching a fund from daily to monthly replaces its daily entries', () => {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
+      rateStart: '2026-01-01', autoPost: 'daily',
+    },
+  ];
+  const daily = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const dailyCount = daily.transactions.filter((t) => t.auto).length;
+  assert.equal(dailyCount, 31, 'a day per day across January');
+
+  // The user switches to monthly. The old daily entries no longer describe the
+  // holding, so posting must reconcile — not just add the monthly ones on top.
+  const switched = {
+    ...daily,
+    holdings: daily.holdings.map((h) => (h.id === 'h_fund' ? { ...h, autoPost: 'monthly' } : h)),
+  };
+  const next = ok(postDueInterest(switched, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const posted = next.transactions.filter((t) => t.auto);
+  assert.equal(posted.length, 1, 'one monthly posting, not the daily ones plus it');
+  assert.equal(posted[0].date, '2026-02-01');
+  // One month of interest on £1000 at 6% over 31 days.
+  assert.ok(Math.abs(posted[0].amount - 5.1) < 0.01, `posted ${posted[0].amount}`);
+});
+
+test('changing a fund\'s rate rewrites its posted entries', () => {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
+      rateStart: '2026-01-01', autoPost: 'monthly',
+    },
+  ];
+  const first = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const before = first.transactions.find((t) => t.auto).amount;
+
+  // Correct the rate upward. The already-posted month is now worth more, so the
+  // entry is rewritten rather than left at the old figure.
+  const corrected = {
+    ...first,
+    holdings: first.holdings.map((h) => (h.id === 'h_fund' ? { ...h, rate: 12 } : h)),
+  };
+  const next = ok(postDueInterest(corrected, 'h_fund', '2026-02-01', '2026-01-01')).data;
+  const posted = next.transactions.filter((t) => t.auto);
+  assert.equal(posted.length, 1);
+  assert.ok(Math.abs(posted[0].amount - before * 2) < 0.01, `was ${before}, now ${posted[0].amount}`);
+});
+
+test('a fund with no rate posts nothing', () => {
+  const d = fixture();
+  d.holdings = [
+    ...d.holdings,
+    {
+      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      qty: 100, avg: 10, price: 10, currency: 'GBP', rateStart: '2026-01-01', autoPost: 'monthly',
+    },
+  ];
+  const r = postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01');
+  assert.equal(r.ok, true);
+  assert.equal(r.data, d);
 });
 
 test('addHolding keeps a rate only on an income kind', () => {

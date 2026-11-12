@@ -33,6 +33,7 @@ import { descendantIds, categoryId } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, isTermKind } from './term.ts';
+import { hasSymbol } from './instrumentFields.ts';
 import { interestForPeriod, isIncomeKind, planForHolding, postingsDue } from './interest.ts';
 import type { LoadedData } from './store.ts';
 
@@ -860,10 +861,11 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   // A position belongs in an investment account. Allowing it in a current
   // account would fold a share price into a cash balance.
   if (account.type !== 'Investment') return fail('Holdings belong in an investment account.');
-  // A quoted instrument is found by its ticker. A fixed-term investment is not
-  // quoted, so it is named rather than tickered: with no symbol given, its name
-  // becomes one, since the rest of the app keys a holding on its symbol.
-  const symbol = input.symbol.trim() || (isTermKind(input.kind) ? input.name.trim() : '');
+  // A quoted instrument is found by its ticker. A fixed-term investment and a
+  // **mutual fund** are not tickered — the deposit is named and the fund is
+  // entered by the amount put in — so with no symbol given, the name becomes one,
+  // since the rest of the app keys a holding on its symbol.
+  const symbol = input.symbol.trim() || (hasSymbol(input.kind) ? '' : input.name.trim());
   if (!isText(symbol)) return fail('Pick an instrument first.');
   if (!isNum(input.qty) || input.qty <= 0) return fail('Enter a quantity greater than zero.');
   if (!isNum(input.avg) || input.avg < 0) return fail('Enter a valid average price.');
@@ -988,40 +990,75 @@ export function deleteHolding(d: LoadedData, id: string): Result {
   });
 }
 
-/** Post any interest a fixed-term holding has earned but not yet had entered.
+/** Post any interest a fixed-term holding has earned but not yet had entered,
+    and reconcile what was already posted against the holding's current schedule.
 
     The schedule is the term's own (see logic/interest.ts). Each due date is
     posted as a transaction keyed `<holdingId>:<date>`, so a date already posted
     is skipped and reopening the app never double-pays. Nothing is posted before
     the first period has run, and nothing past maturity.
 
-    The dataset is returned unchanged — the same reference — when there is
-    nothing to post, so a caller can tell "nothing happened" from "posted" and
-    not write to storage on every open. */
+    Reconciling matters because the schedule can change under entries already
+    written: switching a fund from daily to monthly, or correcting its rate or
+    start date, leaves the old entries behind and they no longer describe the
+    holding. So this rebuilds the holding's automatic entries to match the
+    schedule as it now stands — a date no longer due is removed (and its amount
+    given back to the account's balance), and a date still due but now worth a
+    different amount is rewritten in place. Only entries keyed to *this* holding
+    are touched; the user's own transactions are never disturbed.
+
+    The dataset is returned unchanged — the same reference — when the entries
+    already match, so a caller can tell "nothing happened" from "changed" and not
+    write to storage on every open. */
 export function postDueInterest(d: LoadedData, holdingId: string, asOf: string, fallbackStart: string): Result {
   const holding = d.holdings.find((h) => h.id === holdingId);
   if (!holding) return done(d);
-  const plan = planForHolding(holding, fallbackStart);
-  if (!plan) return done(d);
-  const schedule = postingsDue(plan, asOf);
-  if (!schedule.length) return done(d);
-
-  const posted = new Set(d.transactions.map((t) => t.auto).filter((k): k is string => !!k));
   // The entry is in the account's currency, so the interest is rounded to that
   // currency's minor unit — a yen has no sub-unit to post.
   const currency = d.accounts.find((a) => a.id === holding.accountId)?.currency;
   if (!currency) return done(d);
-  let acc = d;
+
+  // What the schedule says should be there now, keyed the same way the entries
+  // are. A frequency change rebuilds this from scratch, so stale entries fall out.
+  const plan = planForHolding(holding, fallbackStart);
+  const schedule = plan ? postingsDue(plan, asOf) : [];
+  const want = new Map<string, number>();
   for (let i = 0; i < schedule.length; i++) {
     const date = schedule[i];
-    const key = `${holding.id}:${date}`;
-    if (posted.has(key)) continue;
-    const periodStart = i === 0 ? plan.start : schedule[i - 1];
-    const amount = fromMinor(toMinor(interestForPeriod(plan, periodStart, date), currency), currency);
+    const periodStart = i === 0 ? plan!.start : schedule[i - 1];
+    const amount = fromMinor(toMinor(interestForPeriod(plan!, periodStart, date), currency), currency);
     // A rounding to zero (a tiny principal, a very short period) is not worth an
     // entry that would move nothing.
-    if (!(amount > 0)) continue;
-    const next = addTransaction(acc, {
+    if (amount > 0) want.set(`${holdingId}:${date}`, amount);
+  }
+
+  // The holding's own automatic entries, by key. Only these are candidates for
+  // removal or rewrite; a `auto` key belonging to another holding is left alone.
+  const mine = d.transactions.filter((t) => t.auto && t.auto.startsWith(`${holdingId}:`));
+  const have = new Map(mine.map((t) => [t.auto as string, t]));
+
+  const toRemove = mine.filter((t) => !want.has(t.auto as string));
+  const toAdd = [...want].filter(([key]) => !have.has(key));
+  const toFix = [...want].filter(([key, amount]) => {
+    const t = have.get(key);
+    return t !== undefined && t.amount !== amount;
+  });
+  if (!toRemove.length && !toAdd.length && !toFix.length) return done(d);
+
+  let acc = d;
+  // Remove first, so a rewrite is a clean delete-then-add and the balance stays
+  // exact (the old amount is credited back before the new one is taken).
+  for (const t of toRemove) {
+    const r = deleteTransaction(acc, t.id);
+    if (r.ok) acc = r.data;
+  }
+  for (const [key] of toFix) {
+    const r = deleteTransaction(acc, have.get(key)!.id);
+    if (r.ok) acc = r.data;
+  }
+  for (const [key, amount] of [...toAdd, ...toFix]) {
+    const date = key.slice(holdingId.length + 1);
+    const r = addTransaction(acc, {
       accountId: holding.accountId,
       date,
       amount,
@@ -1029,7 +1066,7 @@ export function postDueInterest(d: LoadedData, holdingId: string, asOf: string, 
       payee: `Interest · ${holding.name}`,
       auto: key,
     });
-    if (next.ok) acc = next.data;
+    if (r.ok) acc = r.data;
   }
   return done(acc);
 }
