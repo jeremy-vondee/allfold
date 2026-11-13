@@ -8,7 +8,7 @@
 
 | Phase | Scope | State |
 |-------|-------|-------|
-| 0 | Clickable design prototype — all screens | done |
+| 0 | Clickable design prototype — all screens (built, then removed once the app superseded it) | done |
 | 1 | App shell: Expo + TypeScript, navigation, theming | done |
 | 2 | Storage: integer minor units, validation, seed, persistence | done |
 | 3 | Wallets, accounts, transactions, categories — real data entry | done |
@@ -106,5 +106,6 @@ These are the not-started phases, and the ones that need design *before* code.
   Finish the work in flight, then pick the queued item up.
 - **Explain decisions in plain language.** The owner is not a mobile developer;
   define tooling terms and never assume a command is understood.
-- The **prototype is the design of record**, with the three documented exceptions
-  (`AGENTS.md`).
+- The **app is the design of record**. A handful of decisions were deliberately
+  not carried over from the Phase 0 prototype (now removed); those are the three
+  documented exceptions in `AGENTS.md`.

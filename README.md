@@ -146,23 +146,9 @@ To check your changes are sound:
 
 ```bash
 cd app
-npm test             # 586 tests, no network needed
+npm test             # 748 tests, no network needed
 npm run typecheck    # TypeScript, no output means clean
 ```
-
-### The design prototype
-
-`prototype/` is the original clickable design reference from before the app was
-built. It is plain HTML, CSS and JavaScript with no build step and no
-dependencies, and it opens straight from the filesystem. It is kept because it
-is the agreed design, not because it runs anything — the app is the real thing.
-
-```bash
-cd prototype
-python3 serve.py     # then open http://localhost:12000
-```
-
-Its own test suite: `cd prototype && node test.js` (61 checks).
 
 ## Repository layout
 
@@ -172,8 +158,7 @@ Its own test suite: `cd prototype && node test.js` (61 checks).
 | `app/src/screens/` | One file per screen. |
 | `app/src/logic/` | The parts worth testing: money, conversion, rates, quotes, mutations, persistence. No UI. |
 | `app/src/ui/` | The shell — status bar, app bar, tab bar — plus shared components, charts and theming. |
-| `app/tests/` | 586 tests across 22 files, run with `node --test`. No network access needed. |
-| `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step. |
+| `app/tests/` | 748 tests across 29 files, run with `node --test`. No network access needed. |
 | `design/logo/` | Logo source and the generated SVG marks that became the app icon. |
 | `AGENTS.md` | Project memory: locked decisions, conventions, and the traps that have already bitten. Read this before changing anything structural. |
 
@@ -189,7 +174,7 @@ Two conventions matter when reading the code:
 
 | Phase | Scope | State |
 |-------|-------|-------|
-| 0 | Clickable design prototype — all screens | done |
+| 0 | Clickable design prototype — all screens (built, then removed once the app superseded it) | done |
 | 1 | App shell: Expo + TypeScript, navigation, theming | done |
 | 2 | Storage: integer minor units, validation, seed, persistence | done |
 | 3 | Wallets, accounts, transactions, categories — real data entry | done |

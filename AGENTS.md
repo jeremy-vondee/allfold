@@ -79,13 +79,12 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 586 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 748 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
 | `npm run preview` | Serves `dist/` on port 12000 via `serve.py` (no-store). |
 | `node scripts/gen-currencies.mjs` | Regenerates `src/data/currencyMeta.ts`. |
-| `cd prototype && node test.js` | The prototype's own suite (61 checks). |
 
 ### The preview link is port 12000 — serve there or the proxy 502s
 
@@ -119,8 +118,7 @@ so a reload always picks up the current bundle.
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
 | `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template plus the service-worker registration and the periodic-sync request), `manifest.json` (PWA), `sw.js` (offline cache + the background rates refresh), and stable icon URLs. |
-| `app/tests/` | 700 tests across 28 files, `node --test`, no network. |
-| `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
+| `app/tests/` | 748 tests across 29 files, `node --test`, no network. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
 Conventions:
@@ -181,8 +179,8 @@ from memory). Star counts are a liveness signal, not a quality one:
 | Skip | Swift | 3k | Apache-2.0 |
 
 Only two were ever realistic alternatives: **Flutter** (different language, full
-rewrite) and **Capacitor** (wrap the existing web app, keep 100% of the
-prototype). Jeremy chose to keep the locked stack, so both are rejected.
+rewrite) and **Capacitor** (wrap the existing web app, reuse 100% of the design).
+Jeremy chose to keep the locked stack, so both are rejected.
 
 **Why the split matters:** roughly 60% of `app.js` is logic with no markup
 (money, currency, forecast, portfolio) and ports as-is; about 40% is HTML strings
@@ -193,16 +191,15 @@ majority of the work — the money logic is portable either way.
 
 **Yes — proven, not assumed.** Tested 2026-11-06 with a throwaway Expo app.
 
-The prototype previews because `serve.py` serves static files on port 12000,
-which the workspace proxy exposes. A React Native app previews the same way,
-because Expo can compile to a static web bundle:
+The workspace proxy exposes a fixed port (12000), and `serve.py` serves static
+files there. A React Native app previews the same way, because Expo can compile
+to a static web bundle:
 
     npx expo export --platform web     # writes dist/ (index.html + JS bundle)
 
-Serve that `dist/` and it renders in the browser exactly like the prototype.
-Verified end to end: the bundle built (387 KB), mounted React, and **responded to
-a tap** — a counter went 0 → 2 with no JS errors. So the app can be shown in a
-browser at every step, not only on a device.
+Serve that `dist/` and it renders in the browser. Verified end to end: the bundle
+built, mounted React, and **responded to a tap** — a counter went 0 → 2 with no JS
+errors. So the app can be shown in a browser at every step, not only on a device.
 
 Two things that are **not** possible here, and need a device or a cloud build:
 
@@ -220,7 +217,7 @@ Two gotchas found while testing:
   straight at the component file builds fine but mounts **nothing** — the page
   stays blank and the only clue is the `<noscript>` text.
 - Both work ports are usable: 12000 → `work-1-...`, 12001 → `work-2-...`. So the
-  prototype and a native preview can run side by side.
+  web preview and a native dev server can run side by side.
 
 ## Verified research (do not redo)
 
@@ -365,8 +362,8 @@ Two gotchas found while testing:
 - `src/state/AppState.tsx` — the one store, shared by context.
 - `src/state/nav.tsx` — tab + pushed-route navigation.
 - `src/ui/theme.ts` — design tokens (light/dark/system). Colours are copied from
-  the prototype; **spacing is not.** The prototype's 16px insets and 12px gaps
-  read as cramped on a phone, so `metric.pad` (18) and the card/hero gaps are
+  the original prototype; **spacing is not.** The prototype's 16px insets and 12px
+  gaps read as cramped on a phone, so `metric.pad` (18) and the card/hero gaps are
   lifted a notch on the product owner's request. The token is the single source:
   a card's padding, the app bar, the sheet and a screen's side margin all read
   `metric.pad`, so every left edge in the app lines up — do not reintroduce a
@@ -602,19 +599,22 @@ They do no I/O and read no React state, so they are tested directly in
   list exports every one. The CSV is a *data* file, the PDF a *document*; they are
   separate exports for separate jobs.
 
-## The design reference is the source of truth — with one exception
+## The app is the design of record
 
-`prototype/` is what the app is meant to look like. Port it faithfully. But the
-prototype has bugs, and copying them faithfully copies the bug:
+`app/` is the source of truth for how the product looks and behaves. It began as
+a port of the Phase 0 clickable prototype (since removed — the app superseded it),
+and a handful of the prototype's decisions were bugs that the port deliberately
+did **not** copy. These stay written down because the *reasons* still bind, and
+because a future change could reintroduce one by accident:
 
 - **`SYMBOL_AFTER = ['NGN','JPY']`.** Wrong. ICU puts the symbol first for all 166
   currencies in en-GB; the prototype's "1,850,000.00 ₦" is not how naira is
   written. `gen-currencies.mjs` derives placement from ICU. There is a regression
   test. **Anything that re-adds a hard-coded symbol-after list is a regression.**
-- **The centre add button.** The prototype positions it absolutely on the centre
+- **The centre add button.** The prototype positioned it absolutely on the centre
   line, raised so it straddles the bar inside a painted notch, with gutters on the
   two adjacent tabs. The app **does not** copy this — see the floating-button trap
-  below. Do not port the notch or the gutters back in.
+  below. Do not reintroduce the notch or the gutters.
 - **Spacing is loosened, not copied.** The prototype's 16px insets and 12px gaps
   are tight on a phone; the app uses `metric.pad` (18) and slightly larger
   card/row/hero gaps. This is deliberate. Colours are still the prototype's
@@ -1072,110 +1072,31 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
 
 ---
 
-# The prototype (`prototype/`)
+# A note on the removed prototype
 
-The original clickable design reference, frozen. Plain HTML/CSS/JS, classic
-scripts sharing one global scope (not ES modules), so `index.html` opens from
-`file://` and the test shim needs no import machinery. **The cost: load order
-matters.** A file may only use what an earlier file declared.
+Earlier phases were ported from a Phase 0 clickable prototype (`prototype/`, plain
+HTML/CSS/JS). It has since been **removed** — the app in `app/` superseded it and
+is now the design of record. The full file map, the serving quirks (`serve.py`,
+`no-store`, the `?v=` build stamp) and the prototype's own 61-check suite went with
+it; they described a tree that no longer exists.
 
-| File | Holds |
-|------|-------|
-| `data.js` | Demo data only: currencies, wallets, accounts, holdings, instruments, transactions, budgets, planned payments. No logic. |
-| `js/state.js` | `BUILD` and `S` — the one mutable store. |
-| `js/money.js` | `conv`, `fmt`, `figure`, `abbr` — conversion and formatting. Pure. |
-| `js/ui.js` | `$`, `esc`, the icon set `I`, status/app/tab bars, ticker badges, toast. |
-| `js/finance.js` | Derived figures, period ranges, per-currency totals, currency ledgers. |
-| `js/charts.js` | Donut, sparkline, trend chart, comparison rows. |
-| `js/screens.js` | One function per screen, each returning an HTML string. |
-| `js/sheets.js` | The bottom sheets. |
-| `js/actions.js` | State changes, forecast helpers, lock screen. |
-| `js/app.js` | `render()`, flip-to-hide, boot. Loaded last. |
-
-Rule of thumb for new code: pure calculation → `money.js` or `finance.js`; a
-reusable piece of markup → `ui.js` or `charts.js`; a whole screen → `screens.js`;
-anything that mutates `S` → `actions.js`. The order is the table above, and both
-`index.html` and the `FILES` array in `test.js` list it — **change all three
-together.**
-
-## Serving it
-
-Run `python3 prototype/serve.py 12000`, never `python -m http.server`. Plain
-`http.server` lets the browser cache `index.html`, which then keeps loading an old
-`app.js` even after the source changes. `serve.py` sends `no-store`, so a reload
-always picks up the current files. If a change appears not to land, this is almost
-always the cause — check the build stamp at the bottom of Settings before
-debugging anything else. `serve.py` also maps `.woff2` to `font/woff2`; some Python
-builds serve it as `application/octet-stream`, which makes the browser refuse the
-font.
-
-Bump all three together when editing: `?v=N` in `index.html` (every script tag),
-`BUILD` in `js/state.js`, and the `?v=` on the CSS link.
-
-## Testing it
-
-`node test.js` from `prototype/` (61 checks). It concatenates the files in its
-`FILES` array and evaluates them in Node with a small shim for `localStorage`,
-`document` and `window`. Stub `document.querySelector` so `#app` returns an
-element, and only return inputs for ids actually present in the rendered HTML — a
-stub that returns `null` for `#app`, or an element without `value`, throws inside
-`renderSheet`. Sweep every screen, every wallet × currency, and the report matrix
-(currency × wallet × period × trend).
-
-## Prototype-only notes
-
-These describe the frozen reference. The app does **not** copy all of them — see
-the design-reference exception above.
+A few facts from that section are still true of the app and are kept here:
 
 - **The currency rule.** Every currency is a separate ledger. Balances,
   transactions and totals are never added across currencies. Where a single figure
   is unavoidable (the combined estimate on Wallets), it is labelled a converted
   estimate.
-- **The tab-bar notch.** A half-disc of page background (`--bg`) hanging from the
-  bar's top edge, painted by `.tabbar::before`. Painting beats masking: a `mask` on
-  the bar clips descendants, which would erase the button sitting in the notch. The
-  bar has **no** `border-top` — the notch cuts through the top edge, so a line
-  across it shows as a stray stroke. The add button is `position: absolute;
-  left: 50%` rather than a sixth flex slot; as a slot it landed on the 3rd of 6,
-  i.e. 41.7% across — never centred. `test.js` checks this geometry against the
-  CSS, since the layout only exists in the browser. **The app replaced this
-  entirely with a floating right-pinned button.**
-- **The centre "+" is an inline SVG, not a text glyph.** A typed "+" sits above the
-  baseline, so centring depends on the font's metrics — it was 1px high with the
-  system font. The SVG is centred in its own 24×24 viewBox, so it stays put.
-- **`.pos`/`.neg` need `!important`.** They are applied alongside `.s`, and
-  `.row .amt .s` is a more specific selector that also sets `color` — without it
-  every "+£4,710.77 this month" silently rendered grey. `test.js` guards this,
-  because the markup looks correct while the colour is wrong.
-- **Ticker logos** live in `prototype/logos/` (PNG, ~72 KB for 15 files), matched by
-  symbol via `LOGO_SYMBOLS` in `data.js`, generated from what is on disk so the two
-  cannot drift. The provider had no logo for 10 of 25 catalogue symbols, so the
-  monogram fallback is the common case, not an error state. Logos sit on a white
-  tile because the PNGs assume a light background. Fetched from
-  `assets.parqet.com/logos/symbol/<SYMBOL>`. These are company trademarks: fine for
-  a prototype, but the real app should get them from its market-data provider
-  rather than shipping a folder of images. Re-check terms before shipping
-  commercially.
-- **Satoshi is self-hosted** from `prototype/fonts/` (four woff2, ~100 KB), not a
-  CDN — a finance app should not depend on a third-party font host, and this keeps
-  it working offline. Fontshare ships 400/500/700/900 only, so the `@font-face`
-  blocks declare ranges (`font-weight: 600 800`) rather than let the browser
-  synthesise a fake bold for the 600/650/750 weights used. Check the licence before
-  shipping commercially.
-- **Hero cards.** Each tab's hero is built by `heroRow()` so the figures under the
-  total share one layout. A hero sits on `--brand-grad`, so the sign colour comes
-  from a class (`.card.hero .pos/.neg`) rather than an inline colour — the
-  light-theme greens and reds are unreadable on the gradient. `.card.hero .row2` is
-  a grid of `minmax(0,1fr)` tracks, not `1fr`: a track defaults to min-content
-  width, so a long figure (NGN in the millions) would stretch the row past the
-  card. `heroFigure()` abbreviates a figure longer than 12 characters and shows the
-  full value after it.
-- **Themes.** Three: `light`, `dark`, `system` — following the **system
-  preference by default**. A stored `af-theme` that is no longer valid is
-  migrated to a valid value at boot, otherwise the selector would show nothing
-  selected.
-- **Sheets are appended to `.phone`, not `#app`**, so they stay inside the phone
-  frame — re-rendering `#app` does not destroy an open sheet.
+- **Satoshi is self-hosted**, not fetched from a CDN — a finance app should not
+  depend on a third-party font host, and this keeps it working offline. The app's
+  copy lives in `app/assets/fonts/` (four woff2). Fontshare ships 400/500/700/900
+  only, so the `@font-face` blocks declare ranges (`font-weight: 600 800`) rather
+  than let the browser synthesise a fake bold for the 600/650/750 weights used.
+  Check the licence before shipping commercially.
+- **Ticker logos are not bundled.** The prototype shipped a folder of company
+  logos (trademarks, fetched from a third-party host); the app does not. Where the
+  provider has no logo the app draws a **monogram**, which is the common case, not
+  an error state. The real app should get logos from its market-data provider and
+  re-check terms before shipping commercially.
 - **The browser automation tool does not dispatch `input` events**, so typing in
   the stock search will not visibly filter when driven by that tool. The filter
   logic is correct and unit-tested; verify it by hand in a real browser.

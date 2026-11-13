@@ -10,7 +10,7 @@
 | Language | TypeScript | One language for the app and its tests. |
 | UI | React Native + Expo | One codebase for web now and both app stores later. |
 | Web renderer | React Native Web | The same components render in a browser; the web build is nearly free. |
-| Charts | `react-native-svg`, hand-rolled in `ui/charts.tsx` | No chart dependency; the prototype's visual language. |
+| Charts | `react-native-svg`, hand-rolled in `ui/charts.tsx` | No chart dependency; keeps the app's original visual language. |
 | Fonts | Satoshi, self-hosted via `expo-font` | No third-party font CDN. |
 | Storage (web) | `localStorage`, behind a seam | Offline-first; there is no server. |
 | Storage (native, later) | SQLite, behind the same seam | Swappable without touching a screen. |
@@ -105,7 +105,7 @@ The model is the spine of the product. Its rules:
   ICU — not assumed to be 2.
 - **Conversion is display-only.** `conv` converts for showing; stored values stay
   in their own currency.
-- **Symbol placement comes from ICU.** A hard-coded symbol-after list (the
+- **Symbol placement comes from ICU.** A hard-coded symbol-after list (the old
   prototype's `SYMBOL_AFTER`) is a regression.
 
 ## 5. Persistence
