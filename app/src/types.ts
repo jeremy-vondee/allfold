@@ -94,11 +94,6 @@ export type RateType = 'AER' | 'APY' | 'Gross' | 'APR' | 'Simple';
     because it is the headline figure a UK saver is shown. */
 export const RATE_TYPES: readonly RateType[] = ['AER', 'APY', 'Gross', 'APR', 'Simple'];
 
-/** The rate types that are effective (compounded), so a figure quoted in one of
-    them already includes the effect of compounding and must not be compounded
-    again when interest is posted. */
-export const EFFECTIVE_RATE_TYPES: readonly RateType[] = ['AER', 'APY'];
-
 /** The terms of a fixed-term investment — a fixed deposit or a treasury bill.
     There is no market price to quote; what there is instead is an amount in, an
     amount out, and a start and maturity between which the money accrues. */
