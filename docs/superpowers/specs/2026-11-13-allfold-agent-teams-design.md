@@ -245,7 +245,7 @@ for, and costs a context to say the same thing twice.
 | `data-integrity-reviewer` | Engineering | `logic/storage.ts` seam, `allfold.data.v1`, `parseStored`/`toStored`, `backup.ts` format version | A storage-shape change that breaks old data is invisible to every other lens | Medium — needs fixture data |
 | `finance-domain-reviewer` | Strategy | `logic/interest.ts` (cost basis, `ytdInterest`), `money.ts` rounding, `BIG`/`HERO_ROOM` | `strategy-lead` judges scope and priority, not whether the *arithmetic* is right | **Declined** — reasons, does not measure |
 | `copy-editor` | Design | `logic/text.ts` (`capitalise`), `currencies.ts` (`articleFor` → "a"/"an") | Labels and tone are reviewed by nobody; there is no i18n file to lint | Low — pure string pass |
-| `security-reviewer` | Engineering | `logic/csv.ts` (`csvCell`), `backup.ts` ("Encryption is not here yet"), the "never commit secrets" rule | A finance app with a plaintext backup and CSV export has a real surface nobody owns | Medium — narrow, specific |
+| `security-reviewer` | Engineering | `logic/csv.ts` (`csvBytes` neutralises a formula; `csvCell` is format only), `backup.ts` ("Encryption is not here yet"), the "never commit secrets" rule | A finance app with a plaintext backup and CSV export has a real surface nobody owns | Medium — narrow, specific |
 | `test-author` | Engineering | `app/tests/*.test.mjs` (30 suites, `node --test`) | `qa-engineer` runs the suite; nothing writes the missing test for a fix | Low — follows an existing pattern |
 | `platform-reviewer` | Engineering | `.native.ts` split (`ratesRuntime.native.ts`), `Platform.OS` in `shell.tsx`, SQLite-vs-localStorage seam | Web passes, device breaks — the split is the app's most likely silent divergence | Medium — no device to run on |
 | `release-notes-writer` | Strategy | `FIX-QUEUE.md` (doc-vs-code drift), `AGENTS.md`, `README.md` | The queue already tracks where docs outran code; nobody owns closing that gap | Low — reading and writing |
@@ -331,11 +331,19 @@ report; until it does, the loop reports **UNVERIFIED — security surface
 touched**, never PASS. **When not triggered**, the report says "security surface
 not touched", so the omission reads as a decision rather than an oversight.
 
-The trigger is path-based rather than judgement-based because the two exposures
-are already known and already documented: `backup.ts` writes plain JSON by its
-own admission, and `csvCell` passes a leading `=` through. A gate that waits for
-someone to *notice* will not fire on the change that matters — the one that
-edits accepted code without reading its history.
+The trigger is path-based rather than judgement-based because the exposure was
+already known and already documented: `backup.ts` writes plain JSON by its own
+admission, and `csvCell` let a leading `=` through. A gate that waits for someone
+to *notice* will not fire on the change that matters — the one that edits
+accepted code without reading its history.
+
+**The CSV injection this gate was built for is fixed** (`logic/csv.ts`, in the
+same change that added the gate). `csvBytes` — the only path a spreadsheet opens
+— now prefixes a cell that begins `=`, `+`, `-`, `@` or a tab with an
+apostrophe, the spreadsheet's own "this is text" marker. `csvText` is deliberately
+left alone: it is the exact inverse of `parseCsv`, and the round-trip tests depend
+on it being exact. Numbers are untouched, so a negative `amount` stays a value
+rather than becoming the text `'-5`.
 
 ## 9. Artifacts
 

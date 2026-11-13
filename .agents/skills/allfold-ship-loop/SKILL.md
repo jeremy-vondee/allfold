@@ -135,9 +135,9 @@ skipped. It is **mandatory when triggered, and silent otherwise.**
 
 **When triggered**, `security-reviewer` must run and its finding must appear in
 the report. Until then the loop reports **UNVERIFIED — security surface
-touched**, never PASS. A green suite is not a security result: `csvCell` passes
-every gate today while letting a leading `=` through, because the tests cover
-round-tripping and not Excel's formula parser.
+touched**, never PASS. A green suite is not a security result: the CSV injection
+this gate was built for passed every other gate, because they cover round-tripping
+and not Excel's formula parser.
 
 **When not triggered**, say so in the report — "security surface not touched" —
 so the omission reads as a decision rather than an oversight.

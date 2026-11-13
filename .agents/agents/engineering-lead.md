@@ -108,8 +108,8 @@ of those, say "security surface not touched" so the omission is visibly a
 decision.
 
 The row is conditional because a gate that runs on everything gets skipped. It is
-blocking because `csvCell` passes a leading `=` through and every gate above is
-green on it today — the tests cover round-tripping, not Excel's formula parser.
+blocking because the CSV injection it was built for passed every gate above:
+they cover round-tripping, not Excel's formula parser.
 
 ## Boundaries
 

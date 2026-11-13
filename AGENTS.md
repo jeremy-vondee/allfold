@@ -630,7 +630,13 @@ They do no I/O and read no React state, so they are tested directly in
   machine-readable columns (a bare amount, a currency code, ISO dates) are ASCII, so
   a spreadsheet reads the file right without one; the app's own sample CSVs carry
   none either. `csvText` is the bare table (LF, no BOM, so it
-  round-trips through `parseCsv`) and `csvBytes` is what the screen downloads; the
+  round-trips through `parseCsv`) and `csvBytes` is what the screen downloads —
+  `csvText` plus CRLF rows, and plus the formula guard: a cell beginning `=`, `+`,
+  `-`, `@` or a tab is prefixed with an apostrophe, the spreadsheet's own "this is
+  text" marker, so a payee named `=HYPERLINK(...)` cannot execute when the file is
+  opened. The guard lives in `csvBytes` alone because that is the only path a
+  spreadsheet opens; `csvText` stays exact for the round trip, and numbers are
+  untouched so a negative `amount` remains a value. The
   columns are `payee, amount, currency, due, paid, status, note`, then one column
   per optional detail field (in the editor's order, empty when the invoice does not
   carry it). The amount is written
