@@ -14,6 +14,7 @@ import {
   DATA_KEY, clearData, emptyData, fromStored, loadData, parseStored, saveData, seedData, startEmpty, toStored,
 } from '../src/logic/store.ts';
 import { fromMinor, toMinor } from '../src/logic/money.ts';
+import { INVOICE_DETAIL_FIELDS } from '../src/types.ts';
 import { demoData } from '../src/data/demo.ts';
 import { netWorth } from '../src/logic/finance.ts';
 import { DEMO_TODAY } from '../src/logic/finance.ts';
@@ -353,6 +354,52 @@ test('an income holding round-trips its rate and schedule', () => {
   const back = fromStored(toStored({ ...seed, holdings: [...seed.holdings, income] }))
     .holdings.find((h) => h.id === 'h_income');
   assert.deepEqual(back, income);
+});
+
+test('an invoice round-trips its optional details', () => {
+  const seed = seedData();
+  const inv = {
+    id: 'inv_1', payee: 'Acme Design Co', amount: 1250.5, currency: 'GBP', due: '2026-12-01',
+    note: 'November retainer', details: { number: 'INV-0042', email: 'accounts@acme.co', terms: 'Due within 30 days' },
+  };
+  const back = fromStored(toStored({ ...seed, invoices: [inv] })).invoices.find((i) => i.id === 'inv_1');
+  assert.deepEqual(back, inv);
+});
+
+test('a simple invoice stores no details key at all', () => {
+  const seed = seedData();
+  const inv = { id: 'inv_2', payee: 'Acme', amount: 10, currency: 'GBP', due: '2026-12-01', note: '' };
+  const stored = toStored({ ...seed, invoices: [inv] });
+  assert.ok(!('details' in stored.invoices[0]), 'an invoice with no details has no details key');
+  const back = fromStored(stored).invoices.find((i) => i.id === 'inv_2');
+  assert.equal(back.details, undefined);
+});
+
+test('the demo carries one invoice with a full details block, and it round-trips', () => {
+  const data = demoData('GBP');
+  const full = data.invoices.find((i) => i.details);
+  assert.ok(full, 'the demo shows a fuller invoice, not only simple ones');
+  // Every field the editor offers is filled in the demo, so a user opening it sees
+  // the whole section rather than a partly-filled example.
+  assert.equal(Object.keys(full.details).length, INVOICE_DETAIL_FIELDS.length);
+  const back = fromStored(toStored({ ...seedData(), invoices: data.invoices })).invoices.find((i) => i.id === full.id);
+  assert.deepEqual(back.details, full.details);
+});
+
+test('an invoice whose details are not strings is dropped, not printed as junk', () => {
+  // A hand-edited blob is the only way to get here; the invoice is refused rather
+  // than half-read, so a number can never reach the PDF.
+  const bad = {
+    version: 1, wallets: [{ id: 'w', name: 'n', emoji: 'e', tint: 't', currency: 'GBP' }],
+    categories: [], accounts: [], holdings: [], transactions: [], transfers: [], trades: [], budgets: [], planned: [],
+    invoices: [
+      { id: 'inv_bad', payee: 'X', amountMinor: 100, currency: 'GBP', due: '2026-01-01', note: '', details: { number: 42 } },
+      { id: 'inv_ok', payee: 'Y', amountMinor: 100, currency: 'GBP', due: '2026-01-01', note: '', details: { number: 'INV-1' } },
+    ],
+  };
+  const parsed = parseStored(bad);
+  assert.equal(parsed.invoices.length, 1, 'the malformed invoice is dropped');
+  assert.equal(parsed.invoices[0].id, 'inv_ok');
 });
 
 test('a holding with a malformed term is dropped, and the rest survive', () => {

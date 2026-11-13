@@ -62,8 +62,11 @@ cloud.
   currency — a pound invoice and a naira invoice are never summed into one
   figure. Any invoice can be **saved as a PDF** to send to the person who owes
   you: a clean one-page document with the amount, the due date and a note, and
-  the issuer's own name if they have given one. Any invoice — or the whole list —
-  can also be **saved as a CSV** to open in a spreadsheet, so the same facts can
+  the issuer's own name if they have given one. A fuller invoice can carry more —
+  the client's contact details, a tax reference, payment terms, a PO number —
+  behind a "More details" section the user opens only when they want it, so a
+  simple invoice stays a name, an amount and a date. Any invoice can also be
+  **saved as a CSV** to open in a spreadsheet, so the same facts can
   be sorted, summed or handed to an accountant. Both files are written in the
   browser with no server and no library — the same way the app writes a backup —
   so they work offline like everything else.

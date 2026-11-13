@@ -14,9 +14,11 @@
 
     `csvText` is the bare table — no byte-order mark, LF line endings — so it is
     the exact inverse of `parseCsv` and the tests can round-trip it. `csvBytes` is
-    what a screen downloads: the same text with a UTF-8 BOM and CRLF rows, the
-    shape Excel opens correctly. The two are separate so neither has to compromise:
-    the mark helps a spreadsheet and would only confuse the reader. */
+    what a screen downloads: the same text with CRLF rows. Neither writes a
+    byte-order mark: the mark shows as a stray "ï»¿" before the first heading in any
+    viewer that does not strip it, and the columns that hold numbers and codes are
+    ASCII, so a spreadsheet reads the file right without one. The two are separate
+    so neither has to compromise — the text round-trips, the download has CRLF. */
 
 /** One field, quoted only when RFC 4180 requires it. A value is turned into text
     the way a cell would hold it: `undefined` and `null` become the empty string,
@@ -45,21 +47,16 @@ export function csvText(
   return lines.join('\n') + '\n';
 }
 
-/** The bytes to download: `csvText` with a UTF-8 byte-order mark and CRLF row
-    endings. Excel reads a `.csv` in the machine's local encoding unless a mark
-    says otherwise, so without the BOM a `£` arrives as `Â£`; the mark is what makes
-    the file open right. CRLF is what Excel writes and expects. */
+/** The bytes to download: `csvText` with CRLF row endings. UTF-8, and deliberately
+    no byte-order mark: the mark shows as a stray "ï»¿" before the first heading in
+    any viewer that does not strip it, which reads as a glitch on the first column,
+    and the columns that carry numbers and codes are ASCII, so a spreadsheet reads
+    the file right without one. CRLF is what Excel writes and expects. */
 export function csvBytes(
   headers: readonly string[],
   rows: readonly (readonly (string | number | undefined | null)[])[],
   delimiter = ',',
 ): Uint8Array {
   const body = csvText(headers, rows, delimiter).replace(/\n/g, '\r\n');
-  const encoder = new TextEncoder();
-  const bom = Uint8Array.from([0xef, 0xbb, 0xbf]);
-  const text = encoder.encode(body);
-  const out = new Uint8Array(bom.length + text.length);
-  out.set(bom, 0);
-  out.set(text, bom.length);
-  return out;
+  return new TextEncoder().encode(body);
 }

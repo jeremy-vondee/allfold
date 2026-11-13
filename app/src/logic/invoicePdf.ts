@@ -23,6 +23,7 @@
 
 import { fmt } from './money.ts';
 import { decimalsFor } from '../data/currencies.ts';
+import { INVOICE_DETAIL_GROUPS } from './invoiceDetails.ts';
 import type { CurrencyCode, Invoice } from '../types.ts';
 
 /* ---------------- WinAnsi ---------------- */
@@ -163,6 +164,28 @@ const INK = '0.063 0.094 0.157';
 const GREY = '0.404 0.447 0.502';
 const RULE = '0.855 0.878 0.906';
 
+/* ---------------- the Allfold mark ---------------- */
+
+/** The mark's own colours, from `design/logo` (the folded-note ribbon), written
+    as PDF colour components: a lit face, the brand accent, a shaded face and the
+    deepest crease. */
+const MARK_LIT = '0.416 0.592 1.000';
+const MARK_MID = '0.184 0.420 1.000';
+const MARK_SHADOW = '0.118 0.310 0.839';
+const MARK_DEEP = '0.086 0.227 0.620';
+
+/** The mark's facets as filled polygons, in the logo's own 512-unit space with y
+    running *down* (SVG order), so they can be copied from `make_logo.py` without
+    a second set of numbers to keep in step. Redrawn as vectors rather than
+    embedded as a bitmap: the PDF carries no image and no font, a handful of
+    filled paths weighs far less than a PNG, and it stays crisp at any size. */
+const MARK_FACETS: readonly { readonly pts: readonly (readonly [number, number])[]; readonly rgb: string }[] = [
+  { pts: [[215.6, 70.5], [71.6, 402.5], [152.4, 420.0], [296.4, 105.5]], rgb: MARK_MID },
+  { pts: [[215.6, 105.5], [359.6, 420.0], [440.4, 402.5], [296.4, 70.5]], rgb: MARK_SHADOW },
+  { pts: [[215.5, 70.4], [296.5, 70.4], [296.5, 105.6], [215.5, 105.6]], rgb: MARK_LIT },
+  { pts: [[103.0, 292.0], [409.0, 292.0], [409.0, 348.0], [103.0, 348.0]], rgb: MARK_DEEP },
+];
+
 export interface InvoicePdfOptions {
   /** The issuer's own name, shown at the top when they have given one. */
   issuer?: string;
@@ -202,6 +225,16 @@ class Content {
   /** A horizontal rule from x1 to x2 at y. */
   rule(x1: number, y: number, x2: number, rgb: string, width = 0.8): void {
     this.raw(`${rgb} RG ${width} w ${x1.toFixed(2)} ${y.toFixed(2)} m ${x2.toFixed(2)} ${y.toFixed(2)} l S\n`);
+  }
+
+  /** A filled polygon through `pts` (PDF coordinates, y up), in `rgb`. Used for
+      the logo, which is drawn as flat facets rather than an embedded image. */
+  polygon(pts: readonly (readonly [number, number])[], rgb: string): void {
+    if (pts.length < 3) return;
+    const [first, ...rest] = pts;
+    let path = `${first[0].toFixed(2)} ${first[1].toFixed(2)} m`;
+    for (const [x, y] of rest) path += ` ${x.toFixed(2)} ${y.toFixed(2)} l`;
+    this.raw(`${rgb} rg ${path} h f\n`);
   }
 
   toBytes(): Uint8Array {
@@ -258,6 +291,62 @@ function page(objects: Uint8Array[], contentsIndex: number): void {
   ));
 }
 
+/** The optional details, printed in two columns.
+
+    The groups flow down the left column and then the right, and a group with no
+    value is skipped entirely — so the page shows what the invoice actually
+    carries, never a wall of empty labels. `startY` is where the block begins
+    (the note has already been drawn above it). A block longer than two columns
+    stops rather than spilling off the page: the same honest truncation the note
+    uses, and one page is what an invoice is. */
+function renderDetails(c: Content, invoice: Invoice, startY: number): void {
+  const details = invoice.details ?? {};
+  const gutter = 28;
+  const colW = (RIGHT - LEFT - gutter) / 2;
+  const top = startY - 18;
+  const bottom = 130;
+  let col = 0;
+  let y = top;
+
+  const colX = () => LEFT + col * (colW + gutter);
+  const room = (need: number) => y - need >= bottom;
+  const newColumn = () => { col += 1; y = top; };
+
+  for (const group of INVOICE_DETAIL_GROUPS) {
+    const fields = group.fields.filter((f) => (details[f.key] ?? '').trim().length > 0);
+    if (fields.length === 0) continue;
+    if (!room(40)) newColumn();
+    if (col >= 2) return;
+
+    c.show(colX(), y, group.title.toUpperCase(), 8, 'F2', BRAND);
+    y -= 14;
+    for (const f of fields) {
+      if (!room(26)) { newColumn(); if (col >= 2) return; }
+      c.show(colX(), y, f.label, 8, 'F1', GREY);
+      y -= 12;
+      for (const line of wrap((details[f.key] ?? '').trim(), 44, 4)) {
+        if (!room(13)) { newColumn(); if (col >= 2) return; }
+        c.show(colX(), y, line, 10, 'F1', INK);
+        y -= 13;
+      }
+      y -= 6;
+    }
+    y -= 6;
+  }
+}
+
+/** Draw the Allfold mark with its left edge at `x` and its vertical centre at
+    `y`, `size` points tall. The facets live in the logo's 512-unit space with y
+    running down; this flips y and scales them into place, so the drawing here
+    stays the logo's own geometry rather than a re-derived approximation. */
+function drawMark(c: Content, x: number, y: number, size: number): void {
+  const s = size / 512;
+  for (const facet of MARK_FACETS) {
+    const pts = facet.pts.map(([px, py]) => [x + px * s, y + (256 - py) * s] as const);
+    c.polygon(pts, facet.rgb);
+  }
+}
+
 /** Build the PDF for one invoice. Returns the file's bytes. */
 export function invoicePdf(invoice: Invoice, opts: InvoicePdfOptions = {}): Uint8Array {
   const generated = opts.generated ?? new Date();
@@ -287,19 +376,29 @@ export function invoicePdf(invoice: Invoice, opts: InvoicePdfOptions = {}): Uint
   c.show(mid, 558, invoice.paid ? `Paid ${invoice.paid}` : 'Outstanding', 12, 'F1', invoice.paid ? GREY : INK);
 
   // The note, wrapped, when there is one.
+  let y = 532;
   if (invoice.note.trim()) {
-    c.rule(LEFT, 532, RIGHT, RULE, 0.8);
-    c.show(LEFT, 508, 'NOTE', 9, 'F1', GREY);
-    let y = 488;
+    c.rule(LEFT, y, RIGHT, RULE, 0.8);
+    c.show(LEFT, y - 24, 'NOTE', 9, 'F1', GREY);
+    y -= 44;
     for (const line of wrap(invoice.note.trim(), 92, 8)) {
       c.show(LEFT, y, line, 11, 'F1', INK);
       y -= 16;
     }
+    y -= 8;
   }
 
-  // Footer.
+  // The optional details, when there are any. Laid out in two columns, the groups
+  // alternating left and right, so the common case (a few fields) reads as one
+  // block rather than a long single-file list running into the footer.
+  if (invoice.details && Object.keys(invoice.details).length > 0) {
+    renderDetails(c, invoice, y);
+  }
+
+  // Footer: the mark, then the line that says where the document came from.
   c.rule(LEFT, 96, RIGHT, RULE, 0.8);
-  c.show(LEFT, 76, 'A record of money owed. Created with Allfold.', 9, 'F1', GREY);
+  drawMark(c, LEFT, 79, 16);
+  c.show(LEFT + 22, 76, 'A record of money owed. Created with Allfold.', 9, 'F1', GREY);
 
   const stream = c.toBytes();
   const contentObj = new TextEncoder().encode(

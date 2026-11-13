@@ -46,7 +46,9 @@ converted for display but never silently mixed.
   its own currency) and mark it paid when the money arrives. Shown beside your
   planned payments, with a running "owed" total per currency and anything overdue
   flagged. Any invoice can be saved as a PDF to send to the person who owes you,
-  or as a CSV — one invoice or the whole list — to open in a spreadsheet.
+  or as a CSV to open in a spreadsheet. A fuller invoice can carry the client's
+  contact details, a tax reference, payment terms and more, behind a "More details"
+  section you open only when you need it.
 - **Reports** — spending by category, a monthly trend chart, per-currency totals,
   period comparison, and a cash-flow forecast built from planned payments.
 - **Investments** — holdings across stocks, ETFs, funds, money markets and

@@ -442,7 +442,9 @@ export const PLANNED: Planned[] = [
     two already settled — and in more than one currency, because a debt is
     denominated like everything else here and a pound invoice and a naira invoice
     are two amounts, never one total. The dates straddle DEMO_TODAY
-    (2026-11-08) so "overdue" means something. */
+    (2026-11-08) so "overdue" means something. One invoice carries the optional
+    "more details" in full, so the demo shows a fuller invoice as well as the
+    simple ones; the rest stay a name, an amount and a date. */
 export const INVOICES: Invoice[] = [
   { id: 'inv1', payee: 'Acme Design Co', amount: 2400.0, currency: 'GBP', due: '2026-11-30', note: 'November retainer' },
   { id: 'inv2', payee: 'Studio Lambert', amount: 850.0, currency: 'GBP', due: '2026-10-28', note: 'Brand refresh' },
@@ -450,6 +452,37 @@ export const INVOICES: Invoice[] = [
   { id: 'inv4', payee: 'Bright Harbour', amount: 1200.0, currency: 'USD', due: '2026-11-15', note: 'Consulting' },
   { id: 'inv5', payee: 'Marta Silva', amount: 600.0, currency: 'EUR', due: '2026-10-31', paid: '2026-10-30', note: 'Illustration work' },
   { id: 'inv6', payee: 'Northwind Ltd', amount: 1850.0, currency: 'GBP', due: '2026-10-15', paid: '2026-10-14', note: 'Q3 audit' },
+  {
+    id: 'inv7',
+    payee: 'Meridian Press',
+    amount: 3150.0,
+    currency: 'GBP',
+    due: '2026-12-08',
+    note: 'Autumn catalogue — design and print',
+    details: {
+      business: 'Allfold Studio',
+      soleTrader: 'Jeremy Vondee',
+      businessAddress: '12 Fold Lane\nManchester M1 4AB',
+      businessContact: 'hello@allfold.app · 0161 496 0000',
+      companyNo: '11223344',
+      vatNo: 'GB 123 4567 89',
+      bank: 'Allfold Studio · 12345678 · 04-00-04',
+      payMethod: 'Bank transfer (BACS)',
+      contact: 'Priya Nair',
+      email: 'accounts@meridianpress.co.uk',
+      phone: '+44 20 7946 0958',
+      address: 'Meridian Press Ltd\n48 Borough High Street\nLondon SE1 1XF',
+      customerVat: 'GB 987 6543 21',
+      po: 'PO-2026-4471',
+      reference: 'MP/AUTUMN/24',
+      number: 'INV-0042',
+      issued: '2026-11-08',
+      supply: '2026-11-06',
+      terms: 'Payment due within 30 days of issue',
+      lateTerms: 'Late payments accrue interest at 8% above the Bank of England base rate.',
+      payment: 'INV-0042 / MP-AUTUMN-24',
+    },
+  },
 ];
 
 /** The demo dataset in the shape the finance logic expects.
