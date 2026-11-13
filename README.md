@@ -111,11 +111,12 @@ Worth stating plainly — the limits of what is there, and what is still missing
   screen: a manifest, home-screen icons and a service worker make it open offline
   from the last good bundle. There is no native App Store / Play Store build yet.
 - **Rates keep themselves current.** The app refreshes the rate feed on open, on
-  returning to it, and on a timer while it is open. On browsers that support it
-  (Chrome and other Chromium browsers — Safari and Firefox do not), a periodic
-  background sync also refreshes the feed while the app is closed, so the next
-  open already has a current rate. Where the platform does not allow that, the
-  app simply refreshes when you open it, and always shows how old the rate is.
+  returning to it, and on a timer while it is open. A closed app is refreshed in
+  the background where the platform allows it: on the web, a periodic background
+  sync in the service worker (Chrome and other Chromium browsers — Safari and
+  Firefox do not implement it); on a phone, a scheduled background task (iOS and
+  Android, run on the OS's own schedule). Both are best-effort, so the app also
+  refreshes whenever you open it, and always shows how old the rate is.
 - **Reports take any window you like.** Named periods, or a custom one — type a
   number and pick days, weeks, months or years — and compare against the previous
   period, the same window a year earlier, or a past date of your choosing.
@@ -146,7 +147,7 @@ To check your changes are sound:
 
 ```bash
 cd app
-npm test             # 586 tests, no network needed
+npm test             # 755 tests, no network needed
 npm run typecheck    # TypeScript, no output means clean
 ```
 
@@ -172,7 +173,7 @@ Its own test suite: `cd prototype && node test.js` (61 checks).
 | `app/src/screens/` | One file per screen. |
 | `app/src/logic/` | The parts worth testing: money, conversion, rates, quotes, mutations, persistence. No UI. |
 | `app/src/ui/` | The shell — status bar, app bar, tab bar — plus shared components, charts and theming. |
-| `app/tests/` | 586 tests across 22 files, run with `node --test`. No network access needed. |
+| `app/tests/` | 755 tests across 30 files, run with `node --test`. No network access needed. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step. |
 | `design/logo/` | Logo source and the generated SVG marks that became the app icon. |
 | `AGENTS.md` | Project memory: locked decisions, conventions, and the traps that have already bitten. Read this before changing anything structural. |

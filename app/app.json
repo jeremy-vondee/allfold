@@ -22,6 +22,10 @@
         "backgroundColor": "#16309c"
       }
     },
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "plugins": [
+      "expo-sqlite",
+      "expo-background-task"
+    ]
   }
 }

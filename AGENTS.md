@@ -79,7 +79,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 586 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 755 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -119,7 +119,7 @@ so a reload always picks up the current bundle.
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
 | `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template plus the service-worker registration and the periodic-sync request), `manifest.json` (PWA), `sw.js` (offline cache + the background rates refresh), and stable icon URLs. |
-| `app/tests/` | 700 tests across 28 files, `node --test`, no network. |
+| `app/tests/` | 755 tests across 30 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -209,6 +209,12 @@ Two things that are **not** possible here, and need a device or a cloud build:
 - **No Android emulator.** `/dev/kvm` does not exist, so there is no hardware
   acceleration. An emulator would crawl or fail outright.
 - **No iOS simulator.** That needs macOS, which this is not.
+- **Native modules do not run in the web preview.** SQLite, the background task
+  and anything else behind a `.native.ts` file are simply not in the web bundle,
+  so the browser preview shows the *web* path and proves nothing about the device
+  one. Those need a physical device — and, for iOS background tasks, a development
+  build rather than Expo Go (Expo Go cannot carry the `UIBackgroundModes` entry
+  the OS requires). The pure logic behind them is tested against fakes instead.
 
 So the loop is: build for web, preview in the browser, and check real native
 behaviour on a physical device via Expo Go (`npx expo start`, scan the QR).
@@ -274,6 +280,15 @@ Two gotchas found while testing:
   imported.
 - `src/logic/rates.ts` — live FX fetch/normalise/cache. **The inversion happens
   here and only here.**
+- `src/logic/ratesDb.ts` — the native rate cache (SQLite, `expo-sqlite`) and the
+  background refresh it runs. Pure: the database handle is passed in, so it is
+  tested against a fake. `.native.ts` opens the real database; see the rates
+  bullets under Conventions.
+- `src/logic/ratesRuntime.ts` / `.native.ts` — the platform split for the rate
+  cache and the background refresh. Metro picks the file; the store imports one
+  name. The web copy uses Cache Storage and does nothing for the task (the service
+  worker owns it); the device copy uses SQLite and registers an
+  `expo-background-task`.
 - `src/logic/quotes.ts` — market-data seam: `fetchQuotes`, `searchSymbols`,
   `priceOf`, freshness. Same rules as `rates.ts`.
 - `src/logic/finance.ts` — totals and aggregations. Pure; takes a `FinanceData`
@@ -341,7 +356,7 @@ Two gotchas found while testing:
   the ledger is still empty — so a first-time user can download a file and open
   Import without hunting through Settings.
 - `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
-  later).
+  later). The rate cache already has its SQLite side; see `ratesDb.ts`.
 - `src/logic/notify.ts` — **what to notify about, and when.** Pure and clock-free:
   `budgetState(spent, limit)` names a budget `ok`/`amber`/`red` at the same 85%
   line the bar uses, `duePlanned` finds payments inside the lead time, and
@@ -655,16 +670,27 @@ These have all bitten. Each cost real debugging time.
   foregrounded, so a backgrounded app does not poll for figures nobody sees. This
   mirrors the quotes timer; do not fetch rates only at launch and leave a stale
   figure on screen.
-- **A closed app is refreshed by a periodic background sync, where available.**
-  The timer above stops when the tab closes, so `sw.js` also handles a
-  `periodicsync` event that fetches the feed and writes the raw body to Cache
-  Storage. The app reads that entry on open (`persistentRatesCache`). This is
-  best-effort — Chrome-only, and the browser decides the cadence — so it is a
-  bonus, never a guarantee: the open-time refresh is what the app relies on. The
-  worker must not parse the feed; it stores bytes, and `ratesFromStored` accepts
-  either a raw body (from the worker) or a normalised `Rates` (from the app). A
-  test (`sw.test.mjs`) pins the shared cache name, URL, tag and endpoint so the
-  two sources cannot drift apart.
+- **A closed app is refreshed in the background, where the platform allows it.**
+  The timer above stops when the tab closes, so each platform has its own
+  mechanism, both best-effort and both writing the *raw* feed body for the app to
+  normalise on open. Web (`public/sw.js`): a `periodicsync` event (tag
+  `rates-refresh`), requested from `index.html`, writing to Cache Storage — Chrome
+  and Chromium only; Safari and Firefox have no Periodic Background Sync. Native
+  (`logic/ratesRuntime.native.ts`): an `expo-background-task` (`RATES_TASK`),
+  registered on start, writing to SQLite — run by WorkManager on Android and
+  BGTaskScheduler on iOS, on the OS's schedule, and stopped by iOS if the user
+  force-quits the app. Neither is a guarantee, so the open-time refresh is what
+  the app relies on. The worker and the task must not parse the feed; the rate
+  inversion stays in `rates.ts`, in one place. `tests/sw.test.mjs` and
+  `tests/ratesDb.test.mjs` pin the shared names so the two sources cannot drift.
+- **Where a fetched rate is kept differs by platform, behind one seam.** Web uses
+  Cache Storage (the only store the page and a service worker share — a worker has
+  no `localStorage`); a device uses SQLite (`expo-sqlite`, the stack's database,
+  so the rate blob sits where the data will). `logic/ratesRuntime.ts` is the web
+  copy and `.native.ts` the device copy, resolved by Metro; the store imports one
+  name and never asks which platform it is on. The reader accepts either a raw
+  feed body or a normalised `Rates`, and a row that will not parse costs one
+  fetch rather than taking the app down.
 
 ### Storage
 
