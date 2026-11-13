@@ -46,35 +46,38 @@ const pointY = (e: TouchEvent | MouseEvent) =>
 
     The grab handle is the affordance, but the whole sheet is the target: a drag
     that starts anywhere on the surface pulls it, and on release it settles open
-    (a nudge) or follows past the threshold and closes. A drag that begins in a
-    field is a text selection, not a dismiss, and a drag that begins in a list
-    already scrolled away from its top is that list scrolling — neither moves the
-    sheet.
+    (a nudge) or follows past the threshold and closes. Two origins are excluded —
+    a drag that begins in a field is a text selection, and a drag that begins in a
+    list already scrolled away from its top is that list scrolling — neither moves
+    the sheet. The exclusion is decided per gesture, from where the drag began,
+    never by a global "is the content at the top" flag: the header is a dedicated
+    dismiss affordance, so dragging it must close the sheet however far down the
+    form the user has scrolled.
 
-    Native drives it with `PanResponder` on the header. Web cannot: react-native-web
-    drops the gesture once the scrim's `Pressable` holds the responder (the same
-    reason the pull gesture cannot use `PanResponder` — see `PullToRefresh.tsx`), so
-    the drag is read from the DOM directly on the whole surface, and a pointer
-    gesture is a mouse on a desktop and a touch on a phone — one pair of handlers
-    covers both. With reduced motion the sheet does not animate: it closes on a
-    decisive flick and snaps back otherwise.
+    Native drives it with `PanResponder` on the header, which is never a field or a
+    scrolled list, so that path needs no origin check. Web cannot use the responder:
+    react-native-web drops the gesture once the scrim's `Pressable` holds the
+    responder (the same reason the pull gesture cannot use `PanResponder` — see
+    `PullToRefresh.tsx`), so the drag is read from the DOM directly on the whole
+    surface, and the origin is found by walking the target's ancestors for a
+    scrolled scroller. A pointer gesture is a mouse on a desktop and a touch on a
+    phone — one pair of handlers covers both. With reduced motion the sheet does
+    not animate: it closes on a decisive flick and snaps back otherwise.
 
     Returns the offset to bind to the sheet's transform, a ref for the draggable
-    surface (web), the pan handlers to spread on the header (native), a scroll
-    handler that arms the native drag only at the top, and the reduced-motion
-    flag so the caller can pick its animation. */
+    surface (web), the pan handlers to spread on the header (native), and the
+    reduced-motion flag so the caller can pick its animation. */
 export function useSheetDrag(onClose: () => void) {
   const reduceMotion = useReducedMotion();
 
   const translateY = useRef(new Animated.Value(0)).current;
-  const atTop = useRef(true);
 
   // The sheet follows the finger while it is dragged, then settles open (a
   // nudge) or closed (past the threshold). Both the native gesture and the web
   // one drive these two, so the feel is the same wherever it runs.
   const track = (dy: number) => translateY.setValue(Math.max(0, dy));
   const settle = (dy: number, vy: number) => {
-    const dismiss = atTop.current && (dy > 120 || vy > 0.8);
+    const dismiss = dy > 120 || vy > 0.8;
     if (!dismiss) {
       if (reduceMotion) {
         translateY.setValue(0);
@@ -99,9 +102,7 @@ export function useSheetDrag(onClose: () => void) {
   const pan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_e, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-      onPanResponderMove: (_e, g) => {
-        if (atTop.current) trackRef.current(g.dy);
-      },
+      onPanResponderMove: (_e, g) => trackRef.current(g.dy),
       onPanResponderRelease: (_e, g) => settleRef.current(g.dy, g.vy),
     }),
   ).current;
@@ -167,11 +168,7 @@ export function useSheetDrag(onClose: () => void) {
     [web],
   );
 
-  const onScroll = useCallback((e: { nativeEvent: { contentOffset: { y: number } } }) => {
-    atTop.current = e.nativeEvent.contentOffset.y <= 0;
-  }, []);
-
-  return { translateY, reduceMotion, surfaceRef, panHandlers: pan.panHandlers, onScroll };
+  return { translateY, reduceMotion, surfaceRef, panHandlers: pan.panHandlers };
 }
 
 /** The sheet chrome every editor shares: scrim, grab handle, title, scroll.
@@ -205,12 +202,7 @@ export function Sheet({
               <Text style={[s.h3, { color: p.text }]}>{title}</Text>
               {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
             </View>
-            <ScrollView
-              style={s.scroll}
-              keyboardShouldPersistTaps="handled"
-              scrollEventThrottle={16}
-              onScroll={drag.onScroll}
-            >
+            <ScrollView style={s.scroll} keyboardShouldPersistTaps="handled">
               {children}
             </ScrollView>
           </Pressable>
