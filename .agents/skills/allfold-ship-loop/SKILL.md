@@ -24,10 +24,16 @@ findings (docs/reviews/<team>.md)
         │no                               │
         ▼                                 │
 [4] test against the prompt               │
+    (npm test, typecheck, allfold-verify) │
         │                                 │
-     fail? ──────yes──► alert ──► find bug┘
-        │no
-        ▼
+        ▼                                 │
+[4b] security gate — only if the diff    │
+     touched csv/backup/import, a new    │
+     script, or user-supplied input      │
+        │                                 │
+    finding? ──yes──► alert ──► fix ──────┤
+        │no                               │
+        ▼                                 │
 [5] PR
 ```
 
@@ -115,13 +121,35 @@ Reuse it rather than inventing a second vocabulary. Delegate the run to
 asked for a behaviour and no test covers it, that is a finding even though
 everything passes.
 
+### The security gate — conditional, but blocking
+
+Security is not a standing gate: run on every change it becomes noise and gets
+skipped. It is **mandatory when triggered, and silent otherwise.**
+
+**Triggered when the diff touches any of:**
+
+- `app/src/logic/csv.ts`, `app/src/logic/backup.ts`, `app/src/logic/import.ts`
+- a new `<script>`, a CDN import, or an inline handler
+- anything that writes a file the user opens elsewhere, or parses input the user
+  supplies
+
+**When triggered**, `security-reviewer` must run and its finding must appear in
+the report. Until then the loop reports **UNVERIFIED — security surface
+touched**, never PASS. A green suite is not a security result: `csvCell` passes
+every gate today while letting a leading `=` through, because the tests cover
+round-tripping and not Excel's formula parser.
+
+**When not triggered**, say so in the report — "security surface not touched" —
+so the omission reads as a decision rather than an oversight.
+
 ## [5] Prepare the PR
 
 - Confirm the gates are green and the evidence is in hand.
 - Release the build lock.
 - Rebuild the preview **from the merged trunk (`main`)** if the preview needs the
   change.
-- Report: the claim, the evidence, the gate results, and the branch name.
+- Report: the claim, the evidence, the gate results, the **security gate outcome
+  (the finding, or "security surface not touched")**, and the branch name.
 
 **Do not open the PR.** Pushing and opening a PR is Jeremy's call; the loop ends
 at a prepared branch and a report. Do not merge.
@@ -151,4 +179,7 @@ bite if you skip them:
   is shared.
 - **Readers only report.** If a reviewer edited `app/`, that is a setup bug — the
   independence of the check is the point.
+- **The security gate is conditional but blocking.** It runs when the diff
+  touches `csv.ts`/`backup.ts`/`import.ts`, adds a script, or parses user input.
+  Skipped silently on everything else; never skipped on those.
 - **Do not open the PR.** The loop ends at a prepared branch and a report.

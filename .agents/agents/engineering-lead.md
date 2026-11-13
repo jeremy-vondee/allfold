@@ -99,6 +99,18 @@ Run from `app/`:
 | Correctness | `node ../.agents/skills/allfold-verify/scripts/currency-audit.mjs` | all pass |
 | Contrast | `node ../.agents/skills/allfold-verify/scripts/contrast.mjs` | 0 failures, light and dark |
 
+**And one conditional gate, which is blocking when it fires.** If the diff
+touches `app/src/logic/csv.ts`, `backup.ts` or `import.ts`, adds a `<script>` or
+CDN import, or parses input the user supplies, then `security-reviewer` **must**
+run and its finding must be in your report. Until it does, report
+**UNVERIFIED — security surface touched**, not PASS. When the diff touches none
+of those, say "security surface not touched" so the omission is visibly a
+decision.
+
+The row is conditional because a gate that runs on everything gets skipped. It is
+blocking because `csvCell` passes a leading `=` through and every gate above is
+green on it today — the tests cover round-tripping, not Excel's formula parser.
+
 ## Boundaries
 
 - You edit `app/` including `app/src/logic/`. You do **not** edit

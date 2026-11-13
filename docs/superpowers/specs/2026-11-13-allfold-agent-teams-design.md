@@ -171,7 +171,7 @@ fails anyway the agents treat it as **UNVERIFIED**, not as a finding.
 | `devops-engineer` | Build, serve, the shared `dist/` and its serialization, dependency install. | `file_editor`, `terminal` |
 | `perf-reviewer` | Re-measures the known freeze class under CPU throttle. Owns the DOM-node and time budgets. | `file_editor`, `terminal` |
 | `data-integrity-reviewer` | The storage seam, `allfold.data.v1`, `parseStored`/`toStored`, and whether a shape change breaks old data. | `file_editor`, `terminal` |
-| `security-reviewer` | CSV injection, the plaintext backup, and the never-commit-secrets rule. | `file_editor`, `terminal` |
+| `security-reviewer` | CSV injection, the plaintext backup, and the never-commit-secrets rule. **Gates the loop** (§8) when a diff touches `csv.ts`/`backup.ts`/`import.ts`, adds a script, or parses user input. | `file_editor`, `terminal` |
 | `test-author` | Writes the missing test for a fix. `qa-engineer` runs the suite; this role adds to it. | `file_editor`, `terminal` |
 | `platform-reviewer` | The `.native.ts` split and the web-vs-device divergence. | `file_editor`, `terminal` |
 
@@ -281,9 +281,14 @@ findings (docs/reviews/<team>.md)
 [4] test against the prompt               │
     (npm test, typecheck, allfold-verify) │
         │                                 │
-     fail? ──────yes──► alert ──► find bug┘
-        │no
-        ▼
+        ▼                                 │
+[4b] security gate — only if the diff    │
+     touched csv/backup/import, a new    │
+     script, or user-supplied input      │
+        │                                 │
+    finding? ──yes──► alert ──► fix ──────┤
+        │no                               │
+        ▼                                 │
 [5] PR
 ```
 
@@ -309,6 +314,28 @@ not "do the tests pass". It is:
 
 `allfold-verify` already defines PASS / FAIL / UNVERIFIED and the measured-value
 rule. The loop reuses it rather than restating it.
+
+### The security gate
+
+Security is the one gate that cannot be standing, and cannot be absent. Run on
+every change it becomes noise and gets skipped; left to judgement it gets
+skipped too. So it is **conditional but blocking**: mandatory when triggered,
+silent otherwise, and the report always says which.
+
+**Triggered by:** `logic/csv.ts`, `logic/backup.ts`, `logic/import.ts`, a new
+`<script>` or CDN import, or anything that writes a file the user opens
+elsewhere or parses input the user supplies.
+
+**When triggered**, `security-reviewer` runs and its finding appears in the
+report; until it does, the loop reports **UNVERIFIED — security surface
+touched**, never PASS. **When not triggered**, the report says "security surface
+not touched", so the omission reads as a decision rather than an oversight.
+
+The trigger is path-based rather than judgement-based because the two exposures
+are already known and already documented: `backup.ts` writes plain JSON by its
+own admission, and `csvCell` passes a leading `=` through. A gate that waits for
+someone to *notice* will not fire on the change that matters — the one that
+edits accepted code without reading its history.
 
 ## 9. Artifacts
 
