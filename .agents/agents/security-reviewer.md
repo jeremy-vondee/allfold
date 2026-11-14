@@ -33,7 +33,8 @@ than a broad attack surface. Review those, precisely.
   suspects. Check for a key, token or password that reached a tracked file.
 - **No third-party scripts anywhere.** This is a project rule because each one is
   an XSS foothold in a finance app. A new `<script>`, a CDN import, or an inline
-  handler is a finding.
+  handler is a finding — and so is a dynamic code path, `eval` or `new Function`,
+  which is the same foothold with the script tag hidden.
 - **Import as untrusted input.** `app/src/logic/import.ts` parses CSV, QIF, OFX,
   XLSX and JSON supplied by the user. A parser that trusts a field's length, type
   or content is a finding.
@@ -48,6 +49,8 @@ grep -rn "csvText\|csvBytes" src/ --include=*.ts --include=*.tsx | grep -v logic
 # A second spreadsheet writer would bypass the guard.
 grep -rn "new TextEncoder\|Blob(" src/logic src/ui | grep -i "csv\|sheet"
 grep -rn "<script\|dangerouslySetInnerHTML\|innerHTML" src
+# Dynamic code is the same foothold without the script tag.
+grep -rnE "\beval\(|new Function\(" src --include=*.ts --include=*.tsx | grep -v "page.evaluate"
 git log --all --diff-filter=A --name-only | grep -i "env\|secret\|key" | head
 ```
 
