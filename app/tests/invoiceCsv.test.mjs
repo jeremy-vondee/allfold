@@ -79,6 +79,62 @@ test('the download bytes carry CRLF rows and no byte-order mark', () => {
   assert.ok(asText(bytes).includes('x,y\r\n'), 'rows are CRLF');
 });
 
+/* ---------------- CSV injection ---------------- */
+
+/* A spreadsheet reads a cell starting `=`, `+`, `-` or `@` as a formula, and the
+   download is the only path a spreadsheet opens — so that is the path that has to
+   make one inert. `csvText` must NOT, because it is the inverse of `parseCsv` and
+   the round trip above depends on it being exact. */
+
+test('a cell a spreadsheet would run as a formula is made inert in the download', () => {
+  const hostile = [
+    '=HYPERLINK("http://evil.example","Click to pay")',
+    '+1+1',
+    '-2+3',
+    '@SUM(1+9)',
+    '\t=cmd',
+  ];
+  for (const value of hostile) {
+    const cell = asText(csvBytes(['payee'], [[value]])).split('\r\n')[1];
+    // Strip RFC 4180 quoting first: the guard must be the cell's first character,
+    // not merely somewhere in the text.
+    assert.equal(cell.replace(/^"/, '')[0], "'", `no leading apostrophe for: ${value}`);
+  }
+});
+
+test('the value is still readable — only its evaluation is stopped', () => {
+  const value = '=HYPERLINK("http://evil.example","Click to pay")';
+  const cell = asText(csvBytes(['payee'], [[value]])).split('\r\n')[1];
+  const back = parseCsv(`payee\n${cell}\n`).rows[0][0];
+  assert.equal(back, `'${value}`, 'the text is intact behind the apostrophe, so nothing is silently lost');
+});
+
+test('an ordinary cell is untouched, so the file still reads well', () => {
+  assert.equal(asText(csvBytes(['payee'], [['Acme Design Co']])).split('\r\n')[1], 'Acme Design Co');
+  assert.equal(asText(csvBytes(['payee'], [['Smith, Jones & Co']])).split('\r\n')[1], '"Smith, Jones & Co"');
+});
+
+test('a negative amount is a number, not a formula, so it is left alone', () => {
+  // `amount` is typed `number`. Prefixing it would corrupt a real value, and a
+  // number cannot carry a formula.
+  assert.equal(asText(csvBytes(['amount'], [[-5]])).split('\r\n')[1], '-5');
+  assert.equal(asText(csvBytes(['amount'], [[-1250.5]])).split('\r\n')[1], '-1250.5');
+  // The same text arriving as a string is attacker-influenced, so it is guarded.
+  assert.equal(asText(csvBytes(['payee'], [['-5']])).split('\r\n')[1], "'-5");
+});
+
+test('the text form is not neutralised, because it round-trips through the reader', () => {
+  assert.equal(csvText(['payee'], [['=SUM(A1)']]), 'payee\n=SUM(A1)\n');
+});
+
+test('an invoice whose payee is a formula exports it inert', () => {
+  const bytes = invoiceCsvBytes({ ...invoice, payee: '=HYPERLINK("http://evil.example","x")' });
+  const cell = asText(bytes).split('\r\n')[1].split(',')[0];
+  // The payee holds a comma, so RFC 4180 quotes it; the guard is inside the quotes.
+  assert.equal(cell.replace(/^"/, '')[0], "'", 'the payee is inert in the file a spreadsheet opens');
+  assert.ok(cell.includes('HYPERLINK'), 'and still names the payee it was given');
+});
+
 /* ---------------- the round trip ---------------- */
 
 test('what is written is what the reader reads back, commas and all', () => {
