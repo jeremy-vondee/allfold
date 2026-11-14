@@ -3,8 +3,7 @@
 
 Sends no-store on every response, so a reload always picks up the current
 bundle. Plain `python -m http.server` lets the browser cache `index.html`, which
-then keeps loading an old JS bundle after a rebuild — the same trap the
-prototype's serve.py exists to avoid.
+then keeps loading an old JS bundle after a rebuild.
 
 Usage: python3 serve.py [port]   (default 12000)
 """

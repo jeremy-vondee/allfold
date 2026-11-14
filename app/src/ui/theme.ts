@@ -1,8 +1,8 @@
 /* Allfold — design tokens.
 
-   Ported from the prototype's styles.css rather than invented, so the app and
-   the prototype look like the same product. The prototype is the reference for
-   the design; where this file and the prototype disagree, the prototype wins.
+   Ported from the original prototype's styles.css rather than invented, so the
+   app kept the look it was designed with. That prototype has since been removed;
+   this file is now the reference for the design.
 
    Three themes, as the prototype has: light, dark and system. Dark is the
    default — the app's own design is drawn on a near-black ground — and the

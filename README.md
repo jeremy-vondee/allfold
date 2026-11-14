@@ -153,20 +153,6 @@ npm test             # 755 tests, no network needed
 npm run typecheck    # TypeScript, no output means clean
 ```
 
-### The design prototype
-
-`prototype/` is the original clickable design reference from before the app was
-built. It is plain HTML, CSS and JavaScript with no build step and no
-dependencies, and it opens straight from the filesystem. It is kept because it
-is the agreed design, not because it runs anything — the app is the real thing.
-
-```bash
-cd prototype
-python3 serve.py     # then open http://localhost:12000
-```
-
-Its own test suite: `cd prototype && node test.js` (61 checks).
-
 ## Repository layout
 
 | Path | What it is |
@@ -192,7 +178,7 @@ Two conventions matter when reading the code:
 
 | Phase | Scope | State |
 |-------|-------|-------|
-| 0 | Clickable design prototype — all screens | done |
+| 0 | Clickable design prototype — all screens (built, then removed once the app superseded it) | done |
 | 1 | App shell: Expo + TypeScript, navigation, theming | done |
 | 2 | Storage: integer minor units, validation, seed, persistence | done |
 | 3 | Wallets, accounts, transactions, categories — real data entry | done |

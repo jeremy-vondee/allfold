@@ -1,9 +1,9 @@
 # Allfold — UI/UX Design Brief
 
-> Derived from `prototype/` (the design of record), `app/src/ui/theme.ts` and
-> `app/src/ui/components.tsx`. The prototype is the reference; where it and the
-> app disagree, the prototype wins — **except** for the three documented
-> exceptions in §7.
+> Derived from `app/src/ui/theme.ts` and `app/src/ui/components.tsx`, and from the
+> Phase 0 clickable prototype they were originally ported from (since removed).
+> The app is now the design of record — **except** for the three deliberate
+> divergences from the prototype recorded in §7.
 
 ## 1. Intent
 
@@ -142,10 +142,10 @@ blue), `SHADOW #1e4fd6`, `DEEP #163a9e`. App icons are `app/assets/icon.png`
 (full-bleed and square on purpose — the OS applies its own rounded mask) and
 `app/assets/adaptive-icon.png` (Android's transparent foreground).
 
-## 7. The three exceptions to "the prototype wins"
+## 7. The three deliberate divergences from the prototype
 
-The prototype has bugs, and copying them faithfully copies the bug. The app
-deliberately differs in exactly three places (`AGENTS.md`):
+The Phase 0 prototype had bugs, and copying them faithfully would have copied the
+bug. The app deliberately differs in exactly three places (`AGENTS.md`):
 
 1. **Symbol placement** — no hard-coded `SYMBOL_AFTER` list; placement comes from
    ICU for all 166 currencies.

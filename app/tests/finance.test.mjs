@@ -1,8 +1,8 @@
 /* Allfold — finance tests.
 
    These pin the rules that must not drift, and they check the ported logic
-   against figures the web prototype displayed. If a total here stops matching
-   the prototype, the port is wrong — not the prototype.
+   against figures the original web prototype displayed. If a total here stops
+   matching, the port is wrong — not the figure.
 
    Run with: npm test */
 

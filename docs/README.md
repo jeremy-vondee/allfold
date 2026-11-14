@@ -1,8 +1,8 @@
 # Allfold — documentation
 
 The project's standing documents. Each is derived from the code and from
-`README.md`, `AGENTS.md` and `prototype/`. **Where a doc and the code disagree,
-the code is right** — the doc is wrong and should be fixed in the same commit.
+`README.md` and `AGENTS.md`. **Where a doc and the code disagree, the code is
+right** — the doc is wrong and should be fixed in the same commit.
 
 | Doc | Answers |
 |-----|---------|
