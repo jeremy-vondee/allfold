@@ -21,15 +21,15 @@ import assert from 'node:assert/strict';
 
 import { csvBytes, csvCell, csvRow, csvText } from '../src/logic/csv.ts';
 import { parseCsv } from '../src/logic/import.ts';
+import { INVOICE_DETAIL_FIELDS } from '../src/types.ts';
 import {
-  INVOICE_CSV_HEADERS, invoiceCsvBytes, invoiceCsvFilename, invoiceCsvText, invoicesCsvBytes, invoicesCsvFilename, invoicesCsvText,
+  INVOICE_CSV_HEADERS, invoiceCsvBytes, invoiceCsvFilename, invoiceCsvText,
 } from '../src/logic/invoiceCsv.ts';
 
-/** The bytes decoded as UTF-8 text, with a leading byte-order mark removed, so a
-    test can read what a spreadsheet would read. */
+/** The bytes decoded as UTF-8 text, so a test can read what a spreadsheet would
+    read. */
 function asText(bytes) {
-  const s = new TextDecoder('utf-8').decode(bytes);
-  return s.charCodeAt(0) === 0xfeff ? s.slice(1) : s;
+  return new TextDecoder('utf-8').decode(bytes);
 }
 
 const invoice = {
@@ -72,9 +72,10 @@ test('the text carries no BOM and LF endings, so it round-trips through the read
   assert.ok(!text.includes('\r'), 'LF only — CRLF is the download form, not the text');
 });
 
-test('the download bytes carry a UTF-8 BOM and CRLF rows, so Excel opens them right', () => {
+test('the download bytes carry CRLF rows and no byte-order mark', () => {
   const bytes = csvBytes(['x', 'y'], [[1, 2]]);
-  assert.deepEqual(Array.from(bytes.slice(0, 3)), [0xef, 0xbb, 0xbf], 'starts with a BOM');
+  assert.notDeepEqual(Array.from(bytes.slice(0, 3)), [0xef, 0xbb, 0xbf], 'no BOM to show as a stray symbol');
+  assert.equal(asText(bytes).charCodeAt(0), 'x'.charCodeAt(0), 'the first heading is the first byte');
   assert.ok(asText(bytes).includes('x,y\r\n'), 'rows are CRLF');
 });
 
@@ -95,7 +96,24 @@ test('what is written is what the reader reads back, commas and all', () => {
 test('an invoice becomes one row under a fixed header', () => {
   const table = parseCsv(invoiceCsvText(invoice));
   assert.deepEqual(table.headers, [...INVOICE_CSV_HEADERS]);
-  assert.deepEqual(table.rows, [['Acme Design Co', '1250.5', 'GBP', '2026-12-01', '', 'Outstanding', 'November retainer']]);
+  const expected = ['Acme Design Co', '1250.5', 'GBP', '2026-12-01', '', 'Outstanding', 'November retainer'];
+  // The base facts come first; every optional detail is a trailing column, empty
+  // when the invoice does not carry it.
+  assert.equal(table.rows[0].length, expected.length + INVOICE_DETAIL_FIELDS.length);
+  assert.deepEqual(table.rows[0].slice(0, expected.length), expected);
+  assert.ok(table.rows[0].slice(expected.length).every((c) => c === ''), 'a simple invoice leaves every detail column empty');
+});
+
+test('the optional details become their own columns, in the spec order', () => {
+  const table = parseCsv(invoiceCsvText({
+    ...invoice,
+    details: { number: 'INV-0042', email: 'accounts@acme.co', terms: 'Due within 30 days' },
+  }));
+  const at = (name) => table.headers.indexOf(name);
+  assert.equal(table.rows[0][at('number')], 'INV-0042');
+  assert.equal(table.rows[0][at('email')], 'accounts@acme.co');
+  assert.equal(table.rows[0][at('terms')], 'Due within 30 days');
+  assert.equal(table.rows[0][at('po')], '', 'a detail that was not given is empty, not missing');
 });
 
 test('the amount is a bare number and the currency its own column', () => {
@@ -120,27 +138,10 @@ test('a payee with a comma survives the round trip as one cell', () => {
   assert.equal(table.rows[0].length, INVOICE_CSV_HEADERS.length, 'the comma did not split the row');
 });
 
-test('the whole list is one table: every invoice, header once', () => {
-  const all = [invoice, { ...invoice, id: 'inv_2', payee: 'Studio Lambert', amount: 850, paid: '2026-11-05' }];
-  const table = parseCsv(invoicesCsvText(all));
-  assert.deepEqual(table.headers, [...INVOICE_CSV_HEADERS]);
-  assert.equal(table.rows.length, 2);
-  assert.equal(table.rows[0][0], 'Acme Design Co');
-  assert.equal(table.rows[1][0], 'Studio Lambert');
-  assert.equal(table.rows[1][5], 'Paid');
-});
-
-test('a list with no invoices is still a valid file — the header alone', () => {
-  const table = parseCsv(invoicesCsvText([]));
-  assert.deepEqual(table.headers, [...INVOICE_CSV_HEADERS]);
-  assert.equal(table.rows.length, 0);
-});
-
-test('the bytes for download are the text with a BOM, both for one and for all', () => {
-  for (const bytes of [invoiceCsvBytes(invoice), invoicesCsvBytes([invoice])]) {
-    assert.deepEqual(Array.from(bytes.slice(0, 3)), [0xef, 0xbb, 0xbf]);
-    assert.ok(asText(bytes).startsWith([...INVOICE_CSV_HEADERS].join(',')));
-  }
+test('the bytes for download are the text with CRLF and no BOM', () => {
+  const bytes = invoiceCsvBytes(invoice);
+  assert.equal(asText(bytes).charCodeAt(0), 'p'.charCodeAt(0), 'starts at the first heading, not a BOM');
+  assert.ok(asText(bytes).startsWith([...INVOICE_CSV_HEADERS].join(',')));
 });
 
 /* ---------------- filenames ---------------- */
@@ -148,8 +149,4 @@ test('the bytes for download are the text with a BOM, both for one and for all',
 test('a filename names the payee and the due date, so a folder sorts', () => {
   assert.equal(invoiceCsvFilename(invoice), 'invoice-acme-design-co-2026-12-01.csv');
   assert.equal(invoiceCsvFilename({ ...invoice, payee: '!!!' }), 'invoice-invoice-2026-12-01.csv');
-});
-
-test('the list filename carries the day it was made', () => {
-  assert.equal(invoicesCsvFilename('2026-11-12'), 'invoices-2026-11-12.csv');
 });

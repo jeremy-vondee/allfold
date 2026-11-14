@@ -142,15 +142,15 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
             </View>
 
             {mode === 'transaction' ? (
-              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={drag.onScroll}>
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
                 <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
               </ScrollView>
             ) : mode === 'transfer' ? (
-              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={drag.onScroll}>
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
                 <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
               </ScrollView>
             ) : (
-              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={drag.onScroll}>
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
                 <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
               </ScrollView>
             )}

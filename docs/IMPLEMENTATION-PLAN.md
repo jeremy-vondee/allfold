@@ -16,7 +16,8 @@
 | 5 | Budgets and planned payments | done |
 | 5a | Invoices — who owes you, mark paid, beside planned payments | done |
 | 5b | An invoice saved as a PDF to send on (written by hand, no library) | done |
-| 5c | An invoice, or the whole list, saved as a CSV to open in a spreadsheet | done |
+| 5c | An invoice saved as a CSV to open in a spreadsheet | done |
+| 5d | An invoice can carry optional "more details" (business, customer, invoice, payment), shown only when asked for and printed on the PDF and CSV | done |
 | 6 | Reports and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |

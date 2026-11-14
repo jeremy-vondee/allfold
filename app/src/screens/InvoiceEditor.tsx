@@ -18,14 +18,15 @@ import { StyleSheet } from 'react-native';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
-import { Button, Choice, DateField, DeleteButton, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
+import { Button, Choice, DateField, DeleteButton, Field, FieldGroup, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { type } from '../ui/theme';
 import { saveFile } from '../ui/download';
 import { invoicesOf, ymd } from '../logic/finance';
 import { invoicePdf, invoicePdfFilename } from '../logic/invoicePdf';
 import { invoiceCsvBytes, invoiceCsvFilename } from '../logic/invoiceCsv';
-import type { CurrencyCode, Invoice } from '../types';
+import { INVOICE_DETAIL_GROUPS, cleanInvoiceDetails } from '../logic/invoiceDetails';
+import type { CurrencyCode, Invoice, InvoiceDetailKey } from '../types';
 
 export function InvoiceEditor({ id }: { id?: string }) {
   const app = useApp();
@@ -38,6 +39,13 @@ export function InvoiceEditor({ id }: { id?: string }) {
   const [currency, setCurrency] = useState<CurrencyCode>(existing?.currency ?? app.primaryCurrency);
   const [due, setDue] = useState(existing?.due ?? ymd(app.data.today));
   const [note, setNote] = useState(existing?.note ?? '');
+  // The optional details, keyed by field. Held as a plain map of strings so a
+  // field can be added to the spec and appear here with no change to this state.
+  const [details, setDetails] = useState<Partial<Record<InvoiceDetailKey, string>>>(existing?.details ?? {});
+  // The details section is hidden until asked for — a simple invoice stays a
+  // name, an amount and a date. It opens itself when the invoice already has
+  // details, so editing one shows what it carries rather than hiding it.
+  const [showDetails, setShowDetails] = useState(!!existing?.details);
   // Whether the money has come in. Kept as a choice rather than a button so a
   // new invoice can be recorded already settled (a payment that arrived before
   // it was written down), and so unmarking a mis-tap is the same control.
@@ -47,6 +55,8 @@ export function InvoiceEditor({ id }: { id?: string }) {
   const [savedPdf, setSavedPdf] = useState(false);
   const [savedCsv, setSavedCsv] = useState(false);
 
+  const setDetail = (key: InvoiceDetailKey, v: string) => setDetails((d) => ({ ...d, [key]: v }));
+
   const parsed = Number.parseFloat(amount.replace(/[^0-9.]/g, ''));
   const valid = Number.isFinite(parsed) && parsed > 0 && payee.trim().length > 0 && due.trim().length > 0;
 
@@ -54,15 +64,19 @@ export function InvoiceEditor({ id }: { id?: string }) {
   // the CSV are built from this, not from what is stored, so a user can adjust a
   // figure and export it in one go without saving the change first — and the two
   // files can never disagree about what the invoice says.
-  const draft = (): Invoice => ({
-    id: existing?.id ?? 'new',
-    payee,
-    amount: parsed,
-    currency,
-    due,
-    note,
-    ...(settled ? { paid: paidDate } : {}),
-  });
+  const draft = (): Invoice => {
+    const clean = cleanInvoiceDetails(details);
+    return {
+      id: existing?.id ?? 'new',
+      payee,
+      amount: parsed,
+      currency,
+      due,
+      note,
+      ...(clean ? { details: clean } : {}),
+      ...(settled ? { paid: paidDate } : {}),
+    };
+  };
 
   // Both exports need the same guard, so it lives once.
   const readyToExport = (): boolean => {
@@ -93,7 +107,7 @@ export function InvoiceEditor({ id }: { id?: string }) {
       setError('Enter a name, an amount greater than zero, and a due date.');
       return;
     }
-    const fields = { payee, amount: parsed, currency, due, note };
+    const fields = { payee, amount: parsed, currency, due, note, details: cleanInvoiceDetails(details) };
     const written = existing ? app.editInvoice(existing.id, fields) : app.addInvoice(fields);
     if (!written.ok) {
       setError(written.error);
@@ -191,6 +205,40 @@ export function InvoiceEditor({ id }: { id?: string }) {
       <Field label="Note (optional)">
         <TextField value={note} onChangeText={setNote} placeholder="e.g. November retainer" />
       </Field>
+
+      {/* More details — hidden until asked for. A simple invoice stays a name, an
+          amount and a date; everything a fuller invoice carries is behind this
+          one control, grouped the way an invoice form usually is. */}
+      {showDetails ? (
+        <>
+          {INVOICE_DETAIL_GROUPS.map((group) => (
+            <FieldGroup key={group.title} label={group.title}>
+              {group.fields.map((f) => (
+                <Field key={f.key} label={f.label}>
+                  {f.kind === 'date' ? (
+                    <DateField
+                      value={details[f.key] ?? ''}
+                      onChange={(v) => setDetail(f.key, v)}
+                      placeholder="Pick a date"
+                      accessibilityLabel={f.label}
+                    />
+                  ) : (
+                    <TextField
+                      value={details[f.key] ?? ''}
+                      onChangeText={(v) => setDetail(f.key, v)}
+                      placeholder={f.placeholder}
+                      multiline={f.kind === 'multiline'}
+                    />
+                  )}
+                </Field>
+              ))}
+            </FieldGroup>
+          ))}
+          <Button label="Hide details" variant="ghost" onPress={() => setShowDetails(false)} />
+        </>
+      ) : (
+        <Button label="Add more details" variant="ghost" onPress={() => setShowDetails(true)} />
+      )}
 
       <Text style={[s.hint, { color: p.text2 }]}>
         {settled

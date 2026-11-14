@@ -21,7 +21,7 @@
 
 import type {
   Account, AccountType, AutoPostFrequency, Budget, Category, Holding, HoldingKind,
-  Invoice,
+  Invoice, InvoiceDetails,
   Planned,
   RateType,
   Term, Trade, TradeSide, Transaction, Transfer, Wallet,
@@ -31,6 +31,7 @@ import { AUTO_POST_FREQUENCIES, RATE_TYPES } from '../types.ts';
 import { articleFor, flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
 import { descendantIds, categoryId } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
+import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, isTermKind } from './term.ts';
 import { hasSymbol } from './instrumentFields.ts';
@@ -1744,6 +1745,7 @@ export interface InvoiceInput {
   currency: CurrencyCode;
   due: string;
   note: string;
+  details?: InvoiceDetails;
 }
 
 export interface InvoicePatch extends Partial<InvoiceInput> {}
@@ -1768,6 +1770,11 @@ function invoiceFields(input: InvoiceInput): { ok: true; fields: InvoiceInput } 
       currency: input.currency,
       due: input.due.trim(),
       note: typeof input.note === 'string' ? input.note.trim() : '',
+      // Always present, even as `undefined`: an edit that clears the last detail
+      // must overwrite the stored block, and a spread merge only clears a key the
+      // patch actually carries. A simple invoice keeps this `undefined`, which the
+      // store writes as no key at all.
+      details: cleanInvoiceDetails(input.details),
     },
   };
 }

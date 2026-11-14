@@ -262,12 +262,6 @@ export function postingsDue(plan: InterestPlan, asOf: string): string[] {
   return due;
 }
 
-/** The posting date before the first one — the day the plan started, so the first
-    period's interest is measured from the money going in. */
-export function firstPeriodStart(plan: InterestPlan): string {
-  return plan.start;
-}
-
 /** The interest plan a holding earns, or undefined when it earns nothing posted:
     a fixed-term holding uses its terms, an income holding (a fund, a money-market
     line) is measured from its invested cost — `qty × avg` — from the date income

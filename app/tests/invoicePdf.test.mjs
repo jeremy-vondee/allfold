@@ -102,6 +102,31 @@ test('an issuer is optional', () => {
   assert.ok(!without.includes('Jeremy Vondee'));
 });
 
+test('a simple invoice prints no detail labels, only its own facts', () => {
+  const s = asLatin1(invoicePdf(invoice));
+  assert.ok(!s.includes('INVOICE NUMBER'), 'a simple invoice carries no detail section');
+  assert.ok(!s.includes('CUSTOMER'));
+});
+
+test('the footer carries the Allfold mark, drawn as vectors, not an image', () => {
+  const s = asLatin1(invoicePdf(invoice));
+  assert.ok(s.includes('A record of money owed. Created with Allfold.'), 'the footer line is present');
+  assert.ok(s.includes('0.184 0.420 1.000 rg'), 'the mark’s accent facet is filled');
+  assert.ok(s.includes(' h f'), 'a closed, filled path is drawn for the mark');
+  assert.ok(!s.includes('/XObject') && !s.includes('/Subtype /Image'), 'the mark adds no image object to the file');
+});
+
+test('the optional details are printed with their labels, when given', () => {
+  const s = asLatin1(invoicePdf({
+    ...invoice,
+    details: { number: 'INV-0042', email: 'accounts@acme.co', terms: 'Due within 30 days', vatNo: 'GB123456789' },
+  }));
+  for (const needle of ['INVOICE DETAILS', 'Invoice number', 'INV-0042', 'Customer email', 'accounts@acme.co', 'Payment terms', 'Due within 30 days']) {
+    assert.ok(s.includes(needle), `the page carries "${needle}"`);
+  }
+  assert.ok(!s.includes('Purchase order (PO) number'), 'a detail with no value is not printed as a bare label');
+});
+
 test('a long note wraps and is cut with an ellipsis rather than running on', () => {
   const long = 'word '.repeat(400).trim();
   const s = asLatin1(invoicePdf({ ...invoice, note: long }));

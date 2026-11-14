@@ -94,11 +94,6 @@ export type RateType = 'AER' | 'APY' | 'Gross' | 'APR' | 'Simple';
     because it is the headline figure a UK saver is shown. */
 export const RATE_TYPES: readonly RateType[] = ['AER', 'APY', 'Gross', 'APR', 'Simple'];
 
-/** The rate types that are effective (compounded), so a figure quoted in one of
-    them already includes the effect of compounding and must not be compounded
-    again when interest is posted. */
-export const EFFECTIVE_RATE_TYPES: readonly RateType[] = ['AER', 'APY'];
-
 /** The terms of a fixed-term investment — a fixed deposit or a treasury bill.
     There is no market price to quote; what there is instead is an amount in, an
     amount out, and a start and maturity between which the money accrues. */
@@ -381,7 +376,51 @@ export interface Invoice {
   /** ISO date it was settled. Absent while it is still owed. */
   paid?: string;
   note: string;
+  /** The optional "more details" an invoice can carry. Every one is absent until
+      the user opens the details section and fills it in, so a simple invoice — a
+      name, an amount and a date — stores exactly what it always did. See
+      `INVOICE_DETAIL_FIELDS` for the list, in the order they are shown and
+      printed. */
+  details?: InvoiceDetails;
 }
+
+/** The extra fields an invoice can carry, all optional. Grouped so the editor,
+    the store and the PDF read one list rather than three that could drift. */
+export type InvoiceDetails = Partial<Record<InvoiceDetailKey, string>>;
+
+/** The keys of the optional detail fields, in the order they are shown in the
+    editor and laid out on the PDF. The labels and the groups they sit under live
+    in `logic/invoiceDetails.ts`, which is where the editor and the PDF both read
+    them from. */
+export const INVOICE_DETAIL_FIELDS = [
+  // Your business details
+  'business',
+  'soleTrader',
+  'businessAddress',
+  'businessContact',
+  'companyNo',
+  'vatNo',
+  'bank',
+  'payMethod',
+  // Customer details
+  'contact',
+  'email',
+  'phone',
+  'address',
+  'customerVat',
+  'po',
+  'reference',
+  // Invoice details
+  'number',
+  'issued',
+  'supply',
+  'terms',
+  'lateTerms',
+  // Payment
+  'payment',
+] as const;
+
+export type InvoiceDetailKey = (typeof INVOICE_DETAIL_FIELDS)[number];
 
 /** A named reporting window, plus the equivalent earlier window to compare against. */
 export interface DateRange {
