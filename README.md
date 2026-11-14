@@ -145,6 +145,19 @@ npm run build:web    # writes app/dist/
 npm run preview      # serves dist/ on http://localhost:12000
 ```
 
+`npm run preview` runs a watchdog that restarts the server if it stops, so the
+link stays up. For a script or a container, launch it detached and confirm it
+answers:
+
+```bash
+cd app
+setsid npm run preview >/tmp/preview.log 2>&1 &
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:12000/   # expect 200
+```
+
+The watchdog heals a crashed or killed server; it does not survive a machine or
+workspace restart, so relaunch it after one.
+
 To check your changes are sound:
 
 ```bash
