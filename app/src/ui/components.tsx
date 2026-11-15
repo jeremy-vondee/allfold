@@ -537,6 +537,7 @@ const s = StyleSheet.create({
   hero: {
     borderRadius: metric.radius,
     padding: 22,
+    marginTop: 16,
     marginBottom: 16,
   },
   heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2, ...tabular },

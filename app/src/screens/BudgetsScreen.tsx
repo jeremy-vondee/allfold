@@ -145,7 +145,7 @@ export function BudgetsScreen() {
             return (
               <View key={code} style={[s.owedPill, { backgroundColor: p.surface2 }]}>
                 <Text style={[s.owedLabel, { color: p.text2 }]}>OWED · {code}</Text>
-                <Figure text={figure(owedTotal(forCode), code, ROW_ROOM)} style={[s.owedValue, { color: p.text }]} numberOfLines={1} />
+                <Figure text={figure(owedTotal(forCode), code, ROW_ROOM)} style={[s.owedValue, { color: p.pos }]} numberOfLines={1} />
                 {overdue > 0 ? (
                   <Text style={[s.owedLabel, { color: p.neg }]}>
                     {overdue} overdue
@@ -184,7 +184,7 @@ export function BudgetsScreen() {
                   amount={
                     <Figure
                       text={figure(inv.amount, inv.currency, ROW_ROOM)}
-                      style={{ fontFamily: font.bold, fontSize: type.body, color: late ? p.neg : p.text }}
+                      style={{ fontFamily: font.bold, fontSize: type.body, color: late ? p.neg : p.pos }}
                     />
                   }
                 />
@@ -206,7 +206,7 @@ export function BudgetsScreen() {
                 amount={
                   <Figure
                     text={figure(inv.amount, inv.currency, ROW_ROOM)}
-                    style={{ fontFamily: font.bold, fontSize: type.body, color: p.text2 }}
+                    style={{ fontFamily: font.bold, fontSize: type.body, color: p.pos }}
                   />
                 }
               />
