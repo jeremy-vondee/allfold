@@ -18,7 +18,7 @@
      an accidental delete of an account takes its transactions with it. */
 
 import React, { useCallback, useRef, useState } from 'react';
-import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { font, metric, motion, type } from './theme';
 import { useTheme } from './ThemeProvider';
@@ -915,11 +915,16 @@ export function Button({
   onPress,
   variant = 'primary',
   disabled,
+  style,
 }: {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'ghost' | 'danger';
   disabled?: boolean;
+  /** Layout only — a button that must share a row or sit outside a sheet. The
+      colours, height and press behaviour stay the component's, so one button
+      looks the same wherever it is used. */
+  style?: StyleProp<ViewStyle>;
 }) {
   const { palette: p } = useTheme();
   const bg = variant === 'primary' ? p.accent : variant === 'danger' ? p.neg : p.surface2;
@@ -930,7 +935,7 @@ export function Button({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
-      style={[s.btn, { backgroundColor: bg, borderColor: p.border }, disabled && s.btnDisabled]}
+      style={[s.btn, { backgroundColor: bg, borderColor: p.border }, disabled && s.btnDisabled, style]}
     >
       <Text style={{ color: ink, fontSize: type.body, fontFamily: font.bold }}>{label}</Text>
     </Pressable>

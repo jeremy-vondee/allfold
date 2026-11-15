@@ -266,11 +266,7 @@ export function SettingsScreen() {
             {app.ratesAge}
           </Text>
         </View>
-        <Pressable onPress={app.refreshRates} style={s.refreshBtn}>
-          <Text style={{ color: p.accent, fontSize: type.body, fontFamily: font.bold }}>
-            Refresh rates
-          </Text>
-        </Pressable>
+        <Button label="Refresh rates" variant="ghost" onPress={app.refreshRates} />
       </Card>
 
       <SectionHead title="CURRENCY CONVERSION" />
@@ -354,11 +350,7 @@ export function SettingsScreen() {
         </View>
 
         {app.quotesEnabled ? (
-          <Pressable onPress={app.refreshQuotes} style={s.refreshBtn}>
-            <Text style={{ color: p.accent, fontSize: type.body, fontFamily: font.bold }}>
-              Refresh prices
-            </Text>
-          </Pressable>
+          <Button label="Refresh prices" variant="ghost" onPress={app.refreshQuotes} />
         ) : null}
 
         <Text style={[s.note, { color: p.text3 }]}>
@@ -569,7 +561,6 @@ const s = StyleSheet.create({
   statMeta: { flex: 1, minWidth: 0 },
   statValue: { fontSize: 14, fontFamily: font.bold },
   fxInput: { width: 96 },
-  refreshBtn: { paddingVertical: 14, alignItems: 'center' },
   note: { fontSize: type.tiny, marginTop: 10 },
   footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },
 });
