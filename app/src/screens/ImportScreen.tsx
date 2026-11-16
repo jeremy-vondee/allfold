@@ -27,7 +27,7 @@
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
-import { metric, type } from '../ui/theme';
+import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Card, SectionHead } from '../ui/components';
 import { Button, Field, ListPicker, Notice, currencyOptions } from '../ui/forms';
@@ -55,12 +55,18 @@ import { looksLikeZip, readWorkbook, type Sheet } from '../logic/xlsx';
 
     An Excel workbook holds several sheets, so it carries them all and remembers
     which one is chosen — the mapping belongs to that sheet. */
-type PickedFile =
+type PickedFile = (
   | { format: 'csv'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
   | { format: 'json'; name: string; table: DataTable; currency: string; accountId: string; mapping: ColumnMapping; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
   | { format: 'xlsx'; name: string; sheets: Sheet[]; sheetIndex: number; currency: string; accountId: string; mapping: ColumnMapping; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
   | { format: 'qif'; name: string; records: QifRecord[]; currency: string; accountId: string; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
-  | { format: 'ofx'; name: string; records: OfxRecord[]; currency: string; accountId: string; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' };
+  | { format: 'ofx'; name: string; records: OfxRecord[]; currency: string; accountId: string; accountType: AccountType; currencySource: 'detected' | 'fallback' | 'manual' }
+) & {
+  /** Group keys (from `groupImport`) the user has removed from this file's
+      import. Held on the file, so the choice survives a re-render and a removal
+      of another file does not shift it. */
+  removedGroups?: string[];
+};
 
 /** The table a file offers the mapping panel: a CSV's or JSON's own, or the chosen
     sheet of a workbook. */
@@ -91,6 +97,9 @@ export function ImportScreen() {
   const [createMissing, setCreateMissing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
+  // Which account group is mid-confirm, keyed `${fileIndex}:${groupKey}`. One at
+  // a time, so removing an account asks once rather than deleting on a stray tap.
+  const [confirmGroup, setConfirmGroup] = useState<string | null>(null);
   // The samples are built once by the shared hook — the workbook deflates its
   // parts, so it is async — and held, so the list does not rebuild on every
   // keystroke.
@@ -228,11 +237,44 @@ export function ImportScreen() {
   const groupsFor = (f: PickedFile, i: number): ImportGroup[] =>
     groupImport(previews[i].rows, f.currency, f.accountId, accounts);
 
-  const importable = files.reduce((n, f, i) => n + (fileUsable(f) ? previews[i].rows.length : 0), 0);
+  /** A group the user has not removed. Removing one drops its rows from the
+      import and stops the account it would have created from being made, which
+      is what "delete any one I want" means: the file is still read, but the
+      accounts it would touch are the user's choice, not the file's. */
+  const keptGroupsFor = (f: PickedFile, i: number): ImportGroup[] => {
+    const removed = f.removedGroups ?? [];
+    return removed.length === 0 ? groupsFor(f, i) : groupsFor(f, i).filter((g) => !removed.includes(g.key));
+  };
+
+  /** The preview with any removed groups taken out, so the count under the file
+      and the "will import" summary always describe what will actually be
+      written rather than what the file contains. */
+  const keptPreview = (f: PickedFile, i: number): ImportResult => {
+    if ((f.removedGroups ?? []).length === 0) return previews[i];
+    const kept = new Set(keptGroupsFor(f, i).flatMap((g) => g.rows));
+    return { ...previews[i], rows: previews[i].rows.filter((r) => kept.has(r)) };
+  };
+
+  /** Remove or restore a group of a file. Held on the file, so removing a group
+      of one file never disturbs another file's choices. */
+  const toggleGroup = (i: number, key: string) => {
+    setFiles((prev) =>
+      prev.map((f, j) => {
+        if (j !== i) return f;
+        const removed = f.removedGroups ?? [];
+        return {
+          ...f,
+          removedGroups: removed.includes(key) ? removed.filter((k) => k !== key) : [...removed, key],
+        };
+      }),
+    );
+  };
+
+  const importable = files.reduce((n, f, i) => n + (fileUsable(f) ? keptPreview(f, i).rows.length : 0), 0);
   const skippedCount = previews.reduce((n, r) => n + r.skipped.length, 0);
   // A file with no account yet is still ready: the import creates one in the
   // file's currency, so a foreign-currency file is never a dead end.
-  const ready = files.length > 0 && files.every((f, i) => fileUsable(f) && previews[i].rows.length > 0);
+  const ready = files.length > 0 && files.every((f, i) => fileUsable(f) && keptPreview(f, i).rows.length > 0);
 
   const run = () => {
     setError(null);
@@ -240,7 +282,7 @@ export function ImportScreen() {
     // accounts appear in the file. A batch with no account is created by the
     // import, named after the file's own account name when it carries one.
     const batches = files.flatMap((f, i) =>
-      groupsFor(f, i).map((g) => ({
+      keptGroupsFor(f, i).map((g) => ({
         accountId: g.accountId,
         currency: g.currency,
         accountType: g.accountType ?? f.accountType,
@@ -314,6 +356,9 @@ export function ImportScreen() {
 
       {files.map((f, i) => {
         const preview = previews[i];
+        // What this file will actually write, once any removed accounts are taken
+        // out — so the count and the summary agree with the Import button.
+        const willImport = keptPreview(f, i);
         const usable = fileUsable(f);
         const table = tableOf(f);
         const rowCount = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? table.rows.length : f.records.length;
@@ -323,7 +368,10 @@ export function ImportScreen() {
         const namesAccounts = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? f.mapping.account !== null : false;
         const namesCurrency = f.format === 'csv' || f.format === 'json' || f.format === 'xlsx' ? f.mapping.currency !== null : false;
         const groups = fileUsable(f) ? groupsFor(f, i) : [];
-        const groupCurrencies = [...new Set(groups.map((g) => g.currency))];
+        const removedKeys = f.removedGroups ?? [];
+        const kept = groups.filter((g) => !removedKeys.includes(g.key));
+        const dropped = groups.filter((g) => removedKeys.includes(g.key));
+        const groupCurrencies = [...new Set(kept.map((g) => g.currency))];
         return (
           <Card key={`${f.name}-${i}`}>
             <View style={s.fileHead}>
@@ -361,25 +409,86 @@ export function ImportScreen() {
                 <Text style={[s.hint, { color: p.text3 }]}>
                   This file names {namesAccounts ? 'an account' : ''}{namesAccounts && namesCurrency ? ' and ' : ''}
                   {namesCurrency ? 'a currency' : ''} on every row, so it is split by them rather than sent to one
-                  account — {groups.length} account{groups.length === 1 ? '' : 's'} in {groupCurrencies.length}{' '}
+                  account — {kept.length} account{kept.length === 1 ? '' : 's'} in {groupCurrencies.length}{' '}
                   currenc{groupCurrencies.length === 1 ? 'y' : 'ies'}. Each account the app does not have is created.
+                  {kept.length > 1 ? ' Remove any you do not want to import.' : ''}
                 </Text>
                 <View style={s.groupList}>
-                  {groups.map((g, gi) => {
+                  {kept.map((g) => {
                     const existing = g.accountId ? accounts.find((a) => a.id === g.accountId) : undefined;
+                    const cid = `${i}:${g.key}`;
+                    const confirming = confirmGroup === cid;
                     return (
-                      <View key={gi} style={[s.groupRow, { borderBottomColor: p.border }]}>
-                        <Text style={[s.groupName, { color: p.text }]} numberOfLines={1}>
-                          {existing ? existing.name : g.accountName || accountNameFor(g.currency)}
-                        </Text>
-                        <Text style={[s.groupMeta, { color: p.text3 }]}>
-                          {g.currency} · {g.rows.length} row{g.rows.length === 1 ? '' : 's'}
-                          {existing ? '' : ' · new account'}
-                        </Text>
+                      <View key={g.key} style={[s.groupRow, { borderBottomColor: p.border }]}>
+                        <View style={s.groupMetaCol}>
+                          <Text style={[s.groupName, { color: p.text }]} numberOfLines={1}>
+                            {existing ? existing.name : g.accountName || accountNameFor(g.currency)}
+                          </Text>
+                          <Text style={[s.groupMeta, { color: p.text3 }]}>
+                            {g.currency} · {g.rows.length} row{g.rows.length === 1 ? '' : 's'}
+                            {existing ? '' : ' · new account'}
+                          </Text>
+                        </View>
+                        {confirming ? (
+                          <View style={s.groupConfirm}>
+                            <Pressable onPress={() => setConfirmGroup(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Keep this account">
+                              <Text style={[s.groupAction, { color: p.text2 }]}>Keep</Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() => { toggleGroup(i, g.key); setConfirmGroup(null); }}
+                              hitSlop={8}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Remove ${existing ? existing.name : g.accountName || accountNameFor(g.currency)} from this import`}
+                            >
+                              <Text style={[s.groupAction, { color: p.neg }]}>Remove</Text>
+                            </Pressable>
+                          </View>
+                        ) : (
+                          <Pressable
+                            onPress={() => setConfirmGroup(cid)}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Remove ${existing ? existing.name : g.accountName || accountNameFor(g.currency)} from this import`}
+                          >
+                            <Text style={[s.groupAction, { color: p.neg }]}>Remove</Text>
+                          </Pressable>
+                        )}
                       </View>
                     );
                   })}
                 </View>
+                {dropped.length > 0 ? (
+                  <View style={s.groupDropped}>
+                    <Text style={[s.hint, { color: p.text3 }]}>
+                      {dropped.length} account{dropped.length === 1 ? '' : 's'} left out
+                      {' '}({dropped.reduce((n, g) => n + g.rows.length, 0)} row
+                      {dropped.reduce((n, g) => n + g.rows.length, 0) === 1 ? '' : 's'}). They are not imported.
+                    </Text>
+                    {dropped.map((g) => {
+                      const existing = g.accountId ? accounts.find((a) => a.id === g.accountId) : undefined;
+                      return (
+                        <View key={g.key} style={s.groupRow}>
+                          <View style={s.groupMetaCol}>
+                            <Text style={[s.groupName, { color: p.text3, textDecorationLine: 'line-through' }]} numberOfLines={1}>
+                              {existing ? existing.name : g.accountName || accountNameFor(g.currency)}
+                            </Text>
+                            <Text style={[s.groupMeta, { color: p.text3 }]}>
+                              {g.currency} · {g.rows.length} row{g.rows.length === 1 ? '' : 's'} · left out
+                            </Text>
+                          </View>
+                          <Pressable
+                            onPress={() => toggleGroup(i, g.key)}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Restore ${existing ? existing.name : g.accountName || accountNameFor(g.currency)} to this import`}
+                          >
+                            <Text style={[s.groupAction, { color: p.accent }]}>Undo</Text>
+                          </Pressable>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
               </>
             ) : (
               <>
@@ -466,7 +575,7 @@ export function ImportScreen() {
 
             {!usable ? (
               <Notice message="This file needs an amount column — a single amount, or a money-out/money-in pair — before it can be imported." />
-            ) : preview.rows.length === 0 ? (
+            ) : willImport.rows.length === 0 ? (
               <Notice
                 message={
                   f.format === 'csv' || f.format === 'json' || f.format === 'xlsx'
@@ -475,7 +584,7 @@ export function ImportScreen() {
                 }
               />
             ) : (
-              <PreviewSummary preview={preview} currency={f.currency} />
+              <PreviewSummary preview={willImport} currency={f.currency} />
             )}
           </Card>
         );
@@ -660,7 +769,11 @@ const s = StyleSheet.create({
   skipLine: { fontSize: type.tiny, lineHeight: 16 },
 
   groupList: { marginTop: 4, marginBottom: 8 },
-  groupRow: { paddingVertical: 6, borderBottomWidth: 1 },
+  groupRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1 },
+  groupMetaCol: { flex: 1, minWidth: 0 },
   groupName: { fontSize: type.label },
   groupMeta: { fontSize: type.tiny, marginTop: 2 },
+  groupAction: { fontSize: type.label, fontFamily: font.bold },
+  groupConfirm: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  groupDropped: { marginTop: 4 },
 });

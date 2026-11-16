@@ -295,6 +295,34 @@ test('groupImport keeps a single-currency file in the chosen account', () => {
   assert.equal(groups[0].rows.length, 2);
 });
 
+// The import screen lets the user drop an individual account a file names, so
+// each group needs an identity that is stable across a re-render and unique
+// within the file — keying a removed group on its index would shift the moment
+// another group is removed.
+test('groupImport gives each group a key that is unique and independent of position', () => {
+  const table = parseCsv(
+    'Date,Amount,Currency,Account\n' +
+      '2026-03-04,10,GHS,Cash\n' +
+      '2026-03-05,20,USD,Bank\n' +
+      '2026-03-06,30,GHS,Cash\n',
+  );
+  const r = buildImport(table, guessMapping(table.headers), 'GHS', CATS);
+  const groups = groupImport(r.rows, 'GHS', '', [{ id: 'a1', name: 'Cash', currency: 'GHS' }]);
+  assert.equal(groups.length, 2);
+  assert.equal(typeof groups[0].key, 'string');
+  assert.ok(groups[0].key.length > 0);
+  assert.notEqual(groups[0].key, groups[1].key, 'keys are unique within a file');
+
+  // The same rows group to the same key regardless of order, so a key is an
+  // identity and not a position.
+  const reversed = groupImport([...r.rows].reverse(), 'GHS', '', [{ id: 'a1', name: 'Cash', currency: 'GHS' }]);
+  assert.deepEqual(
+    [...groups.map((g) => g.key)].sort(),
+    [...reversed.map((g) => g.key)].sort(),
+  );
+});
+
+
 /* ---------------- the all-income import bug ---------------- */
 
 // A file whose only amount column is named "Debit Amount" used to be read as a

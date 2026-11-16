@@ -859,6 +859,10 @@ export function buildImport(
 
 /** One account's share of a file, ready to become an import batch. */
 export interface ImportGroup {
+  /** A stable identity for the group — its currency and its account, or the
+      name of the account to create. The import screen keys a group's deleted
+      state on it, so removing one group leaves the others untouched. */
+  key: string;
   /** The account the rows go into, or '' when one must be created. */
   accountId: string;
   /** The currency the rows are in — the account's currency too. */
@@ -914,7 +918,7 @@ export function groupImport(
     const key = `${currency}\u0000${accountId || `new:${(accountName ?? '').toLowerCase()}`}`;
     const group = groups.get(key);
     if (group) group.rows.push(row);
-    else groups.set(key, { accountId, currency, accountName, rows: [row] });
+    else groups.set(key, { key, accountId, currency, accountName, rows: [row] });
   }
   return [...groups.values()];
 }
