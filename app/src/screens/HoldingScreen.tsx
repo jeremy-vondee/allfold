@@ -19,6 +19,7 @@ import { StyleSheet, View } from 'react-native';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Avatar } from '../ui/components';
+import { Button } from '../ui/forms';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -287,15 +288,15 @@ export function HoldingScreen({ id }: { id: string }) {
           rather than only on the Invest tab. */}
       <Card>
         <View style={s.actions}>
-          <Action label="Buy more" onPress={() => nav.push({ name: 'editTrade', id: `new:${h.accountId}:${h.id}:Buy` })} />
-          <Action label="Sell" onPress={() => nav.push({ name: 'editTrade', id: `new:${h.accountId}:${h.id}:Sell` })} tone={p.neg} />
+          <Button label="Buy more" style={s.actionBtn} onPress={() => nav.push({ name: 'editTrade', id: `new:${h.accountId}:${h.id}:Buy` })} />
+          <Button label="Sell" variant="danger" style={s.actionBtn} onPress={() => nav.push({ name: 'editTrade', id: `new:${h.accountId}:${h.id}:Sell` })} />
         </View>
         {/* A fund or money-market line can carry a yield and a posting schedule,
             and this is the only screen that position appears on. Without this
             door the rate could be set once and never corrected. */}
         {isIncomeKind(h.kind) ? (
           <View style={[s.actions, { marginTop: 12 }]}>
-            <Action label="Edit income" onPress={() => nav.push({ name: 'editHolding', id: h.id })} />
+            <Button label="Edit income" variant="ghost" style={s.actionBtn} onPress={() => nav.push({ name: 'editHolding', id: h.id })} />
           </View>
         ) : null}
       </Card>
@@ -464,25 +465,10 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
 
       <Card>
         <View style={s.actions}>
-          <Action label="Edit terms" onPress={() => nav.push({ name: 'editHolding', id: holding.id })} />
+          <Button label="Edit terms" variant="ghost" style={s.actionBtn} onPress={() => nav.push({ name: 'editHolding', id: holding.id })} />
         </View>
       </Card>
     </PullToRefresh>
-  );
-}
-
-/** A plain action button for the pair on a position. Not the form Button, which
-    is built for a sheet's full-width layout. */
-function Action({ label, onPress, tone }: { label: string; onPress: () => void; tone?: string }) {
-  const { palette: p } = useTheme();
-  return (
-    <Text
-      accessibilityRole="button"
-      onPress={onPress}
-      style={[s.action, { color: tone ?? p.accent, borderColor: p.border, backgroundColor: p.surface2 }]}
-    >
-      {label}
-    </Text>
   );
 }
 
@@ -544,15 +530,6 @@ const s = StyleSheet.create({
   statSub: { fontSize: type.label, marginTop: 2 },
   statValue: { fontSize: 14, fontFamily: font.bold, maxWidth: '52%', textAlign: 'right' },
   actions: { flexDirection: 'row', gap: 12 },
-  action: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: type.body,
-    fontFamily: font.bold,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
+  actionBtn: { flex: 1, marginTop: 0 },
   sideBadge: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
 });
