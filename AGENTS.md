@@ -83,7 +83,8 @@ Run everything from `app/` unless stated otherwise.
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
-| `npm run preview` | Serves `dist/` on port 12000 via `serve.py` (no-store). |
+| `npm run preview` | Serves `dist/` on port 12000 via `watch.py` + `serve.py` (no-store). |
+| `npm run preview:once` | Serves `dist/` on port 12000 via `serve.py` alone, no watchdog. |
 | `node scripts/gen-currencies.mjs` | Regenerates `src/data/currencyMeta.ts`. |
 
 ### The preview link is port 12000 — serve there or the proxy 502s
@@ -98,8 +99,19 @@ The workspace exposes two proxied hosts, each mapped to **one fixed port**:
 Serving on any other port gives a **502 Bad Gateway** — the proxy has nothing to
 forward to. A dead or restarted server does the same, so re-check with
 `curl -s -o /dev/null -w "%{http_code}" http://localhost:12000/`; `000` means
-nothing is listening. `http.server` is not supervised here, so restart it after a
-workspace restart. `nohup ... &` and confirm a `200` before sharing the link.
+nothing is listening.
+
+`npm run preview` starts a **watchdog** (`app/watch.py`) that keeps `serve.py`
+up: if the server exits or is killed, the watchdog relaunches it about a second
+later, so the preview heals instead of 502ing until someone notices. Launch it
+detached — `setsid npm run preview >/tmp/preview.log 2>&1 &` — so it outlives the
+shell that started it, then confirm a `200`. The watchdog survives a killed
+child, not a workspace restart: after one, relaunch it. To serve without the
+watchdog (rare — for a one-off look), use `npm run preview:once`.
+
+The watchdog never spawns a second server: if the port already answers, it waits.
+That makes a duplicate launch harmless, and lets a by-hand `serve.py` keep its
+port.
 
 Serve the built app with `npm run preview` (`app/serve.py`), never plain
 `python -m http.server`. Plain `http.server` lets the browser cache `index.html`,
