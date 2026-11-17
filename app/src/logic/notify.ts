@@ -6,10 +6,13 @@
    announced — is the caller's job, in `ui/notify.ts`. Splitting it this way lets
    the rules be tested without a browser, the same split the import logic uses.
 
-   Two kinds of notice, exactly as decided:
+   Three kinds of notice:
 
      - a budget that has turned **amber** (near its limit) or **red** (past it),
-     - an **upcoming planned payment**, once it falls inside the user's lead time.
+     - an **upcoming planned payment**, once it falls inside the user's lead time,
+     - an **upcoming dividend**, once it falls inside the lead time the user set
+       for *that event* — a dividend reminder is per event, not the one global
+       lead time the planned payments share.
 
    Each notice carries a stable `key`, and the key is derived from the *state*,
    not from the clock: "the Shopping budget is over" stays true until the budget
@@ -18,10 +21,11 @@
    the notice is announced again. That is what makes "once when it turns amber,
    again when it turns red" fall out of the data rather than out of a timer. */
 
-import type { CurrencyCode, Planned } from '../types.ts';
+import type { CurrencyCode, DividendReminder, Planned } from '../types.ts';
 import type { FinanceData } from './finance.ts';
 import { categoryName, daysUntil, parseYmd } from './finance.ts';
 import { fmt } from './money.ts';
+import type { Dividend } from './dividends.ts';
 
 /** The share of a budget at which the bar turns amber, matching the Budgets
     screen (`Progress warnAt={0.85}`), so the notice and the bar never disagree
@@ -92,7 +96,7 @@ export function duePlanned(data: FinanceData, lead: LeadTime, now: Date): Planne
     and body are what the user reads. */
 export interface Notice {
   key: string;
-  kind: 'budget' | 'planned';
+  kind: 'budget' | 'planned' | 'dividend';
   title: string;
   body: string;
 }
@@ -113,11 +117,71 @@ function describeDue(next: string, now: Date): string {
   return `is due in ${days} days`;
 }
 
+/** The same relation for an ex-dividend date. A sibling of `describeDue` rather
+    than a reuse: "is due today" reads oddly after "goes ex-dividend", and the
+    wording of a notice belongs here, not retyped in a screen. */
+function describeExDividend(exDate: string, now: Date): string {
+  const days = daysUntil(exDate, now);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  return `in ${days} days`;
+}
+
+/** One holding's dividend, as the dividend rules need it: the event, the
+    user's reminder for it (if any), and the labels to name it. Assembled by the
+    caller, so this file does not reach into the dataset for a symbol's feed. */
+export interface DividendNotifyInput {
+  holdingId: string;
+  /** The instrument's name, for the notice's title. */
+  name: string;
+  /** The next dividend, when the feed gave one. */
+  dividend?: Dividend;
+  /** The user's reminder for the holding's next dividend, when set. */
+  reminder?: DividendReminder;
+}
+
+/** A dividend reminder that is due now, or undefined.
+
+    A reminder exists only when the user turned one on for a specific event, so
+    there is nothing to announce without both a dividend and a reminder. The
+    reminder names the event it was set for (`exDate`): if the holding's next
+    dividend is a *different* event — the old one has gone ex, or a new one has
+    been declared — the reminder no longer applies and is silent, rather than
+    firing for a date the user never chose.
+
+    The window mirrors `duePlanned`: it opens `leadMs` before the ex-date and
+    closes once that day is past. The state is `'upcoming'` before the ex-date and
+    `'today'` on or after it, and it is in the key, so the notice fires once when
+    it opens and once more when the day itself arrives. */
+export function dueDividend(input: DividendNotifyInput, now: Date): Notice | undefined {
+  const { dividend, reminder } = input;
+  if (!dividend || !reminder) return undefined;
+  if (reminder.exDate !== dividend.exDate) return undefined;
+  const at = parseYmd(dividend.exDate).getTime();
+  const nowMs = now.getTime();
+  if (nowMs < at - leadMs(reminder.lead) || nowMs >= at + MS_PER_DAY) return undefined;
+  const state = nowMs < at ? 'upcoming' : 'today';
+  return {
+    kind: 'dividend',
+    key: `dividend:${input.holdingId}:${dividend.exDate}:${state}`,
+    title: `${input.name} goes ex-dividend ${describeExDividend(dividend.exDate, now)}`,
+    body: `${fmt(dividend.amount, dividend.currency)} a share`,
+  };
+}
+
 /** Every notice that is due at `now`, given the data and the user's settings.
 
     Pure: no clock of its own, no storage, no browser. The caller passes the
-    moment, so a test can pin it and get the same answer twice. */
-export function noticesFor(data: FinanceData, settings: NotifySettings, now: Date): Notice[] {
+    moment, so a test can pin it and get the same answer twice.
+
+    `dividends` is optional so every existing three-argument caller keeps working:
+    a caller with no dividend feed simply announces no dividends. */
+export function noticesFor(
+  data: FinanceData,
+  settings: NotifySettings,
+  now: Date,
+  dividends: DividendNotifyInput[] = [],
+): Notice[] {
   const out: Notice[] = [];
   const cur: CurrencyCode = data.displayCurrency;
 
@@ -147,6 +211,14 @@ export function noticesFor(data: FinanceData, settings: NotifySettings, now: Dat
         body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
       });
     }
+  }
+
+  // A dividend reminder carries its own lead time, so there is no global switch
+  // to consult: the presence of a reminder *is* the user having opted in, for
+  // that one event.
+  for (const input of dividends) {
+    const notice = dueDividend(input, now);
+    if (notice) out.push(notice);
   }
 
   return out;
