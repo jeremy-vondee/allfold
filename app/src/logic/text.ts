@@ -20,3 +20,17 @@ export function capitalise(v: string): string {
   if (i === -1) return v;
   return v.slice(0, i) + v[i].toUpperCase() + v.slice(i + 1);
 }
+
+/** The plural of a lower-case count noun, for labels built from a count.
+
+    `CappedList`'s reveal button and a row's subtitle both append a plural to a
+    noun ("3 categories hidden"), and a bare `+ 's'` reads "categorys". The rules
+    are the ordinary English ones: a consonant before `y` takes `-ies`, a sibilant
+    ending takes `-es`, everything else takes `-s`. It only ever sees the app's
+    own short labels, so it stays this small on purpose. */
+export function plural(noun: string, count: number): string {
+  if (count === 1) return noun;
+  if (/[^aeiou]y$/.test(noun)) return `${noun.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh)$/.test(noun)) return `${noun}es`;
+  return `${noun}s`;
+}

@@ -1146,7 +1146,14 @@ export function decodeEntities(s: string): string {
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(+n))
+    // An out-of-range code point (`&#1114112;`) makes `String.fromCodePoint`
+    // throw `RangeError`, which would take the whole import down rather than
+    // reading the field. The value comes from the file, so it is only decoded
+    // when it names a real character; anything else is left as the literal text.
+    .replace(/&#(\d+);/g, (whole, n: string) => {
+      const cp = Number(n);
+      return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : whole;
+    })
     .replace(/&amp;/gi, '&');
 }
 

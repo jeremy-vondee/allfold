@@ -332,3 +332,52 @@ test('an Excel sheet imports end to end through the same buildImport', async () 
   assert.equal(built.rows[0].amount, -42.1);
   assert.equal(built.rows[0].cat, 'c_gr');
 });
+
+/* ---------------- hostile archives ---------------- */
+
+/* The central directory declares each part's uncompressed size, so a bomb can
+   be refused before a byte is inflated. Here a deflated part carries a tiny
+   payload but a header claiming gigabytes: the cheap check refuses it outright. */
+test('unzip refuses a part whose declared size is past the cap', async () => {
+  const bytes = await zipEntries([{ name: 'xl/worksheets/sheet1.xml', data: '<a/>' }]);
+  // Rewrite the central-directory uncompressed size to a huge value.
+  const dv = new DataView(bytes.buffer);
+  const eocd = bytes.length - 22;
+  const cdOffset = dv.getUint32(eocd + 16, true);
+  dv.setUint32(cdOffset + 24, 0x7fffffff, true);
+  await assert.rejects(() => unzip(bytes), /too large to open/);
+});
+
+test('unzip refuses a deflated part that inflates past the cap', async () => {
+  // 80 MB of a single repeated byte deflates to a few KB, well past the 64 MB
+  // cap. The ceiling is hit while reading, so the whole thing is never built.
+  const bomb = new Uint8Array(80 * 1024 * 1024).fill(65);
+  const bytes = await zipEntries([{ name: 'xl/worksheets/sheet1.xml', data: bomb }]);
+  await assert.rejects(() => unzip(bytes), /too large to open/);
+});
+
+test('readWorkbook refuses an archive with too many parts', async () => {
+  const entries = [];
+  for (let i = 0; i < 5000; i++) entries.push({ name: `part${i}.xml`, data: '<a/>', store: true });
+  const bytes = await zipEntries(entries);
+  await assert.rejects(() => unzip(bytes), /too many parts/);
+});
+
+/* A cell reference of a few letters folds to an enormous column index. Without a
+   bound, `cells[col]` would set the row array's length into the hundreds of
+   millions and the blank-fill loop would walk every hole, exhausting memory. A
+   reference past the spreadsheet's last column is dropped, not trusted. */
+test('a cell reference past the last column does not blow up the row', async () => {
+  const bytes = await zipEntries([
+    { name: 'xl/workbook.xml', data: '<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/worksheets/sheet1.xml', data: '<worksheet><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Payee</t></is></c><c r="B1" t="inlineStr"><is><t>Note</t></is></c></row>' +
+      '<row r="2"><c r="ZZZZZZ1" t="inlineStr"><is><t>evil</t></is></c><c r="B2" t="inlineStr"><is><t>ok</t></is></c></row>' +
+      '</sheetData></worksheet>' },
+  ]);
+  const { sheets } = await readWorkbook(bytes);
+  // The out-of-range cell is gone; the good cell beside it survives, so the row
+  // is one short, blank column — not hundreds of millions of them.
+  assert.deepEqual(sheets[0].rows[0], ['', 'ok']);
+});

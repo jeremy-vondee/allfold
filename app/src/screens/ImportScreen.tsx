@@ -355,7 +355,6 @@ export function ImportScreen() {
       ) : null}
 
       {files.map((f, i) => {
-        const preview = previews[i];
         // What this file will actually write, once any removed accounts are taken
         // out — so the count and the summary agree with the Import button.
         const willImport = keptPreview(f, i);

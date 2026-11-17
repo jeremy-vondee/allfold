@@ -28,12 +28,13 @@ import { StyleSheet } from 'react-native';
 
 import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Row, SectionHead, Tag } from '../ui/components';
+import { Avatar, CappedList, Card, Row, SectionHead, Tag } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { descendantIds } from '../data/categories';
 import { Text } from '../ui/Text';
+import { plural } from '../logic/text';
+import type { Category } from '../types';
 
 export function CategoriesScreen() {
   const app = useApp();
@@ -51,10 +52,51 @@ export function CategoriesScreen() {
   const orphans = live.filter((c) => c.parentId && !byId.has(c.parentId));
   const deleted = data.categories.filter((c) => c.deleted);
 
-  const countFor = (id: string) => data.transactions.filter((t) => t.cat === id).length;
+  // Both figures a row needs are computed in one pass over the ledger, not per
+  // row. Counting transactions with `transactions.filter(...)` inside the row
+  // made the screen O(categories × transactions), and rebuilding the child map
+  // per row made it O(categories²); on a ledger an import has filled with
+  // thousands of labels that froze the thread for seconds and swallowed taps.
+  // One pass over the transactions, and one over the categories, is O(C + T).
+  const countByCat = new Map<string, number>();
+  for (const t of data.transactions) countByCat.set(t.cat, (countByCat.get(t.cat) ?? 0) + 1);
+
+  const childrenOf = new Map<string, string[]>();
+  for (const c of data.categories) {
+    if (!c.parentId) continue;
+    const list = childrenOf.get(c.parentId) ?? [];
+    list.push(c.id);
+    childrenOf.set(c.parentId, list);
+  }
   // The whole subtree, at any depth — a top-level category's row should say how
-  // much sits under it, not just the first level.
-  const subtreeSize = (id: string) => descendantIds(data.categories, id).size;
+  // much sits under it, not just the first level. Computed once per category, so
+  // each id is visited at most once.
+  const subtreeSize = new Map<string, number>();
+  const subtreeOf = (id: string): number => {
+    const cached = subtreeSize.get(id);
+    if (cached !== undefined) return cached;
+    let n = 0;
+    for (const child of childrenOf.get(id) ?? []) n += 1 + subtreeOf(child);
+    subtreeSize.set(id, n);
+    return n;
+  };
+  const countFor = (id: string) => countByCat.get(id) ?? 0;
+  const roots = [...top, ...orphans];
+
+  const renderRow = (c: Category, i: number) => {
+    const kids = subtreeOf(c.id);
+    return (
+      <Row
+        key={c.id}
+        last={i === roots.length - 1}
+        onPress={() => nav.push({ name: 'editCategory', id: c.id })}
+        avatar={<Avatar label={c.emoji} />}
+        title={c.name}
+        subtitle={`${countFor(c.id)} transactions${kids ? ` · ${kids} ${plural('subcategory', kids)}` : ''}`}
+        right={<Text style={[s.chevron, { color: p.text3 }]}>›</Text>}
+      />
+    );
+  };
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -77,20 +119,7 @@ export function CategoriesScreen() {
         </Card>
       ) : (
         <Card>
-          {[...top, ...orphans].map((c, i, arr) => {
-            const kids = subtreeSize(c.id);
-            return (
-              <Row
-                key={c.id}
-                last={i === arr.length - 1}
-                onPress={() => nav.push({ name: 'editCategory', id: c.id })}
-                avatar={<Avatar label={c.emoji} />}
-                title={c.name}
-                subtitle={`${countFor(c.id)} transactions${kids ? ` · ${kids} subcategor${kids === 1 ? 'y' : 'ies'}` : ''}`}
-                right={<Text style={[s.chevron, { color: p.text3 }]}>›</Text>}
-              />
-            );
-          })}
+          <CappedList items={roots} render={renderRow} moreLabel="category" />
         </Card>
       )}
 
@@ -108,18 +137,22 @@ export function CategoriesScreen() {
             name them. Tap one to bring it back or remove it for good.
           </Text>
           <Card>
-            {deleted.map((c, i) => (
-              <Row
-                key={c.id}
-                last={i === deleted.length - 1}
-                onPress={() => nav.push({ name: 'editCategory', id: c.id })}
-                avatar={<Avatar label={c.emoji} />}
-                title={c.name}
-                titlePill={<Tag label="Deleted" />}
-                subtitle={`${countFor(c.id)} transactions`}
-                right={<Text style={[s.chevron, { color: p.text3 }]}>›</Text>}
-              />
-            ))}
+            <CappedList
+              items={deleted}
+              moreLabel="category"
+              render={(c, i) => (
+                <Row
+                  key={c.id}
+                  last={i === deleted.length - 1}
+                  onPress={() => nav.push({ name: 'editCategory', id: c.id })}
+                  avatar={<Avatar label={c.emoji} />}
+                  title={c.name}
+                  titlePill={<Tag label="Deleted" />}
+                  subtitle={`${countFor(c.id)} transactions`}
+                  right={<Text style={[s.chevron, { color: p.text3 }]}>›</Text>}
+                />
+              )}
+            />
           </Card>
         </>
       ) : null}
