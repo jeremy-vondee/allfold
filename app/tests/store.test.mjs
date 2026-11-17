@@ -636,3 +636,62 @@ test('the FX fee survives a save and load', () => {
   assert.equal(fee.fxFee, 0.24);
   assert.equal(plain.fxFee, undefined, 'a trade that converted nothing carries no fee');
 });
+
+/* ---------------- dividend fields round-trip ---------------- */
+
+test('a holding’s dividend payment date and reminder survive a save and load', () => {
+  const seed = seedData();
+  const withDividend = {
+    ...seed,
+    holdings: seed.holdings.map((h, i) =>
+      i === 0
+        ? { ...h, dividendPayDate: '2026-12-05', dividendReminder: { exDate: '2026-11-12', lead: '1 day before' } }
+        : h),
+  };
+  const back = fromStored(parseStored(toStored(withDividend))).holdings.find((h) => h.id === seed.holdings[0].id);
+  assert.equal(back.dividendPayDate, '2026-12-05');
+  assert.deepEqual(back.dividendReminder, { exDate: '2026-11-12', lead: '1 day before' });
+});
+
+test('a holding with neither dividend field stores no such keys, and loads them absent', () => {
+  const seed = seedData();
+  const stored = toStored(seed);
+  // The seed's holdings never touched a dividend, so no key is written at all —
+  // an absent field and a cleared one read the same.
+  for (const h of stored.holdings) {
+    assert.ok(!('dividendPayDate' in h), 'no payment date key');
+    assert.ok(!('dividendReminder' in h), 'no reminder key');
+  }
+  const back = fromStored(stored).holdings[0];
+  assert.equal(back.dividendPayDate, undefined);
+  assert.equal(back.dividendReminder, undefined);
+});
+
+test('an old stored holding with neither dividend field loads unchanged', () => {
+  // Written literally, as a blob from before dividends existed: the loader must
+  // accept it as-is rather than rejecting or inventing the new fields.
+  const stored = {
+    version: 1,
+    wallets: [{ id: 'w1', name: 'W', emoji: '👛', tint: '#000' }],
+    accounts: [{ id: 'a1', walletId: 'w1', name: 'Invest', emoji: '📈', type: 'Investment', currency: 'GBP', balanceMinor: 0 }],
+    holdings: [
+      { id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 1000, avgMinor: 12000, priceMinor: 13000, currency: 'GBP' },
+    ],
+    transactions: [], transfers: [], trades: [], budgets: [], planned: [], invoices: [],
+  };
+  const parsed = parseStored(stored);
+  assert.ok(parsed, 'the old blob still parses');
+  const loaded = fromStored(parsed);
+  assert.equal(loaded.holdings.length, 1);
+  assert.equal(loaded.holdings[0].dividendPayDate, undefined);
+  assert.equal(loaded.holdings[0].dividendReminder, undefined);
+});
+
+test('a holding with a malformed dividend reminder is dropped, not half-read', () => {
+  const seed = seedData();
+  const stored = toStored(seed);
+  stored.holdings[0].dividendReminder = { exDate: '2026-11-12', lead: 'whenever' };
+  const parsed = parseStored(stored);
+  assert.equal(parsed.holdings.some((h) => h.id === seed.holdings[0].id), false, 'the bad reminder dropped the holding');
+  assert.equal(parsed.holdings.length, seed.holdings.length - 1, 'the others survived');
+});

@@ -4,6 +4,8 @@
    accounts; an account belongs to exactly one wallet and holds one currency;
    a holding is a position inside an investment account. */
 
+import type { LeadTime } from './logic/notify.ts';
+
 /** An ISO 4217 code, e.g. "GBP". Kept as a string so adding a currency is data, not a code change. */
 export type CurrencyCode = string;
 
@@ -142,6 +144,22 @@ export interface RateChange {
     shortest first, so "daily" reads as the most frequent. */
 export const AUTO_POST_FREQUENCIES: readonly AutoPostFrequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
 
+/** A reminder the user has turned on for one dividend event.
+
+    The lead time is **per event**, not the one global `settings.notifyLead` that
+    governs planned payments: a dividend the user cares about and one they do not
+    are different events, and a single setting would force the same lead on both.
+    The `exDate` is part of the key — a later dividend on the same holding is a
+    different event, and turning a reminder on for it must not inherit the
+    previous event's choice. Absent means no reminder for any dividend on this
+    holding, so a holding the user never touched stores nothing. */
+export interface DividendReminder {
+  /** The ex-date (`YYYY-MM-DD`) of the event the reminder is for. */
+  exDate: string;
+  /** How early the reminder arrives, one of `LEAD_TIMES`. */
+  lead: LeadTime;
+}
+
 /** A position in an instrument: how much is held, what it cost, what it is worth now. */
 export interface Holding {
   id: string;
@@ -203,6 +221,14 @@ export interface Holding {
       allocation and the wallet total. Absent means counted, so a holding
       written before this existed loads as counted. */
   excluded?: boolean;
+  /** The next dividend's payment date, when the user has recorded it. The free
+      feed returns only the ex-date and the amount — it has no payment date — so
+      this is the user's own fact and is never computed. Absent means the payment
+      date is not known, which the card says plainly rather than guessing one. */
+  dividendPayDate?: string;
+  /** The user's reminder for the holding's next dividend, with its own lead
+      time. Absent means no reminder. */
+  dividendReminder?: DividendReminder;
 }
 
 /** Which way a trade went. A buy adds units and takes cash; a sell removes units

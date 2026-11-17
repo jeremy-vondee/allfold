@@ -32,6 +32,7 @@ import { isKnownCurrency } from '../data/currencies.ts';
 import { catalogueCategories } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
 import { readJson, writeJson, type KeyValueStore } from './storage.ts';
+import { LEAD_TIMES, type LeadTime } from './notify.ts';
 import type { Rates } from './rates.ts';
 import { seedRates } from './rates.ts';
 import type { Quotes } from './quotes.ts';
@@ -100,6 +101,13 @@ interface StoredHolding {
   /** Optional: absent means counted, so a blob written before excluding existed
       loads unchanged. */
   excluded?: boolean;
+  /** The user-recorded payment date for the holding's next dividend, `YYYY-MM-DD`.
+      Absent when the user has not recorded one — the feed carries none, and the
+      app never guesses it. */
+  dividendPayDate?: string;
+  /** The user's reminder for the holding's next dividend. `lead` is a plain
+      string so a blob written before dividend reminders existed loads unchanged. */
+  dividendReminder?: { exDate: string; lead: string };
 }
 
 /** The terms as stored: the two money figures are minor units of the holding's
@@ -298,6 +306,11 @@ const okRateChange = (v: unknown): boolean => {
   return !!c && isStr(c.from) && isNum(c.rate) && c.rate >= 0;
 };
 
+const okDividendReminder = (v: unknown): boolean => {
+  const r = v as { exDate?: unknown; lead?: unknown };
+  return !!r && isStr(r.exDate) && LEAD_TIMES.includes(r.lead as LeadTime);
+};
+
 const okHolding = (v: unknown): boolean => {
   const h = v as StoredHolding;
   return (
@@ -311,7 +324,9 @@ const okHolding = (v: unknown): boolean => {
     (h.rateStart === undefined || isStr(h.rateStart)) &&
     (h.rateChanges === undefined || (Array.isArray(h.rateChanges) && h.rateChanges.every(okRateChange))) &&
     (h.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(h.autoPost as AutoPostFrequency)) &&
-    (h.excluded === undefined || typeof h.excluded === 'boolean')
+    (h.excluded === undefined || typeof h.excluded === 'boolean') &&
+    (h.dividendPayDate === undefined || isStr(h.dividendPayDate)) &&
+    (h.dividendReminder === undefined || okDividendReminder(h.dividendReminder))
   );
 };
 
@@ -591,6 +606,10 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       ...(h.rateChanges && h.rateChanges.length ? { rateChanges: h.rateChanges.map((c) => ({ from: c.from, rate: c.rate })) } : {}),
       ...(h.autoPost !== undefined ? { autoPost: h.autoPost } : {}),
       ...(h.excluded ? { excluded: true } : {}),
+      ...(h.dividendPayDate !== undefined ? { dividendPayDate: h.dividendPayDate } : {}),
+      ...(h.dividendReminder !== undefined
+        ? { dividendReminder: { exDate: h.dividendReminder.exDate, lead: h.dividendReminder.lead } }
+        : {}),
     })),
     transactions: data.transactions
       // An amount with no account has no currency to be a minor unit of, so the
@@ -713,6 +732,10 @@ export function fromStored(s: StoredData): LoadedData {
       ...(h.rateChanges && h.rateChanges.length ? { rateChanges: h.rateChanges.map((c) => ({ from: c.from, rate: c.rate })) } : {}),
       ...(h.autoPost !== undefined ? { autoPost: h.autoPost as AutoPostFrequency } : {}),
       ...(h.excluded ? { excluded: true } : {}),
+      ...(h.dividendPayDate !== undefined ? { dividendPayDate: h.dividendPayDate } : {}),
+      ...(h.dividendReminder !== undefined
+        ? { dividendReminder: { exDate: h.dividendReminder.exDate, lead: h.dividendReminder.lead as LeadTime } }
+        : {}),
     })),
     transactions: s.transactions
       .filter((t) => byId.has(t.accountId))

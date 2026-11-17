@@ -20,7 +20,7 @@
    half-applied. */
 
 import type {
-  Account, AccountType, AutoPostFrequency, Budget, Category, Holding, HoldingKind,
+  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Holding, HoldingKind,
   Invoice, InvoiceDetails,
   Planned,
   RateType,
@@ -34,6 +34,7 @@ import { fromMinor, toMinor } from './money.ts';
 import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, isTermKind } from './term.ts';
+import { LEAD_TIMES } from './notify.ts';
 import { hasSymbol } from './instrumentFields.ts';
 import { interestForPeriod, isIncomeKind, planForHolding, postingsDue, recordRateChange } from './interest.ts';
 import type { LoadedData } from './store.ts';
@@ -816,6 +817,13 @@ export interface HoldingInput {
   autoPost?: AutoPostFrequency;
   /** Kept out of every total. Absent means counted. */
   excluded?: boolean;
+  /** The user-recorded payment date for the next dividend, `YYYY-MM-DD`. The
+      feed carries none, so this is the user's own fact; `null`/absent leaves it
+      unrecorded. */
+  dividendPayDate?: string | null;
+  /** The user's reminder for the holding's next dividend. `null`/absent means no
+      reminder. */
+  dividendReminder?: DividendReminder | null;
 }
 
 /** A fixed-term kind must carry terms that make sense: a principal above zero, a
@@ -856,6 +864,24 @@ function checkIncome(rate?: number, rateType?: RateType, rateStart?: string, aut
   return null;
 }
 
+/** A readable `YYYY-MM-DD` date, as the dividend fields require. */
+const isYmd = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** The dividend fields must be readable when given: a payment date in
+    `YYYY-MM-DD`, and a reminder naming an event's ex-date with a lead time the
+    app offers. `null` is a clear, not a value, so it is not validated. Returns a
+    message, or null. */
+function checkDividend(payDate?: string | null, reminder?: DividendReminder | null): string | null {
+  if (payDate !== undefined && payDate !== null && !isYmd(payDate)) {
+    return 'That payment date is not one Allfold can read.';
+  }
+  if (reminder !== undefined && reminder !== null) {
+    if (!isYmd(reminder.exDate)) return 'That ex-dividend date is not one Allfold can read.';
+    if (!LEAD_TIMES.includes(reminder.lead)) return 'That is not a reminder time Allfold recognises.';
+  }
+  return null;
+}
+
 export function addHolding(d: LoadedData, input: HoldingInput): Result {
   const account = d.accounts.find((a) => a.id === input.accountId);
   if (!account) return fail('That account does not exist.');
@@ -881,6 +907,8 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
     ? checkIncome(input.rate, input.rateType, input.rateStart, input.autoPost)
     : null;
   if (incomeError) return fail(incomeError);
+  const dividendError = checkDividend(input.dividendPayDate, input.dividendReminder);
+  if (dividendError) return fail(dividendError);
 
   const holding: Holding = {
     id: newId('h'),
@@ -907,6 +935,8 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
     if (input.autoPost !== undefined) holding.autoPost = input.autoPost;
   }
   if (input.excluded) holding.excluded = true;
+  if (input.dividendPayDate != null) holding.dividendPayDate = input.dividendPayDate;
+  if (input.dividendReminder != null) holding.dividendReminder = input.dividendReminder;
   return done({ ...d, holdings: [...d.holdings, holding] });
 }
 
@@ -926,6 +956,12 @@ export interface HoldingPatch {
   autoPost?: AutoPostFrequency | null;
   /** Kept out of every total. `false` brings it back in; `undefined` leaves it. */
   excluded?: boolean;
+  /** The user-recorded dividend payment date. A `null` clears it; `undefined`
+      leaves it as it was. */
+  dividendPayDate?: string | null;
+  /** The reminder for the holding's next dividend. A `null` clears it;
+      `undefined` leaves it as it was. */
+  dividendReminder?: DividendReminder | null;
 }
 
 /** The day a patch is applied on, so a rate change can be dated, and the fallback
@@ -958,6 +994,8 @@ export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch, op
       )
     : null;
   if (incomeError) return fail(incomeError);
+  const dividendError = checkDividend(patch.dividendPayDate, patch.dividendReminder);
+  if (dividendError) return fail(dividendError);
   const setTerm = patch.term !== undefined && isTermKind(target.kind);
   // A `null` patch clears the field; `undefined` leaves it as it was. Applied
   // field by field so a screen can change the rate without touching the rest.
@@ -979,19 +1017,32 @@ export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch, op
     if (patch.autoPost === null) delete next.autoPost; else if (patch.autoPost !== undefined) next.autoPost = patch.autoPost;
     return next;
   };
+  // The dividend fields follow the same null-clears rule. A `null` removes the
+  // key rather than writing an empty string, so an absent field and a cleared one
+  // are the same thing — the card reads "not recorded" either way.
+  const setDividend = (h: Holding): Holding => {
+    const next = { ...h };
+    if (patch.dividendPayDate === null) delete next.dividendPayDate;
+    else if (patch.dividendPayDate !== undefined) next.dividendPayDate = patch.dividendPayDate;
+    if (patch.dividendReminder === null) delete next.dividendReminder;
+    else if (patch.dividendReminder !== undefined) next.dividendReminder = patch.dividendReminder;
+    return next;
+  };
   return done({
     ...d,
     holdings: d.holdings.map((h) =>
       h.id === id
         ? applyExcluded(
-            setIncome({
-              ...h,
-              qty: patch.qty ?? h.qty,
-              avg: patch.avg ?? h.avg,
-              price: patch.price ?? h.price,
-              name: patch.name !== undefined ? patch.name.trim() || h.name : h.name,
-              ...(setTerm ? { term: patch.term } : {}),
-            }),
+            setDividend(
+              setIncome({
+                ...h,
+                qty: patch.qty ?? h.qty,
+                avg: patch.avg ?? h.avg,
+                price: patch.price ?? h.price,
+                name: patch.name !== undefined ? patch.name.trim() || h.name : h.name,
+                ...(setTerm ? { term: patch.term } : {}),
+              }),
+            ),
             patch.excluded,
           )
         : h,

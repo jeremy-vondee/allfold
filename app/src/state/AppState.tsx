@@ -20,9 +20,10 @@ import { installRatesBackgroundTask, ratesCache } from '../logic/ratesRuntime';
 import {
   fetchQuotes, isQuoteStale, quoteAgeLabel, wantsRefresh, QUOTES_TTL_MS, type Quotes,
 } from '../logic/quotes';
+import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/dividends';
 import type { FinanceData } from '../logic/finance';
 import { chosenCurrencies, ymd } from '../logic/finance';
-import { noticesFor, LEAD_TIMES, type LeadTime } from '../logic/notify';
+import { noticesFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import { canNotify, deliver, notificationPermission, requestNotificationPermission, type Permission } from '../ui/notify';
 import { defaultStore, readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
 import {
@@ -136,6 +137,11 @@ interface AppState {
   quotesEnabled: boolean;
   /** The provider's name, for the Settings line, so a price can be traced. */
   quotesSource: string;
+
+  /** The next dividend per held symbol, or null when the feed is off or has not
+      answered. Keyed by symbol; a symbol with no dividend is simply absent,
+      which is a valid answer, not an error. */
+  dividends: Dividends | null;
   /** Re-pull the FX rates and — when the feed is on — the instrument quotes, and
       resolve once both have settled. This is what a pull-to-refresh waits on, so
       the spinner stays up until the figures on screen are actually current. */
@@ -443,8 +449,16 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [quotesError, setQuotesError] = useState<string | null>(null);
   const [quoteNonce, setQuoteNonce] = useState(0);
 
+  // Upcoming dividends, fetched alongside the quotes from the same keyed feed.
+  // Null when the feed is off or has not answered; a symbol with no dividend is
+  // simply absent from the bag, which is a valid answer rather than an error.
+  const [dividends, setDividends] = useState<Dividends | null>(null);
+
   // The quotes half of pull-to-refresh; see `ratesSettled`.
   const quotesSettled = useRef<(() => void) | null>(null);
+
+  // The dividends half of pull-to-refresh; see `ratesSettled`.
+  const dividendsSettled = useRef<(() => void) | null>(null);
 
   // The latest batch, readable from the timer below without making it depend on
   // `quotes` (which would tear down and rebuild the interval on every fetch).
@@ -460,6 +474,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // captured, so adding a holding refreshes with the new symbol.
   const heldSymbols = loaded.holdings.map((h) => h.symbol);
   const symbolKey = [...new Set(heldSymbols)].sort().join(',');
+
+  // Each symbol's instrument currency, so a dividend is tagged in the currency
+  // it is actually quoted in rather than a guess. A separate key from
+  // `symbolKey` so a currency change (rare, but possible) still re-fetches.
+  const heldCurrencies: Record<string, CurrencyCode> = {};
+  for (const h of loaded.holdings) heldCurrencies[h.symbol] = h.currency;
+  const currencyKey = loaded.holdings.map((h) => `${h.symbol}:${h.currency}`).sort().join(',');
 
   useEffect(() => {
     if (!quotesEnabled) {
@@ -502,6 +523,42 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       cancelled = true;
     };
   }, [quotesEnabled, settings.quoteKey, symbolKey, quoteNonce]);
+
+  /* Upcoming dividends, from the same keyed feed as the quotes and under the
+     same opt-in. Fetched per symbol (the free tier refuses batches), and a
+     symbol with no dividend is a valid answer — an empty bag, not an error. A
+     failed fetch keeps the previous bag rather than blanking the card. */
+  useEffect(() => {
+    if (!quotesEnabled) {
+      setDividends(null);
+      dividendsSettled.current?.();
+      dividendsSettled.current = null;
+      return;
+    }
+    const symbols = symbolKey ? symbolKey.split(',') : [];
+    if (symbols.length === 0) {
+      setDividends(null);
+      dividendsSettled.current?.();
+      dividendsSettled.current = null;
+      return;
+    }
+    let cancelled = false;
+    fetchDividendsFor(symbols, settings.quoteKey, undefined, undefined, undefined, heldCurrencies)
+      .then((d) => {
+        if (!cancelled) setDividends(d);
+      })
+      .catch(() => {
+        // Keep the previous bag: an older ex-date beats a card that blinks out,
+        // and there is no error surface for dividends to report into.
+      })
+      .finally(() => {
+        if (!cancelled) dividendsSettled.current?.();
+        dividendsSettled.current = null;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [quotesEnabled, settings.quoteKey, symbolKey, currencyKey, quoteNonce]);
 
   /* Track the market while the app is open, rather than only when the user
      presses Refresh.
@@ -566,7 +623,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // does not repeat what has already been shown.
   useEffect(() => {
     if (!canNotify()) return;
-    if (!settings.notifyBudget && !settings.notifyPlanned) return;
+    const dividendInputs: DividendNotifyInput[] = data.holdings.map((h) => ({
+      holdingId: h.id,
+      name: h.name,
+      dividend: nextDividend(dividends?.bySymbol[h.symbol] ?? [], ymd(data.today)),
+      reminder: h.dividendReminder,
+    }));
+    const anyDividend = dividendInputs.some((i) => i.reminder);
+    if (!settings.notifyBudget && !settings.notifyPlanned && !anyDividend) return;
     const notices = noticesFor(
       data,
       {
@@ -575,9 +639,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         leadTime: settings.notifyLead,
       },
       new Date(),
+      dividendInputs,
     );
     deliver(notices, kv);
-  }, [data, settings.notifyBudget, settings.notifyPlanned, settings.notifyLead, kv]);
+  }, [data, dividends, settings.notifyBudget, settings.notifyPlanned, settings.notifyLead, kv]);
 
   /* Every dataset change goes through here: run the pure mutation against the
      current data, and only if it succeeded persist and adopt the result. A
@@ -668,9 +733,16 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
             quotesSettled.current = resolve;
           })
         : Promise.resolve();
+      // Dividends ride the same keyed feed and re-fetch on the same nonce, so
+      // the spinner waits on them too when the feed is on.
+      const dividends = quotesEnabled
+        ? new Promise<void>((resolve) => {
+            dividendsSettled.current = resolve;
+          })
+        : Promise.resolve();
       setNonce((n) => n + 1);
       if (quotesEnabled) setQuoteNonce((n) => n + 1);
-      return Promise.all([rates, quotes]).then(() => undefined);
+      return Promise.all([rates, quotes, dividends]).then(() => undefined);
     },
 
     seeded,
@@ -856,6 +928,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     quotesAreStale: isQuoteStale(quotes),
     quotesEnabled,
     quotesSource: quotes?.source ?? 'twelvedata',
+
+    dividends,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

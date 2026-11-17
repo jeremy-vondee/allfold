@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  budgetState, duePlanned, noticesFor, leadMs, LEAD_TIMES, WARN_AT,
+  budgetState, dueDividend, duePlanned, noticesFor, leadMs, LEAD_TIMES, WARN_AT,
 } from '../src/logic/notify.ts';
 
 /* A minimal FinanceData. Only the fields the rules read are populated. */
@@ -167,4 +167,97 @@ test('a payment’s key carries its date, so a new occurrence is announced again
   const inDec = new Date(2026, 11, 6, 9, 0);
   assert.equal(noticesFor(nov, settings({ leadTime: 'At the time' }), inNov)[0].key, 'planned:p1:2026-11-06');
   assert.equal(noticesFor(dec, settings({ leadTime: 'At the time' }), inDec)[0].key, 'planned:p1:2026-12-06');
+});
+
+/* ---------------- dividend reminders ---------------- */
+
+const dividend = (exDate, over = {}) => ({ exDate, amount: 0.27, currency: 'GBP', ...over });
+const reminder = (exDate, lead) => ({ exDate, lead });
+
+test('a dividend with no reminder is silent', () => {
+  const input = { holdingId: 'h1', name: 'Apple', dividend: dividend('2026-11-12') };
+  assert.equal(dueDividend(input, new Date(2026, 10, 10, 9, 0)), undefined);
+});
+
+test('a reminder with no dividend is silent', () => {
+  const input = { holdingId: 'h1', name: 'Apple', reminder: reminder('2026-11-12', '1 day before') };
+  assert.equal(dueDividend(input, new Date(2026, 10, 10, 9, 0)), undefined);
+});
+
+test('a reminder for a different ex-date is silent — the event it named has moved', () => {
+  const input = {
+    holdingId: 'h1', name: 'Apple',
+    dividend: dividend('2027-02-12'),
+    reminder: reminder('2026-11-12', '1 day before'),
+  };
+  assert.equal(dueDividend(input, new Date(2026, 10, 10, 9, 0)), undefined);
+});
+
+test('a reminder opens inside its lead window and closes once the day is past', () => {
+  const input = {
+    holdingId: 'h1', name: 'Apple',
+    dividend: dividend('2026-11-12'),
+    reminder: reminder('2026-11-12', '1 day before'),
+  };
+  // A day before the ex-date, inside the window.
+  const notice = dueDividend(input, new Date(2026, 10, 11, 9, 0));
+  assert.ok(notice);
+  assert.equal(notice.kind, 'dividend');
+  // Before the window opens, and after the ex-date's day has passed, silent.
+  assert.equal(dueDividend(input, new Date(2026, 10, 9, 9, 0)), undefined);
+  assert.equal(dueDividend(input, new Date(2026, 10, 13, 9, 0)), undefined);
+});
+
+test('the dividend key moves from upcoming to today, so it fires once on each', () => {
+  const input = {
+    holdingId: 'h1', name: 'Apple',
+    dividend: dividend('2026-11-12'),
+    reminder: reminder('2026-11-12', '1 week before'),
+  };
+  const upcoming = dueDividend(input, new Date(2026, 10, 10, 9, 0));
+  const today = dueDividend(input, new Date(2026, 10, 12, 9, 0));
+  assert.equal(upcoming.key, 'dividend:h1:2026-11-12:upcoming');
+  assert.equal(today.key, 'dividend:h1:2026-11-12:today');
+  assert.notEqual(upcoming.key, today.key);
+  // The same state twice keeps the same key, so it is announced only once.
+  assert.equal(dueDividend(input, new Date(2026, 10, 10, 10, 0)).key, upcoming.key);
+});
+
+test('the dividend notice names the amount per share and the event', () => {
+  const input = {
+    holdingId: 'h1', name: 'Apple',
+    dividend: dividend('2026-11-12'),
+    reminder: reminder('2026-11-12', '1 day before'),
+  };
+  const notice = dueDividend(input, new Date(2026, 10, 11, 9, 0));
+  assert.match(notice.title, /Apple goes ex-dividend tomorrow/);
+  assert.match(notice.body, /0\.27 a share/);
+});
+
+test('noticesFor keeps its old behaviour for a three-argument call', () => {
+  const d = data({ budgets: [{ id: 'b1', cat: 'c_food', limit: 200, spent: 230 }], categories: [cat('c_food', 'Food')] });
+  const n = noticesFor(d, settings(), new Date(2026, 10, 6));
+  assert.equal(n.length, 1);
+  assert.equal(n[0].kind, 'budget');
+});
+
+test('noticesFor includes a dividend notice when given the inputs', () => {
+  const d = data({});
+  const inputs = [{
+    holdingId: 'h1', name: 'Apple',
+    dividend: dividend('2026-11-12'),
+    reminder: reminder('2026-11-12', '1 day before'),
+  }];
+  const n = noticesFor(d, settings(), new Date(2026, 10, 11, 9, 0), inputs);
+  assert.equal(n.length, 1);
+  assert.equal(n[0].kind, 'dividend');
+  // A dividend reminder carries its own lead, so the global planned switch and
+  // lead time do not govern it.
+  assert.equal(n[0].key, 'dividend:h1:2026-11-12:upcoming');
+});
+
+test('noticesFor announces nothing for a dividend the user did not set a reminder on', () => {
+  const d = data({});
+  const inputs = [{ holdingId: 'h1', name: 'Apple', dividend: dividend('2026-11-12') }];
+  assert.equal(noticesFor(d, settings(), new Date(2026, 10, 11, 9, 0), inputs).length, 0);
 });

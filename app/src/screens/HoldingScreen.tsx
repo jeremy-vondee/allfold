@@ -18,14 +18,16 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Avatar } from '../ui/components';
-import { Button } from '../ui/forms';
+import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Toggle, Avatar } from '../ui/components';
+import { Button, DateField, ListPicker } from '../ui/forms';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
+import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
+import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
 import { accruedInterest, dailyInterest, incomePlan, isIncomeKind, ytdInterest } from '../logic/interest';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -283,6 +285,22 @@ export function HoldingScreen({ id }: { id: string }) {
         <Stat title="Account" value={account?.name ?? '—'} last />
       </Card>
 
+      {/* Upcoming events. A dividend is the one thing a stock pays out that is
+          not a price move, and the free feed reports only its ex-date and its
+          amount — it carries no payment date. So the card shows what the feed
+          does give, the payout for this position, and the payment date *only*
+          when the user has recorded one; it never guesses a date and says so
+          plainly when it has none. The reminder is per event: a lead time on
+          this card's own picker, not the one global setting planned payments
+          use, because a dividend the user cares about and one they do not are
+          different events. */}
+      {h.kind === 'Stock' ? (
+        <>
+          <SectionHead title="UPCOMING EVENTS" />
+          <DividendCard holding={h} />
+        </>
+      ) : null}
+
       {/* Buy and sell, right on the position they act on. The trade is what
           moves the quantity and the account's cash together, so it belongs here
           rather than only on the Invest tab. */}
@@ -472,6 +490,125 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
   );
 }
 
+/** The Upcoming events card for a stock: its next dividend, the payout for this
+    position, the payment date when the user has recorded one, and a reminder
+    whose lead time belongs to this event alone.
+
+    The feed can only ever give two of the four facts the card shows, so the card
+    has three honest states rather than one:
+
+    - the feed is off, so there is nothing to show and no figure to invent;
+    - the feed is on but has no dividend for this symbol — many small listings
+      pay none and the free tier does not cover them all — so the card says so
+      rather than vanishing or showing a zero;
+    - the feed has answered with a dividend, which is the only case with figures.
+
+    The payment date is never derived: the feed does not carry one, so it is the
+    user's own field and `DIVIDEND_NOTE` says so in the one place the caveat
+    lives. The reminder is per event — a lead time on this card's own picker, not
+    the global `settings.notifyLead` the planned payments share. */
+function DividendCard({ holding }: { holding: Holding }) {
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const { data } = app;
+
+  // The feed is off entirely: there is no dividend to show, and inventing one
+  // would be worse than saying where to turn the feed on.
+  if (!app.quotesEnabled) {
+    return (
+      <Card>
+        <Text style={[s.dividendNote, { color: p.text2 }]}>
+          Turn on live prices in Settings to see this holding's next dividend.
+        </Text>
+      </Card>
+    );
+  }
+
+  const next = nextDividend(app.dividends?.bySymbol[holding.symbol] ?? [], ymd(data.today));
+
+  if (!next) {
+    return (
+      <Card>
+        <Text style={[s.dividendNote, { color: p.text2 }]}>
+          {app.dividends
+            ? `The feed has no dividend recorded for ${holding.symbol}.`
+            : 'Checking the feed for a dividend…'}
+        </Text>
+      </Card>
+    );
+  }
+
+  const payout = payoutFor(next, holding.qty, holding.currency, data.rates);
+  const reminder = holding.dividendReminder;
+  // The reminder counts only for the event it was set on: a holding whose next
+  // dividend has moved on shows the switch off rather than a stale lead time.
+  const on = reminder?.exDate === next.exDate;
+  const lead: LeadTime = on ? reminder.lead : '1 day before';
+  const setReminder = (value: { exDate: string; lead: LeadTime } | null) =>
+    app.updateHolding(holding.id, { dividendReminder: value });
+
+  return (
+    <Card>
+      <Stat
+        title="Ex-dividend date"
+        sub="the day the shares trade without it"
+        value={next.exDate}
+      />
+      <Stat
+        title="Amount per share"
+        sub="what the feed reports"
+        value={figure(next.amount, next.currency, ROW_ROOM)}
+      />
+      <Stat
+        title="You'll receive"
+        sub={`for your ${holding.qty} ${holding.qty === 1 ? 'share' : 'shares'}`}
+        value={figure(payout, holding.currency, ROW_ROOM)}
+      />
+      <Stat
+        title="Payment date"
+        subNode={
+          <Text style={[s.statSub, { color: p.text2 }]}>
+            {holding.dividendPayDate ? 'recorded by you' : DIVIDEND_NOTE}
+          </Text>
+        }
+        value={holding.dividendPayDate ?? 'Not recorded'}
+      />
+      <View style={s.dividendControl}>
+        <DateField
+          value={holding.dividendPayDate ?? ''}
+          onChange={(v) => app.updateHolding(holding.id, { dividendPayDate: v })}
+          placeholder="Add payment date"
+          accessibilityLabel="Dividend payment date"
+        />
+      </View>
+
+      <View style={[s.dividendRow, { borderTopColor: p.border }]}>
+        <View style={s.statMeta}>
+          <Text style={[s.statTitle, { color: p.text }]}>Remind me</Text>
+          <Text style={[s.statSub, { color: p.text2 }]}>for this dividend only</Text>
+        </View>
+        <Toggle
+          on={on}
+          onPress={() => setReminder(on ? null : { exDate: next.exDate, lead })}
+          accessibilityLabel="Remind me about this dividend"
+        />
+      </View>
+      {on ? (
+        <View style={s.dividendControl}>
+          <ListPicker
+            options={LEAD_TIMES.map((v) => ({ value: v, label: v }))}
+            value={lead}
+            onChange={(v) => setReminder({ exDate: next.exDate, lead: v as LeadTime })}
+            placeholder="How early to remind you"
+            searchPlaceholder="Search lead times"
+            accessibilityLabel="How early to remind you about this dividend"
+          />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
 function Stat({
   title,
   sub,
@@ -482,8 +619,9 @@ function Stat({
 }: {
   title: string;
   sub?: string;
-  /** A sub-line that contains figures. Passed as nodes so each amount blurs on
-      its own; a plain string would leave the numbers legible. */
+  /** A sub-line that contains figures, or controls. Passed as nodes so each
+      amount blurs on its own — a plain string would leave the numbers legible —
+      and so a picker or a switch can sit in the sub-line of the row it acts on. */
   subNode?: React.ReactNode;
   value: string;
   valueColor?: string;
@@ -532,4 +670,16 @@ const s = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 12 },
   actionBtn: { flex: 1, marginTop: 0 },
   sideBadge: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  // The dividend card's own bits: a full-width note, a control row that sits
+  // below the stat it belongs to, and the reminder switch's own row.
+  dividendNote: { fontSize: type.label, lineHeight: 19 },
+  dividendControl: { paddingTop: 8 },
+  dividendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 15,
+    borderTopWidth: 1,
+  },
 });

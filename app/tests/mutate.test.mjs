@@ -1814,3 +1814,78 @@ test('updateHolding sets a fund rate and clears it with null', () => {
   // rateType was left alone by the patch, so it stays.
   assert.equal(cleared.holdings[0].rateType, 'Gross');
 });
+
+/* ---------------- dividend fields on a holding ---------------- */
+
+test('a holding can be added with a recorded payment date and a reminder', () => {
+  const d = fixture();
+  const input = {
+    accountId: 'a_inv', kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', qty: 1, avg: 1, price: 1, currency: 'GBP',
+    dividendPayDate: '2026-12-05',
+    dividendReminder: { exDate: '2026-11-12', lead: '1 day before' },
+  };
+  const h = ok(addHolding(d, input)).data.holdings.find((x) => x.symbol === 'MSFT');
+  assert.equal(h.dividendPayDate, '2026-12-05');
+  assert.deepEqual(h.dividendReminder, { exDate: '2026-11-12', lead: '1 day before' });
+});
+
+test('a holding added without dividend fields carries neither key', () => {
+  const d = fixture();
+  const h = ok(addHolding(d, { accountId: 'a_inv', kind: 'ETF', symbol: 'VUSA', name: 'V', qty: 1, avg: 1, price: 1, currency: 'GBP' })).data.holdings.find((x) => x.symbol === 'VUSA');
+  assert.ok(!('dividendPayDate' in h));
+  assert.ok(!('dividendReminder' in h));
+});
+
+test('an unreadable dividend payment date is refused by name', () => {
+  const d = fixture();
+  const r = addHolding(d, { accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP', dividendPayDate: '5 Dec' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /payment date/);
+});
+
+test('a reminder with an unknown lead time is refused', () => {
+  const d = fixture();
+  const r = addHolding(d, {
+    accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP',
+    dividendReminder: { exDate: '2026-11-12', lead: 'sometime' },
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /reminder time/);
+});
+
+test('a reminder with an unreadable ex-date is refused', () => {
+  const d = fixture();
+  const r = addHolding(d, {
+    accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP',
+    dividendReminder: { exDate: 'soon', lead: '1 day before' },
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /ex-dividend date/);
+});
+
+test('updating a holding records the payment date and the reminder', () => {
+  const d = fixture();
+  const next = ok(updateHolding(d, 'h_1', {
+    dividendPayDate: '2026-12-05',
+    dividendReminder: { exDate: '2026-11-12', lead: '1 week before' },
+  })).data;
+  const h = next.holdings.find((x) => x.id === 'h_1');
+  assert.equal(h.dividendPayDate, '2026-12-05');
+  assert.deepEqual(h.dividendReminder, { exDate: '2026-11-12', lead: '1 week before' });
+});
+
+test('a null patch clears a dividend field, an undefined one leaves it', () => {
+  const d = fixture();
+  const withBoth = ok(updateHolding(d, 'h_1', {
+    dividendPayDate: '2026-12-05',
+    dividendReminder: { exDate: '2026-11-12', lead: '1 day before' },
+  })).data;
+  // A patch that says nothing about dividends leaves them alone.
+  const untouched = ok(updateHolding(withBoth, 'h_1', { price: 150 })).data.holdings.find((x) => x.id === 'h_1');
+  assert.equal(untouched.dividendPayDate, '2026-12-05');
+  assert.deepEqual(untouched.dividendReminder, { exDate: '2026-11-12', lead: '1 day before' });
+  // A null clears each; the key is gone, not an empty value.
+  const cleared = ok(updateHolding(withBoth, 'h_1', { dividendPayDate: null, dividendReminder: null })).data.holdings.find((x) => x.id === 'h_1');
+  assert.ok(!('dividendPayDate' in cleared));
+  assert.ok(!('dividendReminder' in cleared));
+});
