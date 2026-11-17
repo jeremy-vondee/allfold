@@ -33,6 +33,11 @@ import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
 
+/** How many categories the spending donut and its legend draw before the rest
+    are folded into one "Other" slice. A donut past a handful of slices is
+    unreadable, and a legend past a screen is unread. */
+const TOP_CATEGORIES = 8;
+
 export function ReportsScreen() {
   const app = useApp();
   const nav = useNav();
@@ -313,12 +318,26 @@ export function ReportsScreen() {
             .forEach((t) => {
               spend[t.cat] = (spend[t.cat] ?? 0) + Math.abs(t.amount);
             });
-          const parts: Part[] = Object.entries(spend)
+          // A ledger an import has filled can hold hundreds of categories, and a
+          // donut cannot show them — nor a legend list them. The spend is ranked
+          // and only the largest few are drawn; everything past them is summed
+          // into one "Other" slice, so the ring still adds up to the whole while
+          // the number of rows stays fixed. The rest is a view fold, never a data
+          // one: every category is still counted in the total.
+          const ranked: Part[] = Object.entries(spend)
             .sort((a, b) => b[1] - a[1])
             .map(([id, v]) => {
               const cat = categoryById(data, id);
               return { name: categoryName(data, id), value: v, color: cat.color };
             });
+          const rest = ranked.slice(TOP_CATEGORIES);
+          const parts: Part[] =
+            rest.length > 0
+              ? [
+                  ...ranked.slice(0, TOP_CATEGORIES),
+                  { name: `Other (${rest.length})`, value: rest.reduce((sum, x) => sum + x.value, 0), color: p.text3 },
+                ]
+              : ranked;
           const totalSpend = parts.reduce((sum, x) => sum + x.value, 0);
 
           return (

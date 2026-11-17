@@ -1050,3 +1050,15 @@ test('an existing account in the file currency is used, not a new one', async ()
   assert.equal(r.data.accounts.length, 1, 'no second account was made');
   assert.equal(r.data.accounts[0].balance, -10);
 });
+
+/* ---------------- a hostile numeric entity ---------------- */
+
+/* An out-of-range numeric entity made `String.fromCodePoint` throw a
+   `RangeError`, which took the whole import down instead of reading the file —
+   the screen's OFX branch has no try/catch, so "Add files" silently did nothing.
+   The value is left as literal text rather than crashing. */
+test('parseOfx survives a numeric entity past the last code point', () => {
+  const ofx = '<STMTTRN><TRNAMT>-1<NAME>x&#1114112;y</NAME></STMTTRN>';
+  const [rec] = parseOfx(ofx);
+  assert.equal(rec.fields.NAME, 'x&#1114112;y');
+});

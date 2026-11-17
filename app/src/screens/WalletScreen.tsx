@@ -12,7 +12,7 @@ import { StyleSheet, View } from 'react-native';
 import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Avatar, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead, Tag, Toggle,
+  Avatar, CappedList, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead, Tag, Toggle,
 } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
@@ -138,7 +138,10 @@ export function WalletScreen({ id }: { id: string }) {
         {list.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>No {cur} accounts in this wallet.</Text>
         ) : (
-          list.map((a, i) => {
+          <CappedList
+            items={list}
+            moreLabel="account"
+            render={(a, i) => {
             // Each account is shown in its OWN currency, and at what it is
             // *worth* — cash plus holdings — not at its stored balance, which is
             // only the uninvested cash. The two differ on any account holding a
@@ -177,7 +180,8 @@ export function WalletScreen({ id }: { id: string }) {
               }
             />
             );
-          })
+            }}
+          />
         )}
         {/* A wallet run as a pie gets the door to its target mix. A wallet with
             no pie — holdings added directly, or none yet — shows nothing here:

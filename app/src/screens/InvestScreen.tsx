@@ -20,7 +20,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead, Tag, Toggle } from '../ui/components';
+import { Avatar, CappedList, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead, Tag, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
@@ -354,7 +354,10 @@ export function InvestScreen() {
               meta={figure(g.value, app.displayCurrency, ROW_ROOM)}
             />
             <Card>
-              {g.holdings.map((h, i) => {
+              <CappedList
+                items={g.holdings}
+                moreLabel="holding"
+                render={(h, i) => {
                 const priced = holdingPrice(data, h);
                 const v = holdingValue(h, priced.price);
                 const c = holdingCost(h);
@@ -390,7 +393,8 @@ export function InvestScreen() {
                     }
                   />
                 );
-              })}
+                }}
+              />
             </Card>
           </View>
         ))

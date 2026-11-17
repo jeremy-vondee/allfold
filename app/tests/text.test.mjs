@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { capitalise } from '../src/logic/text.ts';
+import { capitalise, plural } from '../src/logic/text.ts';
 
 /* ---------------- first-letter capitalisation ---------------- */
 
@@ -38,4 +38,25 @@ test('capitalise is idempotent across keystrokes', () => {
 
   // And applying it again to an already-capitalised value changes nothing.
   assert.equal(capitalise(capitalise('Investments')), 'Investments');
+});
+
+/* ---------------- pluralising a count noun ---------------- */
+
+test('plural returns the singular for one', () => {
+  assert.equal(plural('transaction', 1), 'transaction');
+  assert.equal(plural('category', 1), 'category');
+});
+
+test('plural applies the -ies, -es and -s rules', () => {
+  assert.equal(plural('category', 2), 'categories');
+  assert.equal(plural('transaction', 3), 'transactions');
+  assert.equal(plural('box', 2), 'boxes');
+  assert.equal(plural('match', 2), 'matches');
+  // A vowel before the y keeps the y and takes a plain s.
+  assert.equal(plural('day', 2), 'days');
+  assert.equal(plural('key', 0), 'keys');
+});
+
+test('plural treats zero as plural, so an empty count reads right', () => {
+  assert.equal(plural('category', 0), 'categories');
 });

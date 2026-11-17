@@ -28,6 +28,7 @@ import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
 import { useEasedFraction } from './motion';
 import { useApp } from '../state/AppState';
+import { plural } from '../logic/text';
 import { Text } from './Text';
 
 /* ---------------- primitives ---------------- */
@@ -231,12 +232,11 @@ export function CappedList<T>({
         <Pressable
           onPress={() => setShown((n) => n + step)}
           accessibilityRole="button"
-          accessibilityLabel={`Show ${Math.min(step, remaining)} more of ${remaining} remaining ${moreLabel}${remaining === 1 ? '' : 's'}`}
+          accessibilityLabel={`Show ${Math.min(step, remaining)} more of ${remaining} remaining ${plural(moreLabel, remaining)}`}
           style={s.moreBtn}
         >
           <Text style={[s.moreText, { color: p.accent }]}>
-            Show {Math.min(step, remaining)} more · {remaining} {moreLabel}
-            {remaining === 1 ? '' : 's'} hidden
+            Show {Math.min(step, remaining)} more · {remaining} {plural(moreLabel, remaining)} hidden
           </Text>
         </Pressable>
       ) : null}

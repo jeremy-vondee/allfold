@@ -57,15 +57,56 @@ function findEocd(dv: DataView): number {
   return -1;
 }
 
-/** Inflate a raw-deflate stream with the platform's own decompressor. */
-async function inflateRaw(raw: Uint8Array): Promise<Uint8Array> {
+/** The most a single ZIP entry may inflate to, and the most entries an archive
+    may hold.
+
+    An .xlsx is a ZIP, and a ZIP is attacker-shaped input: a tiny deflate stream
+    can declare (and produce) gigabytes. Without a ceiling, a small file whose
+    sheet part is hundreds of megabytes of spaces inflates in full and drives RSS
+    into the gigabytes, freezing the tab before the import can report anything. A
+    real workbook part is far smaller than this, so the cap costs nothing
+    legitimate. */
+const MAX_INFLATED_BYTES = 64 * 1024 * 1024;
+const MAX_ENTRIES = 4096;
+
+/** Inflate a raw-deflate stream with the platform's own decompressor, refusing
+    to produce more than `limit` bytes.
+
+    The limit is enforced while the stream is read, not after: a bomb is stopped
+    at the ceiling instead of being materialised first. `DecompressionStream`
+    gives no declared size up front, so the output is pulled chunk by chunk and
+    the running total checked. */
+async function inflateRaw(raw: Uint8Array, limit: number): Promise<Uint8Array> {
   if (raw.length === 0) return new Uint8Array(0);
   // Copy into a plain ArrayBuffer: a subarray may sit on a shared buffer, which a
   // Blob will not take.
   const buf = new ArrayBuffer(raw.length);
   new Uint8Array(buf).set(raw);
   const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > limit) {
+        await reader.cancel();
+        throw new Error('Compressed part is too large to open');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
 }
 
 /** Unpack a ZIP archive into its entries, keyed by path.
@@ -80,6 +121,7 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
   if (eocd < 0) throw new Error('Not a ZIP archive');
 
   const count = u16(dv, eocd + 10);
+  if (count > MAX_ENTRIES) throw new Error('Archive has too many parts');
   let p = u32(dv, eocd + 16); // offset of the first central-directory entry
   const dec = new TextDecoder('utf-8');
   const out = new Map<string, Uint8Array>();
@@ -88,11 +130,19 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
     if (p + 46 > bytes.byteLength || u32(dv, p) !== SIG_CEN) break;
     const method = u16(dv, p + 10);
     const compSize = u32(dv, p + 20);
+    const uncompSize = u32(dv, p + 24);
     const nameLen = u16(dv, p + 28);
     const extraLen = u16(dv, p + 30);
     const commentLen = u16(dv, p + 32);
     const localOff = u32(dv, p + 42);
     const name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
+
+    // The central directory declares the uncompressed size, so a bomb can often
+    // be refused before a byte is inflated — the cheap check first. The running
+    // total inside `inflateRaw` is the honest one, against a header that lies.
+    if (method === 8 && uncompSize > MAX_INFLATED_BYTES) {
+      throw new Error('Compressed part is too large to open');
+    }
 
     // The local header repeats the name and extra fields, and its lengths can
     // differ from the central copy, so they are read again here.
@@ -102,7 +152,7 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
     const raw = bytes.subarray(dataStart, dataStart + compSize);
 
     if (method === 0) out.set(name, raw);
-    else if (method === 8) out.set(name, await inflateRaw(raw));
+    else if (method === 8) out.set(name, await inflateRaw(raw, MAX_INFLATED_BYTES));
     else throw new Error(`Unsupported ZIP compression (method ${method})`);
 
     p += 46 + nameLen + extraLen + commentLen;
@@ -208,11 +258,24 @@ export function serialToIso(serial: number, date1904: boolean): string | null {
   return `${pad4(d.getUTCFullYear())}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
 }
 
-/** The zero-based column a cell reference names: `A` → 0, `B` → 1, `AA` → 26. */
+/** The largest zero-based column a spreadsheet can have: XFD is the 16,384th
+    column, so index 16,383. A reference past it does not name a real cell. */
+const MAX_COLUMN_INDEX = 16383;
+
+/** The zero-based column a cell reference names: `A` → 0, `B` → 1, `AA` → 26.
+
+    Returns -1 for a reference beyond the spreadsheet's last column. The letters
+    come from the file, and without a bound `r="ZZZZZZ1"` folds to an index over
+    300 million — assigning `cells[col]` would then set the array's length and the
+    blank-fill loop would walk every hole, exhausting memory. A cell that cannot
+    be placed is dropped rather than trusted. */
 function columnIndex(ref: string): number {
   const letters = /^([A-Z]+)/.exec(ref)?.[1] ?? '';
   let n = 0;
-  for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
+  for (const ch of letters) {
+    n = n * 26 + (ch.charCodeAt(0) - 64);
+    if (n - 1 > MAX_COLUMN_INDEX) return -1;
+  }
   return n - 1;
 }
 
@@ -266,6 +329,9 @@ function parseSheet(xml: string, shared: string[], isDateStyle: (s: number) => b
     for (const c of (m[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const ref = attr(c[1], 'r');
       const col = ref ? columnIndex(ref) : autoCol;
+      // A reference past the last column cannot be placed, so the cell is
+      // dropped rather than used to set the row's width to hundreds of millions.
+      if (col < 0) continue;
       autoCol = col + 1;
       const styleIndex = attr(c[1], 's');
       cells[col] = cellText(c[2] ?? '', attr(c[1], 't'), styleIndex === null ? null : Number(styleIndex), shared, isDateStyle, date1904);

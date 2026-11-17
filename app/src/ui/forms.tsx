@@ -24,7 +24,7 @@ import { font, metric, motion, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
 import { Text, TextInput } from './Text';
-import { Chip } from './components';
+import { Chip, CappedList } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
@@ -534,41 +534,45 @@ export function ListPicker({
             </Text>
           ) : (
             <ScrollView style={s.pickerList} keyboardShouldPersistTaps="handled">
-              {shown.map((o, i) => {
-                const on = o.value === value;
-                return (
-                  <Pressable
-                    key={o.value || '∅'}
-                    onPress={() => {
-                      onChange(o.value);
-                      setOpen(false);
-                      setQuery('');
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={o.label}
-                    style={[
-                      s.pickerRow,
-                      { borderColor: p.border },
-                      o.depth ? { paddingLeft: 14 + o.depth * 18 } : null,
-                      i === shown.length - 1 && s.pickerRowLast,
-                      on && { backgroundColor: p.accentSoft },
-                    ]}
-                  >
-                    <Text style={s.pickerRowLead}>{o.lead ?? ''}</Text>
-                    <View style={s.pickerRowMeta}>
-                      <Text style={[s.pickerRowLabel, { color: p.text }]} numberOfLines={1}>
-                        {o.label}
-                      </Text>
-                      {o.hint ? (
-                        <Text style={[s.pickerRowHint, { color: p.text2 }]} numberOfLines={1}>
-                          {o.hint}
+              <CappedList
+                items={shown}
+                moreLabel="option"
+                render={(o, i) => {
+                  const on = o.value === value;
+                  return (
+                    <Pressable
+                      key={o.value || '∅'}
+                      onPress={() => {
+                        onChange(o.value);
+                        setOpen(false);
+                        setQuery('');
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={o.label}
+                      style={[
+                        s.pickerRow,
+                        { borderColor: p.border },
+                        o.depth ? { paddingLeft: 14 + o.depth * 18 } : null,
+                        i === shown.length - 1 && s.pickerRowLast,
+                        on && { backgroundColor: p.accentSoft },
+                      ]}
+                    >
+                      <Text style={s.pickerRowLead}>{o.lead ?? ''}</Text>
+                      <View style={s.pickerRowMeta}>
+                        <Text style={[s.pickerRowLabel, { color: p.text }]} numberOfLines={1}>
+                          {o.label}
                         </Text>
-                      ) : null}
-                    </View>
-                    {on ? <Text style={{ color: p.accent, fontFamily: font.bold }}>✓</Text> : null}
-                  </Pressable>
-                );
-              })}
+                        {o.hint ? (
+                          <Text style={[s.pickerRowHint, { color: p.text2 }]} numberOfLines={1}>
+                            {o.hint}
+                          </Text>
+                        ) : null}
+                      </View>
+                      {on ? <Text style={{ color: p.accent, fontFamily: font.bold }}>✓</Text> : null}
+                    </Pressable>
+                  );
+                }}
+              />
             </ScrollView>
           )}
         </View>

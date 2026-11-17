@@ -160,32 +160,36 @@ export function AccountScreen({ id }: { id: string }) {
         {transfers.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>No transfers in or out yet.</Text>
         ) : (
-          transfers.map((t, i) => {
-            const leg = transferLeg(data, t, account.id);
-            const other = transferCounterpart(data, t, account.id);
-            return (
-              <Row
-                key={t.id}
-                last={i === transfers.length - 1}
-                onPress={() => nav.push({ name: 'editTransfer', id: t.id })}
-                avatar={<Avatar label={leg.outgoing ? '↗️' : '↙️'} />}
-                title={leg.outgoing ? `To ${other.name}` : `From ${other.name}`}
-                subtitle={`Transfer · ${t.date}`}
-                amount={
-                  <Figure text={figure(leg.amount, leg.currency, ROW_ROOM)}
-                    numberOfLines={1}
-                    style={{
-                      fontSize: type.body,
-                      fontFamily: font.bold,
-                      color: leg.outgoing ? p.neg : p.pos,
-                      fontVariant: ['tabular-nums'],
-                    }}
-                   />
-                }
-                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-              />
-            );
-          })
+          <CappedList
+            items={transfers}
+            moreLabel="transfer"
+            render={(t, i) => {
+              const leg = transferLeg(data, t, account.id);
+              const other = transferCounterpart(data, t, account.id);
+              return (
+                <Row
+                  key={t.id}
+                  last={i === transfers.length - 1}
+                  onPress={() => nav.push({ name: 'editTransfer', id: t.id })}
+                  avatar={<Avatar label={leg.outgoing ? '↗️' : '↙️'} />}
+                  title={leg.outgoing ? `To ${other.name}` : `From ${other.name}`}
+                  subtitle={`Transfer · ${t.date}`}
+                  amount={
+                    <Figure text={figure(leg.amount, leg.currency, ROW_ROOM)}
+                      numberOfLines={1}
+                      style={{
+                        fontSize: type.body,
+                        fontFamily: font.bold,
+                        color: leg.outgoing ? p.neg : p.pos,
+                        fontVariant: ['tabular-nums'],
+                      }}
+                     />
+                  }
+                  right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+                />
+              );
+            }}
+          />
         )}
       </Card>
 
