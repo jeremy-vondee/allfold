@@ -78,6 +78,10 @@ interface StoredHolding {
   /** Optional: a hand-entered instrument has no catalogue entry to take a sector
       from, and an absent sector is honest where a guessed one is not. */
   sector?: string;
+  /** Optional: where the instrument trades (`LSE`, `NASDAQ`). Absent on a
+      hand-entered instrument and on a fund or term, so a blob written before it
+      existed loads unchanged. */
+  exchange?: string;
   /** Optional: the target share of the holding's pie, in percent. Absent means
       even split, so a blob written before pies existed loads unchanged. */
   targetWeight?: number;
@@ -593,6 +597,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       qty: h.qty, avgMinor: toMinor(h.avg, h.currency), priceMinor: toMinor(h.price, h.currency),
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
+      ...(h.exchange ? { exchange: h.exchange } : {}),
       ...(h.targetWeight !== undefined ? { targetWeight: h.targetWeight } : {}),
       ...(h.term
         ? {
@@ -723,6 +728,7 @@ export function fromStored(s: StoredData): LoadedData {
       qty: h.qty, avg: fromMinor(h.avgMinor, h.currency), price: fromMinor(h.priceMinor, h.currency),
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
+      ...(h.exchange ? { exchange: h.exchange } : {}),
       ...(h.targetWeight !== undefined ? { targetWeight: h.targetWeight } : {}),
       ...(h.term
         ? {

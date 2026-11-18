@@ -299,14 +299,23 @@ export interface AllocationSlice {
     so a group heading and its slice agree) so a section can be read at a glance
     without adding the rows up by eye.
 
-    Only kinds the user actually holds appear, and the order is by value, so the
-    largest exposure leads. A holding is never dropped: every one lands in the
-    group for its kind. */
+    Only kinds the user actually holds appear, and the order is by the group's
+    full value, so the largest exposure leads and a group never moves when a row
+    in it is excluded. A holding is never dropped: every one lands in the group
+    for its kind. */
 export interface HoldingGroup {
   kind: string;
   holdings: Holding[];
-  /** The group's total, in the display currency. */
+  /** The group's total, in the display currency — the counted holdings only, so
+      the heading agrees with the hero above it. */
   value: number;
+  /** Every holding in the group, counted or not. This orders the groups. Sorting
+      by the counted `value` instead made a group move the instant a row in it was
+      excluded — the toggle changed the very figure the list was sorted by, so the
+      group jumped out from under the finger that tapped it. The full value is
+      stable under exclusion, so the list holds still; the heading still reports
+      the counted figure. */
+  sortValue: number;
 }
 
 export function holdingsByKind(data: FinanceData): HoldingGroup[] {
@@ -326,8 +335,9 @@ export function holdingsByKind(data: FinanceData): HoldingGroup[] {
       kind,
       holdings,
       value: holdings.filter((h) => counted.has(h.id)).reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
+      sortValue: holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
     }))
-    .sort((a, b) => b.value - a.value);
+    .sort((a, b) => b.sortValue - a.sortValue);
 }
 
 /** The allocation pie, grouped by instrument kind.
@@ -678,6 +688,104 @@ function positionAt(h: Holding, date: string, trades: Trade[]): { units: number;
     units: Math.max(0, at.units + openingUnits),
     cost: Math.max(0, at.cost + openingCost),
   };
+}
+
+/** The part of a holding's position its trades do not explain — a holding entered
+    or edited by hand. It is found by replaying the trades *backwards* from the
+    position now, which is exact: undoing a buy removes its units and its cost,
+    and undoing a sell puts its units back at the average in force at the time (a
+    sell does not move the average, so the average after it is the one to use).
+
+    Reading it forwards instead — the position minus what the trades build — is
+    wrong the moment a sale draws on the hand-entered part, because the replay
+    clamps that sale at zero and the shortfall is silently credited to the
+    opening. */
+export function positionOpening(
+  h: Pick<Holding, 'qty' | 'avg'>,
+  ownTrades: Trade[],
+): { units: number; cost: number } {
+  const ordered = tradesOldestFirst(ownTrades);
+  let units = h.qty;
+  let cost = h.qty * h.avg;
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const t = ordered[i];
+    if (t.side === 'Buy') {
+      units -= t.qty;
+      cost -= t.qty * t.price;
+    } else if (units > 1e-9) {
+      cost += t.qty * (cost / units);
+      units += t.qty;
+    } else {
+      units += t.qty;
+    }
+  }
+  return { units, cost };
+}
+
+/** A holding's trades, oldest first. Same-day trades keep the order they were
+    recorded in (a new trade is prepended), so a buy and a sell on one day read in
+    the order they happened. */
+export function tradesOldestFirst(trades: Trade[]): Trade[] {
+  return [...trades].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/** The position a holding's trades build, from the trades alone: the units and
+    their average cost, walking them oldest-first. A buy adds its units and what
+    it paid; a sell removes the units and the running average cost of what it
+    takes out, so a partly-sold position keeps its per-unit cost. This is the
+    arithmetic `tradedAt` does, exposed for the mutation layer, which needs to
+    rebuild a holding's stored `qty`/`avg` after a trade is edited or removed.
+
+    `opening` is the part of the position the trades do not explain — a holding
+    entered by hand, or edited down by hand. A positive opening is held from
+    before the first trade, so a later sell draws on it rather than clamping at
+    zero; a negative one (a position edited down below what its trades built) has
+    no "before the first trade" reading and is applied at the end. Omitted, the
+    trades alone decide. */
+export function replayTrades(
+  trades: Trade[],
+  opening: { units: number; cost: number } = { units: 0, cost: 0 },
+): { units: number; cost: number } {
+  const ordered = tradesOldestFirst(trades);
+  let units = 0;
+  let cost = 0;
+  if (opening.units > 1e-9) {
+    units = opening.units;
+    cost = opening.cost;
+  }
+  for (const t of ordered) {
+    if (t.side === 'Buy') {
+      units += t.qty;
+      cost += t.qty * t.price;
+    } else if (units > 0) {
+      const sold = Math.min(t.qty, units);
+      cost -= (cost / units) * sold;
+      units -= sold;
+    }
+  }
+  if (opening.units <= 1e-9) {
+    units += opening.units;
+    cost += opening.cost;
+  }
+  return { units, cost };
+}
+
+/** The units held just before a trade, walking the holding's trades oldest-first
+    with the hand-entered opening seeded first. A sell can only take what is
+    there, so this is the ceiling for a sell — and, for an edited sell, the right
+    ceiling rather than the current position, which the sale has already reduced. */
+export function unitsBeforeTrade(
+  trades: Trade[],
+  opening: { units: number; cost: number },
+  targetId: string,
+): number {
+  let units = opening.units > 1e-9 ? opening.units : 0;
+  for (const t of tradesOldestFirst(trades)) {
+    if (t.id === targetId) return units;
+    if (t.side === 'Buy') units += t.qty;
+    else units = Math.max(0, units - t.qty);
+  }
+  return units;
 }
 
 /** The units and their average cost the trades build by `date`, walking them

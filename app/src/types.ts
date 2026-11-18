@@ -178,6 +178,14 @@ export interface Holding {
       catalogue entry to take one from, and a wrong sector is worse than none.
       Drives the sector view of the allocation pie. */
   sector?: string;
+  /** Where the instrument trades — `LSE`, `NASDAQ`, `XETRA` and so on. Optional:
+      a hand-entered instrument has no catalogue entry to take one from, and a
+      fund or a fixed-term investment is not traded anywhere. It matters because
+      a ticker alone is ambiguous — `VOD` is Vodafone on the LSE and Vodacom on
+      the JSE — so the holding screen and the trade rows show the ticker and the
+      exchange together. Absent means the exchange was never recorded, so the
+      app shows the ticker on its own rather than inventing a venue. */
+  exchange?: string;
   /** The share of its pie this holding is meant to be, in percent — the target
       weight in Trading 212's terms. Absent means "even split", which is what a
       fresh pie is, so a holding added before pies existed needs no migration and

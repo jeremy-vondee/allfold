@@ -15,7 +15,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Divider, Figure, Row, SectionHead } from '../ui/components';
+import { Avatar, CappedList, Card, Divider, Figure, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Field, ListPicker, TextField, DateField } from '../ui/forms';
 import { currencyInfo } from '../data/currencies';
@@ -173,35 +173,39 @@ export function ReportsScreen() {
                   <View style={[s.dueHead]}>
                     <Text style={[s.headTitle, { color: p.text }]}>WHAT IS DUE</Text>
                   </View>
-                  {rows.map((pl, i) => {
-                    const c = categoryById(data, pl.cat);
-                    const d = daysUntil(pl.next, data.today);
-                    const amount = plannedAmount(data, pl, true);
-                    return (
-                      <Row
-                        key={pl.id}
-                        last={i === rows.length - 1}
-                        avatar={<Avatar label={c.emoji} />}
-                        title={pl.payee}
-                        subtitle={`${categoryName(data, pl.cat)} · ${pl.freq} · ${pl.next}`}
-                        amount={
-                          <Figure text={signFmt(amount, fc)}
-                            style={{
-                              fontFamily: font.bold,
-                              fontSize: type.body,
-                              color: amount < 0 ? p.neg : p.pos,
-                              fontVariant: ['tabular-nums'],
-                            }}
-                           />
-                        }
-                        amountSub={
-                          <Text style={{ fontSize: 12, color: p.text2, marginTop: 2 }}>
-                            {d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`}
-                          </Text>
-                        }
-                      />
-                    );
-                  })}
+                  <CappedList
+                    items={rows}
+                    moreLabel="planned payment"
+                    render={(pl, i) => {
+                      const c = categoryById(data, pl.cat);
+                      const d = daysUntil(pl.next, data.today);
+                      const amount = plannedAmount(data, pl, true);
+                      return (
+                        <Row
+                          key={pl.id}
+                          last={i === rows.length - 1}
+                          avatar={<Avatar label={c.emoji} />}
+                          title={pl.payee}
+                          subtitle={`${categoryName(data, pl.cat)} · ${pl.freq} · ${pl.next}`}
+                          amount={
+                            <Figure text={signFmt(amount, fc)}
+                              style={{
+                                fontFamily: font.bold,
+                                fontSize: type.body,
+                                color: amount < 0 ? p.neg : p.pos,
+                                fontVariant: ['tabular-nums'],
+                              }}
+                             />
+                          }
+                          amountSub={
+                            <Text style={{ fontSize: 12, color: p.text2, marginTop: 2 }}>
+                              {d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`}
+                            </Text>
+                          }
+                        />
+                      );
+                    }}
+                  />
                 </React.Fragment>
               );
             })}

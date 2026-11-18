@@ -91,10 +91,10 @@ const ACCOUNTS_BASE: Account[] = [
    that follows the trades both have something real to show. See their trades
    below. ---- */
 export const HOLDINGS: Holding[] = [
-  { id: 'h1', accountId: 'a_stocks', kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', targetWeight: 25 },
-  { id: 'h2', accountId: 'a_stocks', kind: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', targetWeight: 25 },
-  { id: 'h3', accountId: 'a_stocks', kind: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500 (Dist)', qty: 40, avg: 62.15, price: 78.3, currency: 'GBP', sector: 'Diversified' },
-  { id: 'h4', accountId: 'a_stocks', kind: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', qty: 25, avg: 88.4, price: 96.1, currency: 'GBP', sector: 'Diversified' },
+  { id: 'h1', accountId: 'a_stocks', kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
+  { id: 'h2', accountId: 'a_stocks', kind: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
+  { id: 'h3', accountId: 'a_stocks', kind: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500 (Dist)', qty: 40, avg: 62.15, price: 78.3, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
+  { id: 'h4', accountId: 'a_stocks', kind: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', qty: 25, avg: 88.4, price: 96.1, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
   // Two income holdings with a *changing* position and a *changing* rate, so the
   // demo shows what a deposit, a withdrawal and a rate move each do to the
   // arithmetic — over two years, not one quarter. HSBC-G was opened and then
@@ -116,12 +116,12 @@ export const HOLDINGS: Holding[] = [
   // anniversary of its opening. The postings are generated below, so opening the
   // demo shows a populated "Interest posted" section rather than an empty one.
   { id: 'h5', accountId: 'a_stocks', kind: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.90, price: 2.04, currency: 'GBP', rate: 3.4, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 3.1 }, { from: '2026-01-01', rate: 3.4 }], autoPost: 'monthly' },
-  { id: 'h6', accountId: 'a_stocks', kind: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', rate: 4.75, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 5.1 }, { from: '2025-08-06', rate: 4.75 }], autoPost: 'monthly' },
-  { id: 'h7', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.0125, avg: 38200, price: 51400, currency: 'GBP', sector: 'Crypto' },
-  { id: 'h8', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.35, avg: 2100, price: 2480, currency: 'GBP', sector: 'Crypto' },
-  { id: 'h9', accountId: 'a_stocks', kind: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 5, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary', targetWeight: 15 },
-  { id: 'h10', accountId: 'a_stocks', kind: 'Stock', symbol: 'BP', name: 'BP plc', qty: 200, avg: 5.42, price: 4.18, currency: 'GBP', sector: 'Energy', targetWeight: 15 },
-  { id: 'h11', accountId: 'a_stocks', kind: 'ETF', symbol: 'EUNL', name: 'iShares Core MSCI World (EUR)', qty: 60, avg: 95.0, price: 101.6, currency: 'EUR', sector: 'Diversified' },
+  { id: 'h6', accountId: 'a_stocks', kind: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', exchange: 'LSE', rate: 4.75, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 5.1 }, { from: '2025-08-06', rate: 4.75 }], autoPost: 'monthly' },
+  { id: 'h7', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.0125, avg: 38200, price: 51400, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
+  { id: 'h8', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.35, avg: 2100, price: 2480, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
+  { id: 'h9', accountId: 'a_stocks', kind: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 5, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary', exchange: 'NASDAQ', targetWeight: 15 },
+  { id: 'h10', accountId: 'a_stocks', kind: 'Stock', symbol: 'BP', name: 'BP plc', qty: 200, avg: 5.42, price: 4.18, currency: 'GBP', sector: 'Energy', exchange: 'LSE', targetWeight: 15 },
+  { id: 'h11', accountId: 'a_stocks', kind: 'Stock', symbol: 'HSBA', name: 'HSBC Holdings plc', qty: 700, avg: 6.80, price: 7.20, currency: 'GBP', sector: 'Financials', exchange: 'LSE', targetWeight: 10 },
   { id: 'h12', accountId: 'a_stocks', kind: 'Fund', symbol: 'VFIAX', name: 'Vanguard 500 Index Fund', qty: 8, avg: 470.0, price: 512.4, currency: 'USD', sector: 'Diversified' },
   // A stock held in the wallet's *other* currency, in the second account. It is
   // a slice of the same pie as the sterling stocks, converted into the pie's
@@ -342,7 +342,7 @@ export const TRADES: Trade[] = [
   { id: 'tr8', holdingId: 'h8', date: '2025-04-22', side: 'Buy', qty: 0.35, price: 2100, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -737.5, note: 'Opening position' },
   { id: 'tr9', holdingId: 'h9', date: '2025-06-05', side: 'Buy', qty: 5, price: 312.5, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1157.25, note: 'Opening position' },
   { id: 'tr10', holdingId: 'h10', date: '2025-07-18', side: 'Buy', qty: 200, price: 5.42, currency: 'GBP', fee: 1, fxRate: 1, cash: -1085, note: 'Opening position' },
-  { id: 'tr11', holdingId: 'h11', date: '2025-08-29', side: 'Buy', qty: 60, price: 95.0, currency: 'EUR', fee: 3, fxRate: 0.85, cash: -4848, note: 'Opening position' },
+  { id: 'tr11', holdingId: 'h11', date: '2025-08-29', side: 'Buy', qty: 700, price: 6.80, currency: 'GBP', fee: 3, fxRate: 1, cash: -4763, note: 'Opening position' },
   { id: 'tr12', holdingId: 'h12', date: '2025-10-14', side: 'Buy', qty: 8, price: 470.0, currency: 'USD', fee: 2, fxRate: 0.74, cash: -2784.4, note: 'Opening position' },
   // The USD leg's opening buy. Booked in the USD account, so it converts nothing:
   // the instrument is priced in dollars and the cash moves in dollars.
