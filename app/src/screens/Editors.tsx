@@ -39,7 +39,7 @@ import {
 } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { Row, Toggle } from '../ui/components';
-import { StyleSheet, Switch, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { font, type } from '../ui/theme';
 
 const ACCOUNT_TYPES: readonly AccountType[] = [
@@ -1146,6 +1146,25 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // field by hand is what keeps the shape honest as kinds are added.
   const fields = instrumentFields(activeKind);
   const termMode = fields.terms;
+  // The autocomplete block, one element used under whichever field is being
+  // typed in. Null for a fixed-term investment, which is named rather than
+  // listed, so there is no catalogue to match it against.
+  const catalogueMatches =
+    !termMode && manualSuggestions.length > 0 ? (
+      <Field label="Matches in the catalogue">
+        <ScrollView style={{ maxHeight: 220 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+          {manualSuggestions.map((i) => (
+            <Row
+              key={`${i.symbol}:${i.exchange}`}
+              onPress={() => useSuggestion(i)}
+              title={`${i.symbol} · ${i.name}`}
+              subtitle={`${KIND_LABELS[i.kind]} · ${i.currency} · ${i.exchange}`}
+              accessibilityLabel={`Use ${i.symbol}, ${i.name}`}
+            />
+          ))}
+        </ScrollView>
+      </Field>
+    ) : null;
   // A fund or money-market line earns income: it gets a rate and a posting
   // schedule, but keeps its quantity and price because it is still a quoted
   // position. This is the second door onto the same interest machinery.
@@ -1495,6 +1514,11 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
                 </Field>
               ) : null}
+              {/* The catalogue autocomplete sits directly under the field being
+                  typed in, so a match is in reach rather than below the fold.
+                  Its own bounded scroll keeps a long list from pushing the rest
+                  of the form down. */}
+              {fields.symbol ? catalogueMatches : null}
               <Field label="Name">
                 <TextField
                   value={mName}
@@ -1503,24 +1527,9 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   autoFocus={!fields.symbol}
                 />
               </Field>
-              {/* The catalogue autocomplete. Typing a symbol or a name that the
-                  catalogue already knows offers the match here, so one tap fills
-                  the whole instrument instead of the user retyping what the app
-                  already has. Hidden for a fixed-term investment, which is named
-                  rather than listed. */}
-              {!termMode && manualSuggestions.length > 0 ? (
-                <Field label="Matches in the catalogue">
-                  {manualSuggestions.map((i) => (
-                    <Row
-                      key={`${i.symbol}:${i.exchange}`}
-                      onPress={() => useSuggestion(i)}
-                      title={`${i.symbol} · ${i.name}`}
-                      subtitle={`${KIND_LABELS[i.kind]} · ${i.currency} · ${i.exchange}`}
-                      accessibilityLabel={`Use ${i.symbol}, ${i.name}`}
-                    />
-                  ))}
-                </Field>
-              ) : null}
+              {/* A fund is entered by its name, so its matches follow the Name
+                  field instead of the Symbol one it does not have. */}
+              {!fields.symbol ? catalogueMatches : null}
               <Field label="Priced in">
                 <ListPicker
                   options={currencyOptions()}
@@ -1960,6 +1969,24 @@ export function TradeEditor({
     setMCurrency(i.currency);
     setMSector(i.sector ?? '');
   };
+  // The autocomplete block, under the Symbol field the user is typing in, with
+  // its own bounded scroll so a long list does not push the rest of the form
+  // down.
+  const catalogueMatches = manualSuggestions.length > 0 ? (
+    <Field label="Matches in the catalogue">
+      <ScrollView style={{ maxHeight: 220 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+        {manualSuggestions.map((i) => (
+          <Row
+            key={`${i.symbol}:${i.exchange}`}
+            onPress={() => useSuggestion(i)}
+            title={`${i.symbol} · ${i.name}`}
+            subtitle={`${KIND_LABELS[i.kind]} · ${i.currency} · ${i.exchange}`}
+            accessibilityLabel={`Use ${i.symbol}, ${i.name}`}
+          />
+        ))}
+      </ScrollView>
+    </Field>
+  ) : null;
 
   const held = positions.find((h) => h.id === heldId);
   const currency = held?.currency ?? chosen?.currency ?? account?.currency ?? 'GBP';
@@ -2285,24 +2312,12 @@ export function TradeEditor({
                   <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
                 </Field>
               ) : null}
+              {/* The catalogue autocomplete, as on the holding form: a match for
+                  what is being typed, one tap to fill the whole instrument. */}
+              {catalogueMatches}
               <Field label="Name">
                 <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" autoFocus={!hasSymbol(mKind)} />
               </Field>
-              {/* The catalogue autocomplete, as on the holding form: a match for
-                  what is being typed, one tap to fill the whole instrument. */}
-              {manualSuggestions.length > 0 ? (
-                <Field label="Matches in the catalogue">
-                  {manualSuggestions.map((i) => (
-                    <Row
-                      key={`${i.symbol}:${i.exchange}`}
-                      onPress={() => useSuggestion(i)}
-                      title={`${i.symbol} · ${i.name}`}
-                      subtitle={`${KIND_LABELS[i.kind]} · ${i.currency} · ${i.exchange}`}
-                      accessibilityLabel={`Use ${i.symbol}, ${i.name}`}
-                    />
-                  ))}
-                </Field>
-              ) : null}
               <Field label="Type">
                 <KindPicker value={mKind} onChange={setMKind} kinds={QUOTED_KINDS} />
               </Field>
