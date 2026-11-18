@@ -309,14 +309,12 @@ export function AccountEditor({
         <TextField value={balance} onChangeText={setBalance} keyboardType="decimal-pad" placeholder="0.00" />
       </Field>
 
-      <Field label="Counted in totals">
+      <Field label="Include in totals">
         <View style={s.toggleRow}>
           <Text style={[s.toggleHint, { color: p.text2 }]}>
-            {excluded
-              ? 'Left out of net worth, the wallet total and the allocation. Its own screen still shows it.'
-              : 'Counted in net worth, the wallet total and the allocation.'}
+            {excluded ? 'Left out of totals — still listed.' : 'Counted in totals.'}
           </Text>
-          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Counted in totals" />
+          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Include in totals" />
         </View>
       </Field>
 
@@ -1724,14 +1722,12 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
         </FieldGroup>
       ) : null}
 
-      <Field label="Counted in totals">
+      <Field label="Include in totals">
         <View style={s.toggleRow}>
           <Text style={[s.toggleHint, { color: p.text2 }]}>
-            {excluded
-              ? 'Left out of the portfolio value, the allocation and the wallet total. It is still listed.'
-              : 'Counted in the portfolio value, the allocation and the wallet total.'}
+            {excluded ? 'Left out of totals — still listed.' : 'Counted in totals.'}
           </Text>
-          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Counted in totals" />
+          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Include in totals" />
         </View>
       </Field>
 
