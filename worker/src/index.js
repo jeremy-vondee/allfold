@@ -28,8 +28,16 @@ import {
 /** Every currency the app offers. The reference feed is asked for exactly this
     set, so the proxy never returns a currency the picker cannot show. Kept in
     step with app/src/data/currencyMeta.ts (166 codes); regenerating that file
-    should regenerate this list too. GBP is excluded from the Yahoo sweep — it
-    is the pivot, and the feed's own leg is what the app divides by. */
+    should regenerate this list too.
+
+    GBP is swept like any other currency, and that matters more than it looks:
+    the app builds every cross-rate as `rates.GBP / rates[X]`, so the GBP leg is
+    the pivot the whole table is expressed through. Leaving it at the hourly
+    value would keep every converted figure pinned to a leg up to an hour old
+    even though the rates either side of it were a minute old. Yahoo's
+    `USDGBP=X` is quoted the same way round as the feed's `GBP` leg (both are
+    units of GBP per 1 USD), so overwriting it is a like-for-like swap. The app
+    still pins GBP itself to exactly 1; only the pivot leg moves. */
 const CURRENCIES = [
   'AED','AFN','ALL','AMD','ANG','AOA','ARS','AUD','AWG','AZN','BAM','BBD','BDT','BGN','BHD','BIF','BMD','BND','BOB','BRL',
   'BSD','BTN','BWP','BYN','BZD','CAD','CDF','CHF','CLF','CLP','CNH','CNY','COP','CRC','CUP','CVE','CZK','DJF','DKK','DOP',
@@ -131,8 +139,10 @@ async function fetchIntraday(codes) {
 async function buildRates() {
   const reference = await fetchReference();
   // Only ask Yahoo about currencies the feed already carries, so the key set is
-  // the feed's own and no currency appears that the app cannot price.
-  const sweep = CURRENCIES.filter((c) => c !== 'GBP' && c !== BASE && c in reference.rates);
+  // the feed's own and no currency appears that the app cannot price. GBP is
+  // included: it is the pivot leg every cross-rate divides by, so it wants to be
+  // as fresh as the rates either side of it.
+  const sweep = CURRENCIES.filter((c) => c !== BASE && c in reference.rates);
   let intraday = {};
   try {
     intraday = await fetchIntraday(sweep);

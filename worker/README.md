@@ -93,5 +93,10 @@ requests a day, far inside the limit.
   array slot blindly picks up a null.
 - **LSE stocks quote in GBp, not GBP** (pence). That matters for the stock-quote
   path, not this FX path, but it is the same feed and the same trap.
-- **The GBP leg is passed through unchanged.** The app pins GBP to 1 itself and
-  divides every other rate by this leg; pinning it here would invert everything.
+- **The GBP leg is the pivot, and it is swept too.** The app builds every
+  cross-rate as `rates.GBP / rates[X]`, so the GBP leg is the number the whole
+  table is expressed through. Leaving it hourly while the rates either side were
+  a minute old would pin every converted figure to a stale leg, so GBP is swept
+  like any other currency. Yahoo's `USDGBP=X` is quoted the same way round as the
+  feed's `GBP` leg (units of GBP per 1 USD), so it is a like-for-like swap. The
+  app still pins GBP itself to exactly 1 — only the pivot leg moves.

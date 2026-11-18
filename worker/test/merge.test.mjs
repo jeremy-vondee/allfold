@@ -174,6 +174,18 @@ test('mergeIntraday ignores a non-positive intraday value', () => {
   assert.equal(out.rates.JPY, 159, 'a zero would wipe the figure; the feed value stands');
 });
 
+test('mergeIntraday freshens the GBP pivot leg', () => {
+  // GBP is the leg every cross-rate divides by, so it is swept like any other
+  // currency — a stale pivot would pin the whole table to an hourly figure even
+  // when the rates either side were a minute old. Both sources quote GBP per
+  // 1 USD, so the override is a like-for-like swap.
+  const reference = { base: 'USD', timestamp: 1795006800, rates: { GBP: 0.759821, JPY: 159.45 } };
+  const intraday = { GBP: { last: 0.7596, at: 1795008500 } };
+  const out = mergeIntraday(reference, intraday);
+  assert.equal(out.rates.GBP, 0.7596, 'the pivot takes the fresher leg');
+  assert.equal(out.timestamp, 1795008500);
+});
+
 test('the merged table is the shape the app\u2019s parser expects', () => {
   // parseRatesResponse in app/src/logic/rates.ts reads base, timestamp and rates.
   const out = mergeIntraday(
