@@ -11,7 +11,6 @@
    all of these hold:
 
      - the current branch is exactly `main`;
-     - the working tree has no modified tracked files;
      - `origin/main` is strictly ahead of local `main` (a fast-forward), never
        diverged and never behind.
 
@@ -19,6 +18,12 @@
    never rebases, never stashes, never checks out, never pushes, and never
    resolves a conflict — a `git` call that could rewrite history has no place in
    a background process the user is not watching.
+
+   A dirty tree is **not** a blanket skip. `git merge --ff-only` already refuses
+   to overwrite a locally modified file and changes nothing when it does, so
+   unrelated uncommitted work does not block the sync and a genuine clash is
+   refused by git itself. Skipping on *any* modified file would stop the sync for
+   the whole time a developer has any work in progress, which is most of it.
 
    Usage: node scripts/sync-main.mjs          one attempt, then exit
           node scripts/sync-main.mjs --loop   keep trying every INTERVAL_MS */
@@ -53,14 +58,6 @@ function syncOnce() {
     return;
   }
 
-  // A dirty tree means the user is mid-edit. Fast-forwarding under them could
-  // turn a clean merge into a conflict, so leave it alone.
-  const dirty = git(['status', '--porcelain', '--untracked-files=no']);
-  if (dirty) {
-    console.log('[sync-main] working tree has changes — skipping');
-    return;
-  }
-
   if (git(['fetch', 'origin', 'main'], { allowFail: true }) === null) {
     console.log('[sync-main] fetch failed (offline, or no credentials) — skipping');
     return;
@@ -76,10 +73,13 @@ function syncOnce() {
     return;
   }
 
-  // Strictly behind and clean: a plain fast-forward, safe to do unattended.
+  // Strictly behind: a plain fast-forward. A locally modified file that the
+  // incoming commits also touch makes git refuse — it changes nothing and exits
+  // non-zero, which is exactly the behaviour wanted, so no separate dirty-tree
+  // check is needed (and one would block the sync during any work in progress).
   const before = git(['rev-parse', '--short', 'HEAD']);
   if (git(['merge', '--ff-only', 'origin/main'], { allowFail: true }) === null) {
-    console.log('[sync-main] fast-forward failed — skipping');
+    console.log('[sync-main] fast-forward refused (uncommitted changes would be overwritten) — skipping');
     return;
   }
   const after = git(['rev-parse', '--short', 'HEAD']);
