@@ -79,13 +79,39 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 755 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 912 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
-| `npm run web` | Expo dev server. |
+| `npm run web` | Expo dev server (hot reload) on port 8081. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
-| `npm run preview` | Serves `dist/` on port 12000 via `watch.py` + `serve.py` (no-store). |
-| `npm run preview:once` | Serves `dist/` on port 12000 via `serve.py` alone, no watchdog. |
+| `npm run preview` | Rebuilds `dist/` on change **and** serves it on port 12000. The one command to run. |
+| `npm run preview:serve` | Serves `dist/` on 12000 with the server watchdog only — no rebuild-on-change. |
+| `npm run preview:once` | Serves `dist/` on 12000 via `serve.py` alone, no watchdog. |
+| `npm run preview:dev` | Expo dev server on 12001 for work-in-progress (hot reload, dev bundle). |
 | `node scripts/gen-currencies.mjs` | Regenerates `src/data/currencyMeta.ts`. |
+
+### The preview serves a build, so `npm run preview` rebuilds on change
+
+The preview serves `app/dist/`, a **build artifact** — so a source edit is
+invisible until `expo export` runs again. `npm run preview` now runs both halves:
+`scripts/watch-build.mjs` rebuilds `dist/` whenever a file under `src/`,
+`public/`, `assets/` (or `App.tsx` / `index.js` / `app.json`) changes, and
+`watch.py` serves it. **Edit a file and the served bundle updates a second or two
+later, with no command to remember.** The build is ~2s, so this is near-instant.
+
+This is the answer to the recurring "I don't see my change": it was never the
+service worker, and rarely a stale browser cache — it was that merging a PR
+changes nothing until the artifact is rebuilt. Launch it detached —
+`setsid npm run preview >/tmp/preview.log 2>&1 &` — then confirm a `200`. The
+watcher ignores `dist/` itself (watching it would feed the build back into
+itself), and collapses a burst of saves into one rebuild.
+
+Two things it does **not** fix, both inherent: the **service worker** caches the
+bundle for offline use, so a hard reload (Ctrl/Cmd-Shift-R) is still occasionally
+needed; and a native module (SQLite, the background task) is simply not in the
+web bundle. For in-progress work where even a 2s rebuild is in the way, use
+`npm run preview:dev` on 12001 — Expo's dev server, hot reload, no build. It
+rewrites `tsconfig.json` on start unless `EXPO_NO_TYPESCRIPT_SETUP=1` is set
+(the script sets it), and serves a dev bundle, so it is not what ships.
 
 ### The preview link is port 12000 — serve there or the proxy 502s
 
@@ -101,17 +127,22 @@ forward to. A dead or restarted server does the same, so re-check with
 `curl -s -o /dev/null -w "%{http_code}" http://localhost:12000/`; `000` means
 nothing is listening.
 
-`npm run preview` starts a **watchdog** (`app/watch.py`) that keeps `serve.py`
-up: if the server exits or is killed, the watchdog relaunches it about a second
-later, so the preview heals instead of 502ing until someone notices. Launch it
-detached — `setsid npm run preview >/tmp/preview.log 2>&1 &` — so it outlives the
-shell that started it, then confirm a `200`. The watchdog survives a killed
-child, not a workspace restart: after one, relaunch it. To serve without the
-watchdog (rare — for a one-off look), use `npm run preview:once`.
+`npm run preview` runs the build watcher and a **server watchdog**
+(`app/watch.py`) that keeps `serve.py` up: if the server exits or is killed, the
+watchdog relaunches it about a second later, so the preview heals instead of
+502ing until someone notices. Launch it detached —
+`setsid npm run preview >/tmp/preview.log 2>&1 &` — so it outlives the shell that
+started it, then confirm a `200`. The watchdog survives a killed child, not a
+workspace restart: after one, relaunch it. To serve without rebuilding on change
+(rare — a static look at the current `dist/`), use `npm run preview:serve`; for
+the server with no watchdog at all, `npm run preview:once`.
 
 The watchdog never spawns a second server: if the port already answers, it waits.
 That makes a duplicate launch harmless, and lets a by-hand `serve.py` keep its
-port.
+port. The runner starts each child in its own process group, so stopping it
+(`Ctrl-C`, or `pkill -f scripts/preview.mjs`) takes the whole tree down — the
+watcher, the watchdog **and** the `serve.py` the watchdog spawned — rather than
+orphaning a server that still holds the port.
 
 Serve the built app with `npm run preview` (`app/serve.py`), never plain
 `python -m http.server`. Plain `http.server` lets the browser cache `index.html`,

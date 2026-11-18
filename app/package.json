@@ -9,8 +9,10 @@
     "build:web": "expo export --platform web",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "preview": "python3 watch.py 12000",
-    "preview:once": "python3 serve.py 12000"
+    "preview": "node scripts/preview.mjs 12000",
+    "preview:serve": "python3 watch.py 12000",
+    "preview:once": "python3 serve.py 12000",
+    "preview:dev": "EXPO_NO_TYPESCRIPT_SETUP=1 expo start --web --port 12001"
   },
   "dependencies": {
     "expo": "~58.0.23",
