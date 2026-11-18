@@ -40,10 +40,17 @@ import { hasSymbol } from './instrumentFields.ts';
 import { interestForPeriod, isIncomeKind, planForHolding, postingsDue, recordRateChange } from './interest.ts';
 import type { LoadedData } from './store.ts';
 
-/** The result of a mutation: the new dataset, or the reason nothing changed. */
+/** The result of a mutation: the new dataset, or the reason nothing changed.
+
+    `storage` marks the one refusal that is not the user's fault and not fixable
+    in the form: the change was valid, but it could not be written to the device
+    (a full quota, a read-only store). The screen shows an ordinary refusal beside
+    the field it came from, but a storage failure needs a louder, central notice —
+    the change is lost whatever the user does next, so it must not read as "fix
+    this field". */
 export type Result =
   | { ok: true; data: LoadedData }
-  | { ok: false; error: string };
+  | { ok: false; error: string; storage?: true };
 
 const fail = (error: string): Result => ({ ok: false, error });
 const done = (data: LoadedData): Result => ({ ok: true, data });

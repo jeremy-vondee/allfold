@@ -17,6 +17,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { useTheme } from './ThemeProvider';
 import { Screen, TabBar } from './shell';
 import { ScreenFade } from './motion';
+import { SaveErrorBanner } from './components';
 import { useNav, type Tab } from '../state/nav';
 import { useApp } from '../state/AppState';
 import type { AccountType, CurrencyCode, HoldingKind } from '../types';
@@ -164,6 +165,11 @@ export function Root() {
         {/* Screen renders the app bar outside the hide-figures blur, so the eye
             stays tappable. See ui/shell.tsx. */}
         <Screen title={meta.title} sub={meta.sub} back={pushed}>
+          {/* A failed save is raised here, under the app bar (so the eye and Back
+              stay tappable) and above the screen body, so it is seen whatever
+              screen the change was made from. A sheet covers this frame, so the
+              add sheet draws the same banner inside itself as well. */}
+          <SaveErrorBanner />
           {/* The body fades and lifts when the place changes — a tab switch, or a
               screen pushed or popped — so navigation reads as movement rather
               than an instant swap. Keyed on the top layer, so opening an editor

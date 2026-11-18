@@ -13,7 +13,7 @@ import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View } fr
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Chip, Figure, Row } from '../ui/components';
+import { Chip, Figure, Row, SaveErrorBanner } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
 import { capitalise, CategoryField, ListPicker, currencyChoiceOptions, useSheetDrag } from '../ui/forms';
@@ -228,13 +228,18 @@ function TransactionForm({
 
   const save = () => {
     if (!canSave || !chosen) return;
-    app.addTransaction({
+    const result = app.addTransaction({
       accountId: chosen.id,
       date: ymd(data.today),
       amount: signed,
       cat,
       payee: payee.trim() || (kind === 'Expense' ? 'Expense' : 'Income'),
     });
+    // Only clear the form and claim success when the entry was actually written.
+    // A refusal — a validation refusal, or a save the device rejected — leaves the
+    // form exactly as the user left it, so nothing they typed is lost and the
+    // sheet never says "Saved" over a change that did not land.
+    if (!result.ok) return;
     setSaved(true);
     setAmount('');
     setPayee('');
@@ -246,6 +251,11 @@ function TransactionForm({
       <Text style={[s.sub, { color: p.text2 }]}>
         Saved to this device. The account balance moves with it.
       </Text>
+
+      {/* The sheet covers the frame, so the frame's save-failure banner is hidden
+          while this is open. Draw the same banner here, so a save the device
+          refused is seen where the user pressed Save. */}
+      <SaveErrorBanner />
 
       <View style={s.modeRow}>
         <Chip label="Expense" on={kind === 'Expense'} onPress={() => onKind('Expense')} />
@@ -487,7 +497,7 @@ function TransferForm({
 
   const save = () => {
     if (!canSave) return;
-    app.addTransfer({
+    const result = app.addTransfer({
       date: ymd(data.today),
       fromAccountId: from,
       toAccountId: to,
@@ -495,6 +505,9 @@ function TransferForm({
       toAmount: crossCurrency ? parsedTo : parsedFrom,
       note: '',
     });
+    // As in the transaction form: a refusal leaves the form alone rather than
+    // clearing it and reporting a save that did not happen.
+    if (!result.ok) return;
     setSaved(true);
     setAmount('');
     setArrives('');

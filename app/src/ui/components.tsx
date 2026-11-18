@@ -536,6 +536,29 @@ export function MaybeHidden({ children }: { children: React.ReactNode }) {
   return <View style={s.blurChart}>{children}</View>;
 }
 
+/** A change that could not be saved to the device.
+
+    It reads the state itself, so the two places it is drawn — the screen, and
+    inside the add sheet, which covers the screen — show the same message from one
+    source. It is raised only when the *write* failed (a full quota, a read-only
+    store); an ordinary validation refusal is shown beside the field it came from
+    instead. A lost change must never look like a saved one, so this is not
+    dismissible-into-silence: it clears when a later change saves. */
+export function SaveErrorBanner() {
+  const { palette: p } = useTheme();
+  const { saveError } = useApp();
+  if (!saveError) return null;
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[s.saveBanner, { backgroundColor: p.negSoft, borderColor: p.neg }]}
+    >
+      <Text style={[s.saveTitle, { color: p.neg }]}>Not saved</Text>
+      <Text style={[s.saveText, { color: p.text }]}>{saveError}</Text>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   hero: {
     borderRadius: metric.radius,
@@ -608,4 +631,14 @@ const s = StyleSheet.create({
      keeps the wrapper the width of the text, not the row. */
   blurFigure: { filter: 'blur(9px)' },
   blurChart: { filter: 'blur(11px)' },
+  saveBanner: {
+    borderWidth: 1,
+    borderRadius: metric.radius,
+    paddingHorizontal: metric.pad,
+    paddingVertical: 12,
+    marginBottom: 12,
+    gap: 2,
+  },
+  saveTitle: { fontSize: type.small, fontFamily: font.bold, letterSpacing: 0.2 },
+  saveText: { fontSize: type.small, lineHeight: 18 },
 });
