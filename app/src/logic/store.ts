@@ -23,8 +23,8 @@
    `loadData` produces the domain shape, `saveData` consumes it. */
 
 import type {
-  Account, AccountType, Budget, Category, Holding, HoldingKind, Invoice, InvoiceDetails, Planned,
-  Trade, TradeSide, Transaction, Transfer, Wallet,
+  Account, AccountType, Budget, Category, Holding, HoldingKind, Invoice, InvoiceDetails,
+  InvoiceDirection, Planned, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { AUTO_POST_FREQUENCIES, RATE_TYPES, type AutoPostFrequency, type RateType } from '../types.ts';
@@ -211,6 +211,9 @@ interface StoredInvoice {
   payee: string;
   amountMinor: number;
   currency: CurrencyCode;
+  /** Absent for an incoming invoice (the common case), so a blob written before
+      direction existed and a fresh incoming invoice share one stored shape. */
+  direction?: InvoiceDirection;
   due: string;
   paid?: string;
   note: string;
@@ -368,12 +371,16 @@ const okPlanned = (v: unknown): boolean => {
 
 /** An invoice must name who owes, an amount and a due date. `paid` is optional —
     its absence is exactly what "still owed" means — but when present it must be
-    a string, or a hand-edited blob could store a settlement that never happened. */
+    a string, or a hand-edited blob could store a settlement that never happened.
+    `direction` is optional too, and when present it must be one of the two known
+    values: a hand-edited blob with `direction: "sideways"` is dropped rather than
+    read as an incoming invoice it is not. */
 const okInvoice = (v: unknown): boolean => {
   const i = v as StoredInvoice;
   return (
     !!i && isStr(i.id) && isStr(i.payee) && isNum(i.amountMinor) &&
     isKnownCurrency(i.currency) && isStr(i.due) && isStr(i.note) &&
+    (i.direction === undefined || i.direction === 'in' || i.direction === 'out') &&
     (i.paid === undefined || isStr(i.paid)) &&
     okInvoiceDetails(i.details)
   );
@@ -685,6 +692,10 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       // An absent `paid` is the "still owed" state, so it is omitted, never
       // written as undefined.
       if (i.paid !== undefined) s.paid = i.paid;
+      // `'in'` is the default and is omitted, so an incoming invoice's stored
+      // form is byte-for-byte what it was before direction existed; only an
+      // outgoing one carries the key.
+      if (i.direction === 'out') s.direction = 'out';
       // Details are absent on a simple invoice; written only when there are some,
       // so a simple invoice's stored form is byte-for-byte what it always was.
       if (i.details && Object.keys(i.details).length > 0) s.details = i.details;
@@ -788,6 +799,9 @@ export function fromStored(s: StoredData): LoadedData {
         currency: i.currency, due: i.due, note: i.note,
       };
       if (i.paid !== undefined) out.paid = i.paid;
+      // Only an outgoing invoice carries the key; an absent or `'in'` direction
+      // means money owed to you, so it is left off rather than written as `'in'`.
+      if (i.direction === 'out') out.direction = 'out';
       if (i.details && Object.keys(i.details).length > 0) out.details = i.details;
       return out;
     }),

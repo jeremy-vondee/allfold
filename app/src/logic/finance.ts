@@ -10,7 +10,7 @@
 
 import type {
   Account, Budget, Category, CurrencyCode, CurrencyTotals, DateRange,
-  Holding, Invoice, LedgerTotals, PeriodRange, Planned, Trade, Transaction, Transfer, Wallet,
+  Holding, Invoice, InvoiceDirection, LedgerTotals, PeriodRange, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { conv } from './money.ts';
 import type { Rates } from './rates.ts';
@@ -1198,41 +1198,66 @@ export function invoicesOf(data: FinanceData): Invoice[] {
   return data.invoices ?? [];
 }
 
-/** The invoices still owed, soonest due first.
+/** Which way an invoice runs. Absent means `'in'` — money owed to you — so every
+    invoice written before direction existed reads as incoming. */
+export function invoiceDirection(i: Invoice): InvoiceDirection {
+  return i.direction === 'out' ? 'out' : 'in';
+}
+
+/** The invoices still outstanding in one direction, soonest due first.
 
     Overdue ones are not separated out here: they are the most urgent, so they
     come first, and the screen marks them rather than hiding them in a list of
     their own — "who owes me" is one question, and a debt that is late is still
     a debt. Settled invoices are excluded; they are history, not a thing to chase. */
-export function invoicesOwed(data: FinanceData): Invoice[] {
+export function invoicesDue(data: FinanceData, direction: InvoiceDirection): Invoice[] {
   return invoicesOf(data)
-    .filter((i) => i.paid === undefined)
+    .filter((i) => i.paid === undefined && invoiceDirection(i) === direction)
     .sort((a, b) => a.due.localeCompare(b.due));
 }
 
-/** The invoices already settled, most recently due first. */
-export function invoicesSettled(data: FinanceData): Invoice[] {
+/** The invoices you are owed — money coming in. The common case, and the one a
+    bare "invoice" meant before direction existed. */
+export function invoicesOwed(data: FinanceData): Invoice[] {
+  return invoicesDue(data, 'in');
+}
+
+/** The invoices you owe someone else — money going out, a one-off bill. */
+export function invoicesPayable(data: FinanceData): Invoice[] {
+  return invoicesDue(data, 'out');
+}
+
+/** The invoices settled in one direction, most recently due first. */
+export function invoicesSettledIn(data: FinanceData, direction: InvoiceDirection): Invoice[] {
   return invoicesOf(data)
-    .filter((i) => i.paid !== undefined)
+    .filter((i) => i.paid !== undefined && invoiceDirection(i) === direction)
     .sort((a, b) => b.due.localeCompare(a.due));
 }
 
-/** True when an unpaid invoice is past its due date. */
+/** The invoices already settled, most recently due first. Incoming only, so the
+    existing caller keeps the meaning it had. */
+export function invoicesSettled(data: FinanceData): Invoice[] {
+  return invoicesSettledIn(data, 'in');
+}
+
+/** True when an outstanding invoice is past its due date. */
 export function isOverdue(i: Invoice, today: Date = DEMO_TODAY): boolean {
   return i.paid === undefined && i.due < ymd(today);
 }
 
-/** The total still owed, in ONE currency.
+/** The total still outstanding in ONE currency and ONE direction.
 
-    Pass invoices already filtered to a single currency. Like every other total
-    here, it is never summed across currencies: what is owed in pounds and what is
-    owed in naira are two answers, and one converted figure would be an estimate
-    dressed up as a fact. */
+    Pass invoices already filtered to a single currency and direction. Like every
+    other total here, it is never summed across currencies: what is owed in pounds
+    and what is owed in naira are two answers, and one converted figure would be
+    an estimate dressed up as a fact. Direction is filtered too, so "owed to me"
+    and "I owe" stay two figures — netting them would hide a debt behind a
+    credit. */
 export function owedTotal(invoices: Invoice[]): number {
   return invoices.reduce((sum, i) => sum + i.amount, 0);
 }
 
-/** The currencies owed money is denominated in, display currency first. */
+/** The currencies a set of invoices is denominated in, display currency first. */
 export function owedCurrencies(data: FinanceData, invoices: Invoice[]): CurrencyCode[] {
   return [...new Set(invoices.map((i) => i.currency))].sort((a, b) => {
     if (a === data.displayCurrency) return -1;

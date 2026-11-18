@@ -152,7 +152,7 @@ test('what is written is what the reader reads back, commas and all', () => {
 test('an invoice becomes one row under a fixed header', () => {
   const table = parseCsv(invoiceCsvText(invoice));
   assert.deepEqual(table.headers, [...INVOICE_CSV_HEADERS]);
-  const expected = ['Acme Design Co', '1250.5', 'GBP', '2026-12-01', '', 'Outstanding', 'November retainer'];
+  const expected = ['Acme Design Co', '1250.5', 'GBP', 'in', '2026-12-01', '', 'Outstanding', 'November retainer'];
   // The base facts come first; every optional detail is a trailing column, empty
   // when the invoice does not carry it.
   assert.equal(table.rows[0].length, expected.length + INVOICE_DETAIL_FIELDS.length);
@@ -181,11 +181,25 @@ test('the amount is a bare number and the currency its own column', () => {
   assert.ok(!amount.includes('£'), 'no symbol — the currency is the column beside it');
 });
 
+test('the direction is its own column, and an absent one reads as in', () => {
+  const at = (name) => parseCsv(invoiceCsvText(invoice)).headers.indexOf(name);
+  // The fixture carries no direction, which is what every invoice did before
+  // direction existed — it is money owed to you, so it reads "in".
+  const incoming = parseCsv(invoiceCsvText(invoice)).rows[0][at('direction')];
+  assert.equal(incoming, 'in');
+  const outgoing = parseCsv(invoiceCsvText({ ...invoice, direction: 'out' })).rows[0][at('direction')];
+  assert.equal(outgoing, 'out');
+  // The amount is positive either way: the direction says which way it runs, and
+  // a spreadsheet filters on the word rather than on a sign.
+  const [, amount] = parseCsv(invoiceCsvText({ ...invoice, direction: 'out' })).rows[0];
+  assert.equal(amount, '1250.5');
+});
+
 test('a settled invoice carries the day it came in and reads Paid', () => {
   const table = parseCsv(invoiceCsvText({ ...invoice, paid: '2026-11-20' }));
-  const [, , , , paid, status] = table.rows[0];
-  assert.equal(paid, '2026-11-20');
-  assert.equal(status, 'Paid');
+  const at = (name) => table.headers.indexOf(name);
+  assert.equal(table.rows[0][at('paid')], '2026-11-20');
+  assert.equal(table.rows[0][at('status')], 'Paid');
 });
 
 test('a payee with a comma survives the round trip as one cell', () => {
