@@ -10,7 +10,7 @@
    run. */
 
 import type {
-  Account, Budget, Category, Holding, Instrument, Invoice, Planned, Trade, Transaction, Transfer, Wallet,
+  Account, Budget, Category, Goal, GoalContribution, Holding, Instrument, Invoice, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { catalogueCategories, categoryId } from './categories.ts';
 import { seedRates } from '../logic/rates.ts';
@@ -485,6 +485,38 @@ export const INVOICES: Invoice[] = [
   },
 ];
 
+/** Savings goals, in the demo. A mix so the section shows its whole range on a
+    fresh install: one on track with a monthly figure to hit, one that skipped a
+    month (so the "you missed a month" reminder has something to fire on), one
+    already reached, and one whose date has gone by unfunded. In more than one
+    currency, because a savings pot is denominated like everything else here.
+
+    The top-ups are the record; a goal's saved total is their sum, so there is no
+    `saved` figure here to fall out of step with the contributions below. */
+export const GOALS: Goal[] = [
+  { id: 'g1', name: 'Emergency fund', emoji: '🛟', target: 6000, currency: 'GBP', due: '2027-06-01', created: '2026-06-01', note: 'Six months of essentials' },
+  { id: 'g2', name: 'Japan trip', emoji: '🗾', target: 300000, currency: 'JPY', due: '2027-03-01', created: '2026-08-01' },
+  { id: 'g3', name: 'New laptop', emoji: '💻', target: 1800, currency: 'GBP', due: '2026-12-15', created: '2026-09-01' },
+  { id: 'g4', name: 'Wedding', emoji: '💍', target: 8000, currency: 'USD', due: '2026-10-01', created: '2026-01-15', note: 'Venue deposit first' },
+];
+
+/** The top-ups behind the demo goals. The goal totals above are their sums: g1 is
+    funded every month through the current one, g2 skipped October, g3 is met, and
+    g4 has only the first of its instalments in. */
+export const GOAL_CONTRIBUTIONS: GoalContribution[] = [
+  { id: 'gc1', goalId: 'g1', amount: 400, date: '2026-06-05' },
+  { id: 'gc2', goalId: 'g1', amount: 400, date: '2026-07-05' },
+  { id: 'gc3', goalId: 'g1', amount: 400, date: '2026-08-05' },
+  { id: 'gc4', goalId: 'g1', amount: 400, date: '2026-09-05' },
+  { id: 'gc5', goalId: 'g1', amount: 400, date: '2026-10-05' },
+  { id: 'gc6', goalId: 'g1', amount: 400, date: '2026-11-05' },
+  { id: 'gc7', goalId: 'g2', amount: 40000, date: '2026-08-20' },
+  { id: 'gc8', goalId: 'g2', amount: 40000, date: '2026-09-20' },
+  { id: 'gc9', goalId: 'g3', amount: 900, date: '2026-09-10' },
+  { id: 'gc10', goalId: 'g3', amount: 900, date: '2026-11-02' },
+  { id: 'gc11', goalId: 'g4', amount: 1200, date: '2026-02-01' },
+];
+
 /** The demo dataset in the shape the finance logic expects.
 
     `rates` defaults to the seed table so a test or a first render has something
@@ -501,6 +533,8 @@ export function demoData(displayCurrency = 'GBP', rates: Rates = seedRates()) {
     budgets: BUDGETS,
     planned: PLANNED,
     invoices: INVOICES,
+    goals: GOALS,
+    goalContributions: GOAL_CONTRIBUTIONS,
     displayCurrency,
     rates,
     today: DEMO_TODAY,

@@ -13,12 +13,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress, Row, SectionHead } from '../ui/components';
+import { Avatar, CappedList, Card, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, categoryName, daysUntil, invoicesOwed, invoicesSettled, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
+import { categoryById, categoryName, daysUntil, goalContributionsOf, goalsOf, invoicesOwed, invoicesSettled, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
+import { describeGoalDue, goalsWithProgress } from '../logic/goals';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -44,6 +45,10 @@ export function BudgetsScreen() {
   const settled = invoicesSettled(data);
   const owedIn = owedCurrencies(data, owed);
 
+  // The goals, each with its bar and its monthly figure, in the order they are
+  // held. Read from the same module the goal's own screen uses.
+  const goals = goalsWithProgress(goalsOf(data), goalContributionsOf(data), data.today);
+
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
@@ -58,29 +63,33 @@ export function BudgetsScreen() {
       </Hero>
 
       <SectionHead title="BUDGETS" action="Add" onAction={() => nav.push({ name: 'editBudget', id: 'new' })} />
-      {data.budgets.map((b) => {
-        const c = categoryById(data, b.cat);
-        const left = b.limit - b.spent;
-        const over = b.spent > b.limit;
-        return (
-          <Card key={b.id} onPress={() => nav.push({ name: 'editBudget', id: b.cat })}>
-            <View style={s.rowTop}>
-              <Avatar label={c.emoji} />
-              <View style={s.meta}>
-                <Text style={[s.title, { color: p.text }]}>{categoryName(data, b.cat)}</Text>
-                <MaybeHidden><Text style={[s.sub, { color: p.text2 }]}>
-                  {figure(b.spent, cur, ROW_ROOM)} of {figure(b.limit, cur, ROW_ROOM)}
-                </Text></MaybeHidden>
+      <CappedList
+        items={data.budgets}
+        moreLabel="budget"
+        render={(b) => {
+          const c = categoryById(data, b.cat);
+          const left = b.limit - b.spent;
+          const over = b.spent > b.limit;
+          return (
+            <Card key={b.id} onPress={() => nav.push({ name: 'editBudget', id: b.cat })}>
+              <View style={s.rowTop}>
+                <Avatar label={c.emoji} />
+                <View style={s.meta}>
+                  <Text style={[s.title, { color: p.text }]}>{categoryName(data, b.cat)}</Text>
+                  <MaybeHidden><Text style={[s.sub, { color: p.text2 }]}>
+                    {figure(b.spent, cur, ROW_ROOM)} of {figure(b.limit, cur, ROW_ROOM)}
+                  </Text></MaybeHidden>
+                </View>
+                <View style={s.amt}>
+                  <Figure text={figure(left, cur, ROW_ROOM)} style={[s.amtValue, { color: over ? p.neg : p.text }]} numberOfLines={1} />
+                  <Text style={[s.amtSub, { color: p.text2 }]}>{over ? 'over' : 'left'}</Text>
+                </View>
               </View>
-              <View style={s.amt}>
-                <Figure text={figure(left, cur, ROW_ROOM)} style={[s.amtValue, { color: over ? p.neg : p.text }]} numberOfLines={1} />
-                <Text style={[s.amtSub, { color: p.text2 }]}>{over ? 'over' : 'left'}</Text>
-              </View>
-            </View>
-            <Progress value={b.spent / b.limit} warnAt={0.85} />
-          </Card>
-        );
-      })}
+              <Progress value={b.spent / b.limit} warnAt={0.85} />
+            </Card>
+          );
+        }}
+      />
 
       {data.budgets.length === 0 ? (
         <Card>
@@ -103,25 +112,29 @@ export function BudgetsScreen() {
             forecast your balance.
           </Text>
         ) : (
-          upcoming.map((pl, i) => {
-            const c = categoryById(data, pl.cat);
-            return (
-              <Row
-                key={pl.id}
-                last={i === upcoming.length - 1}
-                onPress={() => nav.push({ name: 'editPlanned', id: pl.id })}
-                avatar={<Avatar label={c.emoji} />}
-                title={pl.payee}
-                subtitle={`${categoryName(data, pl.cat)} · ${pl.freq} · ${pl.next}`}
-                amount={
-                  <Figure
-                    text={signFmt(pl.amount, pl.currency)}
-                    style={{ fontFamily: font.bold, fontSize: type.body, color: pl.amount < 0 ? p.neg : p.pos }}
-                  />
-                }
-              />
-            );
-          })
+          <CappedList
+            items={upcoming}
+            moreLabel="payment"
+            render={(pl, i) => {
+              const c = categoryById(data, pl.cat);
+              return (
+                <Row
+                  key={pl.id}
+                  last={i === upcoming.length - 1}
+                  onPress={() => nav.push({ name: 'editPlanned', id: pl.id })}
+                  avatar={<Avatar label={c.emoji} />}
+                  title={pl.payee}
+                  subtitle={`${categoryName(data, pl.cat)} · ${pl.freq} · ${pl.next}`}
+                  amount={
+                    <Figure
+                      text={signFmt(pl.amount, pl.currency)}
+                      style={{ fontFamily: font.bold, fontSize: type.body, color: pl.amount < 0 ? p.neg : p.pos }}
+                    />
+                  }
+                />
+              );
+            }}
+          />
         )}
         <Button
           label="Add a planned payment"
@@ -129,6 +142,50 @@ export function BudgetsScreen() {
           onPress={() => nav.push({ name: 'editPlanned', id: 'new' })}
         />
       </Card>
+
+      <SectionHead
+        title="GOALS"
+        action="Add"
+        onAction={() => nav.push({ name: 'editGoal', id: 'new' })}
+      />
+      {/* A goal is an amount to reach by a date. Each row carries its own bar and
+          the monthly figure to hit, and opens the goal for its top-ups. The
+          figures come from `goalProgress`, the one place a goal's numbers are
+          worked out, so a row here and the goal's own screen cannot disagree. */}
+      {goals.length > 0 ? (
+        <Card>
+          <CappedList
+            items={goals}
+            moreLabel="goal"
+            render={(gp, i) => (
+              <Row
+                key={gp.goal.id}
+                last={i === goals.length - 1}
+                onPress={() => nav.push({ name: 'goal', id: gp.goal.id })}
+                avatar={<Avatar label={gp.goal.emoji} />}
+                title={gp.goal.name}
+                subtitle={`${describeGoalDue(gp)} · ${gp.reached ? 'reached' : gp.monthsLeft > 0 ? `${figure(gp.minPerMonth, gp.goal.currency, ROW_ROOM)}/mo` : 'past due'}`}
+                amount={
+                  <Figure
+                    text={figure(gp.saved, gp.goal.currency, ROW_ROOM)}
+                    style={{ fontFamily: font.bold, fontSize: type.body, color: gp.reached ? p.pos : p.text }}
+                  />
+                }
+                amountSub={<Text style={{ color: p.text2, fontSize: type.tiny }}>of {figure(gp.goal.target, gp.goal.currency, ROW_ROOM)}</Text>}
+              />
+            )}
+          />
+          <Button label="Add a goal" variant="ghost" onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
+        </Card>
+      ) : (
+        <Card>
+          <Text style={{ color: p.text2, fontSize: type.label }}>
+            No goals yet. Set an amount to save by a date and the app works out what to
+            put in each month.
+          </Text>
+          <Button label="Add a goal" onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
+        </Card>
+      )}
 
       <SectionHead
         title="INVOICES"
@@ -164,53 +221,61 @@ export function BudgetsScreen() {
           </Text>
         ) : (
           <>
-            {owed.map((inv, i) => {
-              const late = isOverdue(inv, data.today);
-              const days = daysUntil(inv.due, data.today);
-              return (
-                <Row
-                  key={inv.id}
-                  last={i === owed.length - 1 && settled.length === 0}
-                  onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
-                  avatar={<Avatar label={late ? '⚠️' : '🧾'} />}
-                  title={inv.payee}
-                  subtitle={
-                    late
-                      ? `Overdue · due ${inv.due}`
-                      : days === 0
-                        ? `Due today · ${inv.due}`
-                        : `Due in ${days} ${days === 1 ? 'day' : 'days'} · ${inv.due}`
-                  }
-                  amount={
-                    <Figure
-                      text={figure(inv.amount, inv.currency, ROW_ROOM)}
-                      style={{ fontFamily: font.bold, fontSize: type.body, color: late ? p.neg : p.pos }}
-                    />
-                  }
-                />
-              );
-            })}
+            <CappedList
+              items={owed}
+              moreLabel="invoice"
+              render={(inv, i) => {
+                const late = isOverdue(inv, data.today);
+                const days = daysUntil(inv.due, data.today);
+                return (
+                  <Row
+                    key={inv.id}
+                    last={i === owed.length - 1 && settled.length === 0}
+                    onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
+                    avatar={<Avatar label={late ? '⚠️' : '🧾'} />}
+                    title={inv.payee}
+                    subtitle={
+                      late
+                        ? `Overdue · due ${inv.due}`
+                        : days === 0
+                          ? `Due today · ${inv.due}`
+                          : `Due in ${days} ${days === 1 ? 'day' : 'days'} · ${inv.due}`
+                    }
+                    amount={
+                      <Figure
+                        text={figure(inv.amount, inv.currency, ROW_ROOM)}
+                        style={{ fontFamily: font.bold, fontSize: type.body, color: late ? p.neg : p.pos }}
+                      />
+                    }
+                  />
+                );
+              }}
+            />
             {settled.length > 0 ? (
               <Text style={[s.settledHead, { color: p.text2 }]}>
                 SETTLED
               </Text>
             ) : null}
-            {settled.map((inv, i) => (
-              <Row
-                key={inv.id}
-                last={i === settled.length - 1}
-                onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
-                avatar={<Avatar label="✅" />}
-                title={inv.payee}
-                subtitle={`Paid ${inv.paid} · due ${inv.due}`}
-                amount={
-                  <Figure
-                    text={figure(inv.amount, inv.currency, ROW_ROOM)}
-                    style={{ fontFamily: font.bold, fontSize: type.body, color: p.pos }}
-                  />
-                }
-              />
-            ))}
+            <CappedList
+              items={settled}
+              moreLabel="settled invoice"
+              render={(inv, i) => (
+                <Row
+                  key={inv.id}
+                  last={i === settled.length - 1}
+                  onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
+                  avatar={<Avatar label="✅" />}
+                  title={inv.payee}
+                  subtitle={`Paid ${inv.paid} · due ${inv.due}`}
+                  amount={
+                    <Figure
+                      text={figure(inv.amount, inv.currency, ROW_ROOM)}
+                      style={{ fontFamily: font.bold, fontSize: type.body, color: p.pos }}
+                    />
+                  }
+                />
+              )}
+            />
           </>
         )}
         <Button

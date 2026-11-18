@@ -1113,8 +1113,17 @@ export function parseOfx(text: string): OfxRecord[] {
   while ((m = re.exec(text)) !== null) opens.push({ index: m.index, length: m[0].length });
 
   const records: OfxRecord[] = [];
+  // `opens` is in increasing index order, so each record's line is found by
+  // scanning forward from the last one rather than from the top of the file.
+  // Counting newlines from offset 0 once per record is O(records × size) — a
+  // large statement (a few MB) blocked the thread for seconds; one forward pass
+  // over the whole file answers every line in O(size).
+  let scanned = 0;
+  let line = 1;
   for (let i = 0; i < opens.length; i++) {
-    const from = opens[i].index + opens[i].length;
+    const start = opens[i].index;
+    for (; scanned < start; scanned++) if (text[scanned] === '\n') line++;
+    const from = start + opens[i].length;
     const to = i + 1 < opens.length ? opens[i + 1].index : text.length;
     const block = text.slice(from, to);
 
@@ -1124,17 +1133,9 @@ export function parseOfx(text: string): OfxRecord[] {
     while ((f = leaf.exec(block)) !== null) {
       fields[f[1].toUpperCase()] = decodeEntities(f[2]).trim();
     }
-    records.push({ line: lineOf(text, opens[i].index), fields });
+    records.push({ line, fields });
   }
   return records;
-}
-
-/** The 1-based line a character sits on, for a message that points at the file. */
-function lineOf(text: string, index: number): number {
-  let line = 1;
-  const stop = Math.min(index, text.length);
-  for (let i = 0; i < stop; i++) if (text[i] === '\n') line++;
-  return line;
 }
 
 /** Decode the handful of XML entities a payee name may carry.

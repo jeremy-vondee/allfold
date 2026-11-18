@@ -20,7 +20,7 @@
    half-applied. */
 
 import type {
-  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Holding, HoldingKind,
+  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Goal, GoalContribution, Holding, HoldingKind,
   Invoice, InvoiceDetails,
   Planned,
   RateType,
@@ -1877,4 +1877,135 @@ export function settleInvoice(d: LoadedData, id: string, date?: string): Result 
 export function deleteInvoice(d: LoadedData, id: string): Result {
   if (!d.invoices.some((i) => i.id === id)) return fail('That invoice no longer exists.');
   return done({ ...d, invoices: d.invoices.filter((i) => i.id !== id) });
+}
+
+/* ---------------- savings goals ---------------- */
+
+export interface GoalInput {
+  name: string;
+  emoji: string;
+  target: number;
+  currency: CurrencyCode;
+  due: string;
+  note?: string;
+  /** ISO date the goal was created. Passed in by the caller, never read from the
+      clock here — the mutation layer stays free of the current time so a test can
+      pin it. Defaults to the due date's year when absent is not offered: the
+      caller always has "today". */
+  created: string;
+}
+
+export interface GoalPatch extends Partial<Omit<GoalInput, 'created'>> {}
+
+/** A goal's fields, checked once for both add and edit.
+
+    A target of zero or less is refused: a goal to save nothing is not a goal.
+    The name is required so a row can say what it is. The currency must be one the
+    app knows, or its amount could never be shown. The due date is kept as typed;
+    the app never reinterprets "when". */
+function goalFields(input: GoalInput): { ok: true; fields: GoalInput } | { ok: false; error: string } {
+  if (!isText(input.name)) return { ok: false, error: 'Give the goal a name.' };
+  if (!isNum(input.target) || input.target <= 0) {
+    return { ok: false, error: 'Enter a target greater than zero.' };
+  }
+  if (!isKnownCurrency(input.currency)) return { ok: false, error: 'Pick a currency.' };
+  if (!isText(input.due)) return { ok: false, error: 'A target date is needed.' };
+  if (!isText(input.created)) return { ok: false, error: 'A start date is needed.' };
+  return {
+    ok: true,
+    fields: {
+      name: input.name.trim(),
+      emoji: input.emoji && input.emoji.length > 0 ? input.emoji : '🎯',
+      target: input.target,
+      currency: input.currency,
+      due: input.due.trim(),
+      note: typeof input.note === 'string' ? input.note.trim() : '',
+      created: input.created.trim(),
+    },
+  };
+}
+
+/** Add a savings goal. */
+export function addGoal(d: LoadedData, input: GoalInput): Result {
+  const checked = goalFields(input);
+  if (!checked.ok) return fail(checked.error);
+  const goal: Goal = {
+    id: newId('goal'),
+    name: checked.fields.name,
+    emoji: checked.fields.emoji,
+    target: checked.fields.target,
+    currency: checked.fields.currency,
+    due: checked.fields.due,
+    created: checked.fields.created,
+    ...(checked.fields.note ? { note: checked.fields.note } : {}),
+  };
+  return done({ ...d, goals: [goal, ...d.goals] });
+}
+
+/** Change a goal. `created` is left alone: correcting a name or a target must not
+    move the day the goal began, which the missed-month reminder reads. */
+export function editGoal(d: LoadedData, id: string, patch: GoalPatch): Result {
+  const before = d.goals.find((g) => g.id === id);
+  if (!before) return fail('That goal no longer exists.');
+  const checked = goalFields({ ...before, ...patch });
+  if (!checked.ok) return fail(checked.error);
+  const next: Goal = {
+    id: before.id,
+    name: checked.fields.name,
+    emoji: checked.fields.emoji,
+    target: checked.fields.target,
+    currency: checked.fields.currency,
+    due: checked.fields.due,
+    created: before.created,
+  };
+  // A cleared note must be *removed*, not left as an empty string, so "no note"
+  // is one shape whichever way it was reached.
+  if (checked.fields.note) next.note = checked.fields.note;
+  return done({ ...d, goals: d.goals.map((g) => (g.id === id ? next : g)) });
+}
+
+/** Remove a goal, taking its top-ups with it. A contribution with no goal has no
+    currency to be shown in, so half a goal would be a figure of no currency —
+    the same rule a transfer's legs follow. */
+export function deleteGoal(d: LoadedData, id: string): Result {
+  if (!d.goals.some((g) => g.id === id)) return fail('That goal no longer exists.');
+  return done({
+    ...d,
+    goals: d.goals.filter((g) => g.id !== id),
+    goalContributions: d.goalContributions.filter((c) => c.goalId !== id),
+  });
+}
+
+export interface GoalContributionInput {
+  goalId: string;
+  amount: number;
+  date: string;
+}
+
+/** Add a top-up to a goal. The amount must be positive: a contribution is money
+    put *in*, and taking money out is a different action the feature does not
+    offer — a negative amount here would quietly reduce a goal with no record
+    that it was a withdrawal. */
+export function addGoalContribution(d: LoadedData, input: GoalContributionInput): Result {
+  if (!d.goals.some((g) => g.id === input.goalId)) return fail('That goal no longer exists.');
+  if (!isNum(input.amount) || input.amount <= 0) {
+    return fail('Enter an amount greater than zero.');
+  }
+  if (!isText(input.date)) return fail('Pick a date for this top-up.');
+  const contribution: GoalContribution = {
+    id: newId('gc'),
+    goalId: input.goalId,
+    amount: input.amount,
+    date: input.date.trim(),
+  };
+  return done({ ...d, goalContributions: [...d.goalContributions, contribution] });
+}
+
+/** Remove a top-up. A goal's saved total is the sum of these, so removing one
+    takes that amount back out of the goal — exactly the figure it added. */
+export function deleteGoalContribution(d: LoadedData, id: string): Result {
+  if (!d.goalContributions.some((c) => c.id === id)) {
+    return fail('That top-up no longer exists.');
+  }
+  return done({ ...d, goalContributions: d.goalContributions.filter((c) => c.id !== id) });
 }

@@ -9,7 +9,7 @@
    show a single figure on screen — never to store. */
 
 import type {
-  Account, Budget, Category, CurrencyCode, CurrencyTotals, DateRange,
+  Account, Budget, Category, CurrencyCode, CurrencyTotals, DateRange, Goal, GoalContribution,
   Holding, Invoice, LedgerTotals, PeriodRange, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { conv } from './money.ts';
@@ -43,6 +43,12 @@ export interface FinanceData {
       existed — and every test fixture that predates them — still type-checks;
       with none, nothing is owed. */
   invoices?: Invoice[];
+  /** Savings goals. Optional for the same reason: a snapshot from before goals
+      existed simply has none, and with none the goals section is empty. */
+  goals?: Goal[];
+  /** The top-ups behind the goals. Optional alongside `goals`; with none, every
+      goal's saved total is simply zero. */
+  goalContributions?: GoalContribution[];
   /** The currency a single figure is shown in, and the pivot for conversions. */
   displayCurrency: CurrencyCode;
   /** Live rates, passed in rather than imported. A function that read a
@@ -1196,6 +1202,17 @@ export function plannedLater(data: FinanceData, currency?: CurrencyCode | null, 
 /** Every invoice on record, outstanding or settled. */
 export function invoicesOf(data: FinanceData): Invoice[] {
   return data.invoices ?? [];
+}
+
+/** Every savings goal on record. Reads through the optional, so a snapshot from
+    before goals existed simply has none. */
+export function goalsOf(data: FinanceData): Goal[] {
+  return data.goals ?? [];
+}
+
+/** Every goal top-up on record, read through the optional. */
+export function goalContributionsOf(data: FinanceData): GoalContribution[] {
+  return data.goalContributions ?? [];
 }
 
 /** The invoices still owed, soonest due first.

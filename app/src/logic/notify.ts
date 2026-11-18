@@ -12,7 +12,9 @@
      - an **upcoming planned payment**, once it falls inside the user's lead time,
      - an **upcoming dividend**, once it falls inside the lead time the user set
        for *that event* — a dividend reminder is per event, not the one global
-       lead time the planned payments share.
+       lead time the planned payments share,
+     - a **savings goal**: a month gone by without a top-up, and the due date
+       arriving.
 
    Each notice carries a stable `key`, and the key is derived from the *state*,
    not from the clock: "the Shopping budget is over" stays true until the budget
@@ -21,10 +23,11 @@
    the notice is announced again. That is what makes "once when it turns amber,
    again when it turns red" fall out of the data rather than out of a timer. */
 
-import type { CurrencyCode, DividendReminder, Planned } from '../types.ts';
+import type { CurrencyCode, DividendReminder, Goal, GoalContribution, Planned } from '../types.ts';
 import type { FinanceData } from './finance.ts';
 import { categoryName, daysUntil, parseYmd } from './finance.ts';
 import { fmt } from './money.ts';
+import { missedMonth, savedFor } from './goals.ts';
 import type { Dividend } from './dividends.ts';
 
 /** The share of a budget at which the bar turns amber, matching the Budgets
@@ -96,7 +99,7 @@ export function duePlanned(data: FinanceData, lead: LeadTime, now: Date): Planne
     and body are what the user reads. */
 export interface Notice {
   key: string;
-  kind: 'budget' | 'planned' | 'dividend';
+  kind: 'budget' | 'planned' | 'dividend' | 'goal';
   title: string;
   body: string;
 }
@@ -106,6 +109,9 @@ export interface Notice {
 export interface NotifySettings {
   budgetAlerts: boolean;
   plannedAlerts: boolean;
+  /** Reminders about savings goals — a month gone by unfunded, and a goal's due
+      date arriving. One switch covers both, because they are the same subject. */
+  goalAlerts: boolean;
   leadTime: LeadTime;
 }
 
@@ -169,6 +175,49 @@ export function dueDividend(input: DividendNotifyInput, now: Date): Notice | und
   };
 }
 
+/** One goal's notices at `now`: a month it went unfunded, and its due date
+    arriving. A goal raises at most one of each, and each carries a key derived
+    from the *state*, so it is announced once.
+
+    Two reminders, in the order they matter:
+
+    - **A month gone by unfunded.** The key is the month (`goal:<id>:missed:2026-10`),
+      so it fires once for October and once more for November if the goal is still
+      untouched — the month changing is what re-arms it, not a timer.
+    - **The due date reached.** The key is the goal and its due date
+      (`goal:<id>:due:<date>`), so it fires once when the day arrives and never
+      again for that date.
+
+    A goal already reached raises neither: there is nothing to nudge about. */
+export function goalNotices(goal: Goal, contributions: readonly GoalContribution[], now: Date): Notice[] {
+  const out: Notice[] = [];
+  if (savedFor(contributions, goal.id) >= goal.target) return out;
+
+  const missed = missedMonth(goal, contributions, now);
+  if (missed) {
+    out.push({
+      kind: 'goal',
+      key: `goal:${goal.id}:missed:${missed}`,
+      title: `You have not added to ${goal.name} yet`,
+      body: `${fmt(goal.target, goal.currency)} target — put something in to stay on track.`,
+    });
+  }
+
+  // The due date reached, from the day itself on. `daysUntil` is 0 on the day and
+  // negative after, so both count as "reached" — a goal whose date slipped past
+  // while the app was closed is still worth saying so once.
+  if (daysUntil(goal.due, now) <= 0) {
+    const left = goal.target - savedFor(contributions, goal.id);
+    out.push({
+      kind: 'goal',
+      key: `goal:${goal.id}:due:${goal.due}`,
+      title: `${goal.name} is due`,
+      body: `${fmt(left, goal.currency)} still to save of ${fmt(goal.target, goal.currency)}.`,
+    });
+  }
+  return out;
+}
+
 /** Every notice that is due at `now`, given the data and the user's settings.
 
     Pure: no clock of its own, no storage, no browser. The caller passes the
@@ -210,6 +259,13 @@ export function noticesFor(
         title: `${p.payee} ${describeDue(p.next, now)}`,
         body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
       });
+    }
+  }
+
+  if (settings.goalAlerts) {
+    const contributions = data.goalContributions ?? [];
+    for (const g of data.goals ?? []) {
+      out.push(...goalNotices(g, contributions, now));
     }
   }
 

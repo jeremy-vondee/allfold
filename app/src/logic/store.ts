@@ -23,7 +23,7 @@
    `loadData` produces the domain shape, `saveData` consumes it. */
 
 import type {
-  Account, AccountType, Budget, Category, Holding, HoldingKind, Invoice, InvoiceDetails, Planned,
+  Account, AccountType, Budget, Category, Goal, GoalContribution, Holding, HoldingKind, Invoice, InvoiceDetails, Planned,
   Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
@@ -38,7 +38,7 @@ import { seedRates } from './rates.ts';
 import type { Quotes } from './quotes.ts';
 import { DEMO_TODAY } from './finance.ts';
 import {
-  ACCOUNTS, BUDGETS, CATEGORIES, HOLDINGS, INVOICES, PLANNED, TRADES, TRANSACTIONS, TRANSFERS, WALLETS,
+  ACCOUNTS, BUDGETS, CATEGORIES, GOALS, GOAL_CONTRIBUTIONS, HOLDINGS, INVOICES, PLANNED, TRADES, TRANSACTIONS, TRANSFERS, WALLETS,
 } from '../data/demo.ts';
 
 /** The key the whole dataset lives under. One blob, not a table per type: the
@@ -219,6 +219,26 @@ interface StoredInvoice {
   details?: InvoiceDetails;
 }
 
+/** A goal as stored: the target is minor units of the goal's own currency. */
+interface StoredGoal {
+  id: string;
+  name: string;
+  emoji: string;
+  targetMinor: number;
+  currency: CurrencyCode;
+  due: string;
+  created: string;
+  note?: string;
+}
+
+/** A contribution to a goal, as stored: minor units of the goal's currency. */
+interface StoredGoalContribution {
+  id: string;
+  goalId: string;
+  amountMinor: number;
+  date: string;
+}
+
 export interface StoredData {
   version: 1;
   /** Which catalogue the categories were seeded from. A blob written before
@@ -242,6 +262,12 @@ export interface StoredData {
   /** Optional so a blob written before invoices existed still parses — it is a
       dataset with no debts recorded, not a broken one. */
   invoices?: StoredInvoice[];
+  /** Optional so a blob written before goals existed still parses — it is a
+      dataset with no savings goals, not a broken one. */
+  goals?: StoredGoal[];
+  /** Optional for the same reason: a blob written before goals existed is a
+      dataset whose goals have no top-ups behind them. */
+  goalContributions?: StoredGoalContribution[];
 }
 
 /* ---------------- the domain shape the screens use ---------------- */
@@ -261,6 +287,8 @@ export interface LoadedData {
   budgets: Budget[];
   planned: Planned[];
   invoices: Invoice[];
+  goals: Goal[];
+  goalContributions: GoalContribution[];
 }
 
 /* ---------------- validation ---------------- */
@@ -388,6 +416,29 @@ const okInvoiceDetails = (v: unknown): boolean => {
   return Object.values(v as Record<string, unknown>).every(isStr);
 };
 
+/** A goal must name itself, a target and a due date, in a currency the app
+    knows. `created` is required too: without it a goal made near a month's end
+    would be told it missed a month it was never around for. A goal missing any
+    of these is dropped rather than guessed at — a goal with no target is not a
+    goal, and inventing one would put a figure on screen the user never set. */
+const okGoal = (v: unknown): boolean => {
+  const g = v as StoredGoal;
+  return (
+    !!g && isStr(g.id) && isStr(g.name) && isStr(g.emoji) &&
+    isNum(g.targetMinor) && isKnownCurrency(g.currency) &&
+    isStr(g.due) && isStr(g.created) &&
+    (g.note === undefined || isStr(g.note))
+  );
+};
+
+/** A contribution must name its goal, an amount and a date. Its goal need not
+    still exist — a contribution to a goal that has gone is dropped by
+    `fromStored`, which is where the goal list is known. */
+const okGoalContribution = (v: unknown): boolean => {
+  const c = v as StoredGoalContribution;
+  return !!c && isStr(c.id) && isStr(c.goalId) && isNum(c.amountMinor) && isStr(c.date);
+};
+
 /** A transfer must name two different accounts and carry both legs as numbers.
     A malformed one is dropped rather than guessed at, because a half-readable
     transfer would move a balance the wrong way. */
@@ -461,6 +512,13 @@ export function parseStored(raw: unknown): StoredData | null {
     // Absent on a blob written before invoices existed; an empty list there is
     // exactly right — a dataset with nothing owed recorded.
     invoices: keep<StoredInvoice>(Array.isArray(d.invoices) ? d.invoices : [], okInvoice),
+    // Absent on a blob written before goals existed; an empty list there is
+    // exactly right — a dataset with no savings goals.
+    goals: keep<StoredGoal>(Array.isArray(d.goals) ? d.goals : [], okGoal),
+    goalContributions: keep<StoredGoalContribution>(
+      Array.isArray(d.goalContributions) ? d.goalContributions : [],
+      okGoalContribution,
+    ),
   };
 }
 
@@ -563,13 +621,15 @@ export function singleCurrencyWallets(
 /* ---------------- conversion between the two shapes ---------------- */
 
 /** Domain data -> stored shape, converting every amount to minor units. */
-export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoices'> & {
+export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoices' | 'goals' | 'goalContributions'> & {
   /** Optional here, though required on `LoadedData`: a dataset built before
       transfers, trades or invoices existed — and `FinanceData`, which a screen
       holds — simply has none. Absent is an empty list, not an error. */
   transfers?: Transfer[];
   trades?: Trade[];
   invoices?: Invoice[];
+  goals?: Goal[];
+  goalContributions?: GoalContribution[];
 }): StoredData {
   return {
     version: 1,
@@ -690,6 +750,31 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       if (i.details && Object.keys(i.details).length > 0) s.details = i.details;
       return s;
     }),
+    goals: (data.goals ?? []).map((g) => {
+      const s: StoredGoal = {
+        id: g.id, name: g.name, emoji: g.emoji,
+        targetMinor: toMinor(g.target, g.currency), currency: g.currency,
+        due: g.due, created: g.created,
+      };
+      // A note is optional; written only when there is one, so a goal with no
+      // note stores exactly what it always did.
+      if (g.note && g.note.length > 0) s.note = g.note;
+      return s;
+    }),
+    goalContributions: (data.goalContributions ?? [])
+      // A top-up whose goal has gone is dropped, the same rule a trade with no
+      // holding follows: with no goal there is no currency for its amount, and
+      // guessing one would be a wrong figure.
+      .filter((c) => (data.goals ?? []).some((g) => g.id === c.goalId))
+      .map((c) => {
+        const goal = (data.goals ?? []).find((g) => g.id === c.goalId)!;
+        const s: StoredGoalContribution = {
+          id: c.id, goalId: c.goalId,
+          amountMinor: toMinor(c.amount, goal.currency),
+          date: c.date,
+        };
+        return s;
+      }),
   };
 }
 
@@ -791,6 +876,27 @@ export function fromStored(s: StoredData): LoadedData {
       if (i.details && Object.keys(i.details).length > 0) out.details = i.details;
       return out;
     }),
+    goals: (s.goals ?? []).map((g) => {
+      const out: Goal = {
+        id: g.id, name: g.name, emoji: g.emoji,
+        target: fromMinor(g.targetMinor, g.currency), currency: g.currency,
+        due: g.due, created: g.created,
+      };
+      if (g.note && g.note.length > 0) out.note = g.note;
+      return out;
+    }),
+    // A contribution to a goal that has gone is dropped, the same rule a trade
+    // with no holding follows: with no goal there is no currency for its amount.
+    goalContributions: (s.goalContributions ?? [])
+      .filter((c) => (s.goals ?? []).some((g) => g.id === c.goalId))
+      .map((c) => {
+        const goal = (s.goals ?? []).find((g) => g.id === c.goalId)!;
+        return {
+          id: c.id, goalId: c.goalId,
+          amount: fromMinor(c.amountMinor, goal.currency),
+          date: c.date,
+        };
+      }),
   };
 }
 
@@ -812,6 +918,8 @@ export function seedData(): LoadedData {
     budgets: BUDGETS,
     planned: PLANNED,
     invoices: INVOICES,
+    goals: GOALS,
+    goalContributions: GOAL_CONTRIBUTIONS,
   };
 }
 
@@ -831,6 +939,8 @@ export function emptyData(): LoadedData {
     budgets: [],
     planned: [],
     invoices: [],
+    goals: [],
+    goalContributions: [],
   };
 }
 

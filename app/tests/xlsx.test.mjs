@@ -356,6 +356,17 @@ test('unzip refuses a deflated part that inflates past the cap', async () => {
   await assert.rejects(() => unzip(bytes), /too large to open/);
 });
 
+test('unzip refuses an archive whose parts sum past the archive cap', async () => {
+  // Each part is under the 64 MB per-entry cap, but three of them together
+  // exceed the 128 MB archive cap. Without a shared budget the total would be
+  // reached one part at a time — the whole point of the archive ceiling. The
+  // same 48 MB source is reused so the test allocates it once.
+  const part = new Uint8Array(48 * 1024 * 1024).fill(66);
+  const entries = [0, 1, 2].map((i) => ({ name: `xl/part${i}.xml`, data: part }));
+  const bytes = await zipEntries(entries);
+  await assert.rejects(() => unzip(bytes), /too large to open/);
+});
+
 test('readWorkbook refuses an archive with too many parts', async () => {
   const entries = [];
   for (let i = 0; i < 5000; i++) entries.push({ name: `part${i}.xml`, data: '<a/>', store: true });
