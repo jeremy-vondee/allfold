@@ -109,7 +109,7 @@ export function BudgetsScreen() {
         ) : (
           <CappedList
             items={upcoming}
-            moreLabel="planned payment"
+            moreLabel="payment"
             render={(pl, i) => {
               const c = categoryById(data, pl.cat);
               return (

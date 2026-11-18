@@ -1082,6 +1082,27 @@ test('holdingsByKind groups by kind, largest group first, with no empty group', 
   }
 });
 
+test('excluding a holding does not move its group', () => {
+  // The toggle used to change the figure the list was sorted by, so a group
+  // jumped out from under the finger that tapped the row inside it. The order
+  // reads every holding; only the heading figure reads the counted set.
+  const before = holdingsByKind(data).map((g) => g.kind);
+  const biggest = holdingsByKind(data)[0];
+  const victim = biggest.holdings[0];
+  const after = holdingsByKind({
+    ...data,
+    holdings: data.holdings.map((h) => (h.id === victim.id ? { ...h, excluded: true } : h)),
+  }).map((g) => g.kind);
+  assert.deepEqual(after, before, 'the group order is unchanged by excluding a row');
+
+  // And the heading figure does drop, so the count still tells the truth.
+  const counted = holdingsByKind({
+    ...data,
+    holdings: data.holdings.map((h) => (h.id === victim.id ? { ...h, excluded: true } : h)),
+  }).find((g) => g.kind === biggest.kind);
+  assert.ok(counted.value < biggest.value, 'the counted total falls');
+});
+
 test('a kind with one holding is still its own group', () => {
   const single = {
     id: 'h_crypto', accountId: data.accounts[0].id, kind: 'Crypto', symbol: 'BTC',

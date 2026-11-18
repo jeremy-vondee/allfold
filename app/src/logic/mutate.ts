@@ -31,6 +31,7 @@ import { AUTO_POST_FREQUENCIES, RATE_TYPES } from '../types.ts';
 import { articleFor, flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
 import { descendantIds, categoryId } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
+import { replayTrades, tradesOldestFirst, unitsBeforeTrade, positionOpening } from './finance.ts';
 import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, isTermKind } from './term.ts';
@@ -800,6 +801,9 @@ export interface HoldingInput {
   /** The industry, for the sector view of the allocation pie. Optional: a
       hand-entered instrument has no catalogue entry to take one from. */
   sector?: string;
+  /** Where the instrument trades (`LSE`, `NASDAQ`). Optional for the same reason
+      as `sector`: a hand-entered instrument has no catalogue entry. */
+  exchange?: string;
   /** The share of its pie this holding is meant to be, in percent. Optional, and
       absent means an even split — see logic/pie.ts. */
   targetWeight?: number;
@@ -922,6 +926,7 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
     currency: input.currency,
   };
   if (isText(input.sector)) holding.sector = input.sector.trim();
+  if (isText(input.exchange)) holding.exchange = input.exchange.trim();
   if (input.targetWeight !== undefined) holding.targetWeight = input.targetWeight;
   // Only a fixed-term kind carries terms. A quoted instrument that arrives with
   // a stray `term` would otherwise accrue, which would be wrong for a share.
@@ -1311,6 +1316,9 @@ export interface TradeInput {
     name: string;
     currency: CurrencyCode;
     sector?: string;
+    /** Where it trades (`LSE`, `NASDAQ`). Recorded so the position knows its
+        venue, which is what tells two same-ticker listings apart. */
+    exchange?: string;
   };
   date: string;
   side: TradeSide;
@@ -1420,6 +1428,7 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
           price: input.price,
           currency,
           ...(instrument!.sector ? { sector: instrument!.sector } : {}),
+          ...(instrument!.exchange ? { exchange: instrument!.exchange } : {}),
         } satisfies Holding,
       ];
 
@@ -1458,6 +1467,190 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
     ),
     holdings: soldOut ? holdings.filter((h) => h.id !== holdingId) : holdings,
     trades: [trade, ...d.trades],
+  });
+}
+
+/* ---------------- editing and removing a trade ---------------- */
+
+/** What an edit to a recorded trade may change. The account and the position are
+    not here: moving a trade to either would mean rebuilding two positions and two
+    balances, and the honest way to do that is to remove the trade and record it
+    again where it belongs. */
+export interface TradePatch {
+  date?: string;
+  side?: TradeSide;
+  qty?: number;
+  price?: number;
+  /** Commission, in the account's currency. */
+  fee?: number;
+  /** A number sets the FX conversion fee; `null` clears it (a same-currency trade
+      carries none); `undefined` leaves it as it was. */
+  fxFee?: number | null;
+  fxRate?: number;
+  note?: string;
+}
+
+/** The realised gain on each sell, from the running average cost at the time.
+    Rebuilt whenever a trade changes, because editing a buy moves the cost basis
+    of every sell after it. Display-only: it never moves a balance. */
+function realisedBySell(
+  trades: Trade[],
+  opening: { units: number; cost: number },
+  accountCurrency: CurrencyCode,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  let units = opening.units > 1e-9 ? opening.units : 0;
+  let cost = opening.units > 1e-9 ? opening.cost : 0;
+  for (const t of tradesOldestFirst(trades)) {
+    if (t.side === 'Buy') {
+      units += t.qty;
+      cost += t.qty * t.price;
+      continue;
+    }
+    const avg = units > 0 ? cost / units : 0;
+    const charges = t.fee + (t.fxFee ?? 0);
+    const gain = (t.price - avg) * t.qty * t.fxRate - charges;
+    out.set(t.id, fromMinor(toMinor(gain, accountCurrency), accountCurrency));
+    if (units > 0) {
+      const sold = Math.min(t.qty, units);
+      cost -= (cost / units) * sold;
+      units -= sold;
+    }
+  }
+  return out;
+}
+
+/** Put a holding's stored position and its sells' realised gains back in step
+    with a changed set of trades. A position left with nothing is removed, exactly
+    as a full sell removes it. */
+function refreshPosition(
+  d: LoadedData,
+  holding: Holding,
+  allTrades: Trade[],
+  opening: { units: number; cost: number },
+  accountCurrency: CurrencyCode,
+): { holdings: Holding[]; trades: Trade[] } {
+  const own = allTrades.filter((t) => t.holdingId === holding.id);
+  const rebuilt = replayTrades(own, opening);
+  const holdings =
+    rebuilt.units > 1e-9
+      ? d.holdings.map((h) =>
+          h.id === holding.id ? { ...h, qty: rebuilt.units, avg: rebuilt.cost / rebuilt.units } : h,
+        )
+      : d.holdings.filter((h) => h.id !== holding.id);
+  const realised = realisedBySell(own, opening, accountCurrency);
+  const trades = allTrades.map((t) => {
+    if (t.holdingId !== holding.id) return t;
+    const r = realised.get(t.id);
+    if (r === undefined) {
+      if (t.realised === undefined) return t;
+      const { realised: _cleared, ...rest } = t;
+      return rest;
+    }
+    return { ...t, realised: r };
+  });
+  return { holdings, trades };
+}
+
+/** Change a recorded trade, moving the cash and the position to match.
+
+    A trade's cash is a stored, signed figure on the account, so the edit applies
+    the *difference* — the old cash comes back and the new goes out, the same
+    reverse-then-apply rule a transaction edit uses. The holding's stored
+    `qty`/`avg` is rebuilt from its trades, and each sell's realised gain is
+    recomputed, because moving a buy moves the cost basis of everything after it. */
+export function editTrade(d: LoadedData, id: string, patch: TradePatch): Result {
+  const all = d.trades ?? [];
+  const before = all.find((t) => t.id === id);
+  if (!before) return fail('That trade no longer exists.');
+  const holding = d.holdings.find((h) => h.id === before.holdingId);
+  if (!holding) return fail('That trade’s position no longer exists.');
+  const account = d.accounts.find((a) => a.id === holding.accountId);
+  if (!account) return fail('That account no longer exists.');
+
+  const after: Trade = {
+    ...before,
+    date: patch.date ?? before.date,
+    side: patch.side ?? before.side,
+    qty: patch.qty ?? before.qty,
+    price: patch.price ?? before.price,
+    fee: patch.fee ?? before.fee,
+    fxRate: patch.fxRate ?? before.fxRate,
+    note: patch.note !== undefined ? patch.note.trim() : before.note,
+  };
+  if (patch.fxFee !== undefined) {
+    if (patch.fxFee === null) delete after.fxFee;
+    else after.fxFee = patch.fxFee;
+  }
+
+  if (!isText(after.date)) return fail('Pick a date for this entry.');
+  if (after.side !== 'Buy' && after.side !== 'Sell') return fail('A trade is a buy or a sell.');
+  if (!isNum(after.qty) || after.qty <= 0) return fail('Enter a quantity greater than zero.');
+  if (!isNum(after.price) || after.price < 0) return fail('Enter a valid price.');
+  if (!isNum(after.fee) || after.fee < 0) return fail('Enter a valid fee.');
+  if (after.fxFee !== undefined && (!isNum(after.fxFee) || after.fxFee < 0)) {
+    return fail('Enter a valid conversion fee.');
+  }
+  if (!isNum(after.fxRate) || after.fxRate <= 0) {
+    return fail('Enter an exchange rate greater than zero.');
+  }
+
+  const opening = positionOpening(holding, all.filter((t) => t.holdingId === holding.id));
+  if (after.side === 'Sell') {
+    const available = unitsBeforeTrade(all, opening, id);
+    if (after.qty > available + 1e-9) {
+      return fail(`You only hold ${available} of ${holding.symbol} before this sale.`);
+    }
+  }
+
+  const gross = after.qty * after.price * after.fxRate;
+  const charges = after.fee + (after.fxFee ?? 0);
+  after.cash = fromMinor(
+    toMinor(after.side === 'Buy' ? -(gross + charges) : gross - charges, account.currency),
+    account.currency,
+  );
+
+  const allTrades = all.map((t) => (t.id === id ? after : t));
+  const { holdings, trades } = refreshPosition(d, holding, allTrades, opening, account.currency);
+
+  return done({
+    ...d,
+    accounts: d.accounts.map((a) =>
+      a.id === account.id
+        ? { ...a, balance: adjust(a.balance, after.cash - before.cash, a.currency) }
+        : a,
+    ),
+    holdings,
+    trades,
+  });
+}
+
+/** Remove a recorded trade, giving the cash back and rebuilding the position. */
+export function deleteTrade(d: LoadedData, id: string): Result {
+  const all = d.trades ?? [];
+  const trade = all.find((t) => t.id === id);
+  if (!trade) return fail('That trade no longer exists.');
+  const holding = d.holdings.find((h) => h.id === trade.holdingId);
+  const account = holding ? d.accounts.find((a) => a.id === holding.accountId) : undefined;
+
+  const allTrades = all.filter((t) => t.id !== id);
+  const opening = holding
+    ? positionOpening(holding, all.filter((t) => t.holdingId === holding.id))
+    : { units: 0, cost: 0 };
+  const { holdings, trades } =
+    holding && account
+      ? refreshPosition(d, holding, allTrades, opening, account.currency)
+      : { holdings: d.holdings, trades: allTrades };
+
+  return done({
+    ...d,
+    accounts: account
+      ? d.accounts.map((a) =>
+          a.id === account.id ? { ...a, balance: adjust(a.balance, -trade.cash, a.currency) } : a,
+        )
+      : d.accounts,
+    holdings,
+    trades,
   });
 }
 

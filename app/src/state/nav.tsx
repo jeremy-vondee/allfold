@@ -43,7 +43,8 @@ export type Route =
       anything else is the wallet whose weights are being edited. */
   | { name: 'editPie'; id: string }
   /** Record a buy or a sell. `id` is `new`, optionally `new:<accountId>` or
-      `new:<accountId>:<holdingId>` to open pre-filled from a holding. */
+      `new:<accountId>:<holdingId>:<side>` to open pre-filled from a holding.
+      Any other id is a recorded trade opened for editing. */
   | { name: 'editTrade'; id: string }
   | { name: 'editCategory'; id: string }
   | { name: 'editTransaction'; id: string }
