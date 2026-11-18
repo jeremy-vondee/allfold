@@ -112,29 +112,33 @@ export function AccountScreen({ id }: { id: string }) {
             {holdings.length === 0 ? (
               <Text style={[s.hint, { color: p.text2 }]}>No holdings yet.</Text>
             ) : (
-              holdings.map((h) => {
-                const value = holdingValue(h, holdingPrice(data, h).price);
-                const c = holdingCost(h);
-                const gain = value - c;
-                return (
-                  <Row
-                    key={h.id}
-                    last={false}
-                    onPress={() => nav.push({ name: 'holding', id: h.id })}
-                    avatar={<Avatar label={h.kind === 'Crypto' ? '₿' : h.kind === 'ETF' ? '📊' : '🏢'} />}
-                    title={holdingLabel(h) === h.name ? h.name : `${holdingLabel(h)} · ${h.name}`}
-                    subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${h.kind}`}
-                    amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
-                    amountSub={
-                      <MaybeHidden><Text style={{ fontSize: 12, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
-                        {gain >= 0 ? '+' : ''}
-                        {figure(gain, h.currency, ROW_ROOM)} ({pctChange(value, c).toFixed(1)}%)
-                      </Text></MaybeHidden>
-                    }
-                    right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-                  />
-                );
-              })
+              <CappedList
+                items={holdings}
+                moreLabel="holding"
+                render={(h) => {
+                  const value = holdingValue(h, holdingPrice(data, h).price);
+                  const c = holdingCost(h);
+                  const gain = value - c;
+                  return (
+                    <Row
+                      key={h.id}
+                      last={false}
+                      onPress={() => nav.push({ name: 'holding', id: h.id })}
+                      avatar={<Avatar label={h.kind === 'Crypto' ? '₿' : h.kind === 'ETF' ? '📊' : '🏢'} />}
+                      title={holdingLabel(h) === h.name ? h.name : `${holdingLabel(h)} · ${h.name}`}
+                      subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${h.kind}`}
+                      amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
+                      amountSub={
+                        <MaybeHidden><Text style={{ fontSize: 12, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                          {gain >= 0 ? '+' : ''}
+                          {figure(gain, h.currency, ROW_ROOM)} ({pctChange(value, c).toFixed(1)}%)
+                        </Text></MaybeHidden>
+                      }
+                      right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+                    />
+                  );
+                }}
+              />
             )}
             {/* A buy or a sell, from the account it is booked in. It moves the
                 cash above as well as the position, which is why it belongs next

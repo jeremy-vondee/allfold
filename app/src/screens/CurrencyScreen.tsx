@@ -81,22 +81,26 @@ export function CurrencyScreen({ id }: { id: string }) {
         {accounts.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>No {cur} accounts yet.</Text>
         ) : (
-          accounts.map((a, i) => (
-            <Row
-              key={a.id}
-              last={i === accounts.length - 1}
-              onPress={() => nav.push({ name: 'account', id: a.id })}
-              avatar={<Avatar label={a.emoji} />}
-              title={a.name}
-              subtitle={`${a.type} · ${a.currency}`}
-              // What the account is *worth* — cash plus holdings — not its
-              // stored balance, which is only the uninvested cash. The row and
-              // the account's own screen read the same `accountValue`, so a
-              // funded account no longer reads as nearly empty here.
-              amount={<AmountText text={figure(accountValue(data, a), cur, ROW_ROOM)} />}
-              right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-            />
-          ))
+          <CappedList
+            items={accounts}
+            moreLabel="account"
+            render={(a, i) => (
+              <Row
+                key={a.id}
+                last={i === accounts.length - 1}
+                onPress={() => nav.push({ name: 'account', id: a.id })}
+                avatar={<Avatar label={a.emoji} />}
+                title={a.name}
+                subtitle={`${a.type} · ${a.currency}`}
+                // What the account is *worth* — cash plus holdings — not its
+                // stored balance, which is only the uninvested cash. The row and
+                // the account's own screen read the same `accountValue`, so a
+                // funded account no longer reads as nearly empty here.
+                amount={<AmountText text={figure(accountValue(data, a), cur, ROW_ROOM)} />}
+                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+              />
+            )}
+          />
         )}
       </Card>
 
