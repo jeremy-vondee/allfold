@@ -49,6 +49,23 @@ export function isQuotedKind(kind: HoldingKind): boolean {
   return !isTermKind(kind);
 }
 
+/** The kinds that can pay a dividend or a distribution: a share and an ETF.
+
+    The upcoming-events card is gated on this rather than on `kind === 'Stock'`,
+    which is what it used to be — that hid the card for every distributing ETF
+    (VUSA, VWRL and the rest), so a dividend-paying ETF showed no card while the
+    share beside it did. The four exclusions are each a real thing: a **fund** is
+    entered by its amount and modelled as an income holding with a rate, a
+    **money-market** line pays interest rather than a dividend, a **coin** pays
+    none, and a **fixed term** has no market event at all. Offering the card for
+    those would only ever print "no dividend recorded". */
+export const DIVIDEND_KINDS: readonly HoldingKind[] = ['Stock', 'ETF'];
+
+/** True when a kind can pay a dividend, so the upcoming-events card applies. */
+export function paysDividends(kind: HoldingKind): boolean {
+  return DIVIDEND_KINDS.includes(kind);
+}
+
 /** The quoted kinds, in the order the picker lists them. What a trade form
     offers, since a trade is a unit-price buy or sell. */
 export const QUOTED_KINDS: readonly HoldingKind[] = [
@@ -102,6 +119,17 @@ export function instrumentFields(kind: HoldingKind): InstrumentFields {
     lower-case. */
 export function kindTitleCase(label: string): string {
   return /^[A-Z0-9]+$/.test(label) ? label : label.toLowerCase();
+}
+
+/** What one unit of a position is called in a form label. A share and an ETF are
+    bought in **shares** — that is the word a holder uses for both — while a
+    unit-priced thing that is not an equity (a coin, a money-market line) is
+    bought in **units**. The one place the word lives, so the holding form, the
+    trade form and the holding screen cannot disagree about what the figure
+    counts. A mutual fund is entered by its amount alone and never shows the
+    label; a fixed term has no units at all. */
+export function unitNoun(kind: HoldingKind): string {
+  return kind === 'Stock' || kind === 'ETF' ? 'Shares' : 'Units';
 }
 
 /** How a holding reads in a list row or a heading. A tickered instrument reads

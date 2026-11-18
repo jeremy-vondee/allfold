@@ -30,6 +30,7 @@ import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
 import { accruedInterest, dailyInterest, incomePlan, isIncomeKind, ytdInterest } from '../logic/interest';
+import { holdingLabel, paysDividends, unitNoun } from '../logic/instrumentFields';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 import type { Holding } from '../types';
@@ -129,9 +130,10 @@ export function HoldingScreen({ id }: { id: string }) {
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <Text style={[s.label, { color: p.text2 }]}>
-          {h.kind.toUpperCase()} · {h.currency}
+          {h.kind.toUpperCase()}
+          {h.exchange ? ` · ${h.exchange}` : ''} · {h.currency}
         </Text>
-        <Figure text={figure(value, h.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
+                  <Figure text={figure(value, h.currency, ROW_ROOM)} style={[s.big, { color: up ? p.pos : p.neg }]} numberOfLines={1} adjustsFontSizeToFit />
         <MaybeHidden><Text style={[s.pctline, { color: up ? p.pos : p.neg }]}>
           {up ? '▲' : '▼'} {figure(Math.abs(gain), h.currency, ROW_ROOM)} ({((value / cost - 1) * 100).toFixed(2)}%) all time
         </Text></MaybeHidden>
@@ -234,7 +236,7 @@ export function HoldingScreen({ id }: { id: string }) {
           />
         ) : null}
         <Stat title="Average price paid" value={figure(h.avg, h.currency, ROW_ROOM)} />
-        <Stat title="Quantity" value={String(h.qty)} />
+        <Stat title={unitNoun(h.kind)} value={String(h.qty)} />
         <Stat title="Total cost" value={figure(cost, h.currency, ROW_ROOM)} />
         {/* The yield the saver was quoted, labelled with how it is quoted — AER,
             APY, gross and the rest — so the figure is not read as a different
@@ -285,16 +287,17 @@ export function HoldingScreen({ id }: { id: string }) {
         <Stat title="Account" value={account?.name ?? '—'} last />
       </Card>
 
-      {/* Upcoming events. A dividend is the one thing a stock pays out that is
-          not a price move, and the free feed reports only its ex-date and its
-          amount — it carries no payment date. So the card shows what the feed
+      {/* Upcoming events. A dividend is the one thing a share or an ETF pays out
+          that is not a price move, and the free feed reports only its ex-date and
+          its amount — it carries no payment date. So the card shows what the feed
           does give, the payout for this position, and the payment date *only*
           when the user has recorded one; it never guesses a date and says so
           plainly when it has none. The reminder is per event: a lead time on
           this card's own picker, not the one global setting planned payments
           use, because a dividend the user cares about and one they do not are
-          different events. */}
-      {h.kind === 'Stock' ? (
+          different events. Gated on `paysDividends`, not `kind === 'Stock'` — a
+          distributing ETF pays one too. */}
+      {paysDividends(h.kind) ? (
         <>
           <SectionHead title="UPCOMING EVENTS" />
           <DividendCard holding={h} />
@@ -364,6 +367,8 @@ export function HoldingScreen({ id }: { id: string }) {
               <Row
                 key={t.id}
                 last={i === trades.length - 1}
+                onPress={() => nav.push({ name: 'editTrade', id: t.id })}
+                accessibilityLabel={`${t.side} ${t.date}${t.note ? `, ${t.note}` : ''}`}
                 avatar={
                   <View style={[s.sideBadge, { backgroundColor: t.side === 'Buy' ? p.accentSoft : p.surface2 }]}>
                     <Text style={{ fontSize: 12, fontFamily: font.bold, color: t.side === 'Buy' ? p.accent : p.text2 }}>
@@ -371,7 +376,7 @@ export function HoldingScreen({ id }: { id: string }) {
                     </Text>
                   </View>
                 }
-                title={`${t.qty} @ ${figure(t.price, t.currency, ROW_ROOM)}`}
+                title={`${holdingLabel(h)} · ${figure(t.price, t.currency, ROW_ROOM)}`}
                 subtitle={`${t.date}${t.note ? ` · ${t.note}` : ''}`}
                 amount={
                   <MaybeHidden>

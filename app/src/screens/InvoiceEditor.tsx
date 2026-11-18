@@ -1,16 +1,18 @@
 /* Allfold — the invoice editor.
 
-   An invoice is money someone owes you: a person, an amount and a due date. It
-   is the mirror of a planned payment, which is why it lives in the same sheet
-   family and reads the same way — but it is one debt, not a repeating schedule,
-   so it has a due date rather than a frequency.
+   An invoice is a debt between you and someone else: a person, an amount and a
+   due date. It is the mirror of a planned payment, which is why it lives in the
+   same sheet family and reads the same way — but it is one debt, not a repeating
+   schedule, so it has a due date rather than a frequency.
 
-   The amount is entered as a positive number and stored positive: an invoice is
-   what you are owed. There is no Type field, because a negative invoice would be
-   a bill you owe, and that belongs in planned payments.
+   It runs either way. "Money in" is an invoice you raise — someone owes you and
+   will pay. "Money out" is a one-off bill you owe someone else. The direction is
+   a dropdown rather than a sign on the amount: the amount is always the size of
+   the debt, and the direction says which way it runs, so there is one sign
+   convention and one field that can never disagree with it.
 
    The currency matters here as much as anywhere: a pound invoice and a naira
-   invoice are two debts, and the "who owes me" total is shown per currency. */
+   invoice are two debts, and the total is shown per currency and per direction. */
 
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
@@ -22,11 +24,34 @@ import { Button, Choice, DateField, DeleteButton, Field, FieldGroup, ListPicker,
 import { Text } from '../ui/Text';
 import { type } from '../ui/theme';
 import { saveFile } from '../ui/download';
-import { invoicesOf, ymd } from '../logic/finance';
+import { invoiceDirection, invoicesOf, ymd } from '../logic/finance';
 import { invoicePdf, invoicePdfFilename } from '../logic/invoicePdf';
 import { invoiceCsvBytes, invoiceCsvFilename } from '../logic/invoiceCsv';
 import { INVOICE_DETAIL_GROUPS, cleanInvoiceDetails } from '../logic/invoiceDetails';
-import type { CurrencyCode, Invoice, InvoiceDetailKey } from '../types';
+import type { CurrencyCode, Invoice, InvoiceDetailKey, InvoiceDirection } from '../types';
+
+/** The two directions, as a dropdown. `'in'` is first and is the default, so an
+    ordinary invoice — money owed to you — is what the form opens on. */
+const DIRECTION_OPTIONS = [
+  { value: 'in', label: 'Money in', hint: 'Someone owes you' },
+  { value: 'out', label: 'Money out', hint: 'You owe someone' },
+] as const;
+
+/** The words the whole form reads from, so no label is retyped and two of them
+    cannot drift. `in` is money coming to you; `out` is money leaving. */
+function wordsFor(direction: InvoiceDirection) {
+  const incoming = direction === 'in';
+  return {
+    who: incoming ? 'Who owes you' : 'Who you owe',
+    whoPlaceholder: incoming ? 'e.g. Acme Design Co' : 'e.g. City Plumbing',
+    amount: incoming ? 'Amount owed' : 'Amount you owe',
+    settledLabel: incoming ? 'Received?' : 'Paid?',
+    outstanding: incoming ? 'Still owed' : 'Still to pay',
+    settledWord: incoming ? 'Received' : 'Paid',
+    settledOn: incoming ? 'Received on' : 'Paid on',
+    settledOnPlaceholder: incoming ? 'Pick the day it came in' : 'Pick the day you paid',
+  };
+}
 
 export function InvoiceEditor({ id }: { id?: string }) {
   const app = useApp();
@@ -37,6 +62,8 @@ export function InvoiceEditor({ id }: { id?: string }) {
   const [payee, setPayee] = useState(existing?.payee ?? '');
   const [amount, setAmount] = useState(existing ? String(existing.amount) : '');
   const [currency, setCurrency] = useState<CurrencyCode>(existing?.currency ?? app.primaryCurrency);
+  // Absent on an old invoice means incoming, which is what it always was.
+  const [direction, setDirection] = useState<InvoiceDirection>(existing ? invoiceDirection(existing) : 'in');
   const [due, setDue] = useState(existing?.due ?? ymd(app.data.today));
   const [note, setNote] = useState(existing?.note ?? '');
   // The optional details, keyed by field. Held as a plain map of strings so a
@@ -71,6 +98,9 @@ export function InvoiceEditor({ id }: { id?: string }) {
       payee,
       amount: parsed,
       currency,
+      // Carried only when outgoing, so the exported file matches what saving
+      // would store — an incoming invoice has no direction key.
+      ...(direction === 'out' ? { direction: 'out' as const } : {}),
       due,
       note,
       ...(clean ? { details: clean } : {}),
@@ -107,7 +137,7 @@ export function InvoiceEditor({ id }: { id?: string }) {
       setError('Enter a name, an amount greater than zero, and a due date.');
       return;
     }
-    const fields = { payee, amount: parsed, currency, due, note, details: cleanInvoiceDetails(details) };
+    const fields = { payee, amount: parsed, currency, direction, due, note, details: cleanInvoiceDetails(details) };
     const written = existing ? app.editInvoice(existing.id, fields) : app.addInvoice(fields);
     if (!written.ok) {
       setError(written.error);
@@ -141,22 +171,43 @@ export function InvoiceEditor({ id }: { id?: string }) {
     nav.back();
   };
 
+  const words = wordsFor(direction);
+
   return (
     <Sheet
       onClose={() => nav.back()}
       title={existing ? 'Edit invoice' : 'Add invoice'}
-      subtitle="Money someone owes you. Shown beside your planned payments."
+      subtitle={
+        direction === 'in'
+          ? 'Money coming to you. Shown beside your planned payments.'
+          : 'Money you are paying someone. Shown beside your planned payments.'
+      }
     >
-      <Field label="Who owes you">
+      {/* Which way the debt runs. A dropdown, and the first field, because it
+          decides what every label below says and which list the invoice lands
+          in. The amount stays positive either way; this is the only thing that
+          says which way the money moves. */}
+      <Field label="Direction">
+        <ListPicker
+          options={DIRECTION_OPTIONS}
+          value={direction}
+          onChange={(v) => setDirection(v as InvoiceDirection)}
+          placeholder="Money in or money out"
+          searchPlaceholder="Search"
+          accessibilityLabel="Invoice direction"
+        />
+      </Field>
+
+      <Field label={words.who}>
         <TextField
           value={payee}
           onChangeText={setPayee}
-          placeholder="e.g. Acme Design Co"
+          placeholder={words.whoPlaceholder}
           autoFocus={!existing}
         />
       </Field>
 
-      <Field label="Amount owed">
+      <Field label={words.amount}>
         <TextField value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" />
       </Field>
 
@@ -180,11 +231,11 @@ export function InvoiceEditor({ id }: { id?: string }) {
         />
       </Field>
 
-      <Field label="Paid?">
+      <Field label={words.settledLabel}>
         <Choice
           options={[
-            { value: 'Owed', label: 'Still owed' },
-            { value: 'Paid', label: 'Paid' },
+            { value: 'Owed', label: words.outstanding },
+            { value: 'Paid', label: words.settledWord },
           ]}
           value={settled ? 'Paid' : 'Owed'}
           onChange={(v) => setSettled(v === 'Paid')}
@@ -192,12 +243,12 @@ export function InvoiceEditor({ id }: { id?: string }) {
       </Field>
 
       {settled ? (
-        <Field label="Paid on">
+        <Field label={words.settledOn}>
           <DateField
             value={paidDate}
             onChange={setPaidDate}
-            placeholder="Pick the day it came in"
-            accessibilityLabel="Paid on"
+            placeholder={words.settledOnPlaceholder}
+            accessibilityLabel={words.settledOn}
           />
         </Field>
       ) : null}
@@ -243,7 +294,9 @@ export function InvoiceEditor({ id }: { id?: string }) {
       <Text style={[s.hint, { color: p.text2 }]}>
         {settled
           ? 'Recorded as settled, so it is kept for the record and no longer chased.'
-          : 'Left outstanding, so it counts towards what you are owed until you mark it paid.'}
+          : direction === 'in'
+            ? 'Left outstanding, so it counts towards what you are owed until you mark it received.'
+            : 'Left outstanding, so it counts towards what you owe until you mark it paid.'}
       </Text>
 
       {error ? <Notice message={error} /> : null}

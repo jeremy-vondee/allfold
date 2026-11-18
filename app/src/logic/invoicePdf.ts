@@ -353,6 +353,14 @@ export function invoicePdf(invoice: Invoice, opts: InvoicePdfOptions = {}): Uint
   const issuer = (opts.issuer ?? '').trim();
   const c = new Content();
 
+  // Which way the debt runs decides the words on the document. An incoming
+  // invoice is one you raised — "amount due", "owed by" the person below. An
+  // outgoing one is a bill you were given — "amount you owe", "owed to" the
+  // person you are paying. The amount is positive either way; only the wording
+  // moves. An absent direction is incoming, which is what every invoice was
+  // before direction existed.
+  const outgoing = invoice.direction === 'out';
+
   // Header: the word INVOICE, and the issuer beneath it when they gave a name.
   c.show(LEFT, 786, 'INVOICE', 22, 'F2', BRAND);
   if (issuer) c.show(LEFT, 768, issuer, 11, 'F1', GREY);
@@ -360,20 +368,25 @@ export function invoicePdf(invoice: Invoice, opts: InvoicePdfOptions = {}): Uint
   c.rule(LEFT, 748, RIGHT, RULE, 1);
 
   // The amount, the thing the document is about.
-  c.show(LEFT, 714, 'AMOUNT DUE', 9, 'F1', GREY);
+  c.show(LEFT, 714, outgoing ? 'AMOUNT YOU OWE' : 'AMOUNT DUE', 9, 'F1', GREY);
   c.show(LEFT, 682, amountText(invoice.amount, invoice.currency), 28, 'F2', BRAND);
   c.rule(LEFT, 660, RIGHT, RULE, 0.8);
 
-  // Who owes it.
-  c.show(LEFT, 634, 'OWED BY', 9, 'F1', GREY);
+  // Who owes it — the person below owes you (in), or you owe them (out).
+  c.show(LEFT, 634, outgoing ? 'OWED TO' : 'OWED BY', 9, 'F1', GREY);
   c.show(LEFT, 612, invoice.payee, 16, 'F2', INK);
 
   // Due date and status, in two columns.
   const mid = LEFT + 250;
+  const status = invoice.paid
+    ? `Paid ${invoice.paid}`
+    : outgoing
+      ? 'To pay'
+      : 'Outstanding';
   c.show(LEFT, 576, 'DUE DATE', 9, 'F1', GREY);
   c.show(LEFT, 558, invoice.due, 12, 'F1', INK);
   c.show(mid, 576, 'STATUS', 9, 'F1', GREY);
-  c.show(mid, 558, invoice.paid ? `Paid ${invoice.paid}` : 'Outstanding', 12, 'F1', invoice.paid ? GREY : INK);
+  c.show(mid, 558, status, 12, 'F1', invoice.paid ? GREY : INK);
 
   // The note, wrapped, when there is one.
   let y = 532;

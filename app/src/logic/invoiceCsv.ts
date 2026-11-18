@@ -14,13 +14,18 @@
       pair; a human reading the file still sees both.
     - `status` ("Outstanding"/"Paid") sits beside the raw `paid` date, not instead
       of it. The word is what a person reads; the date is what a formula sorts.
+    - `direction` ("in"/"out") is its own column, beside the amount. The amount is
+      always positive and the direction says which way the debt runs, so a
+      spreadsheet can split "owed to me" from "I owe" without reading a sign — the
+      same one-convention rule the rest of the app follows. An incoming invoice
+      writes "in", which is what an absent direction means.
 
     The optional "more details" (an invoice number, the customer's email, the
     payment terms) are the last columns, in the same order the editor shows them
     and the PDF prints them. A simple invoice leaves them all empty, so the file
     is still one row of the facts the user gave — nothing is invented to fill a
     column. */
-import { csvBytes, csvText } from './csv.ts';
+import { csvBytes } from './csv.ts';
 import { INVOICE_DETAIL_FIELDS } from '../types.ts';
 import type { Invoice } from '../types.ts';
 
@@ -28,7 +33,7 @@ import type { Invoice } from '../types.ts';
     The base facts come first, then every optional detail field, in the spec's
     order — so the two halves cannot fall out of step with the editor. */
 export const INVOICE_CSV_HEADERS = [
-  'payee', 'amount', 'currency', 'due', 'paid', 'status', 'note', ...INVOICE_DETAIL_FIELDS,
+  'payee', 'amount', 'currency', 'direction', 'due', 'paid', 'status', 'note', ...INVOICE_DETAIL_FIELDS,
 ] as const;
 
 /** One invoice as a row of cells, in header order. */
@@ -37,18 +42,15 @@ function row(i: Invoice): (string | number)[] {
     i.payee,
     i.amount,
     i.currency,
+    // Written as the word, not left blank, so every row says which way it runs
+    // and a spreadsheet can filter on it without knowing the default.
+    i.direction === 'out' ? 'out' : 'in',
     i.due,
     i.paid ?? '',
     i.paid ? 'Paid' : 'Outstanding',
     i.note,
     ...INVOICE_DETAIL_FIELDS.map((key) => i.details?.[key] ?? ''),
   ];
-}
-
-/** One invoice as a CSV table, header and all — the bare text, no BOM, so it
-    round-trips through `parseCsv` (the tests rely on that). */
-export function invoiceCsvText(invoice: Invoice): string {
-  return csvText(INVOICE_CSV_HEADERS, [row(invoice)]);
 }
 
 /** The bytes to download: the table with CRLF rows. UTF-8, no byte-order mark —

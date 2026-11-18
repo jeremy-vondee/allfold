@@ -19,6 +19,7 @@ import {
   portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet,
   totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
   walletHasPie, walletTotal, walletValue, walletValueByCurrency, ymd, daysInMonth, UNCLASSIFIED_SECTOR, CUSTOM_MAX,
+  invoiceDirection, invoicesDue, invoicesOwed, invoicesPayable, invoicesSettled, invoicesSettledIn,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
@@ -1082,6 +1083,27 @@ test('holdingsByKind groups by kind, largest group first, with no empty group', 
   }
 });
 
+test('excluding a holding does not move its group', () => {
+  // The toggle used to change the figure the list was sorted by, so a group
+  // jumped out from under the finger that tapped the row inside it. The order
+  // reads every holding; only the heading figure reads the counted set.
+  const before = holdingsByKind(data).map((g) => g.kind);
+  const biggest = holdingsByKind(data)[0];
+  const victim = biggest.holdings[0];
+  const after = holdingsByKind({
+    ...data,
+    holdings: data.holdings.map((h) => (h.id === victim.id ? { ...h, excluded: true } : h)),
+  }).map((g) => g.kind);
+  assert.deepEqual(after, before, 'the group order is unchanged by excluding a row');
+
+  // And the heading figure does drop, so the count still tells the truth.
+  const counted = holdingsByKind({
+    ...data,
+    holdings: data.holdings.map((h) => (h.id === victim.id ? { ...h, excluded: true } : h)),
+  }).find((g) => g.kind === biggest.kind);
+  assert.ok(counted.value < biggest.value, 'the counted total falls');
+});
+
 test('a kind with one holding is still its own group', () => {
   const single = {
     id: 'h_crypto', accountId: data.accounts[0].id, kind: 'Crypto', symbol: 'BTC',
@@ -1150,4 +1172,56 @@ test('the demo cash account balance includes the interest it has posted', () => 
   // the credited amount, to the penny.
   const base = 411.4;
   assert.ok(Math.abs(account.balance - (base + credited)) < 0.005, 'balance is base plus posted interest');
+});
+
+/* ---------------- invoice direction ---------------- */
+
+test('an invoice with no direction is money owed to you', () => {
+  assert.equal(invoiceDirection({ id: 'i', payee: 'A', amount: 1, currency: 'GBP', due: '2026-01-01', note: '' }), 'in');
+  assert.equal(invoiceDirection({ id: 'i', payee: 'A', amount: 1, currency: 'GBP', due: '2026-01-01', note: '', direction: 'in' }), 'in');
+  assert.equal(invoiceDirection({ id: 'i', payee: 'A', amount: 1, currency: 'GBP', due: '2026-01-01', note: '', direction: 'out' }), 'out');
+});
+
+test('owed-to-you and you-owe are read from the same list, split by direction', () => {
+  const d = {
+    ...data,
+    invoices: [
+      { id: 'a', payee: 'Acme', amount: 100, currency: 'GBP', due: '2026-11-20', note: '' },
+      { id: 'b', payee: 'Plumber', amount: 250, currency: 'GBP', due: '2026-11-10', note: '', direction: 'out' },
+      { id: 'c', payee: 'Old client', amount: 40, currency: 'GBP', due: '2026-10-01', paid: '2026-10-01', note: '' },
+      { id: 'd', payee: 'Old supplier', amount: 60, currency: 'GBP', due: '2026-09-01', paid: '2026-09-02', note: '', direction: 'out' },
+    ],
+  };
+  assert.deepEqual(invoicesOwed(d).map((i) => i.id), ['a']);
+  assert.deepEqual(invoicesPayable(d).map((i) => i.id), ['b']);
+  assert.deepEqual(invoicesSettled(d).map((i) => i.id), ['c']);
+  assert.deepEqual(invoicesSettledIn(d, 'out').map((i) => i.id), ['d']);
+});
+
+test('the two directions are never netted into one figure', () => {
+  // A debt you owe does not cancel a debt owed to you: netting them would hide a
+  // bill behind a credit. Each direction is its own total, per currency.
+  const d = {
+    ...data,
+    invoices: [
+      { id: 'a', payee: 'Acme', amount: 100, currency: 'GBP', due: '2026-11-20', note: '' },
+      { id: 'b', payee: 'Plumber', amount: 250, currency: 'GBP', due: '2026-11-10', note: '', direction: 'out' },
+    ],
+  };
+  const incoming = invoicesDue(d, 'in');
+  const outgoing = invoicesDue(d, 'out');
+  assert.equal(incoming.reduce((s, i) => s + i.amount, 0), 100);
+  assert.equal(outgoing.reduce((s, i) => s + i.amount, 0), 250);
+});
+
+test('each direction is soonest-due first, overdue not separated out', () => {
+  const d = {
+    ...data,
+    invoices: [
+      { id: 'later', payee: 'B', amount: 1, currency: 'GBP', due: '2026-12-01', note: '' },
+      { id: 'overdue', payee: 'A', amount: 1, currency: 'GBP', due: '2026-10-01', note: '' },
+      { id: 'soon', payee: 'C', amount: 1, currency: 'GBP', due: '2026-11-15', note: '' },
+    ],
+  };
+  assert.deepEqual(invoicesOwed(d).map((i) => i.id), ['overdue', 'soon', 'later']);
 });

@@ -99,6 +99,25 @@ export function resolveSize(fields: SizeFields, anchor: SizeAnchor, rate = 1): S
   return fields;
 }
 
+/** The price a buy implies, in the instrument's currency.
+
+    A buy entered by hand has two facts the user knows — what they spent and how
+    many shares they got — and the price is what those two imply:
+
+        amount = qty × price × rate   ⟹   price = amount / (qty × rate)
+
+    This is the one place that derivation lives, so the amount and the shares stay
+    the facts and the price is always read back from them. Returns '' when it
+    cannot be derived (no amount, no quantity, or a non-positive quantity), so the
+    caller shows a blank price rather than inventing one. */
+export function derivePrice(amount: string, qty: string, rate = 1): string {
+  const a = parse(amount);
+  const q = parse(qty);
+  const r = Number.isFinite(rate) && rate > 0 ? rate : 1;
+  if (a === undefined || q === undefined || q <= 0) return '';
+  return fmt(round(a / (q * r), 4));
+}
+
 /* ---- Position sizing (the holding form) ----------------------------------
 
    The holding form's four boxes are not the trade form's three. A holding has a

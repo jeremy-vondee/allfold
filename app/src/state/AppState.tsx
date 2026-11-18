@@ -42,6 +42,7 @@ import {
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
   deleteHolding as deleteHoldingOp, deleteInvoice as deleteInvoiceOp, deletePlanned as deletePlannedOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
   recordTrade as recordTradeOp,
+  editTrade as editTradeOp, deleteTrade as deleteTradeOp,
   deleteWallet as deleteWalletOp,
   editInvoice as editInvoiceOp,
   editPlanned as editPlannedOp,
@@ -60,6 +61,7 @@ import {
   type PieInput,
   type PlannedInput, type PlannedPatch,
   type TradeInput,
+  type TradePatch,
   type Result, type TransactionInput, type TransactionPatch, type TransferInput, type TransferPatch,
   type ImportBatch,
   type WalletInput,
@@ -216,6 +218,11 @@ interface AppState {
   /** Record a buy or a sell: moves the account's cash and the position together,
       and keeps the trade as history. */
   recordTrade: (input: TradeInput) => Result;
+  /** Change a recorded trade: the cash moves by the difference and the position
+      is rebuilt from the trades. */
+  editTrade: (id: string, patch: TradePatch) => Result;
+  /** Remove a recorded trade, giving the cash back and rebuilding the position. */
+  deleteTrade: (id: string) => Result;
 
   /** Create a pie: its investment wallet, the account the slices sit in, and the
       slices themselves, all in one step. The slices start unfunded. */
@@ -816,6 +823,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       apply((d) => updateHoldingOp(d, id, patch, { asOf: ymd(data.today), fallbackStart: `${data.today.getFullYear()}-01-01` })),
     deleteHolding: (id) => apply((d) => deleteHoldingOp(d, id)),
     recordTrade: (input) => apply((d) => recordTradeOp(d, input)),
+    editTrade: (id, patch) => apply((d) => editTradeOp(d, id, patch)),
+    deleteTrade: (id) => apply((d) => deleteTradeOp(d, id)),
 
     createPie: (input) => apply((d) => createPieOp(d, input)),
     setPieTargets: (weights) => apply((d) => setPieTargetsOp(d, weights)),

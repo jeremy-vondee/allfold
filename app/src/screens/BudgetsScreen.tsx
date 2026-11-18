@@ -18,7 +18,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, categoryName, daysUntil, goalContributionsOf, goalsOf, invoicesOwed, invoicesSettled, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
+import { categoryById, categoryName, daysUntil, goalContributionsOf, goalsOf, invoicesOwed, invoicesPayable, invoicesSettled, invoicesSettledIn, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
 import { describeGoalDue, goalsWithProgress } from '../logic/goals';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
@@ -39,11 +39,17 @@ export function BudgetsScreen() {
   // The payments due inside the forecast window, each shown in its own currency.
   const upcoming = plannedFor(data);
 
-  // Money owed to the user. The debts are shown per currency, never summed
-  // across them, and the soonest (and any overdue) come first.
+  // Money owed to the user, and money the user owes. The two are kept apart —
+  // never netted into one figure — because a debt you owe does not cancel a debt
+  // owed to you, and hiding one behind the other is how a bill gets forgotten.
+  // Each is shown per currency, never summed across them, soonest (and overdue)
+  // first.
   const owed = invoicesOwed(data);
   const settled = invoicesSettled(data);
   const owedIn = owedCurrencies(data, owed);
+  const payable = invoicesPayable(data);
+  const payableSettled = invoicesSettledIn(data, 'out');
+  const payableIn = owedCurrencies(data, payable);
 
   // The goals, each with its bar and its monthly figure, in the order they are
   // held. Read from the same module the goal's own screen uses.
@@ -188,7 +194,7 @@ export function BudgetsScreen() {
       )}
 
       <SectionHead
-        title="INVOICES"
+        title="OWED TO YOU"
         action="Add"
         onAction={() => nav.push({ name: 'editInvoice', id: 'new' })}
       />
@@ -201,7 +207,7 @@ export function BudgetsScreen() {
             const overdue = forCode.filter((i) => isOverdue(i, data.today)).length;
             return (
               <View key={code} style={[s.owedPill, { backgroundColor: p.surface2 }]}>
-                <Text style={[s.owedLabel, { color: p.text2 }]}>OWED · {code}</Text>
+                <Text style={[s.owedLabel, { color: p.text2 }]}>OWED TO YOU · {code}</Text>
                 <Figure text={figure(owedTotal(forCode), code, ROW_ROOM)} style={[s.owedValue, { color: p.pos }]} numberOfLines={1} />
                 {overdue > 0 ? (
                   <Text style={[s.owedLabel, { color: p.neg }]}>
@@ -216,8 +222,8 @@ export function BudgetsScreen() {
       <Card>
         {owed.length === 0 && settled.length === 0 ? (
           <Text style={{ color: p.text2, fontSize: type.label }}>
-            Nothing owed right now. Add an invoice to keep track of who owes you and when
-            it is due.
+            Nothing owed to you right now. Add an invoice to keep track of who owes you
+            and when it is due.
           </Text>
         ) : (
           <>
@@ -258,7 +264,7 @@ export function BudgetsScreen() {
             ) : null}
             <CappedList
               items={settled}
-              moreLabel="settled invoice"
+              moreLabel="invoice"
               render={(inv, i) => (
                 <Row
                   key={inv.id}
@@ -280,6 +286,93 @@ export function BudgetsScreen() {
         )}
         <Button
           label="Add an invoice"
+          variant="ghost"
+          onPress={() => nav.push({ name: 'editInvoice', id: 'new' })}
+        />
+      </Card>
+
+      <SectionHead title="YOU OWE" />
+      {/* The mirror of "owed to you": a one-off bill, in its own currencies and
+          never netted against what you are owed. Kept as its own section so a
+          bill you must pay is not buried under the debts coming to you. */}
+      {payableIn.length > 0 ? (
+        <View style={s.owedStrip}>
+          {payableIn.map((code) => {
+            const forCode = payable.filter((i) => i.currency === code);
+            const overdue = forCode.filter((i) => isOverdue(i, data.today)).length;
+            return (
+              <View key={code} style={[s.owedPill, { backgroundColor: p.surface2 }]}>
+                <Text style={[s.owedLabel, { color: p.text2 }]}>YOU OWE · {code}</Text>
+                <Figure text={figure(owedTotal(forCode), code, ROW_ROOM)} style={[s.owedValue, { color: p.neg }]} numberOfLines={1} />
+                {overdue > 0 ? (
+                  <Text style={[s.owedLabel, { color: p.neg }]}>
+                    {overdue} overdue
+                  </Text>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+      <Card>
+        {payable.length === 0 && payableSettled.length === 0 ? (
+          <Text style={{ color: p.text2, fontSize: type.label }}>
+            Nothing to pay right now. Add an invoice and set it to money out to keep
+            track of a bill you owe someone.
+          </Text>
+        ) : (
+          <>
+            {payable.map((inv, i) => {
+              const late = isOverdue(inv, data.today);
+              const days = daysUntil(inv.due, data.today);
+              return (
+                <Row
+                  key={inv.id}
+                  last={i === payable.length - 1 && payableSettled.length === 0}
+                  onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
+                  avatar={<Avatar label={late ? '⚠️' : '🧾'} />}
+                  title={inv.payee}
+                  subtitle={
+                    late
+                      ? `Overdue · due ${inv.due}`
+                      : days === 0
+                        ? `Due today · ${inv.due}`
+                        : `Due in ${days} ${days === 1 ? 'day' : 'days'} · ${inv.due}`
+                  }
+                  amount={
+                    <Figure
+                      text={figure(inv.amount, inv.currency, ROW_ROOM)}
+                      style={{ fontFamily: font.bold, fontSize: type.body, color: late ? p.neg : p.text }}
+                    />
+                  }
+                />
+              );
+            })}
+            {payableSettled.length > 0 ? (
+              <Text style={[s.settledHead, { color: p.text2 }]}>
+                SETTLED
+              </Text>
+            ) : null}
+            {payableSettled.map((inv, i) => (
+              <Row
+                key={inv.id}
+                last={i === payableSettled.length - 1}
+                onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
+                avatar={<Avatar label="✅" />}
+                title={inv.payee}
+                subtitle={`Paid ${inv.paid} · due ${inv.due}`}
+                amount={
+                  <Figure
+                    text={figure(inv.amount, inv.currency, ROW_ROOM)}
+                    style={{ fontFamily: font.bold, fontSize: type.body, color: p.text2 }}
+                  />
+                }
+              />
+            ))}
+          </>
+        )}
+        <Button
+          label="Add a bill"
           variant="ghost"
           onPress={() => nav.push({ name: 'editInvoice', id: 'new' })}
         />

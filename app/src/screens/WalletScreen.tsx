@@ -12,7 +12,7 @@ import { StyleSheet, View } from 'react-native';
 import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Avatar, CappedList, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead, Tag, Toggle,
+  Avatar, CappedList, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead, Toggle,
 } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
@@ -159,8 +159,7 @@ export function WalletScreen({ id }: { id: string }) {
               avatar={<Avatar label={a.emoji} />}
               title={a.name}
               subtitle={`${a.type} · ${a.currency}`}
-              titlePill={a.excluded ? <Tag label="Not counted" /> : undefined}
-              amount={<AmountText text={figure(worth, a.currency, ROW_ROOM)} />}
+              amount={<AmountText text={figure(worth, a.currency, ROW_ROOM)} dim={a.excluded} />}
               amountSub={
                 a.currency !== cur ? (
                   <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
@@ -173,7 +172,7 @@ export function WalletScreen({ id }: { id: string }) {
                   <Toggle
                     on={!a.excluded}
                     onPress={() => app.updateAccount(a.id, { excluded: !a.excluded })}
-                    accessibilityLabel={`${a.name} counted in totals`}
+                    accessibilityLabel={`Include ${a.name} in totals`}
                   />
                   <Text style={[s.chev, { color: p.text3 }]}>›</Text>
                 </View>

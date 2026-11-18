@@ -1,0 +1,20 @@
+# Allfold FX proxy — Cloudflare Worker config.
+#
+# Deploy with:  npx wrangler deploy        (from worker/)
+# Local test:   npx wrangler dev           (serves on http://localhost:8787)
+#
+# No account_id or route is committed: this repo is public, and the account is
+# the owner's. Wrangler picks the account up from `wrangler login`. When a custom
+# domain is ready, add it under `routes` rather than hard-coding one here.
+
+name = "allfold-fx-proxy"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# The Worker only uses the standard fetch and Cache APIs, so no bindings, KV or
+# Durable Objects are needed — it stays comfortably inside the free tier
+# (100,000 requests/day, no per-second limit). One edge cache entry per minute
+# means N viewers cost one upstream rebuild per minute, not N.
+
+[observability]
+enabled = true

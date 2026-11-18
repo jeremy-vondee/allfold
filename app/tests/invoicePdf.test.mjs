@@ -95,6 +95,22 @@ test('a settled invoice says so, an owed one says outstanding', () => {
   assert.ok(owed.includes('Outstanding'), 'an unpaid invoice reads outstanding');
 });
 
+test('an outgoing invoice flips the wording to what you owe', () => {
+  // An invoice you are paying is the mirror of one you raised: the person is owed
+  // to, not owed by, and an unsettled one reads "to pay". The amount is the same
+  // positive figure in both.
+  const s = asLatin1(invoicePdf({ ...invoice, direction: 'out' }));
+  assert.ok(s.includes('AMOUNT YOU OWE'), 'the amount reads as a bill, not a receivable');
+  assert.ok(s.includes('OWED TO'), 'the person is who you pay, not who pays you');
+  assert.ok(s.includes('To pay'), 'an unsettled outgoing invoice is still to pay');
+  assert.ok(!s.includes('OWED BY'), 'the incoming wording is gone');
+  assert.ok(!s.includes('Outstanding'), 'and so is the incoming status word');
+  assert.ok(s.includes('1,250.50'), 'the amount is unchanged and still positive');
+  // An absent direction is incoming, which is what every invoice was before.
+  const incoming = asLatin1(invoicePdf(invoice));
+  assert.ok(incoming.includes('AMOUNT DUE') && incoming.includes('OWED BY'));
+});
+
 test('an issuer is optional', () => {
   const withName = asLatin1(invoicePdf(invoice, { issuer: 'Jeremy Vondee' }));
   assert.ok(withName.includes('Jeremy Vondee'));

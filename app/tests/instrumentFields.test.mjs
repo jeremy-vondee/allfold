@@ -13,7 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { QUOTED_KINDS, SECTOR_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, isQuotedKind, kindTitleCase } from '../src/logic/instrumentFields.ts';
+import { DIVIDEND_KINDS, QUOTED_KINDS, SECTOR_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, isQuotedKind, kindTitleCase, paysDividends, unitNoun } from '../src/logic/instrumentFields.ts';
 
 const KINDS = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill'];
 
@@ -65,6 +65,17 @@ test('a holding reads as its ticker, or its name when it is not tickered', () =>
   assert.equal(holdingLabel({ kind: 'Fixed deposit', symbol: 'My deposit', name: 'My deposit' }), 'My deposit');
 });
 
+test('a position counts in shares when it is an equity, units otherwise', () => {
+  // The form label the user reads. A share and an ETF are both "Shares" — the
+  // word a holder uses for either — while a coin and a money-market line are
+  // "Units". The label lives in one function so the holding form, the trade form
+  // and the holding screen cannot drift apart about what the figure counts.
+  assert.equal(unitNoun('Stock'), 'Shares');
+  assert.equal(unitNoun('ETF'), 'Shares');
+  assert.equal(unitNoun('Crypto'), 'Units');
+  assert.equal(unitNoun('Money market'), 'Units');
+});
+
 test('a mutual fund is entered by amount alone, with no unit fields', () => {
   // A saver knows what they put in, not how many units it bought, so the
   // quantity and the two prices are not asked for. The amount and the rate are.
@@ -105,6 +116,15 @@ test('a quoted instrument is sized by quantity and price; a term is not', () => 
 
 test('the sector kinds are exactly the equity kinds', () => {
   assert.deepEqual([...SECTOR_KINDS].sort(), ['ETF', 'Fund', 'Stock']);
+});
+
+test('a dividend applies to a share and an ETF, and nothing else', () => {
+  // The card used to be gated on `kind === 'Stock'`, which hid it for every
+  // distributing ETF — VUSA and the rest pay a dividend like a share does.
+  assert.deepEqual([...DIVIDEND_KINDS], ['Stock', 'ETF']);
+  for (const kind of KINDS) {
+    assert.equal(paysDividends(kind), ['Stock', 'ETF'].includes(kind), kind);
+  }
 });
 
 test('a title names the kind, keeping an acronym upper-case', () => {

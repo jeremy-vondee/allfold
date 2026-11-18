@@ -256,8 +256,20 @@ export function WalletsScreen() {
     millions is a long string, and it shrinks rather than spilling out of the row.
 
     Rendered as a Figure so it hides itself when figures are hidden; callers put
-    it straight into a Row's amount slot, which no longer blurs on their behalf. */
-export function AmountText({ text, size = type.body }: { text: string; size?: number }) {
+    it straight into a Row's amount slot, which no longer blurs on their behalf.
+
+    `dim` de-emphasises the figure without hiding it: a row left out of the totals
+    still shows what it is worth, just not at the strength of the rows that count,
+    so the switch that excludes it has a visible effect where it sits. */
+export function AmountText({
+  text,
+  size = type.body,
+  dim = false,
+}: {
+  text: string;
+  size?: number;
+  dim?: boolean;
+}) {
   const { palette: p } = useTheme();
   const chars = text.length;
   const shrink = chars > 16 ? 0.72 : chars > 13 ? 0.85 : 1;
@@ -268,7 +280,7 @@ export function AmountText({ text, size = type.body }: { text: string; size?: nu
       style={{
         fontSize: size * shrink,
         fontFamily: font.bold,
-        color: p.text,
+        color: dim ? p.text3 : p.text,
         fontVariant: ['tabular-nums'],
       }}
     />

@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import {
   addAccount, addAccountWithWallet, addCategory, addHolding, addInvoice, addPlanned, addTransaction, addTransfer, addWallet,
   createPie, deleteAccount, deleteCategory, deleteHolding, deleteInvoice, deletePlanned, deleteTransaction, deleteTransfer, deleteWallet,
-  editInvoice, editPlanned, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, settleInvoice, updateAccount,
+  editInvoice, editPlanned, editTrade, deleteTrade, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, settleInvoice, updateAccount,
   updateCategory, updateHolding, updateWallet,
   postDueInterest,
   importTransactions,
@@ -593,6 +593,133 @@ test('deleting a holding takes its trades with it', () => {
   assert.equal(next.trades.length, 0);
 });
 
+/* ---- editing and removing a recorded trade ---- */
+
+test('editing a buy moves the cash by the difference and re-averages the position', () => {
+  const d = fixture();
+  // A trade that bought 2 at 100 (cash -200), corrected to 2 at 130 (cash -260).
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy', qty: 2, price: 100,
+  })).data;
+  assert.equal(bal(traded, 'a_inv'), -200);
+  const id = traded.trades[0].id;
+  const next = ok(editTrade(traded, id, { price: 130 })).data;
+  assert.equal(bal(next, 'a_inv'), -260, 'only the 60 difference moves');
+  const h = next.holdings.find((x) => x.id === 'h_1');
+  // 2 pre-existing @100 plus 2 @130 = 4 @ 115.
+  assert.equal(h.qty, 4);
+  assert.equal(h.avg, 115);
+  assert.equal(next.trades[0].cash, -260);
+});
+
+test('editing a quantity rebuilds the position from the trades', () => {
+  const d = fixture();
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy', qty: 2, price: 100,
+  })).data;
+  const id = traded.trades[0].id;
+  const next = ok(editTrade(traded, id, { qty: 4 })).data;
+  const h = next.holdings.find((x) => x.id === 'h_1');
+  assert.equal(h.qty, 6, '2 held before plus 4 bought');
+  assert.equal(h.avg, (200 + 400) / 6);
+  assert.equal(bal(next, 'a_inv'), -400);
+});
+
+test('editing a sell recomputes its realised gain', () => {
+  const d = fixture();
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-02', side: 'Sell', qty: 1, price: 150, fee: 1,
+  })).data;
+  assert.equal(traded.trades[0].realised, 49);
+  const id = traded.trades[0].id;
+  const next = ok(editTrade(traded, id, { price: 160 })).data;
+  // (160 - 100) * 1 - 1 commission.
+  assert.equal(next.trades[0].realised, 59);
+  assert.equal(bal(next, 'a_inv'), 159);
+});
+
+test('an edited sell cannot exceed what was held before it', () => {
+  const d = fixture();
+  // h_1 holds 2. Sell 1 (the position is now 1), then edit that same sale.
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-02', side: 'Sell', qty: 1, price: 150,
+  })).data;
+  const id = traded.trades[0].id;
+  // 2 were held *before* the sale, so raising it to 2 is allowed...
+  assert.equal(editTrade(traded, id, { qty: 2 }).ok, true);
+  // ...but 3 is not, and the ceiling is the pre-sale figure, not the current one.
+  const r = editTrade(traded, id, { qty: 3 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /only hold 2/);
+});
+
+test('editing a trade to the other side moves the cash the other way', () => {
+  const d = fixture();
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy', qty: 1, price: 100,
+  })).data;
+  assert.equal(bal(traded, 'a_inv'), -100);
+  const id = traded.trades[0].id;
+  const next = ok(editTrade(traded, id, { side: 'Sell' })).data;
+  assert.equal(next.trades[0].side, 'Sell');
+  assert.equal(next.trades[0].cash, 100);
+  assert.equal(bal(next, 'a_inv'), 100, 'the buy is reversed and the sale applied');
+});
+
+test('an edit that clears the FX fee removes the field', () => {
+  const d = fixture();
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 2, price: 100,
+    fxFee: 0.24, fxRate: 0.8,
+    instrument: { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'USD' },
+  })).data;
+  const id = traded.trades[0].id;
+  const next = ok(editTrade(traded, id, { fxFee: null })).data;
+  assert.equal(next.trades[0].fxFee, undefined, 'cleared, not stored as zero');
+});
+
+test('editing a trade to a bad quantity is refused and changes nothing', () => {
+  const d = fixture();
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy', qty: 1, price: 100,
+  })).data;
+  const id = traded.trades[0].id;
+  const r = editTrade(traded, id, { qty: 0 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /quantity/i);
+  assert.equal(bal(traded, 'a_inv'), -100, 'the fixture is untouched');
+});
+
+test('deleting a trade gives the cash back and rebuilds the position', () => {
+  const d = fixture();
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-01', side: 'Buy', qty: 2, price: 130,
+  })).data;
+  assert.equal(bal(traded, 'a_inv'), -260);
+  const id = traded.trades[0].id;
+  const next = ok(deleteTrade(traded, id)).data;
+  assert.equal(next.trades.length, 0);
+  assert.equal(bal(next, 'a_inv'), 0, 'the cash the buy took is returned');
+  const h = next.holdings.find((x) => x.id === 'h_1');
+  assert.equal(h.qty, 2, 'back to the position the trades no longer explain');
+  assert.equal(h.avg, 100);
+});
+
+test('deleting a sale restores the units it took', () => {
+  const d = fixture();
+  const traded = ok(recordTrade(d, {
+    accountId: 'a_inv', holdingId: 'h_1', date: '2026-02-02', side: 'Sell', qty: 1, price: 150,
+  })).data;
+  assert.equal(traded.holdings[0].qty, 1);
+  const id = traded.trades[0].id;
+  const next = ok(deleteTrade(traded, id)).data;
+  assert.equal(next.trades.length, 0);
+  const h = next.holdings.find((x) => x.id === 'h_1');
+  assert.equal(h.qty, 2, 'the sold unit is back');
+  assert.equal(h.avg, 100);
+  assert.equal(bal(next, 'a_inv'), 0, 'the proceeds are taken back');
+});
+
 /* ---------------- categories ---------------- */
 
 test('adding a category adds it', () => {
@@ -1048,10 +1175,47 @@ test('adding an invoice records who owes, how much and when it is due', () => {
 
 test('an invoice refuses a zero or negative amount, a missing name and a missing due date', () => {
   assert.ok(!addInvoice(fixture(), { ...invoice, amount: 0 }).ok);
-  assert.ok(!addInvoice(fixture(), { ...invoice, amount: -100 }).ok, 'a debt you owe is a planned payment, not an invoice');
+  // A negative amount is refused in both directions: the amount is the size of
+  // the debt and `direction` says which way it runs, so a sign would be a second
+  // way of saying the same thing — and two ways can disagree.
+  assert.ok(!addInvoice(fixture(), { ...invoice, amount: -100 }).ok);
+  assert.ok(!addInvoice(fixture(), { ...invoice, amount: -100, direction: 'out' }).ok);
   assert.ok(!addInvoice(fixture(), { ...invoice, payee: '   ' }).ok);
   assert.ok(!addInvoice(fixture(), { ...invoice, due: '' }).ok);
   assert.ok(!addInvoice(fixture(), { ...invoice, currency: 'XYZ' }).ok);
+});
+
+test('an invoice records which way the debt runs, and defaults to incoming', () => {
+  // No direction given: money owed to you, stored as no direction key at all, so
+  // a new incoming invoice and one written before direction existed are the same
+  // shape.
+  const incoming = ok(addInvoice(fixture(), invoice)).data;
+  assert.equal(incoming.invoices[0].direction, undefined);
+  // An explicit 'in' is the same thing, not a second shape.
+  const explicitIn = ok(addInvoice(fixture(), { ...invoice, direction: 'in' })).data;
+  assert.equal(explicitIn.invoices[0].direction, undefined);
+  // 'out' is money you owe someone else, and is the only value stored.
+  const outgoing = ok(addInvoice(fixture(), { ...invoice, direction: 'out' })).data;
+  assert.equal(outgoing.invoices[0].direction, 'out');
+});
+
+test('an invoice refuses a direction that is not in or out', () => {
+  assert.ok(!addInvoice(fixture(), { ...invoice, direction: 'sideways' }).ok);
+});
+
+test('switching an invoice from money out back to money in drops the direction', () => {
+  // The trap: `invoiceFields` omits `direction` for 'in', so a plain spread merge
+  // would leave the old 'out' in place and the toggle could never be switched
+  // back. The key has to be deleted, like `excluded`.
+  let d = ok(addInvoice(fixture(), { ...invoice, direction: 'out' })).data;
+  const id = d.invoices[0].id;
+  assert.equal(d.invoices[0].direction, 'out');
+  d = ok(editInvoice(d, id, { direction: 'in' })).data;
+  assert.equal(d.invoices[0].direction, undefined, 'the stale out was not dropped');
+  // And it survives a save/load, so the fix is in the data and not only in memory.
+  const store = memoryStore();
+  saveData(store, d);
+  assert.equal(loadData(store).data.invoices[0].direction, undefined);
 });
 
 test('an invoice with no details stores none, so a simple invoice is unchanged', () => {
@@ -1127,6 +1291,19 @@ test('an invoice survives a save and load round-trip, settled or not', () => {
   assert.equal(owed.currency, 'NGN');
   assert.equal(owed.paid, undefined, 'an unsettled invoice stays unsettled through the round-trip');
   assert.equal(paid.paid, '2026-02-10', 'a settled invoice keeps its settlement day');
+});
+
+test('an outgoing invoice survives a save and load round-trip', () => {
+  const store = memoryStore();
+  let d = ok(addInvoice(fixture(), { ...invoice, payee: 'City Plumbing', direction: 'out' })).data;
+  d = ok(addInvoice(d, invoice)).data;
+  saveData(store, d);
+
+  const reloaded = loadData(store).data;
+  const outgoing = reloaded.invoices.find((i) => i.payee === 'City Plumbing');
+  const incoming = reloaded.invoices.find((i) => i.payee === 'Acme Design Co');
+  assert.equal(outgoing.direction, 'out', 'an outgoing invoice keeps its direction through the round-trip');
+  assert.equal(incoming.direction, undefined, 'an incoming invoice still stores no direction key');
 });
 
 test('a blob written before invoices existed loads with none, rather than failing', () => {
