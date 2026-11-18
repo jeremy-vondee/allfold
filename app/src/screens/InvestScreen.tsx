@@ -20,7 +20,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, CappedList, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead, Tag, Toggle } from '../ui/components';
+import { Avatar, CappedList, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
@@ -372,8 +372,7 @@ export function InvestScreen() {
                     avatar={<TickerBadge symbol={holdingLabel(h)} />}
                     title={holdingLabel(h)}
                     subtitle={[holdingLabel(h) !== h.name ? h.name : null, account?.name].filter(Boolean).join(' · ')}
-                    titlePill={h.excluded ? <Tag label="Not counted" /> : undefined}
-                    amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} />}
+                    amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} dim={h.excluded} />}
                     amountSub={
                       <MaybeHidden><Text style={{ fontSize: 12, color: (dPct ?? gain) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
                         {dPct !== undefined
@@ -387,7 +386,7 @@ export function InvestScreen() {
                         <Toggle
                           on={!h.excluded}
                           onPress={() => app.updateHolding(h.id, { excluded: !h.excluded })}
-                          accessibilityLabel={`${holdingLabel(h)} counted in totals`}
+                          accessibilityLabel={`Include ${holdingLabel(h)} in totals`}
                         />
                       </View>
                     }

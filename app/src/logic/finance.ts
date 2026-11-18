@@ -299,14 +299,23 @@ export interface AllocationSlice {
     so a group heading and its slice agree) so a section can be read at a glance
     without adding the rows up by eye.
 
-    Only kinds the user actually holds appear, and the order is by value, so the
-    largest exposure leads. A holding is never dropped: every one lands in the
-    group for its kind. */
+    Only kinds the user actually holds appear, and the order is by the group's
+    full value, so the largest exposure leads and a group never moves when a row
+    in it is excluded. A holding is never dropped: every one lands in the group
+    for its kind. */
 export interface HoldingGroup {
   kind: string;
   holdings: Holding[];
-  /** The group's total, in the display currency. */
+  /** The group's total, in the display currency — the counted holdings only, so
+      the heading agrees with the hero above it. */
   value: number;
+  /** Every holding in the group, counted or not. This orders the groups. Sorting
+      by the counted `value` instead made a group move the instant a row in it was
+      excluded — the toggle changed the very figure the list was sorted by, so the
+      group jumped out from under the finger that tapped it. The full value is
+      stable under exclusion, so the list holds still; the heading still reports
+      the counted figure. */
+  sortValue: number;
 }
 
 export function holdingsByKind(data: FinanceData): HoldingGroup[] {
@@ -326,8 +335,9 @@ export function holdingsByKind(data: FinanceData): HoldingGroup[] {
       kind,
       holdings,
       value: holdings.filter((h) => counted.has(h.id)).reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
+      sortValue: holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
     }))
-    .sort((a, b) => b.value - a.value);
+    .sort((a, b) => b.sortValue - a.sortValue);
 }
 
 /** The allocation pie, grouped by instrument kind.
