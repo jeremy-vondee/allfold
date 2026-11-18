@@ -17,7 +17,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { useTheme } from './ThemeProvider';
 import { Screen, TabBar } from './shell';
 import { ScreenFade } from './motion';
-import { useNav } from '../state/nav';
+import { useNav, type Tab } from '../state/nav';
 import { useApp } from '../state/AppState';
 import type { AccountType, CurrencyCode, HoldingKind } from '../types';
 import { WalletsScreen } from '../screens/WalletsScreen';
@@ -118,8 +118,23 @@ export function Root() {
   // it, and coming back must land on the sheet again, not on the tab behind it.
   const modalOnTop = !!route && isModalRoute(route.name);
   const baseRoute = modalOnTop ? (stack.length > 1 ? stack[stack.length - 2] : null) : route;
-  const pushed = baseRoute && !isModalRoute(baseRoute.name) ? renderPushed(baseRoute) : null;
+  const pushed = !!baseRoute && !isModalRoute(baseRoute.name);
   const modal = modalOnTop && route ? renderModal(route, back) : null;
+
+  // Every screen on the stack stays mounted; only the top one is shown and the
+  // ones beneath it are hidden, not unmounted. Unmounting the screen below a
+  // pushed screen rebuilt its DOM on return, so Back dropped the list back to the
+  // top — from a goal, an account, a wallet alike. Keeping the layer mounted
+  // leaves its scroll position where the user left it. The tab is the bottom
+  // layer, so returning to a tab is the same story. Modal editors are not layers:
+  // they are `Modal`s drawn over the frame, so the screen below them is simply the
+  // top layer here.
+  const nonModal = stack.filter((r) => !isModalRoute(r.name));
+  const layers = [
+    { key: `tab:${tab}`, node: tabBody(tab) },
+    ...nonModal.map((r, i) => ({ key: `${i}:${r.name}:${r.id}`, node: renderPushed(r) })),
+  ];
+  const topKey = layers[layers.length - 1].key;
 
   // A pushed screen is titled after what it shows; a tab after the tab. An
   // editor is a sheet, so it carries its own title and needs none here.
@@ -148,22 +163,19 @@ export function Root() {
       <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
         {/* Screen renders the app bar outside the hide-figures blur, so the eye
             stays tappable. See ui/shell.tsx. */}
-        <Screen title={meta.title} sub={meta.sub} back={!!pushed}>
+        <Screen title={meta.title} sub={meta.sub} back={pushed}>
           {/* The body fades and lifts when the place changes — a tab switch, or a
               screen pushed or popped — so navigation reads as movement rather
-              than an instant swap. Keyed on the *base* route, so opening an
-              editor (a sheet over the screen below it) does not replay the
-              transition behind the sheet. */}
-          <ScreenFade trigger={pushed ? `${baseRoute!.name}:${baseRoute!.id}` : tab}>
-            {pushed ?? (
-              <>
-                {tab === 'wallets' ? <WalletsScreen /> : null}
-                {tab === 'invest' ? <InvestScreen /> : null}
-                {tab === 'budgets' ? <BudgetsScreen /> : null}
-                {tab === 'reports' ? <ReportsScreen /> : null}
-                {tab === 'settings' ? <SettingsScreen /> : null}
-              </>
-            )}
+              than an instant swap. Keyed on the top layer, so opening an editor
+              (a sheet over the screen below it) does not replay the transition
+              behind the sheet. Every layer stays mounted underneath; the fade
+              plays over the change of top and never unmounts what is below. */}
+          <ScreenFade trigger={topKey}>
+            {layers.map(({ key, node }) => (
+              <View key={key} style={key === topKey ? s.layer : s.layerHidden}>
+                {node}
+              </View>
+            ))}
           </ScreenFade>
         </Screen>
         <TabBar onAdd={() => push({ name: 'add', id: '' })} />
@@ -171,6 +183,18 @@ export function Root() {
       </View>
     </View>
   );
+}
+
+/** The tab screens, keyed by tab id. One function so the layer stack can build
+    the bottom layer from the current tab the same way it builds the pushed ones. */
+function tabBody(tab: Tab) {
+  switch (tab) {
+    case 'wallets': return <WalletsScreen />;
+    case 'invest': return <InvestScreen />;
+    case 'budgets': return <BudgetsScreen />;
+    case 'reports': return <ReportsScreen />;
+    case 'settings': return <SettingsScreen />;
+  }
 }
 
 const EDITOR_ROUTES = [
@@ -288,4 +312,9 @@ const s = StyleSheet.create({
     maxHeight: Platform.OS === 'web' ? 844 : undefined,
     overflow: 'hidden',
   },
+  /* One layer per screen on the stack. The top one fills the body; the ones
+     beneath it are `display: none` rather than unmounted, so their DOM — and the
+     scroll position inside it — survives until the user comes back. */
+  layer: { flex: 1 },
+  layerHidden: { display: 'none' },
 });
