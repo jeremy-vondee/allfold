@@ -680,6 +680,104 @@ function positionAt(h: Holding, date: string, trades: Trade[]): { units: number;
   };
 }
 
+/** The part of a holding's position its trades do not explain — a holding entered
+    or edited by hand. It is found by replaying the trades *backwards* from the
+    position now, which is exact: undoing a buy removes its units and its cost,
+    and undoing a sell puts its units back at the average in force at the time (a
+    sell does not move the average, so the average after it is the one to use).
+
+    Reading it forwards instead — the position minus what the trades build — is
+    wrong the moment a sale draws on the hand-entered part, because the replay
+    clamps that sale at zero and the shortfall is silently credited to the
+    opening. */
+export function positionOpening(
+  h: Pick<Holding, 'qty' | 'avg'>,
+  ownTrades: Trade[],
+): { units: number; cost: number } {
+  const ordered = tradesOldestFirst(ownTrades);
+  let units = h.qty;
+  let cost = h.qty * h.avg;
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const t = ordered[i];
+    if (t.side === 'Buy') {
+      units -= t.qty;
+      cost -= t.qty * t.price;
+    } else if (units > 1e-9) {
+      cost += t.qty * (cost / units);
+      units += t.qty;
+    } else {
+      units += t.qty;
+    }
+  }
+  return { units, cost };
+}
+
+/** A holding's trades, oldest first. Same-day trades keep the order they were
+    recorded in (a new trade is prepended), so a buy and a sell on one day read in
+    the order they happened. */
+export function tradesOldestFirst(trades: Trade[]): Trade[] {
+  return [...trades].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/** The position a holding's trades build, from the trades alone: the units and
+    their average cost, walking them oldest-first. A buy adds its units and what
+    it paid; a sell removes the units and the running average cost of what it
+    takes out, so a partly-sold position keeps its per-unit cost. This is the
+    arithmetic `tradedAt` does, exposed for the mutation layer, which needs to
+    rebuild a holding's stored `qty`/`avg` after a trade is edited or removed.
+
+    `opening` is the part of the position the trades do not explain — a holding
+    entered by hand, or edited down by hand. A positive opening is held from
+    before the first trade, so a later sell draws on it rather than clamping at
+    zero; a negative one (a position edited down below what its trades built) has
+    no "before the first trade" reading and is applied at the end. Omitted, the
+    trades alone decide. */
+export function replayTrades(
+  trades: Trade[],
+  opening: { units: number; cost: number } = { units: 0, cost: 0 },
+): { units: number; cost: number } {
+  const ordered = tradesOldestFirst(trades);
+  let units = 0;
+  let cost = 0;
+  if (opening.units > 1e-9) {
+    units = opening.units;
+    cost = opening.cost;
+  }
+  for (const t of ordered) {
+    if (t.side === 'Buy') {
+      units += t.qty;
+      cost += t.qty * t.price;
+    } else if (units > 0) {
+      const sold = Math.min(t.qty, units);
+      cost -= (cost / units) * sold;
+      units -= sold;
+    }
+  }
+  if (opening.units <= 1e-9) {
+    units += opening.units;
+    cost += opening.cost;
+  }
+  return { units, cost };
+}
+
+/** The units held just before a trade, walking the holding's trades oldest-first
+    with the hand-entered opening seeded first. A sell can only take what is
+    there, so this is the ceiling for a sell — and, for an edited sell, the right
+    ceiling rather than the current position, which the sale has already reduced. */
+export function unitsBeforeTrade(
+  trades: Trade[],
+  opening: { units: number; cost: number },
+  targetId: string,
+): number {
+  let units = opening.units > 1e-9 ? opening.units : 0;
+  for (const t of tradesOldestFirst(trades)) {
+    if (t.id === targetId) return units;
+    if (t.side === 'Buy') units += t.qty;
+    else units = Math.max(0, units - t.qty);
+  }
+  return units;
+}
+
 /** The units and their average cost the trades build by `date`, walking them
     oldest-first. A sell removes the running average cost of the units it takes
     out, so a partly-sold position keeps its per-unit cost. */

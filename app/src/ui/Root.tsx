@@ -213,7 +213,14 @@ function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       // weights are being set. Both are the same sheet, at different moments.
       return <PieEditor id={existing} />;
     case 'editTrade':
-      return <TradeEditor accountId={parent} holdingId={currency} side={kind as 'Buy' | 'Sell' | undefined} />;
+      // `new:<accountId>:<holdingId>:<side>` records a trade; any other id is a
+      // recorded trade being opened for editing, where the position and account
+      // are fixed and only the figures move.
+      return existing ? (
+        <TradeEditor tradeId={existing} />
+      ) : (
+        <TradeEditor accountId={parent} holdingId={currency} side={kind as 'Buy' | 'Sell' | undefined} />
+      );
     case 'editCategory':
       return <CategoryEditor id={existing} parentId={parent} />;
     case 'editTransaction':
