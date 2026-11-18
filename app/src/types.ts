@@ -384,7 +384,14 @@ export interface Planned {
   unused?: boolean;
 }
 
-/** Money someone owes you: a person, an amount and a due date.
+/** A debt in one direction: money coming to you, or money you are sending.
+
+    Absent means `'in'`, so an invoice written before direction existed loads as
+    what it always was — money owed to you — and a simple incoming invoice still
+    stores no direction key at all. Only an outgoing one carries `'out'`. */
+export type InvoiceDirection = 'in' | 'out';
+
+/** Money owed between you and someone else: a person, an amount and a due date.
 
     An invoice is the mirror of a planned payment. A `Planned` records money
     *moving* — rent going out, a salary coming in, on a repeating schedule. An
@@ -394,20 +401,36 @@ export interface Planned {
     when is it due" — and a debt that repeats is a standing arrangement, not an
     invoice.
 
-    The amount is positive: it is what you are owed. `paid` is the day it was
-    settled, absent while the money is still outstanding, so "owed" and "settled"
-    are read from one field rather than a separate status that could disagree
-    with the date beside it. */
+    It runs in **either direction**. `direction: 'in'` (the default, and what an
+    absent key means) is money owed *to you* — you raise it, someone pays it.
+    `direction: 'out'` is money you owe *someone else* — a one-off bill you are
+    sending. A `Planned` only covers the recurring case, because it carries a
+    frequency; a one-off bill fits nowhere else, which is why an invoice takes
+    both directions rather than a bill being modelled as a plan.
+
+    The amount is positive in both directions: it is the size of the debt, and
+    `direction` says which way it runs. Keeping it positive means one sign
+    convention rather than two — a total is a sum of magnitudes and the direction
+    is read from the field beside it, never inferred from a minus sign. `paid` is
+    the day it was settled, absent while the debt is still outstanding, so
+    "outstanding" and "settled" are read from one field rather than a separate
+    status that could disagree with the date beside it. */
 export interface Invoice {
   id: string;
-  /** Who owes you. */
+  /** The person on the other side: who owes you (`'in'`), or whom you owe
+      (`'out'`). */
   payee: string;
-  /** Positive: the amount owed to you, in `currency`. */
+  /** Positive: the size of the debt, in `currency`. `direction` says which way
+      it runs. */
   amount: number;
   currency: CurrencyCode;
+  /** Which way the debt runs. Absent means `'in'` — money owed to you — so a
+      blob written before this field existed loads unchanged and an incoming
+      invoice stores no key. */
+  direction?: InvoiceDirection;
   /** ISO date the money is due. */
   due: string;
-  /** ISO date it was settled. Absent while it is still owed. */
+  /** ISO date it was settled. Absent while it is still outstanding. */
   paid?: string;
   note: string;
   /** The optional "more details" an invoice can carry. Every one is absent until

@@ -21,7 +21,7 @@
 
 import type {
   Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Holding, HoldingKind,
-  Invoice, InvoiceDetails,
+  Invoice, InvoiceDetails, InvoiceDirection,
   Planned,
   RateType,
   Term, Trade, TradeSide, Transaction, Transfer, Wallet,
@@ -1987,6 +1987,7 @@ export interface InvoiceInput {
   payee: string;
   amount: number;
   currency: CurrencyCode;
+  direction?: InvoiceDirection;
   due: string;
   note: string;
   details?: InvoiceDetails;
@@ -1996,15 +1997,20 @@ export interface InvoicePatch extends Partial<InvoiceInput> {}
 
 /** An invoice's fields, checked once for both add and edit.
 
-    The amount must be positive: an invoice is what someone owes *you*, so a
-    negative one would be a bill you owe, which is a planned payment and belongs
-    in that list. Zero is refused for the same reason a payment of nothing is
-    refused — it is not a debt. The due date is kept as typed; the app never
+    The amount must be positive in both directions: it is the size of the debt,
+    and `direction` says which way it runs — `'in'` is money owed to you, `'out'`
+    is money you owe someone else. A negative amount is refused rather than read
+    as "out", because one sign convention plus one direction field is unambiguous,
+    while two ways of saying the same thing can disagree. Zero is refused because
+    a debt of nothing is not a debt. The due date is kept as typed; the app never
     reinterprets "when". */
 function invoiceFields(input: InvoiceInput): { ok: true; fields: InvoiceInput } | { ok: false; error: string } {
   if (!isText(input.payee)) return { ok: false, error: 'A name is needed.' };
   if (!isNum(input.amount) || input.amount <= 0) return { ok: false, error: 'Enter an amount greater than zero.' };
   if (!isKnownCurrency(input.currency)) return { ok: false, error: 'Pick a currency.' };
+  if (input.direction !== undefined && input.direction !== 'in' && input.direction !== 'out') {
+    return { ok: false, error: 'Pick whether you receive or pay.' };
+  }
   if (!isText(input.due)) return { ok: false, error: 'A due date is needed.' };
   return {
     ok: true,
@@ -2012,6 +2018,9 @@ function invoiceFields(input: InvoiceInput): { ok: true; fields: InvoiceInput } 
       payee: input.payee.trim(),
       amount: input.amount,
       currency: input.currency,
+      // `'in'` is the default, so it is stored as no direction at all — one shape
+      // for "money owed to you" whether it was chosen or defaulted.
+      ...(input.direction === 'out' ? { direction: 'out' as const } : {}),
       due: input.due.trim(),
       note: typeof input.note === 'string' ? input.note.trim() : '',
       // Always present, even as `undefined`: an edit that clears the last detail
@@ -2040,8 +2049,22 @@ export function editInvoice(d: LoadedData, id: string, patch: InvoicePatch): Res
   if (!checked.ok) return fail(checked.error);
   return done({
     ...d,
-    invoices: d.invoices.map((i) => (i.id === id ? { ...i, ...checked.fields } : i)),
+    invoices: d.invoices.map((i) => (i.id === id ? applyInvoiceFields(i, checked.fields) : i)),
   });
+}
+
+/** Apply checked fields to a stored invoice, **dropping** `direction` when the
+    result is incoming.
+
+    The merge cannot be a plain spread. `invoiceFields` omits `direction` for
+    `'in'` — that is what keeps an incoming invoice's stored form unchanged — so
+    `{ ...before, ...fields }` would leave a stale `'out'` in place and the
+    toggle could never be switched back to incoming. The key has to be deleted,
+    not overwritten, the same way `applyExcluded` clears `excluded`. */
+function applyInvoiceFields(before: Invoice, fields: InvoiceInput): Invoice {
+  const next: Invoice = { ...before, ...fields };
+  if (fields.direction !== 'out') delete next.direction;
+  return next;
 }
 
 /** Mark an invoice paid, or clear the mark to put it back to owed.

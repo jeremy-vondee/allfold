@@ -120,6 +120,18 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
     setMode('transaction');
   };
 
+  // An invoice is not a kind of transaction — it is a debt, entered on its own
+  // full-screen sheet with a direction, a due date and optional details. So the
+  // chip hands off to that editor rather than becoming a third sheet mode: the
+  // sheet closes and the invoice editor opens, exactly as picking a holding
+  // does. It is a peer of Transaction and Investment in the row because that is
+  // where a user looks for "record something new", not because it shares their
+  // form.
+  const openInvoice = () => {
+    onClose();
+    nav.push({ name: 'editInvoice', id: 'new' });
+  };
+
   return (
     <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose}>
@@ -138,6 +150,7 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
                   onPress={showTransaction}
                 />
                 <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
+                <Chip label="Invoice" on={false} onPress={openInvoice} />
               </View>
             </View>
 

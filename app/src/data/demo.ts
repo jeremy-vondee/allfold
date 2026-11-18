@@ -437,14 +437,20 @@ export const PLANNED: Planned[] = [
   { id: 'p15', payee: 'Amex statement', amount: -640.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-12-28', freq: 'Monthly' },
 ];
 
-/** Money owed to the user, in the demo. A mix so the section shows its whole
-    range on a fresh install: some outstanding and not yet due, one overdue, and
-    two already settled — and in more than one currency, because a debt is
-    denominated like everything else here and a pound invoice and a naira invoice
-    are two amounts, never one total. The dates straddle DEMO_TODAY
+/** Money owed between the user and others, in the demo. A mix so the section
+    shows its whole range on a fresh install: some outstanding and not yet due,
+    one overdue, and two already settled — and in more than one currency, because
+    a debt is denominated like everything else here and a pound invoice and a
+    naira invoice are two amounts, never one total. The dates straddle DEMO_TODAY
     (2026-11-08) so "overdue" means something. One invoice carries the optional
     "more details" in full, so the demo shows a fuller invoice as well as the
-    simple ones; the rest stay a name, an amount and a date. */
+    simple ones; the rest stay a name, an amount and a date.
+
+    Two of them run the *other* way — money the user owes, not money owed to them
+    — so the "you owe" side is populated on a fresh install too. One is still to
+    pay, one is settled, and neither carries a `direction` key of `'in'`: an
+    incoming invoice stores nothing, which is the shape every invoice had before
+    direction existed. */
 export const INVOICES: Invoice[] = [
   { id: 'inv1', payee: 'Acme Design Co', amount: 2400.0, currency: 'GBP', due: '2026-11-30', note: 'November retainer' },
   { id: 'inv2', payee: 'Studio Lambert', amount: 850.0, currency: 'GBP', due: '2026-10-28', note: 'Brand refresh' },
@@ -483,6 +489,8 @@ export const INVOICES: Invoice[] = [
       payment: 'INV-0042 / MP-AUTUMN-24',
     },
   },
+  { id: 'inv8', payee: 'City Plumbing', amount: 480.0, currency: 'GBP', due: '2026-11-22', direction: 'out', note: 'Boiler service' },
+  { id: 'inv9', payee: 'Halcyon Studio', amount: 950.0, currency: 'USD', due: '2026-10-20', direction: 'out', paid: '2026-10-19', note: 'Retouching' },
 ];
 
 /** The demo dataset in the shape the finance logic expects.

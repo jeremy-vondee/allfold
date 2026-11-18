@@ -1175,10 +1175,47 @@ test('adding an invoice records who owes, how much and when it is due', () => {
 
 test('an invoice refuses a zero or negative amount, a missing name and a missing due date', () => {
   assert.ok(!addInvoice(fixture(), { ...invoice, amount: 0 }).ok);
-  assert.ok(!addInvoice(fixture(), { ...invoice, amount: -100 }).ok, 'a debt you owe is a planned payment, not an invoice');
+  // A negative amount is refused in both directions: the amount is the size of
+  // the debt and `direction` says which way it runs, so a sign would be a second
+  // way of saying the same thing — and two ways can disagree.
+  assert.ok(!addInvoice(fixture(), { ...invoice, amount: -100 }).ok);
+  assert.ok(!addInvoice(fixture(), { ...invoice, amount: -100, direction: 'out' }).ok);
   assert.ok(!addInvoice(fixture(), { ...invoice, payee: '   ' }).ok);
   assert.ok(!addInvoice(fixture(), { ...invoice, due: '' }).ok);
   assert.ok(!addInvoice(fixture(), { ...invoice, currency: 'XYZ' }).ok);
+});
+
+test('an invoice records which way the debt runs, and defaults to incoming', () => {
+  // No direction given: money owed to you, stored as no direction key at all, so
+  // a new incoming invoice and one written before direction existed are the same
+  // shape.
+  const incoming = ok(addInvoice(fixture(), invoice)).data;
+  assert.equal(incoming.invoices[0].direction, undefined);
+  // An explicit 'in' is the same thing, not a second shape.
+  const explicitIn = ok(addInvoice(fixture(), { ...invoice, direction: 'in' })).data;
+  assert.equal(explicitIn.invoices[0].direction, undefined);
+  // 'out' is money you owe someone else, and is the only value stored.
+  const outgoing = ok(addInvoice(fixture(), { ...invoice, direction: 'out' })).data;
+  assert.equal(outgoing.invoices[0].direction, 'out');
+});
+
+test('an invoice refuses a direction that is not in or out', () => {
+  assert.ok(!addInvoice(fixture(), { ...invoice, direction: 'sideways' }).ok);
+});
+
+test('switching an invoice from money out back to money in drops the direction', () => {
+  // The trap: `invoiceFields` omits `direction` for 'in', so a plain spread merge
+  // would leave the old 'out' in place and the toggle could never be switched
+  // back. The key has to be deleted, like `excluded`.
+  let d = ok(addInvoice(fixture(), { ...invoice, direction: 'out' })).data;
+  const id = d.invoices[0].id;
+  assert.equal(d.invoices[0].direction, 'out');
+  d = ok(editInvoice(d, id, { direction: 'in' })).data;
+  assert.equal(d.invoices[0].direction, undefined, 'the stale out was not dropped');
+  // And it survives a save/load, so the fix is in the data and not only in memory.
+  const store = memoryStore();
+  saveData(store, d);
+  assert.equal(loadData(store).data.invoices[0].direction, undefined);
 });
 
 test('an invoice with no details stores none, so a simple invoice is unchanged', () => {
@@ -1254,6 +1291,19 @@ test('an invoice survives a save and load round-trip, settled or not', () => {
   assert.equal(owed.currency, 'NGN');
   assert.equal(owed.paid, undefined, 'an unsettled invoice stays unsettled through the round-trip');
   assert.equal(paid.paid, '2026-02-10', 'a settled invoice keeps its settlement day');
+});
+
+test('an outgoing invoice survives a save and load round-trip', () => {
+  const store = memoryStore();
+  let d = ok(addInvoice(fixture(), { ...invoice, payee: 'City Plumbing', direction: 'out' })).data;
+  d = ok(addInvoice(d, invoice)).data;
+  saveData(store, d);
+
+  const reloaded = loadData(store).data;
+  const outgoing = reloaded.invoices.find((i) => i.payee === 'City Plumbing');
+  const incoming = reloaded.invoices.find((i) => i.payee === 'Acme Design Co');
+  assert.equal(outgoing.direction, 'out', 'an outgoing invoice keeps its direction through the round-trip');
+  assert.equal(incoming.direction, undefined, 'an incoming invoice still stores no direction key');
 });
 
 test('a blob written before invoices existed loads with none, rather than failing', () => {
