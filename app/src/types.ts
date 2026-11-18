@@ -370,6 +370,51 @@ export interface Budget {
   spent: number;
 }
 
+/** A savings goal: an amount to reach by a date.
+
+    A goal is the mirror of a budget. A budget watches money *leaving* against a
+    monthly cap; a goal watches money *set aside* towards a target. It is not a
+    `Planned` payment — a plan is money that will move on a date, while a goal is
+    a pot the user tops up in whatever amounts and whenever they like. It is not a
+    `Budget` either: a budget is per category and resets each month, where a goal
+    has one target, one deadline, and a running total that only grows.
+
+    `saved` is deliberately **not** stored. It is the sum of the goal's
+    contributions (`goalContributions`), which are the record of what was put in
+    and when — so the total can never drift from the entries that built it, and
+    "did the user add anything this month" is answerable from the same records
+    rather than a separate flag that could disagree with them. */
+export interface Goal {
+  id: string;
+  name: string;
+  emoji: string;
+  /** The amount to reach, in `currency`. */
+  target: number;
+  /** The goal's own currency. A savings pot is denominated like anything else,
+      so a naira goal and a pound goal are two goals, never one converted total. */
+  currency: CurrencyCode;
+  /** ISO date the goal should be reached by. */
+  due: string;
+  /** ISO date the goal was created. Kept so the "you missed a month" reminder
+      can tell a month that went by unfunded from one the goal did not yet exist
+      for — without it, a goal made near the end of a month would be told it had
+      missed a month it was never around for. */
+  created: string;
+  note?: string;
+}
+
+/** One amount put towards a goal, on a day. The record of what was added, and
+    the only thing that moves a goal's saved total — a goal with no contributions
+    is simply a goal nothing has been put in yet. */
+export interface GoalContribution {
+  id: string;
+  goalId: string;
+  /** Positive: the size of the top-up, in the goal's currency. */
+  amount: number;
+  /** ISO date the money was added. */
+  date: string;
+}
+
 /** A recurring payment, either upcoming or a template for one. */
 export interface Planned {
   id: string;

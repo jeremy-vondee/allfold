@@ -158,6 +158,15 @@ export function SettingsScreen() {
             if (v) void app.askNotifyPermission();
           }}
         />
+        <ToggleRow
+          title="Savings goals"
+          sub="When a month goes by without a top-up, and when a goal's date arrives"
+          value={app.settings.notifyGoals}
+          onChange={(v) => {
+            app.setSetting('notifyGoals', v);
+            if (v) void app.askNotifyPermission();
+          }}
+        />
 
         {app.settings.notifyPlanned ? (
           <>

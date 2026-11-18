@@ -43,6 +43,8 @@ import { CategoryEditor } from '../screens/CategoryEditor';
 import { BudgetEditor } from '../screens/BudgetEditor';
 import { PlannedEditor } from '../screens/PlannedEditor';
 import { InvoiceEditor } from '../screens/InvoiceEditor';
+import { GoalEditor } from '../screens/GoalEditor';
+import { GoalScreen } from '../screens/GoalScreen';
 
 /** Editors take a plain (name, id) route, so "new" is encoded in the id: an id
     beginning `new:` means create, and anything after the colon is the parent to
@@ -81,6 +83,7 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   holding: { title: 'Holding', sub: 'Position and profit' },
   pie: { title: 'Pie', sub: 'Target mix, drift and rebalance' },
   currency: { title: 'Currency', sub: 'One currency, its own books' },
+  goal: { title: 'Goal', sub: 'Progress and top-ups' },
   categories: { title: 'Categories', sub: 'Labels for transactions and budgets' },
   import: { title: 'Import', sub: 'Bring in a CSV, QIF, OFX, Excel or JSON from another app' },
   backup: { title: 'Export & backup', sub: 'Save everything to a file, or restore one' },
@@ -172,7 +175,7 @@ export function Root() {
 
 const EDITOR_ROUTES = [
   'editWallet', 'editAccount', 'editHolding', 'editPie', 'editTrade', 'editCategory', 'editTransaction', 'editTransfer',
-  'editBudget', 'editPlanned', 'editInvoice',
+  'editBudget', 'editPlanned', 'editInvoice', 'editGoal',
 ] as const;
 
 /** Routes that render as a modal sheet over the screen below them. The editors,
@@ -241,6 +244,8 @@ function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <PlannedEditor id={existing} />;
     case 'editInvoice':
       return <InvoiceEditor id={existing} />;
+    case 'editGoal':
+      return <GoalEditor id={existing} />;
     default:
       return null;
   }
@@ -265,6 +270,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <ImportScreen />;
     case 'backup':
       return <BackupScreen />;
+    case 'goal':
+      return <GoalScreen id={route.id} />;
   }
 }
 

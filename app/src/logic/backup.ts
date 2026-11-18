@@ -57,6 +57,7 @@ export interface BackupCounts {
   budgets: number;
   planned: number;
   invoices: number;
+  goals: number;
 }
 
 export function backupCounts(data: BackupSource): BackupCounts {
@@ -70,6 +71,7 @@ export function backupCounts(data: BackupSource): BackupCounts {
     budgets: data.budgets.length,
     planned: data.planned.length,
     invoices: (data.invoices ?? []).length,
+    goals: (data.goals ?? []).length,
   };
 }
 

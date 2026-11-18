@@ -18,7 +18,8 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, categoryName, daysUntil, invoicesOwed, invoicesPayable, invoicesSettled, invoicesSettledIn, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
+import { categoryById, categoryName, daysUntil, goalContributionsOf, goalsOf, invoicesOwed, invoicesPayable, invoicesSettled, invoicesSettledIn, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
+import { describeGoalDue, goalsWithProgress } from '../logic/goals';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -49,6 +50,10 @@ export function BudgetsScreen() {
   const payable = invoicesPayable(data);
   const payableSettled = invoicesSettledIn(data, 'out');
   const payableIn = owedCurrencies(data, payable);
+
+  // The goals, each with its bar and its monthly figure, in the order they are
+  // held. Read from the same module the goal's own screen uses.
+  const goals = goalsWithProgress(goalsOf(data), goalContributionsOf(data), data.today);
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -143,6 +148,50 @@ export function BudgetsScreen() {
           onPress={() => nav.push({ name: 'editPlanned', id: 'new' })}
         />
       </Card>
+
+      <SectionHead
+        title="GOALS"
+        action="Add"
+        onAction={() => nav.push({ name: 'editGoal', id: 'new' })}
+      />
+      {/* A goal is an amount to reach by a date. Each row carries its own bar and
+          the monthly figure to hit, and opens the goal for its top-ups. The
+          figures come from `goalProgress`, the one place a goal's numbers are
+          worked out, so a row here and the goal's own screen cannot disagree. */}
+      {goals.length > 0 ? (
+        <Card>
+          <CappedList
+            items={goals}
+            moreLabel="goal"
+            render={(gp, i) => (
+              <Row
+                key={gp.goal.id}
+                last={i === goals.length - 1}
+                onPress={() => nav.push({ name: 'goal', id: gp.goal.id })}
+                avatar={<Avatar label={gp.goal.emoji} />}
+                title={gp.goal.name}
+                subtitle={`${describeGoalDue(gp)} · ${gp.reached ? 'reached' : gp.monthsLeft > 0 ? `${figure(gp.minPerMonth, gp.goal.currency, ROW_ROOM)}/mo` : 'past due'}`}
+                amount={
+                  <Figure
+                    text={figure(gp.saved, gp.goal.currency, ROW_ROOM)}
+                    style={{ fontFamily: font.bold, fontSize: type.body, color: gp.reached ? p.pos : p.text }}
+                  />
+                }
+                amountSub={<Text style={{ color: p.text2, fontSize: type.tiny }}>of {figure(gp.goal.target, gp.goal.currency, ROW_ROOM)}</Text>}
+              />
+            )}
+          />
+          <Button label="Add a goal" variant="ghost" onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
+        </Card>
+      ) : (
+        <Card>
+          <Text style={{ color: p.text2, fontSize: type.label }}>
+            No goals yet. Set an amount to save by a date and the app works out what to
+            put in each month.
+          </Text>
+          <Button label="Add a goal" onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
+        </Card>
+      )}
 
       <SectionHead
         title="OWED TO YOU"

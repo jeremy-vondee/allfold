@@ -58,6 +58,7 @@ const COUNT_ROWS: { key: keyof BackupCounts; label: string }[] = [
   { key: 'budgets', label: 'Budgets' },
   { key: 'planned', label: 'Planned payments' },
   { key: 'invoices', label: 'Invoices' },
+  { key: 'goals', label: 'Goals' },
 ];
 
 /** What a dataset holds, so the user can see the file is not empty before saving

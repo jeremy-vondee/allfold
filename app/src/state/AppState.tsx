@@ -33,6 +33,9 @@ import {
   addAccount as addAccountOp, addAccountWithWallet as addAccountWithWalletOp,
   addCategory as addCategoryOp, addHolding as addHoldingOp,
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
+  addGoal as addGoalOp, addGoalContribution as addGoalContributionOp,
+  deleteGoal as deleteGoalOp, deleteGoalContribution as deleteGoalContributionOp,
+  editGoal as editGoalOp,
   addInvoice as addInvoiceOp,
   addPlanned as addPlannedOp,
   createPie as createPieOp,
@@ -53,6 +56,7 @@ import {
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
+  type GoalContributionInput, type GoalInput, type GoalPatch,
   type InvoiceInput, type InvoicePatch,
   type PieInput,
   type PlannedInput, type PlannedPatch,
@@ -80,6 +84,7 @@ const K = {
   demoDismissed: 'allfold.demoDismissed',
   notifyBudget: 'allfold.notifyBudget',
   notifyPlanned: 'allfold.notifyPlanned',
+  notifyGoals: 'allfold.notifyGoals',
   notifyLead: 'allfold.notifyLead',
   issuerName: 'allfold.issuerName',
 } as const;
@@ -109,6 +114,9 @@ export interface Settings {
   notifyBudget: boolean;
   /** Notify about upcoming planned payments. */
   notifyPlanned: boolean;
+  /** Notify about savings goals: a month gone by without a top-up, and a goal's
+      due date arriving. */
+  notifyGoals: boolean;
   /** How far ahead of a planned payment its reminder arrives, as one of
       LEAD_TIMES' labels. */
   notifyLead: LeadTime;
@@ -248,6 +256,15 @@ interface AppState {
   settleInvoice: (id: string, date?: string) => Result;
   deleteInvoice: (id: string) => Result;
 
+  /** Savings goals: an amount to reach by a date, topped up over time. */
+  addGoal: (input: GoalInput) => Result;
+  editGoal: (id: string, patch: GoalPatch) => Result;
+  /** Remove a goal, taking its top-ups with it. */
+  deleteGoal: (id: string) => Result;
+  /** Add a top-up to a goal — the only thing that moves a goal's saved total. */
+  addGoalContribution: (input: GoalContributionInput) => Result;
+  deleteGoalContribution: (id: string) => Result;
+
   /** Erase all stored data and reload the seed. */
   resetData: () => void;
 
@@ -360,6 +377,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     autoLock: kv.get(K.autoLock) ?? '1 min',
     notifyBudget: readBool(kv, K.notifyBudget, true),
     notifyPlanned: readBool(kv, K.notifyPlanned, true),
+    notifyGoals: readBool(kv, K.notifyGoals, true),
     notifyLead: readChoice(kv, K.notifyLead, LEAD_TIMES, '1 day before'),
     issuerName: kv.get(K.issuerName) ?? '',
   }));
@@ -637,19 +655,20 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       reminder: h.dividendReminder,
     }));
     const anyDividend = dividendInputs.some((i) => i.reminder);
-    if (!settings.notifyBudget && !settings.notifyPlanned && !anyDividend) return;
+    if (!settings.notifyBudget && !settings.notifyPlanned && !settings.notifyGoals && !anyDividend) return;
     const notices = noticesFor(
       data,
       {
         budgetAlerts: settings.notifyBudget,
         plannedAlerts: settings.notifyPlanned,
+        goalAlerts: settings.notifyGoals,
         leadTime: settings.notifyLead,
       },
       new Date(),
       dividendInputs,
     );
     deliver(notices, kv);
-  }, [data, dividends, settings.notifyBudget, settings.notifyPlanned, settings.notifyLead, kv]);
+  }, [data, dividends, settings.notifyBudget, settings.notifyPlanned, settings.notifyGoals, settings.notifyLead, kv]);
 
   /* Every dataset change goes through here: run the pure mutation against the
      current data, and only if it succeeded persist and adopt the result. A
@@ -828,6 +847,12 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     settleInvoice: (id, date) => apply((d) => settleInvoiceOp(d, id, date)),
     deleteInvoice: (id) => apply((d) => deleteInvoiceOp(d, id)),
 
+    addGoal: (input) => apply((d) => addGoalOp(d, input)),
+    editGoal: (id, patch) => apply((d) => editGoalOp(d, id, patch)),
+    deleteGoal: (id) => apply((d) => deleteGoalOp(d, id)),
+    addGoalContribution: (input) => apply((d) => addGoalContributionOp(d, input)),
+    deleteGoalContribution: (id) => apply((d) => deleteGoalContributionOp(d, id)),
+
     resetData: () => {
       clearData(kv);
       const fresh = loadData(kv, primaryCurrency);
@@ -911,6 +936,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         autoLock: K.autoLock,
         notifyBudget: K.notifyBudget,
         notifyPlanned: K.notifyPlanned,
+        notifyGoals: K.notifyGoals,
         notifyLead: K.notifyLead,
         issuerName: K.issuerName,
       };

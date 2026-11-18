@@ -785,6 +785,34 @@ test('parseOfx keeps only the transactions, not the account or the balance', () 
   assert.equal(records[0].fields.BALAMT, undefined);
 });
 
+test('parseOfx reports the line each record starts on, across the file', () => {
+  // The line is found by scanning forward once, not by counting newlines from
+  // the top of the file per record. Both must agree on every record's line.
+  const lines = ['OFXHEADER:100', '<OFX>', '<STMTTRN>', '<NAME>A', '</STMTTRN>',
+    '<STMTTRN>', '<NAME>B', '</STMTTRN>', '<STMTTRN>', '<NAME>C', '</STMTTRN>'];
+  const records = parseOfx(lines.join('\n'));
+  assert.deepEqual(records.map((r) => r.line), [3, 6, 9]);
+  assert.deepEqual(records.map((r) => r.fields.NAME), ['A', 'B', 'C']);
+});
+
+test('parseOfx reads a large statement without rescanning the file per record', () => {
+  // The line for each record used to be counted from offset 0, so parsing was
+  // O(records × size): a few thousand records blocked the thread for seconds.
+  // One forward pass makes this finish promptly; 8,000 records would take
+  // seconds under the old quadratic scan and is milliseconds now.
+  const parts = ['OFXHEADER:100', '<OFX>', '<BANKTRANLIST>'];
+  for (let i = 0; i < 8000; i++) {
+    parts.push('<STMTTRN>', `<FITID>${i}`, '<TRNAMT>-1.00', '<NAME>X', '</STMTTRN>');
+  }
+  parts.push('</BANKTRANLIST>');
+  const start = Date.now();
+  const records = parseOfx(parts.join('\n'));
+  assert.equal(records.length, 8000);
+  assert.equal(records[7999].fields.FITID, '7999');
+  assert.ok(records[0].line < records[7999].line, 'lines increase through the file');
+  assert.ok(Date.now() - start < 2000, 'large statement parsed well under the quadratic blow-up');
+});
+
 test('parseOfx decodes the entities a payee name may carry', () => {
   const text = '<STMTTRN>\n<DTPOSTED>20260304\n<TRNAMT>-1.00\n<NAME>B&amp;B &lt;Stores&gt;\n</STMTTRN>';
   const records = parseOfx(text);

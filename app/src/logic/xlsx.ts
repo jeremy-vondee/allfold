@@ -57,17 +57,22 @@ function findEocd(dv: DataView): number {
   return -1;
 }
 
-/** The most a single ZIP entry may inflate to, and the most entries an archive
-    may hold.
+/** The most a single ZIP entry may inflate to, the most entries an archive may
+    hold, and the most the archive may hold across every entry combined.
 
     An .xlsx is a ZIP, and a ZIP is attacker-shaped input: a tiny deflate stream
     can declare (and produce) gigabytes. Without a ceiling, a small file whose
     sheet part is hundreds of megabytes of spaces inflates in full and drives RSS
-    into the gigabytes, freezing the tab before the import can report anything. A
-    real workbook part is far smaller than this, so the cap costs nothing
-    legitimate. */
+    into the gigabytes, freezing the tab before the import can report anything.
+
+    The per-entry ceiling stops one huge part; the archive ceiling stops the same
+    total reached through many parts, each just under the per-entry limit — a
+    ~250 KiB file of 4,000 × 63 MiB entries would otherwise inflate to ~250 GiB
+    with no ceiling ever firing. A real workbook is far smaller than either cap,
+    so both cost nothing legitimate. */
 const MAX_INFLATED_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 4096;
+const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
 
 /** Inflate a raw-deflate stream with the platform's own decompressor, refusing
     to produce more than `limit` bytes.
@@ -125,6 +130,11 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
   let p = u32(dv, eocd + 16); // offset of the first central-directory entry
   const dec = new TextDecoder('utf-8');
   const out = new Map<string, Uint8Array>();
+  // A shared budget across every entry: the per-entry cap alone lets the total
+  // be reached many times over, one part at a time. Each entry is refused when
+  // it would push the archive past its ceiling, so the peak is bounded no matter
+  // how the bytes are divided up.
+  let archiveTotal = 0;
 
   for (let n = 0; n < count; n++) {
     if (p + 46 > bytes.byteLength || u32(dv, p) !== SIG_CEN) break;
@@ -137,13 +147,6 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
     const localOff = u32(dv, p + 42);
     const name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
 
-    // The central directory declares the uncompressed size, so a bomb can often
-    // be refused before a byte is inflated — the cheap check first. The running
-    // total inside `inflateRaw` is the honest one, against a header that lies.
-    if (method === 8 && uncompSize > MAX_INFLATED_BYTES) {
-      throw new Error('Compressed part is too large to open');
-    }
-
     // The local header repeats the name and extra fields, and its lengths can
     // differ from the central copy, so they are read again here.
     const lNameLen = u16(dv, localOff + 26);
@@ -151,9 +154,27 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
     const dataStart = localOff + 30 + lNameLen + lExtraLen;
     const raw = bytes.subarray(dataStart, dataStart + compSize);
 
+    // The central directory declares the uncompressed size, so a bomb can often
+    // be refused before a byte is inflated — the cheap check first. The running
+    // total inside `inflateRaw` is the honest one, against a header that lies.
+    // A stored part inflates to its own length, so it is charged directly.
+    if (method === 0 && archiveTotal + raw.length > MAX_ARCHIVE_BYTES) {
+      throw new Error('Archive is too large to open');
+    }
+    if (method === 8 && (uncompSize > MAX_INFLATED_BYTES || archiveTotal + uncompSize > MAX_ARCHIVE_BYTES)) {
+      throw new Error('Compressed part is too large to open');
+    }
+
     if (method === 0) out.set(name, raw);
-    else if (method === 8) out.set(name, await inflateRaw(raw, MAX_INFLATED_BYTES));
-    else throw new Error(`Unsupported ZIP compression (method ${method})`);
+    else if (method === 8) {
+      // Cap this part by what is left of the archive budget as well as the
+      // per-entry ceiling, so a part that is fine on its own still cannot carry
+      // the total past the archive limit.
+      const budget = Math.min(MAX_INFLATED_BYTES, MAX_ARCHIVE_BYTES - archiveTotal);
+      out.set(name, await inflateRaw(raw, budget));
+    } else throw new Error(`Unsupported ZIP compression (method ${method})`);
+
+    archiveTotal += out.get(name)!.length;
 
     p += 46 + nameLen + extraLen + commentLen;
   }

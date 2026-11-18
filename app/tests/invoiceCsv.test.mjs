@@ -182,24 +182,25 @@ test('the amount is a bare number and the currency its own column', () => {
 });
 
 test('the direction is its own column, and an absent one reads as in', () => {
-  const at = (name) => parseCsv(invoiceCsvText(invoice)).headers.indexOf(name);
+  const table = (inv) => parseCsv(asText(invoiceCsvBytes(inv)));
+  const at = (name) => table(invoice).headers.indexOf(name);
   // The fixture carries no direction, which is what every invoice did before
   // direction existed — it is money owed to you, so it reads "in".
-  const incoming = parseCsv(invoiceCsvText(invoice)).rows[0][at('direction')];
+  const incoming = table(invoice).rows[0][at('direction')];
   assert.equal(incoming, 'in');
-  const outgoing = parseCsv(invoiceCsvText({ ...invoice, direction: 'out' })).rows[0][at('direction')];
+  const outgoing = table({ ...invoice, direction: 'out' }).rows[0][at('direction')];
   assert.equal(outgoing, 'out');
   // The amount is positive either way: the direction says which way it runs, and
   // a spreadsheet filters on the word rather than on a sign.
-  const [, amount] = parseCsv(invoiceCsvText({ ...invoice, direction: 'out' })).rows[0];
+  const [, amount] = table({ ...invoice, direction: 'out' }).rows[0];
   assert.equal(amount, '1250.5');
 });
 
 test('a settled invoice carries the day it came in and reads Paid', () => {
   const table = parseCsv(asText(invoiceCsvBytes({ ...invoice, paid: '2026-11-20' })));
-  const [, , , , paid, status] = table.rows[0];
-  assert.equal(paid, '2026-11-20');
-  assert.equal(status, 'Paid');
+  const at = (name) => table.headers.indexOf(name);
+  assert.equal(table.rows[0][at('paid')], '2026-11-20');
+  assert.equal(table.rows[0][at('status')], 'Paid');
 });
 
 test('a payee with a comma survives the round trip as one cell', () => {

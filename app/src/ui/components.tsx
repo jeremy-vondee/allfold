@@ -462,10 +462,13 @@ export function Divider() {
     reads as having moved rather than jumped. The width is a *shape*, not a
     figure, so animating it can never show a wrong number — which is why this is
     the figure-change motion and a counting number is not. */
-export function Progress({ value, warnAt = 0.8 }: { value: number; warnAt?: number }) {
+export function Progress({ value, warnAt = 0.8, color: colorOverride }: { value: number; warnAt?: number; color?: string }) {
   const { palette: p } = useTheme();
   const pct = Math.max(0, Math.min(1, value));
-  const color = value > 1 ? p.neg : value >= warnAt ? p.warn : p.accent;
+  // A caller may name the colour outright — a savings goal is the case: filling
+  // the bar is the *goal*, so it must not turn amber and red the way a budget
+  // bar does when it runs hot.
+  const color = colorOverride ?? (value > 1 ? p.neg : value >= warnAt ? p.warn : p.accent);
   const width = useEasedFraction(pct).interpolate({
     inputRange: [0, 1],
     outputRange: ['0%', '100%'],

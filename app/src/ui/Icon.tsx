@@ -33,6 +33,7 @@ export type IconName =
   | 'check'
   | 'search'
   | 'close'
+  | 'pencil'
   | 'arrowRight';
 
 /** The stroke width every icon is drawn at, so no caller has to think about it.
@@ -146,6 +147,13 @@ export function Icon({
         <>
           <Path d="M6 6l12 12" {...common} strokeWidth={strokeWidth + 0.4} />
           <Path d="M18 6 6 18" {...common} strokeWidth={strokeWidth + 0.4} />
+        </>
+      ) : null}
+
+      {name === 'pencil' ? (
+        <>
+          <Path d="M4 20h4L19.5 8.5a2.121 2.121 0 0 0-3-3L5 17v3Z" {...common} />
+          <Path d="M14.5 6.5l3 3" {...common} />
         </>
       ) : null}
     </Svg>
