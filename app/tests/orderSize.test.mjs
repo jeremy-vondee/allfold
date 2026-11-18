@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveSize, resolvePosition, reconcilePosition, fxFee } from '../src/logic/orderSize.ts';
+import { resolveSize, resolvePosition, reconcilePosition, derivePrice, fxFee } from '../src/logic/orderSize.ts';
 
 const blank = { amount: '', qty: '', price: '' };
 
@@ -64,6 +64,29 @@ test('a price typed after an amount derives the quantity', () => {
 test('a quantity typed after an amount derives the price', () => {
   const r = resolveSize({ amount: '500', qty: '40', price: '' }, 'qty');
   assert.equal(r.price, '12.5');
+});
+
+test('a buy derives its price from the amount and the shares', () => {
+  // The two facts a buy is entered with: what was spent and what was got. The
+  // price is what those imply, so typing the shares moves the price.
+  assert.equal(derivePrice('500', '40'), '12.5');
+});
+
+test('the buy price falls with more shares and rises with fewer', () => {
+  assert.equal(derivePrice('500', '20'), '25');
+  assert.equal(derivePrice('500', '80'), '6.25');
+});
+
+test('a cross-currency buy divides the price by the rate too', () => {
+  // £200 for 2 units at 0.7475 (instrument→account): each unit costs £74.75, so
+  // the price in the instrument's currency is $133.7793, not $100.
+  assert.equal(derivePrice('200', '2', 0.7475), '133.7793');
+});
+
+test('a buy price with no amount or no shares is blank, not invented', () => {
+  assert.equal(derivePrice('', '40'), '');
+  assert.equal(derivePrice('500', ''), '');
+  assert.equal(derivePrice('500', '0'), '');
 });
 
 test('correcting the price keeps a fixed amount and moves the quantity', () => {

@@ -19,18 +19,18 @@ import { AUTO_POST_FREQUENCIES, RATE_TYPES } from '../types';
 import { decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
 import { remainingTemplates } from '../data/walletTemplates';
-import { fxBetween, transferDestination, ymd } from '../logic/finance';
+import { fxBetween, transferDestination, ymd, positionOpening, unitsBeforeTrade } from '../logic/finance';
 import { figure, ROW_ROOM } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
-import { searchSymbols, fetchPriceOn } from '../logic/quotes';
+import { searchSymbols, fetchPriceOn, priceOf } from '../logic/quotes';
 import { fxOn } from '../logic/rates';
-import { resolveSize, resolvePosition, reconcilePosition, fxFee, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
+import { resolveSize, resolvePosition, reconcilePosition, derivePrice, fxFee, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
 import {
   daysBetween, faceValueFromRate, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
 } from '../logic/term';
 import { accruedInterest, dailyInterest, recordRateChange, type InterestPlan } from '../logic/interest';
-import { QUOTED_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, kindTitleCase } from '../logic/instrumentFields';
+import { QUOTED_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, kindTitleCase, unitNoun } from '../logic/instrumentFields';
 import { useTheme } from '../ui/ThemeProvider';
 import {
   Button, CategoryField, Choice, DateField, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
@@ -1647,7 +1647,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
 
           {fields.units ? (
             <>
-              <Field label="Quantity">
+              <Field label={unitNoun(activeKind)}>
                 <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
               </Field>
 
@@ -1769,6 +1769,7 @@ export function TradeEditor({
   accountId,
   holdingId,
   side: sidePrefill,
+  tradeId,
 }: {
   /** Pre-selected account, from the route. */
   accountId?: string;
@@ -1776,6 +1777,9 @@ export function TradeEditor({
   holdingId?: string;
   /** Pre-selected side, so "Sell" from a holding opens on Sell. */
   side?: 'Buy' | 'Sell';
+  /** A recorded trade being edited. When set, the account and the position are
+      fixed — the trade keeps its place in history — and only the figures move. */
+  tradeId?: string;
 }) {
   const app = useApp();
   const nav = useNav();
@@ -1784,10 +1788,30 @@ export function TradeEditor({
   const investAccounts = app.data.accounts.filter((a) => a.type === 'Investment');
   const preHolding = holdingId ? app.data.holdings.find((h) => h.id === holdingId) : undefined;
 
+  const existingTrade = tradeId ? (app.data.trades ?? []).find((t) => t.id === tradeId) : undefined;
+  const editing = existingTrade !== undefined;
+  const tradeHolding = existingTrade
+    ? app.data.holdings.find((h) => h.id === existingTrade.holdingId)
+    : undefined;
+
+  // The edit's starting figures, read off the recorded trade. The amount is the
+  // trade's own gross (units × price × rate), not its cash — cash carries the
+  // charges, which the form holds in their own fields.
+  const seedAmount = existingTrade
+    ? String(Number((existingTrade.qty * existingTrade.price * existingTrade.fxRate).toFixed(8)))
+    : '';
+  const seedPct = (() => {
+    if (!existingTrade || existingTrade.fxFee === undefined) return '';
+    const gross = existingTrade.qty * existingTrade.price * existingTrade.fxRate;
+    return gross > 0 ? String(Number(((existingTrade.fxFee / gross) * 100).toFixed(4))) : '';
+  })();
+
   const [accId, setAccId] = useState(
-    preHolding?.accountId ?? accountId ?? investAccounts[0]?.id ?? '',
+    existingTrade?.holdingId
+      ? tradeHolding?.accountId ?? accountId ?? ''
+      : preHolding?.accountId ?? accountId ?? investAccounts[0]?.id ?? '',
   );
-  const [side, setSide] = useState<'Buy' | 'Sell'>(sidePrefill ?? 'Buy');
+  const [side, setSide] = useState<'Buy' | 'Sell'>(existingTrade?.side ?? sidePrefill ?? 'Buy');
   const [pick, setPick] = useState<Instrument | null>(null);
   const [q, setQ] = useState('');
   // Entering an instrument by hand. The search is a catalogue, and a catalogue is
@@ -1802,25 +1826,24 @@ export function TradeEditor({
   const [mKind, setMKind] = useState<HoldingKind>('Stock');
   const [mCurrency, setMCurrency] = useState<CurrencyCode>(app.primaryCurrency as CurrencyCode);
   const [mSector, setMSector] = useState('');
-  const [amount, setAmount] = useState('');
-  const [qty, setQty] = useState('');
-  const [price, setPrice] = useState('');
-  const [fee, setFee] = useState('');
+  const [amount, setAmount] = useState(seedAmount);
+  const [qty, setQty] = useState(existingTrade ? String(existingTrade.qty) : '');
+  const [price, setPrice] = useState(existingTrade ? String(existingTrade.price) : '');
+  const [fee, setFee] = useState(existingTrade && existingTrade.fee > 0 ? String(existingTrade.fee) : '');
   // Pre-filled from the user's saved default, or left empty so the app is asking
-  // for the rate rather than assuming one. The app never invents a fee.
-  const [fxFeePct, setFxFeePct] = useState(() => (app.settings.fxFeeRate > 0 ? String(app.settings.fxFeeRate * 100) : ''));
+  // for the rate rather than assuming one. The app never invents a fee. An edit
+  // starts from the trade's own fee rate.
+  const [fxFeePct, setFxFeePct] = useState(() =>
+    existingTrade ? seedPct : app.settings.fxFeeRate > 0 ? String(app.settings.fxFeeRate * 100) : '',
+  );
   const [saveFxDefault, setSaveFxDefault] = useState(false);
-  const [date, setDate] = useState(ymd(app.data.today));
-  const [note, setNote] = useState('');
+  const [date, setDate] = useState(existingTrade?.date ?? ymd(app.data.today));
+  const [note, setNote] = useState(existingTrade?.note ?? '');
   const [error, setError] = useState<string | null>(null);
 
   // Which of amount/quantity the user is fixing. The price is never the anchor,
   // so correcting it moves the other side of whatever is fixed.
   const [anchor, setAnchor] = useState<SizeAnchor>('amount');
-  // Set once the user types a price by hand. After that the date-driven fetch
-  // stops overwriting it — a price the user entered is a fact, and the feed is
-  // only a convenience.
-  const [priceTouched, setPriceTouched] = useState(false);
   // The rate actually used for the dated trade, and where it came from, so a
   // back-dated conversion is not silently done at today's rate.
   const [histRate, setHistRate] = useState<number | null>(null);
@@ -1829,7 +1852,7 @@ export function TradeEditor({
   // The positions in the chosen account. A sell picks one of these; a buy either
   // adds to one of them or opens a new one from the search.
   const positions = app.data.holdings.filter((h) => h.accountId === accId);
-  const [heldId, setHeldId] = useState(preHolding?.id ?? '');
+  const [heldId, setHeldId] = useState(existingTrade?.holdingId ?? preHolding?.id ?? '');
 
   const [results, setResults] = useState<Instrument[]>([]);
   const [searching, setSearching] = useState(false);
@@ -1894,9 +1917,23 @@ export function TradeEditor({
 
   const held = positions.find((h) => h.id === heldId);
   const currency = held?.currency ?? chosen?.currency ?? account?.currency ?? 'GBP';
+  // The kind the trade acts on, for the unit label. A sell or a top-up acts on
+  // the position held; a new buy on the instrument picked. Read after `held`, so
+  // the label says "Shares" for a share and "Units" for a coin.
+  const tradeKind: HoldingKind = held?.kind ?? chosen?.kind ?? 'Stock';
   const crossCurrency = !!account && currency !== account.currency;
   const fxRate = account ? fxBetween(app.data.rates, currency, account.currency) : 1;
   const targetQty = held?.qty ?? 0;
+  // How many units a sell may take. For a new sale that is the position now; for
+  // an edited sale it is what the position held *before* that sale, since the
+  // recorded sale has already reduced the position.
+  const sellCeiling = (() => {
+    if (side !== 'Sell' || !held) return targetQty;
+    if (!existingTrade || existingTrade.holdingId !== held.id) return targetQty;
+    const own = (app.data.trades ?? []).filter((t) => t.holdingId === held.id);
+    const opening = positionOpening(held, own);
+    return unitsBeforeTrade(app.data.trades ?? [], opening, existingTrade.id);
+  })();
   const canSubmit = side === 'Sell' ? !!held : !!held || !!chosen;
 
   // The rate actually used: the dated one when the feed found one for this
@@ -1921,36 +1958,90 @@ export function TradeEditor({
 
   // The three sizing fields, kept consistent as the user types. Each handler
   // records what the user is fixing, then derives what it can.
+  //
+  // The **price is the reference** on a buy: it is seeded from the market when
+  // the form opens, and then the amount and the shares derive from it —
+  // `amount = shares × price`. So typing a share count fills the amount in, and
+  // typing an amount works the share count out. The price does not move as those
+  // two are edited; it is what the market says, not a third free variable.
+  //
+  // The one exception is a buy with **no** price to reference — nothing in the
+  // catalogue or the feed knows it, so the field is blank. There the two figures
+  // the user does know (what they spent and how many shares) imply the price.
+  //
+  // On a **sell** the shares are the fact and the price is the position's own, so
+  // the amount follows from the two.
   const onAmount = (v: string) => {
-    const next = resolveSize({ amount: v, qty, price }, 'amount', usedRate);
     setAnchor('amount');
-    setAmount(next.amount);
+    setAmount(v);
+    if (side === 'Buy' && !price) {
+      const p = derivePrice(v, qty, usedRate);
+      if (p) {
+        setPrice(p);
+        return;
+      }
+    }
+    const next = resolveSize({ amount: v, qty, price }, 'amount', usedRate);
     setQty(next.qty);
     setPrice(next.price);
   };
   const onQty = (v: string) => {
-    const next = resolveSize({ amount, qty: v, price }, 'qty', usedRate);
     setAnchor('qty');
+    setQty(v);
+    if (side === 'Buy' && !price) {
+      const p = derivePrice(amount, v, usedRate);
+      if (p) {
+        setPrice(p);
+        return;
+      }
+    }
+    const next = resolveSize({ amount, qty: v, price }, 'qty', usedRate);
     setAmount(next.amount);
-    setQty(next.qty);
-    setPrice(next.price);
-  };
-  const onPrice = (v: string) => {
-    setPriceTouched(true);
-    const next = resolveSize({ amount, qty, price: v }, anchor, usedRate);
-    setAmount(next.amount);
-    setQty(next.qty);
     setPrice(next.price);
   };
 
   const valid =
     !!account && canSubmit && Number.isFinite(qv) && qv > 0 && Number.isFinite(pv) && pv >= 0 &&
-    (side === 'Buy' || qv <= targetQty + 1e-9);
+    (side === 'Buy' || qv <= sellCeiling + 1e-9);
+
+  // The price is not a field the user types: it is what the market says, or —
+  // for a sell with no quote — the price last recorded on the position, which is
+  // the app's own fact and stands in for a quote exactly as `Holding.price` does
+  // everywhere else. It is *reset* whenever the side, the position or the
+  // instrument changes, so the three ways in each start clean:
+  //
+  //   - a **buy**: the price to buy at, so a share count has something to
+  //     multiply — the position's own price when adding to one, else the live
+  //     quote, else the position's average, else the catalogue's. A buy with a
+  //     blank price cannot turn shares into an amount, which is the whole point
+  //     of the field. Left blank only when nothing anywhere knows a price;
+  //   - a **sell**: the position's own price, because the price box is gone and
+  //     nothing else could supply a figure for the amount to follow;
+  //   - a back-dated trade: the feed overwrites it below with that day's price.
+  //
+  // Resetting rather than only filling a blank matters: switching Buy → Sell on
+  // the same sheet would otherwise keep the buy's derived price and sell at it.
+  //
+  // An **edit** skips this: the trade's own price is the fact being corrected, so
+  // re-seeding it from the position would overwrite what the user opened to fix.
+  useEffect(() => {
+    if (editing) return;
+    if (side === 'Sell') {
+      setPrice(held && (held.price || held.avg) > 0 ? String(held.price || held.avg) : '');
+      return;
+    }
+    // The price to buy at: the position's own when adding to one, else the live
+    // quote for the chosen instrument. A buy with no price anywhere stays blank.
+    const live = chosen?.symbol ? priceOf(app.data.quotes ?? null, chosen.symbol, 0).price : 0;
+    const seed = held?.price || held?.avg || live || 0;
+    setPrice(seed > 0 ? String(Number(seed.toFixed(4))) : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [side, held?.id, chosen?.symbol, manual]);
 
   // The date-driven price and rate. When a trade is back-dated, the price from
-  // that day is the honest one, so it is fetched and used unless the user has
-  // typed a price of their own. The rate for that date is fetched too, so a
-  // cross-currency trade converts at the rate that applied rather than today's.
+  // that day is the honest one, so it is fetched and used. The rate for that date
+  // is fetched too, so a cross-currency trade converts at the rate that applied
+  // rather than today's.
   //
   // Keyed on the date and the chosen instrument, not on every keystroke: one
   // request per date, not one per character, which matters on a rate-limited
@@ -1960,10 +2051,8 @@ export function TradeEditor({
   // re-run on each keystroke, so the fields as they are *now* are what a derived
   // figure must be built from.
   const sizeRef = useRef({ amount, qty, price, anchor, rate: usedRate });
-  const priceTouchedRef = useRef(priceTouched);
   useEffect(() => {
     sizeRef.current = { amount, qty, price, anchor, rate: usedRate };
-    priceTouchedRef.current = priceTouched;
   });
 
   const histSymbol = held?.symbol ?? chosen?.symbol ?? '';
@@ -1973,12 +2062,9 @@ export function TradeEditor({
     if (!app.quotesEnabled || !histSymbol) return;
     let cancelled = false;
     (async () => {
-      if (!priceTouchedRef.current) {
-        const p = await fetchPriceOn(histSymbol, date, app.settings.quoteKey).catch(() => undefined);
-        if (cancelled || p === undefined) return;
-        // The user may have typed a price while the request was in flight; if so
-        // theirs is the fact and the fetched one is dropped.
-        if (priceTouchedRef.current) return;
+      const p = await fetchPriceOn(histSymbol, date, app.settings.quoteKey).catch(() => undefined);
+      if (cancelled) return;
+      if (p !== undefined) {
         const cur = sizeRef.current;
         const next = resolveSize(
           { amount: cur.amount, qty: cur.qty, price: String(p) },
@@ -2007,27 +2093,41 @@ export function TradeEditor({
   // otherwise. Kept in one place so the cash preview and the saved trade agree.
   const save = () => {
     if (!account || !canSubmit) return;
-    const result = app.recordTrade({
-      accountId: account.id,
-      holdingId: held?.id,
-      instrument: held
-        ? undefined
-        : {
-            kind: chosen!.kind,
-            symbol: chosen!.symbol,
-            name: chosen!.name,
-            currency: chosen!.currency,
-            sector: chosen!.sector,
-          },
-      date,
-      side,
-      qty: qv,
-      price: pv,
-      fee: fv,
-      fxFee: conversionFee,
-      fxRate: usedRate,
-      note,
-    });
+    // Editing a recorded trade: the account and the position are fixed, so only
+    // the figures are patched. The mutation moves the cash by the difference and
+    // rebuilds the position from the trades.
+    const result = editing
+      ? app.editTrade(existingTrade!.id, {
+          date,
+          side,
+          qty: qv,
+          price: pv,
+          fee: fv,
+          fxFee: conversionFee > 0 ? conversionFee : null,
+          fxRate: usedRate,
+          note,
+        })
+      : app.recordTrade({
+          accountId: account.id,
+          holdingId: held?.id,
+          instrument: held
+            ? undefined
+            : {
+                kind: chosen!.kind,
+                symbol: chosen!.symbol,
+                name: chosen!.name,
+                currency: chosen!.currency,
+                sector: chosen!.sector,
+              },
+          date,
+          side,
+          qty: qv,
+          price: pv,
+          fee: fv,
+          fxFee: conversionFee,
+          fxRate: usedRate,
+          note,
+        });
     if (!result.ok) {
       setError(result.error);
       return;
@@ -2036,6 +2136,16 @@ export function TradeEditor({
     // it differs — so a one-off fee does not silently become everyone's.
     if (crossCurrency && saveFxDefault && fxRateFraction !== app.settings.fxFeeRate) {
       app.setSetting('fxFeeRate', fxRateFraction);
+    }
+    nav.back();
+  };
+
+  const remove = () => {
+    if (!existingTrade) return;
+    const result = app.deleteTrade(existingTrade.id);
+    if (!result.ok) {
+      setError(result.error);
+      return;
     }
     nav.back();
   };
@@ -2055,8 +2165,12 @@ export function TradeEditor({
   return (
     <Sheet
       onClose={() => nav.back()}
-      title="Record a trade"
-      subtitle="A buy adds to a position and takes cash; a sell reduces it and returns cash."
+      title={editing ? 'Edit trade' : 'Record a trade'}
+      subtitle={
+        editing
+          ? 'Correct a recorded buy or sell. The cash and the position follow the new figures.'
+          : 'A buy adds to a position and takes cash; a sell reduces it and returns cash.'
+      }
     >
       <Field label="Side">
         <Choice
@@ -2069,6 +2183,13 @@ export function TradeEditor({
         />
       </Field>
 
+      {editing ? (
+        <Field label="Position">
+          <Text style={[s.locked, { color: p.text2 }]}>
+            {tradeHolding ? `${tradeHolding.symbol} · ${tradeHolding.name}` : '—'}
+          </Text>
+        </Field>
+      ) : (
       <Field label="Account">
         <ListPicker
           options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name} (${a.currency})` }))}
@@ -2084,8 +2205,9 @@ export function TradeEditor({
           accessibilityLabel="Account"
         />
       </Field>
+      )}
 
-      {side === 'Buy' ? (
+      {!editing ? (side === 'Buy' ? (
         <>
           {positions.length > 0 ? (
             <Field label="Add to a position you hold">
@@ -2217,7 +2339,7 @@ export function TradeEditor({
             />
           )}
         </Field>
-      )}
+      )) : null}
 
       <Field label="Date">
         <TextField value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" />
@@ -2235,12 +2357,20 @@ export function TradeEditor({
         />
       </Field>
 
-      <Field label={`Quantity${held ? ` · ${held.qty} held` : ''}`}>
+      <Field label={`${unitNoun(tradeKind)}${held ? ` · ${held.qty} held` : ''}`}>
         <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
       </Field>
 
+      {/* The price is what the market sets, not a figure the user chooses, so it
+          is read-only here: it is derived from amount ÷ quantity, or filled from
+          the feed for a back-dated trade, or seeded from the position's own price
+          when the feed is off. Showing it keeps the arithmetic visible — the user
+          sees the price their amount and quantity imply — without inviting them
+          to type a market figure the app would then treat as fact. */}
       <Field label={`Price per unit · ${currency}`}>
-        <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
+        <Text style={[s.derived, { color: p.text2 }]}>
+          {Number.isFinite(pv) && pv > 0 ? figure(pv, currency, ROW_ROOM) : '—'}
+        </Text>
       </Field>
 
       {histNote ? (
@@ -2316,7 +2446,12 @@ export function TradeEditor({
 
       {error ? <Notice message={error} /> : null}
 
-      <Button label={side === 'Buy' ? 'Record buy' : 'Record sell'} onPress={save} disabled={!valid} />
+      {editing ? <DeleteButton label="Delete trade" onConfirm={remove} /> : null}
+      <Button
+        label={editing ? 'Save trade' : side === 'Buy' ? 'Record buy' : 'Record sell'}
+        onPress={save}
+        disabled={!valid}
+      />
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
@@ -2324,6 +2459,7 @@ export function TradeEditor({
 
 const s = StyleSheet.create({
   locked: { fontSize: type.label, marginTop: 6 },
+  derived: { fontSize: type.body, fontFamily: font.bold, paddingVertical: 4 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   toggleHint: { flex: 1, fontSize: type.label, lineHeight: 18 },
   preview: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
