@@ -104,11 +104,14 @@ service worker, and rarely a stale browser cache — it was that merging a PR
 changes nothing until the artifact is rebuilt, **and that a merge on GitHub never
 updates the local clone**. `sync-main.mjs` covers the second half: it runs in
 `--loop` (every 20s) and only ever fast-forwards, and only when the branch is
-exactly `main`, the tree has no modified tracked files, and `origin/main` is
-strictly ahead. A diverged branch, a dirty tree, the wrong branch or an offline
-fetch are skipped with the reason printed to the log; it never merges, rebases,
-stashes, checks out or pushes. So a merged PR reaches the preview on its own,
-without a `git fetch` anyone has to remember. Launch it detached —
+exactly `main` and `origin/main` is strictly ahead. A diverged branch, the wrong
+branch or an offline fetch are skipped with the reason printed to the log; it
+never merges, rebases, stashes, checks out or pushes. A dirty tree is **not** a
+blanket skip — `git merge --ff-only` already refuses to overwrite a locally
+modified file and changes nothing when it does, so unrelated work in progress
+does not block the sync (a blanket check would stall it the whole time anything
+is uncommitted). So a merged PR reaches the preview on its own, without a
+`git fetch` anyone has to remember. Launch it detached —
 `setsid npm run preview >/tmp/preview.log 2>&1 &` — then confirm a `200`. The
 watcher ignores `dist/` itself (watching it would feed the build back into
 itself), and collapses a burst of saves into one rebuild.
