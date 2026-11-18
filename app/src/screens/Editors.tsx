@@ -22,6 +22,7 @@ import { remainingTemplates } from '../data/walletTemplates';
 import { fxBetween, transferDestination, ymd, positionOpening, unitsBeforeTrade } from '../logic/finance';
 import { figure, ROW_ROOM } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
+import { suggestInstruments } from '../logic/catalogue';
 import { searchSymbols, fetchPriceOn, priceOf } from '../logic/quotes';
 import { fxOn } from '../logic/rates';
 import { resolveSize, resolvePosition, reconcilePosition, derivePrice, fxFee, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
@@ -37,7 +38,7 @@ import {
   TextField, currencyChoiceOptions, currencyOptions,
 } from '../ui/forms';
 import { Text } from '../ui/Text';
-import { Toggle } from '../ui/components';
+import { Row, Toggle } from '../ui/components';
 import { StyleSheet, Switch, View } from 'react-native';
 import { font, type } from '../ui/theme';
 
@@ -125,9 +126,9 @@ function KindPicker({ value, onChange, kinds = HOLDING_KINDS }: {
       }))}
       value={value}
       onChange={(v) => onChange(v as HoldingKind)}
-      placeholder="Pick a kind"
-      searchPlaceholder="Search kinds"
-      accessibilityLabel="Instrument kind"
+      placeholder="Pick a type"
+      searchPlaceholder="Search types"
+      accessibilityLabel="Instrument type"
     />
   );
 }
@@ -453,7 +454,7 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
         </Text>
       </Field>
 
-      <Field label="Kind">
+      <Field label="Type">
         <Choice
           options={[
             { value: 'no', label: 'Everyday' },
@@ -1053,9 +1054,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
     }
     // Filter the built-in list straight away, so something shows even while the
     // provider call is in flight.
-    const local = INSTRUMENTS.filter(
-      (i) => i.symbol.toLowerCase().includes(needle.toLowerCase()) || i.name.toLowerCase().includes(needle.toLowerCase()),
-    ).slice(0, 8);
+    const local = suggestInstruments(INSTRUMENTS, needle);
     setResults(local);
 
     if (!app.quotesEnabled) return;
@@ -1108,6 +1107,25 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
         }
       : null;
   const picked = manual ? manualInstrument : pick;
+
+  // The hand-entry autocomplete. The catalogue is not complete, but most things
+  // people type are in it, and typing a symbol by hand when the catalogue already
+  // knows it is the friction this removes: a match is offered under the fields
+  // and one tap fills the symbol, the name, the type, the sector and the currency.
+  // It reads the same catalogue and the same ranking as the search box, so a
+  // symbol sorts the same in both.
+  const manualNeedle = mSymbol.trim() || mName.trim();
+  const manualSuggestions = manual
+    ? suggestInstruments(INSTRUMENTS, manualNeedle, 5)
+      .filter((i) => i.symbol !== manualSymbol.toUpperCase() || i.name !== manualName)
+    : [];
+  const useSuggestion = (i: Instrument) => {
+    setMSymbol(i.symbol);
+    setMName(i.name);
+    setMKind(i.kind);
+    setMCurrency(i.currency);
+    setMSector(i.sector ?? '');
+  };
 
   const num = (s: string) => {
     const v = Number.parseFloat(s.replace(/[^0-9.]/g, ''));
@@ -1464,7 +1482,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   quantity and price give way to a principal, a rate and dates.
                   Buried under the name it read as a stock form with an odd field
                   in it, which is exactly the confusion this order removes. */}
-              <Field label="Kind">
+              <Field label="Type">
                 <KindPicker value={mKind} onChange={setMKind} />
               </Field>
               {/* A fixed-term investment is named and a mutual fund is entered by
@@ -1485,6 +1503,24 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   autoFocus={!fields.symbol}
                 />
               </Field>
+              {/* The catalogue autocomplete. Typing a symbol or a name that the
+                  catalogue already knows offers the match here, so one tap fills
+                  the whole instrument instead of the user retyping what the app
+                  already has. Hidden for a fixed-term investment, which is named
+                  rather than listed. */}
+              {!termMode && manualSuggestions.length > 0 ? (
+                <Field label="Matches in the catalogue">
+                  {manualSuggestions.map((i) => (
+                    <Row
+                      key={`${i.symbol}:${i.exchange}`}
+                      onPress={() => useSuggestion(i)}
+                      title={`${i.symbol} · ${i.name}`}
+                      subtitle={`${KIND_LABELS[i.kind]} · ${i.currency} · ${i.exchange}`}
+                      accessibilityLabel={`Use ${i.symbol}, ${i.name}`}
+                    />
+                  ))}
+                </Field>
+              ) : null}
               <Field label="Priced in">
                 <ListPicker
                   options={currencyOptions()}
@@ -1861,9 +1897,7 @@ export function TradeEditor({
       setSearching(false);
       return;
     }
-    const local = INSTRUMENTS.filter(
-      (i) => i.symbol.toLowerCase().includes(needle.toLowerCase()) || i.name.toLowerCase().includes(needle.toLowerCase()),
-    ).slice(0, 8);
+    const local = suggestInstruments(INSTRUMENTS, needle);
     setResults(local);
     if (!app.quotesEnabled) return;
     let cancelled = false;
@@ -1910,6 +1944,22 @@ export function TradeEditor({
         }
       : null;
   const chosen = manual ? manualInstrument : pick;
+
+  // The hand-entry autocomplete, the same as the holding form's: a catalogue
+  // match under the fields, one tap to fill the whole instrument. A trade only
+  // ever acts on a quoted kind, so this never applies to a fixed term.
+  const manualNeedle = mSymbol.trim() || mName.trim();
+  const manualSuggestions = manual
+    ? suggestInstruments(INSTRUMENTS, manualNeedle, 5)
+      .filter((i) => i.symbol !== (mSymbol.trim() || mName.trim()).toUpperCase() || i.name !== mName.trim())
+    : [];
+  const useSuggestion = (i: Instrument) => {
+    setMSymbol(i.symbol);
+    setMName(i.name);
+    setMKind(i.kind);
+    setMCurrency(i.currency);
+    setMSector(i.sector ?? '');
+  };
 
   const held = positions.find((h) => h.id === heldId);
   const currency = held?.currency ?? chosen?.currency ?? account?.currency ?? 'GBP';
@@ -2238,7 +2288,22 @@ export function TradeEditor({
               <Field label="Name">
                 <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" autoFocus={!hasSymbol(mKind)} />
               </Field>
-              <Field label="Kind">
+              {/* The catalogue autocomplete, as on the holding form: a match for
+                  what is being typed, one tap to fill the whole instrument. */}
+              {manualSuggestions.length > 0 ? (
+                <Field label="Matches in the catalogue">
+                  {manualSuggestions.map((i) => (
+                    <Row
+                      key={`${i.symbol}:${i.exchange}`}
+                      onPress={() => useSuggestion(i)}
+                      title={`${i.symbol} · ${i.name}`}
+                      subtitle={`${KIND_LABELS[i.kind]} · ${i.currency} · ${i.exchange}`}
+                      accessibilityLabel={`Use ${i.symbol}, ${i.name}`}
+                    />
+                  ))}
+                </Field>
+              ) : null}
+              <Field label="Type">
                 <KindPicker value={mKind} onChange={setMKind} kinds={QUOTED_KINDS} />
               </Field>
               <Field label="Priced in">

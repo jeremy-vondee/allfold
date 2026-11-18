@@ -43,7 +43,7 @@ export function InvestScreen() {
   const { palette: p } = useTheme();
   const { data } = app;
 
-  const [group, setGroup] = useState<'Kind' | 'Sector'>('Kind');
+  const [group, setGroup] = useState<'Type' | 'Sector'>('Type');
   // Performance and allocation answer two halves of one question — how the
   // portfolio has done, and what it is made of — so they share one card with a
   // toggle rather than stacking two cards and pushing the holdings list down.
@@ -87,7 +87,7 @@ export function InvestScreen() {
   // holdings list below it say the same thing twice, so the ring is left to
   // answer a question the list cannot.
   const allocation =
-    group === 'Kind' ? allocationByKind(data, KIND_COLORS)
+    group === 'Type' ? allocationByKind(data, KIND_COLORS)
       : allocationBySector(data, SECTOR_COLORS);
   const parts: Part[] = allocation.map((a) => ({ name: a.name, value: a.value, color: a.color }));
 
@@ -194,7 +194,7 @@ export function InvestScreen() {
 
           The card's two switches sit at different levels on purpose. The
           Performance/Allocation chips are the card's identity, so they sit in
-          the header. Kind/Sector only mean anything inside the Allocation view
+          the header. Type/Sector only mean anything inside the Allocation view
           and only change the donut, so they sit on the donut, centred over the
           chart they redraw — not in the header, where they would crowd the view
           switch and read as peers of it.
@@ -216,7 +216,7 @@ export function InvestScreen() {
         ) : view === 'Allocation' ? (
           <View style={s.donutWrap}>
             <View style={s.donutSeg}>
-              {(['Kind', 'Sector'] as const).map((g) => (
+              {(['Type', 'Sector'] as const).map((g) => (
                 <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
               ))}
             </View>
