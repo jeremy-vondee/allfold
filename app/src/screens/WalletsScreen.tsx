@@ -133,9 +133,18 @@ export function WalletsScreen() {
           amount={<AmountText text={figure(netWorth(data), app.displayCurrency, ROW_ROOM)} />}
         />
 
+        {/* A combined-view row opens its currency's ledger, exactly as the
+            "YOUR CURRENCIES" row for the same currency does below — the two are
+            the same destination, so they must not behave differently. The row
+            used to be inert (no onPress, no chevron), which made it the one
+            tappable-looking row on the tab that did nothing. The "Estimated
+            total" above stays inert on purpose: it is every currency summed, so
+            there is no single ledger for it to open. */}
         {ledgers.map((l) => (
           <Row
             key={l.cur}
+            onPress={() => nav.push({ name: 'currency', id: l.cur })}
+            accessibilityLabel={`${l.cur}, ${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
             avatar={<Avatar label={currencyInfo(l.cur)?.flag ?? '🏳️'} />}
             title={l.cur}
             subtitle={
@@ -149,6 +158,7 @@ export function WalletsScreen() {
                 ≈ {figure(conv(l.value, l.cur, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)}
               </Text></MaybeHidden>
             }
+            right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
           />
         ))}
       </Card>
