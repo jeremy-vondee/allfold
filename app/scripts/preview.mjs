@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-/* Run the preview: rebuild on change, and serve `dist/`.
+/* Run the preview: keep `main` current, rebuild on change, and serve `dist/`.
 
-   Two children, one command. `scripts/watch-build.mjs` keeps `dist/` current as
-   you edit; `watch.py` serves it on the preview port and restarts the server if
-   it dies. The build watcher makes the manual `npm run build:web` step go away —
-   a change lands in the served bundle a second or two after it is saved.
+   Three children, one command. `scripts/sync-main.mjs` fast-forwards `main` to
+   `origin/main` when it is safe; `scripts/watch-build.mjs` keeps `dist/` current
+   as you edit; `watch.py` serves it on the preview port and restarts the server
+   if it dies. Together they remove both manual steps after a merge — the fetch
+   and the rebuild — so a merged change reaches the preview on its own.
 
    Usage: node scripts/preview.mjs [port]   (default 12000) */
 import { spawn } from 'node:child_process';
@@ -23,6 +24,7 @@ function spawnGroup(cmd, args) {
 }
 
 const children = [
+  spawnGroup('node', [join(APP, 'scripts', 'sync-main.mjs'), '--loop']),
   spawnGroup('node', [join(APP, 'scripts', 'watch-build.mjs')]),
   spawnGroup('python3', [join(APP, 'watch.py'), port]),
 ];
