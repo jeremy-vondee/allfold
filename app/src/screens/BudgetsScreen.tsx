@@ -322,53 +322,61 @@ export function BudgetsScreen() {
           </Text>
         ) : (
           <>
-            {payable.map((inv, i) => {
-              const late = isOverdue(inv, data.today);
-              const days = daysUntil(inv.due, data.today);
-              return (
-                <Row
-                  key={inv.id}
-                  last={i === payable.length - 1 && payableSettled.length === 0}
-                  onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
-                  avatar={<Avatar label={late ? '⚠️' : '🧾'} />}
-                  title={inv.payee}
-                  subtitle={
-                    late
-                      ? `Overdue · due ${inv.due}`
-                      : days === 0
-                        ? `Due today · ${inv.due}`
-                        : `Due in ${days} ${days === 1 ? 'day' : 'days'} · ${inv.due}`
-                  }
-                  amount={
-                    <Figure
-                      text={figure(inv.amount, inv.currency, ROW_ROOM)}
-                      style={{ fontFamily: font.bold, fontSize: type.body, color: late ? p.neg : p.text }}
-                    />
-                  }
-                />
-              );
-            })}
+            <CappedList
+              items={payable}
+              moreLabel="bill"
+              render={(inv, i) => {
+                const late = isOverdue(inv, data.today);
+                const days = daysUntil(inv.due, data.today);
+                return (
+                  <Row
+                    key={inv.id}
+                    last={i === payable.length - 1 && payableSettled.length === 0}
+                    onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
+                    avatar={<Avatar label={late ? '⚠️' : '🧾'} />}
+                    title={inv.payee}
+                    subtitle={
+                      late
+                        ? `Overdue · due ${inv.due}`
+                        : days === 0
+                          ? `Due today · ${inv.due}`
+                          : `Due in ${days} ${days === 1 ? 'day' : 'days'} · ${inv.due}`
+                    }
+                    amount={
+                      <Figure
+                        text={figure(inv.amount, inv.currency, ROW_ROOM)}
+                        style={{ fontFamily: font.bold, fontSize: type.body, color: late ? p.neg : p.text }}
+                      />
+                    }
+                  />
+                );
+              }}
+            />
             {payableSettled.length > 0 ? (
               <Text style={[s.settledHead, { color: p.text2 }]}>
                 SETTLED
               </Text>
             ) : null}
-            {payableSettled.map((inv, i) => (
-              <Row
-                key={inv.id}
-                last={i === payableSettled.length - 1}
-                onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
-                avatar={<Avatar label="✅" />}
-                title={inv.payee}
-                subtitle={`Paid ${inv.paid} · due ${inv.due}`}
-                amount={
-                  <Figure
-                    text={figure(inv.amount, inv.currency, ROW_ROOM)}
-                    style={{ fontFamily: font.bold, fontSize: type.body, color: p.text2 }}
-                  />
-                }
-              />
-            ))}
+            <CappedList
+              items={payableSettled}
+              moreLabel="settled bill"
+              render={(inv, i) => (
+                <Row
+                  key={inv.id}
+                  last={i === payableSettled.length - 1}
+                  onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
+                  avatar={<Avatar label="✅" />}
+                  title={inv.payee}
+                  subtitle={`Paid ${inv.paid} · due ${inv.due}`}
+                  amount={
+                    <Figure
+                      text={figure(inv.amount, inv.currency, ROW_ROOM)}
+                      style={{ fontFamily: font.bold, fontSize: type.body, color: p.text2 }}
+                    />
+                  }
+                />
+              )}
+            />
           </>
         )}
         <Button
