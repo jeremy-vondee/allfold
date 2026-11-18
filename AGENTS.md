@@ -92,15 +92,23 @@ Run everything from `app/` unless stated otherwise.
 ### The preview serves a build, so `npm run preview` rebuilds on change
 
 The preview serves `app/dist/`, a **build artifact** — so a source edit is
-invisible until `expo export` runs again. `npm run preview` now runs both halves:
-`scripts/watch-build.mjs` rebuilds `dist/` whenever a file under `src/`,
+invisible until `expo export` runs again. `npm run preview` now runs three
+children: `scripts/sync-main.mjs` fast-forwards `main` to `origin/main` when that
+is safe, `scripts/watch-build.mjs` rebuilds `dist/` whenever a file under `src/`,
 `public/`, `assets/` (or `App.tsx` / `index.js` / `app.json`) changes, and
 `watch.py` serves it. **Edit a file and the served bundle updates a second or two
 later, with no command to remember.** The build is ~2s, so this is near-instant.
 
 This is the answer to the recurring "I don't see my change": it was never the
 service worker, and rarely a stale browser cache — it was that merging a PR
-changes nothing until the artifact is rebuilt. Launch it detached —
+changes nothing until the artifact is rebuilt, **and that a merge on GitHub never
+updates the local clone**. `sync-main.mjs` covers the second half: it runs in
+`--loop` (every 20s) and only ever fast-forwards, and only when the branch is
+exactly `main`, the tree has no modified tracked files, and `origin/main` is
+strictly ahead. A diverged branch, a dirty tree, the wrong branch or an offline
+fetch are skipped with the reason printed to the log; it never merges, rebases,
+stashes, checks out or pushes. So a merged PR reaches the preview on its own,
+without a `git fetch` anyone has to remember. Launch it detached —
 `setsid npm run preview >/tmp/preview.log 2>&1 &` — then confirm a `200`. The
 watcher ignores `dist/` itself (watching it would feed the build back into
 itself), and collapses a burst of saves into one rebuild.
@@ -127,10 +135,10 @@ forward to. A dead or restarted server does the same, so re-check with
 `curl -s -o /dev/null -w "%{http_code}" http://localhost:12000/`; `000` means
 nothing is listening.
 
-`npm run preview` runs the build watcher and a **server watchdog**
-(`app/watch.py`) that keeps `serve.py` up: if the server exits or is killed, the
-watchdog relaunches it about a second later, so the preview heals instead of
-502ing until someone notices. Launch it detached —
+`npm run preview` runs the `main` sync loop, the build watcher and a **server
+watchdog** (`app/watch.py`) that keeps `serve.py` up: if the server exits or is
+killed, the watchdog relaunches it about a second later, so the preview heals
+instead of 502ing until someone notices. Launch it detached —
 `setsid npm run preview >/tmp/preview.log 2>&1 &` — so it outlives the shell that
 started it, then confirm a `200`. The watchdog survives a killed child, not a
 workspace restart: after one, relaunch it. To serve without rebuilding on change
