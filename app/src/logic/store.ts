@@ -37,6 +37,7 @@ import type { Rates } from './rates.ts';
 import { seedRates } from './rates.ts';
 import type { Quotes } from './quotes.ts';
 import { DEMO_TODAY } from './finance.ts';
+import type { Result } from './mutate.ts';
 import {
   ACCOUNTS, BUDGETS, CATEGORIES, GOALS, GOAL_CONTRIBUTIONS, HOLDINGS, INVOICES, PLANNED, TRADES, TRANSACTIONS, TRANSFERS, WALLETS,
 } from '../data/demo.ts';
@@ -1031,6 +1032,33 @@ export function startEmpty(store: KeyValueStore): LoadedData {
 /** Persist the dataset. Returns false if the store rejected it. */
 export function saveData(store: KeyValueStore, data: LoadedData): boolean {
   return writeJson(store, DATA_KEY, toStored(data));
+}
+
+/** The message shown when a change could not be written to storage. One wording,
+    so the reason reads the same wherever a save is attempted. */
+export const SAVE_FAILED = 'Could not save — storage is full. Free some space and try again.';
+
+/** Run a mutation, persist it, and report the outcome as a `Result`.
+
+    This is the rule every edit goes through, and it exists because a save can
+    **fail**: `saveData` returns false when the store rejects the write (a full
+    quota, Safari in private mode). The failure has to be visible, not swallowed —
+    a change that is on screen but not on disk is silently lost on the next load,
+    and the user is told their edit worked.
+
+    So on a failed write this returns the same `{ ok: false, error }` shape a
+    refused mutation does, and the screen shows it exactly as it shows any other
+    refusal. Nothing is adopted on failure: `data` is only handed back on success,
+    so a caller can never persist-on-screen what storage refused. */
+export function applySave(
+  store: KeyValueStore,
+  data: LoadedData,
+  op: (d: LoadedData) => Result,
+): Result {
+  const result = op(data);
+  if (!result.ok) return result;
+  if (!saveData(store, result.data)) return { ok: false, error: SAVE_FAILED, storage: true };
+  return result;
 }
 
 /** Erase the stored dataset, so the next load reseeds. */

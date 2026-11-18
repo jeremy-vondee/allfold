@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 
 import { memoryStore } from '../src/logic/storage.ts';
 import {
-  DATA_KEY, clearData, emptyData, fromStored, loadData, parseStored, saveData, seedData, startEmpty, toStored,
+  DATA_KEY, SAVE_FAILED, applySave, clearData, emptyData, fromStored, loadData, parseStored, saveData, seedData, startEmpty, toStored,
 } from '../src/logic/store.ts';
 import { fromMinor, toMinor } from '../src/logic/money.ts';
 import { INVOICE_DETAIL_FIELDS } from '../src/types.ts';
@@ -694,4 +694,71 @@ test('a holding with a malformed dividend reminder is dropped, not half-read', (
   const parsed = parseStored(stored);
   assert.equal(parsed.holdings.some((h) => h.id === seed.holdings[0].id), false, 'the bad reminder dropped the holding');
   assert.equal(parsed.holdings.length, seed.holdings.length - 1, 'the others survived');
+});
+
+/* ---------------- a save that fails is reported, not swallowed ---------------- */
+
+/** A store that accepts reads but rejects every write, the way a full
+    localStorage quota (or Safari in private mode) does. */
+function fullStore(initial = {}) {
+  const held = { ...initial };
+  return {
+    get: (k) => (k in held ? held[k] : null),
+    set: () => {
+      throw new Error('QuotaExceededError');
+    },
+  };
+}
+
+test('a mutation that saves cleanly is adopted and persisted', () => {
+  const kv = memoryStore();
+  const before = seedData();
+  const result = applySave(kv, before, (d) => ({ ok: true, data: { ...d, goals: [] } }));
+  assert.equal(result.ok, true, 'the change succeeded');
+  // The write really landed: reading it back gives the changed dataset.
+  assert.equal(loadData(kv).data.goals.length, 0, 'the change is on disk');
+});
+
+test('a refused mutation is returned unchanged and nothing is written', () => {
+  const kv = memoryStore();
+  const before = seedData();
+  const result = applySave(kv, before, () => ({ ok: false, error: 'nope' }));
+  assert.deepEqual(result, { ok: false, error: 'nope' }, 'the refusal passes through');
+  assert.equal(loadData(kv).data.goals.length, before.goals.length, 'nothing was written');
+});
+
+test('a save that storage rejects is reported as a failure, not a success', () => {
+  // The bug this pins: the change was shown on screen while the write failed, so
+  // it vanished on the next load and the user was never told. Now the failed
+  // write comes back as the same { ok: false, error } a refused edit does, which
+  // every screen already surfaces.
+  const kv = fullStore();
+  const before = seedData();
+  const result = applySave(kv, before, (d) => ({ ok: true, data: { ...d, goals: [] } }));
+  assert.equal(result.ok, false, 'the failed save is a failure');
+  assert.equal(result.error, SAVE_FAILED, 'and it says why');
+  assert.equal(result.data, undefined, 'no data is adopted on a failed save');
+});
+
+test('a storage failure is marked, so it can be told from a validation refusal', () => {
+  // A validation refusal ("Enter an amount") is the user's to fix and is shown
+  // beside the field; a storage failure is not, and must be raised centrally.
+  // The `storage` flag is how a caller tells them apart without matching text.
+  const kv = fullStore();
+  const failed = applySave(kv, seedData(), (d) => ({ ok: true, data: { ...d, goals: [] } }));
+  assert.equal(failed.storage, true, 'a rejected write is marked as a storage failure');
+
+  const refused = applySave(memoryStore(), seedData(), () => ({ ok: false, error: 'Enter an amount.' }));
+  assert.equal(refused.storage, undefined, 'a validation refusal carries no storage flag');
+});
+
+test('the seed loads unchanged after a rejected save', () => {
+  // End to end: a full store, an edit attempted, and the data still what it was.
+  const kv = memoryStore();
+  const before = seedData();
+  saveData(kv, before);
+  const full = { get: kv.get, set: () => { throw new Error('QuotaExceededError'); } };
+  const result = applySave(full, before, (d) => ({ ok: true, data: { ...d, goals: [] } }));
+  assert.equal(result.ok, false);
+  assert.equal(loadData(kv).data.goals.length, before.goals.length, 'the stored data is untouched');
 });

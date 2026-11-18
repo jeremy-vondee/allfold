@@ -27,7 +27,7 @@ import { noticesFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from 
 import { canNotify, deliver, notificationPermission, requestNotificationPermission, type Permission } from '../ui/notify';
 import { defaultStore, readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
 import {
-  clearData, loadData, saveData, startEmpty as startEmptyOp, withContext, type LoadedData,
+  clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
 } from '../logic/store';
 import {
   addAccount as addAccountOp, addAccountWithWallet as addAccountWithWalletOp,
@@ -168,6 +168,15 @@ interface AppState {
   /** Replace the sample data with an empty ledger, keeping the currency
       preferences. The "start fresh" path from the banner and from Settings. */
   startEmpty: () => void;
+
+  /** The reason a change could not be written to the device, or null. Set only
+      when the write itself failed (a full quota, a read-only store), never for an
+      ordinary validation refusal — those are shown beside the field they came
+      from. A storage failure means the edit is lost whatever the user does, so it
+      is raised here and shown centrally, on the screen and inside the add sheet,
+      rather than being left to each screen to notice. Cleared on the next change
+      that saves. */
+  saveError: string | null;
 
   /** Add a transaction to an account. `amount` is signed and in the account's
       currency; the account balance moves with it. Returns a refusal when the
@@ -338,6 +347,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const initial = useMemo(() => loadData(kv, initialPrimary), [kv, initialPrimary]);
   const [loaded, setLoaded] = useState<LoadedData>(initial.data);
   const [seeded, setSeeded] = useState(initial.seeded);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [rates, setRates] = useState<Rates>(() => seedRates());
   const [loadingRates, setLoadingRates] = useState(true);
@@ -671,17 +681,26 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   }, [data, dividends, settings.notifyBudget, settings.notifyPlanned, settings.notifyGoals, settings.notifyLead, kv]);
 
   /* Every dataset change goes through here: run the pure mutation against the
-     current data, and only if it succeeded persist and adopt the result. A
-     refusal leaves the dataset exactly as it was, so a screen can show the
-     reason without the state having half-moved. */
+     current data, persist it, and adopt it only if it was written. A refusal —
+     from the mutation or from storage — leaves the dataset exactly as it was, so
+     a screen can show the reason without the state having half-moved. The
+     persist-and-report rule itself lives in `applySave` (logic/store.ts) so it is
+     unit-tested; this wrapper adds only the React state updates. */
   const apply = (op: (d: LoadedData) => Result): Result => {
-    const result = op(loaded);
+    const result = applySave(kv, loaded, op);
     if (result.ok) {
-      saveData(kv, result.data);
       setLoaded(result.data);
       // The seed is no longer what is on screen the moment the user changes
       // anything, so stop calling it untouched data.
       setSeeded(false);
+      // A change that saved clears a previous save failure — the store is
+      // evidently writable again.
+      setSaveError(null);
+    } else if (result.storage) {
+      // The change was valid but could not be written. Raise it centrally: the
+      // screens that ignore the return value (the add sheet among them) would
+      // otherwise swallow it, and a lost change must never look like a saved one.
+      setSaveError(result.error);
     }
     return result;
   };
@@ -785,6 +804,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       setLoaded(empty);
       setSeeded(false);
     },
+
+    saveError,
 
     addTransaction: (input) => apply((d) => addTransactionOp(d, input)),
     editTransaction: (id, patch) => apply((d) => editTransactionOp(d, id, patch)),
