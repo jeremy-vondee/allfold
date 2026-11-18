@@ -602,6 +602,18 @@ They do no I/O and read no React state, so they are tested directly in
   behind a setting. The demo ships one invoice with the full "more details" block
   (so a fresh install shows a fuller invoice as well as simple ones) and the rest
   as name, amount and date.
+- **The FAB sheet has three chips, and Invoice is one of them.** The centre button
+  opens a sheet whose top row is **Transaction · Investment · Invoice**, and all
+  three are modes of the *same* sheet — the chips stay on screen and the user
+  switches between them without losing their place. Invoice is a peer of the other
+  two because that is where a user looks for "record something new", even though a
+  debt is not a movement. The form is one component, `InvoiceForm`
+  (`screens/InvoiceEditor.tsx`), with no sheet around it; the add sheet renders it
+  bare, and `InvoiceEditor` wraps the same form in the standard `Sheet` for the
+  Budgets screen's own "Add" and the rows that open an invoice. One form, two
+  doors — do not fork a second invoice form into the sheet. (Before this, the
+  Invoice chip closed the sheet and handed off to a separate screen; do not restore
+  that — it left the user with no way back to Transaction or Investment.)
 - **An invoice can be saved as a PDF to send on.** `logic/invoicePdf.ts` writes a
   one-page A4 document by hand — no library and no server, the same ethos as
   `xlsx.ts` and the import samples, so it works offline. It is pure and DOM-free:

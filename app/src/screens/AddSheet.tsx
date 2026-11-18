@@ -16,6 +16,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Chip, Figure, Row, SaveErrorBanner } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
+import { InvoiceForm } from './InvoiceEditor';
 import { capitalise, CategoryField, ListPicker, currencyChoiceOptions, useSheetDrag } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS } from '../data/demo';
@@ -27,7 +28,7 @@ import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
 import type { CurrencyCode, HoldingKind, Instrument } from '../types';
 
-export type Mode = 'transaction' | 'transfer' | 'instrument';
+export type Mode = 'transaction' | 'transfer' | 'instrument' | 'invoice';
 /** The entry kind shown as one row of chips at the top of the sheet. Expense,
     Income and Transfer are the same idea — a movement of money — so they sit
     together rather than being split across two tabs. */
@@ -37,7 +38,7 @@ type Kind = 'Expense' | 'Income' | 'Transfer';
     transaction form and the mode's own name otherwise, so a sheet pushed over
     and popped back returns to the form the user was in. */
 export function modeFromRouteId(id: string): Mode {
-  return id === 'instrument' || id === 'transfer' ? id : 'transaction';
+  return id === 'instrument' || id === 'transfer' || id === 'invoice' ? id : 'transaction';
 }
 
 /** The route id that names a mode — the inverse of `modeFromRouteId`. */
@@ -121,16 +122,13 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
   };
 
   // An invoice is not a kind of transaction — it is a debt, entered on its own
-  // full-screen sheet with a direction, a due date and optional details. So the
-  // chip hands off to that editor rather than becoming a third sheet mode: the
-  // sheet closes and the invoice editor opens, exactly as picking a holding
-  // does. It is a peer of Transaction and Investment in the row because that is
-  // where a user looks for "record something new", not because it shares their
-  // form.
-  const openInvoice = () => {
-    onClose();
-    nav.push({ name: 'editInvoice', id: 'new' });
-  };
+  // form with a direction, a due date and optional details. But it is a peer of
+  // Transaction and Investment in the row because that is where a user looks for
+  // "record something new", so it is a third mode of this sheet rather than a
+  // hand-off to a separate screen: the three chips stay on screen and the user
+  // can switch between them without losing their place. The form is the same
+  // `InvoiceForm` the Budgets screen's own invoice editor wraps.
+  const showInvoice = () => setMode('invoice');
 
   return (
     <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
@@ -146,11 +144,11 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
               <View style={s.modeRow}>
                 <Chip
                   label="Transaction"
-                  on={mode !== 'instrument'}
+                  on={mode === 'transaction' || mode === 'transfer'}
                   onPress={showTransaction}
                 />
                 <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
-                <Chip label="Invoice" on={false} onPress={openInvoice} />
+                <Chip label="Invoice" on={mode === 'invoice'} onPress={showInvoice} />
               </View>
             </View>
 
@@ -161,6 +159,10 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
             ) : mode === 'transfer' ? (
               <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
                 <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
+              </ScrollView>
+            ) : mode === 'invoice' ? (
+              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
+                <InvoiceForm onDone={onClose} />
               </ScrollView>
             ) : (
               <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">

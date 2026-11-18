@@ -53,9 +53,23 @@ function wordsFor(direction: InvoiceDirection) {
   };
 }
 
-export function InvoiceEditor({ id }: { id?: string }) {
+/** The invoice form itself, with no sheet around it, so two callers can wrap it
+    their own way: `InvoiceEditor` in its own sheet (the Budgets screen's "Add"),
+    and the add sheet's Invoice chip, which keeps the three chips on screen while
+    an invoice is written. `onDone` is what "finished" means for the caller —
+    close the sheet, pop the stack. */
+export function InvoiceForm({
+  id,
+  onDone,
+  onDirection,
+}: {
+  id?: string;
+  onDone: () => void;
+  /** The direction as it changes, so a caller that shows a subtitle can word it.
+      Optional: the add sheet has no subtitle of its own. */
+  onDirection?: (d: InvoiceDirection) => void;
+}) {
   const app = useApp();
-  const nav = useNav();
   const { palette: p } = useTheme();
   const existing = id ? invoicesOf(app.data).find((x) => x.id === id) : undefined;
 
@@ -158,7 +172,7 @@ export function InvoiceEditor({ id }: { id?: string }) {
         return;
       }
     }
-    nav.back();
+    onDone();
   };
 
   const remove = () => {
@@ -168,21 +182,13 @@ export function InvoiceEditor({ id }: { id?: string }) {
       setError(result.error);
       return;
     }
-    nav.back();
+    onDone();
   };
 
   const words = wordsFor(direction);
 
   return (
-    <Sheet
-      onClose={() => nav.back()}
-      title={existing ? 'Edit invoice' : 'Add invoice'}
-      subtitle={
-        direction === 'in'
-          ? 'Money coming to you. Shown beside your planned payments.'
-          : 'Money you are paying someone. Shown beside your planned payments.'
-      }
-    >
+    <>
       {/* Which way the debt runs. A dropdown, and the first field, because it
           decides what every label below says and which list the invoice lands
           in. The amount stays positive either way; this is the only thing that
@@ -191,7 +197,11 @@ export function InvoiceEditor({ id }: { id?: string }) {
         <ListPicker
           options={DIRECTION_OPTIONS}
           value={direction}
-          onChange={(v) => setDirection(v as InvoiceDirection)}
+          onChange={(v) => {
+            const d = v as InvoiceDirection;
+            setDirection(d);
+            onDirection?.(d);
+          }}
           placeholder="Money in or money out"
           searchPlaceholder="Search"
           accessibilityLabel="Invoice direction"
@@ -307,7 +317,30 @@ export function InvoiceEditor({ id }: { id?: string }) {
       <Button label="Save as PDF" variant="ghost" onPress={savePdf} disabled={!valid} />
       <Button label="Save as CSV" variant="ghost" onPress={saveCsv} disabled={!valid} />
       {existing ? <DeleteButton label="Delete invoice" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+      <Button label="Cancel" variant="ghost" onPress={onDone} />
+    </>
+  );
+}
+
+/** The invoice editor as its own sheet — the Budgets screen's "Add" and the rows
+    that open an invoice. It is `InvoiceForm` wrapped in the standard sheet. The
+    add sheet renders the same form bare, so the two doors share one form. */
+export function InvoiceEditor({ id }: { id?: string }) {
+  const nav = useNav();
+  const app = useApp();
+  const existing = id ? invoicesOf(app.data).find((x) => x.id === id) : undefined;
+  const [direction, setDirection] = useState<InvoiceDirection>(existing ? invoiceDirection(existing) : 'in');
+  return (
+    <Sheet
+      onClose={() => nav.back()}
+      title={existing ? 'Edit invoice' : 'Add invoice'}
+      subtitle={
+        direction === 'in'
+          ? 'Money coming to you. Shown beside your planned payments.'
+          : 'Money you are paying someone. Shown beside your planned payments.'
+      }
+    >
+      <InvoiceForm id={id} onDone={() => nav.back()} onDirection={setDirection} />
     </Sheet>
   );
 }
