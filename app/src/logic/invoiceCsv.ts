@@ -20,7 +20,7 @@
     and the PDF prints them. A simple invoice leaves them all empty, so the file
     is still one row of the facts the user gave — nothing is invented to fill a
     column. */
-import { csvBytes, csvText } from './csv.ts';
+import { csvBytes } from './csv.ts';
 import { INVOICE_DETAIL_FIELDS } from '../types.ts';
 import type { Invoice } from '../types.ts';
 
@@ -43,12 +43,6 @@ function row(i: Invoice): (string | number)[] {
     i.note,
     ...INVOICE_DETAIL_FIELDS.map((key) => i.details?.[key] ?? ''),
   ];
-}
-
-/** One invoice as a CSV table, header and all — the bare text, no BOM, so it
-    round-trips through `parseCsv` (the tests rely on that). */
-export function invoiceCsvText(invoice: Invoice): string {
-  return csvText(INVOICE_CSV_HEADERS, [row(invoice)]);
 }
 
 /** The bytes to download: the table with CRLF rows. UTF-8, no byte-order mark —

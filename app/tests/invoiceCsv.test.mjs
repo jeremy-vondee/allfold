@@ -23,7 +23,7 @@ import { csvBytes, csvCell, csvRow, csvText } from '../src/logic/csv.ts';
 import { parseCsv } from '../src/logic/import.ts';
 import { INVOICE_DETAIL_FIELDS } from '../src/types.ts';
 import {
-  INVOICE_CSV_HEADERS, invoiceCsvBytes, invoiceCsvFilename, invoiceCsvText,
+  INVOICE_CSV_HEADERS, invoiceCsvBytes, invoiceCsvFilename,
 } from '../src/logic/invoiceCsv.ts';
 
 /** The bytes decoded as UTF-8 text, so a test can read what a spreadsheet would
@@ -150,7 +150,7 @@ test('what is written is what the reader reads back, commas and all', () => {
 /* ---------------- the invoice table ---------------- */
 
 test('an invoice becomes one row under a fixed header', () => {
-  const table = parseCsv(invoiceCsvText(invoice));
+  const table = parseCsv(asText(invoiceCsvBytes(invoice)));
   assert.deepEqual(table.headers, [...INVOICE_CSV_HEADERS]);
   const expected = ['Acme Design Co', '1250.5', 'GBP', '2026-12-01', '', 'Outstanding', 'November retainer'];
   // The base facts come first; every optional detail is a trailing column, empty
@@ -161,10 +161,10 @@ test('an invoice becomes one row under a fixed header', () => {
 });
 
 test('the optional details become their own columns, in the spec order', () => {
-  const table = parseCsv(invoiceCsvText({
+  const table = parseCsv(asText(invoiceCsvBytes({
     ...invoice,
     details: { number: 'INV-0042', email: 'accounts@acme.co', terms: 'Due within 30 days' },
-  }));
+  })));
   const at = (name) => table.headers.indexOf(name);
   assert.equal(table.rows[0][at('number')], 'INV-0042');
   assert.equal(table.rows[0][at('email')], 'accounts@acme.co');
@@ -173,7 +173,7 @@ test('the optional details become their own columns, in the spec order', () => {
 });
 
 test('the amount is a bare number and the currency its own column', () => {
-  const table = parseCsv(invoiceCsvText({ ...invoice, amount: 1234.5, currency: 'NGN' }));
+  const table = parseCsv(asText(invoiceCsvBytes({ ...invoice, amount: 1234.5, currency: 'NGN' })));
   const [, amount, currency] = table.rows[0];
   assert.equal(amount, '1234.5', 'a number a spreadsheet can sum, not a formatted string');
   assert.equal(currency, 'NGN');
@@ -182,14 +182,14 @@ test('the amount is a bare number and the currency its own column', () => {
 });
 
 test('a settled invoice carries the day it came in and reads Paid', () => {
-  const table = parseCsv(invoiceCsvText({ ...invoice, paid: '2026-11-20' }));
+  const table = parseCsv(asText(invoiceCsvBytes({ ...invoice, paid: '2026-11-20' })));
   const [, , , , paid, status] = table.rows[0];
   assert.equal(paid, '2026-11-20');
   assert.equal(status, 'Paid');
 });
 
 test('a payee with a comma survives the round trip as one cell', () => {
-  const table = parseCsv(invoiceCsvText({ ...invoice, payee: 'Smith, Jones & Co' }));
+  const table = parseCsv(asText(invoiceCsvBytes({ ...invoice, payee: 'Smith, Jones & Co' })));
   assert.equal(table.rows[0][0], 'Smith, Jones & Co');
   assert.equal(table.rows[0].length, INVOICE_CSV_HEADERS.length, 'the comma did not split the row');
 });
