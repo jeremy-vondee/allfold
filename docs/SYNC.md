@@ -135,6 +135,39 @@ POST /blobs            → append one; reject if baseSeq is stale
 `pull-superseded`) and performs no I/O. That is what makes the cases that lose an
 edit testable without a server.
 
+### `baseSeq` is authenticated, not just carried beside the ciphertext
+
+`EncryptedBlob` is `{ ciphertext, baseSeq }`. The ciphertext is inside the
+AES-GCM tag; `baseSeq` originally was not — it was a plain field next to it,
+which meant anyone who could touch the blob (the server, under zero-knowledge
+sync) could rewrite it without detection.
+
+That is not cosmetic. `baseSeq` is the input to `planPull`'s supersede test: a
+device with unsent work is told "the server moved past your base, your change was
+superseded" only when a server revision's `baseSeq` reaches the device's. A
+server that lowered `baseSeq` would suppress that warning and the device would
+pull over its own unsent edit — **a silent data loss that no decryption failure
+would ever reveal**, because every ciphertext involved is genuine.
+
+So `baseSeq` is passed to AES-GCM as **additional authenticated data** (AAD).
+AAD is covered by the tag but not encrypted, which is exactly the shape wanted: a
+public value that must not change. It is encoded as a fixed-width big-endian
+`uint64` (`DataView.setBigUint64`), not a string, so `7` and `7.0` cannot encode
+differently, and a non-integer or negative value is refused rather than
+authenticated loosely.
+
+Consequences worth knowing:
+
+- A rewrite of `baseSeq` now fails `openBlob` outright, in Node and in the
+  browser's WebCrypto — both verified.
+- The binding is **per blob**. `encrypt`/`decrypt` take an optional `aad`, so the
+  raw cipher helpers stay usable for data with no external field to bind; the
+  vault's `wrappedKey` and `check` pass none.
+- A blob sealed by a build *before* this change will not open after it, because
+  its tag covers no AAD. Phase 9 sync has never shipped, so there is no stored
+  ciphertext in the wild to migrate — but if that ever stops being true, the blob
+  format needs a version byte and a read path that tries both.
+
 Two rules that carry weight:
 
 - **A supersede requires unsent local work.** `planPull` takes the device's own

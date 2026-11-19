@@ -114,11 +114,24 @@ async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
 }
 
 /** AES-GCM encrypt. Returns nonce || ciphertext||tag as one buffer, so a caller
-    cannot accidentally store the ciphertext without its nonce. */
-export async function encrypt(key: Uint8Array, plaintext: Uint8Array): Promise<Uint8Array> {
+    cannot accidentally store the ciphertext without its nonce.
+
+    `aad` is additional authenticated data: it is covered by the tag but not
+    encrypted, so a value stored *beside* the ciphertext can be bound to it. */
+export async function encrypt(
+  key: Uint8Array,
+  plaintext: Uint8Array,
+  aad?: Uint8Array,
+): Promise<Uint8Array> {
   const nonce = randomBytes(NONCE_BYTES);
+  const params: AesGcmParams = {
+    name: 'AES-GCM',
+    iv: nonce as unknown as BufferSource,
+    tagLength: TAG_BYTES * 8,
+  };
+  if (aad) params.additionalData = aad as unknown as BufferSource;
   const ct = new Uint8Array(await subtle().encrypt(
-    { name: 'AES-GCM', iv: nonce as unknown as BufferSource, tagLength: TAG_BYTES * 8 },
+    params,
     await aesKey(key),
     plaintext as unknown as BufferSource,
   ));
@@ -130,13 +143,24 @@ export async function encrypt(key: Uint8Array, plaintext: Uint8Array): Promise<U
 
 /** AES-GCM decrypt of nonce || ciphertext||tag. Throws if the tag does not
     verify — which is the point: a tampered blob must fail loudly rather than
-    decrypt to something. */
-export async function decrypt(key: Uint8Array, sealed: Uint8Array): Promise<Uint8Array> {
+    decrypt to something. `aad` must be byte-identical to what `encrypt` was
+    given, so a changed value fails here rather than going unnoticed. */
+export async function decrypt(
+  key: Uint8Array,
+  sealed: Uint8Array,
+  aad?: Uint8Array,
+): Promise<Uint8Array> {
   if (sealed.length <= NONCE_BYTES) throw new Error('sync: ciphertext too short');
   const nonce = sealed.subarray(0, NONCE_BYTES);
   const ct = sealed.subarray(NONCE_BYTES);
+  const params: AesGcmParams = {
+    name: 'AES-GCM',
+    iv: nonce as unknown as BufferSource,
+    tagLength: TAG_BYTES * 8,
+  };
+  if (aad) params.additionalData = aad as unknown as BufferSource;
   return new Uint8Array(await subtle().decrypt(
-    { name: 'AES-GCM', iv: nonce as unknown as BufferSource, tagLength: TAG_BYTES * 8 },
+    params,
     await aesKey(key),
     ct as unknown as BufferSource,
   ));
@@ -251,6 +275,26 @@ export async function rewrapVault(
 
 /* --------------------------------------------------------------- blob ----- */
 
+/** The bytes `baseSeq` is authenticated as.
+
+    `baseSeq` lives beside the ciphertext rather than inside it, and the server
+    is untrusted under zero-knowledge sync — so it has to be bound to the tag or
+    it can be rewritten in transit. It drives `planPull`'s conflict detection, and
+    a server that could lower it would suppress the "your unsent change was
+    superseded" warning and silently overwrite the device's work.
+
+    The encoding is fixed-width big-endian so a value cannot be re-split, and is
+    built with `DataView` rather than string interpolation so `7` and `7.0` are
+    the same bytes. `baseSeq` is a non-negative integer below 2^53. */
+function baseSeqAad(baseSeq: number): Uint8Array {
+  if (!Number.isInteger(baseSeq) || baseSeq < 0) {
+    throw new Error('sync: baseSeq must be a non-negative integer');
+  }
+  const aad = new Uint8Array(8);
+  new DataView(aad.buffer).setBigUint64(0, BigInt(baseSeq), false);
+  return aad;
+}
+
 /** Encrypt a dataset for upload. `plaintext` is the stored dataset as UTF-8
     JSON, so the encrypted unit is exactly what the app already persists. */
 export async function sealBlob(
@@ -258,11 +302,12 @@ export async function sealBlob(
   plaintext: Uint8Array,
   baseSeq: number,
 ): Promise<EncryptedBlob> {
-  return { ciphertext: toBase64(await encrypt(dataKey, plaintext)), baseSeq };
+  const ciphertext = await encrypt(dataKey, plaintext, baseSeqAad(baseSeq));
+  return { ciphertext: toBase64(ciphertext), baseSeq };
 }
 
-/** Decrypt a blob revision. Throws if the key is wrong or the bytes were
-    altered — never returns partial data. */
+/** Decrypt a blob revision. Throws if the key is wrong, the bytes were altered,
+    or `baseSeq` was changed — never returns partial data. */
 export async function openBlob(dataKey: Uint8Array, blob: EncryptedBlob): Promise<Uint8Array> {
-  return decrypt(dataKey, fromBase64(blob.ciphertext));
+  return decrypt(dataKey, fromBase64(blob.ciphertext), baseSeqAad(blob.baseSeq));
 }

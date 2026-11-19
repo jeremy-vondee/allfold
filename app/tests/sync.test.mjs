@@ -81,6 +81,32 @@ test('a blob round-trips through AES-GCM and keeps its baseSeq', async () => {
   assert.ok(!blob.ciphertext.includes('Secret'));
 });
 
+
+test('a rewritten baseSeq fails to open, because the server must not be able to edit it', async () => {
+  // baseSeq sits beside the ciphertext, not inside it, and it decides whether
+  // planPull warns that an unsent local change was superseded. A server that
+  // could rewrite it would suppress that warning and silently overwrite the
+  // device's work, so it is authenticated as AES-GCM additional data.
+  const { dataKey } = await createVault('password one', FAST);
+  const blob = await sealBlob(dataKey, utf8('hello'), 5);
+
+  assert.equal(str(await openBlob(dataKey, blob)), 'hello');
+  for (const forged of [0, 4, 6, 99, 1e9]) {
+    await assert.rejects(
+      () => openBlob(dataKey, { ...blob, baseSeq: forged }),
+      undefined,
+      `a blob claiming baseSeq ${forged} must not open`,
+    );
+  }
+});
+
+test('a non-integer or negative baseSeq is refused rather than authenticated loosely', async () => {
+  const { dataKey } = await createVault('password one', FAST);
+  for (const bad of [-1, 1.5, NaN, Infinity]) {
+    await assert.rejects(() => sealBlob(dataKey, utf8('x'), bad), /baseSeq/);
+  }
+});
+
 test('a tampered ciphertext fails to open rather than decrypting to something', async () => {
   const { dataKey } = await createVault('password one', FAST);
   const blob = await sealBlob(dataKey, utf8('hello'), 1);
