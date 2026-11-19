@@ -43,7 +43,7 @@ sheet likewise covers the tab bar while open.
 | Wallets | `WalletsScreen` | Wallets and combined net worth | "Allfold" / "Each currency is its own ledger" |
 | Invest | `InvestScreen` | The portfolio, by kind / holding / sector | "Invest" / "Stocks, ETFs, funds and coins" |
 | Budgets | `BudgetsScreen` | Categories against a monthly limit | "Budgets" / "What you planned, what you spent" |
-| Reports | `ReportsScreen` | Spending, trend, per-currency, forecast | "Reports" / "Where the money went" |
+| Insight | `InsightsScreen` | Six pages: Summary, Assets, Spending, Cashflow, Outlook, Balance | "Insight" / "Where the money went" |
 | Settings | `SettingsScreen` | Currencies, theme, security | "Settings" / "Currencies, theme, security" |
 
 > **Standing amendment 1:** the investment wallet is listed in the **Wallets**
@@ -114,7 +114,7 @@ editor.
                           │ Budgets  │──▶ editBudget / editPlanned / editInvoice
                           └──────────┘
                           ┌──────────┐
-                          │ Reports  │
+                          │ Insight  │
                           └──────────┘
                           ┌──────────┐
                           │ Settings │──▶ Categories ──▶ editCategory

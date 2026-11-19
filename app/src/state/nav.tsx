@@ -14,7 +14,7 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import React from 'react';
 
-export type Tab = 'wallets' | 'invest' | 'budgets' | 'reports' | 'settings';
+export type Tab = 'wallets' | 'invest' | 'budgets' | 'insights' | 'settings';
 
 export type Route =
   | { name: 'wallet'; id: string }

@@ -865,8 +865,20 @@ export function holdingDayChangePct(data: FinanceData, h: Holding): number | und
   return dayChangePct(holdingPrice(data, h));
 }
 
-/** What an account is worth, in its own currency: its cash plus its holdings,
-    each holding converted from its own currency into the account's.
+/** The counted holdings, grouped by the account they sit in. */
+function countedHoldingsByAccount(data: FinanceData): Map<string, Holding[]> {
+  const byAccount = new Map<string, Holding[]>();
+  for (const h of countedHoldings(data)) {
+    const list = byAccount.get(h.accountId);
+    if (list) list.push(h);
+    else byAccount.set(h.accountId, [h]);
+  }
+  return byAccount;
+}
+
+/** One account's worth against a grouping the caller already built, in the
+    account's own currency: its cash plus its holdings, each holding converted
+    from its own currency into the account's.
 
     An account's stored balance is the **uninvested cash** sitting in it, not the
     value of its holdings — the holdings are counted separately, from the
@@ -884,8 +896,12 @@ export function holdingDayChangePct(data: FinanceData, h: Holding): number | und
     instrument priced in another currency (a USD stock from a GBP account), and
     adding the two at par is a number of no currency. The wallet row and the
     account screen both read this, so they cannot disagree. */
-export function accountValue(data: FinanceData, account: Account): number {
-  const holdings = countedHoldings(data).filter((h) => h.accountId === account.id);
+function accountValueFrom(
+  byAccount: Map<string, Holding[]>,
+  data: FinanceData,
+  account: Account,
+): number {
+  const holdings = byAccount.get(account.id) ?? [];
   return (
     account.balance +
     holdings.reduce(
@@ -896,13 +912,24 @@ export function accountValue(data: FinanceData, account: Account): number {
   );
 }
 
-/** One account's worth, converted into the display currency. */
-export function accountValueInDisplay(data: FinanceData, account: Account): number {
-  const holdings = countedHoldings(data).filter((h) => h.accountId === account.id);
-  return (
-    conv(account.balance, account.currency, data.displayCurrency, data.rates.gbpPerUnit) +
-    holdings.reduce((s, h) => s + holdingValueInDisplay(data, h), 0)
-  );
+/** One account's worth, in its own currency. For a screen that lists many
+    accounts, prefer `accountValues`, which groups the holdings once. */
+export function accountValue(data: FinanceData, account: Account): number {
+  return accountValueFrom(countedHoldingsByAccount(data), data, account);
+}
+
+/** Every account's worth, in its own currency, keyed by account id.
+
+    `accountValue` rebuilds the counted-holdings set and rescans every holding on
+    each call, so a screen reading it once per row was O(accounts x holdings) per
+    render — the wallets screen froze ~1.8s at 4x CPU with 3,000 rows, invisible
+    to the DOM-node budget because the node count stayed low. Building the
+    grouping once makes the whole screen one pass. */
+export function accountValues(data: FinanceData): Map<string, number> {
+  const byAccount = countedHoldingsByAccount(data);
+  const out = new Map<string, number>();
+  for (const a of data.accounts) out.set(a.id, accountValueFrom(byAccount, data, a));
+  return out;
 }
 
 /** Net worth: every account's cash plus every holding, each converted once.
@@ -911,9 +938,21 @@ export function accountValueInDisplay(data: FinanceData, account: Account): numb
     account's balance is cash rather than a restatement of its holdings — see
     `accountValue`. There is no longer a special case for an investment wallet:
     the previous version skipped those accounts' balances entirely, which quietly
-    removed their uninvested cash from the total. */
+    removed their uninvested cash from the total.
+
+    The grouping is built once and indexed, rather than calling a per-account
+    helper that regrouped the holdings on every row (the same O(accounts x
+    holdings) cost `accountValue` had). */
 export function netWorth(data: FinanceData): number {
-  return countedAccounts(data).reduce((s, a) => s + accountValueInDisplay(data, a), 0);
+  const byAccount = countedHoldingsByAccount(data);
+  return countedAccounts(data).reduce((s, a) => {
+    const holdings = byAccount.get(a.id) ?? [];
+    return (
+      s +
+      conv(a.balance, a.currency, data.displayCurrency, data.rates.gbpPerUnit) +
+      holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0)
+    );
+  }, 0);
 }
 
 /** Total spent per category, as positive numbers.
@@ -932,7 +971,7 @@ export function spendByCat(data: FinanceData): Record<string, number> {
 
 /* ---------------- periods ---------------- */
 
-/** The named windows the Reports screen offers. */
+/** The named windows the Insight screen offers. */
 export const PERIODS = [
   'This month', 'Last month', 'Last 3 months', 'Last 6 months',
   'Last 12 months', 'This year', 'Last year', 'All time',
@@ -1049,7 +1088,7 @@ export function previousSpan(range: DateRange): DateRange {
   return { start: ymd(prevStart), end: ymd(prevEnd), label: `Previous ${days} days` };
 }
 
-/** The window to compare a report against.
+/** The window to compare an insight against.
 
     - `Previous period` — the baseline the window itself carries (`range.prev`).
     - `Previous year` — the *same* window one year earlier. The prototype read

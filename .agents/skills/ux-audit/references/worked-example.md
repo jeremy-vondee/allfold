@@ -39,7 +39,7 @@ no sign-up, no cart/profile exist.
 | Currency ledger + picker | `src/screens/CurrencyScreen.tsx` |
 | Invest (tab) | `src/screens/InvestScreen.tsx` |
 | Budgets (tab) | `src/screens/BudgetsScreen.tsx` |
-| Reports (tab) | `src/screens/ReportsScreen.tsx` |
+| Insight (tab) | `src/screens/InsightsScreen.tsx` |
 | Settings (tab) | `src/screens/SettingsScreen.tsx` |
 | Add sheet (transaction/transfer/instrument) | `src/screens/AddSheet.tsx` |
 | Editors (account/wallet/txn/transfer/holding/trade) | `src/screens/Editors.tsx` |
@@ -90,7 +90,7 @@ sign-up-before-trial (72 — the app needs no sign-up), and all of **TRUST &
 PRICING** (128-132) — there is no pricing page, trial, checkout or refund flow.
 
 **Screens that passed every applicable item:** Currency (ledger view), Backup,
-Categories, Category editor, Pie, Budget editor, Import, Reports, Wallet.
+Categories, Category editor, Pie, Budget editor, Import, Insight, Wallet.
 (Items 16 and 114 are shell-level, so they apply app-wide.)
 
 ---

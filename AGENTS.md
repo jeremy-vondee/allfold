@@ -69,7 +69,7 @@ says "today".
 - **Import:** **multiple files at once.** The app asks what currency each import
   is in, then performs the import. Formats: CSV (with mapping wizard) → QIF → OFX
   → XLSX → JSON.
-- **Reports:** the user picks the window — the named periods, **or a custom time
+- **Insight:** the user picks the window — the named periods, **or a custom time
   frame of their own** (e.g. 4 days, 7 days, 2 weeks, 2 years) — and can enter a
   **past date** to compare against.
 
@@ -574,7 +574,7 @@ They do no I/O and read no React state, so they are tested directly in
   ledger.
 - **Top-level screens that start with a `Card` need their own top padding.**
   `SectionHead` and `Hero` bring a top margin; a bare `Card` does not, so a screen
-  beginning with one (Reports) sat flush against the app bar. Check the first child
+  beginning with one (Insight) sat flush against the app bar. Check the first child
   when adding a screen.
 - **Deleting a category keeps its transactions, and now keeps the label too.**
   A category is a label, not the money, so `deleteCategory` never touches a
@@ -696,11 +696,15 @@ They do no I/O and read no React state, so they are tested directly in
   none either. `csvText` is the bare table (LF, no BOM, so it
   round-trips through `parseCsv`) and `csvBytes` is what the screen downloads —
   `csvText` plus CRLF rows, and plus the formula guard: a cell beginning `=`, `+`,
-  `-`, `@` or a tab is prefixed with an apostrophe, the spreadsheet's own "this is
-  text" marker, so a payee named `=HYPERLINK(...)` cannot execute when the file is
-  opened. The guard lives in `csvBytes` alone because that is the only path a
-  spreadsheet opens; `csvText` stays exact for the round trip, and numbers are
-  untouched so a negative `amount` remains a value. The
+  `-`, `@`, a tab or a line break is prefixed with an apostrophe, the spreadsheet's
+  own "this is text" marker, so a payee named `=HYPERLINK(...)` cannot execute when
+  the file is opened. The control characters are covered because a formula can hide
+  behind one — OWASP lists tab, CR and LF together, and the download's own
+  `\n` -> `\r\n` rewrite turns a leading `\n` into a leading `\r`, so both belong in
+  the guard. Only the *first* character matters: a note that merely contains a
+  newline keeps its text. The guard lives in `csvBytes` alone because that is the
+  only path a spreadsheet opens; `csvText` stays exact for the round trip, and
+  numbers are untouched so a negative `amount` remains a value. The
   columns are `payee, amount, currency, due, paid, status, note`, then one column
   per optional detail field (in the editor's order, empty when the invoice does not
   carry it). The amount is written
@@ -860,8 +864,28 @@ These have all bitten. Each cost real debugging time.
   to be. `CappedList` (`ui/components.tsx`) paints the first 50 rows and reveals 50
   more per "Show more", showing how many are held back. The cap is a *view* limit,
   never a data one. Use it for any list that can grow without bound — account and
-  currency transactions, a holding's trades. A list already bounded by the logic
-  (Reports caps its own rows at 40; the import preview shows 8) needs no change.
+  currency transactions, a holding's trades, a currency ledger's **accounts**, and
+  Insight's **"What is due" forecast** (a bare `.map` there built 27,250 nodes and
+  a 4.8 s freeze at 4× CPU with 3,000 planned payments). A list already bounded by
+  the logic (Insight caps its *transaction* list at 40; the import preview shows
+  8) needs no change — but a screen can hold one capped list and one bare one, so
+  `tests/listCaps.test.mjs` now asserts the **specific** list, not merely that the
+  file uses the cap somewhere (a file-level check passed `CurrencyScreen` through
+  its transactions while its accounts stayed uncapped).
+- **A screen that lists accounts reads `accountValues(data)`, not `accountValue`
+  per row.** `accountValue` rebuilds the counted-holdings set and rescans every
+  holding on each call, so calling it once per row is O(accounts × holdings) — the
+  wallets screen froze ~1.8 s at 4× CPU with 3,000 rows while painting only 148
+  nodes, so the DOM budget could not see it. `accountValues` (`logic/finance.ts`)
+  groups once and returns a `Map<accountId, value>`; `accountValue` remains for the
+  single-account case and both share one arithmetic path, so a row and the
+  account's own screen cannot disagree.
+- **The Insight pager builds only the active page and its neighbours.** A
+  horizontal `pagingEnabled` `ScrollView` maps every page into the row, so
+  without the guard the Outlook page's forecast list was constructed on the first
+  paint while the user was still on Summary — paying its multi-second freeze
+  before any swipe. The slot is still rendered at full width, so the paging
+  geometry is unchanged; only the body is held back (`Math.abs(i - page) <= 1`).
 - **The add button floats above the bar, not inside it.** It is a 64px circle
   pinned to `bottom: metric.tabbar, right: 18`, so its underside sits exactly on
   the bar's top edge and it overlaps nothing. This replaced the old design where
@@ -1130,9 +1154,9 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   transparent background, and is rate-limited to one image per 45 seconds. Use them
   for mood art, never for a mark.
 
-### Reports
+### Insight
 
-- **Reports' currency list is the user's currencies, not just the ones with
+- **Insight's currency list is the user's currencies, not just the ones with
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
   Settings but not yet used had no chip and could not be reported on. Union it with
   `activeCurrencies`.
@@ -1142,7 +1166,7 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   "next 30 days" is visibly a subset. Amounts are only ever totalled within one
   currency — `plannedAmount()` converts solely for the "all currencies" view, which
   is labelled an estimate.
-- **A report window is a `PeriodRange`, so the baseline travels with it.** Named
+- **An insight window is a `PeriodRange`, so the baseline travels with it.** Named
   periods come from `periodRange()`, which carries `prev` — the *named* period one
   step back. A custom window has no named predecessor, so `previousSpan()` walks
   the same number of days immediately before it. `compareRange()` then picks the
@@ -1160,7 +1184,7 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   The custom window is entered only through the "Custom…" panel; there are
   deliberately no quick chips for the common short windows (4 days, 2 weeks …) —
   the number-and-unit panel is the single place a window is set.
-- **A report's transactions open, like everywhere else.** The list at the foot of
+- **An insight's transactions open, like everywhere else.** The list at the foot of
   the screen is the same rows as the account view, so each one pushes
   `editTransaction` — a figure you cannot trace back to its entry is a dead end.
 
@@ -1380,9 +1404,10 @@ the wallet hero, its donut and its account rows all read.
 
 The Wallets "Combined view → Estimated total" row shows `netWorth()`, which is
 **every account's worth, each converted into the display currency** — every
-account, including the ones in investment wallets, because `netWorth` sums
-`accountValueInDisplay` over all accounts and an investment account's `balance`
-is its cash, not a restatement of its holdings (see the section above). It is
+account, including the ones in investment wallets, because `netWorth` sums each
+account's cash (converted) plus its holdings over all accounts, and an investment
+account's `balance` is its cash, not a restatement of its holdings (see the
+section above). It is
 deliberately not one of the ledger figures and it changes with the primary
 currency, so it looks like a large odd number (`$49,044.18` for the demo data
 with a USD primary). That is the number to explain when someone asks "where is
@@ -1638,7 +1663,7 @@ an amount, or a quantity and a price, is refused by name.
   backup** (a backup of the demo ledger), so Restore can be tried without risking
   the user's own data. The file is **not encrypted** — see phase 11.
 - **Backup to Google Drive / Dropbox is not built.**
-- **Reports take any window.** The named periods, or a custom one — the user
+- **Insight takes any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
   past date the user enters.

@@ -70,7 +70,7 @@ cloud.
   be sorted, summed or handed to an accountant. Both files are written in the
   browser with no server and no library — the same way the app writes a backup —
   so they work offline like everything else.
-- **Reports** — spending by category, a monthly trend, per-currency totals,
+- **Insight** — six pages over one set of filters: spending by category, a monthly trend, per-currency totals,
   period comparison, a cash-flow forecast. The window is the named periods (this
   month, last month, last 3/6/12 months, this year, last year, all time) or a
   custom one the user types (a number of days, weeks, months or years); the
@@ -111,7 +111,7 @@ cloud.
 - **Installable PWA, no native build.** A manifest, home-screen icons and a
   service worker make the app installable and usable offline. There is no native
   App Store / Play Store build yet.
-- **Reports take any window.** The named periods, or a custom one the user types
+- **Insight takes any window.** The named periods, or a custom one the user types
   — a number of days, weeks, months or years — compared against the previous
   period, the same window a year earlier, or a window ending on a past date.
 - **Prices are delayed, not live** — a quote carries when it last moved.
@@ -152,7 +152,7 @@ reasons in `AGENTS.md` → "Locked decisions".
 | Price tracking | Always on — not user-switchable |
 | Import | Multiple files at once; the app **detects each file's currency** from the file (OFX `<CURDEF>`, a code or symbol in the file) and **creates the account** when the currency has none, so a foreign-currency file is not a dead end and its amounts keep their own currency. CSV (mapping wizard) → QIF → OFX → XLSX → JSON. A downloadable sample file per format, so the shape is visible before the user's own file is tried; the samples also appear on the Wallets home screen while the ledger is empty |
 | Export & backup | Writes the whole dataset to a single plain JSON file the user keeps, and restores one back, replacing what is on the device. A sample backup is offered so Restore can be tried safely. Not encrypted yet |
-| Reports | The user picks the window: named periods, or a custom time frame of their own (e.g. 4 days, 2 weeks, 2 years); and can compare against a past date |
+| Insight | The user picks the window: named periods, or a custom time frame of their own (e.g. 4 days, 2 weeks, 2 years); and can compare against a past date |
 
 ## 6. The standing amendments
 

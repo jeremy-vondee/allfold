@@ -70,7 +70,7 @@ if (args.includes('--empty')) {
 // Past the font gate.
 await page.waitForTimeout(5500);
 
-const tabs = ['Wallets', 'Invest', 'Budgets', 'Reports', 'Settings'];
+const tabs = ['Wallets', 'Invest', 'Budgets', 'Insight', 'Settings'];
 for (const t of tabs) {
   const el = page.getByText(t, { exact: true }).first();
   if (await el.count()) {

@@ -109,6 +109,30 @@ test('the value is still readable — only its evaluation is stopped', () => {
   assert.equal(back, `'${value}`, 'the text is intact behind the apostrophe, so nothing is silently lost');
 });
 
+/* A formula can hide behind a control character as well as behind nothing: a
+   cell whose *first* character is a line break reaches the spreadsheet as a
+   formula on the next line, and the guard that only looks at the first character
+   must see it. This is the gap the security review found — tab was covered, CR
+   and LF were not — and it must stay closed. The assertion reads the raw bytes,
+   because splitting on CRLF would itself hide a leading CR. */
+test('a cell that hides a formula behind a leading line break is made inert', () => {
+  for (const value of ['\r=cmd', '\n=cmd', '\t=cmd']) {
+    const raw = asText(csvBytes(['payee'], [[value]]));
+    // Drop the header record, then any RFC 4180 opening quote, and read the
+    // first character of the cell itself.
+    const body = raw.split('\r\n').slice(1).join('\r\n');
+    const cell = body.startsWith('"') ? body.slice(1) : body;
+    assert.equal(cell[0], "'", `no leading apostrophe for: ${JSON.stringify(value)}`);
+  }
+});
+
+test('a value that merely contains a newline is not treated as a formula', () => {
+  // The guard is about the *first* character. A multi-line note is ordinary text
+  // and must not gain an apostrophe.
+  const raw = asText(csvBytes(['note'], [['line one\nline two']]));
+  assert.ok(!raw.includes("'"), 'an interior newline must not trigger the guard');
+});
+
 test('an ordinary cell is untouched, so the file still reads well', () => {
   assert.equal(asText(csvBytes(['payee'], [['Acme Design Co']])).split('\r\n')[1], 'Acme Design Co');
   assert.equal(asText(csvBytes(['payee'], [['Smith, Jones & Co']])).split('\r\n')[1], '"Smith, Jones & Co"');

@@ -11,7 +11,7 @@
    and reveals 50 more per "Show more", with the count of what is held back.
 
    This scans the source so a screen cannot quietly go back to a bare `.map`.
-   A list the logic already bounds (Reports caps its own rows; the import preview
+   A list the logic already bounds (Insight caps its own rows; the import preview
    shows 8; a currency strip has as many rows as currencies) is not listed. */
 
 import { test } from 'node:test';
@@ -32,6 +32,7 @@ const CAPPED_SCREENS = [
   'CategoriesScreen.tsx',
   'CurrencyScreen.tsx',
   'HoldingScreen.tsx',
+  'InsightsScreen.tsx',
   'InvestScreen.tsx',
   'WalletScreen.tsx',
 ];
@@ -60,4 +61,23 @@ test('BudgetsScreen maps no user-data list with a bare .map', () => {
   assert.match(text, /items=\{goals\}/);
   assert.match(text, /items=\{owed\}/);
   assert.match(text, /items=\{settled\}/);
+});
+
+/* The lists the perf review found uncapped, by the variable each is mapped over.
+   A bare `.map` on any of these is the bug returning, and a file-level
+   `CappedList` check would miss it — CurrencyScreen passed that check through
+   its *transactions* list while its *accounts* list stayed uncapped. So these
+   assert the specific list, not merely that the file uses the cap somewhere. */
+test('the lists the perf review found unbounded render through CappedList', () => {
+  const cases = [
+    ['InsightsScreen.tsx', 'rows', /items=\{rows\}/], // the "What is due" forecast
+    ['CurrencyScreen.tsx', 'accounts', /items=\{accounts\}/], // accounts in the ledger
+  ];
+  const offenders = [];
+  for (const [file, list, capped] of cases) {
+    const text = read(file);
+    if (new RegExp(`\\b${list}\\.map\\(`).test(text)) offenders.push(`${file}: bare .map over ${list}`);
+    if (!capped.test(text)) offenders.push(`${file}: ${list} is not rendered through CappedList`);
+  }
+  assert.deepEqual(offenders, [], offenders.join('\n'));
 });

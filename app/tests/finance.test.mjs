@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import {
-  accountById, accountValue, activeCurrencies, allocationByKind, allocationBySector, categoryById,
+  accountById, accountValue, accountValues, activeCurrencies, allocationByKind, allocationBySector, categoryById,
   chosenCurrencies, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, forecastWindow, holdingCost,
   holdingPrice, holdingValue, holdingValueInDisplay, holdingsOf, holdingsByKind, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
   performanceSeries, periodRange, previousSpan, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost,
@@ -330,6 +330,20 @@ test('an account with no holdings is worth exactly its balance', () => {
   const everyday = data.accounts.find((a) => a.walletId === 'w_everyday');
   assert.ok(holdingsOf(data, everyday.id).length === 0);
   assert.ok(Math.abs(accountValue(data, everyday) - everyday.balance) < 0.01);
+});
+
+test('accountValues agrees with accountValue for every account', () => {
+  // The batch form exists so a screen listing accounts groups the holdings once
+  // instead of per row. It must return exactly what the single form does, or the
+  // row and the account's own screen would disagree — the very bug the two
+  // helpers exist to prevent.
+  const all = accountValues(data);
+  for (const a of data.accounts) {
+    assert.ok(
+      Math.abs((all.get(a.id) ?? 0) - accountValue(data, a)) < 1e-9,
+      `${a.id}: batch ${all.get(a.id)} vs single ${accountValue(data, a)}`,
+    );
+  }
 });
 
 test('a plain wallet holding an investment account is worth cash plus holdings', () => {

@@ -24,7 +24,7 @@ export interface Part {
 }
 
 /** The allocation colours, shared so a category keeps the same colour wherever
-    it appears — the donut, the legend, and the report bars. */
+    it appears — the donut, the legend, and the insight bars. */
 export const CHART_COLORS = [
   '#2f6bff', '#12a150', '#7b5cff', '#f5a524', '#e5484d', '#00b8d9',
 ];

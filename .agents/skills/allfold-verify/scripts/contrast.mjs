@@ -40,6 +40,7 @@ const arg = (name, fallback) => {
 };
 const URL = arg('--url', 'http://localhost:12000/');
 const THEME = arg('--theme', 'light');
+const CLICK = arg('--click', '');
 const INCLUDE_HERO = args.includes('--include-hero');
 const INCLUDE_EMOJI = args.includes('--include-emoji');
 
@@ -130,9 +131,19 @@ const hex = ({ r, g, b }) =>
 const browser = await chromium.launch({ executablePath: CHROMIUM, args: ['--no-sandbox'] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 await page.emulateMedia({ colorScheme: THEME });
+if (CLICK) await page.addInitScript(() => localStorage.setItem('allfold.onboarded', 'true'));
 await page.goto(URL, { waitUntil: 'networkidle' });
 // Let the font gate resolve and the first screen paint.
 await page.waitForTimeout(5500);
+// An optional tab to land on before walking, so a screen behind a tab can be
+// measured rather than only the screen the app opens on.
+if (CLICK) {
+  const el = page.getByText(CLICK, { exact: true }).first();
+  if (await el.count()) {
+    await el.click();
+    await page.waitForTimeout(900);
+  }
+}
 
 const nodes = await page.evaluate(collect, { includeEmoji: INCLUDE_EMOJI });
 const failures = [];

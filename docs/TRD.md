@@ -83,7 +83,7 @@ The model is the spine of the product. Its rules:
   trade is a fact that must not move. **Cash impact and FX rate are stored, not
   derived**, so a later rate change cannot rewrite what a trade cost.
 - A **Transfer** is a **single record with two legs**, not two transactions — two
-  could drift, and each would land in budgets and reports as though money had
+  could drift, and each would land in budgets and insight as though money had
   been spent. Each leg is in its own account's currency.
 - **Categories** nest to any depth; a category may hold children of its own.
 - A **Term** describes a fixed-term investment (fixed deposit, treasury bill):

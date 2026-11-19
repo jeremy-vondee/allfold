@@ -295,7 +295,7 @@ export interface Instrument {
   sector?: string;
 }
 
-/** A category groups transactions for budgets and reports.
+/** A category groups transactions for budgets and insight.
 
     Categories nest to any depth: a category may have children, and those
     children may have children of their own. The tree is what lets one person
@@ -338,7 +338,7 @@ export interface Transaction {
 
     A transfer is deliberately not two transactions. Two transactions could drift
     — one deleted and the other left behind — and each would carry a category it
-    has no business having, so both would land in budgets and reports as though
+    has no business having, so both would land in budgets and insight as though
     money had been spent. A transfer is a single record with two legs, and every
     screen renders the leg that belongs to the account it is looking at: the
     sending account shows `fromAmount` leaving, the receiving account shows

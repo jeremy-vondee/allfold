@@ -105,7 +105,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'wallets', label: 'Wallets', icon: 'wallet' },
   { id: 'invest', label: 'Invest', icon: 'invest' },
   { id: 'budgets', label: 'Budgets', icon: 'target' },
-  { id: 'reports', label: 'Reports', icon: 'report' },
+  { id: 'insights', label: 'Insight', icon: 'insight' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 

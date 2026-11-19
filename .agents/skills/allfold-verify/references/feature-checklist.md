@@ -102,7 +102,7 @@ Rules: `checks.md` §1b (pie + flag), §4 (empty states).
 
 Rules: `checks.md` §1, §1b.
 
-## G. Reports
+## G. Insight
 
 | # | Behaviour | PASS | FAIL |
 |---|---|---|---|

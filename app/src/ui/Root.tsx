@@ -24,7 +24,7 @@ import type { AccountType, CurrencyCode, HoldingKind } from '../types';
 import { WalletsScreen } from '../screens/WalletsScreen';
 import { InvestScreen } from '../screens/InvestScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
-import { ReportsScreen } from '../screens/ReportsScreen';
+import { InsightsScreen } from '../screens/InsightsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { WalletScreen } from '../screens/WalletScreen';
 import { AccountScreen } from '../screens/AccountScreen';
@@ -102,7 +102,7 @@ const TAB_TITLES: Record<string, { title: string; sub: string }> = {
   wallets: { title: 'Allfold', sub: 'Each currency is its own ledger' },
   invest: { title: 'Invest', sub: 'Stocks, ETFs, funds and coins' },
   budgets: { title: 'Budgets', sub: 'What you planned, what you spent' },
-  reports: { title: 'Reports', sub: 'Where the money went' },
+  insights: { title: 'Insight', sub: 'Where the money went' },
   settings: { title: 'Settings', sub: 'Currencies, theme, security' },
 };
 
@@ -198,7 +198,7 @@ function tabBody(tab: Tab) {
     case 'wallets': return <WalletsScreen />;
     case 'invest': return <InvestScreen />;
     case 'budgets': return <BudgetsScreen />;
-    case 'reports': return <ReportsScreen />;
+    case 'insights': return <InsightsScreen />;
     case 'settings': return <SettingsScreen />;
   }
 }

@@ -15,7 +15,7 @@
    like any other foreground.
 
    Geometry follows Feather's 24px set where one exists (MIT); wallet, invest,
-   report and target are drawn to match its grid and weight. */
+   insight and target are drawn to match its grid and weight. */
 
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
@@ -23,7 +23,7 @@ export type IconName =
   | 'wallet'
   | 'invest'
   | 'target'
-  | 'report'
+  | 'insight'
   | 'settings'
   | 'eye'
   | 'eyeOff'
@@ -85,11 +85,11 @@ export function Icon({
         </>
       ) : null}
 
-      {name === 'report' ? (
+      {name === 'insight' ? (
         <>
-          <Path d="M5 20v-7" {...common} strokeWidth={strokeWidth + 0.4} />
-          <Path d="M12 20V5" {...common} strokeWidth={strokeWidth + 0.4} />
-          <Path d="M19 20v-5" {...common} strokeWidth={strokeWidth + 0.4} />
+          <Path d="M12 3a6 6 0 0 0-3.5 10.9c.5.4.8 1 .8 1.6v.5h5.4v-.5c0-.6.3-1.2.8-1.6A6 6 0 0 0 12 3Z" {...common} />
+          <Path d="M10 19h4" {...common} />
+          <Path d="M10.7 21.5h2.6" {...common} />
         </>
       ) : null}
 

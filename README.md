@@ -49,7 +49,7 @@ converted for display but never silently mixed.
   or as a CSV to open in a spreadsheet. A fuller invoice can carry the client's
   contact details, a tax reference, payment terms and more, behind a "More details"
   section you open only when you need it.
-- **Reports** — spending by category, a monthly trend chart, per-currency totals,
+- **Insight** — spending by category, a monthly trend chart, per-currency totals,
   period comparison, and a cash-flow forecast built from planned payments.
 - **Investments** — holdings across stocks, ETFs, funds, money markets and
   crypto (bond instruments are filed under money market), each in its own
@@ -108,6 +108,17 @@ Worth stating plainly — the limits of what is there, and what is still missing
 - **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
   in this browser or on this device only. The auto-lock control on Settings
   stores your choice but nothing is wired to it.
+- **Shared goals are designed, not built.** Two people saving towards one goal —
+  one target, one bar, both able to put money in — will work by the first person
+  sending the second a link. **Anyone with the link can join.** The link carries
+  the key to the goal in the part of a web address that a browser never sends to
+  a server, so the relay that carries the goal between the two people cannot read
+  it. A link works for a set time — the first person picks minutes, hours or
+  days when they make it — and then expires; they make a new one when they need
+  it, and can cancel a live link early. They are told when someone joins. It
+  needs sign-in (below), so it is designed alongside sync and ships with it. The
+  full design is in
+  `docs/superpowers/specs/2026-11-14-shared-goals-design.md`.
 - **No backup to cloud storage yet** — Google Drive and Dropbox are planned.
 - **Installable PWA.** A web app you open in a browser, installable to a home
   screen: a manifest, home-screen icons and a service worker make it open offline
@@ -119,7 +130,7 @@ Worth stating plainly — the limits of what is there, and what is still missing
   Firefox do not implement it); on a phone, a scheduled background task (iOS and
   Android, run on the OS's own schedule). Both are best-effort, so the app also
   refreshes whenever you open it, and always shows how old the rate is.
-- **Reports take any window you like.** Named periods, or a custom one — type a
+- **Insight takes any window you like.** Named periods, or a custom one — type a
   number and pick days, weeks, months or years — and compare against the previous
   period, the same window a year earlier, or a past date of your choosing.
 - **Prices are delayed, not live.** The free tier is delayed and rate-limited, so
@@ -198,10 +209,11 @@ Two conventions matter when reading the code:
 | 4 | Multi-currency: rates, conversion, per-currency ledgers | done |
 | 5 | Budgets and planned payments | done |
 | 5a | Invoices — who owes you, mark paid, beside planned payments | done |
-| 6 | Reports and charts | done |
+| 6 | Insight and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |
 | 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | not started |
+| 9a | Shared goals — two people save towards one goal, joined by an invitation link | designed, not built |
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
 | 10a | Export and backup to a file (plain JSON, unencrypted) | done |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |

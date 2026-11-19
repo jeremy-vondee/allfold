@@ -165,6 +165,12 @@ real data exists.
 - **Derived, never synced:** every total, ledger, allocation and forecast. They
   are recomputed from the blob on each device, so syncing them would only create
   a way for them to disagree.
+- **Shared goals sync separately** — as their own small encrypted object beside
+  the blob, not inside it. Two people saving towards one goal is the first
+  feature that needs the server at all; its design is
+  `docs/superpowers/specs/2026-11-14-shared-goals-design.md`, and the tables it
+  implies are in §10 below. A shared goal's figures are still derived on each
+  device, so two devices cannot disagree about a total.
 
 ## 7. Migration path from the local build
 
@@ -216,3 +222,77 @@ not ours.
 4. **Retention** — how many old blob revisions to keep server-side?
 5. **Backup cadence** — one-off export or rolling snapshot, and to which provider
    first?
+
+## 10. Shared goals — the relay tables (proposal, not built)
+
+Shared goals need a second, smaller server shape beside the vault above: a relay
+for **one encrypted goal shared between two people**. The full design is
+`docs/superpowers/specs/2026-11-14-shared-goals-design.md`. The server here is
+even blinder than the vault server — it never holds a usable key at all, because
+each member's goal key is stored **wrapped to their own account**.
+
+```
+-- One shared goal. The relay knows it exists and who may read it; it can open
+-- none of it.
+shared_goals
+  id            uuid            -- the goal id, shared by both members
+  created_at    timestamptz
+  seq           bigint          -- monotonic; the sync cursor, as for blobs
+  owner_id      uuid  -> users.id
+
+-- The version log, exactly as `blobs` above but per shared goal.
+shared_goal_revisions
+  id            uuid
+  goal_id       uuid  -> shared_goals.id
+  seq           bigint
+  ciphertext    bytea           -- AES-GCM(goal + contributions, goal key)
+  nonce         bytea
+  device_id     uuid
+  base_seq      bigint
+  created_at    timestamptz
+  unique (goal_id, seq)
+
+-- Who may read a shared goal, and their wrapped copy of the goal key. The server
+-- stores the wrapped key; it cannot unwrap it.
+shared_goal_members
+  goal_id       uuid  -> shared_goals.id
+  user_id       uuid  -> users.id
+  wrapped_key   bytea           -- goal key, wrapped to this user's account key
+  joined_at     timestamptz
+  primary key (goal_id, user_id)
+
+-- Pending invitations. The secret that unwraps `wrapped_key` is NOT stored here
+-- (it travels in the URL fragment and never reaches the server); this row holds
+-- only what the server needs to hand the wrapped key over once.
+shared_goal_invites
+  id            uuid            -- the invite id that appears in the link
+  goal_id       uuid  -> shared_goals.id
+  wrapped_key   bytea           -- goal key, wrapped by the invite secret
+  created_by    uuid  -> users.id
+  expires_at    timestamptz     -- now() + the window the sharer chose (minutes,
+                                -- hours or days); the only limit on who may join,
+                                -- since the link is multi-use
+  revoked_at    timestamptz     -- null while live; set to expire it early
+  created_at    timestamptz
+```
+
+Notes:
+
+- **The relay is blind by construction.** It holds ciphertext, ids, counters and
+  wrapped keys. The invite secret lives only in the link's fragment (§5 of the
+  shared-goals design), so the row above cannot open anything.
+- **Removing a member re-keys.** `DELETE`ing the membership row is not enough —
+  the removed person still knows the old goal key. The client generates a new
+  goal key, re-encrypts, and re-wraps for the remaining members; the relay just
+  stores the new rows. See §8 of the shared-goals design.
+- **`seq` and `base_seq`** work exactly as in §3: `seq` is the cursor, and
+  `base_seq` is how divergence is detected. Contributions merge by **set-union
+  by id** (they are append-only records with globally-unique ids), and the goal's
+  own fields merge last-writer-wins by `seq`.
+- **Endpoints** are listed in §9 of the shared-goals design.
+- **The relay enforces the limits, not the client.** A member is a writer into
+  every other member's device, and the relay is the one party an attacker does not
+  control, so the caps live there: members per goal (10), live invites per goal, a
+  revision rate per minute, and a maximum `ciphertext` size. A client-side cap is
+  a suggestion; the relay's is the control. See §9 of the shared-goals design for
+  the proposed values.
