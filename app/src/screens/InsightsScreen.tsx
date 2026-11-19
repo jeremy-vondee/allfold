@@ -16,7 +16,7 @@
    total of pounds and naira is not a number, it is an estimate — and an estimate
    with no visible rate behind it. */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
@@ -123,19 +123,25 @@ export function InsightsScreen() {
   // The balances page lists every ledger the user keeps, in its own currency.
   const balanceCurrencies = cur ? [cur] : present;
 
+  // The pager is circular, so the row carries a copy of the far page at each end:
+  //
+  //   [Balance] Summary Assets Spending Cashflow Outlook Balance [Summary]
+  //      0         1       2      3        4        5       6        7
+  //
+  // A swipe off either end would otherwise have nowhere to go — the row is at its
+  // limit, the browser clamps the gesture and emits no scroll event at all, so
+  // there is nothing to react to. The copies give each end somewhere to land, and
+  // once the pager settles on a copy the real page is shown without animation, so
+  // the row is never left parked on one. The six real pages start at `FIRST`, so
+  // page `p` rests at slot `p + FIRST`.
+  const slots = [PAGES[PAGES.length - 1], ...PAGES, PAGES[0]] as const;
+  const FIRST = 1;
+  const LAST_SLOT = slots.length - 1;
+
   const goTo = (i: number) => {
     setPage(i);
-    pager.current?.scrollTo({ x: i * width, animated: true });
+    pager.current?.scrollTo({ x: (i + FIRST) * width, animated: true });
   };
-
-  // The pages actually laid out in the row: the six, plus a **trailing copy of
-  // Summary**. Balance is the last page, so a swipe right there has nowhere to
-  // go — the row is already at its end and the browser clamps it, producing no
-  // scroll at all. The copy gives the gesture somewhere to land, and once the
-  // pager settles on it the real Summary is shown without animation, so the row
-  // is never left parked on the copy. See `onScroll`.
-  const slots = [...PAGES, PAGES[0]] as const;
-  const last = slots.length - 1;
 
   // The active page follows the swipe. `onScroll` rather than `onMomentumScrollEnd`
   // because a browser has no momentum phase — the end event never fires on web, so
@@ -143,18 +149,19 @@ export function InsightsScreen() {
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!width) return;
     const i = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (i === last) {
-      // The swipe ran off Balance onto the trailing copy of Summary. The swap
-      // back to the real Summary waits for the scroll to *settle*: jumping while
-      // the browser's fling is still animating just gets overridden by the rest
-      // of the fling, which carried the row on to the next page instead. Every
-      // scroll event re-arms the timer, so it fires only once the movement has
-      // stopped (react-native-web emits a final event at rest, ~100ms later).
+    if (i === 0 || i === LAST_SLOT) {
+      // A swipe ran off one end onto its copy. The swap back to the real page
+      // waits for the scroll to *settle*: jumping while the browser's fling is
+      // still animating just gets overridden by the rest of the fling, which
+      // carried the row on to another page instead. Every scroll event re-arms
+      // the timer, so it fires only once the movement has stopped
+      // (react-native-web emits a final event at rest, ~100ms later).
+      const wrapTo = i === 0 ? PAGES.length - 1 : 0;
       if (settle.current) clearTimeout(settle.current);
       settle.current = setTimeout(() => {
         settle.current = null;
-        pager.current?.scrollTo({ x: 0, animated: false });
-        setPage(0);
+        pager.current?.scrollTo({ x: (wrapTo + FIRST) * width, animated: false });
+        setPage(wrapTo);
       }, SETTLE_MS);
       return;
     }
@@ -162,12 +169,25 @@ export function InsightsScreen() {
       clearTimeout(settle.current);
       settle.current = null;
     }
-    if (i !== page && i >= 0 && i < PAGES.length) setPage(i);
+    const p = i - FIRST;
+    if (p !== page && p >= 0 && p < PAGES.length) setPage(p);
   };
 
   useEffect(() => () => {
     if (settle.current) clearTimeout(settle.current);
   }, []);
+
+  // The row opens on the first real page, not on the leading copy, and returns
+  // there after a rotation changes the page width. `contentOffset` would be the
+  // obvious way to start the row off-centre, but react-native-web drops it, so
+  // the position is set once the width is known. It is a layout effect, so the
+  // row is placed before the first paint rather than flashing the copy.
+  useLayoutEffect(() => {
+    if (!width) return;
+    pager.current?.scrollTo({ x: (page + FIRST) * width, animated: false });
+    // Only a width change needs re-placing; a page change is the scroll's own job.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width: w, height: h } = e.nativeEvent.layout;
@@ -311,20 +331,23 @@ export function InsightsScreen() {
             scrollEventThrottle={16}
           >
             {slots.map((name, i) => {
-              // The trailing slot is a copy of Summary. It is built whenever the
-              // user is on Balance (the only place the wrap can be reached), so
-              // the swipe has a real page to land on rather than a blank slot.
-              const isCopy = i === last;
-              const built = isCopy ? page === last - 1 : Math.abs(i - page) <= 1;
+              // Only the active page and its immediate neighbours are built.
+              // A horizontal pager maps every page into the row, so without this
+              // the Outlook page's forecast list was constructed on the first
+              // paint while the user was still looking at Summary — paying a
+              // multi-second freeze before any swipe. The slot is still rendered
+              // at full width so the paging geometry is unchanged; only the body
+              // is held back.
+              //
+              // The neighbours of the *slot* are what matter, and at the two ends
+              // that neighbour is the copy: on Summary the slot to the left is the
+              // copy of Balance, and on Balance the slot to the right is the copy
+              // of Summary. So the wrap always has a real page to land on, and a
+              // copy is only ever built while the page it duplicates is off
+              // screen — the two are never mounted at once.
+              const built = Math.abs(i - (page + FIRST)) <= 1;
               return (
                 <View key={`${name}-${i}`} style={{ width, height }}>
-                  {/* Only the active page and its immediate neighbours are built.
-                      A horizontal pager maps every page into the row, so without
-                      this the Outlook page's forecast list was constructed on the
-                      first paint while the user was still looking at Summary —
-                      paying a multi-second freeze before any swipe. The slot is
-                      still rendered at full width so the paging geometry is
-                      unchanged; only the body is held back. */}
                   {built ? pageBody(name) : null}
                 </View>
               );

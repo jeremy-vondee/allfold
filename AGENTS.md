@@ -901,21 +901,28 @@ These have all bitten. Each cost real debugging time.
   any scroll view nested in a horizontal one needs the same treatment. Both axes
   are verified together (touch swipe advances one page, wheel moves the page
   below it), because a fix for one can silently disable the other.
-- **The pager wraps by scrolling into a trailing copy of Summary.** Balance is the
-  last page, so swiping on from it produced no scroll at all — the row is at its
-  end and the browser clamps the gesture, so `onScroll` never fires and there is
-  nothing to react to. The row now carries a seventh slot, a copy of Summary; a
-  swipe past Balance lands on it, and the pager then jumps to the real Summary at
-  x=0 with no animation so the strip reads Summary and the row is parked at its
-  start, never on the copy. `pageBody(name)` is shared by the six pages and the
-  copy, so the copy cannot drift. The lazy-build guard still holds: the copy is
-  built only while Balance is on screen. **The jump must wait for the scroll to
-  settle** (`SETTLE_MS`, 160ms — longer than react-native-web's own 100ms
-  end-of-scroll timer). Jumping inside the first `onScroll` was overridden by the
-  rest of the browser's fling, which carried the row on to the *next* page; the
-  timer is re-armed by every scroll event, so it only fires once movement stops.
-  There is deliberately no wrap the other way (Summary does not swipe back to
-  Balance) — only the end that dead-ended was fixed.
+- **The pager is circular, by carrying a copy of the far page at each end.** The
+  row is `[Balance] Summary Assets … Balance [Summary]` — seven slots, the six real
+  pages at slots 1–6. Without the copies a swipe off either end produced no scroll
+  at all: the row is at its limit, the browser clamps the gesture, `onScroll` never
+  fires and there is nothing to react to. The copies give each end somewhere to
+  land; settling on one jumps to the real page at `(p + FIRST) * width` with no
+  animation, so the row is never left parked on a copy and the strip always names a
+  real page. `pageBody(name)` is shared by the pages and their copies, so a copy
+  cannot drift. **The jump must wait for the scroll to settle** (`SETTLE_MS`,
+  160ms — longer than react-native-web's own 100ms end-of-scroll timer): jumping
+  inside the first `onScroll` was overridden by the rest of the browser's fling,
+  which carried the row on to another page; the timer is re-armed by every scroll
+  event, so it fires only at rest.
+  **The lazy-build guard composes with the copies:** the neighbour rule is
+  `|i - (page + FIRST)| <= 1`, which at the two ends resolves to the copy, so a
+  wrap always has a real page to land on and a copy is only built while the page it
+  duplicates is off screen — the two are never mounted together.
+  **Opening off-centre needs a layout effect, not `contentOffset`:** the row must
+  start on Summary at slot 1, but react-native-web strips `contentOffset` (it is in
+  `ScrollViewBase`'s `_excluded`), so a `useLayoutEffect` keyed on `width` places
+  the row before the first paint. Sampled from the moment Insight opens, it never
+  flashes the leading copy. Do not "simplify" this back to `contentOffset`.
 - **Testing a swipe in headless Chrome needs a fresh context per case.** Chrome's
   own swipe-to-go-back turns any rightward drag into a history navigation, so a
   page that has one entry in its back stack leaves the app for `about:blank`
