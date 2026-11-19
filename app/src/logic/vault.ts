@@ -1,0 +1,247 @@
+/* Allfold — the sync vault: key derivation and the encrypted envelope.
+
+   This is phase 9's security core, and it exists as one small module on purpose.
+   The promise is zero-knowledge: the server holds ciphertext and nothing that
+   opens it. That promise is only as good as the envelope, so the envelope is
+   defined once here and everything else (the sync client, the store, a test)
+   reads this shape rather than inventing its own.
+
+   The decisions this file implements were open in `docs/BACKEND-SCHEMA.md` §5;
+   see `docs/SYNC.md` for the reasoning. In short:
+
+   - **The key is passphrase-derived.** Argon2id over a user passphrase gives a
+     key-encryption key (KEK); the KEK unwraps a random data key. The data key is
+     what actually encrypts the blob. Storing the wrapped key lets the passphrase
+     change without re-encrypting the dataset.
+   - **The server sees `kdf` parameters and the wrapped key, never the passphrase
+     and never the data key.**
+   - **AES-GCM with a fresh random 96-bit nonce per encryption.** The nonce is
+     stored beside the ciphertext; reusing one under the same key is the failure
+     mode that breaks GCM catastrophically, so nonces are never derived from a
+     counter or a timestamp.
+
+   What this file deliberately does NOT do: talk to a network, decide when to
+   sync, or read the app's data blob. It converts bytes to bytes. The protocol
+   that decides *what* to push lives in `sync.ts`, and the decision whether to
+   push at all lives in the store. */
+
+import { argon2id, DEFAULT_PARAMS, type Argon2Params } from './argon2.ts';
+
+/** The only KDF this build writes. Named in the envelope so a future change is
+    a new value rather than a silent reinterpretation of old vaults. */
+export const KDF_ALGORITHM = 'argon2id';
+
+/** The only cipher this build writes. */
+export const CIPHER_ALGORITHM = 'AES-GCM';
+
+/** Bytes in a data key, a nonce and a GCM tag. */
+export const DATA_KEY_BYTES = 32;
+export const NONCE_BYTES = 12;
+export const TAG_BYTES = 16;
+
+/** A vault as the server stores it: opaque to the server, everything needed to
+    derive the same data key from the user's passphrase. */
+export interface VaultRecord {
+  kdf: typeof KDF_ALGORITHM;
+  /** Everything Argon2 needs except the salt's meaning, which is fixed. */
+  kdfParams: {
+    memoryKiB: number;
+    iterations: number;
+    parallelism: number;
+    hashLength: number;
+    /** Base64. Not secret — it only has to be unique per vault. */
+    salt: string;
+  };
+  /** The data key, encrypted under the KEK. Base64 of nonce || ciphertext. */
+  wrappedKey: string;
+  /** A verifier the app can check a passphrase against without holding the key:
+      AES-GCM of a fixed string under the data key. Optional, because a wrong
+      passphrase already fails to unwrap; this just gives a clean error. */
+  check: string;
+  createdAt: string;
+}
+
+/** An encrypted blob revision, exactly what goes on the wire. */
+export interface EncryptedBlob {
+  /** Base64 nonce || ciphertext+tag. */
+  ciphertext: string;
+  /** The revision this one was built on, for conflict detection. */
+  baseSeq: number;
+}
+
+/* ------------------------------------------------------------ base64 ------ */
+
+/** Base64 for bytes. `btoa` is web-only and Node's Buffer is not, so this is
+    spelled out — it runs on both, and on a device. */
+export function toBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  // `btoa` exists in Node 16+ and in every browser.
+  return btoa(s);
+}
+
+export function fromBase64(text: string): Uint8Array {
+  const s = atob(text);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+/* ------------------------------------------------------------- crypto ----- */
+
+/** The platform's AES-GCM. WebCrypto on the web and in Node 16+, and available
+    on a device through the same global. Kept behind this one accessor so a
+    native build can swap in a hardware-backed implementation without touching
+    the envelope. */
+function subtle(): SubtleCrypto {
+  const c = (globalThis as { crypto?: Crypto }).crypto;
+  if (!c?.subtle) throw new Error('sync: this platform has no WebCrypto');
+  return c.subtle;
+}
+
+/** Random bytes from the platform CSPRNG. Never `Math.random` — a predictable
+    nonce breaks AES-GCM completely. */
+export function randomBytes(n: number): Uint8Array {
+  const out = new Uint8Array(n);
+  const c = (globalThis as { crypto?: Crypto }).crypto;
+  if (!c?.getRandomValues) throw new Error('sync: this platform has no CSPRNG');
+  c.getRandomValues(out);
+  return out;
+}
+
+async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
+  return subtle().importKey('raw', raw as unknown as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+/** AES-GCM encrypt. Returns nonce || ciphertext||tag as one buffer, so a caller
+    cannot accidentally store the ciphertext without its nonce. */
+export async function encrypt(key: Uint8Array, plaintext: Uint8Array): Promise<Uint8Array> {
+  const nonce = randomBytes(NONCE_BYTES);
+  const ct = new Uint8Array(await subtle().encrypt(
+    { name: 'AES-GCM', iv: nonce as unknown as BufferSource, tagLength: TAG_BYTES * 8 },
+    await aesKey(key),
+    plaintext as unknown as BufferSource,
+  ));
+  const out = new Uint8Array(nonce.length + ct.length);
+  out.set(nonce, 0);
+  out.set(ct, nonce.length);
+  return out;
+}
+
+/** AES-GCM decrypt of nonce || ciphertext||tag. Throws if the tag does not
+    verify — which is the point: a tampered blob must fail loudly rather than
+    decrypt to something. */
+export async function decrypt(key: Uint8Array, sealed: Uint8Array): Promise<Uint8Array> {
+  if (sealed.length <= NONCE_BYTES) throw new Error('sync: ciphertext too short');
+  const nonce = sealed.subarray(0, NONCE_BYTES);
+  const ct = sealed.subarray(NONCE_BYTES);
+  return new Uint8Array(await subtle().decrypt(
+    { name: 'AES-GCM', iv: nonce as unknown as BufferSource, tagLength: TAG_BYTES * 8 },
+    await aesKey(key),
+    ct as unknown as BufferSource,
+  ));
+}
+
+/* -------------------------------------------------------------- vault ----- */
+
+/** The fixed plaintext a correct passphrase must be able to decrypt. Its value
+    is irrelevant; that it decrypts is the check. */
+const CHECK_PLAINTEXT = new TextEncoder().encode('allfold-vault-check-v1');
+
+/** Derive the KEK from a passphrase and the vault's stored parameters. */
+export function deriveKey(passphrase: string, params: VaultRecord['kdfParams']): Uint8Array {
+  const argon: Argon2Params = {
+    memoryKiB: params.memoryKiB,
+    iterations: params.iterations,
+    parallelism: params.parallelism,
+    hashLength: params.hashLength,
+    salt: fromBase64(params.salt),
+  };
+  return argon2id(new TextEncoder().encode(passphrase), argon);
+}
+
+/** Create a new vault from a passphrase. The data key is random and independent
+    of the passphrase, so the passphrase can be changed later by re-wrapping
+    this one key rather than re-encrypting the whole dataset. */
+export async function createVault(
+  passphrase: string,
+  overrides: Partial<Omit<VaultRecord['kdfParams'], 'salt'>> = {},
+): Promise<{ vault: VaultRecord; dataKey: Uint8Array }> {
+  const salt = randomBytes(16);
+  const kdfParams = {
+    memoryKiB: overrides.memoryKiB ?? DEFAULT_PARAMS.memoryKiB,
+    iterations: overrides.iterations ?? DEFAULT_PARAMS.iterations,
+    parallelism: overrides.parallelism ?? DEFAULT_PARAMS.parallelism,
+    hashLength: overrides.hashLength ?? DEFAULT_PARAMS.hashLength,
+    salt: toBase64(salt),
+  };
+  const kek = deriveKey(passphrase, kdfParams);
+  const dataKey = randomBytes(DATA_KEY_BYTES);
+
+  const vault: VaultRecord = {
+    kdf: KDF_ALGORITHM,
+    kdfParams,
+    wrappedKey: toBase64(await encrypt(kek, dataKey)),
+    check: toBase64(await encrypt(dataKey, CHECK_PLAINTEXT)),
+    createdAt: new Date().toISOString(),
+  };
+  return { vault, dataKey };
+}
+
+/** Recover the data key from a vault and a passphrase. Throws if the passphrase
+    is wrong — the wrapped key will not unwrap, which is the check that matters.
+    The stored `check` is then used to confirm, so a corrupted wrap and a wrong
+    passphrase give the same clear error rather than different crashes. */
+export async function unlockVault(vault: VaultRecord, passphrase: string): Promise<Uint8Array> {
+  if (vault.kdf !== KDF_ALGORITHM) {
+    throw new Error(`sync: this vault uses "${vault.kdf}", which this build cannot open`);
+  }
+  const kek = deriveKey(passphrase, vault.kdfParams);
+  let dataKey: Uint8Array;
+  try {
+    dataKey = await decrypt(kek, fromBase64(vault.wrappedKey));
+  } catch {
+    throw new Error('sync: wrong passphrase');
+  }
+  try {
+    await decrypt(dataKey, fromBase64(vault.check));
+  } catch {
+    throw new Error('sync: the vault is damaged');
+  }
+  return dataKey;
+}
+
+/** Change a vault's passphrase, keeping the data key. Returns the new record;
+    the caller pushes it. The dataset is not touched. */
+export async function rewrapVault(
+  vault: VaultRecord,
+  dataKey: Uint8Array,
+  newPassphrase: string,
+): Promise<VaultRecord> {
+  const salt = randomBytes(16);
+  const kdfParams = { ...vault.kdfParams, salt: toBase64(salt) };
+  const kek = deriveKey(newPassphrase, kdfParams);
+  return {
+    ...vault,
+    kdfParams,
+    wrappedKey: toBase64(await encrypt(kek, dataKey)),
+  };
+}
+
+/* --------------------------------------------------------------- blob ----- */
+
+/** Encrypt a dataset for upload. `plaintext` is the stored dataset as UTF-8
+    JSON, so the encrypted unit is exactly what the app already persists. */
+export async function sealBlob(
+  dataKey: Uint8Array,
+  plaintext: Uint8Array,
+  baseSeq: number,
+): Promise<EncryptedBlob> {
+  return { ciphertext: toBase64(await encrypt(dataKey, plaintext)), baseSeq };
+}
+
+/** Decrypt a blob revision. Throws if the key is wrong or the bytes were
+    altered — never returns partial data. */
+export async function openBlob(dataKey: Uint8Array, blob: EncryptedBlob): Promise<Uint8Array> {
+  return decrypt(dataKey, fromBase64(blob.ciphertext));
+}
