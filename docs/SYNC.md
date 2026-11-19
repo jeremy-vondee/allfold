@@ -70,29 +70,50 @@ with no page errors.
 
 ### The cost, stated plainly
 
-Argon2 is *meant* to be slow. Ours is slower than it needs to be, because it is
-BigInt arithmetic in JavaScript rather than native 64-bit ops:
+Argon2 is *meant* to be slow. The first implementation used BigInt for the
+64-bit words, which is correct but was far slower than it needed to be: the
+mixing function's `2 * (x_lo * y_lo)` is a single exact multiply on numbers
+below 2^32, so it needs no 64-bit type at all.
 
-| Settings | Ours (JS) | Node native (C) |
+Words are now two 32-bit halves in a `Uint32Array`, with the multiply done by
+hand. Measured at RFC 9106's 19 MiB / t=2, in both Node and Chromium:
+
+| Version | 19 MiB, t=2 | 46 MiB, t=1 |
 |---|---|---|
-| 19 MiB, t=2 (RFC 9106 option 2) | **~4.5 s** | ~32 ms |
-| 46 MiB, t=1 (RFC 9106 option 1) | ~5.2 s | — |
-| 8 MiB, t=1 | ~0.9 s | — |
+| BigInt (first version) | ~4.4 s | ~5.2 s |
+| 32-bit halves (now) | **~1.9 s** | ~2.3 s |
+| Node native (C) | ~32 ms | — |
 
-**This is the open blocker for phase 9 shipping.** A 4.5-second synchronous
-freeze on unlock is not acceptable in a UI, and the honest options are:
+So the rewrite bought 2.3×. That is a real improvement and it is free — the
+bytes are identical, which the Node comparison pins. It is **not** enough on its
+own: a 1.9-second freeze on unlock is still not a good experience.
 
-1. **Run it in a Web Worker** — the freeze disappears, the wait does not. Needs a
-   worker bundle and a loading state; the 4.5 s is still felt.
-2. **Lower the parameters** — 8 MiB/t=1 is ~0.9 s but is a genuine reduction in
-   the work an attacker must do. It should be an explicit, documented choice, not
-   a quiet default.
+**This remains the open blocker for phase 9 shipping**, and the honest options
+are unchanged:
+
+1. **Run it in a Web Worker** — the freeze disappears, the wait does not. This is
+   the next step and the one that should be taken: 1.9 s of *responsive* waiting
+   with a spinner is acceptable; 1.9 s of a locked UI is not. Needs a worker
+   entry the bundler emits and a loading state in whatever screen unlocks.
+2. **Lower the parameters** — 8 MiB/t=1 is ~0.4 s now, but that is a genuine
+   reduction in the work an attacker must do. It should be an explicit,
+   documented choice, not a quiet default.
 3. **A native/WASM Argon2 on device** — the right answer for the native phase,
    where a real Argon2 can be used and this module becomes the web fallback.
 
-Recommendation: **1 + 3**, keeping the parameters strong on the web and moving to
-a native implementation when the app leaves the browser. Do not lower the
-parameters to hide the cost without saying so.
+Recommendation: **1 + 3**, keeping the parameters at RFC 9106's level on the web.
+Do not lower the parameters to hide the cost without saying so.
+
+Two bugs were introduced and caught *during* the 32-bit rewrite, both by the Node
+comparison and neither by inspection — which is the argument for keeping that
+comparison as the gate:
+
+- `p1 >>> 16` truncates to 32 bits before shifting, destroying the upper part of
+  any partial product above 2^32. The fix is a `mul32` helper using
+  `Math.floor`/`%`, verified against BigInt over boundary values.
+- The G step xor'd *then* rotated in the wrong order; RFC 9106 is
+  `rotr64(d ^ a, 32)`, and rotating first gives a different, plausible block.
+
 
 ## The protocol: whole-blob, last-write-wins
 

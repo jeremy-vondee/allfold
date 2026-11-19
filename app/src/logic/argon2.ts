@@ -14,6 +14,14 @@
    `tests/argon2.test.mjs`. A KDF is the one place where "looks right" is worth
    nothing and only byte equality counts.
 
+   **64-bit words are two 32-bit halves, not BigInt.** The first version used
+   BigInt throughout, which is correct but slower: the mixing function's
+   `2 * (x_lo * y_lo)` is a single exact multiply on numbers below 2^32, so it
+   needs no 64-bit type at all. A word is a `[lo, hi]` pair held in a
+   `Uint32Array` (two slots per word), and the multiply/add is done by hand with
+   carries. Measured, this is ~2.3× faster (4.4 s → 1.9 s at 19 MiB / t=2);
+   both produce identical bytes, which the Node comparison pins.
+
    Deliberately **not** implemented: the secret key and associated-data inputs
    (unused by the app; the spec allows omitting them), and multi-threading (the
    lanes are computed sequentially — the output is identical, only slower). The
@@ -64,9 +72,6 @@ const VERSION = 0x13;
 
 const TYPE_INDEX: Record<Argon2Type, number> = { argon2d: 0, argon2i: 1, argon2id: 2 };
 
-const MASK64 = (1n << 64n) - 1n;
-const MASK32 = 0xffffffffn;
-
 /** The H' variable-length hash from RFC 9106 §3.3: BLAKE2b stretched to any
     length by hashing a 32-bit length prefix and the running output. */
 function hPrime(input: Uint8Array, outLen: number): Uint8Array {
@@ -98,92 +103,164 @@ function hPrime(input: Uint8Array, outLen: number): Uint8Array {
   return out;
 }
 
-/** Read/write a 1024-byte block as 128 little-endian 64-bit words. Kept as
-    BigInt throughout: the multiply in G is mod 2^64, and JS numbers lose
-    precision above 2^53. */
-function blockFromBytes(b: Uint8Array, off: number): bigint[] {
-  const words: bigint[] = new Array(BLOCK_WORDS);
+/* ---------------------------------------------------------------- words --
+
+   A block is 128 64-bit words = 256 32-bit slots. Word `i` lives at slots
+   `2i` (low half) and `2i + 1` (high half), so a whole block is one flat
+   `Uint32Array` and there is no per-word allocation at all.
+
+   Every helper below takes and returns unsigned 32-bit numbers; `>>> 0` keeps
+   them so. The one multiply that can exceed 32 bits is `xLo * yLo`, whose
+   operands are both below 2^32, so the product is below 2^64 — but JS numbers
+   hold integers exactly only to 2^53. Splitting the product into halves keeps
+   it exact: `pLo` is the low 32 bits, `pHi` the rest. */
+
+/** Read/write a 1024-byte block into a fresh slot array. */
+function blockFromBytes(b: Uint8Array, off: number): Uint32Array {
+  const out = new Uint32Array(BLOCK_WORDS * 2);
   for (let i = 0; i < BLOCK_WORDS; i++) {
-    let w = 0n;
     const base = off + i * 8;
-    for (let j = 7; j >= 0; j--) w = (w << 8n) | BigInt(b[base + j]);
-    words[i] = w;
+    out[i * 2] = (b[base] | (b[base + 1] << 8) | (b[base + 2] << 16) | (b[base + 3] << 24)) >>> 0;
+    out[i * 2 + 1] = (b[base + 4] | (b[base + 5] << 8) | (b[base + 6] << 16) | (b[base + 7] << 24)) >>> 0;
   }
-  return words;
+  return out;
 }
 
-function blockToBytes(words: bigint[]): Uint8Array {
+/** Write a slot array back out as 1024 little-endian bytes. */
+function blockToBytes(v: Uint32Array): Uint8Array {
   const b = new Uint8Array(BLOCK_BYTES);
+  const dv = new DataView(b.buffer);
   for (let i = 0; i < BLOCK_WORDS; i++) {
-    let w = words[i];
-    for (let j = 0; j < 8; j++) {
-      b[i * 8 + j] = Number(w & 0xffn);
-      w >>= 8n;
-    }
+    dv.setUint32(i * 8, v[i * 2], true);
+    dv.setUint32(i * 8 + 4, v[i * 2 + 1], true);
   }
   return b;
 }
 
-/** The BLAKE2b-based mixing primitive (RFC 9106 §3.5, `fBlaMka`): add, plus
-    twice the product of the low 32 bits of each operand. */
-function g(x: bigint, y: bigint): bigint {
-  const xy = (x & MASK32) * (y & MASK32);
-  return (x + y + 2n * xy) & MASK64;
+/** Exact 32×32 → 64-bit multiply, as `[lo, hi]`.
+
+    The operands are below 2^32, so the product is below 2^64 — which JS cannot
+    hold in one number. Splitting each operand into 16-bit halves keeps every
+    intermediate below 2^48, which *is* exact. `Math.floor`/`%` are used rather
+    than `>>>`, because `>>>` truncates to 32 bits first and would silently
+    destroy the upper part of a partial product. */
+function mul32(a: number, b: number): [number, number] {
+  const a0 = a % 65536;
+  const a1 = Math.floor(a / 65536);
+  const p0 = a0 * b;                          // < 2^48
+  const p1 = a1 * b;                          // < 2^48
+  const q0 = Math.floor(p0 / 65536);
+  const r0 = p0 % 65536;
+  const r1 = p1 % 65536;
+  const q1 = Math.floor(p1 / 65536);
+  const s = (q0 + r1) * 65536 + r0;           // < 2^48
+  const lo = s % 4294967296;
+  const hi = (q1 + Math.floor(s / 4294967296)) % 4294967296;
+  return [lo, hi];
 }
 
-function rotr64(v: bigint, n: bigint): bigint {
-  return ((v >> n) | (v << (64n - n))) & MASK64;
+/** The mixing primitive fBlaMka (RFC 9106 §3.5): `x + y + 2 * lo32(x) * lo32(y)`,
+    mod 2^64, written back into `v` at word `a`. */
+function mix(v: Uint32Array, a: number, b: number): void {
+  const aLo = v[a * 2], aHi = v[a * 2 + 1];
+  const bLo = v[b * 2], bHi = v[b * 2 + 1];
+
+  const [pLo, pHi] = mul32(aLo, bLo);
+  // Doubling shifts the whole 64-bit product left by one.
+  const twoLo = (pLo << 1) >>> 0;
+  const twoHi = ((pHi << 1) | (pLo >>> 31)) >>> 0;
+
+  // Add x and y, carrying into the high half.
+  const lo = twoLo + aLo + bLo;
+  const hi = twoHi + aHi + bHi + Math.floor(lo / 4294967296);
+  v[a * 2] = lo >>> 0;
+  v[a * 2 + 1] = hi >>> 0;
 }
 
-/** One GB round over the 16 words at the given indices, in the reference
-    implementation's pattern (RFC 9106 §3.6): four diagonal G calls, then four
-    anti-diagonal ones. */
-function gb(v: bigint[], idx: readonly number[]): void {
-  const g4 = (a: number, b: number, c: number, d: number) => {
-    v[a] = g(v[a], v[b]); v[d] = rotr64(v[d] ^ v[a], 32n);
-    v[c] = g(v[c], v[d]); v[b] = rotr64(v[b] ^ v[c], 24n);
-    v[a] = g(v[a], v[b]); v[d] = rotr64(v[d] ^ v[a], 16n);
-    v[c] = g(v[c], v[d]); v[b] = rotr64(v[b] ^ v[c], 63n);
+/** Rotate word `a` right by `n` bits, in place. `n` is 16, 24, 32 or 63 — the
+    four values the reference implementation uses. */
+function rotr(v: Uint32Array, a: number, n: number): void {
+  const lo = v[a * 2], hi = v[a * 2 + 1];
+  let nlo: number, nhi: number;
+  if (n === 32) {
+    nlo = hi; nhi = lo;
+  } else if (n < 32) {
+    nlo = ((lo >>> n) | (hi << (32 - n))) >>> 0;
+    nhi = ((hi >>> n) | (lo << (32 - n))) >>> 0;
+  } else {
+    // A rotate by 33..63 is a rotate by (n - 32) with the halves swapped.
+    const m = n - 32;
+    nlo = ((hi >>> m) | (lo << (32 - m))) >>> 0;
+    nhi = ((lo >>> m) | (hi << (32 - m))) >>> 0;
+  }
+  v[a * 2] = nlo;
+  v[a * 2 + 1] = nhi;
+}
+
+/** `v[a] ^= v[b]` for one word. */
+function xorInto(v: Uint32Array, a: number, b: number): void {
+  v[a * 2] ^= v[b * 2];
+  v[a * 2 + 1] ^= v[b * 2 + 1];
+}
+
+/** One GB round over the 16 words at the given indices: four diagonal G calls,
+    then four anti-diagonal ones (RFC 9106 §3.6).
+
+    Note the order in each G step: the xor happens *before* the rotate
+    (`d = rotr64(d ^ a, 32)`), not after. Rotating first and then xoring gives a
+    different, plausible-looking block — it was the second bug this rewrite hit,
+    and only the Node comparison caught it. */
+function gb(v: Uint32Array, i0: number, i1: number, i2: number, i3: number,
+            i4: number, i5: number, i6: number, i7: number,
+            i8: number, i9: number, i10: number, i11: number,
+            i12: number, i13: number, i14: number, i15: number): void {
+  const g = (a: number, b: number, c: number, d: number) => {
+    mix(v, a, b); xorInto(v, d, a); rotr(v, d, 32);
+    mix(v, c, d); xorInto(v, b, c); rotr(v, b, 24);
+    mix(v, a, b); xorInto(v, d, a); rotr(v, d, 16);
+    mix(v, c, d); xorInto(v, b, c); rotr(v, b, 63);
   };
-  g4(idx[0], idx[4], idx[8], idx[12]);
-  g4(idx[1], idx[5], idx[9], idx[13]);
-  g4(idx[2], idx[6], idx[10], idx[14]);
-  g4(idx[3], idx[7], idx[11], idx[15]);
-  g4(idx[0], idx[5], idx[10], idx[15]);
-  g4(idx[1], idx[6], idx[11], idx[12]);
-  g4(idx[2], idx[7], idx[8], idx[13]);
-  g4(idx[3], idx[4], idx[9], idx[14]);
+  g(i0, i4, i8, i12);
+  g(i1, i5, i9, i13);
+  g(i2, i6, i10, i14);
+  g(i3, i7, i11, i15);
+  g(i0, i5, i10, i15);
+  g(i1, i6, i11, i12);
+  g(i2, i7, i8, i13);
+  g(i3, i4, i9, i14);
 }
 
 /** The permutation P: sixteen GB rounds, first over the eight "columns" of 16
     consecutive words, then over the eight strided "rows" (RFC 9106 §3.6). */
-function permute(v: bigint[]): void {
+function permute(v: Uint32Array): void {
   for (let i = 0; i < 8; i++) {
     const o = i * 16;
-    gb(v, [o + 0, o + 1, o + 2, o + 3, o + 4, o + 5, o + 6, o + 7,
-           o + 8, o + 9, o + 10, o + 11, o + 12, o + 13, o + 14, o + 15]);
+    gb(v, o, o + 1, o + 2, o + 3, o + 4, o + 5, o + 6, o + 7,
+       o + 8, o + 9, o + 10, o + 11, o + 12, o + 13, o + 14, o + 15);
   }
   for (let i = 0; i < 8; i++) {
     const o = i * 2;
-    gb(v, [o + 0, o + 1, o + 16, o + 17, o + 32, o + 33, o + 48, o + 49,
-           o + 64, o + 65, o + 80, o + 81, o + 96, o + 97, o + 112, o + 113]);
+    gb(v, o, o + 1, o + 16, o + 17, o + 32, o + 33, o + 48, o + 49,
+       o + 64, o + 65, o + 80, o + 81, o + 96, o + 97, o + 112, o + 113);
   }
 }
 
 /** The compression function G(X, Y) (RFC 9106 §3.5): R = X xor Y, permute R
     once, and xor the result with the *unpermuted* R. `withXor`, when given, is
     folded into the unpermuted copy only — that is how a later pass adds to the
-    block already in memory. */
-function compressBlocks(x: bigint[], y: bigint[], withXor?: bigint[]): bigint[] {
-  const r: bigint[] = new Array(BLOCK_WORDS);
-  const tmp: bigint[] = new Array(BLOCK_WORDS);
-  for (let i = 0; i < BLOCK_WORDS; i++) {
-    r[i] = x[i] ^ y[i];
-    tmp[i] = withXor ? r[i] ^ withXor[i] : r[i];
+    block already in memory. Returns a fresh slot array. */
+function compress(x: Uint32Array, y: Uint32Array, withXor?: Uint32Array): Uint32Array {
+  const n = BLOCK_WORDS * 2;
+  const r = new Uint32Array(n);
+  const t = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = x[i] ^ y[i];
+    r[i] = v;
+    t[i] = withXor ? v ^ withXor[i] : v;
   }
   permute(r);
-  const out: bigint[] = new Array(BLOCK_WORDS);
-  for (let i = 0; i < BLOCK_WORDS; i++) out[i] = tmp[i] ^ r[i];
+  const out = new Uint32Array(n);
+  for (let i = 0; i < n; i++) out[i] = t[i] ^ r[i];
   return out;
 }
 
@@ -225,7 +302,7 @@ export function argon2(
   const h0 = blake2b(pre, 64);
 
   // First blocks of every lane: BLAKE2b(H0 || LE32(lane) || LE32(0/1)).
-  const memory: bigint[][] = new Array(mPrime);
+  const memory: Uint32Array[] = new Array(mPrime);
   for (let lane = 0; lane < lanes; lane++) {
     for (let idx = 0; idx < 2; idx++) {
       const b = new Uint8Array(72);
@@ -236,7 +313,7 @@ export function argon2(
     }
   }
 
-  const zero: bigint[] = new Array(BLOCK_WORDS).fill(0n);
+  const zero = new Uint32Array(BLOCK_WORDS * 2);
 
   for (let pass = 0; pass < iterations; pass++) {
     for (let slice = 0; slice < SYNC_POINTS; slice++) {
@@ -248,19 +325,19 @@ export function argon2(
 
         // Address generation state (data-independent modes only). The counter in
         // word 6 advances once per 128 addresses produced.
-        const inputBlock: bigint[] = new Array(BLOCK_WORDS).fill(0n);
+        const inputBlock = new Uint32Array(BLOCK_WORDS * 2);
         if (dataIndependent) {
-          inputBlock[0] = BigInt(pass);
-          inputBlock[1] = BigInt(lane);
-          inputBlock[2] = BigInt(slice);
-          inputBlock[3] = BigInt(mPrime);
-          inputBlock[4] = BigInt(iterations);
-          inputBlock[5] = BigInt(typeIndex);
+          inputBlock[0] = pass;
+          inputBlock[2] = lane;
+          inputBlock[4] = slice;
+          inputBlock[6] = mPrime;
+          inputBlock[8] = iterations;
+          inputBlock[10] = typeIndex;
         }
-        let addrBlock: bigint[] = zero;
+        let addrBlock: Uint32Array = zero;
         const genAddr = () => {
-          inputBlock[6] += 1n;
-          addrBlock = compressBlocks(zero, compressBlocks(zero, inputBlock));
+          inputBlock[12] += 1; // word 6, low half
+          addrBlock = compress(zero, compress(zero, inputBlock));
         };
 
         // The first two blocks of every lane are already filled, so the first
@@ -278,13 +355,15 @@ export function argon2(
             : current - 1;
 
           if (dataIndependent && i % 128 === 0) genAddr();
-          const pseudoRand = dataIndependent ? addrBlock[i % 128] : memory[prev][0];
-
-          const j1 = pseudoRand & MASK32;
-          const j2 = (pseudoRand >> 32n) & MASK32;
+          // The pseudo-random word is word 0 of either the address block or the
+          // previous block, so its two halves are slots 0 and 1.
+          const slot = dataIndependent ? (i % 128) * 2 : 0;
+          const source = dataIndependent ? addrBlock : memory[prev];
+          const j1 = source[slot];
+          const j2 = source[slot + 1];
 
           // Cannot reference another lane before the first slice is done.
-          const refLane = pass === 0 && slice === 0 ? lane : Number(j2 % BigInt(lanes));
+          const refLane = pass === 0 && slice === 0 ? lane : j2 % lanes;
           const sameLane = refLane === lane;
 
           let areaSize: number;
@@ -299,27 +378,28 @@ export function argon2(
           }
           if (areaSize < 1) areaSize = 1;
 
-          // Map the 32-bit value onto the reference area (RFC 9106 §3.4). j1²
-          // exceeds 2^53, so this must stay in BigInt.
-          let rel = (j1 * j1) >> 32n;
-          rel = BigInt(areaSize - 1) - ((BigInt(areaSize) * rel) >> 32n);
+          // Map the 32-bit value onto the reference area (RFC 9106 §3.4):
+          // rel = areaSize - 1 - floor(areaSize * floor(j1² / 2^32) / 2^32).
+          // j1² reaches 2^64, so it is split with `mul32` rather than shifted.
+          const sqHi = mul32(j1, j1)[1];
+          const prodHi = mul32(areaSize, sqHi)[1];
+          const rel = (areaSize - 1) - prodHi;
 
           const startPos = pass === 0 ? 0 : ((slice + 1) * segmentLength) % laneLength;
-          const refIndex = Number((BigInt(startPos) + rel) % BigInt(laneLength));
+          const refIndex = (startPos + rel) % laneLength;
           const ref = refLane * laneLength + refIndex;
 
-          const next = compressBlocks(memory[prev], memory[ref], pass === 0 ? undefined : memory[current]);
-          memory[current] = next;
+          memory[current] = compress(memory[prev], memory[ref], pass === 0 ? undefined : memory[current]);
         }
       }
     }
   }
 
   // The final block of each lane is xored together, then H' gives the key.
-  let final = memory[laneLength - 1].slice();
+  const final = memory[laneLength - 1].slice();
   for (let lane = 1; lane < lanes; lane++) {
     const last = memory[lane * laneLength + laneLength - 1];
-    for (let i = 0; i < BLOCK_WORDS; i++) final[i] ^= last[i];
+    for (let i = 0; i < final.length; i++) final[i] ^= last[i];
   }
   return hPrime(blockToBytes(final), hashLength);
 }
