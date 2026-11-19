@@ -886,6 +886,21 @@ These have all bitten. Each cost real debugging time.
   paint while the user was still on Summary — paying its multi-second freeze
   before any swipe. The slot is still rendered at full width, so the paging
   geometry is unchanged; only the body is held back (`Math.abs(i - page) <= 1`).
+- **A page inside the horizontal pager needs a measured height, or it cannot
+  scroll vertically.** A horizontal `ScrollView` sizes its children to their
+  *content* on the cross axis, so a page `View` given only `width` had no height
+  to constrain the vertical `ScrollView` inside it (`flex: 1` with nothing to
+  fill). The inner scroller grew to its full content height instead of capping at
+  the viewport: on the demo ledger Spending measured `scrollHeight 3296` against
+  `clientHeight 3296` inside a 500px window, so the page looked complete and
+  nothing scrolled — the wheel and the finger both did nothing, with no error to
+  show for it. `pagerWrap`'s `onLayout` now records **height as well as width**
+  and each page slot is `{ width, height }`, which caps the inner scroller at the
+  visible height (3296 / 500) and gives it something to scroll. The pager renders
+  only once both are known. This is a cross-axis layout fact, not a pager quirk:
+  any scroll view nested in a horizontal one needs the same treatment. Both axes
+  are verified together (touch swipe advances one page, wheel moves the page
+  below it), because a fix for one can silently disable the other.
 - **The add button floats above the bar, not inside it.** It is a 64px circle
   pinned to `bottom: metric.tabbar, right: 18`, so its underside sits exactly on
   the bar's top edge and it overlaps nothing. This replaced the old design where

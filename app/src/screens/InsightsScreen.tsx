@@ -65,6 +65,7 @@ export function InsightsScreen() {
 
   const [page, setPage] = useState(0);
   const [width, setWidth] = useState(0);
+  const [height, setHeight] = useState(0);
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // A named window carries its own baseline; a custom one has none, so its
@@ -130,7 +131,11 @@ export function InsightsScreen() {
     if (i !== page && i >= 0 && i < PAGES.length) setPage(i);
   };
 
-  const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width: w, height: h } = e.nativeEvent.layout;
+    setWidth(w);
+    setHeight(h);
+  };
 
   return (
     <View style={[s.screen, { backgroundColor: p.bg }]}>
@@ -212,7 +217,7 @@ export function InsightsScreen() {
       </View>
 
       <View style={s.pagerWrap} onLayout={onLayout}>
-        {width > 0 ? (
+        {width > 0 && height > 0 ? (
           <ScrollView
             ref={pager}
             horizontal
@@ -225,7 +230,7 @@ export function InsightsScreen() {
             scrollEventThrottle={16}
           >
             {PAGES.map((name, i) => (
-              <View key={name} style={{ width }}>
+              <View key={name} style={{ width, height }}>
                 {/* Only the active page and its immediate neighbours are built.
                     A horizontal pager maps every page into the row, so without
                     this the Outlook page's forecast list was constructed on the
