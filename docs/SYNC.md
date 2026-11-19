@@ -88,21 +88,54 @@ So the rewrite bought 2.3×. That is a real improvement and it is free — the
 bytes are identical, which the Node comparison pins. It is **not** enough on its
 own: a 1.9-second freeze on unlock is still not a good experience.
 
-**This remains the open blocker for phase 9 shipping**, and the honest options
-are unchanged:
+**The freeze is now fixed, by yielding rather than by a worker.** A Web Worker
+was the plan; it is not available in this stack. Metro cannot resolve
+`new Worker(new URL('./worker.ts', import.meta.url))` — it treats the URL as a
+module path and the export fails with *"Unable to resolve module
+./worker.ts"*. Verified by wiring a probe into the real app entry and running
+`expo export --platform web`, not assumed. A worker would need a bespoke bundler
+config plus a separate entry file, and would still need the loading state.
 
-1. **Run it in a Web Worker** — the freeze disappears, the wait does not. This is
-   the next step and the one that should be taken: 1.9 s of *responsive* waiting
-   with a spinner is acceptable; 1.9 s of a locked UI is not. Needs a worker
-   entry the bundler emits and a loading state in whatever screen unlocks.
-2. **Lower the parameters** — 8 MiB/t=1 is ~0.4 s now, but that is a genuine
+So the core is a **generator** (`argon2Steps`) that yields every 64 blocks, and
+two drivers over it:
+
+- `argon2(...)` — drains it synchronously. Same bytes, same speed as before.
+- `argon2Async(...)` — awaits between yields, so the thread goes back to the
+  browser and the UI paints.
+
+One implementation, because the two paths must produce identical keys; two copies
+of that loop would eventually disagree. The vault's `deriveKey` — the single
+choke point all three vault operations go through — now calls `argon2Async`, so
+every unlock is non-blocking.
+
+The yield primitive is a `MessageChannel` round trip, not `setTimeout(0)`:
+`setTimeout` is clamped to ~4ms per call, which over ~150 chunks adds half a
+second to every unlock, while a `MessageChannel` costs ~0.01ms. It exists on the
+web, in Node and in React Native.
+
+Measured in Chromium at production parameters (19 MiB, t=2), by counting
+animation frames during the derivation:
+
+| Driver | Total | Longest frame gap | Frames painted |
+|---|---|---|---|
+| `argon2` (blocking) | 1926 ms | **1927 ms** — frozen | **1** |
+| `argon2Async` (yielding) | 1941 ms | **20 ms** | **118** |
+
+The same arithmetic takes the same time; it simply no longer takes the whole
+thread with it. 20ms is one frame — a spinner animates and the window stays
+interactive.
+
+That leaves two options for making the *wait* itself shorter, unchanged:
+
+1. **Lower the parameters** — 8 MiB/t=1 is ~0.4 s now, but that is a genuine
    reduction in the work an attacker must do. It should be an explicit,
    documented choice, not a quiet default.
-3. **A native/WASM Argon2 on device** — the right answer for the native phase,
+2. **A native/WASM Argon2 on device** — the right answer for the native phase,
    where a real Argon2 can be used and this module becomes the web fallback.
 
-Recommendation: **1 + 3**, keeping the parameters at RFC 9106's level on the web.
-Do not lower the parameters to hide the cost without saying so.
+Recommendation: **keep the parameters** at RFC 9106's level on the web and take
+the native Argon2 in the native phase. Do not lower the parameters to hide the
+cost without saying so.
 
 Two bugs were introduced and caught *during* the 32-bit rewrite, both by the Node
 comparison and neither by inspection — which is the argument for keeping that
@@ -186,7 +219,9 @@ Phase 9 is not complete. Still missing, and none of it is small:
 - **The sync client.** The layer that takes a `planPull` result, fetches, decrypts
   and writes to the store.
 - **Settings UI.** The auto-sync / never-sync choice has no screen.
-- **The Web Worker** for Argon2 (see the cost table).
+- **An unlock screen.** The crypto is now non-blocking, so the screen that shows
+  a spinner while `deriveKey` runs has a working path underneath it — but no such
+  screen exists yet.
 - **Backup to Google Drive / Dropbox** — phase 13, separate from sync.
 
 ## What a future session must not do

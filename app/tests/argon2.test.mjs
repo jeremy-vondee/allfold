@@ -22,7 +22,7 @@ import assert from 'node:assert/strict';
 import { argon2Sync, createHash, randomBytes } from 'node:crypto';
 
 import { blake2b, blake2b512 } from '../src/logic/blake2b.ts';
-import { argon2id } from '../src/logic/argon2.ts';
+import { argon2, argon2Async, argon2id } from '../src/logic/argon2.ts';
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const utf8 = (s) => new TextEncoder().encode(s);
@@ -156,4 +156,63 @@ test('argon2id refuses parameters that would weaken it silently', () => {
   assert.throws(() => argon2id(utf8('pw'), { ...base, iterations: 0, salt: utf8('saltsaltsaltsalt') }), /iterations/);
   assert.throws(() => argon2id(utf8('pw'), { ...base, parallelism: 0, salt: utf8('saltsaltsaltsalt') }), /parallelism/);
   assert.throws(() => argon2id(utf8('pw'), { ...base, hashLength: 3, salt: utf8('saltsaltsaltsalt') }), /hashLength/);
+});
+
+/* ------------------------------------------------- async driver ---------- */
+
+test('the async driver produces exactly the bytes the sync one does', async () => {
+  // The whole point of one generator behind two drivers: an unlock that runs
+  // yielding and one that runs blocking must derive the same key, or a vault
+  // written by one build would not open in another.
+  const salt = utf8('saltsaltsaltsalt');
+  for (const params of [
+    { memoryKiB: 64, iterations: 1, parallelism: 1, hashLength: 32, salt },
+    { memoryKiB: 256, iterations: 2, parallelism: 1, hashLength: 32, salt },
+    { memoryKiB: 512, iterations: 2, parallelism: 2, hashLength: 32, salt },
+    { memoryKiB: 128, iterations: 1, parallelism: 1, hashLength: 64, salt },
+  ]) {
+    const sync = hex(argon2id(utf8('passphrase'), params));
+    const async = hex(await argon2Async('argon2id', utf8('passphrase'), params));
+    assert.equal(async, sync, `params ${JSON.stringify({ ...params, salt: '…' })}`);
+  }
+});
+
+test('the async driver really does yield, rather than running straight through', async () => {
+  // A driver that never yielded would pass the byte-equality test above while
+  // still freezing the UI — so count the yields.
+  let yields = 0;
+  await argon2Async(
+    'argon2id',
+    utf8('passphrase'),
+    { memoryKiB: 256, iterations: 1, parallelism: 1, hashLength: 32, salt: utf8('saltsaltsaltsalt') },
+    async () => { yields++; },
+  );
+  // 256 KiB is 256 blocks, so 4 yields of 64. Assert a range rather than an
+  // exact count: the block count is an implementation detail, the fact that it
+  // yields repeatedly is the contract.
+  assert.ok(yields >= 3, `expected repeated yields, got ${yields}`);
+});
+
+test('the async driver still validates its parameters', async () => {
+  const base = { memoryKiB: 256, iterations: 1, parallelism: 1, hashLength: 32 };
+  await assert.rejects(
+    () => argon2Async('argon2id', utf8('pw'), { ...base, salt: utf8('short') }, async () => {}),
+    /salt/,
+  );
+  await assert.rejects(
+    () => argon2Async('argon2id', utf8('pw'), { ...base, iterations: 0, salt: utf8('saltsaltsaltsalt') }, async () => {}),
+    /iterations/,
+  );
+});
+
+test('the sync and async drivers agree across every variant', async () => {
+  const salt = utf8('saltsaltsaltsalt');
+  for (const type of ['argon2d', 'argon2i', 'argon2id']) {
+    const params = { memoryKiB: 256, iterations: 2, parallelism: 1, hashLength: 32, salt };
+    assert.equal(
+      hex(await argon2Async(type, utf8('pw'), params)),
+      hex(argon2(type, utf8('pw'), params)),
+      type,
+    );
+  }
 });

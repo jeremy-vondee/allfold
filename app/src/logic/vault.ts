@@ -25,7 +25,7 @@
    that decides *what* to push lives in `sync.ts`, and the decision whether to
    push at all lives in the store. */
 
-import { argon2id, DEFAULT_PARAMS, type Argon2Params } from './argon2.ts';
+import { argon2Async, DEFAULT_PARAMS, type Argon2Params } from './argon2.ts';
 
 /** The only KDF this build writes. Named in the envelope so a future change is
     a new value rather than a silent reinterpretation of old vaults. */
@@ -172,8 +172,16 @@ export async function decrypt(
     is irrelevant; that it decrypts is the check. */
 const CHECK_PLAINTEXT = new TextEncoder().encode('allfold-vault-check-v1');
 
-/** Derive the KEK from a passphrase and the vault's stored parameters. */
-export function deriveKey(passphrase: string, params: VaultRecord['kdfParams']): Uint8Array {
+/** Derive the KEK from a passphrase and the vault's stored parameters.
+
+    Async on purpose: this is the ~2-second Argon2 derivation, and doing it
+    synchronously froze the whole app on every unlock. `argon2Async` runs the same
+    arithmetic in chunks and hands the thread back between them, so the UI can
+    paint a spinner. The key it produces is byte-identical to the sync path. */
+export async function deriveKey(
+  passphrase: string,
+  params: VaultRecord['kdfParams'],
+): Promise<Uint8Array> {
   const argon: Argon2Params = {
     memoryKiB: params.memoryKiB,
     iterations: params.iterations,
@@ -181,7 +189,7 @@ export function deriveKey(passphrase: string, params: VaultRecord['kdfParams']):
     hashLength: params.hashLength,
     salt: fromBase64(params.salt),
   };
-  return argon2id(new TextEncoder().encode(passphrase), argon);
+  return argon2Async('argon2id', new TextEncoder().encode(passphrase), argon);
 }
 
 /** The shortest passphrase a vault may be created with.
@@ -217,7 +225,7 @@ export async function createVault(
     hashLength: overrides.hashLength ?? DEFAULT_PARAMS.hashLength,
     salt: toBase64(salt),
   };
-  const kek = deriveKey(passphrase, kdfParams);
+  const kek = await deriveKey(passphrase, kdfParams);
   const dataKey = randomBytes(DATA_KEY_BYTES);
 
   const vault: VaultRecord = {
@@ -238,7 +246,7 @@ export async function unlockVault(vault: VaultRecord, passphrase: string): Promi
   if (vault.kdf !== KDF_ALGORITHM) {
     throw new Error(`sync: this vault uses "${vault.kdf}", which this build cannot open`);
   }
-  const kek = deriveKey(passphrase, vault.kdfParams);
+  const kek = await deriveKey(passphrase, vault.kdfParams);
   let dataKey: Uint8Array;
   try {
     dataKey = await decrypt(kek, fromBase64(vault.wrappedKey));
@@ -265,7 +273,7 @@ export async function rewrapVault(
   assertUsablePassphrase(newPassphrase);
   const salt = randomBytes(16);
   const kdfParams = { ...vault.kdfParams, salt: toBase64(salt) };
-  const kek = deriveKey(newPassphrase, kdfParams);
+  const kek = await deriveKey(newPassphrase, kdfParams);
   return {
     ...vault,
     kdfParams,

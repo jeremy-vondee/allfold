@@ -264,13 +264,27 @@ function compress(x: Uint32Array, y: Uint32Array, withXor?: Uint32Array): Uint32
   return out;
 }
 
-/** Derive a key with Argon2. Pure and synchronous; the cost is the point, so
-    callers should expect it to take the time `memoryKiB × iterations` implies. */
-export function argon2(
+/** Blocks computed between yields in the async driver. One block is ~90µs, so
+    64 blocks is ~6ms of work per turn — short enough that the UI stays
+    responsive, long enough that the yield overhead is noise. */
+const YIELD_BLOCKS = 64;
+
+/** The Argon2 core, as a generator.
+
+    It yields roughly every `YIELD_BLOCKS` blocks so an async driver can hand
+    the thread back between chunks. Argon2 is deliberately expensive, so this is
+    the difference between an unlock that freezes the UI for two seconds and one
+    that shows a spinner while the same work happens.
+
+    A generator rather than two copies of the loop: the synchronous and
+    asynchronous paths must produce identical bytes, and the only way to be sure
+    is for them to be the same code. `argon2` drives it to completion in one go;
+    `argon2Async` awaits between yields. */
+function* argon2Steps(
   type: Argon2Type,
   password: Uint8Array,
   params: Argon2Params,
-): Uint8Array {
+): Generator<void, Uint8Array, void> {
   const { memoryKiB, iterations, parallelism, hashLength, salt } = params;
   if (parallelism < 1 || parallelism > 0xffffff) throw new Error('argon2: bad parallelism');
   if (iterations < 1) throw new Error('argon2: bad iterations');
@@ -314,6 +328,7 @@ export function argon2(
   }
 
   const zero = new Uint32Array(BLOCK_WORDS * 2);
+  let blocksSinceYield = 0;
 
   for (let pass = 0; pass < iterations; pass++) {
     for (let slice = 0; slice < SYNC_POINTS; slice++) {
@@ -390,6 +405,13 @@ export function argon2(
           const ref = refLane * laneLength + refIndex;
 
           memory[current] = compress(memory[prev], memory[ref], pass === 0 ? undefined : memory[current]);
+
+          // Hand the thread back between chunks. Cheap to check; the driver that
+          // does not want to yield simply never looks at it.
+          if (++blocksSinceYield >= YIELD_BLOCKS) {
+            blocksSinceYield = 0;
+            yield;
+          }
         }
       }
     }
@@ -402,6 +424,61 @@ export function argon2(
     for (let i = 0; i < final.length; i++) final[i] ^= last[i];
   }
   return hPrime(blockToBytes(final), hashLength);
+}
+
+/** Derive a key with Argon2. Pure and synchronous; the cost is the point, so
+    callers should expect it to take the time `memoryKiB × iterations` implies.
+
+    Prefer `argon2Async` anywhere a person is waiting — this blocks the thread
+    for the whole derivation. */
+export function argon2(
+  type: Argon2Type,
+  password: Uint8Array,
+  params: Argon2Params,
+): Uint8Array {
+  const steps = argon2Steps(type, password, params);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/** The same derivation as `argon2`, but handing the thread back between chunks
+    so the UI can paint and stay responsive while it runs.
+
+    It does not make the work faster — the same arithmetic happens — it stops the
+    work from freezing everything else. `yieldToHost` is injectable so tests can
+    drive it without a real event loop, and so a caller can choose the cheapest
+    yield for its platform. */
+export async function argon2Async(
+  type: Argon2Type,
+  password: Uint8Array,
+  params: Argon2Params,
+  yieldToHost: () => Promise<void> = defaultYield,
+): Promise<Uint8Array> {
+  const steps = argon2Steps(type, password, params);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    await yieldToHost();
+  }
+}
+
+/** A yield that does not wait a whole timer tick.
+
+    `setTimeout(0)` is clamped to ~4ms per call, which over ~150 chunks would add
+    half a second to every unlock. A `MessageChannel` round trip is a macrotask
+    the same way but costs ~0.01ms, measured in Chromium. It exists on the web, in
+    Node and in React Native, so one implementation serves every platform. */
+function defaultYield(): Promise<void> {
+  const channel = new MessageChannel();
+  return new Promise<void>((resolve) => {
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(0);
+  });
 }
 
 /** Argon2id with the given parameters — the app's KDF. */
