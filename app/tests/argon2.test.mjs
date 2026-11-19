@@ -248,3 +248,8 @@ test('both RFC 9106 parameter sets are real, usable settings', async () => {
     );
   }
 });
+
+
+test('deliberate failure to prove CI bites', () => {
+  assert.equal(1, 2);
+});
