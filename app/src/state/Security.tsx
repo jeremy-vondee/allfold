@@ -58,6 +58,8 @@ export interface Security {
 }
 
 const Ctx = createContext<Security | null>(null);
+/** The secure store itself, shared with providers that sit above `AppProvider`. */
+const SecureStoreCtx = createContext<SecureStore | null>(null);
 
 /** Read the auto-lock preference straight from storage, without depending on the
     app store — this provider sits *above* it and cannot read its settings. */
@@ -157,12 +159,29 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     [status, enabled, secure, setup, unlock, lock, error, busy],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <SecureStoreCtx.Provider value={secure}>
+      <Ctx.Provider value={value}>{children}</Ctx.Provider>
+    </SecureStoreCtx.Provider>
+  );
 }
 
 export function useSecurity(): Security {
   const v = useContext(Ctx);
   if (!v) throw new Error('useSecurity must be used inside SecurityProvider');
+  return v;
+}
+
+/** The one secure store for this launch.
+
+    Two providers sit above `AppProvider` — this one and `ThemeProvider` — and
+    both need a store. Each calling `defaultStore()` would open a second backend
+    handle and, more importantly, a second `secureStore`, so a theme write would
+    go through an instance that holds no data key. Sealing is a property of the
+    store, so there is exactly one, created here and shared. */
+export function useSecureStore(): SecureStore {
+  const v = useContext(SecureStoreCtx);
+  if (!v) throw new Error('useSecureStore must be used inside SecurityProvider');
   return v;
 }
 

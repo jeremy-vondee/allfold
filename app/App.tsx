@@ -50,12 +50,17 @@ export default function App() {
     );
   }
 
+  // `ThemeProvider` sits *inside* `SecurityProvider` because it reads the theme
+  // through the one secure store: the lock screen is drawn in the user's theme,
+  // and a theme write must go through the same seam as everything else. Both
+  // providers are above `Gate`, so the lock screen has a palette and the app
+  // itself is still not built until the key is held.
   return (
-    <ThemeProvider>
-      <SecurityProvider>
+    <SecurityProvider>
+      <ThemeProvider>
         <Gate />
-      </SecurityProvider>
-    </ThemeProvider>
+      </ThemeProvider>
+    </SecurityProvider>
   );
 }
 

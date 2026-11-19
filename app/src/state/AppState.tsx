@@ -26,7 +26,6 @@ import { chosenCurrencies, ymd } from '../logic/finance';
 import { noticesFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import { canNotify, deliver, notificationPermission, requestNotificationPermission, type Permission } from '../ui/notify';
 import { readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
-import { defaultStore } from '../logic/storageRuntime';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
 } from '../logic/store';
@@ -334,9 +333,12 @@ interface AppState {
 
 const Ctx = createContext<AppState | null>(null);
 
-export function AppProvider({ children, store }: { children: React.ReactNode; store?: KeyValueStore }) {
-  // The store is injected so a test can drive persistence without a browser.
-  const kv = useMemo(() => store ?? defaultStore(), [store]);
+export function AppProvider({ children, store }: { children: React.ReactNode; store: KeyValueStore }) {
+  // Required, not optional: the store is the secure one, handed down from
+  // `SecurityProvider` so every write goes through the seam that holds the data
+  // key. A `?? defaultStore()` fallback here would open a second, unsealed
+  // backend, so there is deliberately no fallback to reach for.
+  const kv = store;
 
   // The user's primary currency, read before the data so a legacy blob with a
   // wallet missing its currency is migrated onto the currency they actually use.
