@@ -145,6 +145,66 @@ export function descendantIds(categories: readonly Category[], id: string): Set<
   return out;
 }
 
+/** The size of every category's subtree, in one pass.
+
+    The same question `descendantIds` answers, asked once for every category —
+    which is what a list printing "N subcategories" on each row needs. Asking
+    `descendantIds` per row would rebuild its child map each time (O(C²)), and
+    the recursive version that used to do this in the screen overflowed the call
+    stack on a deeply nested blob and took the screen down.
+
+    Walks with an explicit stack, so depth is bounded by memory rather than by
+    the call stack, and a cycle terminates instead of looping. A category's own
+    id is not counted, so a leaf is 0. */
+export function subtreeSizes(categories: readonly Category[]): Map<string, number> {
+  const byId = new Set(categories.map((c) => c.id));
+  const children = new Map<string, string[]>();
+  for (const c of categories) {
+    // A self-parent or a missing parent is a root, not a child of itself.
+    if (!c.parentId || c.parentId === c.id || !byId.has(c.parentId)) continue;
+    const list = children.get(c.parentId) ?? [];
+    list.push(c.id);
+    children.set(c.parentId, list);
+  }
+
+  const sizes = new Map<string, number>();
+  const onPath = new Set<string>();
+
+  for (const root of categories) {
+    if (sizes.has(root.id)) continue;
+    // Iterative post-order: each frame tracks how many of its children have
+    // been handled, so a resumed frame continues rather than restarting.
+    const stack: { id: string; next: number; sum: number }[] = [
+      { id: root.id, next: 0, sum: 0 },
+    ];
+    onPath.add(root.id);
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1];
+      const kids = children.get(frame.id) ?? [];
+      if (frame.next < kids.length) {
+        const kid = kids[frame.next++];
+        if (sizes.has(kid)) {
+          frame.sum += 1 + sizes.get(kid)!;
+        } else if (onPath.has(kid)) {
+          // The child is an ancestor of this frame: a cycle. Count it once and
+          // do not descend, or the walk would never return.
+          frame.sum += 1;
+        } else {
+          onPath.add(kid);
+          stack.push({ id: kid, next: 0, sum: 0 });
+        }
+        continue;
+      }
+      stack.pop();
+      onPath.delete(frame.id);
+      sizes.set(frame.id, frame.sum);
+      const parent = stack[stack.length - 1];
+      if (parent) parent.sum += 1 + frame.sum;
+    }
+  }
+  return sizes;
+}
+
 /** One row of the flattened tree: the category, how deep it sits, and its full
     path, so a single dropdown can offer a whole hierarchy and a search result
     still says where it lives. */
