@@ -16,7 +16,7 @@
    total of pounds and naira is not a number, it is an estimate — and an estimate
    with no visible rate behind it. */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
@@ -49,6 +49,11 @@ const TOP_CATEGORIES = 8;
 const PAGES = ['Summary', 'Assets', 'Spending', 'Cashflow', 'Outlook', 'Balance'] as const;
 type PageName = (typeof PAGES)[number];
 
+/** How long after the last scroll event the pager is treated as settled. Longer
+    than react-native-web's own 100ms end-of-scroll timer, so the jump back to
+    Summary lands after the browser has stopped moving the row, not during it. */
+const SETTLE_MS = 160;
+
 export function InsightsScreen() {
   const app = useApp();
   const { palette: p } = useTheme();
@@ -67,6 +72,7 @@ export function InsightsScreen() {
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // A named window carries its own baseline; a custom one has none, so its
   // baseline is the same number of days immediately before it.
@@ -122,20 +128,95 @@ export function InsightsScreen() {
     pager.current?.scrollTo({ x: i * width, animated: true });
   };
 
+  // The pages actually laid out in the row: the six, plus a **trailing copy of
+  // Summary**. Balance is the last page, so a swipe right there has nowhere to
+  // go — the row is already at its end and the browser clamps it, producing no
+  // scroll at all. The copy gives the gesture somewhere to land, and once the
+  // pager settles on it the real Summary is shown without animation, so the row
+  // is never left parked on the copy. See `onScroll`.
+  const slots = [...PAGES, PAGES[0]] as const;
+  const last = slots.length - 1;
+
   // The active page follows the swipe. `onScroll` rather than `onMomentumScrollEnd`
   // because a browser has no momentum phase — the end event never fires on web, so
   // the strip would keep pointing at the page the user left.
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!width) return;
     const i = Math.round(e.nativeEvent.contentOffset.x / width);
+    if (i === last) {
+      // The swipe ran off Balance onto the trailing copy of Summary. The swap
+      // back to the real Summary waits for the scroll to *settle*: jumping while
+      // the browser's fling is still animating just gets overridden by the rest
+      // of the fling, which carried the row on to the next page instead. Every
+      // scroll event re-arms the timer, so it fires only once the movement has
+      // stopped (react-native-web emits a final event at rest, ~100ms later).
+      if (settle.current) clearTimeout(settle.current);
+      settle.current = setTimeout(() => {
+        settle.current = null;
+        pager.current?.scrollTo({ x: 0, animated: false });
+        setPage(0);
+      }, SETTLE_MS);
+      return;
+    }
+    if (settle.current) {
+      clearTimeout(settle.current);
+      settle.current = null;
+    }
     if (i !== page && i >= 0 && i < PAGES.length) setPage(i);
   };
+
+  useEffect(() => () => {
+    if (settle.current) clearTimeout(settle.current);
+  }, []);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width: w, height: h } = e.nativeEvent.layout;
     setWidth(w);
     setHeight(h);
   };
+
+  /** One page's body, by name. Shared by the six pages and by the trailing copy
+      of Summary that makes the wrap work, so the copy cannot drift from the
+      page it copies. */
+  const pageBody = (name: PageName) => (
+    <PageShell>
+      {name === 'Summary' ? (
+        <SummaryPage
+          perCurrency={perCurrency}
+          baseline={baseline}
+          scope={scope}
+          scopeName={scopeName}
+          compare={compare}
+          setCompare={setCompare}
+          pastDate={pastDate}
+          setPastDate={setPastDate}
+          pastDateValid={pastDateValid}
+          today={ymd(data.today)}
+          rangeLabel={range.label}
+        />
+      ) : null}
+      {name === 'Assets' ? <AssetsPage displayCurrency={app.displayCurrency} /> : null}
+      {name === 'Spending' ? <SpendingPage perCurrency={perCurrency} scope={scope} range={range} /> : null}
+      {name === 'Cashflow' ? (
+        <CashflowPage
+          trend={trend}
+          trendCur={trendCur}
+          trendStyle={trendStyle}
+          setTrendStyle={setTrendStyle}
+          txList={txList}
+        />
+      ) : null}
+      {name === 'Outlook' ? (
+        <OutlookPage
+          forecast={forecast}
+          forecastCurrencies={forecastCurrencies}
+          later={later}
+          cur={cur}
+        />
+      ) : null}
+      {name === 'Balance' ? <BalancePage currencies={balanceCurrencies} scope={scope} /> : null}
+    </PageShell>
+  );
 
   return (
     <View style={[s.screen, { backgroundColor: p.bg }]}>
@@ -229,58 +310,25 @@ export function InsightsScreen() {
             onScroll={onScroll}
             scrollEventThrottle={16}
           >
-            {PAGES.map((name, i) => (
-              <View key={name} style={{ width, height }}>
-                {/* Only the active page and its immediate neighbours are built.
-                    A horizontal pager maps every page into the row, so without
-                    this the Outlook page's forecast list was constructed on the
-                    first paint while the user was still looking at Summary —
-                    paying a multi-second freeze before any swipe. The slot is
-                    still rendered at full width so the paging geometry is
-                    unchanged; only the body is held back. */}
-                {Math.abs(i - page) <= 1 ? (
-                  <PageShell>
-                    {name === 'Summary' ? (
-                      <SummaryPage
-                        perCurrency={perCurrency}
-                        baseline={baseline}
-                        scope={scope}
-                        scopeName={scopeName}
-                        compare={compare}
-                        setCompare={setCompare}
-                        pastDate={pastDate}
-                        setPastDate={setPastDate}
-                        pastDateValid={pastDateValid}
-                        today={ymd(data.today)}
-                        rangeLabel={range.label}
-                      />
-                    ) : null}
-                    {name === 'Assets' ? <AssetsPage displayCurrency={app.displayCurrency} /> : null}
-                    {name === 'Spending' ? <SpendingPage perCurrency={perCurrency} scope={scope} range={range} /> : null}
-                    {name === 'Cashflow' ? (
-                      <CashflowPage
-                        trend={trend}
-                        trendCur={trendCur}
-                        trendStyle={trendStyle}
-                        setTrendStyle={setTrendStyle}
-                        txList={txList}
-                      />
-                    ) : null}
-                    {name === 'Outlook' ? (
-                      <OutlookPage
-                        forecast={forecast}
-                        forecastCurrencies={forecastCurrencies}
-                        later={later}
-                        cur={cur}
-                      />
-                    ) : null}
-                    {name === 'Balance' ? (
-                      <BalancePage currencies={balanceCurrencies} scope={scope} />
-                    ) : null}
-                  </PageShell>
-                ) : null}
-              </View>
-            ))}
+            {slots.map((name, i) => {
+              // The trailing slot is a copy of Summary. It is built whenever the
+              // user is on Balance (the only place the wrap can be reached), so
+              // the swipe has a real page to land on rather than a blank slot.
+              const isCopy = i === last;
+              const built = isCopy ? page === last - 1 : Math.abs(i - page) <= 1;
+              return (
+                <View key={`${name}-${i}`} style={{ width, height }}>
+                  {/* Only the active page and its immediate neighbours are built.
+                      A horizontal pager maps every page into the row, so without
+                      this the Outlook page's forecast list was constructed on the
+                      first paint while the user was still looking at Summary —
+                      paying a multi-second freeze before any swipe. The slot is
+                      still rendered at full width so the paging geometry is
+                      unchanged; only the body is held back. */}
+                  {built ? pageBody(name) : null}
+                </View>
+              );
+            })}
           </ScrollView>
         ) : null}
       </View>
