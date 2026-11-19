@@ -107,9 +107,10 @@ Worth stating plainly — the limits of what is there, and what is still missing
   passphrase is encrypted (Argon2id + AES-GCM) and can be emailed or kept in cloud
   storage. There is no recovery if the passphrase is lost — not even the app can
   open it. See "No backup to cloud storage yet" and phase 11.
-- **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
-  in this browser or on this device only. The auto-lock control on Settings
-  stores your choice but nothing is wired to it.
+- **No accounts or sync.** No sign-in, and no sync. Data lives in this browser or
+  on this device only. You can set a passphrase in Settings, which encrypts the
+  ledger at rest and adds a lock screen; with no passphrase the data is stored in
+  the clear, and Settings says so.
 - **Shared goals are designed, not built.** Two people saving towards one goal —
   one target, one bar, both able to put money in — will work by the first person
   sending the second a link. **Anyone with the link can join.** The link carries
@@ -266,13 +267,15 @@ Phase 11 above. What is true now:
   cannot be used to hide a discrepancy.
 - Secrets are kept out of the repository; `.gitignore` covers the usual suspects.
 
-What is **not** true yet, and should not be assumed: there is no encryption at
-rest and no lock screen. A backup can be written and restored, and it can be
-encrypted with a passphrase — but the **data on the device itself is still plain**
-(`localStorage` in the browser, unencrypted SQLite on a device), so anyone with
-access to the browser profile or the device can read it. Encrypting the store at
-rest, and the unlock screen that would guard it, arrive with the security work
-(phase 11).
+What is **not** true yet, and should not be assumed: there is no sync, and no
+account. A passphrase **does** encrypt the data on the device (`localStorage` in
+the browser, SQLite on a device) and **does** put a lock screen in front of it —
+but only once one is set, and the app does not set one for you. Without it the
+store is plain, so anyone with access to the browser profile or the device reads
+every figure. Biometric unlock, a PIN fallback and wiping after repeated failed
+attempts are designed but not built, and Settings shows them as unavailable
+rather than as controls that do nothing. Sync and encryption-in-transit are
+phase 11.
 
 ## Licence
 

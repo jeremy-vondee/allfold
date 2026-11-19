@@ -1769,11 +1769,21 @@ an amount, or a quantity and a price, is refused by name.
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
   past date the user enters.
-- **No sync, no lock screen, and the store is not encrypted at rest.** Export and
-  backup to a *file* is built (phase 10a), and the file can be encrypted with a
-  passphrase (format 2) — but the data on the device is still plain
-  (`localStorage` on web, unencrypted SQLite on a device). See the README roadmap
-  for the phase order.
+- **No sync.** Export and backup to a *file* is built (phase 10a) and can be
+  encrypted with a passphrase (format 2). **The store is encrypted at rest when
+  the user sets a passphrase** — `logic/secureStore.ts` seals the dataset value
+  behind the same `KeyValueStore` seam, so it applies to `localStorage` on web and
+  SQLite on a device alike. With no passphrase the store stays plain, which is the
+  default and is stated plainly in Settings rather than implied away. See the
+  README roadmap for the phase order.
+- **The lock screen exists, and is a gate, not a sheet.** `state/Security.tsx`
+  holds the data key in memory and renders `LockScreen` in place of the tree while
+  it is absent; auto-lock drops the key on leaving the app and after the chosen
+  idle period. The gate sits **outside `AppProvider`** because `loadData` reads an
+  absent dataset as a first run and writes the seed back — mounting the store
+  against a locked ledger would seed demo data over real records.
+- **Biometrics, wipe-after-attempts and a PIN remain unbuilt**, and Settings says
+  so as "Not built" rows rather than switches that flip and do nothing.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
   make the app install to a home screen and open offline from the last good
   bundle. There is no native build yet.
