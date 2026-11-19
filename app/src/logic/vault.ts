@@ -160,6 +160,23 @@ export function deriveKey(passphrase: string, params: VaultRecord['kdfParams']):
   return argon2id(new TextEncoder().encode(passphrase), argon);
 }
 
+/** The shortest passphrase a vault may be created with.
+
+    Not a strength rule — Argon2 makes a guess expensive whatever the input —
+    but a floor against the one passphrase that is not a secret at all. An empty
+    vault passphrase is not "weak", it is absent, and the vault would then be
+    openable by anyone holding the record. The guard is here, in the logic, so no
+    screen can create one by forgetting to check. */
+export const MIN_PASSPHRASE_LENGTH = 8;
+
+/** Refuse a passphrase that cannot be a secret. Throws with a message the UI can
+    show as-is. */
+function assertUsablePassphrase(passphrase: string): void {
+  if (passphrase.length < MIN_PASSPHRASE_LENGTH) {
+    throw new Error(`sync: the passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters`);
+  }
+}
+
 /** Create a new vault from a passphrase. The data key is random and independent
     of the passphrase, so the passphrase can be changed later by re-wrapping
     this one key rather than re-encrypting the whole dataset. */
@@ -167,6 +184,7 @@ export async function createVault(
   passphrase: string,
   overrides: Partial<Omit<VaultRecord['kdfParams'], 'salt'>> = {},
 ): Promise<{ vault: VaultRecord; dataKey: Uint8Array }> {
+  assertUsablePassphrase(passphrase);
   const salt = randomBytes(16);
   const kdfParams = {
     memoryKiB: overrides.memoryKiB ?? DEFAULT_PARAMS.memoryKiB,
@@ -218,6 +236,9 @@ export async function rewrapVault(
   dataKey: Uint8Array,
   newPassphrase: string,
 ): Promise<VaultRecord> {
+  // The same floor as creation: changing a passphrase must not be a way to end
+  // up with none.
+  assertUsablePassphrase(newPassphrase);
   const salt = randomBytes(16);
   const kdfParams = { ...vault.kdfParams, salt: toBase64(salt) };
   const kek = deriveKey(newPassphrase, kdfParams);

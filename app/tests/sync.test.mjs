@@ -58,20 +58,20 @@ test('the vault does not contain the data key in the clear', async () => {
 });
 
 test('a wrong passphrase is refused, and says so', async () => {
-  const { vault } = await createVault('right', FAST);
-  await assert.rejects(() => unlockVault(vault, 'wrong'), /wrong passphrase/);
+  const { vault } = await createVault('password right', FAST);
+  await assert.rejects(() => unlockVault(vault, 'password wrong'), /wrong passphrase/);
 });
 
 test('a vault from a KDF this build does not know is refused, not guessed at', async () => {
-  const { vault } = await createVault('pw', FAST);
+  const { vault } = await createVault('password one', FAST);
   await assert.rejects(
-    () => unlockVault({ ...vault, kdf: 'scrypt' }, 'pw'),
+    () => unlockVault({ ...vault, kdf: 'scrypt' }, 'password one'),
     /cannot open/,
   );
 });
 
 test('a blob round-trips through AES-GCM and keeps its baseSeq', async () => {
-  const { dataKey } = await createVault('pw', FAST);
+  const { dataKey } = await createVault('password one', FAST);
   const plaintext = utf8(JSON.stringify({ version: 1, wallets: [{ name: 'Secret £' }] }));
   const blob = await sealBlob(dataKey, plaintext, 7);
 
@@ -82,7 +82,7 @@ test('a blob round-trips through AES-GCM and keeps its baseSeq', async () => {
 });
 
 test('a tampered ciphertext fails to open rather than decrypting to something', async () => {
-  const { dataKey } = await createVault('pw', FAST);
+  const { dataKey } = await createVault('password one', FAST);
   const blob = await sealBlob(dataKey, utf8('hello'), 1);
 
   const raw = fromBase64(blob.ciphertext);
@@ -91,14 +91,14 @@ test('a tampered ciphertext fails to open rather than decrypting to something', 
 });
 
 test('a blob opened with the wrong data key fails', async () => {
-  const a = await createVault('one', FAST);
-  const b = await createVault('two', FAST);
+  const a = await createVault('password one', FAST);
+  const b = await createVault('password two', FAST);
   const blob = await sealBlob(a.dataKey, utf8('hello'), 1);
   await assert.rejects(() => openBlob(b.dataKey, blob));
 });
 
 test('each encryption uses a fresh nonce, so equal plaintexts differ', async () => {
-  const { dataKey } = await createVault('pw', FAST);
+  const { dataKey } = await createVault('password one', FAST);
   const plaintext = utf8('identical');
   const one = await sealBlob(dataKey, plaintext, 1);
   const two = await sealBlob(dataKey, plaintext, 1);
@@ -120,7 +120,7 @@ test('re-wrapping the passphrase keeps the data key, so old blobs still open', a
 });
 
 test('a short ciphertext is rejected before it reaches the cipher', async () => {
-  const { dataKey } = await createVault('pw', FAST);
+  const { dataKey } = await createVault('password one', FAST);
   // Shorter than a nonce: there is nothing to decrypt, and this must not be
   // allowed to look like an empty plaintext.
   await assert.rejects(() => openBlob(dataKey, { ciphertext: toBase64(randomBytes(8)), baseSeq: 1 }), /too short/);
@@ -133,6 +133,23 @@ test('raw encrypt/decrypt is the inverse, including an empty payload', async () 
     const sealed = await encrypt(key, payload);
     assert.equal(toBase64(await decrypt(key, sealed)), toBase64(payload), `size ${size}`);
   }
+});
+
+test('a passphrase too short to be a secret is refused at creation', async () => {
+  // An empty or one-character passphrase is not a weak secret, it is no secret:
+  // anyone holding the vault record could open it. Refused in the logic so no
+  // screen can create one by forgetting to check.
+  await assert.rejects(() => createVault('', FAST), /at least 8 characters/);
+  await assert.rejects(() => createVault('short', FAST), /at least 8 characters/);
+  // Exactly the floor is allowed — the rule is a minimum, not a suggestion.
+  const { vault } = await createVault('12345678', FAST);
+  assert.equal(vault.kdf, KDF_ALGORITHM);
+});
+
+test('changing a passphrase cannot be a way to end up with none', async () => {
+  const { vault, dataKey } = await createVault('a good passphrase', FAST);
+  await assert.rejects(() => rewrapVault(vault, dataKey, ''), /at least 8 characters/);
+  await assert.rejects(() => rewrapVault(vault, dataKey, 'tiny'), /at least 8 characters/);
 });
 
 test('the cipher name is a constant a future build can rely on', () => {

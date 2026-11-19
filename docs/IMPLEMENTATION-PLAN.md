@@ -64,7 +64,15 @@ The order is a dependency graph, not a preference:
 
 ## 3. Phase 9 and 11 — where the next design effort goes
 
-These are the not-started phases, and the ones that need design *before* code.
+Phase 9's key-derivation question is now **settled** (passphrase-derived KEK
+wrapping a random data key — see [`SYNC.md`](./SYNC.md)), and its security core
+is built: `logic/argon2.ts`, `logic/blake2b.ts`, `logic/vault.ts`,
+`logic/sync.ts`. What remains before phase 9 ships is the parts that are not
+cryptography: Google OAuth, a server, the sync client, the Settings UI, and the
+Web Worker that keeps Argon2's cost off the main thread.
+
+Phase 11 (the local lock screen) is still not started, and is the other phase
+that needs design *before* code.
 
 **Already fixed (locked decisions):**
 

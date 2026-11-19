@@ -212,7 +212,7 @@ Two conventions matter when reading the code:
 | 6 | Insight and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |
-| 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | not started |
+| 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | security core + protocol built; auth, server, client, UI not started |
 | 9a | Shared goals — two people save towards one goal, joined by an invitation link | designed, not built |
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
 | 10a | Export and backup to a file (plain JSON, unencrypted) | done |
