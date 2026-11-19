@@ -424,8 +424,22 @@ Two gotchas found while testing:
   the whole card. Shown on the import screen, and on the Wallets home screen while
   the ledger is still empty — so a first-time user can download a file and open
   Import without hunting through Settings.
-- `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
-  later). The rate cache already has its SQLite side; see `ratesDb.ts`.
+- `src/logic/storage.ts` — the `KeyValueStore` interface and the pure readers
+  (`readBool`, `readNumber`, `readChoice`, `readJson`, `writeJson`). Backend-free:
+  both platforms share it.
+- `src/logic/storageRuntime.ts` / `.native.ts` — **the backend split.** Web keeps
+  `localStorage` (a memory store where the browser refuses it); a device uses
+  SQLite. Metro picks the file, so callers import `defaultStore` and never ask
+  which platform they are on — the same shape as `ratesRuntime`.
+- `src/logic/storageDb.ts` — the SQLite key/value store, pure: the handle is
+  passed in, so it is tested against a fake (`tests/storageDb.test.mjs`) exactly as
+  `ratesDb.ts` is. One `kv` table, `INSERT … ON CONFLICT DO UPDATE` for a write.
+  **The seam is synchronous on purpose** (`openDatabaseSync`/`getFirstSync`):
+  `loadData` runs in a `useMemo` during render, so the ledger must be readable on
+  the first paint, and an async store would mean a loading state and a blank first
+  frame. Web SQLite could not meet that (its worker needs `SharedArrayBuffer` and
+  COOP/COEP headers, which the preview does not send), which is why web keeps
+  `localStorage`. The two differ in where the bytes are, never in the interface.
 - `src/logic/notify.ts` — **what to notify about, and when.** Pure and clock-free:
   `budgetState(spent, limit)` names a budget `ok`/`amber`/`red` at the same 85%
   line the bar uses, `duePlanned` finds payments inside the lead time, and

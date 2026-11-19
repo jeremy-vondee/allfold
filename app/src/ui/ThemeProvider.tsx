@@ -13,7 +13,8 @@ import React, { createContext, useContext, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { dark, light, type Palette, type ThemeName } from './theme';
-import { defaultStore, readChoice, type KeyValueStore } from '../logic/storage';
+import { readChoice, type KeyValueStore } from '../logic/storage';
+import { defaultStore } from '../logic/storageRuntime';
 
 interface ThemeCtx {
   palette: Palette;

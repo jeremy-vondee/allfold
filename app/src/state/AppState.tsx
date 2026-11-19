@@ -25,7 +25,8 @@ import type { FinanceData } from '../logic/finance';
 import { chosenCurrencies, ymd } from '../logic/finance';
 import { noticesFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import { canNotify, deliver, notificationPermission, requestNotificationPermission, type Permission } from '../ui/notify';
-import { defaultStore, readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
+import { readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
+import { defaultStore } from '../logic/storageRuntime';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
 } from '../logic/store';
