@@ -2,7 +2,7 @@
 
    The management page behind Settings' single "Categories" row. Categories are
    not a settings toggle; they are the labels every transaction, budget and
-   report is grouped by, so they get a page of their own rather than a card of
+   insight is grouped by, so they get a page of their own rather than a card of
    rows buried among switches.
 
    The shape on screen is the shape in the data: a flat list of top-level

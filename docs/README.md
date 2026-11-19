@@ -12,6 +12,7 @@ right** — the doc is wrong and should be fixed in the same commit.
 | [UI-UX-BRIEF.md](./UI-UX-BRIEF.md) | How it looks and feels, and why |
 | [IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md) | What is built in what order, and why |
 | [BACKEND-SCHEMA.md](./BACKEND-SCHEMA.md) | The server side — **proposal, not built** |
+| [superpowers/specs/](./superpowers/specs/) | Design docs for features that are designed before they are built — **proposals, not built** |
 
 ## Relationship to the two older docs
 

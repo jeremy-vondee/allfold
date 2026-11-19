@@ -25,7 +25,7 @@ misdiagnosed as a press-handler bug.
 
 `CappedList` in `ui/components.tsx` paints 50 rows and adds 50 per "Show more".
 It is applied in `AccountScreen`, `CurrencyScreen` and `HoldingScreen` (trades);
-`Reports` caps at 40 and the import preview shows 8.
+`Insight` caps at 40 and the import preview shows 8.
 
 **Your job is to find the list that was missed** — a new unbounded `.map` is the
 recurring form of this bug, and no other role looks for it.

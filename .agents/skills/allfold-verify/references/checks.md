@@ -208,7 +208,7 @@ but stop treating them as open risks. Newest first.
 
 **2026-11-06** (from the pre-skill checklist, re-verified against the tree):
 
-- **Reports due-row labelling** — rows now format with the block's own currency
+- **Insight due-row labelling** — rows now format with the block's own currency
   rather than a hardcoded fallback. Two `?? 'GBP'` fallbacks remain in the
   reporting screen (a trend-currency default and a transaction-row account
   fallback); confirm whether either is reachable before closing fully.

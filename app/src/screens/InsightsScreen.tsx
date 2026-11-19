@@ -1,0 +1,850 @@
+/* Allfold — Insight.
+
+   Six readings of the same money, one page at a time. The strip at the top names
+   them — Summary, Assets, Spending, Cashflow, Outlook, Balance — and the pages
+   sit in a horizontal pager: swipe sideways for the next, or tap a name to jump.
+   One page fills the screen, so each reads on its own instead of stacking into a
+   nine-screen scroll.
+
+   Every page shares the same currency, wallet and period filters, so the six are
+   six views of one question rather than six unrelated screens. The filters sit in
+   one quiet bar above the pager; the compare control lives on Summary, the one
+   page that shows a comparison.
+
+   The rule the whole screen is built around: currencies are reported separately.
+   Every block is per currency and nothing is ever added across them, because a
+   total of pounds and naira is not a number, it is an estimate — and an estimate
+   with no visible rate behind it. */
+
+import React, { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+
+import { font, metric, type } from '../ui/theme';
+import { useTheme } from '../ui/ThemeProvider';
+import { Card, CappedList, Divider, Figure, Row, SectionHead } from '../ui/components';
+import { PullToRefresh } from '../ui/PullToRefresh';
+import { Field, ListPicker, TextField, DateField } from '../ui/forms';
+import { currencyInfo } from '../data/currencies';
+import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
+import { useApp } from '../state/AppState';
+import { useNav } from '../state/nav';
+import {
+  type Scope,
+  balanceOf, categoryById, categoryName, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, monthlyTrend, netWorth, parseYmd, pctChange,
+  periodRange, previousSpan, plannedAmount, plannedCurrencies, plannedFor, plannedLater, plannedTotal, txInRange, totalsByCurrency,
+  txCurrency, walletValue, ymd, COMPARE_MODES, CUSTOM_UNITS, CUSTOM_MAX, PERIODS, FORECAST_DAYS,
+  type CompareMode, type CustomUnit, type PeriodName,
+} from '../logic/finance';
+import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import type { CurrencyCode, PeriodRange } from '../types';
+import { Text } from '../ui/Text';
+
+/** How many categories the spending donut and its legend draw before the rest
+    are folded into one "Other" slice. A donut past a handful of slices is
+    unreadable, and a legend past a screen is unread. */
+const TOP_CATEGORIES = 8;
+
+/** The six pages, in the order the strip shows them. One word each, Title Case,
+    so the strip reads as navigation rather than as six sentences. */
+const PAGES = ['Summary', 'Assets', 'Spending', 'Cashflow', 'Outlook', 'Balance'] as const;
+type PageName = (typeof PAGES)[number];
+
+export function InsightsScreen() {
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const { data } = app;
+
+  const [period, setPeriod] = useState<PeriodName | 'Custom'>('This month');
+  const [customCount, setCustomCount] = useState('4');
+  const [customUnit, setCustomUnit] = useState<CustomUnit>('Week');
+  const [compare, setCompare] = useState<CompareMode>('Previous period');
+  const [pastDate, setPastDate] = useState('');
+  const [scope, setScope] = useState<Scope>('all');
+  const [insightCurrency, setInsightCurrency] = useState<CurrencyCode | null>(null);
+  const [trendStyle, setTrendStyle] = useState<TrendStyle>('Bars');
+
+  const [page, setPage] = useState(0);
+  const [width, setWidth] = useState(0);
+  const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  // A named window carries its own baseline; a custom one has none, so its
+  // baseline is the same number of days immediately before it.
+  const custom = customRange(Number(customCount), customUnit, data.today);
+  const range: PeriodRange =
+    period === 'Custom' ? { ...custom, prev: previousSpan(custom) } : periodRange(period, data.today);
+  // What the "vs" line compares against, which the mode decides.
+  const baseline = compareRange(range, compare, pastDate);
+  const pastDateValid = /^\d{4}-\d{2}-\d{2}$/.test(pastDate) && !Number.isNaN(parseYmd(pastDate).getTime());
+  const isCustom = period === 'Custom';
+  // Currencies the user keeps, not just the ones with transactions this period.
+  // A currency added in Settings has no transactions yet, so reading only the
+  // ledger data made a brand-new ledger invisible here — it never appeared and
+  // there was no way to look at it.
+  const present = [...new Set([...currenciesPresent(data), ...app.activeCurrencies])];
+  const cur = insightCurrency && present.includes(insightCurrency) ? insightCurrency : null;
+
+  const perCurrency = totalsByCurrency(data, range, scope).filter((c) => !cur || c.currency === cur);
+
+  const scopeName =
+    scope === 'all'
+      ? 'All wallets'
+      : scope.startsWith('w:')
+        ? data.wallets.find((w) => w.id === scope.slice(2))?.name ?? 'Wallet'
+        : data.accounts.find((a) => a.id === scope.slice(2))?.name ?? 'Account';
+
+  const monthCount = { 'Last 3 months': 3, 'Last 6 months': 6, 'Last 12 months': 12 }[period as string] ?? 6;
+  // The trend needs a currency to draw. Prefer the user's own: the insight
+  // currency, then the busiest ledger, then the first they keep, then their
+  // primary — never a hardcoded GBP, which would label a USD install as GBP.
+  const trendCur = cur ?? perCurrency[0]?.currency ?? present[0] ?? app.primaryCurrency;
+  const trend = monthlyTrend(data, trendCur, monthCount, scope);
+
+  const txList = txInRange(data, range, cur, scope)
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 40);
+
+  const forecast = plannedFor(data, cur);
+  const later = plannedLater(data, cur);
+  // The forecast is reported one currency at a time. When the filter is "All
+  // currencies" a single combined total would add pounds to naira and then label
+  // the sum with one sign — a converted estimate presented as a balance, which is
+  // the one thing this app exists not to do. So each currency gets its own block,
+  // with its own balance and its own total, in its own currency.
+  const forecastCurrencies = plannedCurrencies(data, forecast);
+
+  // The balances page lists every ledger the user keeps, in its own currency.
+  const balanceCurrencies = cur ? [cur] : present;
+
+  const goTo = (i: number) => {
+    setPage(i);
+    pager.current?.scrollTo({ x: i * width, animated: true });
+  };
+
+  // The active page follows the swipe. `onScroll` rather than `onMomentumScrollEnd`
+  // because a browser has no momentum phase — the end event never fires on web, so
+  // the strip would keep pointing at the page the user left.
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!width) return;
+    const i = Math.round(e.nativeEvent.contentOffset.x / width);
+    if (i !== page && i >= 0 && i < PAGES.length) setPage(i);
+  };
+
+  const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
+
+  return (
+    <View style={[s.screen, { backgroundColor: p.bg }]}>
+      <PageStrip pages={PAGES} active={page} onSelect={goTo} />
+
+      <View style={s.filters}>
+        <View style={s.filterRow}>
+          <View style={s.filterCell}>
+            <ListPicker
+              options={[
+                { value: '', label: 'All currencies', lead: '🌐' },
+                ...present.map((c) => ({ value: c, label: c, lead: currencyInfo(c)?.flag ?? '¤' })),
+              ]}
+              value={cur ?? ''}
+              onChange={(v) => setInsightCurrency(v ? (v as CurrencyCode) : null)}
+              placeholder="All currencies"
+              searchPlaceholder="Search currencies"
+              accessibilityLabel="Insight currency"
+            />
+          </View>
+          <View style={s.filterCell}>
+            <ListPicker
+              options={[
+                ...PERIODS.map((pn) => ({ value: pn, label: pn })),
+                { value: 'Custom', label: 'Custom…' },
+              ]}
+              value={period}
+              onChange={(v) => setPeriod(v as PeriodName | 'Custom')}
+              placeholder="This month"
+              accessibilityLabel="Period"
+            />
+          </View>
+        </View>
+
+        {data.wallets.length > 1 ? (
+          <View style={s.filterRow}>
+            <View style={s.filterCell}>
+              <ListPicker
+                options={[
+                  { value: 'all', label: 'All wallets', lead: '🌐' },
+                  ...data.wallets.map((w) => ({ value: `w:${w.id}`, label: w.name, lead: w.emoji })),
+                ]}
+                value={scope}
+                onChange={(v) => setScope(v as Scope)}
+                placeholder="All wallets"
+                searchPlaceholder="Search wallets"
+                accessibilityLabel="Which wallet"
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {isCustom ? (
+          <View style={s.filterRow}>
+            <View style={s.customCount}>
+              <TextField
+                value={customCount}
+                onChangeText={(v) => setCustomCount(v.replace(/[^0-9]/g, '').slice(0, 3))}
+                keyboardType="number-pad"
+                placeholder="4"
+              />
+            </View>
+            <View style={s.filterCell}>
+              <ListPicker
+                options={CUSTOM_UNITS.map((u) => ({ value: u, label: `${u}${Number(customCount) === 1 ? '' : 's'}` }))}
+                value={customUnit}
+                onChange={(v) => setCustomUnit(v as CustomUnit)}
+                placeholder="Weeks"
+                accessibilityLabel="Custom window unit"
+              />
+            </View>
+          </View>
+        ) : null}
+        {isCustom ? (
+          <Text style={[s.filterNote, { color: p.text3 }]}>
+            {range.label} — {range.start} to {range.end}. Up to {CUSTOM_MAX} days, weeks, months or years.
+          </Text>
+        ) : null}
+      </View>
+
+      <View style={s.pagerWrap} onLayout={onLayout}>
+        {width > 0 ? (
+          <ScrollView
+            ref={pager}
+            horizontal
+            pagingEnabled
+            keyboardShouldPersistTaps="handled"
+            snapToInterval={width}
+            decelerationRate="fast"
+            showsHorizontalScrollIndicator={false}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+          >
+            {PAGES.map((name, i) => (
+              <View key={name} style={{ width }}>
+                {/* Only the active page and its immediate neighbours are built.
+                    A horizontal pager maps every page into the row, so without
+                    this the Outlook page's forecast list was constructed on the
+                    first paint while the user was still looking at Summary —
+                    paying a multi-second freeze before any swipe. The slot is
+                    still rendered at full width so the paging geometry is
+                    unchanged; only the body is held back. */}
+                {Math.abs(i - page) <= 1 ? (
+                  <PageShell>
+                    {name === 'Summary' ? (
+                      <SummaryPage
+                        perCurrency={perCurrency}
+                        baseline={baseline}
+                        scope={scope}
+                        scopeName={scopeName}
+                        compare={compare}
+                        setCompare={setCompare}
+                        pastDate={pastDate}
+                        setPastDate={setPastDate}
+                        pastDateValid={pastDateValid}
+                        today={ymd(data.today)}
+                        rangeLabel={range.label}
+                      />
+                    ) : null}
+                    {name === 'Assets' ? <AssetsPage displayCurrency={app.displayCurrency} /> : null}
+                    {name === 'Spending' ? <SpendingPage perCurrency={perCurrency} scope={scope} range={range} /> : null}
+                    {name === 'Cashflow' ? (
+                      <CashflowPage
+                        trend={trend}
+                        trendCur={trendCur}
+                        trendStyle={trendStyle}
+                        setTrendStyle={setTrendStyle}
+                        txList={txList}
+                      />
+                    ) : null}
+                    {name === 'Outlook' ? (
+                      <OutlookPage
+                        forecast={forecast}
+                        forecastCurrencies={forecastCurrencies}
+                        later={later}
+                        cur={cur}
+                      />
+                    ) : null}
+                    {name === 'Balance' ? (
+                      <BalancePage currencies={balanceCurrencies} scope={scope} />
+                    ) : null}
+                  </PageShell>
+                ) : null}
+              </View>
+            ))}
+          </ScrollView>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** The page names, as a quiet strip. The active name takes the accent and a
+    hairline under it; the rest are secondary text. It scrolls sideways when the
+    six do not fit, so a narrow phone never clips a name. */
+function PageStrip({
+  pages,
+  active,
+  onSelect,
+}: {
+  pages: readonly PageName[];
+  active: number;
+  onSelect: (i: number) => void;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={[s.stripWrap, { borderBottomColor: p.separator }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.strip}>
+        {pages.map((name, i) => {
+          const on = i === active;
+          return (
+            <Pressable
+              key={name}
+              onPress={() => onSelect(i)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={name}
+              hitSlop={6}
+              style={s.stripItem}
+            >
+              <Text style={[s.stripLabel, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
+                {name}
+              </Text>
+              <View style={[s.stripUnderline, { backgroundColor: on ? p.accent : 'transparent' }]} />
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+/** One page: a vertical scroller that can be pulled to refresh, inside the
+    horizontal pager. The pull re-pulls rates and quotes, as it does on every
+    other scrollable screen. */
+function PageShell({ children }: { children: React.ReactNode }) {
+  const app = useApp();
+  return (
+    <PullToRefresh onRefresh={app.refreshAll} style={s.page} contentContainerStyle={s.content}>
+      {children}
+    </PullToRefresh>
+  );
+}
+
+/** Summary — income, expense and net for the window, per currency, each against
+    the chosen baseline. The compare control lives here because this is the one
+    page that compares. */
+function SummaryPage({
+  perCurrency,
+  baseline,
+  scope,
+  scopeName,
+  compare,
+  setCompare,
+  pastDate,
+  setPastDate,
+  pastDateValid,
+  today,
+  rangeLabel,
+}: {
+  perCurrency: ReturnType<typeof totalsByCurrency>;
+  baseline: ReturnType<typeof compareRange>;
+  scope: Scope;
+  scopeName: string;
+  compare: CompareMode;
+  setCompare: (c: CompareMode) => void;
+  pastDate: string;
+  setPastDate: (v: string) => void;
+  pastDateValid: boolean;
+  today: string;
+  rangeLabel: string;
+}) {
+  const { palette: p } = useTheme();
+  const { data } = useApp();
+  return (
+    <>
+      {perCurrency.length === 0 ? (
+        <Card>
+          <Text style={[s.note, { color: p.text2 }]}>No transactions in this period for {scopeName}.</Text>
+        </Card>
+      ) : (
+        perCurrency.map((c) => {
+          const previous = totalsByCurrency(data, baseline, scope).find((x) => x.currency === c.currency);
+          const before = previous ?? { income: 0, expense: 0, net: 0, currency: c.currency, count: 0 };
+          return (
+            <Card key={c.currency}>
+              <View style={s.cardHead}>
+                <Text style={[s.cardTitle, { color: p.text }]}>{c.currency}</Text>
+                <Text style={[s.cardMeta, { color: p.text3 }]}>{rangeLabel}</Text>
+              </View>
+              <Compare label={`vs ${baseline.label}`} currency={c.currency} income={c.income} expense={c.expense} before={before} />
+            </Card>
+          );
+        })
+      )}
+
+      <SectionHead title="COMPARE WITH" />
+      <View style={s.fieldGap}>
+        <ListPicker
+          options={COMPARE_MODES.map((cm) => ({ value: cm, label: cm }))}
+          value={compare}
+          onChange={(v) => setCompare(v as CompareMode)}
+          placeholder="Previous period"
+          accessibilityLabel="Compare with"
+        />
+      </View>
+      {compare === 'Past date' ? (
+        <Card>
+          <Field label="Compare against the window ending">
+            <DateField
+              value={pastDate}
+              onChange={setPastDate}
+              placeholder="Pick a past date"
+              accessibilityLabel="Past date"
+              maxDate={today}
+            />
+          </Field>
+          <Text style={[s.note, { color: p.text2, marginTop: 8 }]}>
+            {pastDateValid
+              ? `The same length of window, ending ${pastDate} — ${baseline.start} to ${baseline.end}.`
+              : 'Enter a past date to compare against. Until then, the previous period is shown.'}
+          </Text>
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+/** Assets — what the money is worth: the combined figure, then each wallet in
+    its own currency. The combined total is the display currency's converted
+    estimate; the wallet rows are exact. */
+function AssetsPage({ displayCurrency }: { displayCurrency: CurrencyCode }) {
+  const { palette: p } = useTheme();
+  const { data } = useApp();
+  const wallets = data.wallets.slice().sort((a, b) => walletValue(data, b) - walletValue(data, a));
+  const total = netWorth(data);
+  return (
+    <>
+      <Card>
+        <Text style={[s.heroLabel, { color: p.text2 }]}>Net worth</Text>
+        <Figure text={figure(total, displayCurrency, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
+        <Text style={[s.note, { color: p.text3, marginTop: 4 }]}>
+          Every account, converted into {displayCurrency} — an estimate, not a balance.
+        </Text>
+      </Card>
+
+      <SectionHead title="BY WALLET" />
+      <Card>
+        {wallets.length === 0 ? (
+          <Text style={[s.note, { color: p.text2 }]}>No wallets yet.</Text>
+        ) : (
+          wallets.map((w, i) => (
+            <Row
+              key={w.id}
+              last={i === wallets.length - 1}
+              avatar={<Text style={s.walletGlyph}>{w.emoji}</Text>}
+              title={w.name}
+              subtitle={`${w.currency}${w.investment ? ' · investments' : ''}`}
+              amount={
+                <Figure
+                  text={figure(walletValue(data, w), w.currency, ROW_ROOM)}
+                  style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }}
+                />
+              }
+            />
+          ))
+        )}
+      </Card>
+    </>
+  );
+}
+
+/** Spending — what the money went on, as one donut per currency. The donut is
+    the page's single moment; everything around it stays quiet. */
+function SpendingPage({
+  perCurrency,
+  scope,
+  range,
+}: {
+  perCurrency: ReturnType<typeof totalsByCurrency>;
+  scope: Scope;
+  range: PeriodRange;
+}) {
+  const { palette: p } = useTheme();
+  const { data } = useApp();
+  if (perCurrency.length === 0) {
+    return (
+      <Card>
+        <Text style={[s.note, { color: p.text2 }]}>Nothing spent in this period.</Text>
+      </Card>
+    );
+  }
+  return (
+    <>
+      {perCurrency.map((c) => {
+        const spend: Record<string, number> = {};
+        txInRange(data, range, c.currency, scope)
+          .filter((t) => t.amount < 0)
+          .forEach((t) => {
+            spend[t.cat] = (spend[t.cat] ?? 0) + Math.abs(t.amount);
+          });
+        // A ledger an import has filled can hold hundreds of categories, and a
+        // donut cannot show them — nor a legend list them. The spend is ranked
+        // and only the largest few are drawn; everything past them is summed
+        // into one "Other" slice, so the ring still adds up to the whole while
+        // the number of rows stays fixed. The rest is a view fold, never a data
+        // one: every category is still counted in the total.
+        const ranked: Part[] = Object.entries(spend)
+          .sort((a, b) => b[1] - a[1])
+          .map(([id, v]) => {
+            const cat = categoryById(data, id);
+            return { name: categoryName(data, id), value: v, color: cat.color };
+          });
+        const rest = ranked.slice(TOP_CATEGORIES);
+        const parts: Part[] =
+          rest.length > 0
+            ? [
+                ...ranked.slice(0, TOP_CATEGORIES),
+                { name: `Other (${rest.length})`, value: rest.reduce((sum, x) => sum + x.value, 0), color: p.text3 },
+              ]
+            : ranked;
+        const totalSpend = parts.reduce((sum, x) => sum + x.value, 0);
+        if (parts.length === 0) {
+          return (
+            <Card key={c.currency}>
+              <Text style={[s.note, { color: p.text2 }]}>Nothing spent in {c.currency} this period.</Text>
+            </Card>
+          );
+        }
+        return (
+          <Card key={c.currency}>
+            <View style={s.cardHead}>
+              <Text style={[s.cardTitle, { color: p.text }]}>By category</Text>
+              <Text style={[s.cardMeta, { color: p.text3 }]}>{c.currency}</Text>
+            </View>
+            <View style={s.donutWrap}>
+              <Donut parts={parts} centerValue={figure(totalSpend, c.currency, HERO_ROOM)} centerLabel="spent" />
+            </View>
+            <Legend parts={parts} stacked />
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
+/** Cashflow — money in and out over time, then the transactions behind it. The
+    chart answers "what is the shape", the list answers "what made it". */
+function CashflowPage({
+  trend,
+  trendCur,
+  trendStyle,
+  setTrendStyle,
+  txList,
+}: {
+  trend: ReturnType<typeof monthlyTrend>;
+  trendCur: CurrencyCode;
+  trendStyle: TrendStyle;
+  setTrendStyle: (v: TrendStyle) => void;
+  txList: ReturnType<typeof txInRange>;
+}) {
+  const { palette: p } = useTheme();
+  const nav = useNav();
+  const { data } = useApp();
+  return (
+    <>
+      <Card>
+        <View style={s.cardHead}>
+          <Text style={[s.cardTitle, { color: p.text }]}>Money in and out</Text>
+          <Text style={[s.cardMeta, { color: p.text3 }]}>{trendCur}</Text>
+        </View>
+        <View style={s.fieldGap}>
+          <ListPicker
+            options={TREND_STYLES.map((ts) => ({ value: ts, label: ts }))}
+            value={trendStyle}
+            onChange={(v) => setTrendStyle(v as TrendStyle)}
+            placeholder="Bars"
+            accessibilityLabel="Trend style"
+          />
+        </View>
+        <TrendChart data={trend} style={trendStyle} />
+        <Text style={[s.note, { color: p.text3, marginTop: 8 }]}>
+          {trendCur} only — currencies are not mixed.
+        </Text>
+      </Card>
+
+      <SectionHead title="TRANSACTIONS" />
+      <Card>
+        {txList.length === 0 ? (
+          <Text style={[s.note, { color: p.text2 }]}>Nothing in this period.</Text>
+        ) : (
+          txList.map((t, i) => {
+            const a = data.accounts.find((x) => x.id === t.accountId);
+            const c = categoryById(data, t.cat);
+            return (
+              <Row
+                key={t.id}
+                last={i === txList.length - 1}
+                onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
+                avatar={<Text style={s.rowGlyph}>{c.emoji}</Text>}
+                title={t.payee}
+                subtitle={`${categoryName(data, t.cat)} · ${a?.name ?? ''} · ${t.date}`}
+                amount={
+                  <Figure
+                    text={figure(t.amount, txCurrency(data, t), ROW_ROOM)}
+                    style={{ fontFamily: font.bold, fontSize: type.body, color: t.amount < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }}
+                  />
+                }
+                amountSub={<Text style={{ fontSize: 12, color: p.text2 }}>{a?.currency}</Text>}
+              />
+            );
+          })
+        )}
+      </Card>
+    </>
+  );
+}
+
+/** Outlook — what is coming: the planned payments inside the forecast window,
+    each currency with its own total and its own projected balance. */
+function OutlookPage({
+  forecast,
+  forecastCurrencies,
+  later,
+  cur,
+}: {
+  forecast: ReturnType<typeof plannedFor>;
+  forecastCurrencies: ReturnType<typeof plannedCurrencies>;
+  later: ReturnType<typeof plannedLater>;
+  cur: CurrencyCode | null;
+}) {
+  const { palette: p } = useTheme();
+  const { data } = useApp();
+  if (forecast.length === 0) {
+    return (
+      <Card>
+        <Text style={[s.note, { color: p.text2 }]}>
+          No planned payments in {cur ?? 'any currency'} in the next {FORECAST_DAYS} days.
+        </Text>
+      </Card>
+    );
+  }
+  return (
+    <>
+      {forecastCurrencies.map((fc, gi) => {
+        const rows = forecast.filter((pl) => pl.currency === fc);
+        const upcoming = plannedTotal(data, rows, true);
+        const projected = balanceOf(data, fc) + upcoming;
+        return (
+          <React.Fragment key={fc}>
+            {gi > 0 ? <Divider /> : null}
+            <Card>
+              <View style={s.cardHead}>
+                <Text style={[s.cardTitle, { color: p.text }]}>Next {FORECAST_DAYS} days</Text>
+                <Text style={[s.cardMeta, { color: p.text3 }]}>{fc}</Text>
+              </View>
+              <Row
+                title="Upcoming"
+                subtitle={`${rows.length} planned ${rows.length === 1 ? 'payment' : 'payments'}`}
+                amount={
+                  <Figure text={signFmt(upcoming, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: upcoming < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
+                }
+              />
+              <Row
+                last
+                title="Projected balance"
+                subtitle="after planned payments"
+                amount={
+                  <Figure text={signFmt(projected, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: projected < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
+                }
+              />
+            </Card>
+
+            <SectionHead title="WHAT IS DUE" />
+            <Card>
+              <CappedList
+                items={rows}
+                moreLabel="payment"
+                render={(pl, i) => {
+                  const c = categoryById(data, pl.cat);
+                  const d = daysUntil(pl.next, data.today);
+                  const amount = plannedAmount(data, pl, true);
+                  return (
+                    <Row
+                      key={pl.id}
+                      last={i === rows.length - 1}
+                      avatar={<Text style={s.rowGlyph}>{c.emoji}</Text>}
+                      title={pl.payee}
+                      subtitle={`${categoryName(data, pl.cat)} · ${pl.freq} · ${pl.next}`}
+                      amount={
+                        <Figure text={signFmt(amount, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: amount < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
+                      }
+                      amountSub={
+                        <Text style={{ fontSize: 12, color: p.text2, marginTop: 2 }}>
+                          {d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`}
+                        </Text>
+                      }
+                    />
+                  );
+                }}
+              />
+            </Card>
+          </React.Fragment>
+        );
+      })}
+      {later.length > 0 ? (
+        <Text style={[s.note, { color: p.text2 }]}>
+          {later.length} more planned {later.length === 1 ? 'payment' : 'payments'} after that ({later[0].next} onwards), not counted here.
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+/** Balance — each ledger the user keeps, in its own currency: the cash, the
+    investments, and the two together. Nothing is summed across currencies. */
+function BalancePage({ currencies, scope }: { currencies: CurrencyCode[]; scope: Scope }) {
+  const { palette: p } = useTheme();
+  const { data } = useApp();
+  const nav = useNav();
+  if (currencies.length === 0) {
+    return (
+      <Card>
+        <Text style={[s.note, { color: p.text2 }]}>No ledgers yet.</Text>
+      </Card>
+    );
+  }
+  return (
+    <>
+      {currencies.map((c) => {
+        const t = currencyTotals(data, c, data.today);
+        return (
+          <Card key={c} onPress={() => nav.push({ name: 'currency', id: c })}>
+            <View style={s.cardHead}>
+              <Text style={[s.cardTitle, { color: p.text }]}>{c}</Text>
+              <Text style={[s.cardMeta, { color: p.text3 }]}>{t.accounts} {t.accounts === 1 ? 'account' : 'accounts'}</Text>
+            </View>
+            <Row
+              title="Balance"
+              subtitle="cash across accounts"
+              amount={<Figure text={figure(t.balance, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
+            />
+            <Row
+              title="Investments"
+              subtitle="holdings in this currency"
+              amount={<Figure text={figure(t.invested, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
+            />
+            <Row
+              last
+              title="Total"
+              subtitle="balance plus investments"
+              amount={<Figure text={figure(t.value, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
+            />
+          </Card>
+        );
+      })}
+      <Text style={[s.note, { color: p.text3 }]}>
+        {scope === 'all' ? 'Every ledger the user keeps, each in its own currency.' : 'Filtered to one wallet or account.'}
+      </Text>
+    </>
+  );
+}
+
+/** Income, expense and net, each with the change against the previous period.
+    A percentage against a zero baseline is meaningless, so it is not shown. */
+function Compare({
+  label,
+  currency,
+  income,
+  expense,
+  before,
+}: {
+  label: string;
+  currency: CurrencyCode;
+  income: number;
+  expense: number;
+  before: { income: number; expense: number };
+}) {
+  const { palette: p } = useTheme();
+  const cell = (title: string, now: number, was: number, goodUp: boolean) => {
+    const change = pctChange(now, was);
+    // A percentage against a zero baseline is meaningless — "infinitely more
+    // than nothing" — so nothing is shown rather than a made-up figure. An
+    // absent line reads as "no comparison", which is the truth; a repeated
+    // "no baseline" under all three cells was just noise.
+    const known = was !== 0;
+    const good = goodUp ? change >= 0 : change <= 0;
+    return (
+      <View style={s.compareCell}>
+        <Text style={[s.compareLabel, { color: p.text2 }]}>{title}</Text>
+        <Figure text={figure(now, currency, ROW_ROOM)} style={[s.compareValue, { color: p.text }]} numberOfLines={1} />
+        {known ? (
+          <Figure
+            text={`${change >= 0 ? '+' : ''}${change.toFixed(0)}%`}
+            style={[s.compareChange, { color: good ? p.pos : p.neg }]}
+          />
+        ) : null}
+      </View>
+    );
+  };
+
+  return (
+    <View style={s.compareWrap}>
+      <Text style={[s.compareHead, { color: p.text3 }]}>{label}</Text>
+      <View style={s.compareRow}>
+        {cell('In', income, before.income, true)}
+        {cell('Out', expense, before.expense, false)}
+        {cell('Net', income - expense, before.income - before.expense, true)}
+      </View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1 },
+
+  // The page strip: quiet chrome, the active name in the accent.
+  stripWrap: { borderBottomWidth: 1 },
+  strip: { paddingHorizontal: metric.pad, gap: 20, alignItems: 'flex-end' },
+  stripItem: { paddingTop: 12, alignItems: 'center' },
+  stripLabel: { fontSize: type.body },
+  stripUnderline: { height: 2, borderRadius: 2, marginTop: 8, width: '100%' },
+
+  // The shared filter bar, above the pager so it governs every page.
+  filters: { paddingHorizontal: metric.pad, paddingTop: 12, gap: 8 },
+  filterRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  filterCell: { flex: 1, minWidth: 0 },
+  customCount: { width: 88 },
+  filterNote: { fontSize: type.tiny, paddingTop: 2 },
+
+  // The pager: one page fills the width, each page scrolls vertically.
+  pagerWrap: { flex: 1 },
+  page: { flex: 1 },
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
+
+  cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
+  cardTitle: { fontSize: type.body, fontFamily: font.bold },
+  cardMeta: { fontSize: type.label },
+  note: { fontSize: type.label, marginTop: 6 },
+  fieldGap: { marginBottom: 14 },
+
+  heroLabel: { fontSize: type.label },
+  heroValue: { fontSize: type.beBig, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
+
+  walletGlyph: { fontSize: 20 },
+  rowGlyph: { fontSize: 18 },
+
+  donutWrap: { alignItems: 'center', marginTop: 6, marginBottom: 14 },
+
+  compareWrap: { marginTop: 2 },
+  compareHead: { fontSize: type.tiny, marginBottom: 8 },
+  compareRow: { flexDirection: 'row', gap: 12 },
+  compareCell: { flex: 1, minWidth: 0 },
+  compareLabel: { fontSize: type.tiny },
+  compareValue: { fontSize: type.body, fontFamily: font.bold, marginTop: 2, fontVariant: ['tabular-nums'] },
+  compareChange: { fontSize: 12, marginTop: 2, fontVariant: ['tabular-nums'] },
+});

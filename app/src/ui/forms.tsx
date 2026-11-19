@@ -229,7 +229,7 @@ export function Field({ label, action, children }: { label: string; action?: Rea
 
     Categories are labels the whole app groups by, so the moment you want to add
     or rename one is the moment you are picking one — deep in a transaction form
-    or a report filter, not in Settings. The gear taps straight through to the
+    or an insight filter, not in Settings. The gear taps straight through to the
     same `CategoriesScreen` the Settings row opens, so the label is editable
     where it is used. It pushes onto the stack, so the screen it was opened from
     — the add sheet, an editor — is still below it and Back returns to it. */
@@ -587,7 +587,7 @@ export function ListPicker({
    three steps are shown in that order rather than as one flat wall of days. The
    panel only offers what is valid: days that do not exist in the chosen month are
    never shown (so 31 February cannot be picked), and when a maximum date is set —
-   a report can only compare against the past — months and days after it are
+   an insight window can only compare against the past — months and days after it are
    dimmed. The selection survives stepping back up: change the month and the day
    you had is kept if it still exists, otherwise it falls to the last day of the
    new month.
@@ -608,7 +608,7 @@ export function DateField({
   placeholder?: string;
   accessibilityLabel?: string;
   minYear?: number;
-  /** The last year the picker offers. Defaults to the current year, so a report
+  /** The last year the picker offers. Defaults to the current year, so an insight window
       can only compare against the past; a maturity date, which is usually ahead,
       passes a later one. */
   maxYear?: number;
