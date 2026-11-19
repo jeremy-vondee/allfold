@@ -23,6 +23,7 @@ import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components'
 import { Button, ListPicker, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useSecurity } from '../state/Security';
+import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { type ThemeName } from '../ui/theme';
@@ -233,7 +234,26 @@ export function SettingsScreen() {
             unavailable, not as switches that flip and do nothing — a control
             that lies about what it does is the thing this section is fixing. */}
         <ReadOnlyRow title="Unlock with biometrics" sub="Face ID / fingerprint, PIN fallback" action="Not built" />
-        <ReadOnlyRow title="Wipe after 10 failed attempts" sub="Off by default — your choice" action="Not built" last />
+        {/* Only meaningful with a passphrase set: with nothing sealed there is
+            no ledger to erase, so the switch would do nothing. Shown disabled
+            rather than hidden, so the setting is discoverable. */}
+        {securityEnabled ? (
+          <ToggleRow
+            title={`Wipe after ${WIPE_AFTER_ATTEMPTS} failed attempts`}
+            sub="Erase the ledger after that many wrong passphrases in a row. Off by default, and it cannot be undone."
+            value={security.wipeEnabled}
+            onChange={(v) => security.setWipeEnabled(v)}
+            note={security.wipeEnabled ? `On. ${WIPE_AFTER_ATTEMPTS} wrong guesses in a row erases everything.` : undefined}
+            last
+          />
+        ) : (
+          <ReadOnlyRow
+            title={`Wipe after ${WIPE_AFTER_ATTEMPTS} failed attempts`}
+            sub="Set a passphrase first — with nothing encrypted there is nothing to erase."
+            action="Off"
+            last
+          />
+        )}
       </Card>
 
       <SectionHead title="DATA" />

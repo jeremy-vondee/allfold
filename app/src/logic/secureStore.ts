@@ -175,6 +175,13 @@ export function secureStore(
       queue = run.catch(() => {});
       pending.push(queue);
     },
+    remove(key) {
+      // The decrypted copy must go with it. Dropping only the stored value
+      // would leave the plaintext in memory, and `get` would keep answering
+      // from it — a wipe that wipes the disk and not the process is not a wipe.
+      plain.delete(key);
+      inner.remove(key);
+    },
   };
 
   const loadSealed = async (key: Uint8Array) => {

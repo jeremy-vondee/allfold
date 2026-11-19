@@ -24,6 +24,11 @@ function fakeDb() {
     },
     runSync(sql, ...params) {
       calls.push(['run', sql, params]);
+      if (/^DELETE FROM/.test(sql.trim())) {
+        assert.match(sql, new RegExp(`DELETE FROM ${KV_TABLE} WHERE key = \\?`));
+        rows.delete(params[0]);
+        return {};
+      }
       assert.match(sql, /INSERT INTO kv/);
       assert.match(sql, /ON CONFLICT\(key\) DO UPDATE/);
       rows.set(params[0], params[1]);
@@ -110,4 +115,20 @@ test('ensureStoreSchema creates the table the store reads', () => {
   ensureStoreSchema(db);
   assert.equal(db.calls.length, 1);
   assert.equal(db.calls[0][0], 'exec');
+});
+
+test('remove deletes the row, and reading it afterwards gives null', () => {
+  // The device backend is what a wipe actually clears, and it is the one path
+  // no browser test can reach — so the DELETE is pinned here.
+  const db = fakeDb();
+  const store = sqliteStore(() => db);
+  store.set('allfold.data.v1', 'sealed-blob');
+  assert.equal(store.get('allfold.data.v1'), 'sealed-blob');
+
+  store.remove('allfold.data.v1');
+
+  assert.equal(store.get('allfold.data.v1'), null, 'the row is gone, not blanked');
+  assert.equal(db.rows.has('allfold.data.v1'), false);
+  const del = db.calls.filter(([kind, sql]) => kind === 'run' && /^DELETE FROM/.test(sql.trim()));
+  assert.equal(del.length, 1, 'one DELETE issued');
 });

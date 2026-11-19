@@ -18,14 +18,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 
-import { BOOTSTRAP_KEYS, secureStore, type SecureStore } from '../logic/secureStore';
-import { DATA_KEY } from '../logic/store';
+import { shouldWipe } from '../logic/attempts';
+import { BOOTSTRAP_KEYS, secureStore, VAULT_KEY, type SecureStore } from '../logic/secureStore';
+import { DATA_KEY, startEmpty } from '../logic/store';
 import { defaultStore } from '../logic/storageRuntime';
-import type { KeyValueStore } from '../logic/storage';
+import { readBool, type KeyValueStore } from '../logic/storage';
 
 /** The values that are sealed. The dataset is the only thing worth sealing today;
     the invoice PDF and CSV are exports, not stored state. */
 const SEALED = [DATA_KEY];
+
+/** The switch for erasing the ledger after repeated wrong passphrases. */
+const WIPE_KEY = 'allfold.wipeAfterAttempts';
 
 /** The auto-lock choices, and what each means in milliseconds. `Never` is a real
     choice the user can make, not a missing value. */
@@ -55,6 +59,12 @@ export interface Security {
   /** The last unlock failure, so a screen can show why it was refused. */
   error: string | null;
   busy: boolean;
+  /** Consecutive wrong passphrases since the last success. Reset by an unlock. */
+  failures: number;
+  /** Whether the user asked for the ledger to be erased after
+      `WIPE_AFTER_ATTEMPTS` consecutive wrong guesses. Default off. */
+  wipeEnabled: boolean;
+  setWipeEnabled(enabled: boolean): void;
 }
 
 const Ctx = createContext<Security | null>(null);
@@ -78,6 +88,10 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
   const [enabled, setEnabled] = useState(() => secure.hasVault());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failures, setFailures] = useState(0);
+  const [wipeEnabled, setWipeEnabledState] = useState(() =>
+    readBool(inner, WIPE_KEY, false),
+  );
 
   // The idle timer is reset by any interaction. A ref holds the deadline so the
   // listeners can be attached once rather than re-bound on every render.
@@ -89,6 +103,32 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     setStatus('locked');
     setError(null);
   }, [secure]);
+
+  /** Erase the ledger, the vault record and the decrypted copy in memory. This
+      is the point of no return: the data key was never stored, so once the vault
+      and the ciphertext are gone nothing can open the ledger.
+
+      The dataset is replaced with a valid **empty** ledger rather than deleted.
+      An absent key reads as a first run, so `loadData` would seed the sample and
+      the app would come back showing £21,544 of demo money — the opposite of
+      what a wipe is for. `startEmpty` is the same operation the "Clear all data"
+      row uses, so a wiped app and a cleared app are the same state. */
+  const wipe = useCallback(() => {
+    // Order matters. The vault goes first, then the key, and only then is the
+    // empty ledger written — to the raw backend, in the clear. Writing it
+    // *through* the secure store while unlocked sealed it, and removing the
+    // vault afterwards left ciphertext nothing could open: `loadData` saw an
+    // unreadable blob and seeded the sample, so the app came back with demo
+    // money after supposedly erasing it. The device is left with no vault and a
+    // valid empty ledger, which is the same state as a fresh install.
+    inner.remove(VAULT_KEY);
+    secure.lock();
+    startEmpty(inner);
+    setFailures(0);
+    setEnabled(false);
+    setStatus('unlocked');
+    setError('The ledger was erased after too many wrong passphrases.');
+  }, [secure, inner]);
 
   const armIdle = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
@@ -144,19 +184,39 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       try {
         await secure.unlock(passphrase);
+        // A correct passphrase clears the run, so a forgetful owner who mistypes
+        // now and then never accumulates their way to a wipe.
+        setFailures(0);
         setStatus('unlocked');
       } catch (e) {
+        const next = failures + 1;
+        setFailures(next);
+        if (shouldWipe(next, wipeEnabled)) {
+          wipe();
+          return;
+        }
         setError(e instanceof Error ? e.message : 'Could not unlock.');
       } finally {
         setBusy(false);
       }
     },
-    [secure],
+    [secure, failures, wipeEnabled, wipe],
+  );
+
+  const setWipeEnabled = useCallback(
+    (on: boolean) => {
+      setWipeEnabledState(on);
+      inner.set(WIPE_KEY, on ? '1' : '0');
+    },
+    [inner],
   );
 
   const value = useMemo<Security>(
-    () => ({ status, enabled, store: secure.store, setup, unlock, lock, error, busy }),
-    [status, enabled, secure, setup, unlock, lock, error, busy],
+    () => ({
+      status, enabled, store: secure.store, setup, unlock, lock, error, busy,
+      failures, wipeEnabled, setWipeEnabled,
+    }),
+    [status, enabled, secure, setup, unlock, lock, error, busy, failures, wipeEnabled, setWipeEnabled],
   );
 
   return (

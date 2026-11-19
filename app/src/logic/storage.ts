@@ -20,6 +20,9 @@
 export interface KeyValueStore {
   get(key: string): string | null;
   set(key: string, value: string): void;
+  /** Forget a value. Used by the wipe, which must leave no sealed ledger behind
+      — overwriting it with an empty string would still be a value. */
+  remove(key: string): void;
 }
 
 /** An in-memory store, for tests and for a first run before storage is wired. */
@@ -29,6 +32,9 @@ export function memoryStore(initial: Record<string, string> = {}): KeyValueStore
     get: (k) => (k in held ? held[k] : null),
     set: (k, v) => {
       held[k] = v;
+    },
+    remove: (k) => {
+      delete held[k];
     },
   };
 }

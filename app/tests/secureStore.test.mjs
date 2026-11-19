@@ -177,3 +177,29 @@ test('with no passphrase set, everything passes straight through as plaintext', 
   s.store.set(DATA, '{"version":1,"wallets":[]}');
   assert.equal(inner.get(DATA), '{"version":1,"wallets":[]}');
 });
+
+test('remove drops the stored value and the decrypted copy together', async () => {
+  // A wipe that clears the disk but leaves the plaintext in memory is not a
+  // wipe: `get` would keep answering from the cache and the app would carry on
+  // showing a ledger that is supposedly gone.
+  const { s, inner } = await opened();
+  s.store.set(DATA, '{"version":1,"wallets":[{"name":"Monzo"}]}');
+  // Sealing is queued, so wait for the write to land before looking at disk.
+  await s.flush();
+  assert.ok(inner.get(DATA).startsWith(SEALED_PREFIX), 'stored sealed');
+  assert.ok(s.store.get(DATA).includes('Monzo'), 'readable while unlocked');
+
+  s.store.remove(DATA);
+
+  assert.equal(inner.get(DATA), null, 'nothing left on disk');
+  assert.equal(s.store.get(DATA), null, 'nothing left in memory either');
+});
+
+test('remove on a key with no vault passes through to the backend', async () => {
+  // The unencrypted case: removing must work the same, or a wipe on a device
+  // with no passphrase would leave the ledger in place.
+  const inner = memoryStore({ [DATA]: 'plain' });
+  const s = secureStore(inner, [DATA]);
+  s.store.remove(DATA);
+  assert.equal(inner.get(DATA), null);
+});

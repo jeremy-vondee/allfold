@@ -15,15 +15,17 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Text, TextInput } from '../ui/Text';
 import { Card } from '../ui/components';
 import { Button } from '../ui/forms';
+import { attemptsWarning } from '../logic/attempts';
 import { MIN_PASSPHRASE_LENGTH } from '../logic/vault';
 import { useSecurity } from '../state/Security';
 
 export function LockScreen() {
   const { palette: p } = useTheme();
-  const { unlock, error, busy } = useSecurity();
+  const { unlock, error, busy, failures, wipeEnabled } = useSecurity();
   const [passphrase, setPassphrase] = useState('');
 
   const canSubmit = passphrase.length >= MIN_PASSPHRASE_LENGTH && !busy;
+  const warning = attemptsWarning(failures, wipeEnabled);
 
   const submit = () => {
     if (!canSubmit) return;
@@ -73,6 +75,14 @@ export function LockScreen() {
         {error ? (
           <Text style={{ marginTop: 10, fontSize: 13, color: p.neg }} accessibilityRole="alert">
             {error}
+          </Text>
+        ) : null}
+
+        {/* Warned before the last guess, not after it. Silence when the setting
+            is off or nothing has failed yet. */}
+        {warning ? (
+          <Text style={{ marginTop: 8, fontSize: 13, color: p.neg }} accessibilityRole="alert">
+            {warning}
           </Text>
         ) : null}
 

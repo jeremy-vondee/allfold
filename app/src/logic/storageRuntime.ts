@@ -24,6 +24,7 @@ export function defaultStore(): KeyValueStore {
     return {
       get: (k) => window.localStorage.getItem(k),
       set: (k, v) => window.localStorage.setItem(k, v),
+      remove: (k) => window.localStorage.removeItem(k),
     };
   } catch {
     return memoryStore();

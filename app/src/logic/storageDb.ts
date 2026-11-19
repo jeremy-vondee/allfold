@@ -84,5 +84,8 @@ export function sqliteStore(getDb: () => SqlSyncDatabase): KeyValueStore {
         value,
       );
     },
+    remove(key) {
+      handle().runSync(`DELETE FROM ${KV_TABLE} WHERE key = ?`, key);
+    },
   };
 }
