@@ -17,19 +17,36 @@
    and an encrypted file is a new format rather than a change to this one, so an
    old backup keeps restoring.
 
-   Encryption is not here yet. This writes plain JSON, and the file is exactly as
-   private as the device it is saved to. */
+   **Two formats ship.** `format: 1` is plain JSON — exactly as private as the
+   device it is saved to. `format: 2` is sealed under a passphrase: Argon2id
+   derives a key, AES-GCM seals the payload, and the file is then safe to email or
+   drop in cloud storage. An encrypted file holds a `vault` (salt, KDF parameters
+   and the wrapped data key) in clear, because the key must be derivable from the
+   passphrase alone; see `vault.ts` for why that gives nothing away.
+
+   The sealed payload is the *plain* envelope, so decryption feeds `readBackup`
+   rather than a second validator. One reader means the two formats cannot drift
+   apart about what a valid dataset is. */
 
 import {
   fromStored, parseStored, toStored,
   type LoadedData, type StoredData,
 } from './store.ts';
+import {
+  createVault, decrypt, encrypt, fromBase64, toBase64, unlockVault,
+  type VaultRecord,
+} from './vault.ts';
 
 /** The envelope's marker, so a random JSON file is not mistaken for a backup. */
 export const BACKUP_KIND = 'allfold-backup';
 
-/** The current backup format. A future encrypted format is a new number. */
+/** A plain backup: JSON, unencrypted. */
 export const BACKUP_FORMAT = 1;
+
+/** An encrypted backup: the payload sealed under a passphrase-derived key. A new
+    format rather than a change to format 1, so a plain file written by an older
+    build keeps restoring. */
+export const BACKUP_FORMAT_ENCRYPTED = 2;
 
 export interface BackupEnvelope {
   app: 'Allfold';
@@ -39,6 +56,19 @@ export interface BackupEnvelope {
       own dates, and nothing reads this to decide anything. */
   savedAt: string;
   data: StoredData;
+}
+
+/** A format-2 file. The vault travels in clear because the data key has to be
+    derivable from the passphrase alone; it holds neither the passphrase nor the
+    key itself. */
+export interface EncryptedBackupEnvelope {
+  app: 'Allfold';
+  kind: typeof BACKUP_KIND;
+  format: typeof BACKUP_FORMAT_ENCRYPTED;
+  savedAt: string;
+  vault: VaultRecord;
+  /** Base64 of nonce || ciphertext+tag — the sealed *plain* envelope. */
+  ciphertext: string;
 }
 
 /** A dataset to back up. `FinanceData` — what a screen holds — is this shape:
@@ -124,6 +154,121 @@ export function readBackup(text: string): ReadBackupResult {
     data: fromStored(stored),
     savedAt: typeof env.savedAt === 'string' ? env.savedAt : '',
   };
+}
+
+/* ---------------------------------------------------- encrypted backups ----- */
+
+/** The additional data an encrypted backup's tag covers.
+
+    `savedAt` and the format live *outside* the ciphertext so the file is readable
+    enough to be identified, which makes them rewritable by anyone holding it. They
+    are not secrets, but a file that claims to be from a date it is not is a lie
+    worth catching, so both are bound to the tag. Canonical and ordered, so the
+    bytes are stable. */
+function backupAad(savedAt: string): Uint8Array {
+  return new TextEncoder().encode(`allfold-backup-v2\n${savedAt}`);
+}
+
+/** Write an encrypted backup. Async because Argon2id derivation is; the screen
+    shows a spinner while it runs.
+
+    The payload sealed is the *plain* envelope, so `readEncryptedBackup` can hand
+    the decrypted bytes straight to `readBackup`. One validator, two formats. */
+export async function buildEncryptedBackup(
+  data: BackupSource,
+  passphrase: string,
+  savedAt: Date = new Date(),
+  /** KDF cost overrides. Exists for tests, which would otherwise pay the full
+      ~2s derivation per case; a screen passes nothing and gets the real cost.
+      Same shape and same purpose as `createVault`'s own overrides. */
+  kdfOverrides: Partial<Omit<VaultRecord['kdfParams'], 'salt'>> = {},
+): Promise<string> {
+  const at = savedAt.toISOString();
+  // The plain envelope, built by the same function that writes format 1, so the
+  // two formats cannot disagree about what a backup contains.
+  const plain = buildBackup(data, savedAt);
+  const { vault, dataKey } = await createVault(passphrase, kdfOverrides);
+  const sealed = await encrypt(dataKey, new TextEncoder().encode(plain), backupAad(at));
+  const envelope: EncryptedBackupEnvelope = {
+    app: 'Allfold',
+    kind: BACKUP_KIND,
+    format: BACKUP_FORMAT_ENCRYPTED,
+    savedAt: at,
+    vault,
+    ciphertext: toBase64(sealed),
+  };
+  return JSON.stringify(envelope, null, 2);
+}
+
+/** What a backup file is, before any passphrase is asked for.
+
+    Restore has to know whether to prompt for a passphrase, so this reads only the
+    envelope and never decrypts. A file that is not a backup at all is reported as
+    such here rather than after a 2-second key derivation. */
+export type BackupKind =
+  | { kind: 'plain'; savedAt: string }
+  | { kind: 'encrypted'; savedAt: string }
+  | { kind: 'invalid'; error: string };
+
+export function inspectBackup(text: string): BackupKind {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { kind: 'invalid', error: 'That file is not readable as JSON.' };
+  }
+  if (!raw || typeof raw !== 'object') {
+    return { kind: 'invalid', error: 'That file is not an Allfold backup.' };
+  }
+  const env = raw as Partial<EncryptedBackupEnvelope>;
+  if (env.kind !== BACKUP_KIND) {
+    return { kind: 'invalid', error: 'That file is not an Allfold backup. To import transactions from another app, use Import.' };
+  }
+  const savedAt = typeof env.savedAt === 'string' ? env.savedAt : '';
+  if (env.format === BACKUP_FORMAT_ENCRYPTED) return { kind: 'encrypted', savedAt };
+  if (env.format === BACKUP_FORMAT) return { kind: 'plain', savedAt };
+  return { kind: 'invalid', error: 'That backup was written by a different version of Allfold, which this build cannot read.' };
+}
+
+/** Read an encrypted backup. Async because the key derivation is.
+
+    Every failure is named, for the same reason `readBackup` names its own: the
+    screen has to say *why* a file will not restore, and "wrong passphrase" and
+    "damaged file" are different things to tell the user. A wrong passphrase fails
+    at `unlockVault`; a tampered ciphertext fails the GCM tag; both are refusals,
+    never partial data. */
+export async function readEncryptedBackup(
+  text: string,
+  passphrase: string,
+): Promise<ReadBackupResult> {
+  const kind = inspectBackup(text);
+  if (kind.kind === 'invalid') return { ok: false, error: kind.error };
+  if (kind.kind === 'plain') {
+    return { ok: false, error: 'That backup is not encrypted, so it needs no passphrase.' };
+  }
+  const env = JSON.parse(text) as EncryptedBackupEnvelope;
+
+  let dataKey: Uint8Array;
+  try {
+    dataKey = await unlockVault(env.vault, passphrase);
+  } catch (err) {
+    // A wrong passphrase and a damaged vault both land here; the vault's own
+    // message already distinguishes them, so pass it through rather than
+    // flattening the two into one vague line.
+    return { ok: false, error: err instanceof Error ? err.message : 'That backup could not be opened.' };
+  }
+
+  let plain: string;
+  try {
+    const bytes = await decrypt(dataKey, fromBase64(env.ciphertext), backupAad(env.savedAt));
+    plain = new TextDecoder().decode(bytes);
+  } catch {
+    // The key was right but the bytes were altered — or the file is damaged.
+    return { ok: false, error: 'That backup is damaged, or was altered after it was saved.' };
+  }
+
+  // The decrypted bytes are a plain envelope, so the same reader validates them.
+  return readBackup(plain);
 }
 
 /** The filename a saved backup gets: `allfold-backup-2026-11-08.json`. The date

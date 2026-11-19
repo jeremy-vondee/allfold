@@ -300,6 +300,7 @@ export function TextField({
   autoCapitalize,
   autoFocus,
   multiline,
+  secureTextEntry,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -307,6 +308,8 @@ export function TextField({
   keyboardType?: 'default' | 'decimal-pad' | 'number-pad';
   autoCapitalize?: 'none' | 'characters' | 'words';
   autoFocus?: boolean;
+  /** Mask what is typed — a passphrase. */
+  secureTextEntry?: boolean;
   /** A field that takes more than one line — an address, a set of payment terms.
       Grows to a few lines and top-aligns the text, rather than the single-line
       height every other field uses. */
@@ -323,6 +326,7 @@ export function TextField({
       placeholderTextColor={p.text3}
       keyboardType={keyboardType}
       autoCapitalize={autoCapitalize}
+      secureTextEntry={secureTextEntry}
       autoFocus={autoFocus}
       multiline={multiline}
       numberOfLines={multiline ? 3 : undefined}
