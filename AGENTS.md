@@ -901,6 +901,29 @@ These have all bitten. Each cost real debugging time.
   any scroll view nested in a horizontal one needs the same treatment. Both axes
   are verified together (touch swipe advances one page, wheel moves the page
   below it), because a fix for one can silently disable the other.
+- **The pager wraps by scrolling into a trailing copy of Summary.** Balance is the
+  last page, so swiping on from it produced no scroll at all — the row is at its
+  end and the browser clamps the gesture, so `onScroll` never fires and there is
+  nothing to react to. The row now carries a seventh slot, a copy of Summary; a
+  swipe past Balance lands on it, and the pager then jumps to the real Summary at
+  x=0 with no animation so the strip reads Summary and the row is parked at its
+  start, never on the copy. `pageBody(name)` is shared by the six pages and the
+  copy, so the copy cannot drift. The lazy-build guard still holds: the copy is
+  built only while Balance is on screen. **The jump must wait for the scroll to
+  settle** (`SETTLE_MS`, 160ms — longer than react-native-web's own 100ms
+  end-of-scroll timer). Jumping inside the first `onScroll` was overridden by the
+  rest of the browser's fling, which carried the row on to the *next* page; the
+  timer is re-armed by every scroll event, so it only fires once movement stops.
+  There is deliberately no wrap the other way (Summary does not swipe back to
+  Balance) — only the end that dead-ended was fixed.
+- **Testing a swipe in headless Chrome needs a fresh context per case.** Chrome's
+  own swipe-to-go-back turns any rightward drag into a history navigation, so a
+  page that has one entry in its back stack leaves the app for `about:blank`
+  mid-test and every later read returns `null` — it looks exactly like a broken
+  pager. It is not app behaviour: a right swipe on the Wallets tab, which has no
+  pager at all, does the same. `overscroll-behavior-x: contain` on the scroller
+  does not prevent it. Give each swipe scenario its own `browser.newContext()`, or
+  the assertions after the first right swipe are meaningless.
 - **The add button floats above the bar, not inside it.** It is a 64px circle
   pinned to `bottom: metric.tabbar, right: 18`, so its underside sits exactly on
   the bar's top edge and it overlaps nothing. This replaced the old design where
