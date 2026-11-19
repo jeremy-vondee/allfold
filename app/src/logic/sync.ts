@@ -47,13 +47,28 @@ export type SyncAction =
       client applies the server's and its own unsent change is superseded. */
   | { kind: 'pull-superseded'; revisions: StoredRevision[]; supersededBaseSeq: number };
 
+/** Whether a sequence number is usable as a cursor position.
+
+    `seq` and `baseSeq` arrive from the server, which is untrusted under
+    zero-knowledge sync. A non-integer or negative value would corrupt the cursor
+    rather than the data — `NaN` compares false against everything, so a revision
+    carrying it is silently filtered as "not fresh"; `Infinity` propagates through
+    `recordPull`'s `Math.max` and wedges the cursor permanently, so the device
+    never pulls again. Both are cheap to refuse here. */
+function isSeq(n: unknown): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0;
+}
+
 /** Decide what to pull. Pure: it is given the server's answer and says what it
     means.
 
     `revisions` is whatever the server returned for `since: cursor.lastSeq`. A
     server that returns nothing means the device is current. A server that
     returns revisions this device already has (a buggy or replaying server) is
-    filtered rather than trusted, so a cursor can only move forward.
+    filtered rather than trusted, so a cursor can only move forward. Revisions
+    whose `seq` or `baseSeq` is not a usable number are dropped for the same
+    reason: they cannot be applied or ordered, and letting one through would
+    corrupt the cursor rather than the data.
 
     `local` describes this device's own unsent work. A supersede can only happen
     when there *is* unsent work — `dirty` — because a device with nothing pending
@@ -65,6 +80,7 @@ export function planPull(
   local: { baseSeq: number; dirty: boolean },
 ): SyncAction {
   const fresh = revisions
+    .filter((r) => isSeq(r.seq) && isSeq(r.baseSeq))
     .filter((r) => r.seq > cursor.lastSeq)
     .sort((a, b) => a.seq - b.seq);
 
@@ -149,12 +165,20 @@ export function markDirty(state: SyncState): SyncState {
   return state.dirty ? state : { ...state, dirty: true };
 }
 
-/** Record a successful pull. The cursor only ever moves forward. */
+/** Record a successful pull. The cursor only ever moves forward.
+
+    A `seq` that is not a usable number is ignored rather than stored: `Math.max`
+    would propagate `NaN` (making every later comparison false) or `Infinity`
+    (wedging the cursor for good), and neither is a position the server actually
+    reported. */
 export function recordPull(state: SyncState, appliedSeq: number): SyncState {
+  if (!isSeq(appliedSeq)) return { ...state, dirty: false };
   return { ...state, lastSeq: Math.max(state.lastSeq, appliedSeq), dirty: false };
 }
 
-/** Record a successful push: the device is now at `seq` and clean. */
+/** Record a successful push: the device is now at `seq` and clean. Refuses a
+    `seq` it cannot use, for the same reason as `recordPull`. */
 export function recordPush(state: SyncState, seq: number): SyncState {
+  if (!isSeq(seq)) return { ...state, dirty: false };
   return { ...state, lastSeq: Math.max(state.lastSeq, seq), dirty: false };
 }

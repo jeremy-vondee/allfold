@@ -87,6 +87,17 @@ export function fromBase64(text: string): Uint8Array {
   return out;
 }
 
+/** `fromBase64`, or null when the text is not valid base64. Used where the input
+    came from outside and a malformed value should be a refusal rather than a
+    thrown `InvalidCharacterError`. */
+function fromBase64OrNull(text: string): Uint8Array | null {
+  try {
+    return fromBase64(text);
+  } catch {
+    return null;
+  }
+}
+
 /* ------------------------------------------------------------- crypto ----- */
 
 /** The platform's AES-GCM. WebCrypto on the web and in Node 16+, and available
@@ -172,16 +183,84 @@ export async function decrypt(
     is irrelevant; that it decrypts is the check. */
 const CHECK_PLAINTEXT = new TextEncoder().encode('allfold-vault-check-v1');
 
+/** The most a vault may ask for. Every one of these is a ceiling on work a
+    *server* can demand, because `kdfParams` arrive in the `VaultRecord` the
+    server returns and are used to size the derivation's memory.
+
+    The floors already live in `argon2.ts` (a salt under 8 bytes, zero passes).
+    The ceilings have to live here, at the vault layer, because the threat is
+    different: not "the user chose a weak cost" but "an untrusted server chose an
+    enormous one". Without them a crafted record hangs the app — 100 MB of
+    claimed memory measured 5.1s, and beyond that the allocation kills the tab —
+    on the unlock path the user cannot avoid.
+
+    **The per-parameter ceilings are not enough on their own.** Cost is linear in
+    `memoryKiB × iterations` at ~50µs per KiB-pass, so `memoryKiB: 50_000` with
+    `iterations: 4` would sit inside both individual ceilings and still be twice
+    the work this app is willing to do. `maxWork` bounds the product, which is
+    what actually decides how long a hostile record can hold the thread.
+
+    The limits are far above both RFC 9106 settings (19 MiB × 2 ≈ 39k KiB-passes,
+    46 MiB × 1 ≈ 47k) so no legitimate vault is refused, while the worst case a
+    server can force stays around 5 seconds. */
+export const KDF_LIMITS = {
+  /** 64 MiB — bounds the allocation itself, independent of the work product.
+      Above the 46 MiB RFC setting, so a legitimate strong vault still opens. */
+  memoryKiB: 65_536,
+  iterations: 16,
+  parallelism: 16,
+  /** A vault key is an AES-256 key, so 32 bytes is the only valid length. */
+  hashLength: 32,
+  /** `memoryKiB × iterations` — about 5s at the measured ~50µs per KiB-pass. */
+  maxWork: 100_000,
+} as const;
+
+/** Check a vault's stored KDF parameters before any work is done with them.
+
+    Refuses rather than clamps: silently deriving at a different cost than the
+    record states would make the stored parameters a lie, and a server claiming
+    4 TB of memory is either broken or hostile — either way the vault cannot be
+    opened as described, so the honest answer is to say so. Throws with a message
+    the UI can show as-is. */
+function assertUsableParams(params: VaultRecord['kdfParams']): void {
+  const check = (name: 'memoryKiB' | 'iterations' | 'parallelism' | 'hashLength', floor: number) => {
+    const value: unknown = params[name];
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < floor) {
+      throw new Error(`sync: the vault's ${name} is not a valid number`);
+    }
+    if (value > KDF_LIMITS[name]) {
+      throw new Error(`sync: the vault asks for more ${name} than this app allows`);
+    }
+  };
+  check('memoryKiB', 8);
+  check('iterations', 1);
+  check('parallelism', 1);
+  check('hashLength', 4);
+  if (params.hashLength !== KDF_LIMITS.hashLength) {
+    throw new Error(`sync: a vault key must be ${KDF_LIMITS.hashLength} bytes`);
+  }
+  if (params.memoryKiB * params.iterations > KDF_LIMITS.maxWork) {
+    throw new Error('sync: the vault asks for more work than this app allows');
+  }
+  if (typeof params.salt !== 'string' || fromBase64OrNull(params.salt)?.length !== 16) {
+    throw new Error('sync: the vault\'s salt is not valid');
+  }
+}
+
 /** Derive the KEK from a passphrase and the vault's stored parameters.
 
     Async on purpose: this is the ~2-second Argon2 derivation, and doing it
     synchronously froze the whole app on every unlock. `argon2Async` runs the same
     arithmetic in chunks and hands the thread back between them, so the UI can
-    paint a spinner. The key it produces is byte-identical to the sync path. */
+    paint a spinner. The key it produces is byte-identical to the sync path.
+
+    The parameters are validated first, because they came from the server — see
+    `KDF_LIMITS`. */
 export async function deriveKey(
   passphrase: string,
   params: VaultRecord['kdfParams'],
 ): Promise<Uint8Array> {
+  assertUsableParams(params);
   const argon: Argon2Params = {
     memoryKiB: params.memoryKiB,
     iterations: params.iterations,

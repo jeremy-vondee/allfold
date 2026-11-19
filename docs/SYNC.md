@@ -209,6 +209,57 @@ Two rules that carry weight:
 - **A corrupt sync state falls back to sync OFF.** Enabling sync by accident is
   the one failure that leaks data, so only a literal `true` enables it.
 
+### The KDF parameters are bounded, because the server chooses them
+
+`VaultRecord.kdfParams` come back from the server, and under zero-knowledge sync
+the server is **untrusted by definition**. They are not merely stored: they size
+the derivation. `argon2.ts` sizes its memory array straight from `memoryKiB`, so
+a record claiming a huge figure is a record that can kill the client.
+
+That is not hypothetical. Before the bounds, one crafted `VaultRecord` measured:
+
+| Claimed `kdfParams` | Result |
+|---|---|
+| `memoryKiB: 100_000` | 5.1 s hang, then succeeds |
+| `memoryKiB: 1_000_000` | process killed |
+| `iterations: 1_000_000` | process killed |
+| `parallelism: 16_777_215` | process killed |
+
+It is an availability break, not a confidentiality one — no key leaks — but it
+happens on the unlock path the user cannot avoid, and it is the untrusted party
+causing it.
+
+**The ceilings live in `deriveKey` (`KDF_LIMITS` in `vault.ts`), not in
+`argon2.ts`.** `argon2.ts` is a general RFC 9106 implementation and its own tests
+use output lengths of 31, 64 and 100 bytes; a vault, by contrast, always wants a
+32-byte AES-256 key. The floors (a salt under 8 bytes, zero passes) are the KDF's
+business; the ceilings are the *vault envelope's* business, because the threat is
+"an untrusted server chose this", which only the vault layer knows about.
+
+Three things about the bound are deliberate:
+
+- **It is on the product, not just each parameter.** Cost is linear in
+  `memoryKiB × iterations` at ~50 µs per KiB-pass. Capping each value separately
+  still allowed 1 GiB × 64 passes ≈ 55 minutes. `maxWork` bounds
+  `memoryKiB × iterations`, and a test asserts that the product bound — not the
+  per-parameter ceilings — is the binding constraint.
+- **It refuses rather than clamps.** Silently deriving at a lower cost than the
+  record states would make the stored parameters a lie about the work actually
+  done. A server claiming 4 TB is broken or hostile; either way the honest answer
+  is "cannot open this", not a quiet substitution.
+- **It admits both RFC 9106 settings.** 19 MiB × 2 and 46 MiB × 1 both fit
+  comfortably, and a test derives and unlocks a vault at each, so the bound can
+  never be tightened into refusing a legitimate vault.
+
+Sequence numbers get the same treatment for the same reason. `seq` and `baseSeq`
+arrive from the server; `NaN` compares false against everything (so a revision is
+silently filtered as "not fresh"), and `Infinity` propagates through
+`recordPull`'s `Math.max` and wedges the cursor permanently — the device stops
+pulling and nothing reports an error. `planPull` drops revisions whose `seq` or
+`baseSeq` is not a non-negative integer, and `recordPull`/`recordPush` refuse to
+store one. This corrupts the cursor rather than the data, so it is quieter and
+worth guarding even though it is less severe than the KDF case.
+
 ## Not built
 
 Phase 9 is not complete. Still missing, and none of it is small:
@@ -236,3 +287,12 @@ Phase 9 is not complete. Still missing, and none of it is small:
 - **Do not move the passphrase floor out of `logic/`.** An empty passphrase is
   refused in `createVault` and `rewrapVault` so no screen can create a vault that
   anyone holding the record can open.
+- **Do not remove the `kdfParams` bounds, or move them into a screen.** They are
+  in `deriveKey` because that is the one path every derivation takes. A screen is
+  not a guard: the parameters arrive from the server, and any future caller that
+  skips a screen-level check reopens the hang. The same goes for the `seq`
+  validation in `planPull`/`recordPull`.
+- **Do not "tidy" `KDF_LIMITS` down to match `DEFAULT_PARAMS`.** The ceiling is a
+  limit on what a *server* may demand, not a statement of what the app uses. It
+  has to stay above the strongest setting the app might adopt (`STRONG_PARAMS`,
+  46 MiB), or a legitimate vault becomes unopenable.

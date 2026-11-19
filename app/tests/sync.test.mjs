@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 
 import {
   createVault, decrypt, encrypt, fromBase64, openBlob, randomBytes, rewrapVault,
-  sealBlob, toBase64, unlockVault, deriveKey, CIPHER_ALGORITHM, KDF_ALGORITHM,
+  sealBlob, toBase64, unlockVault, deriveKey, CIPHER_ALGORITHM, KDF_ALGORITHM, KDF_LIMITS,
 } from '../src/logic/vault.ts';
 import {
   afterConflict, INITIAL_SYNC_STATE, markDirty, parseSyncState, planPull,
@@ -309,4 +309,123 @@ test('the key deriveKey returns is the one that unwraps the data key', async () 
   const { vault, dataKey } = await createVault('passphrase one', FAST);
   const kek = await deriveKey('passphrase one', vault.kdfParams);
   assert.equal(toBase64(await decrypt(kek, fromBase64(vault.wrappedKey))), toBase64(dataKey));
+});
+
+/* ------------------------------------- a hostile server's kdfParams ------ */
+
+// `kdfParams` arrive in the VaultRecord the server returns, and the server is
+// untrusted by design. Before these bounds existed, a crafted record sized the
+// derivation's memory array directly: 100 MB measured a 5.1s hang and anything
+// larger killed the process. Every case below must be refused *fast* — an
+// assertion that it merely throws would still pass if it threw after five
+// seconds of work.
+test('a vault demanding absurd KDF parameters is refused, not attempted', async () => {
+  const salt = toBase64(randomBytes(16));
+  const cases = [
+    ['4 TB of memory', { memoryKiB: 4_000_000_000, iterations: 1, parallelism: 1, hashLength: 32 }],
+    ['100 MB of memory', { memoryKiB: 100_000, iterations: 1, parallelism: 1, hashLength: 32 }],
+    ['a million passes', { memoryKiB: 256, iterations: 1_000_000, parallelism: 1, hashLength: 32 }],
+    ['16.7m lanes', { memoryKiB: 256, iterations: 1, parallelism: 16_777_215, hashLength: 32 }],
+    ['a gigabyte-long key', { memoryKiB: 256, iterations: 1, parallelism: 1, hashLength: 1_000_000_000 }],
+    ['a fractional memory', { memoryKiB: 1.5, iterations: 1, parallelism: 1, hashLength: 32 }],
+    ['NaN memory', { memoryKiB: NaN, iterations: 1, parallelism: 1, hashLength: 32 }],
+    ['Infinity memory', { memoryKiB: Infinity, iterations: 1, parallelism: 1, hashLength: 32 }],
+    ['a negative memory', { memoryKiB: -1, iterations: 1, parallelism: 1, hashLength: 32 }],
+    ['zero passes', { memoryKiB: 256, iterations: 0, parallelism: 1, hashLength: 32 }],
+    ['zero lanes', { memoryKiB: 256, iterations: 1, parallelism: 0, hashLength: 32 }],
+    // Each value is individually under its ceiling; the *product* is not. This is
+    // the case per-parameter caps miss: 50k KiB is a legal memory and 4 a legal
+    // pass count, but together they are twice the work this app will do.
+    ['legal memory for more passes than the budget', { memoryKiB: 50_000, iterations: 4, parallelism: 1, hashLength: 32 }],
+  ];
+  for (const [label, params] of cases) {
+    const t0 = Date.now();
+    await assert.rejects(
+      () => deriveKey('passphrase', { ...params, salt }),
+      /sync:/,
+      label,
+    );
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed < 250, `${label} was refused but took ${elapsed}ms — it was attempted`);
+  }
+});
+
+test('unlockVault refuses a hostile record before deriving anything', async () => {
+  // The attack path a user actually walks: the server hands back a record and the
+  // app opens it. This is the whole finding, end to end.
+  const evil = {
+    kdf: 'argon2id',
+    kdfParams: { memoryKiB: 4_000_000_000, iterations: 1, parallelism: 1, hashLength: 32, salt: toBase64(randomBytes(16)) },
+    wrappedKey: toBase64(randomBytes(64)),
+    check: toBase64(randomBytes(64)),
+    createdAt: '2026-01-01T00:00:00Z',
+  };
+  const t0 = Date.now();
+  await assert.rejects(() => unlockVault(evil, 'any passphrase'), /sync:/);
+  assert.ok(Date.now() - t0 < 250, 'the hostile record was worked on before being refused');
+});
+
+test('a malformed or wrong-length salt is refused', async () => {
+  const base = { memoryKiB: 256, iterations: 1, parallelism: 1, hashLength: 32 };
+  await assert.rejects(() => deriveKey('passphrase', { ...base, salt: 'not base64!!' }), /salt/);
+  await assert.rejects(() => deriveKey('passphrase', { ...base, salt: toBase64(randomBytes(8)) }), /salt/);
+});
+
+test('the limits admit both RFC 9106 settings and bound the work a server can force', () => {
+  // The bounds must sit above every legitimate setting and below anything that
+  // would hold the thread for long. Both RFC 9106 recommendations fit.
+  const rfc = [
+    { memoryKiB: 19456, iterations: 2 },   // second recommended
+    { memoryKiB: 47104, iterations: 1 },   // first recommended
+  ];
+  for (const p of rfc) {
+    assert.ok(p.memoryKiB <= KDF_LIMITS.memoryKiB, `memoryKiB ${p.memoryKiB} must be allowed`);
+    assert.ok(p.iterations <= KDF_LIMITS.iterations, `iterations ${p.iterations} must be allowed`);
+    assert.ok(p.memoryKiB * p.iterations <= KDF_LIMITS.maxWork, `work for ${p.memoryKiB}x${p.iterations} must be allowed`);
+  }
+  // And the worst case the limits permit is bounded, not open-ended.
+  assert.ok(KDF_LIMITS.memoryKiB * KDF_LIMITS.iterations > KDF_LIMITS.maxWork,
+    'the product bound must be the binding constraint, not the per-parameter ceilings');
+});
+
+test('both RFC 9106 settings actually derive and unlock', async () => {
+  // The bounds must not be so tight that a legitimate vault cannot open. Both
+  // recommended settings derive normally.
+  for (const memoryKiB of [19456, 47104]) {
+    const { vault } = await createVault('passphrase one', { memoryKiB, iterations: 1, parallelism: 1 });
+    assert.equal(vault.kdfParams.memoryKiB, memoryKiB);
+    await assert.doesNotReject(() => unlockVault(vault, 'passphrase one'));
+  }
+});
+
+/* -------------------------------- a hostile server's sequence numbers ---- */
+
+// `seq` and `baseSeq` come from the server. They corrupt the cursor rather than
+// the data, which is quieter: a wedged cursor means the device silently stops
+// pulling, and nothing reports an error.
+test('a revision carrying a non-integer seq is not applied', () => {
+  const rev = (seq, baseSeq = 1) => ({ seq, baseSeq, ciphertext: 'AAAA' });
+  for (const bad of [NaN, Infinity, -1, 1.5]) {
+    const action = planPull({ lastSeq: 0 }, [rev(bad), rev(7)], { baseSeq: 0, dirty: false });
+    assert.equal(action.kind, 'pull', `seq ${bad}`);
+    assert.deepEqual(action.revisions.map((r) => r.seq), [7], `seq ${bad} should be dropped`);
+  }
+});
+
+test('a revision carrying a non-integer baseSeq is not applied', () => {
+  const rev = (seq, baseSeq) => ({ seq, baseSeq, ciphertext: 'AAAA' });
+  const action = planPull({ lastSeq: 0 }, [rev(5, NaN), rev(6, Infinity), rev(7, 0)], { baseSeq: 0, dirty: false });
+  assert.deepEqual(action.revisions.map((r) => r.seq), [7]);
+});
+
+test('the cursor cannot be wedged to Infinity or NaN by a server-reported seq', () => {
+  // Math.max(NaN, x) is NaN and Math.max(Infinity, x) is Infinity — either would
+  // stop the device pulling for good, so neither may be recorded.
+  const start = { ...INITIAL_SYNC_STATE, lastSeq: 4 };
+  assert.equal(recordPull(start, Infinity).lastSeq, 4);
+  assert.equal(recordPull(start, NaN).lastSeq, 4);
+  assert.equal(recordPush(start, Infinity).lastSeq, 4);
+  assert.equal(recordPush(start, NaN).lastSeq, 4);
+  // A real number still advances it.
+  assert.equal(recordPull(start, 9).lastSeq, 9);
 });
