@@ -22,6 +22,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
 import { Button, ListPicker, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
+import { useSecurity } from '../state/Security';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { type ThemeName } from '../ui/theme';
@@ -39,6 +40,8 @@ const AUTO_LOCK = ['Immediately', '30 sec', '1 min', '5 min', '15 min', 'Never']
 
 export function SettingsScreen() {
   const app = useApp();
+  const security = useSecurity();
+  const securityEnabled = security.enabled;
   const nav = useNav();
   const { palette: p, name, setTheme, resolved } = useTheme();
   const { data } = app;
@@ -210,17 +213,27 @@ export function SettingsScreen() {
           accessibilityLabel="Auto-lock"
         />
         <Text style={[s.note, { color: p.text3 }]}>
-          Your choice is saved, but nothing enforces it yet — there is no sign-in on this
-          build, so the app cannot lock itself. It will take effect once sign-in ships.
+          {securityEnabled
+            ? 'The app locks after this period, and whenever you leave it.'
+            : 'Saved for when encryption is on. Until you set a passphrase there is nothing to lock.'}
         </Text>
 
         <Divider />
+        <ReadOnlyRow
+          title="Passphrase"
+          sub={
+            securityEnabled
+              ? 'On — your ledger is encrypted on this device'
+              : 'Off — anyone who opens the app reads your figures'
+          }
+          action={securityEnabled ? 'Change' : 'Set up'}
+          onPress={() => nav.push({ name: 'security', id: '' })}
+        />
         {/* These describe behaviour that does not exist yet. They are shown as
             unavailable, not as switches that flip and do nothing — a control
             that lies about what it does is the thing this section is fixing. */}
         <ReadOnlyRow title="Unlock with biometrics" sub="Face ID / fingerprint, PIN fallback" action="Not built" />
-        <ReadOnlyRow title="Wipe after 10 failed attempts" sub="Off by default — your choice" action="Not built" />
-        <ReadOnlyRow title="Lock now" sub="Locks the app until you unlock it" action="Not built" last />
+        <ReadOnlyRow title="Wipe after 10 failed attempts" sub="Off by default — your choice" action="Not built" last />
       </Card>
 
       <SectionHead title="DATA" />

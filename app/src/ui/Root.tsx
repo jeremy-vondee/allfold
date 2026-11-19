@@ -35,6 +35,7 @@ import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { ImportScreen } from '../screens/ImportScreen';
 import { BackupScreen } from '../screens/BackupScreen';
+import { SecurityScreen } from '../screens/SecurityScreen';
 import { AddSheet, modeFromRouteId } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import {
@@ -88,6 +89,7 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   categories: { title: 'Categories', sub: 'Labels for transactions and budgets' },
   import: { title: 'Import', sub: 'Bring in a CSV, QIF, OFX, Excel or JSON from another app' },
   backup: { title: 'Export & backup', sub: 'Save everything to a file, or restore one' },
+  security: { title: 'Passphrase', sub: 'Encrypt your ledger on this device' },
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
@@ -300,6 +302,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <ImportScreen />;
     case 'backup':
       return <BackupScreen />;
+    case 'security':
+      return <SecurityScreen />;
     case 'goal':
       return <GoalScreen id={route.id} />;
   }

@@ -16,6 +16,8 @@ import { useFonts } from 'expo-font';
 
 import { AppProvider } from './src/state/AppState';
 import { NavProvider } from './src/state/nav';
+import { SecurityProvider, useSecurity } from './src/state/Security';
+import { LockScreen } from './src/screens/LockScreen';
 import { ThemeProvider } from './src/ui/ThemeProvider';
 import { Root } from './src/ui/Root';
 
@@ -50,11 +52,27 @@ export default function App() {
 
   return (
     <ThemeProvider>
-      <AppProvider>
-        <NavProvider>
-          <Root />
-        </NavProvider>
-      </AppProvider>
+      <SecurityProvider>
+        <Gate />
+      </SecurityProvider>
     </ThemeProvider>
+  );
+}
+
+/** Holds the app back while a passphrase is set and not yet entered.
+
+    The gate is outside `AppProvider` on purpose: `loadData` reads an absent
+    dataset as a first run and writes the seed back, so mounting the store against
+    a locked (unreadable) ledger would overwrite the user's sealed data with demo
+    data. Nothing below here is built until the key is held. */
+function Gate() {
+  const { status, store } = useSecurity();
+  if (status === 'locked') return <LockScreen />;
+  return (
+    <AppProvider store={store}>
+      <NavProvider>
+        <Root />
+      </NavProvider>
+    </AppProvider>
   );
 }
