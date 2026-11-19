@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 
 import {
   createVault, decrypt, encrypt, fromBase64, openBlob, randomBytes, rewrapVault,
-  sealBlob, toBase64, unlockVault, CIPHER_ALGORITHM, KDF_ALGORITHM,
+  sealBlob, toBase64, unlockVault, deriveKey, CIPHER_ALGORITHM, KDF_ALGORITHM,
 } from '../src/logic/vault.ts';
 import {
   afterConflict, INITIAL_SYNC_STATE, markDirty, parseSyncState, planPull,
@@ -273,4 +273,40 @@ test('markDirty is idempotent and does not enable sync', () => {
   // Marking a change dirty must never turn sync on by itself.
   assert.equal(dirty.enabled, false);
   assert.equal(markDirty(dirty), dirty, 'a second call returns the same object');
+});
+
+/* ------------------------------------------------ the key derivation ---- */
+
+// deriveKey is the one seam every vault operation goes through, and it had no
+// direct test — its correctness was only ever implied by a round trip, which
+// would still pass if it ignored a parameter it should have hashed.
+test('deriveKey is deterministic for the same passphrase and parameters', async () => {
+  const { vault } = await createVault('passphrase one', FAST);
+  const a = await deriveKey('passphrase one', vault.kdfParams);
+  const b = await deriveKey('passphrase one', vault.kdfParams);
+  assert.equal(toBase64(a), toBase64(b));
+  assert.equal(a.length, vault.kdfParams.hashLength);
+});
+
+test('deriveKey depends on the passphrase and on every stored parameter', async () => {
+  const { vault } = await createVault('passphrase one', FAST);
+  const p = vault.kdfParams;
+  const base = toBase64(await deriveKey('passphrase one', p));
+
+  assert.notEqual(toBase64(await deriveKey('passphrase two', p)), base, 'passphrase');
+  assert.notEqual(toBase64(await deriveKey('passphrase one', { ...p, memoryKiB: 128 })), base, 'memoryKiB');
+  assert.notEqual(toBase64(await deriveKey('passphrase one', { ...p, iterations: 2 })), base, 'iterations');
+  assert.notEqual(
+    toBase64(await deriveKey('passphrase one', { ...p, salt: toBase64(randomBytes(16)) })),
+    base,
+    'salt',
+  );
+});
+
+test('the key deriveKey returns is the one that unwraps the data key', async () => {
+  // The tie between the two halves: if deriveKey and unlockVault ever derived
+  // differently, this is what would notice.
+  const { vault, dataKey } = await createVault('passphrase one', FAST);
+  const kek = await deriveKey('passphrase one', vault.kdfParams);
+  assert.equal(toBase64(await decrypt(kek, fromBase64(vault.wrappedKey))), toBase64(dataKey));
 });
