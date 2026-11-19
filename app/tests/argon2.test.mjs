@@ -22,7 +22,7 @@ import assert from 'node:assert/strict';
 import { argon2Sync, createHash, randomBytes } from 'node:crypto';
 
 import { blake2b, blake2b512 } from '../src/logic/blake2b.ts';
-import { argon2, argon2Async, argon2id } from '../src/logic/argon2.ts';
+import { argon2, argon2Async, argon2id, DEFAULT_PARAMS, STRONG_PARAMS } from '../src/logic/argon2.ts';
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const utf8 = (s) => new TextEncoder().encode(s);
@@ -213,6 +213,38 @@ test('the sync and async drivers agree across every variant', async () => {
       hex(await argon2Async(type, utf8('pw'), params)),
       hex(argon2(type, utf8('pw'), params)),
       type,
+    );
+  }
+});
+
+/* -------------------------------------------------- parameter sets ------ */
+
+test('both RFC 9106 parameter sets are real, usable settings', async () => {
+  // STRONG_PARAMS is not called by the app yet: it is the first of RFC 9106's
+  // two recommended settings, kept for the native phase where a device can
+  // afford 46 MiB. The project holds at zero dead code, so this test is what
+  // marks it as deliberate rather than forgotten — and it also pins that the
+  // stronger set really is stronger, so the names cannot quietly swap.
+  const salt = utf8('saltsaltsaltsalt');
+  assert.ok(
+    STRONG_PARAMS.memoryKiB > DEFAULT_PARAMS.memoryKiB,
+    'STRONG_PARAMS must cost more memory than DEFAULT_PARAMS',
+  );
+  for (const params of [DEFAULT_PARAMS, STRONG_PARAMS]) {
+    const key = await argon2Async('argon2id', utf8('passphrase'), { ...params, salt });
+    assert.equal(key.length, params.hashLength);
+    // Each must match the reference implementation, so neither is a typo.
+    assert.equal(
+      hex(key),
+      hex(argon2Sync('argon2id', {
+        message: Buffer.from('passphrase'),
+        nonce: Buffer.from(salt),
+        memory: params.memoryKiB,
+        passes: params.iterations,
+        parallelism: params.parallelism,
+        tagLength: params.hashLength,
+      })),
+      JSON.stringify(params),
     );
   }
 });
