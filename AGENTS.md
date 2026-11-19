@@ -1719,19 +1719,47 @@ an amount, or a quantity and a price, is refused by name.
   the ledger. The samples are offered on the import screen, and on the Wallets
   home screen while the ledger is still empty (the `TrySampleCard`), so a
   first-time user can download one and open Import without going through Settings.
-- **Export and backup to a file is built** (phase 10a). Settings' "Export &
-  backup" writes the whole dataset to a plain JSON file and restores one back,
-  replacing what is on the device. The backup screen also offers a **sample
-  backup** (a backup of the demo ledger), so Restore can be tried without risking
-  the user's own data. The file is **not encrypted** — see phase 11.
+- **Export and backup to a file is built** (phase 10a), **and a backup can be
+  encrypted** (format 2). Settings' "Export & backup" writes the whole dataset to
+  a file and restores one back, replacing what is on the device. The backup screen
+  also offers a **sample backup** (a backup of the demo ledger), so Restore can be
+  tried without risking the user's own data.
+
+  **Two formats, and format 1 must keep restoring.** `format: 1` is plain JSON —
+  exactly as private as the device it is saved to. `format: 2` is sealed under an
+  optional passphrase: `createVault` derives a key with Argon2id, `encrypt` seals
+  the payload with AES-GCM, `unlockVault`/`decrypt` open it. A plain file is the
+  default (blank passphrase), so an existing habit and every backup already on
+  disk keep working; an encrypted one is the recommended choice and the screen
+  says so. Encryption is **optional, never mandatory** — making it required would
+  strand every format-1 file a user already has.
+
+  Three rules that must hold:
+  - **The sealed payload is the plain envelope.** `readEncryptedBackup` decrypts
+    and hands the bytes to `readBackup`, so there is one validator and the two
+    formats cannot drift about what a valid dataset is. Do not write a second
+    dataset check for the encrypted path.
+  - **`savedAt` is AAD, not just a field.** It sits outside the ciphertext so a
+    file can be identified (and a passphrase asked for) before any 2s derivation;
+    that makes it rewritable by whoever holds the file, so it is bound to the tag.
+    A test rewrites it and asserts the open fails — dropping the AAD fails it.
+  - **`inspectBackup` runs before any passphrase prompt**, so a file that is not a
+    backup is refused without a derivation, and an encrypted file is recognised
+    without one.
+  - The passphrase floor is `vault.ts`'s `MIN_PASSPHRASE_LENGTH`; the screen does
+    not invent a second number. A passphrase is a secret, so its field is
+    `autoCapitalize="none"` — `TextField` capitalises by default, which would
+    silently alter it.
 - **Backup to Google Drive / Dropbox is not built.**
 - **Insight takes any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
   past date the user enters.
-- **No sync, no encryption, no lock screen.** Export and backup to a *file* is
-  built (phase 10a), but the file is plain JSON, not encrypted. See the README
-  roadmap for the phase order.
+- **No sync, no lock screen, and the store is not encrypted at rest.** Export and
+  backup to a *file* is built (phase 10a), and the file can be encrypted with a
+  passphrase (format 2) — but the data on the device is still plain
+  (`localStorage` on web, unencrypted SQLite on a device). See the README roadmap
+  for the phase order.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
   make the app install to a home screen and open offline from the last good
   bundle. There is no native build yet.

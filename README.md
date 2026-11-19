@@ -102,9 +102,11 @@ Worth stating plainly — the limits of what is there, and what is still missing
   you can see the shape (or try Restore) before touching your own data. The import
   samples also appear on the Wallets home screen while the ledger is still empty,
   so a first-time user can download one and open Import without going through
-  Settings. A backup file
-  is **not encrypted** yet: it is exactly as private as the device it is saved to.
-  See "No backup to cloud storage yet" and phase 11.
+  Settings. A backup is **plain JSON unless you give it a passphrase**: a plain
+  file is exactly as private as the device it is saved to, while one saved with a
+  passphrase is encrypted (Argon2id + AES-GCM) and can be emailed or kept in cloud
+  storage. There is no recovery if the passphrase is lost — not even the app can
+  open it. See "No backup to cloud storage yet" and phase 11.
 - **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
   in this browser or on this device only. The auto-lock control on Settings
   stores your choice but nothing is wired to it.
@@ -215,7 +217,7 @@ Two conventions matter when reading the code:
 | 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | security core + protocol built; auth, server, client, UI not started |
 | 9a | Shared goals — two people save towards one goal, joined by an invitation link | designed, not built |
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
-| 10a | Export and backup to a file (plain JSON, unencrypted) | done |
+| 10a | Export and backup to a file, plain or passphrase-encrypted | done |
 | 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
 | 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | done |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |
@@ -265,10 +267,12 @@ Phase 11 above. What is true now:
 - Secrets are kept out of the repository; `.gitignore` covers the usual suspects.
 
 What is **not** true yet, and should not be assumed: there is no encryption at
-rest, no passphrase and no lock. A backup file can be written and restored, but
-it is **plain JSON, not encrypted** — anyone who opens it reads your figures. The
-backup that is encrypted at rest arrives with the security work (phase 11).
-Anyone with access to the browser profile can read the data.
+rest and no lock screen. A backup can be written and restored, and it can be
+encrypted with a passphrase — but the **data on the device itself is still plain**
+(`localStorage` in the browser, unencrypted SQLite on a device), so anyone with
+access to the browser profile or the device can read it. Encrypting the store at
+rest, and the unlock screen that would guard it, arrive with the security work
+(phase 11).
 
 ## Licence
 
