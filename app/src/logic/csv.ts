@@ -36,9 +36,13 @@ export function csvCell(value: string | number | undefined | null): string {
 }
 
 /* A spreadsheet reads a cell beginning `=`, `+`, `-` or `@` as a formula, and a
-   leading tab is a documented way to slip one past a check that only looks at the
-   first character. */
-const FORMULA_START = /^[=+\-@\t]/;
+   leading tab or line break is a documented way to slip one past a check that
+   only looks at the first character. OWASP lists tab, carriage return and line
+   feed together as the control characters a formula can hide behind, and the
+   download's own `\n` -> `\r\n` rewrite turns a leading `\n` into a leading
+   `\r`, so both belong here. Only the *first* character matters: a note that
+   merely contains newlines is untouched. */
+const FORMULA_START = /^[=+\-@\t\r\n]/;
 
 /** A cell made inert for a spreadsheet — CSV injection defence.
 

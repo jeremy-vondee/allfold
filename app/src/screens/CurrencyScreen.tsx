@@ -15,7 +15,7 @@ import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { currencyInfo, CURRENCY_CODES, currencyPickerOrder } from '../data/currencies';
-import { accountValue, categoryById, categoryName, currencyAccounts, currencyTotals, txInRange, periodRange } from '../logic/finance';
+import { accountValues, categoryById, categoryName, currencyAccounts, currencyTotals, txInRange, periodRange } from '../logic/finance';
 import { figure, fmt, HERO_ROOM, ROW_ROOM } from '../logic/money';
 import type { CurrencyCode } from '../types';
 import { Text, TextInput } from '../ui/Text';
@@ -37,6 +37,10 @@ export function CurrencyScreen({ id }: { id: string }) {
   const info = currencyInfo(cur);
   const totals = currencyTotals(data, cur);
   const accounts = currencyAccounts(data, cur);
+  // Every account's worth, grouped once. Reading `accountValue` per row rebuilt
+  // the counted-holdings set on each call (O(accounts x holdings)), a freeze the
+  // DOM-node budget cannot see because the row count stays low.
+  const worth = accountValues(data);
   const tx = txInRange(data, periodRange('This month'), cur);
 
   return (
@@ -81,22 +85,26 @@ export function CurrencyScreen({ id }: { id: string }) {
         {accounts.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>No {cur} accounts yet.</Text>
         ) : (
-          accounts.map((a, i) => (
-            <Row
-              key={a.id}
-              last={i === accounts.length - 1}
-              onPress={() => nav.push({ name: 'account', id: a.id })}
-              avatar={<Avatar label={a.emoji} />}
-              title={a.name}
-              subtitle={`${a.type} · ${a.currency}`}
-              // What the account is *worth* — cash plus holdings — not its
-              // stored balance, which is only the uninvested cash. The row and
-              // the account's own screen read the same `accountValue`, so a
-              // funded account no longer reads as nearly empty here.
-              amount={<AmountText text={figure(accountValue(data, a), cur, ROW_ROOM)} />}
-              right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-            />
-          ))
+          <CappedList
+            items={accounts}
+            moreLabel="account"
+            render={(a, i) => (
+              <Row
+                key={a.id}
+                last={i === accounts.length - 1}
+                onPress={() => nav.push({ name: 'account', id: a.id })}
+                avatar={<Avatar label={a.emoji} />}
+                title={a.name}
+                subtitle={`${a.type} · ${a.currency}`}
+                // What the account is *worth* — cash plus holdings — not its
+                // stored balance, which is only the uninvested cash. The row and
+                // the account's own screen read the same `accountValue`, so a
+                // funded account no longer reads as nearly empty here.
+                amount={<AmountText text={figure(worth.get(a.id) ?? 0, cur, ROW_ROOM)} />}
+                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+              />
+            )}
+          />
         )}
       </Card>
 

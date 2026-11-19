@@ -19,7 +19,7 @@ import { AmountText } from './WalletsScreen';
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { accountValue, walletAllocationByKind, walletHasPie, walletValue, walletValueByCurrency } from '../logic/finance';
+import { accountValues, walletAllocationByKind, walletHasPie, walletValue, walletValueByCurrency } from '../logic/finance';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -55,6 +55,10 @@ export function WalletScreen({ id }: { id: string }) {
   // exactly one (its own); an investment wallet may hold several, and then the
   // heading names them rather than claiming a currency some accounts are not in.
   const heldCurrencies = [...new Set(list.map((a) => a.currency))];
+  // Every account's worth, grouped once. Reading `accountValue` per row rebuilt
+  // the counted-holdings set on each call (O(accounts x holdings)), which froze
+  // this screen for seconds on a large ledger even though it paints few nodes.
+  const worth = accountValues(data);
 
   // The donut, and the figure above it, must describe the same money — and that
   // money is `walletValue`, the same figure the Wallets tab shows for this
@@ -76,7 +80,7 @@ export function WalletScreen({ id }: { id: string }) {
       }))
     : list.filter((a) => !a.excluded).map((a, i) => ({
         name: a.name,
-        value: Math.abs(accountValue(data, a)),
+        value: Math.abs(worth.get(a.id) ?? 0),
         color: CHART_COLORS[i % CHART_COLORS.length],
       }));
   const total = walletValue(data, wallet);
@@ -150,7 +154,7 @@ export function WalletScreen({ id }: { id: string }) {
             // look almost empty while its own screen showed the full figure.
             // `accountValue` is the one definition both read, so the row and the
             // account screen cannot disagree.
-            const worth = accountValue(data, a);
+            const acctWorth = worth.get(a.id) ?? 0;
             return (
             <Row
               key={a.id}
@@ -159,11 +163,11 @@ export function WalletScreen({ id }: { id: string }) {
               avatar={<Avatar label={a.emoji} />}
               title={a.name}
               subtitle={`${a.type} · ${a.currency}`}
-              amount={<AmountText text={figure(worth, a.currency, ROW_ROOM)} dim={a.excluded} />}
+              amount={<AmountText text={figure(acctWorth, a.currency, ROW_ROOM)} dim={a.excluded} />}
               amountSub={
                 a.currency !== cur ? (
                   <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
-                    ≈ {figure(conv(worth, a.currency, cur, data.rates.gbpPerUnit), cur, ROW_ROOM)}
+                    ≈ {figure(conv(acctWorth, a.currency, cur, data.rates.gbpPerUnit), cur, ROW_ROOM)}
                   </Text></MaybeHidden>
                 ) : undefined
               }
