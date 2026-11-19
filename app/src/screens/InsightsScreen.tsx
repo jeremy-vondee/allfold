@@ -17,7 +17,7 @@
    with no visible rate behind it. */
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -53,6 +53,10 @@ type PageName = (typeof PAGES)[number];
     than react-native-web's own 100ms end-of-scroll timer, so the jump back to
     Summary lands after the browser has stopped moving the row, not during it. */
 const SETTLE_MS = 160;
+
+/** The travelling accent rule's own width, before it is scaled to a label. A
+    fixed base means the slide is a compositor-only transform, not a reflow. */
+const RULE_W = 100;
 
 export function InsightsScreen() {
   const app = useApp();
@@ -138,8 +142,73 @@ export function InsightsScreen() {
   const FIRST = 1;
   const LAST_SLOT = slots.length - 1;
 
+  // The menubar travels with the page. The pager's continuous position is kept
+  // in a ref and applied *imperatively* — the strip is scrolled and the accent
+  // rule is moved directly. Doing it through state would re-render this screen,
+  // and every page body with it, once per scroll event.
+  const strip = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const itemBox = useRef<{ x: number; w: number }[]>([]);
+  const fracRef = useRef(FIRST);
+  // The rule is one fixed-width bar moved by `transform`, not by `left`/`width`.
+  // `left` is a layout property and forces a reflow every frame; a transform is
+  // composited, so the slide costs no layout at all. Width is a scale on the
+  // bar's own axis, from the same origin.
+  const ind = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const indScale = useRef(new Animated.Value(1)).current;
+  // Measured in refs, not state: the active label is bold, so its width changes
+  // with the page, which changes the strip's content width. Holding that in
+  // state would re-render the screen on every page change and re-render all six
+  // page bodies with it.
+  const stripView = useRef(0);
+  const stripContent = useRef(0);
+
+  // Where the strip must be scrolled so page `f` sits centred, clamped to the
+  // scrollable range. Pure arithmetic on the measured labels. `stripContent` is
+  // the scroller's own content width, not the last label's edge — the container
+  // has trailing padding, and leaving it out cut the travel short.
+  const stripOffsetFor = (f: number) => {
+    const boxes = itemBox.current;
+    const view = stripView.current;
+    const content = stripContent.current;
+    if (!view || !content || boxes.length < PAGES.length) return 0;
+    const i = Math.min(Math.max(Math.round(f) - FIRST, 0), PAGES.length - 1);
+    const box = boxes[i];
+    if (!box) return 0;
+    const want = box.x + box.w / 2 - view / 2;
+    return Math.min(Math.max(want, 0), Math.max(content - view, 0));
+  };
+
+  // Move the strip and the accent rule to match pager position `f`. Called from
+  // `onScroll`, so it runs once per frame with no React work at all — which is
+  // why the rule is an `Animated.Value` pair rather than state. The strip is only
+  // scrolled when the target actually changes: `scrollTo` on every frame is a
+  // layout write per frame for a value that only moves at page boundaries.
+  const lastOffset = useRef(-1);
+  const placeStrip = (f: number) => {
+    const boxes = itemBox.current;
+    if (!stripView.current || boxes.length < PAGES.length) return;
+    const offset = stripOffsetFor(f);
+    if (offset !== lastOffset.current) {
+      lastOffset.current = offset;
+      strip.current?.scrollTo({ x: offset, animated: false });
+    }
+    const p = Math.min(Math.max(f - FIRST, 0), PAGES.length - 1);
+    const i = Math.floor(p);
+    const t = p - i;
+    const a = boxes[i];
+    const b = boxes[Math.min(i + 1, PAGES.length - 1)] ?? a;
+    if (!a) return;
+    // Positioned in the wrapper, so the strip's own scroll has to come off the
+    // content-space x — otherwise the rule drifts against the labels.
+    const w = a.w + (b.w - a.w) * t;
+    ind.setValue({ x: a.x + (b.x - a.x) * t - offset, y: 0 });
+    indScale.setValue(w / RULE_W);
+  };
+
   const goTo = (i: number) => {
     setPage(i);
+    fracRef.current = i + FIRST;
+    placeStrip(i + FIRST);
     pager.current?.scrollTo({ x: (i + FIRST) * width, animated: true });
   };
 
@@ -148,7 +217,12 @@ export function InsightsScreen() {
   // the strip would keep pointing at the page the user left.
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!width) return;
-    const i = Math.round(e.nativeEvent.contentOffset.x / width);
+    // The continuous position drives the menubar, so it moves with the finger
+    // rather than snapping when the page lands.
+    const f = e.nativeEvent.contentOffset.x / width;
+    fracRef.current = f;
+    placeStrip(f);
+    const i = Math.round(f);
     if (i === 0 || i === LAST_SLOT) {
       // A swipe ran off one end onto its copy. The swap back to the real page
       // waits for the scroll to *settle*: jumping while the browser's fling is
@@ -162,6 +236,10 @@ export function InsightsScreen() {
         settle.current = null;
         pager.current?.scrollTo({ x: (wrapTo + FIRST) * width, animated: false });
         setPage(wrapTo);
+        // The wrap teleports the row, so the strip jumps with it rather than
+        // sliding back across every page it did not pass through.
+        fracRef.current = wrapTo + FIRST;
+        placeStrip(wrapTo + FIRST);
       }, SETTLE_MS);
       return;
     }
@@ -240,7 +318,26 @@ export function InsightsScreen() {
 
   return (
     <View style={[s.screen, { backgroundColor: p.bg }]}>
-      <PageStrip pages={PAGES} active={page} onSelect={goTo} />
+      <PageStrip
+        pages={PAGES}
+        active={page}
+        onSelect={goTo}
+        stripRef={strip}
+        onItemLayout={(i, x, w) => {
+          itemBox.current[i] = { x, w };
+          if (itemBox.current.length >= PAGES.length) placeStrip(fracRef.current);
+        }}
+        onViewWidth={(w) => {
+          stripView.current = w;
+          placeStrip(fracRef.current);
+        }}
+        onContentWidth={(w) => {
+          stripContent.current = w;
+          placeStrip(fracRef.current);
+        }}
+        ind={ind}
+        indScale={indScale}
+      />
 
       <View style={s.filters}>
         <View style={s.filterRow}>
@@ -366,21 +463,42 @@ function PageStrip({
   pages,
   active,
   onSelect,
+  stripRef,
+  onItemLayout,
+  onViewWidth,
+  onContentWidth,
+  ind,
+  indScale,
 }: {
   pages: readonly PageName[];
   active: number;
   onSelect: (i: number) => void;
+  stripRef: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
+  onItemLayout: (i: number, x: number, w: number) => void;
+  onViewWidth: (w: number) => void;
+  onContentWidth: (w: number) => void;
+  ind: Animated.ValueXY;
+  indScale: Animated.Value;
 }) {
   const { palette: p } = useTheme();
   return (
     <View style={[s.stripWrap, { borderBottomColor: p.separator }]}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.strip}>
+      <ScrollView
+        ref={stripRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={s.strip}
+        onLayout={(e) => onViewWidth(e.nativeEvent.layout.width)}
+        onContentSizeChange={onContentWidth}
+      >
         {pages.map((name, i) => {
           const on = i === active;
           return (
             <Pressable
               key={name}
               onPress={() => onSelect(i)}
+              onLayout={(e) => onItemLayout(i, e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               accessibilityLabel={name}
@@ -390,11 +508,29 @@ function PageStrip({
               <Text style={[s.stripLabel, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
                 {name}
               </Text>
-              <View style={[s.stripUnderline, { backgroundColor: on ? p.accent : 'transparent' }]} />
+              {/* A spacer only — the accent is drawn by the single travelling
+                  rule below, which sits exactly here when the pager is at rest. */}
+              <View style={s.stripUnderline} />
             </Pressable>
           );
         })}
       </ScrollView>
+      {/* The one accent rule. At rest it sits exactly on the active label, which
+          is why no per-item underline draws an accent of its own; during a swipe
+          it slides between the labels. This is the part of the menubar that
+          really does move with the page: the strip itself is 479px wide in a
+          390px viewport, so it has 89px of travel and cannot follow a six-page
+          swipe. The rule can, because it is placed in the strip's own space. */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          s.stripIndicator,
+          {
+            backgroundColor: p.accent,
+            transform: [{ translateX: ind.x }, { scaleX: indScale }],
+          },
+        ]}
+      />
     </View>
   );
 }
@@ -884,11 +1020,26 @@ const s = StyleSheet.create({
   screen: { flex: 1 },
 
   // The page strip: quiet chrome, the active name in the accent.
-  stripWrap: { borderBottomWidth: 1 },
+  // `relative` so the travelling accent rule can be placed against the wrapper.
+  stripWrap: { borderBottomWidth: 1, position: 'relative' },
   strip: { paddingHorizontal: metric.pad, gap: 20, alignItems: 'flex-end' },
   stripItem: { paddingTop: 12, alignItems: 'center' },
   stripLabel: { fontSize: type.body },
   stripUnderline: { height: 2, borderRadius: 2, marginTop: 8, width: '100%' },
+  // The one accent rule, on the wrapper's bottom edge where the resting
+  // underline sits. A fixed-width bar moved and stretched by `transform`, so the
+  // slide is composited rather than reflowing every frame. The scale has to grow
+  // from the bar's left edge — without `transformOrigin` it grows from the centre
+  // and the rule sits half a label's width to the right of the name it marks.
+  stripIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    width: RULE_W,
+    height: 2,
+    borderRadius: 2,
+    transformOrigin: 'left',
+  },
 
   // The shared filter bar, above the pager so it governs every page.
   filters: { paddingHorizontal: metric.pad, paddingTop: 12, gap: 8 },
