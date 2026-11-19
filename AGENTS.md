@@ -79,7 +79,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 912 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 962 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server (hot reload) on port 8081. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -88,6 +88,23 @@ Run everything from `app/` unless stated otherwise.
 | `npm run preview:once` | Serves `dist/` on 12000 via `serve.py` alone, no watchdog. |
 | `npm run preview:dev` | Expo dev server on 12001 for work-in-progress (hot reload, dev bundle). |
 | `node scripts/gen-currencies.mjs` | Regenerates `src/data/currencyMeta.ts`. |
+
+
+**CI runs all three gates** (`.github/workflows/ci.yml`) on every PR and every push
+to `main`: the suite, `tsc --noEmit`, and the unused-code pass. Until it existed,
+every "gates are green" claim in a PR was local-only — there was no `.github/` at
+all. Two things about it are deliberate:
+
+- **The Test job installs nothing.** The suite imports only `node:` builtins and
+  the repo's own files, so there is no registry in the path. That is why it is
+  fast, and why a broken dependency cannot change a test result. Do not add
+  `npm ci` to it.
+- **Node is pinned to 24, not a floating major.** The tests import
+  `src/logic/*.ts` directly, which relies on native type stripping (default from
+  22.18/23.6). A new Node major could change what CI means without a commit.
+- `push` is scoped to `main`, so a feature branch alone triggers nothing — a PR
+  is what runs CI. Confirmed: a deliberately failing test on a throwaway branch
+  failed the Test job while Typecheck stayed green.
 
 ### The preview serves a build, so `npm run preview` rebuilds on change
 
