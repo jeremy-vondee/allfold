@@ -10,6 +10,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { memoryStore } from '../src/logic/storage.ts';
 import { secureStore, VAULT_KEY } from '../src/logic/secureStore.ts';
@@ -84,4 +85,32 @@ test('the vault is removed before the ledger is written', async () => {
   assert.equal(secure.isLocked(), false, 'nothing left to be locked');
   const loaded = loadData(inner, 'GBP');
   assert.equal(loaded.seeded, false);
+});
+
+test('the wipe announces itself in the app, not on the lock screen', () => {
+  // The wipe *unlocks* the app, so the lock screen is unmounted by the time the
+  // message would be drawn there — a message left on `error` is never seen, and
+  // the user is left with an empty ledger and no explanation. This scans the
+  // source so the notice cannot be quietly moved back onto the lock screen.
+  const security = readFileSync(new URL('../src/state/Security.tsx', import.meta.url), 'utf8');
+  const root = readFileSync(new URL('../src/ui/Root.tsx', import.meta.url), 'utf8');
+
+  assert.match(security, /setWiped\(true\)/, 'the wipe raises a notice');
+  assert.doesNotMatch(
+    security.slice(security.indexOf('const wipe = useCallback')),
+    /setError\('The ledger was erased/,
+    'and not an `error`, which only the lock screen renders',
+  );
+  assert.match(root, /<WipedBanner \/>/, 'the app frame draws it');
+});
+
+test('the notice says what happened, why, and what to do next', () => {
+  // A blank app with no word of explanation reads as a bug. The wording is
+  // asserted because it is the whole point of the notice.
+  const components = readFileSync(new URL('../src/ui/components.tsx', import.meta.url), 'utf8');
+  const banner = components.slice(components.indexOf('export function WipedBanner'));
+  const body = banner.slice(0, banner.indexOf('\n}\n'));
+  assert.match(body, /Ledger erased/, 'names the event');
+  assert.match(body, /Too many wrong passphrases/, 'says why');
+  assert.match(body, /Restore a backup/, 'says what to do next');
 });

@@ -65,6 +65,11 @@ export interface Security {
       `WIPE_AFTER_ATTEMPTS` consecutive wrong guesses. Default off. */
   wipeEnabled: boolean;
   setWipeEnabled(enabled: boolean): void;
+  /** Set once a wipe has happened, so the app can say so. The wipe unlocks the
+      app, so a message left on `error` would never be seen: `error` is drawn by
+      the lock screen, which is exactly the screen that is no longer shown. */
+  wiped: boolean;
+  dismissWiped(): void;
 }
 
 const Ctx = createContext<Security | null>(null);
@@ -92,6 +97,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
   const [wipeEnabled, setWipeEnabledState] = useState(() =>
     readBool(inner, WIPE_KEY, false),
   );
+  const [wiped, setWiped] = useState(false);
 
   // The idle timer is reset by any interaction. A ref holds the deadline so the
   // listeners can be attached once rather than re-bound on every render.
@@ -127,7 +133,8 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     setFailures(0);
     setEnabled(false);
     setStatus('unlocked');
-    setError('The ledger was erased after too many wrong passphrases.');
+    setError(null);
+    setWiped(true);
   }, [secure, inner]);
 
   const armIdle = useCallback(() => {
@@ -215,8 +222,9 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     () => ({
       status, enabled, store: secure.store, setup, unlock, lock, error, busy,
       failures, wipeEnabled, setWipeEnabled,
+      wiped, dismissWiped: () => setWiped(false),
     }),
-    [status, enabled, secure, setup, unlock, lock, error, busy, failures, wipeEnabled, setWipeEnabled],
+    [status, enabled, secure, setup, unlock, lock, error, busy, failures, wipeEnabled, setWipeEnabled, wiped],
   );
 
   return (

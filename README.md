@@ -219,7 +219,7 @@ Two conventions matter when reading the code:
 | 9a | Shared goals — two people save towards one goal, joined by an invitation link | designed, not built |
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
 | 10a | Export and backup to a file, plain or passphrase-encrypted | done |
-| 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
+| 11 | Security: Argon2id + AES-GCM, encrypted backup, lock screen, wipe after failed attempts | done; biometric unlock and PIN fallback remain |
 | 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | done |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |
 | 14 | App Store / Play Store packaging, native keychain | not started |
@@ -272,10 +272,14 @@ account. A passphrase **does** encrypt the data on the device (`localStorage` in
 the browser, SQLite on a device) and **does** put a lock screen in front of it —
 but only once one is set, and the app does not set one for you. Without it the
 store is plain, so anyone with access to the browser profile or the device reads
-every figure. Biometric unlock, a PIN fallback and wiping after repeated failed
-attempts are designed but not built, and Settings shows them as unavailable
-rather than as controls that do nothing. Sync and encryption-in-transit are
-phase 11.
+every figure. A passphrase also brings a lock screen, and **wiping after repeated
+failed attempts** is a switch in Settings (off by default): after ten consecutive
+wrong passphrases the ledger is erased and the passphrase removed, and the app
+says so rather than leaving an unexplained empty screen. A correct passphrase
+resets the count, so a mistyped guess now and then never accumulates towards it.
+Biometric unlock and a PIN fallback are designed but not built, and Settings shows
+them as unavailable rather than as controls that do nothing. Sync and
+encryption-in-transit are phase 11.
 
 ## Licence
 

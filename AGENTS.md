@@ -825,6 +825,22 @@ These have all bitten. Each cost real debugging time.
 
 ### Storage
 
+- **A wipe writes an empty ledger; it never deletes the dataset.** `loadData`
+  reads an absent key as a first run and writes the sample back, so a wipe that
+  removed `allfold.data.v1` came back showing £21,544 of demo money — the exact
+  opposite of erasing the user's records. `startEmpty` leaves a valid,
+  `seeded: false` ledger, which is what "Clear all data" already does; a wiped app
+  and a cleared one are the same state.
+- **A wipe removes the vault *before* it writes, and writes to the raw backend.**
+  Writing the empty ledger through the secure store while unlocked *seals* it;
+  removing the vault afterwards then leaves ciphertext nothing can open, which
+  reads as corrupt and reseeds the sample. Order: `inner.remove(VAULT_KEY)`,
+  `secure.lock()`, then `startEmpty(inner)`. `tests/wipe.test.mjs` pins it.
+- **`KeyValueStore.remove` must drop the decrypted copy too.** The secure store
+  caches plaintext per key while unlocked, so a `remove` that only cleared the
+  backend would leave the ledger readable in memory — a wipe of the disk and not
+  of the process. Both backends implement `remove`; the SQLite `DELETE` is tested
+  against a fake because no browser test reaches the device path.
 - **`unused: undefined` is not the same as an absent key.** `deepStrictEqual` fails
   on it, and so does a byte-for-byte round-trip. `toStored`/`fromStored` omit the
   field rather than write `undefined`.
@@ -887,6 +903,18 @@ These have all bitten. Each cost real debugging time.
 
 ### UI and layout
 
+- **A message about a lock-screen action cannot live on the lock screen.** The
+  wipe *unlocks* the app, so `LockScreen` is unmounted by the time its `error`
+  line would be drawn: the user was left with an empty ledger and no word of
+  explanation, which reads as a bug. The wipe raises `wiped` on `Security` and
+  `WipedBanner` draws it in the root frame beside `SaveErrorBanner`. It is
+  dismissible, unlike a failed save — the data is already gone and there is
+  nothing to fix, so it is a fact to acknowledge. `tests/wipe.test.mjs` scans the
+  source so it cannot be moved back onto the lock screen.
+- **`ui/components.tsx` cannot import `Button` from `ui/forms.tsx`.** `forms.tsx`
+  imports `Chip`/`CappedList` from `components.tsx`, so reaching back closes an
+  import cycle. A small control needed inside `components.tsx` is a `Pressable`,
+  not a `Button`.
 - **Long lists render through `CappedList`, never a bare `.map`.** The app has no
   `FlatList` (each screen is a `ScrollView`), so mapping a whole ledger mounted
   every row: opening an account with a just-imported 3,000-row history built
