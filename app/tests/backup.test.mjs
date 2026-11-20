@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 
 import {
   BACKUP_FORMAT, BACKUP_FORMAT_ENCRYPTED, BACKUP_KIND, backupCounts, backupFilename,
-  buildBackup, buildEncryptedBackup, inspectBackup, readBackup, readEncryptedBackup,
+  buildBackup, buildEncryptedBackup, inspectBackup, MAX_BACKUP_CHARS, readBackup, readEncryptedBackup,
 } from '../src/logic/backup.ts';
 import { MIN_PASSPHRASE_LENGTH } from '../src/logic/vault.ts';
 import { seedData, toStored } from '../src/logic/store.ts';
@@ -199,4 +199,21 @@ test('a file that is not a backup is named as such before any passphrase is aske
   const k = inspectBackup(JSON.stringify(future));
   assert.equal(k.kind, 'invalid');
   assert.match(k.kind === 'invalid' ? k.error : '', /different version/);
+});
+
+test('an oversized file is refused before it is parsed', () => {
+  // `JSON.parse` runs before any validation and holds the text twice, so a huge
+  // file stalls or kills the tab before the app can say why. The cap is far above
+  // any real ledger, so it only ever rejects something that was not a backup.
+  const huge = 'x'.repeat(MAX_BACKUP_CHARS + 1);
+  const plain = readBackup(huge);
+  assert.equal(plain.ok, false);
+  assert.match(plain.ok ? '' : plain.error, /too large/i);
+  const kind = inspectBackup(huge);
+  assert.equal(kind.kind, 'invalid');
+  assert.match(kind.kind === 'invalid' ? kind.error : '', /too large/i);
+  // A file at the cap still goes through the ordinary checks, not the cap.
+  const atCap = readBackup('y'.repeat(MAX_BACKUP_CHARS));
+  assert.equal(atCap.ok, false);
+  assert.match(atCap.ok ? '' : atCap.error, /not readable as JSON/);
 });

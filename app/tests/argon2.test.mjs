@@ -156,6 +156,22 @@ test('argon2id refuses parameters that would weaken it silently', () => {
   assert.throws(() => argon2id(utf8('pw'), { ...base, iterations: 0, salt: utf8('saltsaltsaltsalt') }), /iterations/);
   assert.throws(() => argon2id(utf8('pw'), { ...base, parallelism: 0, salt: utf8('saltsaltsaltsalt') }), /parallelism/);
   assert.throws(() => argon2id(utf8('pw'), { ...base, hashLength: 3, salt: utf8('saltsaltsaltsalt') }), /hashLength/);
+  // Degenerate memory was accepted and silently derived at the 8 KiB×lanes floor,
+  // so a "vault" could be minted with roughly no memory-hardness at all.
+  assert.throws(() => argon2id(utf8('pw'), { ...base, memoryKiB: 0, salt: utf8('saltsaltsaltsalt') }), /memoryKiB/);
+  assert.throws(() => argon2id(utf8('pw'), { ...base, memoryKiB: -100, salt: utf8('saltsaltsaltsalt') }), /memoryKiB/);
+  assert.throws(() => argon2id(utf8('pw'), { ...base, memoryKiB: 1, salt: utf8('saltsaltsaltsalt') }), /memoryKiB/);
+});
+
+test('argon2id refuses non-integer parameters rather than deriving a non-standard key', () => {
+  // `iterations: 1.5` used to run two passes while H0 encoded "1" — a key that no
+  // standard Argon2 reproduces, including this one at either value.
+  const base = { memoryKiB: 256, iterations: 1, parallelism: 1, hashLength: 32 };
+  const salt = utf8('saltsaltsaltsalt');
+  assert.throws(() => argon2id(utf8('pw'), { ...base, iterations: 1.5, salt }), /iterations/);
+  assert.throws(() => argon2id(utf8('pw'), { ...base, memoryKiB: 256.5, salt }), /memoryKiB/);
+  // A fractional lane count used to throw a raw TypeError out of the index maths.
+  assert.throws(() => argon2id(utf8('pw'), { ...base, parallelism: 1.5, salt }), /parallelism/);
 });
 
 /* ------------------------------------------------- async driver ---------- */

@@ -286,9 +286,18 @@ function* argon2Steps(
   params: Argon2Params,
 ): Generator<void, Uint8Array, void> {
   const { memoryKiB, iterations, parallelism, hashLength, salt } = params;
-  if (parallelism < 1 || parallelism > 0xffffff) throw new Error('argon2: bad parallelism');
-  if (iterations < 1) throw new Error('argon2: bad iterations');
-  if (hashLength < 4) throw new Error('argon2: hashLength too short');
+  // Every field is checked here, not only behind the vault's guard: the primitive
+  // is used on its own in tests and could be used elsewhere, and a non-integer is
+  // worse than a weak value — `iterations: 1.5` runs two passes while H0 encodes
+  // "1", producing a key no standard Argon2 reproduces.
+  if (!Number.isInteger(parallelism) || parallelism < 1 || parallelism > 0xffffff) {
+    throw new Error('argon2: bad parallelism');
+  }
+  if (!Number.isInteger(iterations) || iterations < 1) throw new Error('argon2: bad iterations');
+  if (!Number.isInteger(hashLength) || hashLength < 4) throw new Error('argon2: hashLength too short');
+  if (!Number.isInteger(memoryKiB) || memoryKiB < 8 * parallelism) {
+    throw new Error('argon2: bad memoryKiB');
+  }
   if (salt.length < 8) throw new Error('argon2: salt shorter than 8 bytes');
 
   const lanes = parallelism;

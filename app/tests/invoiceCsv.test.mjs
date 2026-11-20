@@ -147,6 +147,26 @@ test('a negative amount is a number, not a formula, so it is left alone', () => 
   assert.equal(asText(csvBytes(['payee'], [['-5']])).split('\r\n')[1], "'-5");
 });
 
+test('a hostile header is made inert too, not only the body', () => {
+  // The guard used to cover `rows` alone, leaving the header row as the one live
+  // formula in the file. Both lists are static today; this keeps the next
+  // data-driven heading safe.
+  const raw = asText(csvBytes(['=cmd|calc'], [['ok']]));
+  const header = raw.split('\r\n')[0];
+  assert.equal(header.replace(/^"/, '')[0], "'", 'the heading must be guarded');
+});
+
+test('a non-string that stringifies to a formula is guarded, not passed through', () => {
+  // `spreadsheetSafe` used to return anything that was not a primitive string
+  // untouched, and `csvCell` then stringified it — so an array or a boxed String
+  // reached the sheet live. The check now runs on the text the sheet will read.
+  const hostile = [['=1+1'], { toString: () => '=1+1' }, new String('=1+1')];
+  for (const value of hostile) {
+    const cell = asText(csvBytes(['payee'], [[value]])).split('\r\n')[1];
+    assert.equal(cell.replace(/^"/, '')[0], "'", `no leading apostrophe for: ${String(value)}`);
+  }
+});
+
 test('the text form is not neutralised, because it round-trips through the reader', () => {
   assert.equal(csvText(['payee'], [['=SUM(A1)']]), 'payee\n=SUM(A1)\n');
 });

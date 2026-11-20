@@ -48,6 +48,15 @@ export const BACKUP_FORMAT = 1;
     build keeps restoring. */
 export const BACKUP_FORMAT_ENCRYPTED = 2;
 
+/** The largest file this app will parse as a backup, in characters of text.
+
+    A cap exists because `JSON.parse` runs before any validation and the whole
+    text is held twice (the string and the parsed tree), so a huge file stalls or
+    kills the tab before the app can say why. A real backup is one person's
+    ledger — the demo's own is a few hundred kilobytes — so 64 MB is far above any
+    legitimate file and far below what would exhaust a phone. */
+export const MAX_BACKUP_CHARS = 64 * 1024 * 1024;
+
 export interface BackupEnvelope {
   app: 'Allfold';
   kind: typeof BACKUP_KIND;
@@ -129,6 +138,9 @@ export type ReadBackupResult =
     payload goes through `parseStored`, the same validator the app applies to its
     own stored blob, so a backup is held to the standard the app already trusts. */
 export function readBackup(text: string): ReadBackupResult {
+  if (text.length > MAX_BACKUP_CHARS) {
+    return { ok: false, error: 'That file is too large to be an Allfold backup.' };
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -211,6 +223,9 @@ export type BackupKind =
   | { kind: 'invalid'; error: string };
 
 export function inspectBackup(text: string): BackupKind {
+  if (text.length > MAX_BACKUP_CHARS) {
+    return { kind: 'invalid', error: 'That file is too large to be an Allfold backup.' };
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -260,7 +275,9 @@ export async function readEncryptedBackup(
 
   let plain: string;
   try {
-    const bytes = await decrypt(dataKey, fromBase64(env.ciphertext), backupAad(env.savedAt));
+    // `kind.savedAt` is the inspected string, so a non-string `savedAt` cannot
+    // reach the AAD as `"undefined"` and quietly change what is authenticated.
+    const bytes = await decrypt(dataKey, fromBase64(env.ciphertext), backupAad(kind.savedAt));
     plain = new TextDecoder().decode(bytes);
   } catch {
     // The key was right but the bytes were altered — or the file is damaged.

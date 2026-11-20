@@ -15,7 +15,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  backupSample, importSamples, sampleCsv, sampleJson, sampleOfx, sampleQif, sampleXlsx,
+  backupSample, importSamples, sampleCsv, sampleJson, sampleOfx, sampleQif, sampleXlsx, xmlEscape,
 } from '../src/logic/samples.ts';
 import {
   buildImport, buildImportFromOfx, buildImportFromQif, detectFormat, guessMapping,
@@ -120,4 +120,17 @@ test('the backup sample restores as a backup', () => {
   const result = readBackup(new TextDecoder().decode(sample.bytes));
   assert.equal(result.ok, true, result.ok ? '' : result.error);
   assert.ok(result.ok && result.data.wallets.length > 0, 'the sample backup holds a real ledger');
+});
+
+test('the workbook writer escapes XML in shared-string text', async () => {
+  // The sample's strings are literals today, but the data this template is
+  // pointed at is not XML-safe — the demo ledger holds `Stocks & Shares` and
+  // `Vanguard S&P 500 (Dist)`. An unescaped `&` makes the part not well-formed
+  // and Excel refuses the file; `</t></si>` would inject structure into it.
+  assert.equal(xmlEscape('Stocks & Shares'), 'Stocks &amp; Shares');
+  assert.equal(xmlEscape('a <b> c'), 'a &lt;b&gt; c');
+  assert.equal(xmlEscape('"q" \'a\''), '&quot;q&quot; &apos;a&apos;');
+  // Escaped once, not twice: the ampersand of an entity is itself escaped first.
+  assert.equal(xmlEscape('&amp;'), '&amp;amp;');
+  assert.equal(xmlEscape('plain text'), 'plain text');
 });

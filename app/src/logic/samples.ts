@@ -40,6 +40,22 @@ export interface SampleFile {
 
 const enc = new TextEncoder();
 
+/** Escape text for an XML part.
+
+    The workbook sample writes `<si><t>` text and a `name="…"` attribute by hand,
+    and the data it is pointed at is not XML-safe — the demo ledger alone holds
+    `Stocks & Shares` and `Vanguard S&P 500 (Dist)`. An unescaped `&` makes the
+    part not well-formed and Excel refuses the file; a payee holding `</t></si>`
+    would inject structure into it. */
+export function xmlEscape(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 /** The MIME a sample is served as, so a downloaded workbook is not mistaken for
     a text file by the browser. Only the workbook differs; the rest are text. */
 export function sampleMime(format: SampleFile['format']): string {
@@ -300,7 +316,7 @@ export async function sampleXlsx(): Promise<Uint8Array> {
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
     '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
     '</Relationships>';
-  const sst = `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${shared.map((t) => `<si><t>${t}</t></si>`).join('')}</sst>`;
+  const sst = `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${shared.map((t) => `<si><t>${xmlEscape(t)}</t></si>`).join('')}</sst>`;
   // Style 1 is builtin id 14, a date, so a serial in that style reads as a date.
   const styles = '<styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>';
 

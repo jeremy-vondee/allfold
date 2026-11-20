@@ -50,15 +50,24 @@ const FORMULA_START = /^[=+\-@\t\r\n]/;
     formula otherwise, and it is reachable: the value arrives from imported data,
     which is attacker-influenced by definition. A leading apostrophe is the
     spreadsheet's own "this is text" marker, so the cell displays the value and
-    evaluates nothing.
+    evaluates nothing. */
+function guardText(text: string): string {
+  return FORMULA_START.test(text) ? `'${text}` : text;
+}
+
+/** One cell, guarded unless it is a number.
 
     Only strings are touched. A negative amount is a *number* and a value, not a
-    formula, so `amount: -5` stays `-5` while the string `"-5"` is made inert. */
+    formula, so `amount: -5` stays `-5` while the string `"-5"` is made inert.
+    The check runs on the text a spreadsheet will read, so a value that is not a
+    primitive string but stringifies to a formula — an array, a boxed String — is
+    caught too. */
 function spreadsheetSafe(
   value: string | number | undefined | null,
 ): string | number | undefined | null {
-  if (typeof value !== 'string') return value;
-  return FORMULA_START.test(value) ? `'${value}` : value;
+  if (value === undefined || value === null) return value;
+  if (typeof value === 'number') return value;
+  return guardText(String(value));
 }
 
 /** One row, cells joined with the delimiter. */
@@ -93,7 +102,15 @@ export function csvBytes(
   rows: readonly (readonly (string | number | undefined | null)[])[],
   delimiter = ',',
 ): Uint8Array {
-  const safe = rows.map((r) => r.map(spreadsheetSafe));
-  const body = csvText(headers, safe, delimiter).replace(/\n/g, '\r\n');
+  // The header row is guarded too: a heading is text a spreadsheet reads, and
+  // sanitising only the body left exactly one live formula at the top of the
+  // file. Both lists are static today, so this is a guard against a future
+  // data-driven heading, not a current hole. Headers are typed `string`, so they
+  // take the text guard directly.
+  const body = csvText(
+    headers.map(guardText),
+    rows.map((r) => r.map(spreadsheetSafe)),
+    delimiter,
+  ).replace(/\n/g, '\r\n');
   return new TextEncoder().encode(body);
 }
