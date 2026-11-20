@@ -88,7 +88,17 @@ export function WalletsScreen() {
       {/* The sample data is labelled, not hidden. A first-time user must never
           wonder whether £31k of invented balances is their money. Dismissible,
           because once read it is noise — but it says the truth until then. */}
-      {app.seeded && !app.demoDismissed ? (
+      {app.lostData ? (
+        <View style={[s.demoBanner, { backgroundColor: p.surface2, borderColor: p.neg }]}>
+          <View style={s.demoMeta}>
+            <Text style={[s.demoTitle, { color: p.neg }]}>Your saved data could not be read</Text>
+            <Text style={[s.demoSub, { color: p.text2 }]}>
+              The ledger stored on this device was damaged, so the sample is showing
+              instead. Restore a backup to get your data back.
+            </Text>
+          </View>
+        </View>
+      ) : app.seeded && !app.demoDismissed ? (
         <View style={[s.demoBanner, { backgroundColor: p.accentSoft, borderColor: p.accent }]}>
           <View style={s.demoMeta}>
             <Text style={[s.demoTitle, { color: p.text }]}>Sample data</Text>

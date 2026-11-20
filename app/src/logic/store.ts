@@ -988,7 +988,8 @@ export function starterData(): LoadedData {
 export function loadData(
   store: KeyValueStore,
   fallback: CurrencyCode = 'GBP',
-): { data: LoadedData; seeded: boolean } {
+): { data: LoadedData; seeded: boolean; lost: boolean } {
+  const raw = store.get(DATA_KEY);
   const parsed = parseStored(readJson<unknown>(store, DATA_KEY, null));
   // A valid blob is honoured even when it is empty: an empty ledger is a state
   // the user can reach on purpose, and re-seeding it would make their deletions
@@ -1011,22 +1012,25 @@ export function loadData(
     return {
       data: { ...data, wallets: migrated.wallets, accounts: migrated.accounts, categories },
       seeded: false,
+      lost: false,
     };
   }
   const data = seedData();
   // Write the seed back, so the first run is persisted and the next load is a
   // real read. A failed write is not fatal — the session works from memory.
   writeJson(store, DATA_KEY, toStored(data));
-  return { data, seeded: true };
+  // A blob that was *there* and would not parse means the user's ledger was lost
+  // and the seed is standing in for it. That is different from a first run, and
+  // the screen has to say so rather than quietly showing invented balances.
+  return { data, seeded: true, lost: raw !== null && raw !== '' };
 }
 
 /** Start a fresh ledger and persist it, so a first run that chose "start fresh"
     does not reseed on the next load. Carries the core category labels — see
     `starterData`. */
-export function startEmpty(store: KeyValueStore): LoadedData {
+export function startEmpty(store: KeyValueStore): { data: LoadedData; saved: boolean } {
   const data = starterData();
-  writeJson(store, DATA_KEY, toStored(data));
-  return data;
+  return { data, saved: writeJson(store, DATA_KEY, toStored(data)) };
 }
 
 /** Persist the dataset. Returns false if the store rejected it. */
@@ -1061,12 +1065,15 @@ export function applySave(
   return result;
 }
 
-/** Erase the stored dataset, so the next load reseeds. */
-export function clearData(store: KeyValueStore): void {
+/** Erase the stored dataset, so the next load reseeds. Returns false when the
+    store refused the write — a clear that silently did nothing would leave the
+    user's data on disk after they asked for it gone. */
+export function clearData(store: KeyValueStore): boolean {
   try {
     store.set(DATA_KEY, '');
+    return true;
   } catch {
-    /* a store that cannot be written cannot be cleared; nothing to do */
+    return false;
   }
 }
 

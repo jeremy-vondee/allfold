@@ -161,13 +161,20 @@ interface AppState {
       install that has not yet chosen to start empty. Drives the Wallets banner
       that says the figures are not the user's. */
   seeded: boolean;
+
+  /** A stored ledger existed but could not be read, so the sample is standing in
+      for it. The Wallets banner says so, and nothing is written over the bad blob
+      until the user acts. */
+  lostData: boolean;
   /** True once the user has dismissed the sample-data banner, so it does not
       nag on every launch. Persisted. */
   demoDismissed: boolean;
   dismissDemo: () => void;
   /** Replace the sample data with an empty ledger, keeping the currency
       preferences. The "start fresh" path from the banner and from Settings. */
-  startEmpty: () => void;
+  /** Start a fresh, empty ledger. Returns false when the write was refused, so
+      the caller can say the ledger was not replaced. */
+  startEmpty: () => boolean;
 
   /** The reason a change could not be written to the device, or null. Set only
       when the write itself failed (a full quota, a read-only store), never for an
@@ -274,14 +281,17 @@ interface AppState {
   addGoalContribution: (input: GoalContributionInput) => Result;
   deleteGoalContribution: (id: string) => Result;
 
-  /** Erase all stored data and reload the seed. */
-  resetData: () => void;
+  /** Erase all stored data and reload the seed. Returns false when the erase was
+      refused, so the caller does not claim data is gone when it is not. */
+  resetData: () => boolean;
 
   /** Replace everything on this device with a dataset read from a backup file.
       Unlike the mutation setters this is not a merge — a restore *is* the new
       ledger — so it writes through directly rather than going through `apply`,
-      and marks the data as the user's own so the sample banner does not show. */
-  restoreData: (data: LoadedData) => void;
+      and marks the data as the user's own so the sample banner does not show.
+      Returns false when the write was refused, so the screen can say the restore
+      did not happen rather than claiming it did. */
+  restoreData: (data: LoadedData) => boolean;
 
   /** The currency the user thinks in. Exactly one, always. Wallets and the hero
       total use it. */
@@ -350,6 +360,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const initial = useMemo(() => loadData(kv, initialPrimary), [kv, initialPrimary]);
   const [loaded, setLoaded] = useState<LoadedData>(initial.data);
   const [seeded, setSeeded] = useState(initial.seeded);
+  // True when a stored ledger existed but could not be read, so the seed is
+  // standing in for data the user had. The banner says so rather than pretending
+  // the sample is what they left behind.
+  const [lostData, setLostData] = useState(initial.lost);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [rates, setRates] = useState<Rates>(() => seedRates());
@@ -428,10 +442,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       .then((r) => {
         if (cancelled) return;
         setRates(r);
-        setRatesError(r.source === 'seed' ? 'Could not reach the exchange rate service.' : null);
+        setRatesError(r.source === 'seed' ? 'Could not reach the rate service.' : null);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setRatesError(e instanceof Error ? e.message : 'The exchange rates could not be updated.');
+        if (!cancelled) setRatesError(e instanceof Error ? e.message : 'Rates could not be updated.');
       })
       .finally(() => {
         if (cancelled) return;
@@ -550,7 +564,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         if (cancelled) return;
         // Keep the previous batch: an old price beats no price, and its age is
         // carried with it so the UI can say so.
-        setQuotesError(e instanceof Error ? e.message : 'The prices could not be updated.');
+        setQuotesError(e instanceof Error ? e.message : 'Prices could not be updated.');
       })
       .finally(() => {
         if (!cancelled) setLoadingQuotes(false);
@@ -795,6 +809,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     seeded,
 
+    lostData,
+
     demoDismissed,
     dismissDemo: () => {
       setDemoDismissed(true);
@@ -803,9 +819,12 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     startEmpty: () => {
       // The sample is replaced by a valid empty ledger and written straight
       // back, so it cannot reappear on the next load (see store.parseStored).
-      const empty = startEmptyOp(kv);
-      setLoaded(empty);
+      const { data, saved } = startEmptyOp(kv);
+      if (!saved) return false;
+      setLoaded(data);
       setSeeded(false);
+      setLostData(false);
+      return true;
     },
 
     saveError,
@@ -878,14 +897,16 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     deleteGoalContribution: (id) => apply((d) => deleteGoalContributionOp(d, id)),
 
     resetData: () => {
-      clearData(kv);
+      if (!clearData(kv)) return false;
       const fresh = loadData(kv, primaryCurrency);
       setLoaded(fresh.data);
       setSeeded(true);
+      setLostData(false);
       // The sample is back on screen, so the banner that labels it should show
       // again even if it was dismissed before.
       setDemoDismissed(false);
       kv.set(K.demoDismissed, '0');
+      return true;
     },
 
     restoreData: (data) => {
@@ -893,13 +914,15 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       // the screen showing a ledger that is not saved anywhere. `saveData`
       // returns false rather than throwing, so a failed restore leaves the
       // dataset exactly as it was.
-      if (!saveData(kv, data)) return;
+      if (!saveData(kv, data)) return false;
       setLoaded(data);
+      setLostData(false);
       // A restored ledger is the user's own data, whatever the sample banner said
       // before; the sample is no longer on screen.
       setSeeded(false);
       setDemoDismissed(true);
       kv.set(K.demoDismissed, '1');
+      return true;
     },
 
     primaryCurrency,
@@ -936,7 +959,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       // sample, so a brand-new user is never shown invented balances as if they
       // were theirs.
       if (!sample) {
-        const empty = startEmptyOp(kv);
+        const { data: empty } = startEmptyOp(kv);
         setLoaded(empty);
         setSeeded(false);
       }

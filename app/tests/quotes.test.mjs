@@ -62,8 +62,8 @@ test('an error body throws rather than reading as a price of nothing', () => {
 });
 
 test('a quote with no price throws', () => {
-  assert.throws(() => parseQuoteResponse({ symbol: 'X', close: '' }, 'X'), /no price/);
-  assert.throws(() => parseQuoteResponse({ symbol: 'X', close: '0' }, 'X'), /no price/);
+  assert.throws(() => parseQuoteResponse({ symbol: 'X', close: '' }, 'X'), /No price/);
+  assert.throws(() => parseQuoteResponse({ symbol: 'X', close: '0' }, 'X'), /No price/);
 });
 
 test('a missing previous close is undefined, not zero', () => {
@@ -154,12 +154,12 @@ test('a failed batch keeps the symbols it could price', async () => {
 test('a batch where nothing priced throws rather than returning an empty bag', async () => {
   const fake = async () =>
     new Response(JSON.stringify({ code: 401, status: 'error', message: 'bad key' }), { status: 200 });
-  await assert.rejects(() => fetchQuotes(['AAPL'], 'bad', fake, 'https://x'), /no prices for these holdings/);
+  await assert.rejects(() => fetchQuotes(['AAPL'], 'bad', fake, 'https://x'), /no prices/);
 });
 
 test('an HTTP failure is reported, not swallowed', async () => {
   const fake = async () => new Response('nope', { status: 429 });
-  await assert.rejects(() => fetchQuotes(['AAPL'], 'k', fake, 'https://x'), /no prices for these holdings/);
+  await assert.rejects(() => fetchQuotes(['AAPL'], 'k', fake, 'https://x'), /no prices/);
 });
 
 test('staleness and age read like the rate ones', () => {

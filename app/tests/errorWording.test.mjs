@@ -90,6 +90,21 @@ test('every user-facing error message reads as a sentence', () => {
   assert.deepEqual(offenders, [], `messages that are not sentences:\n  ${offenders.join('\n  ')}`);
 });
 
+test('a user-facing error message stays short enough to read on a phone', () => {
+  // Brevity is part of being readable: a message that wraps to four lines in a
+  // sheet is not read at all. 72 characters is the width of the lock screen's
+  // error line at the default type scale, so anything longer wraps.
+  const MAX = 72;
+  const offenders = [];
+  for (const file of USER_FACING) {
+    for (const msg of errorMessages(file)) {
+      // `${...}` was already collapsed to `…`, so a length is comparable.
+      if (msg.length > MAX) offenders.push(`${file}: ${msg.length} chars — "${msg}"`);
+    }
+  }
+  assert.deepEqual(offenders, [], `messages too long to read on a phone (max ${MAX}):\n  ${offenders.join('\n  ')}`);
+});
+
 test('a screen never re-adds a technical prefix to an error it shows', () => {
   // The other half of the bug: even a clean message is undone by a wrapper that
   // prints the error class, a module tag or the raw object.

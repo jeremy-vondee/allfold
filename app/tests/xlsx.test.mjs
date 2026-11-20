@@ -345,7 +345,7 @@ test('unzip refuses a part whose declared size is past the cap', async () => {
   const eocd = bytes.length - 22;
   const cdOffset = dv.getUint32(eocd + 16, true);
   dv.setUint32(cdOffset + 24, 0x7fffffff, true);
-  await assert.rejects(() => unzip(bytes), /too large to open/);
+  await assert.rejects(() => unzip(bytes), /too large/);
 });
 
 test('unzip refuses a deflated part that inflates past the cap', async () => {
@@ -353,7 +353,7 @@ test('unzip refuses a deflated part that inflates past the cap', async () => {
   // cap. The ceiling is hit while reading, so the whole thing is never built.
   const bomb = new Uint8Array(80 * 1024 * 1024).fill(65);
   const bytes = await zipEntries([{ name: 'xl/worksheets/sheet1.xml', data: bomb }]);
-  await assert.rejects(() => unzip(bytes), /too large to open/);
+  await assert.rejects(() => unzip(bytes), /too large/);
 });
 
 test('unzip refuses an archive whose parts sum past the archive cap', async () => {
@@ -364,7 +364,7 @@ test('unzip refuses an archive whose parts sum past the archive cap', async () =
   const part = new Uint8Array(48 * 1024 * 1024).fill(66);
   const entries = [0, 1, 2].map((i) => ({ name: `xl/part${i}.xml`, data: part }));
   const bytes = await zipEntries(entries);
-  await assert.rejects(() => unzip(bytes), /too large to open/);
+  await assert.rejects(() => unzip(bytes), /too large/);
 });
 
 test('readWorkbook refuses an archive with too many parts', async () => {

@@ -107,7 +107,7 @@ function fromBase64OrNull(text: string): Uint8Array | null {
 function subtle(): SubtleCrypto {
   const c = (globalThis as { crypto?: Crypto }).crypto;
   if (!c?.subtle) {
-    throw new Error('This device cannot encrypt your data, so syncing is not available here.');
+    throw new Error('This device cannot encrypt data, so sync is unavailable.');
   }
   return c.subtle;
 }
@@ -118,7 +118,7 @@ export function randomBytes(n: number): Uint8Array {
   const out = new Uint8Array(n);
   const c = (globalThis as { crypto?: Crypto }).crypto;
   if (!c?.getRandomValues) {
-    throw new Error('This device cannot make the secure random numbers syncing needs, so syncing is not available here.');
+    throw new Error('This device cannot make secure random numbers, so sync is unavailable.');
   }
   c.getRandomValues(out);
   return out;
@@ -165,7 +165,7 @@ export async function decrypt(
   sealed: Uint8Array,
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
-  if (sealed.length <= NONCE_BYTES) throw new Error('This encrypted data is incomplete, so it cannot be opened.');
+  if (sealed.length <= NONCE_BYTES) throw new Error('This data is incomplete, so it cannot be opened.');
   const nonce = sealed.subarray(0, NONCE_BYTES);
   const ct = sealed.subarray(NONCE_BYTES);
   const params: AesGcmParams = {
@@ -233,7 +233,7 @@ function assertUsableParams(params: VaultRecord['kdfParams']): void {
       throw new Error('This vault is damaged, so it cannot be opened.');
     }
     if (value > KDF_LIMITS[name]) {
-      throw new Error('This vault asks for more work than the app allows, so it cannot be opened.');
+      throw new Error('This vault is damaged, so it cannot be opened.');
     }
   };
   check('memoryKiB', 8);
@@ -244,7 +244,7 @@ function assertUsableParams(params: VaultRecord['kdfParams']): void {
     throw new Error('This vault is damaged, so it cannot be opened.');
   }
   if (params.memoryKiB * params.iterations > KDF_LIMITS.maxWork) {
-    throw new Error('This vault asks for more work than the app allows, so it cannot be opened.');
+    throw new Error('This vault is damaged, so it cannot be opened.');
   }
   if (typeof params.salt !== 'string' || fromBase64OrNull(params.salt)?.length !== 16) {
     throw new Error('This vault is damaged, so it cannot be opened.');
@@ -288,7 +288,7 @@ export const MIN_PASSPHRASE_LENGTH = 8;
     show as-is. */
 function assertUsablePassphrase(passphrase: string): void {
   if (passphrase.length < MIN_PASSPHRASE_LENGTH) {
-    throw new Error(`Your passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters.`);
+    throw new Error(`Use at least ${MIN_PASSPHRASE_LENGTH} characters.`);
   }
 }
 
@@ -335,21 +335,21 @@ export async function createVault(
     passphrase give the same clear error rather than different crashes. */
 export async function unlockVault(vault: VaultRecord, passphrase: string): Promise<Uint8Array> {
   if (vault.kdf !== KDF_ALGORITHM) {
-    throw new Error('This backup or vault was made by a newer version of Allfold, so this version cannot open it.');
+    throw new Error('This file needs a newer Allfold. Update the app to open it.');
   }
   const kek = await deriveKey(passphrase, vault.kdfParams);
   let dataKey: Uint8Array;
   try {
     dataKey = await decrypt(kek, fromBase64(vault.wrappedKey));
   } catch {
-    throw new Error('That passphrase is not correct. Check it and try again.');
+    throw new Error('That passphrase is not correct. Try again.');
   } finally {
     kek.fill(0);
   }
   try {
     await decrypt(dataKey, fromBase64(vault.check));
   } catch {
-    throw new Error('This vault is damaged, so it cannot be opened. Restore a backup instead.');
+    throw new Error('This vault is damaged. Restore a backup.');
   }
   return dataKey;
 }
@@ -393,7 +393,7 @@ export async function rewrapVault(
     the same bytes. `baseSeq` is a non-negative integer below 2^53. */
 function baseSeqAad(baseSeq: number): Uint8Array {
   if (!Number.isInteger(baseSeq) || baseSeq < 0) {
-    throw new Error('This encrypted data is incomplete, so it cannot be opened.');
+    throw new Error('This data is incomplete, so it cannot be opened.');
   }
   const aad = new Uint8Array(8);
   new DataView(aad.buffer).setBigUint64(0, BigInt(baseSeq), false);

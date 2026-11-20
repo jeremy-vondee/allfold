@@ -98,7 +98,7 @@ async function inflateRaw(raw: Uint8Array, limit: number): Promise<Uint8Array> {
       total += value.length;
       if (total > limit) {
         await reader.cancel();
-        throw new Error('This workbook has a part that is too large to open.');
+        throw new Error('This workbook has a part that is too large.');
       }
       chunks.push(value);
     }
@@ -126,7 +126,7 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
   if (eocd < 0) throw new Error('This file is not an Excel workbook.');
 
   const count = u16(dv, eocd + 10);
-  if (count > MAX_ENTRIES) throw new Error('This workbook has too many parts to open.');
+  if (count > MAX_ENTRIES) throw new Error('This workbook has too many parts.');
   let p = u32(dv, eocd + 16); // offset of the first central-directory entry
   const dec = new TextDecoder('utf-8');
   const out = new Map<string, Uint8Array>();
@@ -159,10 +159,10 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
     // total inside `inflateRaw` is the honest one, against a header that lies.
     // A stored part inflates to its own length, so it is charged directly.
     if (method === 0 && archiveTotal + raw.length > MAX_ARCHIVE_BYTES) {
-      throw new Error('This workbook is too large to open.');
+      throw new Error('This workbook is too large.');
     }
     if (method === 8 && (uncompSize > MAX_INFLATED_BYTES || archiveTotal + uncompSize > MAX_ARCHIVE_BYTES)) {
-      throw new Error('This workbook has a part that is too large to open.');
+      throw new Error('This workbook has a part that is too large.');
     }
 
     if (method === 0) out.set(name, raw);

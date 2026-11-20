@@ -133,7 +133,7 @@ test('a legacy value is sealed by setup, so the migration path needs no lazy rea
 test('writing a sealed value while locked is refused, not silently dropped', async () => {
   const { s } = await opened();
   s.lock();
-  assert.throws(() => s.store.set(DATA, '{}'), /Unlock the app before saving/);
+  assert.throws(() => s.store.set(DATA, '{}'), /Unlock the app first/);
 });
 
 test('hasVault tells a fresh device from one with a passphrase', async () => {

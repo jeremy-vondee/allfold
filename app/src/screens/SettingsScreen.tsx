@@ -518,10 +518,11 @@ function DangerRow({
   title: string;
   sub: string;
   confirmLabel: string;
-  onConfirm: () => void;
+  onConfirm: () => boolean;
 }) {
   const { palette: p } = useTheme();
   const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   if (confirming) {
     return (
@@ -529,6 +530,11 @@ function DangerRow({
         <Text style={[s.pickSub, { color: p.text2 }]}>
           {title} — this cannot be undone.
         </Text>
+        {failed ? (
+          <Text style={[s.pickSub, { color: p.neg, marginTop: 8 }]}>
+            Could not do that. Storage is full or locked.
+          </Text>
+        ) : null}
         <View style={s.confirmRow}>
           <View style={{ flex: 1 }}>
             <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
@@ -539,7 +545,7 @@ function DangerRow({
               variant="danger"
               onPress={() => {
                 setConfirming(false);
-                onConfirm();
+                setFailed(!onConfirm());
               }}
             />
           </View>
@@ -550,7 +556,10 @@ function DangerRow({
 
   return (
     <Pressable
-      onPress={() => setConfirming(true)}
+      onPress={() => {
+        setFailed(false);
+        setConfirming(true);
+      }}
       accessibilityRole="button"
       accessibilityLabel={title}
       style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border, marginTop: 12 }]}

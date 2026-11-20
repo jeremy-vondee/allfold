@@ -189,7 +189,11 @@ export function BackupScreen() {
 
   const restore = () => {
     if (!picked) return;
-    app.restoreData(picked.data);
+    // A refused write means nothing changed, so the screen must not say it did.
+    if (!app.restoreData(picked.data)) {
+      setError('Could not restore. Storage is full or locked.');
+      return;
+    }
     setRestored(true);
     setPicked(null);
   };

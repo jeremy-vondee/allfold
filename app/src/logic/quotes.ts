@@ -203,7 +203,7 @@ export function parseQuoteResponse(json: unknown, symbol: string, now: number = 
   }
   const price = num(d.close);
   if (price === undefined || price <= 0) {
-    throw new Error(`The price service has no price for ${symbol}.`);
+    throw new Error(`No price for ${symbol}.`);
   }
   const previousClose = num(d.previous_close);
   // Prefer the provider's own quote time: it is when the price was set, which is
@@ -377,7 +377,7 @@ export async function fetchQuotes(
   const bySymbol: Record<string, Quote> = {};
   for (const q of results) if (q) bySymbol[q.symbol] = q;
   if (Object.keys(bySymbol).length === 0) {
-    throw new Error('The price service returned no prices for these holdings.');
+    throw new Error('The price service returned no prices.');
   }
   return { bySymbol, fetchedAt: now, source: 'twelvedata' };
 }

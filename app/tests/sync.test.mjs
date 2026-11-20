@@ -66,7 +66,7 @@ test('a vault from a KDF this build does not know is refused, not guessed at', a
   const { vault } = await createVault('password one', FAST);
   await assert.rejects(
     () => unlockVault({ ...vault, kdf: 'scrypt' }, 'password one'),
-    /cannot open/,
+    /open it/,
   );
 });
 
@@ -355,7 +355,7 @@ test('a vault demanding absurd KDF parameters is refused, not attempted', async 
     const t0 = Date.now();
     await assert.rejects(
       () => deriveKey('passphrase', { ...params, salt }),
-      /damaged|more work than the app allows/,
+      /damaged/,
       label,
     );
     const elapsed = Date.now() - t0;
@@ -374,7 +374,7 @@ test('unlockVault refuses a hostile record before deriving anything', async () =
     createdAt: '2026-01-01T00:00:00Z',
   };
   const t0 = Date.now();
-  await assert.rejects(() => unlockVault(evil, 'any passphrase'), /more work than the app allows|damaged|newer version/);
+  await assert.rejects(() => unlockVault(evil, 'any passphrase'), /damaged|newer version/);
   assert.ok(Date.now() - t0 < 250, 'the hostile record was worked on before being refused');
 });
 

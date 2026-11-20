@@ -163,7 +163,7 @@ export function secureStore(
         // Writing a sealed value while locked would have to either store it in
         // the clear or lose it; both are worse than refusing. Nothing in the app
         // writes the dataset before unlock.
-        throw new Error('Unlock the app before saving, so the data can be encrypted.');
+        throw new Error('Unlock the app first, so the data can be encrypted.');
       }
       plain.set(key, value);
       const key_ = dataKey;
@@ -201,7 +201,7 @@ export function secureStore(
       // would then seal as authentic. Refuse instead, so the tamper is visible
       // rather than laundered into ciphertext.
       if (!isSealed(raw)) {
-        if (hasVault()) throw new Error('Some of your saved data was changed outside Allfold, so it cannot be opened.');
+        if (hasVault()) throw new Error('Your saved data was changed outside Allfold, so it cannot be opened.');
         plain.set(name, raw);
         continue;
       }
@@ -233,7 +233,7 @@ export function secureStore(
     },
     async unlock(passphrase) {
       const vault = readVault();
-      if (!vault) throw new Error('There is no passphrase set on this device yet.');
+      if (!vault) throw new Error('No passphrase is set on this device yet.');
       const key = await unlockVault(vault, passphrase);
       await loadSealed(key);
       dataKey = key;
