@@ -16,6 +16,9 @@ import { memoryStore } from '../src/logic/storage.ts';
 import { secureStore, VAULT_KEY } from '../src/logic/secureStore.ts';
 import { createVault } from '../src/logic/vault.ts';
 import { loadData, startEmpty, DATA_KEY } from '../src/logic/store.ts';
+import {
+  DIAGNOSTICS_KEY, attachDiagnosticsStore, clearDiagnostics, diagnosticEntries, logDiagnostic,
+} from '../src/logic/diagnostics.ts';
 
 const PASS = 'correct horse battery staple';
 const FAST = { memoryKiB: 256, iterations: 1, parallelism: 1, hashLength: 32 };
@@ -26,6 +29,7 @@ function wipe(inner, secure) {
   inner.remove(VAULT_KEY);
   secure.lock();
   startEmpty(inner);
+  clearDiagnostics();
 }
 
 async function withVault() {
@@ -113,4 +117,19 @@ test('the notice says what happened, why, and what to do next', () => {
   assert.match(body, /Ledger erased/, 'names the event');
   assert.match(body, /Too many wrong passphrases/, 'says why');
   assert.match(body, /Restore a backup/, 'says what to do next');
+});
+
+test('a wipe takes the diagnostics log with it', async () => {
+  // The log records what the previous session did, including the failures that
+  // led to the wipe. Leaving it behind would keep a trace of the ledger the wipe
+  // exists to destroy.
+  const { inner, secure } = await withVault();
+  attachDiagnosticsStore(inner);
+  logDiagnostic('vault', 'too many wrong passphrases');
+  assert.equal(diagnosticEntries().length, 1, 'it was recorded');
+
+  wipe(inner, secure);
+
+  assert.deepEqual(diagnosticEntries(), [], 'the log is empty in memory');
+  assert.deepEqual(JSON.parse(inner.get(DIAGNOSTICS_KEY)), [], 'and empty on disk');
 });

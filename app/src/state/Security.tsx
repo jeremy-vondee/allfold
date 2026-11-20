@@ -20,6 +20,7 @@ import { AppState as RNAppState } from 'react-native';
 
 import { shouldWipe } from '../logic/attempts';
 import { BOOTSTRAP_KEYS, secureStore, VAULT_KEY, type SecureStore } from '../logic/secureStore';
+import { clearDiagnostics } from '../logic/diagnostics';
 import { DATA_KEY, startEmpty } from '../logic/store';
 import { defaultStore } from '../logic/storageRuntime';
 import { readBool, type KeyValueStore } from '../logic/storage';
@@ -130,6 +131,10 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     inner.remove(VAULT_KEY);
     secure.lock();
     startEmpty(inner);
+    // The log records what the previous session did, including the failures that
+    // led here. An erase that left it behind would keep a trace of the ledger it
+    // just destroyed.
+    clearDiagnostics();
     setFailures(0);
     setEnabled(false);
     setStatus('unlocked');

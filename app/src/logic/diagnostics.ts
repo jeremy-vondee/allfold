@@ -17,9 +17,13 @@
      passphrase. A finance app's diagnostic log is the last place a figure should
      end up, and the last place a secret should.
 
-   The log lives in memory and is bounded, so a long session cannot grow it
-   without limit. It is not persisted: a reload starts clean, which also means a
-   crash's log is gone — the price of not writing app state on every error. */
+   The log is bounded, so a long session cannot grow it without limit. It is also
+   written through to storage, because the failures worth reading are the ones
+   that end in a reload or a crash — a log that dies with the tab cannot explain
+   either. `attachDiagnosticsStore` wires the writer once at startup; before that
+   the log is memory-only, which is what the tests use. */
+
+import { readJson, writeJson, type KeyValueStore } from './storage.ts';
 
 /** One recorded failure. `scope` is the module or job it came from, so a log can
     be read in order and still say where each line belongs. */
@@ -37,7 +41,48 @@ export interface DiagnosticEntry {
     and small enough to paste into a message. */
 export const MAX_DIAGNOSTICS = 200;
 
+/** Where the log is kept between launches. Its own key, not part of the
+    dataset: it is a diagnostic, not the user's money, and it must stay readable
+    when the ledger itself is what failed to load. */
+export const DIAGNOSTICS_KEY = 'allfold.diagnostics';
+
 let entries: DiagnosticEntry[] = [];
+let persist: ((list: DiagnosticEntry[]) => void) | null = null;
+/** Which store the log is attached to. Attaching twice would restore the stored
+    log over this session's entries, and `AppProvider` renders more than once. */
+let attachedTo: KeyValueStore | null = null;
+
+/** Point the log at storage, once, at startup.
+
+    Deliberately ambient, like `defaultShortNumbers` in `money.ts`: `logDiagnostic`
+    is called from modules that have no store and should not be given one, and
+    threading a writer through every call site would be worse than one attachment
+    at launch. Called before the first error can be recorded, so nothing is lost.
+
+    Idempotent for the same store, because it is called during render: a second
+    call would replace this session's lines with the stored ones. */
+export function attachDiagnosticsStore(store: KeyValueStore): void {
+  if (attachedTo === store) return;
+  attachedTo = store;
+  persist = (list) => writeJson(store, DIAGNOSTICS_KEY, list);
+  // A previous session's failures are the first thing worth reading, so they are
+  // restored rather than discarded on open.
+  const saved = readJson<unknown>(store, DIAGNOSTICS_KEY, []);
+  entries = readEntries(saved);
+}
+
+/** Read a stored log defensively. A hand-edited or truncated value costs the log
+    and nothing else — it must never stop the app from opening. */
+function readEntries(saved: unknown): DiagnosticEntry[] {
+  if (!Array.isArray(saved)) return [];
+  const valid = saved.filter((e): e is DiagnosticEntry =>
+    Boolean(e) && typeof e === 'object'
+    && typeof (e as DiagnosticEntry).at === 'string'
+    && typeof (e as DiagnosticEntry).scope === 'string'
+    && typeof (e as DiagnosticEntry).detail === 'string',
+  );
+  return valid.slice(-MAX_DIAGNOSTICS);
+}
 
 /** Record a failure's technical detail.
 
@@ -54,6 +99,9 @@ export function logDiagnostic(
   if (entries.length > MAX_DIAGNOSTICS) {
     entries = entries.slice(entries.length - MAX_DIAGNOSTICS);
   }
+  // A failed write costs the log and nothing else. Losing a diagnostic must never
+  // turn into a failure of its own — `writeJson` already swallows a full store.
+  persist?.(entries);
 }
 
 /** The log, oldest first. A copy, so a caller cannot edit the buffer. */
@@ -65,6 +113,7 @@ export function diagnosticEntries(): DiagnosticEntry[] {
     shared rather than having to reload the app. */
 export function clearDiagnostics(): void {
   entries = [];
+  persist?.(entries);
 }
 
 /** The log as plain text, one line per entry, ready to paste or save.

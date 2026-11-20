@@ -431,6 +431,13 @@ Two gotchas found while testing:
   `localStorage` (a memory store where the browser refuses it); a device uses
   SQLite. Metro picks the file, so callers import `defaultStore` and never ask
   which platform they are on — the same shape as `ratesRuntime`.
+- `src/logic/diagnostics.ts` — **the technical half of a failure.** A message on
+  screen has to fit on a phone, so it cannot also carry the HTTP status, the
+  symbol with no price or the archive part that was too large. Those go in
+  `Error.cause` and land here, under `allfold.diagnostics` (its own key, never
+  part of the dataset — the log must stay readable when the ledger is what failed
+  to load). Bounded at 200 lines, written through on every entry, and cleared by
+  the wipe. Read from Settings › DIAGNOSTICS, which saves it as a text file.
 - `src/logic/storageDb.ts` — the SQLite key/value store, pure: the handle is
   passed in, so it is tested against a fake (`tests/storageDb.test.mjs`) exactly as
   `ratesDb.ts` is. One `kv` table, `INSERT … ON CONFLICT DO UPDATE` for a write.
@@ -825,6 +832,16 @@ These have all bitten. Each cost real debugging time.
 
 ### Storage
 
+- **A failure's detail must survive the failure, and the log must never become
+  one.** Two rules, both learned the hard way. (1) `loadRates` used to catch the
+  feed error itself and return the seed, so the caller's `.catch` never fired and
+  an outage left no trace anywhere — the app said "offline estimate" and nobody
+  could say why. A deliberate fallback now reports *why* it fell back
+  (`onFailure` / `onSymbolFailure`). (2) The log is written through to storage,
+  because the failures worth reading are the ones that end in a reload or a
+  crash; but a failed write, a corrupt stored value or a full quota costs the log
+  and nothing else. Never let `logDiagnostic` throw, and never let
+  `attachDiagnosticsStore` refuse to open the app.
 - **A wipe writes an empty ledger; it never deletes the dataset.** `loadData`
   reads an absent key as a first run and writes the sample back, so a wipe that
   removed `allfold.data.v1` came back showing £21,544 of demo money — the exact

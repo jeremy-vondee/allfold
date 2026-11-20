@@ -15,7 +15,7 @@ import { AppState as NativeAppState } from 'react-native';
 import type { CurrencyCode } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
-import { logDiagnostic, technicalDetail } from '../logic/diagnostics';
+import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import { installRatesBackgroundTask, ratesCache } from '../logic/ratesRuntime';
 import {
@@ -350,6 +350,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // key. A `?? defaultStore()` fallback here would open a second, unsealed
   // backend, so there is deliberately no fallback to reach for.
   const kv = store;
+
+  // Before anything can fail, so a failure during load is recorded too. A second
+  // render is a no-op (see the function's note).
+  attachDiagnosticsStore(kv);
 
   // The user's primary currency, read before the data so a legacy blob with a
   // wallet missing its currency is migrated onto the currency they actually use.
