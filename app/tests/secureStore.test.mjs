@@ -72,7 +72,7 @@ test('a wrong passphrase is refused and leaves the store locked', async () => {
   s.store.set(DATA, '{"version":1}');
   await s.flush();
   s.lock();
-  await assert.rejects(() => s.unlock('wrong passphrase'), /wrong passphrase/i);
+  await assert.rejects(() => s.unlock('wrong passphrase'), /passphrase is not correct/i);
   assert.equal(s.isLocked(), true);
   assert.equal(s.store.get(DATA), null);
 });
@@ -113,7 +113,7 @@ test('a sealed value that lost its seal under a vault is refused, not served', a
   const { vault } = await createVault(PASS, FAST);
   inner.set(VAULT_KEY, JSON.stringify(vault));
   inner.set(DATA, '{"version":1,"forged":true}');
-  await assert.rejects(() => s.unlock(PASS), /lost its seal/);
+  await assert.rejects(() => s.unlock(PASS), /changed outside Allfold/);
   // And nothing was served into the cache on the way out.
   assert.equal(s.store.get(DATA), null);
 });
@@ -133,7 +133,7 @@ test('a legacy value is sealed by setup, so the migration path needs no lazy rea
 test('writing a sealed value while locked is refused, not silently dropped', async () => {
   const { s } = await opened();
   s.lock();
-  assert.throws(() => s.store.set(DATA, '{}'), /while locked/);
+  assert.throws(() => s.store.set(DATA, '{}'), /Unlock the app before saving/);
 });
 
 test('hasVault tells a fresh device from one with a passphrase', async () => {

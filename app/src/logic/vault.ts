@@ -106,7 +106,9 @@ function fromBase64OrNull(text: string): Uint8Array | null {
     the envelope. */
 function subtle(): SubtleCrypto {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c?.subtle) throw new Error('sync: this platform has no WebCrypto');
+  if (!c?.subtle) {
+    throw new Error('This device cannot encrypt your data, so syncing is not available here.');
+  }
   return c.subtle;
 }
 
@@ -115,7 +117,9 @@ function subtle(): SubtleCrypto {
 export function randomBytes(n: number): Uint8Array {
   const out = new Uint8Array(n);
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c?.getRandomValues) throw new Error('sync: this platform has no CSPRNG');
+  if (!c?.getRandomValues) {
+    throw new Error('This device cannot make the secure random numbers syncing needs, so syncing is not available here.');
+  }
   c.getRandomValues(out);
   return out;
 }
@@ -161,7 +165,7 @@ export async function decrypt(
   sealed: Uint8Array,
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
-  if (sealed.length <= NONCE_BYTES) throw new Error('sync: ciphertext too short');
+  if (sealed.length <= NONCE_BYTES) throw new Error('This encrypted data is incomplete, so it cannot be opened.');
   const nonce = sealed.subarray(0, NONCE_BYTES);
   const ct = sealed.subarray(NONCE_BYTES);
   const params: AesGcmParams = {
@@ -226,10 +230,10 @@ function assertUsableParams(params: VaultRecord['kdfParams']): void {
   const check = (name: 'memoryKiB' | 'iterations' | 'parallelism' | 'hashLength', floor: number) => {
     const value: unknown = params[name];
     if (typeof value !== 'number' || !Number.isInteger(value) || value < floor) {
-      throw new Error(`sync: the vault's ${name} is not a valid number`);
+      throw new Error('This vault is damaged, so it cannot be opened.');
     }
     if (value > KDF_LIMITS[name]) {
-      throw new Error(`sync: the vault asks for more ${name} than this app allows`);
+      throw new Error('This vault asks for more work than the app allows, so it cannot be opened.');
     }
   };
   check('memoryKiB', 8);
@@ -237,13 +241,13 @@ function assertUsableParams(params: VaultRecord['kdfParams']): void {
   check('parallelism', 1);
   check('hashLength', 4);
   if (params.hashLength !== KDF_LIMITS.hashLength) {
-    throw new Error(`sync: a vault key must be ${KDF_LIMITS.hashLength} bytes`);
+    throw new Error('This vault is damaged, so it cannot be opened.');
   }
   if (params.memoryKiB * params.iterations > KDF_LIMITS.maxWork) {
-    throw new Error('sync: the vault asks for more work than this app allows');
+    throw new Error('This vault asks for more work than the app allows, so it cannot be opened.');
   }
   if (typeof params.salt !== 'string' || fromBase64OrNull(params.salt)?.length !== 16) {
-    throw new Error('sync: the vault\'s salt is not valid');
+    throw new Error('This vault is damaged, so it cannot be opened.');
   }
 }
 
@@ -284,7 +288,7 @@ export const MIN_PASSPHRASE_LENGTH = 8;
     show as-is. */
 function assertUsablePassphrase(passphrase: string): void {
   if (passphrase.length < MIN_PASSPHRASE_LENGTH) {
-    throw new Error(`sync: the passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters`);
+    throw new Error(`Your passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters.`);
   }
 }
 
@@ -331,21 +335,21 @@ export async function createVault(
     passphrase give the same clear error rather than different crashes. */
 export async function unlockVault(vault: VaultRecord, passphrase: string): Promise<Uint8Array> {
   if (vault.kdf !== KDF_ALGORITHM) {
-    throw new Error(`sync: this vault uses "${vault.kdf}", which this build cannot open`);
+    throw new Error('This backup or vault was made by a newer version of Allfold, so this version cannot open it.');
   }
   const kek = await deriveKey(passphrase, vault.kdfParams);
   let dataKey: Uint8Array;
   try {
     dataKey = await decrypt(kek, fromBase64(vault.wrappedKey));
   } catch {
-    throw new Error('sync: wrong passphrase');
+    throw new Error('That passphrase is not correct. Check it and try again.');
   } finally {
     kek.fill(0);
   }
   try {
     await decrypt(dataKey, fromBase64(vault.check));
   } catch {
-    throw new Error('sync: the vault is damaged');
+    throw new Error('This vault is damaged, so it cannot be opened. Restore a backup instead.');
   }
   return dataKey;
 }
@@ -389,7 +393,7 @@ export async function rewrapVault(
     the same bytes. `baseSeq` is a non-negative integer below 2^53. */
 function baseSeqAad(baseSeq: number): Uint8Array {
   if (!Number.isInteger(baseSeq) || baseSeq < 0) {
-    throw new Error('sync: baseSeq must be a non-negative integer');
+    throw new Error('This encrypted data is incomplete, so it cannot be opened.');
   }
   const aad = new Uint8Array(8);
   new DataView(aad.buffer).setBigUint64(0, BigInt(baseSeq), false);

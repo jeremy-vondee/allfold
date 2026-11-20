@@ -99,7 +99,7 @@ function stripKey(message: string): string {
 export function parseDividendsResponse(json: unknown, currency: CurrencyCode): Dividend[] {
   const d = json as TdDividends;
   if (!d || d.status === 'error' || d.code) {
-    throw new Error(d?.message ? stripKey(d.message) : 'Dividend feed returned an error');
+    throw new Error(d?.message ? stripKey(d.message) : 'The dividend service returned an error.');
   }
   const rows = Array.isArray(d.dividends) ? d.dividends : [];
   const out: Dividend[] = [];
@@ -130,7 +130,7 @@ export async function fetchDividends(
 ): Promise<Dividend[]> {
   const url = `${endpoint}/dividends?symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(apiKey)}`;
   const res = await fetchImpl(url);
-  if (!res.ok) throw new Error(`Dividend feed returned HTTP ${res.status}`);
+  if (!res.ok) throw new Error('The dividend service could not be reached.');
   return parseDividendsResponse(await res.json(), currency);
 }
 

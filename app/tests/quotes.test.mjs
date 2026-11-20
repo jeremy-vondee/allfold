@@ -154,12 +154,12 @@ test('a failed batch keeps the symbols it could price', async () => {
 test('a batch where nothing priced throws rather than returning an empty bag', async () => {
   const fake = async () =>
     new Response(JSON.stringify({ code: 401, status: 'error', message: 'bad key' }), { status: 200 });
-  await assert.rejects(() => fetchQuotes(['AAPL'], 'bad', fake, 'https://x'), /nothing for these symbols/);
+  await assert.rejects(() => fetchQuotes(['AAPL'], 'bad', fake, 'https://x'), /no prices for these holdings/);
 });
 
 test('an HTTP failure is reported, not swallowed', async () => {
   const fake = async () => new Response('nope', { status: 429 });
-  await assert.rejects(() => fetchQuotes(['AAPL'], 'k', fake, 'https://x'), /nothing for these symbols/);
+  await assert.rejects(() => fetchQuotes(['AAPL'], 'k', fake, 'https://x'), /no prices for these holdings/);
 });
 
 test('staleness and age read like the rate ones', () => {

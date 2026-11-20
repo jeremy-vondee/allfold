@@ -92,20 +92,20 @@ test('a feed with the wrong base is rejected rather than misread', () => {
   // If the base were GBP, every rate would be relative to the wrong pivot.
   assert.throws(
     () => parseRatesResponse({ ...FEED, base: 'GBP' }),
-    /expected USD/,
+    /unexpected currency/,
   );
 });
 
 test('a feed with no GBP leg is rejected rather than guessed', () => {
   assert.throws(
     () => parseRatesResponse({ ...FEED, rates: { USD: 1, EUR: 0.9 } }),
-    /no usable GBP leg/,
+    /no usable pound rate/,
   );
 });
 
 test('a non-OK HTTP response throws', async () => {
   const fakeFetch = async () => ({ ok: false, status: 503 });
-  await assert.rejects(() => fetchRates(fakeFetch), /HTTP 503/);
+  await assert.rejects(() => fetchRates(fakeFetch), /could not be reached/);
 });
 
 test('a seed rate is always stale, because it is not a quote', () => {

@@ -111,14 +111,14 @@ interface ErApiResponse {
 export function parseRatesResponse(json: unknown, now: number = Date.now()): Rates {
   const res = json as ErApiResponse;
   if (!res || res.error || !res.rates) {
-    throw new Error('Rate feed returned no usable rates');
+    throw new Error('The exchange rate service sent no usable rates.');
   }
   if (res.base && res.base !== 'USD') {
-    throw new Error(`Rate feed base is ${res.base}, expected USD`);
+    throw new Error('The exchange rate service sent rates in an unexpected currency.');
   }
   const usdToGbp = res.rates.GBP;
   if (typeof usdToGbp !== 'number' || usdToGbp <= 0) {
-    throw new Error('Rate feed has no usable GBP leg');
+    throw new Error('The exchange rate service sent no usable pound rate.');
   }
 
   const gbpPerUnit: Record<CurrencyCode, number> = { ...SEED_GBP_PER_UNIT };
@@ -191,7 +191,7 @@ export async function fetchRates(
   endpoint: string = RATES_ENDPOINT,
 ): Promise<Rates> {
   const res = await fetchImpl(endpoint);
-  if (!res.ok) throw new Error(`Rate feed returned HTTP ${res.status}`);
+  if (!res.ok) throw new Error('The exchange rate service could not be reached.');
   return parseRatesResponse(await res.json());
 }
 

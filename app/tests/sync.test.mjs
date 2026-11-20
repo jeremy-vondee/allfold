@@ -59,7 +59,7 @@ test('the vault does not contain the data key in the clear', async () => {
 
 test('a wrong passphrase is refused, and says so', async () => {
   const { vault } = await createVault('password right', FAST);
-  await assert.rejects(() => unlockVault(vault, 'password wrong'), /wrong passphrase/);
+  await assert.rejects(() => unlockVault(vault, 'password wrong'), /passphrase is not correct/);
 });
 
 test('a vault from a KDF this build does not know is refused, not guessed at', async () => {
@@ -103,7 +103,7 @@ test('a rewritten baseSeq fails to open, because the server must not be able to 
 test('a non-integer or negative baseSeq is refused rather than authenticated loosely', async () => {
   const { dataKey } = await createVault('password one', FAST);
   for (const bad of [-1, 1.5, NaN, Infinity]) {
-    await assert.rejects(() => sealBlob(dataKey, utf8('x'), bad), /baseSeq/);
+    await assert.rejects(() => sealBlob(dataKey, utf8('x'), bad), /incomplete/);
   }
 });
 
@@ -140,7 +140,7 @@ test('re-wrapping the passphrase keeps the data key, so old blobs still open', a
 
   const recovered = await unlockVault(rewrapped, 'new passphrase');
   assert.equal(toBase64(recovered), toBase64(dataKey));
-  await assert.rejects(() => unlockVault(rewrapped, 'old passphrase'), /wrong passphrase/);
+  await assert.rejects(() => unlockVault(rewrapped, 'old passphrase'), /passphrase is not correct/);
   // The point of re-wrapping rather than re-encrypting: the dataset is untouched.
   assert.equal(str(await openBlob(recovered, blob)), 'kept');
 });
@@ -149,7 +149,7 @@ test('a short ciphertext is rejected before it reaches the cipher', async () => 
   const { dataKey } = await createVault('password one', FAST);
   // Shorter than a nonce: there is nothing to decrypt, and this must not be
   // allowed to look like an empty plaintext.
-  await assert.rejects(() => openBlob(dataKey, { ciphertext: toBase64(randomBytes(8)), baseSeq: 1 }), /too short/);
+  await assert.rejects(() => openBlob(dataKey, { ciphertext: toBase64(randomBytes(8)), baseSeq: 1 }), /incomplete/);
 });
 
 test('raw encrypt/decrypt is the inverse, including an empty payload', async () => {
@@ -182,10 +182,10 @@ test('a vault cannot be created with KDF parameters the unlock path would refuse
   // `createVault` used to skip the check the unlock path runs, so a caller passing
   // overrides could mint a vault this build would then refuse to open, or one with
   // degenerate parameters. The same guard now runs on both paths.
-  await assert.rejects(() => createVault('a good passphrase', { ...FAST, memoryKiB: 4 }), /memoryKiB/);
-  await assert.rejects(() => createVault('a good passphrase', { ...FAST, memoryKiB: 0 }), /memoryKiB/);
-  await assert.rejects(() => createVault('a good passphrase', { ...FAST, iterations: 0 }), /iterations/);
-  await assert.rejects(() => createVault('a good passphrase', { ...FAST, hashLength: 16 }), /32 bytes/);
+  await assert.rejects(() => createVault('a good passphrase', { ...FAST, memoryKiB: 4 }), /damaged/);
+  await assert.rejects(() => createVault('a good passphrase', { ...FAST, memoryKiB: 0 }), /damaged/);
+  await assert.rejects(() => createVault('a good passphrase', { ...FAST, iterations: 0 }), /damaged/);
+  await assert.rejects(() => createVault('a good passphrase', { ...FAST, hashLength: 16 }), /damaged/);
   // The ordinary path is unaffected.
   const { vault } = await createVault('a good passphrase', FAST);
   assert.equal(vault.kdfParams.memoryKiB, FAST.memoryKiB);
@@ -355,7 +355,7 @@ test('a vault demanding absurd KDF parameters is refused, not attempted', async 
     const t0 = Date.now();
     await assert.rejects(
       () => deriveKey('passphrase', { ...params, salt }),
-      /sync:/,
+      /damaged|more work than the app allows/,
       label,
     );
     const elapsed = Date.now() - t0;
@@ -374,14 +374,14 @@ test('unlockVault refuses a hostile record before deriving anything', async () =
     createdAt: '2026-01-01T00:00:00Z',
   };
   const t0 = Date.now();
-  await assert.rejects(() => unlockVault(evil, 'any passphrase'), /sync:/);
+  await assert.rejects(() => unlockVault(evil, 'any passphrase'), /more work than the app allows|damaged|newer version/);
   assert.ok(Date.now() - t0 < 250, 'the hostile record was worked on before being refused');
 });
 
 test('a malformed or wrong-length salt is refused', async () => {
   const base = { memoryKiB: 256, iterations: 1, parallelism: 1, hashLength: 32 };
-  await assert.rejects(() => deriveKey('passphrase', { ...base, salt: 'not base64!!' }), /salt/);
-  await assert.rejects(() => deriveKey('passphrase', { ...base, salt: toBase64(randomBytes(8)) }), /salt/);
+  await assert.rejects(() => deriveKey('passphrase', { ...base, salt: 'not base64!!' }), /damaged/);
+  await assert.rejects(() => deriveKey('passphrase', { ...base, salt: toBase64(randomBytes(8)) }), /damaged/);
 });
 
 test('the limits admit both RFC 9106 settings and bound the work a server can force', () => {

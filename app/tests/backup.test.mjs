@@ -148,7 +148,7 @@ test('a wrong passphrase is refused, with a message that says so', async () => {
   const text = await buildEncryptedBackup(demoData(), PASS, undefined, FAST);
   const r = await readEncryptedBackup(text, 'not the passphrase');
   assert.equal(r.ok, false);
-  assert.match(r.ok ? '' : r.error, /wrong passphrase/i);
+  assert.match(r.ok ? '' : r.error, /passphrase is not correct/i);
 });
 
 test('a tampered ciphertext is refused rather than decrypted', async () => {

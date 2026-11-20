@@ -154,7 +154,7 @@ test('unzip reads stored and deflated entries', async () => {
 });
 
 test('unzip throws on bytes that are not an archive', async () => {
-  await assert.rejects(() => unzip(enc.encode('not a zip at all, no end record here')), /ZIP/);
+  await assert.rejects(() => unzip(enc.encode('not a zip at all, no end record here')), /not an Excel workbook/);
 });
 
 /* ---------------- serial dates ---------------- */

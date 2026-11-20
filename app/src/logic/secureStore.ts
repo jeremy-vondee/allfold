@@ -74,7 +74,7 @@ export async function sealValue(key: Uint8Array, plaintext: string): Promise<str
     the GCM tag catches a wrong key and a tampered value alike, which is why
     neither can silently produce a plausible-looking ledger. */
 export async function openValue(key: Uint8Array, sealed: string): Promise<string> {
-  if (!isSealed(sealed)) throw new Error('secure: that value is not sealed');
+  if (!isSealed(sealed)) throw new Error('That value is not encrypted, so it cannot be opened.');
   return new TextDecoder().decode(await decrypt(key, fromBase64(sealed.slice(SEALED_PREFIX.length))));
 }
 
@@ -163,7 +163,7 @@ export function secureStore(
         // Writing a sealed value while locked would have to either store it in
         // the clear or lose it; both are worse than refusing. Nothing in the app
         // writes the dataset before unlock.
-        throw new Error('secure: cannot write a sealed value while locked');
+        throw new Error('Unlock the app before saving, so the data can be encrypted.');
       }
       plain.set(key, value);
       const key_ = dataKey;
@@ -201,7 +201,7 @@ export function secureStore(
       // would then seal as authentic. Refuse instead, so the tamper is visible
       // rather than laundered into ciphertext.
       if (!isSealed(raw)) {
-        if (hasVault()) throw new Error('secure: a sealed value lost its seal');
+        if (hasVault()) throw new Error('Some of your saved data was changed outside Allfold, so it cannot be opened.');
         plain.set(name, raw);
         continue;
       }
@@ -233,7 +233,7 @@ export function secureStore(
     },
     async unlock(passphrase) {
       const vault = readVault();
-      if (!vault) throw new Error('secure: this device has no vault to unlock');
+      if (!vault) throw new Error('There is no passphrase set on this device yet.');
       const key = await unlockVault(vault, passphrase);
       await loadSealed(key);
       dataKey = key;

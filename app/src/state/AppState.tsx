@@ -428,10 +428,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       .then((r) => {
         if (cancelled) return;
         setRates(r);
-        setRatesError(r.source === 'seed' ? 'Could not reach the rate feed' : null);
+        setRatesError(r.source === 'seed' ? 'Could not reach the exchange rate service.' : null);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setRatesError(e instanceof Error ? e.message : 'Rate fetch failed');
+        if (!cancelled) setRatesError(e instanceof Error ? e.message : 'The exchange rates could not be updated.');
       })
       .finally(() => {
         if (cancelled) return;
@@ -550,7 +550,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         if (cancelled) return;
         // Keep the previous batch: an old price beats no price, and its age is
         // carried with it so the UI can say so.
-        setQuotesError(e instanceof Error ? e.message : 'Quote fetch failed');
+        setQuotesError(e instanceof Error ? e.message : 'The prices could not be updated.');
       })
       .finally(() => {
         if (!cancelled) setLoadingQuotes(false);
