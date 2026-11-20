@@ -30,7 +30,7 @@ import { StyleSheet, View } from 'react-native';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import {
-  Avatar, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow,
+  Avatar, Card, CappedList, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow,
   MaybeHidden, Row, SectionHead,
 } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
@@ -259,31 +259,35 @@ export function PieScreen({ id }: { id: string }) {
                   <Text style={[s.th, { color: p.text2 }]}>ACTUAL</Text>
                   <Text style={[s.th, s.thDrift, { color: p.text2 }]}>DRIFT</Text>
                 </View>
-                {ordered.map((sl, i) => (
-                  <Row
-                    key={sl.holdingId}
-                    last={i === ordered.length - 1}
-                    onPress={() => nav.push({ name: 'holding', id: sl.holdingId })}
-                    avatar={<Avatar label={sl.symbol.slice(0, 2)} mono />}
-                    title={sl.symbol}
-                    subtitle={sl.name}
-                    amount={
-                      <View style={s.cells}>
-                        <MaybeHidden>
-                          <Text style={[s.cell, { color: p.text }]}>{sl.target.toFixed(2)}%</Text>
-                        </MaybeHidden>
-                        <MaybeHidden>
-                          <Text style={[s.cell, { color: p.text }]}>{funded ? `${sl.actual.toFixed(2)}%` : '—'}</Text>
-                        </MaybeHidden>
-                        <MaybeHidden>
-                          <Text style={[s.cell, s.cellDrift, { color: driftTone(sl.drift, funded, p) }]}>
-                            {!funded ? '—' : `${sl.drift >= 0 ? '+' : ''}${sl.drift.toFixed(2)}`}
-                          </Text>
-                        </MaybeHidden>
-                      </View>
-                    }
-                  />
-                ))}
+                <CappedList
+                  items={ordered}
+                  moreLabel="slice"
+                  render={(sl, i) => (
+                    <Row
+                      key={sl.holdingId}
+                      last={i === ordered.length - 1}
+                      onPress={() => nav.push({ name: 'holding', id: sl.holdingId })}
+                      avatar={<Avatar label={sl.symbol.slice(0, 2)} mono />}
+                      title={sl.symbol}
+                      subtitle={sl.name}
+                      amount={
+                        <View style={s.cells}>
+                          <MaybeHidden>
+                            <Text style={[s.cell, { color: p.text }]}>{sl.target.toFixed(2)}%</Text>
+                          </MaybeHidden>
+                          <MaybeHidden>
+                            <Text style={[s.cell, { color: p.text }]}>{funded ? `${sl.actual.toFixed(2)}%` : '—'}</Text>
+                          </MaybeHidden>
+                          <MaybeHidden>
+                            <Text style={[s.cell, s.cellDrift, { color: driftTone(sl.drift, funded, p) }]}>
+                              {!funded ? '—' : `${sl.drift >= 0 ? '+' : ''}${sl.drift.toFixed(2)}`}
+                            </Text>
+                          </MaybeHidden>
+                        </View>
+                      }
+                    />
+                  )}
+                />
               </>
             )}
           </Card>

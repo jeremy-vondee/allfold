@@ -13,7 +13,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, CappedList, Card, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Pill, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, CappedList, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Pill, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { RateNote } from '../ui/RateNote';
 import { TrySampleCard } from '../ui/SampleFiles';
@@ -248,15 +248,15 @@ export function WalletsScreen() {
         <CappedList
           items={wallets}
           moreLabel="wallet"
-          render={(w, i) => {
+          render={(w) => {
             // A plain wallet reports in one currency, so its total is that
             // currency's sum. An investment wallet reports in one currency too, but
             // its accounts may be in several, so its holdings and cash are
             // converted into the reporting currency before they are added — see
             // `walletValue`. Either way the row shows a single figure of a single
             // currency.
-            const list = accountsByWallet.get(w.id) ?? [];
-            const total = worth.get(w.id) ?? 0;
+            const list = data.accounts.filter((a) => a.walletId === w.id);
+            const total = walletValue(data, w);
             const held = [...new Set(list.map((a) => a.currency))];
             // Every wallet is shown, including a new one with nothing in it yet —
             // otherwise a wallet would vanish the moment it was created, with no way
@@ -271,7 +271,7 @@ export function WalletsScreen() {
             return (
               <Card key={w.id} onPress={() => nav.push({ name: 'wallet', id: w.id })}>
                 <Row
-                  last={i === wallets.length - 1}
+                  last
                   avatar={<Avatar label={w.emoji} />}
                   title={w.name}
                   subtitle={subtitle}
