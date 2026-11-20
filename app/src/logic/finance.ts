@@ -528,19 +528,52 @@ export function walletHasPie(data: FinanceData, walletId: string): boolean {
     instrument need not be priced in the wallet's currency even though the
     accounts are. Nothing is blended across wallets. */
 export function walletValue(data: FinanceData, wallet: Wallet): number {
-  const cash = walletTotal(data, wallet);
-  const accounts = new Set(
-    countedAccounts(data)
-      .filter((a) => a.walletId === wallet.id)
-      .map((a) => a.id),
+  return walletWorth(
+    countedHoldingsByAccount(data),
+    countedAccounts(data).filter((a) => a.walletId === wallet.id),
+    data,
+    wallet,
   );
-  const holdings = countedHoldings(data)
-    .filter((h) => accounts.has(h.accountId))
-    .reduce(
-      (sum, h) => sum + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit),
-      0,
-    );
-  return cash + holdings;
+}
+
+/** Every wallet's worth, in one pass over the ledger.
+
+    `walletValue` rebuilds the account and holding groupings on every call, so
+    calling it once per row is O(wallets × accounts) and is what froze the
+    Wallets tab on a large ledger. This builds the groupings once and reads each
+    wallet against them, so the screen can render N rows in O(accounts +
+    holdings) instead of O(N × accounts). */
+export function walletValues(data: FinanceData): Map<string, number> {
+  const byAccount = countedHoldingsByAccount(data);
+  const accountsByWallet = new Map<string, Account[]>();
+  for (const a of countedAccounts(data)) {
+    const list = accountsByWallet.get(a.walletId);
+    if (list) list.push(a);
+    else accountsByWallet.set(a.walletId, [a]);
+  }
+  const out = new Map<string, number>();
+  for (const w of data.wallets) {
+    out.set(w.id, walletWorth(byAccount, accountsByWallet.get(w.id) ?? [], data, w));
+  }
+  return out;
+}
+
+/** One wallet's worth against groupings the caller already built: the sum of its
+    accounts' worths, each converted into the wallet's reporting currency. The
+    single definition both `walletValue` and `walletValues` read, so the two
+    cannot disagree — and because each term is `accountValueFrom`, a wallet's
+    figure is literally the sum of the account rows shown beneath it. */
+function walletWorth(
+  byAccount: Map<string, Holding[]>,
+  accounts: readonly Account[],
+  data: FinanceData,
+  wallet: Wallet,
+): number {
+  let total = 0;
+  for (const a of accounts) {
+    total += conv(accountValueFrom(byAccount, data, a), a.currency, wallet.currency, data.rates.gbpPerUnit);
+  }
+  return total;
 }
 
 /** What a wallet holds, split by the currency each part is held in.

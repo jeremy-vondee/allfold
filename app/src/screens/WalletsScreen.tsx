@@ -20,7 +20,7 @@ import { TrySampleCard } from '../ui/SampleFiles';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
-  activeCurrencies, currencyTotals, netWorth, portfolioValue, walletValue,
+  activeCurrencies, currencyTotals, netWorth, portfolioValue, walletValues,
 } from '../logic/finance';
 import { conv, figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { currencyInfo, isKnownCurrency } from '../data/currencies';
@@ -60,6 +60,17 @@ export function WalletsScreen() {
   // because a wallet's currency is what decides its ledger.
   const wallets = data.wallets;
 
+  // Grouped once for the whole screen: filtering `data.accounts` per row is
+  // O(wallets × accounts) and froze the tab on a large ledger, and `walletValues`
+  // builds its groupings once rather than rebuilding them per row.
+  const accountsByWallet = new Map<string, typeof data.accounts>();
+  for (const a of data.accounts) {
+    const list = accountsByWallet.get(a.walletId);
+    if (list) list.push(a);
+    else accountsByWallet.set(a.walletId, [a]);
+  }
+  const worth = walletValues(data);
+
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
@@ -77,7 +88,17 @@ export function WalletsScreen() {
       {/* The sample data is labelled, not hidden. A first-time user must never
           wonder whether £31k of invented balances is their money. Dismissible,
           because once read it is noise — but it says the truth until then. */}
-      {app.seeded && !app.demoDismissed ? (
+      {app.lostData ? (
+        <View style={[s.demoBanner, { backgroundColor: p.surface2, borderColor: p.neg }]}>
+          <View style={s.demoMeta}>
+            <Text style={[s.demoTitle, { color: p.neg }]}>Your saved data could not be read</Text>
+            <Text style={[s.demoSub, { color: p.text2 }]}>
+              The ledger stored on this device was damaged, so the sample is showing
+              instead. Restore a backup to get your data back.
+            </Text>
+          </View>
+        </View>
+      ) : app.seeded && !app.demoDismissed ? (
         <View style={[s.demoBanner, { backgroundColor: p.accentSoft, borderColor: p.accent }]}>
           <View style={s.demoMeta}>
             <Text style={[s.demoTitle, { color: p.text }]}>Sample data</Text>

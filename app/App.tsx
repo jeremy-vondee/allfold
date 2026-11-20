@@ -16,6 +16,8 @@ import { useFonts } from 'expo-font';
 
 import { AppProvider } from './src/state/AppState';
 import { NavProvider } from './src/state/nav';
+import { SecurityProvider, useSecurity } from './src/state/Security';
+import { LockScreen } from './src/screens/LockScreen';
 import { ThemeProvider } from './src/ui/ThemeProvider';
 import { Root } from './src/ui/Root';
 
@@ -48,13 +50,34 @@ export default function App() {
     );
   }
 
+  // `ThemeProvider` sits *inside* `SecurityProvider` because it reads the theme
+  // through the one secure store: the lock screen is drawn in the user's theme,
+  // and a theme write must go through the same seam as everything else. Both
+  // providers are above `Gate`, so the lock screen has a palette and the app
+  // itself is still not built until the key is held.
   return (
-    <ThemeProvider>
-      <AppProvider>
-        <NavProvider>
-          <Root />
-        </NavProvider>
-      </AppProvider>
-    </ThemeProvider>
+    <SecurityProvider>
+      <ThemeProvider>
+        <Gate />
+      </ThemeProvider>
+    </SecurityProvider>
+  );
+}
+
+/** Holds the app back while a passphrase is set and not yet entered.
+
+    The gate is outside `AppProvider` on purpose: `loadData` reads an absent
+    dataset as a first run and writes the seed back, so mounting the store against
+    a locked (unreadable) ledger would overwrite the user's sealed data with demo
+    data. Nothing below here is built until the key is held. */
+function Gate() {
+  const { status, store } = useSecurity();
+  if (status === 'locked') return <LockScreen />;
+  return (
+    <AppProvider store={store}>
+      <NavProvider>
+        <Root />
+      </NavProvider>
+    </AppProvider>
   );
 }

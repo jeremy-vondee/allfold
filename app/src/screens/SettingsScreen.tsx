@@ -22,10 +22,14 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
 import { Button, ListPicker, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
+import { useSecurity } from '../state/Security';
+import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
+import { saveTextFile } from '../ui/download';
+import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
 import { DELAY_NOTE } from '../logic/quotes';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 
@@ -39,6 +43,8 @@ const AUTO_LOCK = ['Immediately', '30 sec', '1 min', '5 min', '15 min', 'Never']
 
 export function SettingsScreen() {
   const app = useApp();
+  const security = useSecurity();
+  const securityEnabled = security.enabled;
   const nav = useNav();
   const { palette: p, name, setTheme, resolved } = useTheme();
   const { data } = app;
@@ -210,17 +216,46 @@ export function SettingsScreen() {
           accessibilityLabel="Auto-lock"
         />
         <Text style={[s.note, { color: p.text3 }]}>
-          Your choice is saved, but nothing enforces it yet — there is no sign-in on this
-          build, so the app cannot lock itself. It will take effect once sign-in ships.
+          {securityEnabled
+            ? 'The app locks after this period, and whenever you leave it.'
+            : 'Saved for when encryption is on. Until you set a passphrase there is nothing to lock.'}
         </Text>
 
         <Divider />
+        <ReadOnlyRow
+          title="Passphrase"
+          sub={
+            securityEnabled
+              ? 'On — your ledger is encrypted on this device'
+              : 'Off — anyone who opens the app reads your figures'
+          }
+          action={securityEnabled ? 'Change' : 'Set up'}
+          onPress={() => nav.push({ name: 'security', id: '' })}
+        />
         {/* These describe behaviour that does not exist yet. They are shown as
             unavailable, not as switches that flip and do nothing — a control
             that lies about what it does is the thing this section is fixing. */}
         <ReadOnlyRow title="Unlock with biometrics" sub="Face ID / fingerprint, PIN fallback" action="Not built" />
-        <ReadOnlyRow title="Wipe after 10 failed attempts" sub="Off by default — your choice" action="Not built" />
-        <ReadOnlyRow title="Lock now" sub="Locks the app until you unlock it" action="Not built" last />
+        {/* Only meaningful with a passphrase set: with nothing sealed there is
+            no ledger to erase, so the switch would do nothing. Shown disabled
+            rather than hidden, so the setting is discoverable. */}
+        {securityEnabled ? (
+          <ToggleRow
+            title={`Wipe after ${WIPE_AFTER_ATTEMPTS} failed attempts`}
+            sub="Erase the ledger after that many wrong passphrases in a row. Off by default, and it cannot be undone."
+            value={security.wipeEnabled}
+            onChange={(v) => security.setWipeEnabled(v)}
+            note={security.wipeEnabled ? `On. ${WIPE_AFTER_ATTEMPTS} wrong guesses in a row erases everything.` : undefined}
+            last
+          />
+        ) : (
+          <ReadOnlyRow
+            title={`Wipe after ${WIPE_AFTER_ATTEMPTS} failed attempts`}
+            sub="Set a passphrase first — with nothing encrypted there is nothing to erase."
+            action="Off"
+            last
+          />
+        )}
       </Card>
 
       <SectionHead title="DATA" />
@@ -255,6 +290,9 @@ export function SettingsScreen() {
           onConfirm={app.resetData}
         />
       </Card>
+
+      <SectionHead title="DIAGNOSTICS" />
+      <DiagnosticsCard />
 
       <SectionHead title="ACCOUNT" />
       <Card>
@@ -427,6 +465,63 @@ function FxFeeField({ value, onChange }: { value: number; onChange: (rate: numbe
   );
 }
 
+/** The technical log, for when a message on screen is not enough.
+
+    A short message is the right thing to *show*, but it cannot carry the detail
+    that explains a failure — an HTTP status, the symbol with no price, the part
+    of a workbook that was too large. That detail is recorded in
+    `logic/diagnostics.ts` and read here, so the screen stays readable and nothing
+    is lost. It holds no money and no personal detail, which is what makes it
+    safe to save and send on. */
+function DiagnosticsCard() {
+  const { palette: p } = useTheme();
+  const [count, setCount] = useState(() => diagnosticEntries().length);
+  const [saved, setSaved] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const [needsWeb, setNeedsWeb] = useState(false);
+
+  const save = () => {
+    setSaved(false);
+    setNeedsWeb(false);
+    const ok = saveTextFile('allfold-diagnostics.txt', diagnosticText(), 'text/plain');
+    if (ok) setSaved(true);
+    else setNeedsWeb(true);
+  };
+
+  const clear = () => {
+    clearDiagnostics();
+    setCount(0);
+    setSaved(false);
+    setCleared(true);
+  };
+
+  return (
+    <Card>
+      <View style={s.statRow}>
+        <View style={s.statMeta}>
+          <Text style={[s.title, { color: p.text }]}>Problem log</Text>
+          <Text style={[s.sub, { color: p.text2 }]}>
+            {count === 0
+              ? 'Nothing recorded. Technical detail appears here when something fails.'
+              : `${count} ${count === 1 ? 'entry' : 'entries'}. No amounts or personal detail.`}
+          </Text>
+        </View>
+      </View>
+      {saved ? <Notice tone="good" message="Saved to your downloads." /> : null}
+      {needsWeb ? <Notice message="Saving a file needs the web build." /> : null}
+      {cleared ? <Notice tone="good" message="Log cleared." /> : null}
+      <View style={s.confirmRow}>
+        <View style={{ flex: 1 }}>
+          <Button label="Save log" variant="ghost" onPress={save} disabled={count === 0} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button label="Clear log" variant="ghost" onPress={clear} disabled={count === 0} />
+        </View>
+      </View>
+    </Card>
+  );
+}
+
 /** A row that shows a setting but cannot change it, because the behaviour it
     describes does not exist yet. */
 function ReadOnlyRow({
@@ -485,10 +580,11 @@ function DangerRow({
   title: string;
   sub: string;
   confirmLabel: string;
-  onConfirm: () => void;
+  onConfirm: () => boolean;
 }) {
   const { palette: p } = useTheme();
   const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   if (confirming) {
     return (
@@ -496,6 +592,11 @@ function DangerRow({
         <Text style={[s.pickSub, { color: p.text2 }]}>
           {title} — this cannot be undone.
         </Text>
+        {failed ? (
+          <Text style={[s.pickSub, { color: p.neg, marginTop: 8 }]}>
+            Could not do that. Storage is full or locked.
+          </Text>
+        ) : null}
         <View style={s.confirmRow}>
           <View style={{ flex: 1 }}>
             <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
@@ -506,7 +607,7 @@ function DangerRow({
               variant="danger"
               onPress={() => {
                 setConfirming(false);
-                onConfirm();
+                setFailed(!onConfirm());
               }}
             />
           </View>
@@ -517,7 +618,10 @@ function DangerRow({
 
   return (
     <Pressable
-      onPress={() => setConfirming(true)}
+      onPress={() => {
+        setFailed(false);
+        setConfirming(true);
+      }}
       accessibilityRole="button"
       accessibilityLabel={title}
       style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border, marginTop: 12 }]}

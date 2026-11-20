@@ -13,7 +13,8 @@ import React, { createContext, useContext, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { dark, light, type Palette, type ThemeName } from './theme';
-import { defaultStore, readChoice, type KeyValueStore } from '../logic/storage';
+import { readChoice, type KeyValueStore } from '../logic/storage';
+import { useSecureStore } from '../state/Security';
 
 interface ThemeCtx {
   palette: Palette;
@@ -41,7 +42,12 @@ export function ThemeProvider({
   store?: KeyValueStore;
 }) {
   const system = useColorScheme();
-  const kv = useMemo(() => store ?? defaultStore(), [store]);
+  // The one secure store, shared with `SecurityProvider` rather than opened
+  // again here: sealing is a property of the store, so a second instance would
+  // hold no data key and a theme write would bypass the seam. `store` remains
+  // injectable for tests, which do not mount `SecurityProvider`.
+  const secure = useSecureStore();
+  const kv = useMemo(() => store ?? secure.store, [store, secure]);
   const [name, setName] = useState<ThemeName>(() =>
     readChoice(kv, THEME_KEY, THEME_NAMES, DEFAULT_THEME),
   );

@@ -300,6 +300,7 @@ export function TextField({
   autoCapitalize,
   autoFocus,
   multiline,
+  secureTextEntry,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -307,14 +308,22 @@ export function TextField({
   keyboardType?: 'default' | 'decimal-pad' | 'number-pad';
   autoCapitalize?: 'none' | 'characters' | 'words';
   autoFocus?: boolean;
+  /** Mask what is typed — a passphrase. */
+  secureTextEntry?: boolean;
   /** A field that takes more than one line — an address, a set of payment terms.
       Grows to a few lines and top-aligns the text, rather than the single-line
       height every other field uses. */
   multiline?: boolean;
 }) {
   const { palette: p } = useTheme();
+  // Only 'words' (the default for a text field) is title-cased here. The old
+  // test was `caps ? ... : ...`, and `'none'` is a truthy string — so asking a
+  // field NOT to capitalise still ran `capitalise` over it. That silently
+  // altered every passphrase typed into one (the backup and the ledger lock
+  // both pass "none"), which is the worst kind of bug: the user's secret is
+  // changed without a word, and a field that does not match it fails to unlock.
   const caps = autoCapitalize ?? (keyboardType ? undefined : 'words');
-  const handle = (v: string) => onChangeText(caps ? capitalise(v) : v);
+  const handle = (v: string) => onChangeText(caps === 'words' ? capitalise(v) : v);
   return (
     <TextInput
       value={value}
@@ -323,6 +332,7 @@ export function TextField({
       placeholderTextColor={p.text3}
       keyboardType={keyboardType}
       autoCapitalize={autoCapitalize}
+      secureTextEntry={secureTextEntry}
       autoFocus={autoFocus}
       multiline={multiline}
       numberOfLines={multiline ? 3 : undefined}

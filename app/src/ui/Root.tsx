@@ -17,7 +17,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { useTheme } from './ThemeProvider';
 import { Screen, TabBar } from './shell';
 import { ScreenFade } from './motion';
-import { SaveErrorBanner } from './components';
+import { SaveErrorBanner, WipedBanner } from './components';
 import { useNav, type Tab } from '../state/nav';
 import { useApp } from '../state/AppState';
 import type { AccountType, CurrencyCode, HoldingKind } from '../types';
@@ -35,6 +35,7 @@ import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { ImportScreen } from '../screens/ImportScreen';
 import { BackupScreen } from '../screens/BackupScreen';
+import { SecurityScreen } from '../screens/SecurityScreen';
 import { AddSheet, modeFromRouteId } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import {
@@ -88,6 +89,7 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   categories: { title: 'Categories', sub: 'Labels for transactions and budgets' },
   import: { title: 'Import', sub: 'Bring in a CSV, QIF, OFX, Excel or JSON from another app' },
   backup: { title: 'Export & backup', sub: 'Save everything to a file, or restore one' },
+  security: { title: 'Passphrase', sub: 'Encrypt your ledger on this device' },
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
@@ -170,6 +172,11 @@ export function Root() {
               screen the change was made from. A sheet covers this frame, so the
               add sheet draws the same banner inside itself as well. */}
           <SaveErrorBanner />
+          {/* A wipe leaves the app empty; without this the data would simply be
+              gone with no word of explanation. Drawn here, not on the lock
+              screen, because a wipe unlocks the app and the lock screen is
+              unmounted by then. */}
+          <WipedBanner />
           {/* The body fades and lifts when the place changes — a tab switch, or a
               screen pushed or popped — so navigation reads as movement rather
               than an instant swap. Keyed on the top layer, so opening an editor
@@ -300,6 +307,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <ImportScreen />;
     case 'backup':
       return <BackupScreen />;
+    case 'security':
+      return <SecurityScreen />;
     case 'goal':
       return <GoalScreen id={route.id} />;
   }

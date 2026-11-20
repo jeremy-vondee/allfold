@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CATEGORY_CATALOGUE, categoryId, catalogueCategories, categoryPath, descendantIds, flattenCategories } from '../src/data/categories.ts';
+import { CATEGORY_CATALOGUE, categoryId, catalogueCategories, categoryPath, descendantIds, flattenCategories, subtreeSizes } from '../src/data/categories.ts';
 
 test('every category has a name, an emoji and a colour', () => {
   for (const c of CATEGORY_CATALOGUE) {
@@ -188,4 +188,94 @@ test('seeding the catalogue yields unique, top-level categories', () => {
     assert.ok(c.id.length > 2, `${c.name} has an unusable id`);
     assert.ok(c.name.trim().length > 0, 'a seeded category has no name');
   }
+});
+
+/* ---------------- subtree size, at depth ----------------
+
+   `CategoriesScreen` counts a row's whole subtree to print "N subcategories".
+   It did this with a recursive `subtreeOf`, which is (a) a second implementation
+   of what `descendantIds` already does and (b) unbounded: a hand-edited or
+   corrupted blob with a very deep chain overflowed the stack and took the
+   screen down. The screen now asks `descendantIds`, which walks with an explicit
+   stack and cannot overflow. These pin the property, not the screen. */
+
+test('descendantIds survives a chain far deeper than the call stack allows', () => {
+  // 20,000 deep: a recursive walk dies well before this (measured: ~1,000 on
+  // this machine, and the browser threw "Maximum call stack size exceeded").
+  const deep = Array.from({ length: 20000 }, (_, i) => ({
+    id: `c${i}`,
+    name: `Cat ${i}`,
+    emoji: '🍽️',
+    color: '#f00',
+    ...(i > 0 ? { parentId: `c${i - 1}` } : {}),
+  }));
+  const ids = descendantIds(deep, 'c0');
+  assert.equal(ids.size, 19999);
+});
+
+test('descendantIds terminates on a cycle instead of looping forever', () => {
+  // c0 -> c1 -> c2 -> c1 ...  A walk that trusts the data never returns.
+  const cycle = [
+    { id: 'c0', name: 'Root', emoji: '🍽️', color: '#f00' },
+    { id: 'c1', name: 'A', emoji: '🍽️', color: '#f00', parentId: 'c0' },
+    { id: 'c2', name: 'B', emoji: '🍽️', color: '#f00', parentId: 'c1' },
+    { id: 'c3', name: 'C', emoji: '🍽️', color: '#f00', parentId: 'c2' },
+  ];
+  // Point the tail back at c1, making c1 -> c2 -> c3 -> c1 a loop.
+  cycle[1].parentId = 'c3';
+  const ids = descendantIds(cycle, 'c0');
+  // Whatever it returns, it must terminate and must not claim the root itself.
+  assert.ok(ids.size >= 0);
+  assert.equal(ids.has('c0'), false);
+});
+
+/* `subtreeSizes` is the one-pass version the Categories list uses. It must
+   agree with `descendantIds` on ordinary trees and survive the shapes that
+   break a recursive walk. */
+test('subtreeSizes agrees with descendantIds on a normal tree', () => {
+  const cats = [
+    { id: 'a', name: 'A', emoji: '🍽️', color: '#f00' },
+    { id: 'b', name: 'B', emoji: '🍽️', color: '#f00', parentId: 'a' },
+    { id: 'c', name: 'C', emoji: '🍽️', color: '#f00', parentId: 'b' },
+    { id: 'd', name: 'D', emoji: '🍽️', color: '#f00', parentId: 'a' },
+    { id: 'e', name: 'E', emoji: '🍽️', color: '#f00' },
+  ];
+  const sizes = subtreeSizes(cats);
+  for (const c of cats) {
+    assert.equal(sizes.get(c.id), descendantIds(cats, c.id).size, `mismatch on ${c.id}`);
+  }
+  assert.equal(sizes.get('a'), 3); // b, c, d
+  assert.equal(sizes.get('b'), 1); // c
+  assert.equal(sizes.get('e'), 0); // a leaf
+});
+
+test('subtreeSizes survives a 20,000-deep chain', () => {
+  const deep = Array.from({ length: 20000 }, (_, i) => ({
+    id: `c${i}`,
+    name: `Cat ${i}`,
+    emoji: '🍽️',
+    color: '#f00',
+    ...(i > 0 ? { parentId: `c${i - 1}` } : {}),
+  }));
+  const sizes = subtreeSizes(deep);
+  assert.equal(sizes.get('c0'), 19999);
+  assert.equal(sizes.get('c19999'), 0);
+});
+
+test('subtreeSizes terminates on a cycle', () => {
+  const cycle = [
+    { id: 'c0', name: 'Root', emoji: '🍽️', color: '#f00' },
+    { id: 'c1', name: 'A', emoji: '🍽️', color: '#f00', parentId: 'c0' },
+    { id: 'c2', name: 'B', emoji: '🍽️', color: '#f00', parentId: 'c1' },
+    { id: 'c3', name: 'C', emoji: '🍽️', color: '#f00', parentId: 'c2' },
+  ];
+  cycle[1].parentId = 'c3'; // c1 -> c2 -> c3 -> c1
+  const sizes = subtreeSizes(cycle);
+  assert.ok(sizes.size > 0);
+  assert.ok(Number.isFinite(sizes.get('c0')));
+});
+
+test('subtreeSizes treats a self-parent as a root', () => {
+  const cats = [{ id: 'x', name: 'X', emoji: '🍽️', color: '#f00', parentId: 'x' }];
+  assert.equal(subtreeSizes(cats).get('x'), 0);
 });

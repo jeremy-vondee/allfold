@@ -102,12 +102,15 @@ Worth stating plainly — the limits of what is there, and what is still missing
   you can see the shape (or try Restore) before touching your own data. The import
   samples also appear on the Wallets home screen while the ledger is still empty,
   so a first-time user can download one and open Import without going through
-  Settings. A backup file
-  is **not encrypted** yet: it is exactly as private as the device it is saved to.
-  See "No backup to cloud storage yet" and phase 11.
-- **No accounts or sync.** No sign-in, no encryption, no lock screen. Data lives
-  in this browser or on this device only. The auto-lock control on Settings
-  stores your choice but nothing is wired to it.
+  Settings. A backup is **plain JSON unless you give it a passphrase**: a plain
+  file is exactly as private as the device it is saved to, while one saved with a
+  passphrase is encrypted (Argon2id + AES-GCM) and can be emailed or kept in cloud
+  storage. There is no recovery if the passphrase is lost — not even the app can
+  open it. See "No backup to cloud storage yet" and phase 11.
+- **No accounts or sync.** No sign-in, and no sync. Data lives in this browser or
+  on this device only. You can set a passphrase in Settings, which encrypts the
+  ledger at rest and adds a lock screen; with no passphrase the data is stored in
+  the clear, and Settings says so.
 - **Shared goals are designed, not built.** Two people saving towards one goal —
   one target, one bar, both able to put money in — will work by the first person
   sending the second a link. **Anyone with the link can join.** The link carries
@@ -212,11 +215,11 @@ Two conventions matter when reading the code:
 | 6 | Insight and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
 | 8 | Prices: delayed quotes behind one seam | done |
-| 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | not started |
+| 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | security core + protocol built; auth, server, client, UI not started |
 | 9a | Shared goals — two people save towards one goal, joined by an invitation link | designed, not built |
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
-| 10a | Export and backup to a file (plain JSON, unencrypted) | done |
-| 11 | Security: Argon2id + AES-GCM, biometric unlock, PIN, encrypted backup | not started |
+| 10a | Export and backup to a file, plain or passphrase-encrypted | done |
+| 11 | Security: Argon2id + AES-GCM, encrypted backup, lock screen, wipe after failed attempts | done; biometric unlock and PIN fallback remain |
 | 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | done |
 | 13 | Backup to the user's Google Drive / Dropbox | not started |
 | 14 | App Store / Play Store packaging, native keychain | not started |
@@ -264,11 +267,19 @@ Phase 11 above. What is true now:
   cannot be used to hide a discrepancy.
 - Secrets are kept out of the repository; `.gitignore` covers the usual suspects.
 
-What is **not** true yet, and should not be assumed: there is no encryption at
-rest, no passphrase and no lock. A backup file can be written and restored, but
-it is **plain JSON, not encrypted** — anyone who opens it reads your figures. The
-backup that is encrypted at rest arrives with the security work (phase 11).
-Anyone with access to the browser profile can read the data.
+What is **not** true yet, and should not be assumed: there is no sync, and no
+account. A passphrase **does** encrypt the data on the device (`localStorage` in
+the browser, SQLite on a device) and **does** put a lock screen in front of it —
+but only once one is set, and the app does not set one for you. Without it the
+store is plain, so anyone with access to the browser profile or the device reads
+every figure. A passphrase also brings a lock screen, and **wiping after repeated
+failed attempts** is a switch in Settings (off by default): after ten consecutive
+wrong passphrases the ledger is erased and the passphrase removed, and the app
+says so rather than leaving an unexplained empty screen. A correct passphrase
+resets the count, so a mistyped guess now and then never accumulates towards it.
+Biometric unlock and a PIN fallback are designed but not built, and Settings shows
+them as unavailable rather than as controls that do nothing. Sync and
+encryption-in-transit are phase 11.
 
 ## Licence
 

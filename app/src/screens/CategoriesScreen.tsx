@@ -34,6 +34,7 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { Text } from '../ui/Text';
 import { plural } from '../logic/text';
+import { subtreeSizes } from '../data/categories';
 import type { Category } from '../types';
 
 export function CategoriesScreen() {
@@ -61,25 +62,13 @@ export function CategoriesScreen() {
   const countByCat = new Map<string, number>();
   for (const t of data.transactions) countByCat.set(t.cat, (countByCat.get(t.cat) ?? 0) + 1);
 
-  const childrenOf = new Map<string, string[]>();
-  for (const c of data.categories) {
-    if (!c.parentId) continue;
-    const list = childrenOf.get(c.parentId) ?? [];
-    list.push(c.id);
-    childrenOf.set(c.parentId, list);
-  }
   // The whole subtree, at any depth — a top-level category's row should say how
-  // much sits under it, not just the first level. Computed once per category, so
-  // each id is visited at most once.
-  const subtreeSize = new Map<string, number>();
-  const subtreeOf = (id: string): number => {
-    const cached = subtreeSize.get(id);
-    if (cached !== undefined) return cached;
-    let n = 0;
-    for (const child of childrenOf.get(id) ?? []) n += 1 + subtreeOf(child);
-    subtreeSize.set(id, n);
-    return n;
-  };
+  // much sits under it, not just the first level. Computed once for the whole
+  // list: `subtreeSizes` walks with an explicit stack, where the recursive
+  // version that used to live here overflowed on a deeply nested blob and took
+  // the screen down.
+  const subtreeSize = subtreeSizes(data.categories);
+  const subtreeOf = (id: string) => subtreeSize.get(id) ?? 0;
   const countFor = (id: string) => countByCat.get(id) ?? 0;
   const roots = [...top, ...orphans];
 

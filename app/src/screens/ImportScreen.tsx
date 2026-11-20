@@ -35,6 +35,7 @@ import { SampleDownloadRow, useImportSamples } from '../ui/SampleFiles';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { Text } from '../ui/Text';
+import { logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import { figure } from '../logic/money';
 import { nameFor } from '../data/currencies';
 import {
@@ -168,7 +169,8 @@ export function ImportScreen() {
             mapping: guessMapping(first.headers), ...decision,
           });
         } catch (e) {
-          setError(`“${f.name}” could not be read as an Excel workbook (${e instanceof Error ? e.message : 'unknown error'}).`);
+          logDiagnostic('import', `${f.name}: ${technicalDetail(e)}`);
+          setError(`Could not open “${f.name}”. ${e instanceof Error ? e.message : 'The file could not be read.'}`);
         }
         continue;
       }

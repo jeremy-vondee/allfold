@@ -1,0 +1,78 @@
+name: CI
+
+# Runs the same three gates a developer runs locally, on every push and PR.
+#
+# Why these three and nothing else: they are the checks that can fail silently.
+# A wrong Argon2 block is a plausible-looking wrong key; a dead export is
+# invisible until someone reads the tree; a type error ships as a runtime crash.
+# Everything visual is verified by hand in Chromium (see .agents/skills/
+# allfold-verify), because a headless browser asserting on layout is a second
+# test suite to maintain and it drifts.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to the same branch makes the previous run's result irrelevant.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # The tests import `src/logic/*.ts` directly, which needs Node's
+          # native type stripping — on by default from 22.18 and 23.6. Pinned to
+          # the version this suite is verified on rather than a floating major,
+          # so a Node release cannot change what CI means.
+          node-version: '24'
+
+      # No `npm ci` here on purpose: the tests import only `node:` builtins and
+      # the repo's own files, so this job needs no dependencies at all. That is
+      # also why it is fast, and why a compromised or broken registry entry
+      # cannot affect the result.
+      - name: Run the suite
+        working-directory: app
+        run: npm test
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # `npm ci` rather than `npm install`: it installs exactly the lockfile, so
+      # a passing typecheck means the same dependency tree as on a developer's
+      # machine.
+      - name: Install dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: app
+        run: npm run typecheck
+
+      # The project holds at zero unused imports, locals and parameters (see
+      # AGENTS.md). `tsc --noEmit` does not check that on its own, so it is a
+      # separate gate — this is the one that catches a feature removal leaving an
+      # orphaned import behind.
+      - name: No unused imports, locals or parameters
+        working-directory: app
+        run: npx tsc --noEmit --noUnusedLocals --noUnusedParameters

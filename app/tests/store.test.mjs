@@ -160,7 +160,7 @@ test('an empty ledger round-trips without reseeding', () => {
 test('startEmpty persists a fresh ledger that survives a reload', () => {
   const kv = memoryStore();
   loadData(kv); // first run seeds
-  const empty = startEmpty(kv);
+  const empty = startEmpty(kv).data;
   assert.equal(empty.wallets.length, 0);
   const reloaded = loadData(kv);
   assert.equal(reloaded.data.wallets.length, 0);
@@ -169,7 +169,7 @@ test('startEmpty persists a fresh ledger that survives a reload', () => {
 
 test('a fresh start carries the whole catalogue, so the picker is never blank', () => {
   const kv = memoryStore();
-  const fresh = startEmpty(kv);
+  const fresh = startEmpty(kv).data;
   assert.ok(fresh.categories.length > 0, 'a fresh start must have categories to label with');
   // But nothing that could be mistaken for the user's money.
   assert.equal(fresh.wallets.length, 0);
@@ -181,7 +181,7 @@ test('a fresh start carries the whole catalogue, so the picker is never blank', 
 });
 
 test('the seeded categories are all unique and usable', () => {
-  const fresh = startEmpty(memoryStore());
+  const fresh = startEmpty(memoryStore()).data;
   const ids = new Set(fresh.categories.map((c) => c.id));
   assert.equal(ids.size, fresh.categories.length, 'seeded category ids collide');
   const byId = new Map(fresh.categories.map((c) => [c.id, c]));
@@ -204,7 +204,7 @@ test('the seeded categories are all unique and usable', () => {
 test('the investment categories are subcategories of Investments', () => {
   // The request that produced these: investment income and charges belong under
   // Investments, not loose at the top level beside it.
-  const fresh = startEmpty(memoryStore());
+  const fresh = startEmpty(memoryStore()).data;
   const investments = fresh.categories.find((c) => c.name === 'Investments');
   assert.ok(investments, 'there is an Investments category');
   assert.equal(investments.parentId, undefined, 'Investments is top-level');
@@ -761,4 +761,48 @@ test('the seed loads unchanged after a rejected save', () => {
   const result = applySave(full, before, (d) => ({ ok: true, data: { ...d, goals: [] } }));
   assert.equal(result.ok, false);
   assert.equal(loadData(kv).data.goals.length, before.goals.length, 'the stored data is untouched');
+});
+
+test('a clear that storage refuses reports failure, rather than claiming the data is gone', () => {
+  // "Clear all data" must not say it worked when the write was rejected: the
+  // user asked for their data to be gone, and it is still on disk.
+  const kv = memoryStore();
+  saveData(kv, seedData());
+  const full = { get: kv.get, set: () => { throw new Error('QuotaExceededError'); } };
+  assert.equal(clearData(full), false, 'a refused erase reports false');
+  assert.equal(clearData(kv), true, 'a normal erase reports true');
+});
+
+test('a fresh start that storage refuses reports failure, rather than adopting it', () => {
+  const kv = memoryStore();
+  const full = { get: kv.get, set: () => { throw new Error('QuotaExceededError'); } };
+  assert.equal(startEmpty(full).saved, false, 'a refused write is reported');
+  assert.equal(startEmpty(kv).saved, true, 'a normal write is reported');
+});
+
+test('a damaged stored ledger is reported as lost, not quietly replaced by the seed', () => {
+  // The bug this pins: an unreadable blob seeded silently, so the user's ledger
+  // vanished and the sample appeared with nothing said. `lost` is what lets the
+  // screen warn instead.
+  const kv = memoryStore();
+  kv.set(DATA_KEY, '{ this is not valid json');
+  const loaded = loadData(kv);
+  assert.equal(loaded.seeded, true, 'the seed stands in for the bad blob');
+  assert.equal(loaded.lost, true, 'and the loss is reported');
+});
+
+test('a first run is seeded but not reported as lost data', () => {
+  // An empty store is a first run, not a loss. Conflating the two would show a
+  // "your data was damaged" warning to every new user.
+  const loaded = loadData(memoryStore());
+  assert.equal(loaded.seeded, true);
+  assert.equal(loaded.lost, false, 'nothing was lost on a first run');
+});
+
+test('a ledger the user emptied on purpose is not reported as lost', () => {
+  const kv = memoryStore();
+  startEmpty(kv);
+  const loaded = loadData(kv);
+  assert.equal(loaded.seeded, false);
+  assert.equal(loaded.lost, false, 'an intentionally empty ledger is not damage');
 });

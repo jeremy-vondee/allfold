@@ -79,7 +79,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 912 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 962 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server (hot reload) on port 8081. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -88,6 +88,23 @@ Run everything from `app/` unless stated otherwise.
 | `npm run preview:once` | Serves `dist/` on 12000 via `serve.py` alone, no watchdog. |
 | `npm run preview:dev` | Expo dev server on 12001 for work-in-progress (hot reload, dev bundle). |
 | `node scripts/gen-currencies.mjs` | Regenerates `src/data/currencyMeta.ts`. |
+
+
+**CI runs all three gates** (`.github/workflows/ci.yml`) on every PR and every push
+to `main`: the suite, `tsc --noEmit`, and the unused-code pass. Until it existed,
+every "gates are green" claim in a PR was local-only — there was no `.github/` at
+all. Two things about it are deliberate:
+
+- **The Test job installs nothing.** The suite imports only `node:` builtins and
+  the repo's own files, so there is no registry in the path. That is why it is
+  fast, and why a broken dependency cannot change a test result. Do not add
+  `npm ci` to it.
+- **Node is pinned to 24, not a floating major.** The tests import
+  `src/logic/*.ts` directly, which relies on native type stripping (default from
+  22.18/23.6). A new Node major could change what CI means without a commit.
+- `push` is scoped to `main`, so a feature branch alone triggers nothing — a PR
+  is what runs CI. Confirmed: a deliberately failing test on a throwaway branch
+  failed the Test job while Typecheck stayed green.
 
 ### The preview serves a build, so `npm run preview` rebuilds on change
 
@@ -407,8 +424,29 @@ Two gotchas found while testing:
   the whole card. Shown on the import screen, and on the Wallets home screen while
   the ledger is still empty — so a first-time user can download a file and open
   Import without hunting through Settings.
-- `src/logic/storage.ts` — the `KeyValueStore` seam (localStorage today, SQLite
-  later). The rate cache already has its SQLite side; see `ratesDb.ts`.
+- `src/logic/storage.ts` — the `KeyValueStore` interface and the pure readers
+  (`readBool`, `readNumber`, `readChoice`, `readJson`, `writeJson`). Backend-free:
+  both platforms share it.
+- `src/logic/storageRuntime.ts` / `.native.ts` — **the backend split.** Web keeps
+  `localStorage` (a memory store where the browser refuses it); a device uses
+  SQLite. Metro picks the file, so callers import `defaultStore` and never ask
+  which platform they are on — the same shape as `ratesRuntime`.
+- `src/logic/diagnostics.ts` — **the technical half of a failure.** A message on
+  screen has to fit on a phone, so it cannot also carry the HTTP status, the
+  symbol with no price or the archive part that was too large. Those go in
+  `Error.cause` and land here, under `allfold.diagnostics` (its own key, never
+  part of the dataset — the log must stay readable when the ledger is what failed
+  to load). Bounded at 200 lines, written through on every entry, and cleared by
+  the wipe. Read from Settings › DIAGNOSTICS, which saves it as a text file.
+- `src/logic/storageDb.ts` — the SQLite key/value store, pure: the handle is
+  passed in, so it is tested against a fake (`tests/storageDb.test.mjs`) exactly as
+  `ratesDb.ts` is. One `kv` table, `INSERT … ON CONFLICT DO UPDATE` for a write.
+  **The seam is synchronous on purpose** (`openDatabaseSync`/`getFirstSync`):
+  `loadData` runs in a `useMemo` during render, so the ledger must be readable on
+  the first paint, and an async store would mean a loading state and a blank first
+  frame. Web SQLite could not meet that (its worker needs `SharedArrayBuffer` and
+  COOP/COEP headers, which the preview does not send), which is why web keeps
+  `localStorage`. The two differ in where the bytes are, never in the interface.
 - `src/logic/notify.ts` — **what to notify about, and when.** Pure and clock-free:
   `budgetState(spent, limit)` names a budget `ok`/`amber`/`red` at the same 85%
   line the bar uses, `duePlanned` finds payments inside the lead time, and
@@ -794,6 +832,32 @@ These have all bitten. Each cost real debugging time.
 
 ### Storage
 
+- **A failure's detail must survive the failure, and the log must never become
+  one.** Two rules, both learned the hard way. (1) `loadRates` used to catch the
+  feed error itself and return the seed, so the caller's `.catch` never fired and
+  an outage left no trace anywhere — the app said "offline estimate" and nobody
+  could say why. A deliberate fallback now reports *why* it fell back
+  (`onFailure` / `onSymbolFailure`). (2) The log is written through to storage,
+  because the failures worth reading are the ones that end in a reload or a
+  crash; but a failed write, a corrupt stored value or a full quota costs the log
+  and nothing else. Never let `logDiagnostic` throw, and never let
+  `attachDiagnosticsStore` refuse to open the app.
+- **A wipe writes an empty ledger; it never deletes the dataset.** `loadData`
+  reads an absent key as a first run and writes the sample back, so a wipe that
+  removed `allfold.data.v1` came back showing £21,544 of demo money — the exact
+  opposite of erasing the user's records. `startEmpty` leaves a valid,
+  `seeded: false` ledger, which is what "Clear all data" already does; a wiped app
+  and a cleared one are the same state.
+- **A wipe removes the vault *before* it writes, and writes to the raw backend.**
+  Writing the empty ledger through the secure store while unlocked *seals* it;
+  removing the vault afterwards then leaves ciphertext nothing can open, which
+  reads as corrupt and reseeds the sample. Order: `inner.remove(VAULT_KEY)`,
+  `secure.lock()`, then `startEmpty(inner)`. `tests/wipe.test.mjs` pins it.
+- **`KeyValueStore.remove` must drop the decrypted copy too.** The secure store
+  caches plaintext per key while unlocked, so a `remove` that only cleared the
+  backend would leave the ledger readable in memory — a wipe of the disk and not
+  of the process. Both backends implement `remove`; the SQLite `DELETE` is tested
+  against a fake because no browser test reaches the device path.
 - **`unused: undefined` is not the same as an absent key.** `deepStrictEqual` fails
   on it, and so does a byte-for-byte round-trip. `toStored`/`fromStored` omit the
   field rather than write `undefined`.
@@ -856,6 +920,18 @@ These have all bitten. Each cost real debugging time.
 
 ### UI and layout
 
+- **A message about a lock-screen action cannot live on the lock screen.** The
+  wipe *unlocks* the app, so `LockScreen` is unmounted by the time its `error`
+  line would be drawn: the user was left with an empty ledger and no word of
+  explanation, which reads as a bug. The wipe raises `wiped` on `Security` and
+  `WipedBanner` draws it in the root frame beside `SaveErrorBanner`. It is
+  dismissible, unlike a failed save — the data is already gone and there is
+  nothing to fix, so it is a fact to acknowledge. `tests/wipe.test.mjs` scans the
+  source so it cannot be moved back onto the lock screen.
+- **`ui/components.tsx` cannot import `Button` from `ui/forms.tsx`.** `forms.tsx`
+  imports `Chip`/`CappedList` from `components.tsx`, so reaching back closes an
+  import cycle. A small control needed inside `components.tsx` is a `Pressable`,
+  not a `Button`.
 - **Long lists render through `CappedList`, never a bare `.map`.** The app has no
   `FlatList` (each screen is a `ScrollView`), so mapping a whole ledger mounted
   every row: opening an account with a just-imported 3,000-row history built
@@ -1702,19 +1778,57 @@ an amount, or a quantity and a price, is refused by name.
   the ledger. The samples are offered on the import screen, and on the Wallets
   home screen while the ledger is still empty (the `TrySampleCard`), so a
   first-time user can download one and open Import without going through Settings.
-- **Export and backup to a file is built** (phase 10a). Settings' "Export &
-  backup" writes the whole dataset to a plain JSON file and restores one back,
-  replacing what is on the device. The backup screen also offers a **sample
-  backup** (a backup of the demo ledger), so Restore can be tried without risking
-  the user's own data. The file is **not encrypted** — see phase 11.
+- **Export and backup to a file is built** (phase 10a), **and a backup can be
+  encrypted** (format 2). Settings' "Export & backup" writes the whole dataset to
+  a file and restores one back, replacing what is on the device. The backup screen
+  also offers a **sample backup** (a backup of the demo ledger), so Restore can be
+  tried without risking the user's own data.
+
+  **Two formats, and format 1 must keep restoring.** `format: 1` is plain JSON —
+  exactly as private as the device it is saved to. `format: 2` is sealed under an
+  optional passphrase: `createVault` derives a key with Argon2id, `encrypt` seals
+  the payload with AES-GCM, `unlockVault`/`decrypt` open it. A plain file is the
+  default (blank passphrase), so an existing habit and every backup already on
+  disk keep working; an encrypted one is the recommended choice and the screen
+  says so. Encryption is **optional, never mandatory** — making it required would
+  strand every format-1 file a user already has.
+
+  Three rules that must hold:
+  - **The sealed payload is the plain envelope.** `readEncryptedBackup` decrypts
+    and hands the bytes to `readBackup`, so there is one validator and the two
+    formats cannot drift about what a valid dataset is. Do not write a second
+    dataset check for the encrypted path.
+  - **`savedAt` is AAD, not just a field.** It sits outside the ciphertext so a
+    file can be identified (and a passphrase asked for) before any 2s derivation;
+    that makes it rewritable by whoever holds the file, so it is bound to the tag.
+    A test rewrites it and asserts the open fails — dropping the AAD fails it.
+  - **`inspectBackup` runs before any passphrase prompt**, so a file that is not a
+    backup is refused without a derivation, and an encrypted file is recognised
+    without one.
+  - The passphrase floor is `vault.ts`'s `MIN_PASSPHRASE_LENGTH`; the screen does
+    not invent a second number. A passphrase is a secret, so its field is
+    `autoCapitalize="none"` — `TextField` capitalises by default, which would
+    silently alter it.
 - **Backup to Google Drive / Dropbox is not built.**
 - **Insight takes any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
   past date the user enters.
-- **No sync, no encryption, no lock screen.** Export and backup to a *file* is
-  built (phase 10a), but the file is plain JSON, not encrypted. See the README
-  roadmap for the phase order.
+- **No sync.** Export and backup to a *file* is built (phase 10a) and can be
+  encrypted with a passphrase (format 2). **The store is encrypted at rest when
+  the user sets a passphrase** — `logic/secureStore.ts` seals the dataset value
+  behind the same `KeyValueStore` seam, so it applies to `localStorage` on web and
+  SQLite on a device alike. With no passphrase the store stays plain, which is the
+  default and is stated plainly in Settings rather than implied away. See the
+  README roadmap for the phase order.
+- **The lock screen exists, and is a gate, not a sheet.** `state/Security.tsx`
+  holds the data key in memory and renders `LockScreen` in place of the tree while
+  it is absent; auto-lock drops the key on leaving the app and after the chosen
+  idle period. The gate sits **outside `AppProvider`** because `loadData` reads an
+  absent dataset as a first run and writes the seed back — mounting the store
+  against a locked ledger would seed demo data over real records.
+- **Biometrics, wipe-after-attempts and a PIN remain unbuilt**, and Settings says
+  so as "Not built" rows rather than switches that flip and do nothing.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
   make the app install to a home screen and open offline from the last good
   bundle. There is no native build yet.

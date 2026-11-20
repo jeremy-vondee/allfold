@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 import { capitalise, plural } from '../src/logic/text.ts';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 /* ---------------- first-letter capitalisation ---------------- */
 
@@ -59,4 +64,13 @@ test('plural applies the -ies, -es and -s rules', () => {
 
 test('plural treats zero as plural, so an empty count reads right', () => {
   assert.equal(plural('category', 0), 'categories');
+});
+
+test('TextField does not capitalise a field that opted out', () => {
+  // A regression guard for the forms layer, not for `capitalise` itself. The
+  // field passes "none" for a passphrase, and "none" is a truthy string, so the
+  // old truthiness check title-cased the secret anyway — setup stored
+  // "A long..." while the lock screen compared the raw text and never matched.
+  const forms = readFileSync(join(here, '..', 'src', 'ui', 'forms.tsx'), 'utf8');
+  assert.match(forms, /caps === 'words' \? capitalise\(v\) : v/);
 });
