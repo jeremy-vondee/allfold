@@ -304,17 +304,25 @@ export async function createVault(
     hashLength: overrides.hashLength ?? DEFAULT_PARAMS.hashLength,
     salt: toBase64(salt),
   };
+  // The same check the unlock path runs, so a weak vault can never be written by
+  // this build: without it `createVault` would happily mint one below the floors
+  // `assertUsableParams` enforces, and it would then unlock.
+  assertUsableParams(kdfParams);
   const kek = await deriveKey(passphrase, kdfParams);
-  const dataKey = randomBytes(DATA_KEY_BYTES);
+  try {
+    const dataKey = randomBytes(DATA_KEY_BYTES);
 
-  const vault: VaultRecord = {
-    kdf: KDF_ALGORITHM,
-    kdfParams,
-    wrappedKey: toBase64(await encrypt(kek, dataKey)),
-    check: toBase64(await encrypt(dataKey, CHECK_PLAINTEXT)),
-    createdAt: new Date().toISOString(),
-  };
-  return { vault, dataKey };
+    const vault: VaultRecord = {
+      kdf: KDF_ALGORITHM,
+      kdfParams,
+      wrappedKey: toBase64(await encrypt(kek, dataKey)),
+      check: toBase64(await encrypt(dataKey, CHECK_PLAINTEXT)),
+      createdAt: new Date().toISOString(),
+    };
+    return { vault, dataKey };
+  } finally {
+    kek.fill(0);
+  }
 }
 
 /** Recover the data key from a vault and a passphrase. Throws if the passphrase
@@ -331,6 +339,8 @@ export async function unlockVault(vault: VaultRecord, passphrase: string): Promi
     dataKey = await decrypt(kek, fromBase64(vault.wrappedKey));
   } catch {
     throw new Error('sync: wrong passphrase');
+  } finally {
+    kek.fill(0);
   }
   try {
     await decrypt(dataKey, fromBase64(vault.check));
@@ -353,11 +363,15 @@ export async function rewrapVault(
   const salt = randomBytes(16);
   const kdfParams = { ...vault.kdfParams, salt: toBase64(salt) };
   const kek = await deriveKey(newPassphrase, kdfParams);
-  return {
-    ...vault,
-    kdfParams,
-    wrappedKey: toBase64(await encrypt(kek, dataKey)),
-  };
+  try {
+    return {
+      ...vault,
+      kdfParams,
+      wrappedKey: toBase64(await encrypt(kek, dataKey)),
+    };
+  } finally {
+    kek.fill(0);
+  }
 }
 
 /* --------------------------------------------------------------- blob ----- */

@@ -178,6 +178,19 @@ test('changing a passphrase cannot be a way to end up with none', async () => {
   await assert.rejects(() => rewrapVault(vault, dataKey, 'tiny'), /at least 8 characters/);
 });
 
+test('a vault cannot be created with KDF parameters the unlock path would refuse', async () => {
+  // `createVault` used to skip the check the unlock path runs, so a caller passing
+  // overrides could mint a vault this build would then refuse to open, or one with
+  // degenerate parameters. The same guard now runs on both paths.
+  await assert.rejects(() => createVault('a good passphrase', { ...FAST, memoryKiB: 4 }), /memoryKiB/);
+  await assert.rejects(() => createVault('a good passphrase', { ...FAST, memoryKiB: 0 }), /memoryKiB/);
+  await assert.rejects(() => createVault('a good passphrase', { ...FAST, iterations: 0 }), /iterations/);
+  await assert.rejects(() => createVault('a good passphrase', { ...FAST, hashLength: 16 }), /32 bytes/);
+  // The ordinary path is unaffected.
+  const { vault } = await createVault('a good passphrase', FAST);
+  assert.equal(vault.kdfParams.memoryKiB, FAST.memoryKiB);
+});
+
 test('the cipher name is a constant a future build can rely on', () => {
   // Named so an envelope written today is not reinterpreted later.
   assert.equal(CIPHER_ALGORITHM, 'AES-GCM');

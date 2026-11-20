@@ -102,20 +102,32 @@ test('bootstrap keys stay readable, so a lock screen can be drawn', async () => 
   assert.equal(s.store.get(BOOTSTRAP_KEYS[0]), 'plain-value');
 });
 
-test('a value written before encryption is read as plain and sealed on the next save', async () => {
+test('a sealed value that lost its seal under a vault is refused, not served', async () => {
+  // `setup` seals the legacy plaintext in the same step that writes the vault, so
+  // once a vault exists no genuine value is unprefixed. One that is has had its
+  // seal stripped, and serving it would let whoever stripped it choose the
+  // ledger — which the next save would then seal as authentic. The migration is
+  // therefore gated on there being no vault; under one, it is a tamper.
+  const inner = memoryStore();
+  const s = secureStore(inner, [DATA]);
+  const { vault } = await createVault(PASS, FAST);
+  inner.set(VAULT_KEY, JSON.stringify(vault));
+  inner.set(DATA, '{"version":1,"forged":true}');
+  await assert.rejects(() => s.unlock(PASS), /lost its seal/);
+  // And nothing was served into the cache on the way out.
+  assert.equal(s.store.get(DATA), null);
+});
+
+test('a legacy value is sealed by setup, so the migration path needs no lazy read', async () => {
   const inner = memoryStore();
   const s = secureStore(inner, [DATA]);
   // No vault yet: this is the state an existing install upgrades from.
   inner.set(DATA, '{"version":1,"legacy":true}');
-  const { vault } = await createVault(PASS, FAST);
-  inner.set(VAULT_KEY, JSON.stringify(vault));
-  await s.unlock(PASS);
-  // The legacy plaintext is readable…
-  assert.equal(s.store.get(DATA), '{"version":1,"legacy":true}');
-  // …and a save seals it.
-  s.store.set(DATA, '{"version":1,"legacy":false}');
-  await s.flush();
+  await s.setup(PASS);
+  // Sealed at once, not on the next save.
   assert.ok(isSealed(inner.get(DATA)));
+  // And it reads back through the key that was just set.
+  assert.equal(s.store.get(DATA), '{"version":1,"legacy":true}');
 });
 
 test('writing a sealed value while locked is refused, not silently dropped', async () => {

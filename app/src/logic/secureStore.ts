@@ -192,7 +192,16 @@ export function secureStore(
       // A value written before encryption existed is plain text; read it as-is
       // and let the next save seal it. That is the migration, and it needs no
       // marker: the prefix says what a value is.
+      //
+      // It is legitimate only *before* a vault exists, and `setup` seals the
+      // legacy plaintext in the same step that creates the vault, so nothing
+      // genuine reaches here unprefixed once there is one. Under an existing
+      // vault an unprefixed value means the seal was stripped — and serving it
+      // would let whoever stripped it choose the ledger, which the next save
+      // would then seal as authentic. Refuse instead, so the tamper is visible
+      // rather than laundered into ciphertext.
       if (!isSealed(raw)) {
+        if (hasVault()) throw new Error('secure: a sealed value lost its seal');
         plain.set(name, raw);
         continue;
       }
@@ -230,6 +239,11 @@ export function secureStore(
       dataKey = key;
     },
     lock() {
+      // Zero the bytes before dropping the reference: nulling alone leaves the
+      // key sitting in the heap until GC, so a memory disclosure after a lock
+      // could still recover it. The decrypted cache is JS strings, which cannot
+      // be wiped — that is why the dataset is kept sealed and decoded on demand.
+      dataKey?.fill(0);
       dataKey = null;
       plain.clear();
     },
