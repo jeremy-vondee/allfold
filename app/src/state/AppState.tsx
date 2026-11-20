@@ -15,6 +15,7 @@ import { AppState as NativeAppState } from 'react-native';
 import type { CurrencyCode } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
+import { logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import { installRatesBackgroundTask, ratesCache } from '../logic/ratesRuntime';
 import {
@@ -438,13 +439,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   useEffect(() => {
     let cancelled = false;
     setLoadingRates(true);
-    loadRates(cache)
+    loadRates(cache, undefined, undefined, (e: unknown) => logDiagnostic('rates', technicalDetail(e)))
       .then((r) => {
         if (cancelled) return;
         setRates(r);
         setRatesError(r.source === 'seed' ? 'Could not reach the rate service.' : null);
       })
       .catch((e: unknown) => {
+        logDiagnostic('rates', technicalDetail(e));
         if (!cancelled) setRatesError(e instanceof Error ? e.message : 'Rates could not be updated.');
       })
       .finally(() => {
@@ -554,13 +556,16 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     }
     let cancelled = false;
     setLoadingQuotes(true);
-    fetchQuotes(symbols, settings.quoteKey)
+    fetchQuotes(symbols, settings.quoteKey, undefined, undefined, undefined, (s: string, e: unknown) =>
+      logDiagnostic('quotes', `${s}: ${technicalDetail(e)}`),
+    )
       .then((q) => {
         if (cancelled) return;
         setQuotes(q);
         setQuotesError(null);
       })
       .catch((e: unknown) => {
+        logDiagnostic('quotes', technicalDetail(e));
         if (cancelled) return;
         // Keep the previous batch: an old price beats no price, and its age is
         // carried with it so the UI can say so.
@@ -595,13 +600,23 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       return;
     }
     let cancelled = false;
-    fetchDividendsFor(symbols, settings.quoteKey, undefined, undefined, undefined, heldCurrencies)
+    fetchDividendsFor(
+      symbols,
+      settings.quoteKey,
+      undefined,
+      undefined,
+      undefined,
+      heldCurrencies,
+      (s: string, e: unknown) => logDiagnostic('dividends', `${s}: ${technicalDetail(e)}`),
+    )
       .then((d) => {
         if (!cancelled) setDividends(d);
       })
-      .catch(() => {
+      .catch((e: unknown) => {
         // Keep the previous bag: an older ex-date beats a card that blinks out,
-        // and there is no error surface for dividends to report into.
+        // and there is no error surface for dividends to report into. The log is
+        // the only place this is recorded, which is why it is recorded at all.
+        logDiagnostic('dividends', technicalDetail(e));
       })
       .finally(() => {
         if (!cancelled) dividendsSettled.current?.();

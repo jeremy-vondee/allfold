@@ -185,6 +185,25 @@ test('a failed refresh keeps the last known rate instead of losing it', async ()
   assert.equal(isStale(r, Date.now()), true, 'it must be reported as old, not as current');
 });
 
+test('a failed refresh tells the caller why, rather than discarding the reason', async () => {
+  // The fallback is deliberate, but it used to swallow the cause, so a feed
+  // outage left no trace anywhere and the diagnostics log stayed empty.
+  const failing = async () => {
+    throw new Error('rates: HTTP 429');
+  };
+  const seen = [];
+  await loadRates(memoryCache(null), failing, Date.now(), (e) => seen.push(e));
+  assert.equal(seen.length, 1, 'the failure is reported once');
+  assert.match(String(seen[0]), /HTTP 429/, 'the reason travels, not just "failed"');
+});
+
+test('a successful refresh reports no failure', async () => {
+  const ok = async () => ({ ok: true, json: async () => ({ base: 'USD', rates: { USD: 1, GBP: 0.74 } }) });
+  const seen = [];
+  await loadRates(memoryCache(null), ok, Date.now(), (e) => seen.push(e));
+  assert.deepEqual(seen, [], 'nothing is reported when it worked');
+});
+
 test('with no cache and no network, the seed is used', async () => {
   const failing = async () => {
     throw new Error('offline');

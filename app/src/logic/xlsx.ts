@@ -98,7 +98,9 @@ async function inflateRaw(raw: Uint8Array, limit: number): Promise<Uint8Array> {
       total += value.length;
       if (total > limit) {
         await reader.cancel();
-        throw new Error('This workbook has a part that is too large.');
+        throw new Error('This workbook has a part that is too large.', {
+          cause: `xlsx: part inflated past ${limit} bytes (at least ${total})`,
+        });
       }
       chunks.push(value);
     }
@@ -123,10 +125,14 @@ async function inflateRaw(raw: Uint8Array, limit: number): Promise<Uint8Array> {
 export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const eocd = findEocd(dv);
-  if (eocd < 0) throw new Error('This file is not an Excel workbook.');
+  if (eocd < 0) throw new Error('This file is not an Excel workbook.', {
+    cause: 'xlsx: no end-of-central-directory record, so not a ZIP',
+  });
 
   const count = u16(dv, eocd + 10);
-  if (count > MAX_ENTRIES) throw new Error('This workbook has too many parts.');
+  if (count > MAX_ENTRIES) throw new Error('This workbook has too many parts.', {
+    cause: `xlsx: ${count} entries, cap ${MAX_ENTRIES}`,
+  });
   let p = u32(dv, eocd + 16); // offset of the first central-directory entry
   const dec = new TextDecoder('utf-8');
   const out = new Map<string, Uint8Array>();
@@ -159,10 +165,14 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
     // total inside `inflateRaw` is the honest one, against a header that lies.
     // A stored part inflates to its own length, so it is charged directly.
     if (method === 0 && archiveTotal + raw.length > MAX_ARCHIVE_BYTES) {
-      throw new Error('This workbook is too large.');
+      throw new Error('This workbook is too large.', {
+        cause: `xlsx: stored part ${name} pushed the archive to ${archiveTotal + raw.length} bytes, cap ${MAX_ARCHIVE_BYTES}`,
+      });
     }
     if (method === 8 && (uncompSize > MAX_INFLATED_BYTES || archiveTotal + uncompSize > MAX_ARCHIVE_BYTES)) {
-      throw new Error('This workbook has a part that is too large.');
+      throw new Error('This workbook has a part that is too large.', {
+        cause: `xlsx: part ${name} declares ${uncompSize} bytes, archive total would be ${archiveTotal + uncompSize} (caps ${MAX_INFLATED_BYTES}/${MAX_ARCHIVE_BYTES})`,
+      });
     }
 
     if (method === 0) out.set(name, raw);
@@ -172,7 +182,9 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
       // the total past the archive limit.
       const budget = Math.min(MAX_INFLATED_BYTES, MAX_ARCHIVE_BYTES - archiveTotal);
       out.set(name, await inflateRaw(raw, budget));
-    } else throw new Error('This workbook uses a compression method Allfold cannot open.');
+    } else throw new Error('This workbook uses a compression method Allfold cannot open.', {
+      cause: `xlsx: part ${name} uses ZIP method ${method}`,
+    });
 
     archiveTotal += out.get(name)!.length;
 

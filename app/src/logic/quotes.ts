@@ -203,7 +203,9 @@ export function parseQuoteResponse(json: unknown, symbol: string, now: number = 
   }
   const price = num(d.close);
   if (price === undefined || price <= 0) {
-    throw new Error(`No price for ${symbol}.`);
+    throw new Error(`No price for ${symbol}.`, {
+      cause: `quotes: ${symbol} close=${String(d.close)} previous_close=${String(d.previous_close)}`,
+    });
   }
   const previousClose = num(d.previous_close);
   // Prefer the provider's own quote time: it is when the price was set, which is
@@ -314,7 +316,7 @@ export async function fetchQuote(
 ): Promise<Quote> {
   const url = `${endpoint}/quote?symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(apiKey)}`;
   const res = await fetchImpl(url);
-  if (!res.ok) throw new Error('The price service could not be reached.');
+  if (!res.ok) throw new Error('The price service could not be reached.', { cause: `quotes: HTTP ${res.status}` });
   return parseQuoteResponse(await res.json(), symbol);
 }
 
@@ -361,15 +363,20 @@ export async function fetchQuotes(
   fetchImpl: typeof fetch = fetch,
   endpoint: string = QUOTES_ENDPOINT,
   now: number = Date.now(),
+  /** Told which symbols failed and why, one call per symbol. A partial refresh is
+      not an error — the rest still price — but the reasons used to be discarded,
+      so "why is this holding never live" had no answer anywhere. */
+  onSymbolFailure: (symbol: string, error: unknown) => void = () => {},
 ): Promise<Quotes> {
   const unique = [...new Set(symbols.filter(Boolean))];
   const results = await Promise.all(
     unique.map(async (s) => {
       try {
         return await fetchQuote(s, apiKey, fetchImpl, endpoint);
-      } catch {
+      } catch (e) {
         // One bad symbol is not a failed refresh. The holding keeps its stored
         // price, and the UI shows it as not live rather than blank.
+        onSymbolFailure(s, e);
         return null;
       }
     }),
@@ -377,7 +384,9 @@ export async function fetchQuotes(
   const bySymbol: Record<string, Quote> = {};
   for (const q of results) if (q) bySymbol[q.symbol] = q;
   if (Object.keys(bySymbol).length === 0) {
-    throw new Error('The price service returned no prices.');
+    throw new Error('The price service returned no prices.', {
+      cause: `quotes: none of ${symbols.length} symbols priced (${symbols.slice(0, 8).join(',')})`,
+    });
   }
   return { bySymbol, fetchedAt: now, source: 'twelvedata' };
 }
@@ -393,7 +402,7 @@ export async function searchSymbols(
   if (!q) return [];
   const url = `${endpoint}/symbol_search?symbol=${encodeURIComponent(q)}&apikey=${encodeURIComponent(apiKey)}`;
   const res = await fetchImpl(url);
-  if (!res.ok) throw new Error('The symbol search could not be reached.');
+  if (!res.ok) throw new Error('The symbol search could not be reached.', { cause: `search: HTTP ${res.status}` });
   return parseSearchResponse(await res.json());
 }
 

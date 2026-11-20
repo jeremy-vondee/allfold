@@ -28,6 +28,8 @@ import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
+import { saveTextFile } from '../ui/download';
+import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
 import { DELAY_NOTE } from '../logic/quotes';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 
@@ -289,6 +291,9 @@ export function SettingsScreen() {
         />
       </Card>
 
+      <SectionHead title="DIAGNOSTICS" />
+      <DiagnosticsCard />
+
       <SectionHead title="ACCOUNT" />
       <Card>
         <ReadOnlyRow title="Signed in" sub="No account on this build — local only" action="—" />
@@ -457,6 +462,63 @@ function FxFeeField({ value, onChange }: { value: number; onChange: (rate: numbe
       keyboardType="decimal-pad"
       placeholder="0"
     />
+  );
+}
+
+/** The technical log, for when a message on screen is not enough.
+
+    A short message is the right thing to *show*, but it cannot carry the detail
+    that explains a failure — an HTTP status, the symbol with no price, the part
+    of a workbook that was too large. That detail is recorded in
+    `logic/diagnostics.ts` and read here, so the screen stays readable and nothing
+    is lost. It holds no money and no personal detail, which is what makes it
+    safe to save and send on. */
+function DiagnosticsCard() {
+  const { palette: p } = useTheme();
+  const [count, setCount] = useState(() => diagnosticEntries().length);
+  const [saved, setSaved] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const [needsWeb, setNeedsWeb] = useState(false);
+
+  const save = () => {
+    setSaved(false);
+    setNeedsWeb(false);
+    const ok = saveTextFile('allfold-diagnostics.txt', diagnosticText(), 'text/plain');
+    if (ok) setSaved(true);
+    else setNeedsWeb(true);
+  };
+
+  const clear = () => {
+    clearDiagnostics();
+    setCount(0);
+    setSaved(false);
+    setCleared(true);
+  };
+
+  return (
+    <Card>
+      <View style={s.statRow}>
+        <View style={s.statMeta}>
+          <Text style={[s.title, { color: p.text }]}>Problem log</Text>
+          <Text style={[s.sub, { color: p.text2 }]}>
+            {count === 0
+              ? 'Nothing recorded. Technical detail appears here when something fails.'
+              : `${count} ${count === 1 ? 'entry' : 'entries'}. No amounts or personal detail.`}
+          </Text>
+        </View>
+      </View>
+      {saved ? <Notice tone="good" message="Saved to your downloads." /> : null}
+      {needsWeb ? <Notice message="Saving a file needs the web build." /> : null}
+      {cleared ? <Notice tone="good" message="Log cleared." /> : null}
+      <View style={s.confirmRow}>
+        <View style={{ flex: 1 }}>
+          <Button label="Save log" variant="ghost" onPress={save} disabled={count === 0} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button label="Clear log" variant="ghost" onPress={clear} disabled={count === 0} />
+        </View>
+      </View>
+    </Card>
   );
 }
 

@@ -37,6 +37,7 @@ import {
 } from '../logic/backup';
 import { MIN_PASSPHRASE_LENGTH } from '../logic/vault';
 import { backupSample } from '../logic/samples';
+import { logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import type { LoadedData } from '../logic/store';
 
 /** Read one file as text. A backup is JSON, so bytes are decoded as UTF-8. */
@@ -130,6 +131,7 @@ export function BackupScreen() {
         setError('Saving a file needs the web build — file access arrives with the native build.');
       }
     } catch (err) {
+      logDiagnostic('backup', technicalDetail(err));
       setError(err instanceof Error ? err.message : 'The backup could not be written.');
     } finally {
       setWorking(false);

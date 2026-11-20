@@ -105,6 +105,27 @@ test('a user-facing error message stays short enough to read on a phone', () => 
   assert.deepEqual(offenders, [], `messages too long to read on a phone (max ${MAX}):\n  ${offenders.join('\n  ')}`);
 });
 
+test('a failure whose detail was cut from the message keeps it as a cause', () => {
+  // The other half of keeping messages short: the detail must go somewhere, or
+  // shortening the message is just losing information. Any throw in the scanned
+  // modules that names a technical fact — a status, a byte count, a symbol, a
+  // KDF — must carry a `cause`, which is what the diagnostics log records.
+  // A plain sentence with no technical fact in it needs no cause.
+  const TECHNICAL = /HTTP|status|byte|bytes|symbol|kdf|KDF|method|cap\b|expected|declares|length/i;
+  const offenders = [];
+  for (const file of USER_FACING) {
+    const text = readFileSync(join(SRC, file), 'utf8');
+    for (const m of text.matchAll(/new Error\(\s*(['"`])((?:\\.|(?!\1)[\s\S])*?)\1(\s*,\s*\{([\s\S]{0,400}?)\})?\s*\)/g)) {
+      const msg = m[2].replace(/\$\{[^}]*\}/g, '…');
+      const hasCause = Boolean(m[3]);
+      if (TECHNICAL.test(msg) && !hasCause) {
+        offenders.push(`${file}: names a technical fact but has no cause — "${msg}"`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `detail was cut from a message and not kept:\n  ${offenders.join('\n  ')}`);
+});
+
 test('a screen never re-adds a technical prefix to an error it shows', () => {
   // The other half of the bug: even a clean message is undone by a wrapper that
   // prints the error class, a module tag or the raw object.

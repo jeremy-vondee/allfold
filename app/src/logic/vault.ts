@@ -288,7 +288,9 @@ export const MIN_PASSPHRASE_LENGTH = 8;
     show as-is. */
 function assertUsablePassphrase(passphrase: string): void {
   if (passphrase.length < MIN_PASSPHRASE_LENGTH) {
-    throw new Error(`Use at least ${MIN_PASSPHRASE_LENGTH} characters.`);
+    throw new Error(`Use at least ${MIN_PASSPHRASE_LENGTH} characters.`, {
+      cause: `vault: passphrase length ${passphrase.length}, minimum ${MIN_PASSPHRASE_LENGTH}`,
+    });
   }
 }
 
@@ -335,7 +337,9 @@ export async function createVault(
     passphrase give the same clear error rather than different crashes. */
 export async function unlockVault(vault: VaultRecord, passphrase: string): Promise<Uint8Array> {
   if (vault.kdf !== KDF_ALGORITHM) {
-    throw new Error('This file needs a newer Allfold. Update the app to open it.');
+    throw new Error('This file needs a newer Allfold. Update the app to open it.', {
+      cause: `vault: kdf=${String(vault.kdf)}, this build expects ${KDF_ALGORITHM}`,
+    });
   }
   const kek = await deriveKey(passphrase, vault.kdfParams);
   let dataKey: Uint8Array;

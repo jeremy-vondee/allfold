@@ -130,7 +130,7 @@ export async function fetchDividends(
 ): Promise<Dividend[]> {
   const url = `${endpoint}/dividends?symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(apiKey)}`;
   const res = await fetchImpl(url);
-  if (!res.ok) throw new Error('The dividend service could not be reached.');
+  if (!res.ok) throw new Error('The dividend service could not be reached.', { cause: `dividends: HTTP ${res.status}` });
   return parseDividendsResponse(await res.json(), currency);
 }
 
@@ -149,15 +149,20 @@ export async function fetchDividendsFor(
   endpoint: string = DIVIDENDS_ENDPOINT,
   now: number = Date.now(),
   currencies: Record<string, CurrencyCode> = {},
+  /** Told which symbols failed and why. A partial refresh is not an error, but
+      the reasons were discarded, so a symbol that never returns dividends had no
+      explanation recorded anywhere. */
+  onSymbolFailure: (symbol: string, error: unknown) => void = () => {},
 ): Promise<Dividends> {
   const unique = [...new Set(symbols.filter(Boolean))];
   const results = await Promise.all(
     unique.map(async (s) => {
       try {
         return [s, await fetchDividends(s, apiKey, fetchImpl, endpoint, currencies[s])] as const;
-      } catch {
+      } catch (e) {
         // One bad symbol is not a failed refresh. The others are kept, and this
         // symbol simply has no dividends to show rather than blanking the batch.
+        onSymbolFailure(s, e);
         return null;
       }
     }),

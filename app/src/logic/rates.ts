@@ -111,14 +111,20 @@ interface ErApiResponse {
 export function parseRatesResponse(json: unknown, now: number = Date.now()): Rates {
   const res = json as ErApiResponse;
   if (!res || res.error || !res.rates) {
-    throw new Error('The rate service sent no usable rates.');
+    throw new Error('The rate service sent no usable rates.', {
+      cause: `rates: response had no rates object (error=${String(res?.error)})`,
+    });
   }
   if (res.base && res.base !== 'USD') {
-    throw new Error('The rate service sent an unexpected currency.');
+    throw new Error('The rate service sent an unexpected currency.', {
+      cause: `rates: base=${res.base}, expected USD`,
+    });
   }
   const usdToGbp = res.rates.GBP;
   if (typeof usdToGbp !== 'number' || usdToGbp <= 0) {
-    throw new Error('The rate service sent no usable pound rate.');
+    throw new Error('The rate service sent no usable pound rate.', {
+      cause: `rates: GBP=${String(res.rates.GBP)}`,
+    });
   }
 
   const gbpPerUnit: Record<CurrencyCode, number> = { ...SEED_GBP_PER_UNIT };
@@ -191,7 +197,7 @@ export async function fetchRates(
   endpoint: string = RATES_ENDPOINT,
 ): Promise<Rates> {
   const res = await fetchImpl(endpoint);
-  if (!res.ok) throw new Error('The rate service could not be reached.');
+  if (!res.ok) throw new Error('The rate service could not be reached.', { cause: `rates: HTTP ${res.status}` });
   return parseRatesResponse(await res.json());
 }
 
@@ -205,6 +211,10 @@ export async function loadRates(
   cache: RatesCache,
   fetchImpl: typeof fetch = fetch,
   now: number = Date.now(),
+  /** Told why the fetch failed when the fallback is used, so the caller can log
+      it. The fallback is deliberate — an old rate beats no rate — but swallowing
+      the reason meant a feed outage left no trace anywhere. */
+  onFailure: (error: unknown) => void = () => {},
 ): Promise<Rates> {
   const cached = await cache.load().catch(() => null);
 
@@ -214,9 +224,10 @@ export async function loadRates(
     const fresh = await fetchRates(fetchImpl);
     await cache.save(fresh).catch(() => undefined);
     return fresh;
-  } catch {
+  } catch (e) {
     // Offline, or the feed is down. An old rate beats no rate, and its age is
     // carried with it so the UI can say so.
+    onFailure(e);
     return cached ?? seedRates();
   }
 }
