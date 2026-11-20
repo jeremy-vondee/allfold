@@ -18,7 +18,7 @@ import {
   performanceSeries, periodRange, previousSpan, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost,
   portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet,
   totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
-  walletHasPie, walletTotal, walletValue, walletValueByCurrency, ymd, daysInMonth, UNCLASSIFIED_SECTOR, CUSTOM_MAX,
+  walletHasPie, walletTotal, walletValue, walletValues, walletValueByCurrency, ymd, daysInMonth, UNCLASSIFIED_SECTOR, CUSTOM_MAX,
   invoiceDirection, invoicesDue, invoicesOwed, invoicesPayable, invoicesSettled, invoicesSettledIn,
 } from '../src/logic/finance.ts';
 
@@ -294,7 +294,41 @@ test('walletValue on a cash wallet is just its balance', () => {
   assert.ok(Math.abs(walletValue(data, everyday) - walletTotal(data, everyday)) < 0.01);
 });
 
-/* ---------------- what an account is worth ---------------- */
+test('walletValues agrees with walletValue for every wallet', () => {
+  // The Wallets tab reads the batch form so it does not rebuild the account and
+  // holding groupings once per row. Two code paths for one figure is how a row
+  // and a screen come to disagree, so the batch is pinned to the single form.
+  for (const seed of [demoData('GBP'), stressDemo()]) {
+    const batch = walletValues(seed);
+    assert.equal(batch.size, seed.wallets.length, 'every wallet has a figure');
+    for (const w of seed.wallets) {
+      assert.ok(
+        Math.abs(batch.get(w.id) - walletValue(seed, w)) < 0.01,
+        `${w.id}: batch ${batch.get(w.id)} vs single ${walletValue(seed, w)}`,
+      );
+    }
+  }
+});
+
+test('a wallet figure is the sum of the account rows shown beneath it', () => {
+  // The wallet hero and its account rows must reconcile — the same invariant the
+  // currency ledger and the Wallets estimate are held to. `walletValues` sums
+  // `accountValueFrom` per account, so a wallet whose accounts are in several
+  // currencies (the investment wallet in `stressDemo`) still adds up once each
+  // is converted into the wallet's own currency.
+  for (const seed of [demoData('GBP'), stressDemo()]) {
+    const batch = walletValues(seed);
+    for (const w of seed.wallets) {
+      const rows = seed.accounts
+        .filter((a) => a.walletId === w.id && !a.excluded)
+        .reduce((s, a) => s + conv(accountValue(seed, a), a.currency, w.currency, seed.rates.gbpPerUnit), 0);
+      assert.ok(
+        Math.abs(batch.get(w.id) - rows) < 0.01,
+        `${w.id}: wallet ${batch.get(w.id)} vs its account rows ${rows}`,
+      );
+    }
+  }
+});
 
 test('accountValue is cash plus holdings, not the cash balance alone', () => {
   // The regression the user hit: the wallet's account row showed `balance` —

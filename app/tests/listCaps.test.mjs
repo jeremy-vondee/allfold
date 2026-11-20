@@ -35,6 +35,7 @@ const CAPPED_SCREENS = [
   'InsightsScreen.tsx',
   'InvestScreen.tsx',
   'WalletScreen.tsx',
+  'WalletsScreen.tsx',
 ];
 
 test('screens with unbounded lists render them through CappedList', () => {
@@ -72,6 +73,7 @@ test('the lists the perf review found unbounded render through CappedList', () =
   const cases = [
     ['InsightsScreen.tsx', 'rows', /items=\{rows\}/], // the "What is due" forecast
     ['CurrencyScreen.tsx', 'accounts', /items=\{accounts\}/], // accounts in the ledger
+    ['WalletsScreen.tsx', 'wallets', /items=\{wallets\}/], // every wallet, each with its total
   ];
   const offenders = [];
   for (const [file, list, capped] of cases) {
