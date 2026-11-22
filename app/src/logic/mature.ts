@@ -25,6 +25,7 @@
 
 import type { Term } from '../types.ts';
 import { daysBetween } from './term.ts';
+import { kindTitleCase } from './instrumentFields.ts';
 
 /** Which money a rollover carries into the new term. */
 export type RolloverBasis = 'principal' | 'principal+interest';
@@ -105,6 +106,43 @@ export function addYears(iso: string, years: number): string {
   return `${String(targetYear).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/** Add a whole number of days to an ISO date.
+
+    The counterpart to `addYears`, and the one a rollover uses now that a term's
+    length is measured in days: 91 days from 1 January is 2 April, whatever the
+    calendar says in between. Worked in UTC so a daylight-saving change cannot
+    shift the result by an hour and land the date on the day before. */
+export function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d || !Number.isFinite(days)) return iso;
+  const at = new Date(Date.UTC(y, m - 1, d + Math.round(days)));
+  return `${String(at.getUTCFullYear()).padStart(4, '0')}-${String(at.getUTCMonth() + 1).padStart(2, '0')}-${String(at.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** How a fixed term is named by its length: "91 day fixed deposit", "182 day
+    treasury bill". The name states the duration because that is the fact that
+    changes between one term and the next — a rollover that renews for a
+    different length is a different product, and a name copied from the old term
+    ("Maturing Fixed Deposit") describes neither.
+
+    "Day" stays singular however large the count: it is a compound modifier
+    ("a 91 day fixed deposit"), the same shape as "a five year plan", and
+    "91 days fixed deposit" reads as two facts rather than one name. The kind is
+    lower-cased inside the name and left alone when it is an acronym, so a
+    treasury bill reads naturally and an abbreviation is not mangled. */
+export function termDaysName(kind: string, days: number): string {
+  const n = Math.max(1, Math.round(days));
+  return `${n} day ${kindTitleCase(kind)}`;
+}
+
+/** The length of a term in days, or undefined when its dates cannot say. Used
+    where a term's duration is read back — its name, and the default length of
+    the term a rollover creates. */
+export function termLengthDays(term: Term): number | undefined {
+  const span = daysBetween(term.start, term.maturity);
+  return span !== undefined && span > 0 ? span : undefined;
+}
+
 /** The term a rollover creates: same length, starting the day after the old one
     matures, with the proceeds as its principal.
 
@@ -141,8 +179,21 @@ export interface RolloverResult {
     cash sat idle, and starting the term at the old maturity would credit
     interest for a span it has no evidence of — the app's rule is that a figure
     it cannot know is not invented. Starting at `on` also makes the invariant
-    exact: at the moment of a rollover the new term is worth its principal. */
-export function rolloverTerm(term: Term, basis: RolloverBasis, on: string, paid = 0): RolloverResult {
+    exact: at the moment of a rollover the new term is worth its principal.
+
+    `days` is the length the user chose for the new term (91, 182, 365, or a
+    custom count). When it is omitted the new term runs the *same number of days*
+    as the old one, so a 91-day deposit renews for 91 days. That default is the
+    whole point of measuring in days: the old rule rounded the span to whole
+    years and floored it at one, so every rollover became a 365-day term and a
+    three-month deposit silently turned into a year. */
+export function rolloverTerm(
+  term: Term,
+  basis: RolloverBasis,
+  on: string,
+  paid = 0,
+  days?: number,
+): RolloverResult {
   const split = redeemSplit(term, paid);
   const interest = basis === 'principal+interest' ? split.interest : 0;
   const payout = basis === 'principal+interest' ? 0 : Math.max(0, split.interest);
@@ -151,10 +202,25 @@ export function rolloverTerm(term: Term, basis: RolloverBasis, on: string, paid 
   // invariant `payout + principal = faceValue - paid`, which is what stops a
   // rollover from moving net worth.
   const principal = split.total - payout;
-  // The new term runs the same span as the old one — a 1-year deposit rolls into
-  // another 1-year deposit — measured on the calendar from the rollover day.
-  const years = Math.max(1, Math.round((daysBetween(term.start, term.maturity) ?? 365) / 365));
+  // Two different lengths, and they are deliberately not the same arithmetic:
+  //
+  // - **A length the user chose** (91, 182, 365, a custom count) is literal. The
+  //   chip says "365 days", so the new term ends exactly 365 days later, even
+  //   when that lands a day before the calendar anniversary.
+  // - **No choice** means "the same as the old term", and that one keeps the
+  //   calendar anniversary: a term maturing 1 March rolls to 1 March, not to 29
+  //   February, because 2028 is a leap year and +365 days would drift the
+  //   anniversary by a day a year. A sub-year term has no anniversary to keep, so
+  //   it repeats its own span in days.
+  const span = daysBetween(term.start, term.maturity);
   const start = on;
-  const maturity = addYears(start, years);
+  let maturity: string;
+  if (days !== undefined && Number.isFinite(days) && days > 0) {
+    maturity = addDaysIso(start, Math.round(days));
+  } else if (span !== undefined && span > 0 && span >= 365) {
+    maturity = addYears(start, Math.max(1, Math.round(span / 365)));
+  } else {
+    maturity = addDaysIso(start, span && span > 0 ? span : 365);
+  }
   return { principal, payout, start, maturity, interest };
 }

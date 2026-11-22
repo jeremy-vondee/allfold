@@ -35,7 +35,15 @@ import { replayTrades, tradesOldestFirst, unitsBeforeTrade, positionOpening } fr
 import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, faceValueFromRate, isTermKind, termRate } from './term.ts';
-import { hasMatured, redeemSplit, rolloverTerm, termIsDue, type RolloverBasis } from './mature.ts';
+import {
+  hasMatured,
+  redeemSplit,
+  rolloverTerm,
+  termDaysName,
+  termIsDue,
+  termLengthDays,
+  type RolloverBasis,
+} from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
 import { hasSymbol } from './instrumentFields.ts';
 import { interestForPeriod, isIncomeKind, planForHolding, postingsDue, recordRateChange } from './interest.ts';
@@ -993,6 +1001,9 @@ export interface HoldingPatchOptions {
 export interface RolloverOptions {
   asOf?: string;
   rate?: number;
+  /** The length the new term should run, in days (91, 182, 365, or a custom
+      count). Omitted means "the same length as the old term". */
+  days?: number;
 }
 
 export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch, opts: HoldingPatchOptions = {}): Result {
@@ -2352,10 +2363,13 @@ export function rolloverTermInto(
   if (opts.asOf !== undefined && date.trim() > opts.asOf) {
     return fail('That day is in the future — pick the day the money rolled over.');
   }
+  if (opts.days !== undefined && (!isNum(opts.days) || opts.days <= 0)) {
+    return fail('Enter how long the new term should run, in days.');
+  }
   if (opts.rate !== undefined && (!isNum(opts.rate) || opts.rate < 0)) {
     return fail('Enter a rate of zero or more, or leave it blank to keep the old one.');
   }
-  const roll = rolloverTerm(term, basis, date.trim(), postedInterest(d, holding.id));
+  const roll = rolloverTerm(term, basis, date.trim(), postedInterest(d, holding.id), opts.days);
   if (roll.principal <= 0) return fail('There is nothing left to roll over.');
 
   const interestCat = d.categories.find((c) => !c.deleted && /^interest$/i.test(c.name.trim()))?.id
@@ -2369,14 +2383,24 @@ export function rolloverTermInto(
   // stands, which is the common case (the bank renewed the same product).
   const carriedRate = opts.rate ?? termRate(term) ?? 0;
   const nextRate = opts.rate ?? term.rate;
+  // The successor is named by its own length, not the old term's name. A
+  // renewal that changes the duration is a different product, and copying
+  // "Maturing Fixed Deposit" forward left two indistinguishable rows in the
+  // invest list.
+  const nextDays = termLengthDays({ principal: 0, faceValue: 0, start: roll.start, maturity: roll.maturity }) ?? 0;
   const next: Holding = {
     ...holding,
     id: newId('h'),
+    name: nextDays > 0 ? termDaysName(holding.kind, nextDays) : holding.name,
     term: {
       principal: roll.principal,
       faceValue: faceValueFromRate(roll.principal, carriedRate, roll.start, roll.maturity),
       start: roll.start,
       maturity: roll.maturity,
+      // The backlink, so the term the user now holds can say where it came
+      // from. `rolledInto` on the old term points forward; without this the
+      // successor had no idea it was a renewal.
+      rolledFrom: holding.id,
       ...(nextRate !== undefined ? { rate: nextRate } : {}),
       ...(term.rateType !== undefined ? { rateType: term.rateType } : {}),
     },

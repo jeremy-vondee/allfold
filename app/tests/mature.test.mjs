@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 import {
   redeemSplit, rolloverTerm, termIsDue, termIsActive, hasMatured, addYears,
+  addDaysIso, termDaysName, termLengthDays,
 } from '../src/logic/mature.ts';
 
 const deposit = {
@@ -132,4 +133,88 @@ test('a losing term pays nothing out on a principal-only rollover', () => {
   const r = rolloverTerm(loss, 'principal', '2027-01-01');
   assert.equal(r.payout, 0, 'a negative payout is floored — a rollover cannot conjure the loss back');
   assert.equal(r.principal, 950, 'what is left rolls');
+});
+
+/* ------------------------------------------------------- rollover length ----- */
+
+// A three-month deposit. The bug this pins: `rolloverTerm` used to round the old
+// span to whole years and floor it at one, so this renewed for 365 days — a
+// quarter turning into a year, with a year's interest accruing on it.
+const quarterly = {
+  principal: 1000,
+  faceValue: 1010,
+  start: '2026-01-01',
+  maturity: '2026-04-02',
+  rate: 4,
+};
+
+test('a sub-year term rolls into its own length, not a year', () => {
+  const r = rolloverTerm(quarterly, 'principal+interest', '2026-04-02');
+  assert.equal(r.maturity, '2026-07-02', '91 days from 2 April is 2 July, not a year out');
+  assert.equal(termLengthDays({ ...quarterly, start: r.start, maturity: r.maturity }), 91);
+});
+
+test('a six-month term rolls into six months', () => {
+  const half = { ...quarterly, start: '2026-01-01', maturity: '2026-07-01' };
+  const r = rolloverTerm(half, 'principal+interest', '2026-07-01');
+  assert.equal(r.maturity, '2026-12-29', '181 days from 1 July — the old term own span');
+});
+
+test('a chosen length wins over the old term’s span', () => {
+  // The user rolls a one-year deposit into a quarter. The chip is literal days.
+  const r = rolloverTerm(deposit, 'principal+interest', '2027-03-01', 0, 91);
+  assert.equal(r.maturity, '2027-05-31', '91 days from 1 March');
+});
+
+test('the 91/182/365 chips are literal days from the rollover date', () => {
+  const cases = [
+    [91, '2027-05-31'],
+    [182, '2027-08-30'],
+    [365, '2028-02-29'],
+  ];
+  for (const [days, expected] of cases) {
+    const r = rolloverTerm(deposit, 'principal+interest', '2027-03-01', 0, days);
+    assert.equal(r.maturity, expected, `${days} days from 1 March 2027`);
+  }
+});
+
+test('a custom length is honoured', () => {
+  const r = rolloverTerm(deposit, 'principal+interest', '2027-03-01', 0, 45);
+  assert.equal(r.maturity, '2027-04-15', '45 days from 1 March');
+});
+
+test('a zero or negative length is ignored rather than producing a term that cannot mature', () => {
+  for (const bad of [0, -5, Number.NaN]) {
+    const r = rolloverTerm(quarterly, 'principal+interest', '2026-04-02', 0, bad);
+    assert.equal(r.maturity, '2026-07-02', `${bad}: falls back to the old term's own length`);
+  }
+});
+
+test('addDaysIso crosses months, years and a leap day', () => {
+  assert.equal(addDaysIso('2026-01-01', 91), '2026-04-02');
+  assert.equal(addDaysIso('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDaysIso('2028-02-28', 1), '2028-02-29', 'a leap year has 29 February');
+  assert.equal(addDaysIso('2027-02-28', 1), '2027-03-01', 'a common year does not');
+  assert.equal(addDaysIso('2026-01-01', 0), '2026-01-01');
+});
+
+/* ---------------------------------------------------------- term naming ----- */
+
+test('a term is named by its own length', () => {
+  assert.equal(termDaysName('Fixed deposit', 91), '91 day fixed deposit');
+  assert.equal(termDaysName('Fixed deposit', 182), '182 day fixed deposit');
+  assert.equal(termDaysName('Treasury bill', 365), '365 day treasury bill');
+  assert.equal(termDaysName('Fixed deposit', 45), '45 day fixed deposit');
+});
+
+test('the day count stays singular as a compound modifier', () => {
+  // "a 91 day fixed deposit", not "91 days fixed deposit" — the same shape as
+  // "a five year plan".
+  assert.equal(termDaysName('Fixed deposit', 1), '1 day fixed deposit');
+  assert.equal(termDaysName('Fixed deposit', 365), '365 day fixed deposit');
+});
+
+test('a term name never says zero days', () => {
+  // A name is read by a person, so a rounding mishap must not print "0 days".
+  assert.equal(termDaysName('Fixed deposit', 0), '1 day fixed deposit');
 });

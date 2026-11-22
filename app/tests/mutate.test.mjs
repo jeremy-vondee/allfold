@@ -2201,6 +2201,44 @@ test('a rollover cannot be dated in the future', () => {
   assert.match(r.error, /future/);
 });
 
+test('a rollover takes the length the user chose', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { days: 91 });
+  assert.equal(r.ok, true);
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.term.maturity, '2026-12-31', '91 days from 1 October');
+});
+
+test('a rollover with no length repeats the old term, in days', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest');
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.term.maturity, '2027-10-01', 'the same one-year term');
+});
+
+test('a rollover refuses a length that is not a positive number', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { days: 0 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /how long/);
+});
+
+test('the new term carries a backlink to the one it came from', () => {
+  // Without this the term the user now holds cannot say it is a renewal — the
+  // bug that made a rollover look like it had not happened.
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest');
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.term.rolledFrom, 'h_dep');
+});
+
+test('the new term is named by its own length, not the old name', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { days: 91 });
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.name, '91 day fixed deposit');
+  assert.notEqual(next.name, old.name, 'the two rows are distinguishable');
+});
+
 test('a rollover dated today is allowed', () => {
   // The term matures on 2026-10-01, so that is the earliest day it can be
   // rolled over; a day before is refused as not yet matured, which the next

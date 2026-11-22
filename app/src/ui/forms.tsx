@@ -247,16 +247,43 @@ export function Sheet({
   );
 }
 
-export function Field({ label, action, children }: { label: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Field({
+  label,
+  action,
+  error,
+  children,
+}: {
+  label: string;
+  action?: React.ReactNode;
+  /** Why this field was refused, said under the control. The label turns red
+      with it, so the reason and the field it belongs to cannot be read apart.
+      A field is never marked on its own account — the form decides, because
+      only the form knows what the mutation refused. */
+  error?: string;
+  children: React.ReactNode;
+}) {
   const { palette: p } = useTheme();
   return (
     <View style={s.field}>
       <View style={s.fieldHead}>
-        <Text style={[s.fieldLabel, { color: p.text2 }]}>{label}</Text>
+        <Text style={[s.fieldLabel, { color: error ? p.neg : p.text2 }]}>{label}</Text>
         {action}
       </View>
+      {error ? <FieldError message={error} /> : null}
       {children}
     </View>
+  );
+}
+
+/** The reason under a field. Announced to a screen reader as an alert, because a
+    refused save that only changes a border is silent to someone not looking at
+    it. */
+function FieldError({ message }: { message: string }) {
+  const { palette: p } = useTheme();
+  return (
+    <Text accessibilityRole="alert" style={[s.fieldError, { color: p.neg }]}>
+      {message}
+    </Text>
   );
 }
 
@@ -336,6 +363,7 @@ export function TextField({
   autoFocus,
   multiline,
   secureTextEntry,
+  invalid,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -349,6 +377,9 @@ export function TextField({
       Grows to a few lines and top-aligns the text, rather than the single-line
       height every other field uses. */
   multiline?: boolean;
+  /** Draws the control in the error colour. The reason itself belongs to the
+      `Field` around it, so the border and the sentence are set from one place. */
+  invalid?: boolean;
 }) {
   const { palette: p } = useTheme();
   // Only 'words' (the default for a text field) is title-cased here. The old
@@ -373,7 +404,8 @@ export function TextField({
       numberOfLines={multiline ? 3 : undefined}
       style={[
         s.input,
-        { color: p.text, backgroundColor: p.surface2, borderColor: p.border },
+        { color: p.text, backgroundColor: p.surface2, borderColor: invalid ? p.neg : p.border },
+        invalid ? s.inputInvalid : null,
         multiline ? s.inputMultiline : null,
       ]}
     />
@@ -519,6 +551,7 @@ export function ListPicker({
   placeholder,
   searchPlaceholder = 'Search',
   accessibilityLabel,
+  invalid,
 }: {
   options: readonly ListOption[];
   value: string;
@@ -526,6 +559,9 @@ export function ListPicker({
   placeholder: string;
   searchPlaceholder?: string;
   accessibilityLabel?: string;
+  /** Draws the trigger in the error colour. The reason belongs to the `Field`
+      around it — a picker is as capable of being unanswered as a text box. */
+  invalid?: boolean;
 }) {
   const { palette: p } = useTheme();
   const [open, setOpen] = useState(false);
@@ -547,7 +583,11 @@ export function ListPicker({
         onPress={() => setOpen((v) => !v)}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? placeholder}
-        style={[s.pickerTrigger, { backgroundColor: p.surface2, borderColor: p.border }]}
+        style={[
+          s.pickerTrigger,
+          { backgroundColor: p.surface2, borderColor: invalid ? p.neg : p.border },
+          invalid ? s.inputInvalid : null,
+        ]}
       >
         <Text style={s.pickerValue}>{chosen?.lead ?? '▫️'}</Text>
         <Text
@@ -655,6 +695,8 @@ export function DateField({
   minYear,
   maxYear,
   maxDate,
+  minDate,
+  invalid,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -666,6 +708,13 @@ export function DateField({
       passes a later one. */
   maxYear?: number;
   maxDate?: string;
+  /** The earliest date the picker offers. A rollover cannot land before the term
+      it replaces, so the year wheel stops there rather than letting the user walk
+      into a span that will be refused on save. */
+  minDate?: string;
+  /** Draws the control in the error colour. The reason belongs to the `Field`
+      around it. */
+  invalid?: boolean;
 }) {
   const { palette: p } = useTheme();
   const [open, setOpen] = useState(false);
@@ -673,7 +722,10 @@ export function DateField({
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const selected = valid ? parseYmd(value) : null;
   const today = new Date();
-  const first = minYear ?? 1970;
+  // A `minDate` caps the picker at the other end, for the same reason `maxDate`
+  // does: a wheel that can reach a span the save will refuse is a dead end.
+  const minDateYear = minDate ? Number(minDate.slice(0, 4)) : undefined;
+  const first = Math.max(minYear ?? 1970, minDateYear ?? 0);
   // A `maxDate` caps the whole picker, not just the day column: with it set the
   // year wheel stops at that date's year, so a past-only field cannot be walked
   // into the future and then found holding a day that is not allowed.
@@ -731,7 +783,11 @@ export function DateField({
         onPress={openPanel}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? placeholder}
-        style={[s.pickerTrigger, { backgroundColor: p.surface2, borderColor: p.border }]}
+        style={[
+          s.pickerTrigger,
+          { backgroundColor: p.surface2, borderColor: invalid ? p.neg : p.border },
+          invalid ? s.inputInvalid : null,
+        ]}
       >
         <Text style={s.pickerValue}>📅</Text>
         <Text style={[s.pickerHint, { color: value ? p.text : p.text3 }]} numberOfLines={1}>
@@ -1104,6 +1160,7 @@ const s = StyleSheet.create({
   field: { marginBottom: 14 },
   fieldHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
+  fieldError: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
   fieldLink: { fontSize: type.body, fontFamily: font.bold, marginBottom: 8 },
   group: { marginBottom: 6 },
   groupLabel: {
@@ -1122,6 +1179,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     fontSize: type.body,
   },
+  inputInvalid: { borderWidth: 2 },
   inputMultiline: {
     minHeight: metric.tap * 3,
     paddingTop: 10,

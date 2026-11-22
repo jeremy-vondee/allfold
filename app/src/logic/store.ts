@@ -134,6 +134,8 @@ interface StoredTerm {
   redeemed?: string;
   /** Id of the holding a rollover created. Absent means no rollover. */
   rolledInto?: string;
+  /** Id of the term this one rolled from. Absent means it was bought outright. */
+  rolledFrom?: string;
 }
 
 /** A rate that took effect from a date, as stored. The rate is a plain percent,
@@ -324,7 +326,8 @@ const okTerm = (v: unknown): boolean => {
     (t.rateType === undefined || RATE_TYPES.includes(t.rateType as RateType)) &&
     (t.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(t.autoPost as AutoPostFrequency)) &&
     (t.redeemed === undefined || isStr(t.redeemed)) &&
-    (t.rolledInto === undefined || isStr(t.rolledInto))
+    (t.rolledInto === undefined || isStr(t.rolledInto)) &&
+    (t.rolledFrom === undefined || isStr(t.rolledFrom))
   );
 };
 
@@ -678,6 +681,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
               ...(h.term.autoPost !== undefined ? { autoPost: h.term.autoPost } : {}),
               ...(h.term.redeemed !== undefined ? { redeemed: h.term.redeemed } : {}),
               ...(h.term.rolledInto !== undefined ? { rolledInto: h.term.rolledInto } : {}),
+              ...(h.term.rolledFrom !== undefined ? { rolledFrom: h.term.rolledFrom } : {}),
             },
           }
         : {}),
@@ -836,6 +840,7 @@ export function fromStored(s: StoredData): LoadedData {
               ...(h.term.autoPost !== undefined ? { autoPost: h.term.autoPost as AutoPostFrequency } : {}),
               ...(h.term.redeemed !== undefined ? { redeemed: h.term.redeemed } : {}),
               ...(h.term.rolledInto !== undefined ? { rolledInto: h.term.rolledInto } : {}),
+              ...(h.term.rolledFrom !== undefined ? { rolledFrom: h.term.rolledFrom } : {}),
             },
           }
         : {}),

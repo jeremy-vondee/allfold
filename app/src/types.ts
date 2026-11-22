@@ -127,6 +127,10 @@ export interface Term {
   /** Id of the holding a rollover created from this term. Set when the term was
       rolled over rather than cashed out; the new term carries the proceeds. */
   rolledInto?: string;
+  /** Id of the term this one was rolled from. The mirror of `rolledInto`, and
+      what lets the term the user now holds say it is a renewal. Absent on a term
+      that was bought outright. */
+  rolledFrom?: string;
 }
 
 /** How often a term's interest is posted as a transaction. `never` is not a
