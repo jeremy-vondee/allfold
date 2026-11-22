@@ -61,6 +61,11 @@ export interface InterestPlan {
       computed. Absent means the rate has never changed. */
   rateChanges?: RateChange[];
   start: string;
+  /** True when the interest is left invested, so it earns interest in turn.
+      Set for an income holding (a fund, a money-market line), whose yield is
+      reinvested by definition; never for a fixed term, which pays out a stated
+      amount on a stated day and would be inventing money if it compounded. */
+  compound?: boolean;
   /** The date accrual stops. Absent means open-ended — a fund with no maturity —
       so postings run up to the as-of date instead. */
   maturity?: string;
@@ -163,15 +168,46 @@ function interestOverSpan(plan: InterestPlan, from: string, to: string): number 
   let total = 0;
   let cursor = from;
   for (const date of [...changes, to]) {
-    const basis = costBasisAt(plan, cursor);
+    // A compounding plan earns on the balance as it has grown, not on the
+    // original cost — otherwise each period restarts from the cost and the
+    // periods do not add up to the whole-span figure. Simple plans earn on the
+    // cost, which for them is the same number.
+    const basis = plan.compound ? balanceAt(plan, cursor) : costBasisAt(plan, cursor);
     const rate = rateAt(plan, cursor);
     const span = daysBetween(cursor, date);
     if (basis > 0 && rate !== undefined && span !== undefined && span > 0) {
-      total += basis * (rate / 100) * (span / 365);
+      total += plan.compound && plan.rateType !== 'Simple'
+        ? compoundOver(basis, rate, span, plan.rateType)
+        : basis * (rate / 100) * (span / 365);
     }
     cursor = date;
   }
   return total;
+}
+
+/** The interest on `basis` at `rate` percent over `days`, with the interest left
+    to earn in turn.
+
+    Growth is applied day by day, as `basis × ((1 + r)^(days/365) − 1)`: the daily
+    rate compounded for the whole span, so a part-year earns the part-year's share
+    of the yearly growth rather than a straight slice of it. That is the same
+    arithmetic a savings account uses to compound daily and pay monthly, and it is
+    why a year at 5% yields 5% exactly however the span is divided.
+
+    Simple interest is what a fixed term pays — a stated amount on a stated day —
+    so this is only reached when `plan.compound` is set (an income holding), and
+    the two never mix within one plan. */
+function compoundOver(basis: number, rate: number, days: number, type?: RateType): number {
+  // A nominal rate (Gross, APR) is the yearly rate before compounding, so a year
+  // of daily compounding yields more than the quoted figure. An effective one
+  // (AER, APY, or no type given) already includes the compounding, so a year
+  // yields exactly the quoted figure and the daily growth is its 365th root.
+  // Mixing the two overstates one and understates the other.
+  const nominal = type === 'Gross' || type === 'APR';
+  const growth = nominal
+    ? Math.pow(1 + rate / 100 / 365, days)
+    : Math.pow(1 + rate / 100, days / 365);
+  return basis * (growth - 1);
 }
 
 /** The amount posted on one date: the money at work over the period, at the
@@ -218,7 +254,45 @@ export function dailyInterest(plan: InterestPlan, asOf?: string): number {
   if (rate === undefined) return 0;
   const basis = costBasisAt(plan, date);
   if (basis <= 0) return 0;
-  return basis * (rate / 100) / 365;
+  // A compounding plan earns on the balance as it has grown, not on the original
+  // cost: the interest already left invested is money at work too. Without this
+  // the "per day" line stayed flat for years while the accrued figure climbed,
+  // so the two figures on the screen disagreed.
+  const at = plan.compound && plan.rateType !== 'Simple' ? balanceAt(plan, date) : basis;
+  if (at <= 0) return 0;
+  return at * (rate / 100) / 365;
+}
+
+/** The money at work on `date` once the interest left invested is counted: the
+    cost basis plus everything the plan has earned up to that day. For a simple
+    plan this is the basis itself, so the two kinds of plan share one reader.
+
+    Measured as cost × (1 + r)^(days/365) between each change of rate or basis, so
+    it steps with a top-up and a rate change exactly as `interestOverSpan` does —
+    the balance and the interest can never disagree about how much has accrued. */
+function balanceAt(plan: InterestPlan, date: string): number {
+  if (!plan.compound || plan.rateType === 'Simple') return costBasisAt(plan, date);
+  if (date <= plan.start) return costBasisAt(plan, date);
+  const trades = plan.trades ?? [];
+  const changes = [
+    ...trades.filter((t) => t.date > plan.start && t.date < date).map((t) => t.date),
+    ...(plan.rateChanges ?? []).filter((c) => c.from > plan.start && c.from < date).map((c) => c.from),
+  ].sort();
+  let cursor = plan.start;
+  let grown = costBasisAt(plan, cursor);
+  for (const next of [...changes, date]) {
+    const rate = rateAt(plan, cursor);
+    const span = daysBetween(cursor, next);
+    if (grown > 0 && rate !== undefined && span !== undefined && span > 0) {
+      grown += compoundOver(grown, rate, span, plan.rateType);
+    }
+    // A deposit landing here is money added to the grown balance, not a reset of
+    // it: what was earned stays earned.
+    const step = costBasisAt(plan, next) - costBasisAt(plan, cursor);
+    grown += step;
+    cursor = next;
+  }
+  return grown > 0 ? grown : 0;
 }
 
 /** The interest earned so far in the calendar year `asOf` falls in — from 1
@@ -304,6 +378,7 @@ export function incomePlan(h: Holding, fallbackStart: string, trades: Trade[] = 
     ...(h.rateChanges && h.rateChanges.length ? { rateChanges: [...h.rateChanges].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)) } : {}),
     start: h.rateStart ?? fallbackStart,
     autoPost: h.autoPost,
+    compound: true,
     ...(own.length ? { trades: [...own].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) } : {}),
   };
 }
