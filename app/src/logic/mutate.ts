@@ -34,7 +34,8 @@ import { fromMinor, toMinor } from './money.ts';
 import { replayTrades, tradesOldestFirst, unitsBeforeTrade, positionOpening } from './finance.ts';
 import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
-import { TERM_KINDS, isTermKind } from './term.ts';
+import { TERM_KINDS, faceValueFromRate, isTermKind, termRate } from './term.ts';
+import { hasMatured, redeemSplit, rolloverTerm, type RolloverBasis } from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
 import { hasSymbol } from './instrumentFields.ts';
 import { interestForPeriod, isIncomeKind, planForHolding, postingsDue, recordRateChange } from './interest.ts';
@@ -2231,4 +2232,137 @@ export function deleteGoalContribution(d: LoadedData, id: string): Result {
     return fail('That top-up no longer exists.');
   }
   return done({ ...d, goalContributions: d.goalContributions.filter((c) => c.id !== id) });
+}
+
+/* ------------------------------------------------------------- maturity ----- */
+
+/** The holding and its account, or the reason there is nothing to mature. A
+    maturity is only meaningful on a fixed-term holding that has not been closed
+    — a share has no date to reach. */
+function termFor(d: LoadedData, id: string): { holding: Holding; account: Account } | string {
+  const holding = d.holdings.find((h) => h.id === id);
+  if (!holding) return 'That investment no longer exists.';
+  if (!holding.term) return 'That investment is not a fixed term, so it has no maturity.';
+  if (hasMatured(holding.term)) return 'That term has already been closed.';
+  const account = d.accounts.find((a) => a.id === holding.accountId);
+  if (!account) return 'That investment is not in an account.';
+  return { holding, account };
+}
+
+/** Redeem a matured fixed term: the money goes back to its account.
+
+    The principal returns as the user's own cash — it was never income — and only
+    the interest is booked as an income entry, because that is the only new money
+    the term produced. Booking the whole face value as income would report a
+    £10,450 gain on a £10,000 deposit.
+
+    The account balance takes the **face value**, not the principal: the interest
+    is real cash too, and the income entry is the record of it, not a second
+    movement. The holding is marked redeemed rather than deleted, so its history
+    stays readable and it cannot be redeemed twice. */
+export function redeemTerm(d: LoadedData, id: string, date: string): Result {
+  const found = termFor(d, id);
+  if (typeof found === 'string') return fail(found);
+  if (!isText(date)) return fail('Pick the date the money came back.');
+  const { holding, account } = found;
+  const term = holding.term!;
+  const split = redeemSplit(term);
+
+  // The interest is income, and it is filed under the same category the app uses
+  // for interest so a report shows it there rather than as an uncategorised gain.
+  const interestCat = d.categories.find((c) => !c.deleted && /^interest$/i.test(c.name.trim()))?.id
+    ?? d.categories.find((c) => !c.deleted)?.id
+    ?? 'uncategorised';
+
+  const entries: Transaction[] = [];
+  if (split.interest !== 0) {
+    entries.push({
+      id: newId('t'),
+      accountId: account.id,
+      date: date.trim(),
+      amount: split.interest,
+      cat: interestCat,
+      payee: `${holding.name} interest`,
+      auto: `maturity:${holding.id}`,
+    });
+  }
+
+  return done({
+    ...d,
+    accounts: d.accounts.map((a) =>
+      a.id === account.id ? { ...a, balance: adjust(a.balance, split.total, a.currency) } : a,
+    ),
+    transactions: [...entries, ...d.transactions],
+    holdings: d.holdings.map((h) =>
+      h.id === id ? { ...h, term: { ...term, redeemed: date.trim() } } : h,
+    ),
+  });
+}
+
+/** Roll a matured term into a new one.
+
+    `basis` decides whether the interest compounds into the new principal or is
+    paid out to the account first. Either way the old term is closed and a new
+    holding is created carrying the proceeds, so the position does not silently
+    vanish from the portfolio on the day it matures.
+
+    The new holding is a fresh record with its own id: a rolled-over term is a
+    new contract, and keeping one record would lose the old term's dates and
+    rate. The old term stores `rolledInto` so the two read as one story. */
+export function rolloverTermInto(d: LoadedData, id: string, date: string, basis: RolloverBasis): Result {
+  const found = termFor(d, id);
+  if (typeof found === 'string') return fail(found);
+  if (!isText(date)) return fail('Pick the date of the rollover.');
+  if (basis !== 'principal' && basis !== 'principal+interest') return fail('Choose what to roll over.');
+  const { holding, account } = found;
+  const term = holding.term!;
+  const roll = rolloverTerm(term, basis, date.trim());
+  if (roll.principal <= 0) return fail('There is nothing left to roll over.');
+
+  const interestCat = d.categories.find((c) => !c.deleted && /^interest$/i.test(c.name.trim()))?.id
+    ?? d.categories.find((c) => !c.deleted)?.id
+    ?? 'uncategorised';
+
+  // The rate carries over: the user renewed the same product, and the app has no
+  // new rate to offer, so the face value follows from the old rate over the new
+  // span rather than being invented.
+  const carriedRate = termRate(term) ?? 0;
+  const next: Holding = {
+    ...holding,
+    id: newId('h'),
+    term: {
+      principal: roll.principal,
+      faceValue: faceValueFromRate(roll.principal, carriedRate, roll.start, roll.maturity),
+      start: roll.start,
+      maturity: roll.maturity,
+      ...(term.rate !== undefined ? { rate: term.rate } : {}),
+      ...(term.rateType !== undefined ? { rateType: term.rateType } : {}),
+    },
+  };
+
+  const payout = roll.payout > 0
+    ? [{
+        id: newId('t'),
+        accountId: account.id,
+        date: date.trim(),
+        amount: roll.payout,
+        cat: interestCat,
+        payee: `${holding.name} interest`,
+        auto: `rollover:${holding.id}`,
+      } satisfies Transaction]
+    : [];
+
+  return done({
+    ...d,
+    accounts: d.accounts.map((a) =>
+      a.id === account.id ? { ...a, balance: adjust(a.balance, roll.payout, a.currency) } : a,
+    ),
+    transactions: [...payout, ...d.transactions],
+    holdings: [
+      ...d.holdings.map((h) =>
+        h.id === id ? { ...h, term: { ...term, rolledInto: next.id } } : h,
+      ),
+      next,
+    ],
+  });
 }

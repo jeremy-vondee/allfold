@@ -23,11 +23,12 @@ import {
   updateCategory, updateHolding, updateWallet,
   postDueInterest,
   importTransactions,
+  redeemTerm, rolloverTermInto,
 } from '../src/logic/mutate.ts';
-import { DATA_KEY, toStored, fromStored, saveData, loadData } from '../src/logic/store.ts';
+import { DATA_KEY, toStored, fromStored, saveData, loadData, withContext } from '../src/logic/store.ts';
 import { demoData } from '../src/data/demo.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
-import { fxBetween } from '../src/logic/finance.ts';
+import { countedHoldings, fxBetween, netWorth, portfolioValue } from '../src/logic/finance.ts';
 import { memoryStore } from '../src/logic/storage.ts';
 
 /* ---------------- a small, exact fixture ---------------- */
@@ -2080,4 +2081,136 @@ test('a null patch clears a dividend field, an undefined one leaves it', () => {
   const cleared = ok(updateHolding(withBoth, 'h_1', { dividendPayDate: null, dividendReminder: null })).data.holdings.find((x) => x.id === 'h_1');
   assert.ok(!('dividendPayDate' in cleared));
   assert.ok(!('dividendReminder' in cleared));
+});
+
+/* ------------------------- fixed-term maturity ------------------------- */
+
+/* A matured deposit: £10,000 in, £10,450 out, ended a month ago. */
+function termFixture() {
+  const d = fixture();
+  d.categories.push({ id: 'c_int', name: 'Interest', emoji: '💰', color: '#12a150' });
+  d.holdings.push({
+    id: 'h_dep', accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'DEP', name: 'One year deposit',
+    qty: 1, avg: 10000, price: 10450, currency: 'GBP',
+    term: { principal: 10000, faceValue: 10450, start: '2025-10-01', maturity: '2026-10-01', rate: 4.5 },
+  });
+  return d;
+}
+
+test('redeeming a term moves the face value into the account', () => {
+  const d = termFixture();
+  const before = d.accounts.find((a) => a.id === 'a_inv').balance;
+  const r = redeemTerm(d, 'h_dep', '2026-10-01');
+  assert.equal(r.ok, true);
+  const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
+  assert.equal(after, before + 10450, 'the whole face value lands as cash');
+});
+
+test('redeeming books only the interest as income, never the principal', () => {
+  const r = redeemTerm(termFixture(), 'h_dep', '2026-10-01');
+  const interest = r.data.transactions.filter((t) => t.auto === 'maturity:h_dep');
+  assert.equal(interest.length, 1, 'one income entry, not two');
+  assert.equal(interest[0].amount, 450, 'the gain is £450, not the £10,450 face value');
+  assert.equal(interest[0].cat, 'c_int', 'filed under Interest');
+  assert.equal(interest[0].accountId, 'a_inv');
+});
+
+test('redeeming marks the term closed and it cannot be redeemed twice', () => {
+  const r = redeemTerm(termFixture(), 'h_dep', '2026-10-01');
+  const h = r.data.holdings.find((x) => x.id === 'h_dep');
+  assert.equal(h.term.redeemed, '2026-10-01');
+  const again = redeemTerm(r.data, 'h_dep', '2026-10-02');
+  assert.equal(again.ok, false, 'a second redemption would move the same cash twice');
+  assert.match(again.error, /already been closed/);
+});
+
+test('a redeemed term is not counted as a live position', () => {
+  // The double-count guard: the money is now cash in the account, so counting
+  // the closed holding too would put £10,450 in the portfolio twice.
+  const d = termFixture();
+  const ctx = (x) => withContext(x, 'GBP');
+  const before = portfolioValue(ctx(d));
+  const r = redeemTerm(d, 'h_dep', '2026-10-01');
+  const after = portfolioValue(ctx(r.data));
+  assert.equal(after, before - 10450, 'the holding leaves the portfolio');
+  const counted = countedHoldings(r.data).map((h) => h.id);
+  assert.equal(counted.includes('h_dep'), false, 'a closed term is not counted');
+});
+
+test('redeeming keeps net worth unchanged: cash replaces the holding', () => {
+  const d = termFixture();
+  const day = new Date('2026-10-01T00:00:00Z');
+  const before = netWorth(withContext(d, 'GBP', undefined, day));
+  const after = netWorth(withContext(redeemTerm(d, 'h_dep', '2026-10-01').data, 'GBP', undefined, day));
+  assert.equal(Math.round(after * 100), Math.round(before * 100),
+    'redeeming moves money between two pockets, it does not create or destroy it');
+});
+
+test('a share cannot be redeemed', () => {
+  const r = redeemTerm(fixture(), 'h_1', '2026-10-01');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /not a fixed term/);
+});
+
+test('a rollover compounds the interest when asked', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest');
+  assert.equal(r.ok, true);
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  assert.ok(old.term.rolledInto, 'the old term points at the new one');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.term.principal, 10450, 'the whole face value rolls');
+  assert.equal(next.term.start, '2026-10-01');
+  assert.equal(next.term.maturity, '2027-10-01', 'a one-year term rolls into another');
+  assert.equal(r.data.transactions.filter((t) => t.auto === 'rollover:h_dep').length, 0,
+    'nothing is paid out when it all rolls');
+});
+
+test('a principal-only rollover pays the interest to the account', () => {
+  const d = termFixture();
+  const before = d.accounts.find((a) => a.id === 'a_inv').balance;
+  const r = rolloverTermInto(d, 'h_dep', '2026-10-01', 'principal');
+  const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
+  assert.equal(after, before + 450, 'the interest is paid out');
+  const next = r.data.holdings.find((h) => h.id !== 'h_dep' && h.term);
+  assert.equal(next.term.principal, 10000, 'only the principal rolls');
+});
+
+test('a rollover keeps net worth whole at the moment it is made', () => {
+  const d = termFixture();
+  // Pinned to the rollover day: a term accrues from its start, so comparing at
+  // the real clock would measure interest earned since, not money invented.
+  const day = new Date('2026-10-01T00:00:00Z');
+  const before = netWorth(withContext(d, 'GBP', undefined, day));
+  for (const basis of ['principal', 'principal+interest']) {
+    const after = netWorth(withContext(rolloverTermInto(d, 'h_dep', '2026-10-01', basis).data, 'GBP', undefined, day));
+    assert.equal(Math.round(after * 100), Math.round(before * 100), `${basis}: no money invented or lost`);
+  }
+});
+
+test('a rolled-over term is closed and its successor is counted', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest');
+  const counted = countedHoldings(r.data).map((h) => h.id);
+  assert.equal(counted.includes('h_dep'), false, 'the old term is closed');
+  assert.equal(counted.length, 2, 'the new term joins the share');
+});
+
+test('the redeemed flag round-trips through storage', () => {
+  const r = redeemTerm(termFixture(), 'h_dep', '2026-10-01');
+  const stored = toStored(r.data);
+  const back = fromStored(stored);
+  const h = back.holdings.find((x) => x.id === 'h_dep');
+  assert.equal(h.term.redeemed, '2026-10-01', 'a redeemed term survives a save and load');
+  // And the round trip is byte-for-byte, so an unrelated field cannot drift.
+  assert.deepEqual(toStored(back), stored);
+});
+
+test('a blob written before maturity existed still loads', () => {
+  const d = termFixture();
+  const stored = toStored(d);
+  // Remove the new keys, as a blob from an older build would not have them.
+  for (const h of stored.holdings) if (h.term) { delete h.term.redeemed; delete h.term.rolledInto; }
+  const back = fromStored(stored);
+  const h = back.holdings.find((x) => x.id === 'h_dep');
+  assert.equal(h.term.redeemed, undefined);
+  assert.equal(h.term.principal, 10000);
 });

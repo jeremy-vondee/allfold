@@ -25,10 +25,12 @@
 
 import type { CurrencyCode, DividendReminder, Goal, GoalContribution, Planned } from '../types.ts';
 import type { FinanceData } from './finance.ts';
-import { categoryName, daysUntil, parseYmd } from './finance.ts';
+import { categoryName, daysUntil, parseYmd, ymd } from './finance.ts';
 import { fmt } from './money.ts';
 import { missedMonth, savedFor } from './goals.ts';
 import type { Dividend } from './dividends.ts';
+import { termIsDue } from './mature.ts';
+import { termInterest } from './term.ts';
 
 /** The share of a budget at which the bar turns amber, matching the Budgets
     screen (`Progress warnAt={0.85}`), so the notice and the bar never disagree
@@ -99,7 +101,7 @@ export function duePlanned(data: FinanceData, lead: LeadTime, now: Date): Planne
     and body are what the user reads. */
 export interface Notice {
   key: string;
-  kind: 'budget' | 'planned' | 'dividend' | 'goal';
+  kind: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity';
   title: string;
   body: string;
 }
@@ -258,6 +260,23 @@ export function noticesFor(
         key: `planned:${p.id}:${p.next}`,
         title: `${p.payee} ${describeDue(p.next, now)}`,
         body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
+      });
+    }
+  }
+
+  // A term that has matured is money the user can act on, so it rides the same
+  // switch as a planned payment coming due: both are "something is waiting for
+  // you today". The key carries the maturity date, so a term is announced once
+  // and is not repeated every day it stays unredeemed.
+  if (settings.plannedAlerts) {
+    for (const h of data.holdings) {
+      if (!h.term || !termIsDue(h.term, ymd(now))) continue;
+      const gain = termInterest(h.term);
+      out.push({
+        kind: 'maturity',
+        key: `maturity:${h.id}:${h.term.maturity}`,
+        title: `${h.name} has matured`,
+        body: `${fmt(h.term.faceValue, h.currency)} ready · ${gain >= 0 ? '+' : ''}${fmt(gain, h.currency)} interest`,
       });
     }
   }

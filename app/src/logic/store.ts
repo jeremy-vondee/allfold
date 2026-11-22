@@ -130,6 +130,10 @@ interface StoredTerm {
   /** How often the interest is posted as entries of its own. Absent means it is
       not posted automatically. */
   autoPost?: string;
+  /** ISO date the term was redeemed. Absent means it is not closed. */
+  redeemed?: string;
+  /** Id of the holding a rollover created. Absent means no rollover. */
+  rolledInto?: string;
 }
 
 /** A rate that took effect from a date, as stored. The rate is a plain percent,
@@ -670,6 +674,8 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
               ...(h.term.rate !== undefined ? { rate: h.term.rate } : {}),
               ...(h.term.rateType !== undefined ? { rateType: h.term.rateType } : {}),
               ...(h.term.autoPost !== undefined ? { autoPost: h.term.autoPost } : {}),
+              ...(h.term.redeemed !== undefined ? { redeemed: h.term.redeemed } : {}),
+              ...(h.term.rolledInto !== undefined ? { rolledInto: h.term.rolledInto } : {}),
             },
           }
         : {}),
@@ -826,6 +832,8 @@ export function fromStored(s: StoredData): LoadedData {
               ...(h.term.rate !== undefined ? { rate: h.term.rate } : {}),
               ...(h.term.rateType !== undefined ? { rateType: h.term.rateType as RateType } : {}),
               ...(h.term.autoPost !== undefined ? { autoPost: h.term.autoPost as AutoPostFrequency } : {}),
+              ...(h.term.redeemed !== undefined ? { redeemed: h.term.redeemed } : {}),
+              ...(h.term.rolledInto !== undefined ? { rolledInto: h.term.rolledInto } : {}),
             },
           }
         : {}),

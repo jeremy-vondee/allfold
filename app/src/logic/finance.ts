@@ -17,6 +17,7 @@ import type { Rates } from './rates.ts';
 import { dayChange, dayChangePct, priceOf, type Priced, type Quotes } from './quotes.ts';
 import { pieSlices, type Slice } from './pie.ts';
 import { termAccruedValue } from './term.ts';
+import { hasMatured } from './mature.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
 
 /** Everything the calculations need, passed in rather than imported.
@@ -196,7 +197,10 @@ export function countedAccounts(data: FinanceData): Account[] {
     read this. */
 export function countedHoldings(data: FinanceData): Holding[] {
   const live = new Set(countedAccounts(data).map((a) => a.id));
-  return data.holdings.filter((h) => !h.excluded && live.has(h.accountId));
+  // A redeemed or rolled-over term is closed: its money is now cash in the
+  // account (or a new term), so counting the closed position as well would put
+  // the same money in the portfolio twice.
+  return data.holdings.filter((h) => !h.excluded && live.has(h.accountId) && !hasMatured(h.term));
 }
 
 /** A wallet's cash total, in the wallet's own (reporting) currency.
@@ -286,6 +290,18 @@ export function fxBetween(
 
 export function holdingsOf(data: FinanceData, accountId: string): Holding[] {
   return data.holdings.filter((h) => h.accountId === accountId);
+}
+
+/** An account's holdings split into the live positions and the closed terms.
+    A redeemed or rolled-over term has paid its money out — into cash or into a
+    successor — so it is history, not a position: listing it with a value would
+    show the same money twice. The two lists keep it visible without counting
+    it, which is the same distinction `countedHoldings` draws for the totals. */
+export function splitClosedHoldings(holdings: Holding[]): { live: Holding[]; closed: Holding[] } {
+  const live: Holding[] = [];
+  const closed: Holding[] = [];
+  for (const h of holdings) (hasMatured(h.term) ? closed : live).push(h);
+  return { live, closed };
 }
 
 /** One slice of the allocation pie. */

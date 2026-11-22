@@ -12,14 +12,62 @@ import assert from 'node:assert/strict';
 import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import {
-  accountById, accountValue, accountValues, activeCurrencies, allocationByKind, allocationBySector, categoryById,
-  chosenCurrencies, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, forecastWindow, holdingCost,
-  holdingPrice, holdingValue, holdingValueInDisplay, holdingsOf, holdingsByKind, investPrerequisite, monthSpendByCurrency, netWorth, pctChange,
-  performanceSeries, periodRange, previousSpan, pieSlicesForWallet, plannedFor, plannedLater, portfolioCost,
-  portfolioDayChange, portfolioDayChangePct, portfolioValue, spendByCat, stockHoldingsForWallet,
-  totalsByCurrency, transferDestination, txInRange, walletAllocationByKind,
-  walletHasPie, walletTotal, walletValue, walletValues, walletValueByCurrency, ymd, daysInMonth, UNCLASSIFIED_SECTOR, CUSTOM_MAX,
-  invoiceDirection, invoicesDue, invoicesOwed, invoicesPayable, invoicesSettled, invoicesSettledIn,
+  CUSTOM_MAX,
+  UNCLASSIFIED_SECTOR,
+  accountById,
+  accountValue,
+  accountValues,
+  activeCurrencies,
+  allocationByKind,
+  allocationBySector,
+  categoryById,
+  chosenCurrencies,
+  compareRange,
+  currenciesPresent,
+  currencyTotals,
+  customRange,
+  daysInMonth,
+  daysUntil,
+  forecastWindow,
+  holdingCost,
+  holdingPrice,
+  holdingValue,
+  holdingValueInDisplay,
+  holdingsByKind,
+  holdingsOf,
+  investPrerequisite,
+  invoiceDirection,
+  invoicesDue,
+  invoicesOwed,
+  invoicesPayable,
+  invoicesSettled,
+  invoicesSettledIn,
+  monthSpendByCurrency,
+  netWorth,
+  pctChange,
+  performanceSeries,
+  periodRange,
+  pieSlicesForWallet,
+  plannedFor,
+  plannedLater,
+  portfolioCost,
+  portfolioDayChange,
+  portfolioDayChangePct,
+  portfolioValue,
+  previousSpan,
+  spendByCat,
+  splitClosedHoldings,
+  stockHoldingsForWallet,
+  totalsByCurrency,
+  transferDestination,
+  txInRange,
+  walletAllocationByKind,
+  walletHasPie,
+  walletTotal,
+  walletValue,
+  walletValueByCurrency,
+  walletValues,
+  ymd,
 } from '../src/logic/finance.ts';
 
 const data = demoData('GBP');
@@ -1272,4 +1320,22 @@ test('each direction is soonest-due first, overdue not separated out', () => {
     ],
   };
   assert.deepEqual(invoicesOwed(d).map((i) => i.id), ['overdue', 'soon', 'later']);
+});
+
+/* ------------------- closed terms are history, not positions ------------------- */
+
+test('an account splits its holdings into live and closed terms', () => {
+  const live = { id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'A', name: 'A', qty: 1, avg: 1, price: 1, currency: 'GBP' };
+  const redeemed = { ...live, id: 'h2', kind: 'Fixed deposit', term: { principal: 1, faceValue: 1, start: '2025-01-01', maturity: '2026-01-01', redeemed: '2026-01-01' } };
+  const rolled = { ...live, id: 'h3', kind: 'Fixed deposit', term: { principal: 1, faceValue: 1, start: '2025-01-01', maturity: '2026-01-01', rolledInto: 'h4' } };
+  const running = { ...live, id: 'h4', kind: 'Fixed deposit', term: { principal: 1, faceValue: 1, start: '2026-01-01', maturity: '2027-01-01' } };
+
+  const { live: l, closed: c } = splitClosedHoldings([live, redeemed, rolled, running]);
+  assert.deepEqual(l.map((h) => h.id), ['h1', 'h4'], 'a running term and a share are live');
+  assert.deepEqual(c.map((h) => h.id), ['h2', 'h3'], 'a redeemed and a rolled-over term are closed');
+});
+
+test('a holding that is not a term is never closed', () => {
+  const share = { id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'A', name: 'A', qty: 1, avg: 1, price: 1, currency: 'GBP' };
+  assert.deepEqual(splitClosedHoldings([share]).closed, [], 'a share has no term and cannot be closed');
 });
