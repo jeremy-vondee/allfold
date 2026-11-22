@@ -153,19 +153,43 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
             </View>
 
             {mode === 'transaction' ? (
-              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
+              <ScrollView
+                style={s.sheetScroll}
+                keyboardShouldPersistTaps="handled"
+                onScroll={drag.onBodyScroll}
+                scrollEventThrottle={16}
+                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
+              >
                 <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
               </ScrollView>
             ) : mode === 'transfer' ? (
-              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
+              <ScrollView
+                style={s.sheetScroll}
+                keyboardShouldPersistTaps="handled"
+                onScroll={drag.onBodyScroll}
+                scrollEventThrottle={16}
+                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
+              >
                 <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
               </ScrollView>
             ) : mode === 'invoice' ? (
-              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
+              <ScrollView
+                style={s.sheetScroll}
+                keyboardShouldPersistTaps="handled"
+                onScroll={drag.onBodyScroll}
+                scrollEventThrottle={16}
+                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
+              >
                 <InvoiceForm onDone={onClose} />
               </ScrollView>
             ) : (
-              <ScrollView style={s.sheetScroll} keyboardShouldPersistTaps="handled">
+              <ScrollView
+                style={s.sheetScroll}
+                keyboardShouldPersistTaps="handled"
+                onScroll={drag.onBodyScroll}
+                scrollEventThrottle={16}
+                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
+              >
                 <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
               </ScrollView>
             )}

@@ -29,6 +29,7 @@ import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
 import { parseYmd, ymd, daysInMonth } from '../logic/finance';
+import { claimsSheetDrag } from '../logic/gesture';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
 import type { Category } from '../types';
@@ -54,19 +55,23 @@ const pointY = (e: TouchEvent | MouseEvent) =>
     dismiss affordance, so dragging it must close the sheet however far down the
     form the user has scrolled.
 
-    Native drives it with `PanResponder` on the header, which is never a field or a
-    scrolled list, so that path needs no origin check. Web cannot use the responder:
-    react-native-web drops the gesture once the scrim's `Pressable` holds the
-    responder (the same reason the pull gesture cannot use `PanResponder` — see
-    `PullToRefresh.tsx`), so the drag is read from the DOM directly on the whole
-    surface, and the origin is found by walking the target's ancestors for a
-    scrolled scroller. A pointer gesture is a mouse on a desktop and a touch on a
-    phone — one pair of handlers covers both. With reduced motion the sheet does
-    not animate: it closes on a decisive flick and snaps back otherwise.
+    Native drives the header with `PanResponder`, which is never a field or a
+    scrolled list, so that path needs no origin check. The body is a `ScrollView`,
+    so it gets its own responder that asks `claimsSheetDrag` whether the form
+    under the finger is still at its top — the same rule the web path applies.
+    Web cannot use the responder at all: react-native-web drops the gesture once
+    the scrim's `Pressable` holds the responder (the same reason the pull gesture
+    cannot use `PanResponder` — see `PullToRefresh.tsx`), so the drag is read from
+    the DOM directly on the whole surface, and the origin is found by walking the
+    target's ancestors for a scrolled scroller. A pointer gesture is a mouse on a
+    desktop and a touch on a phone — one pair of handlers covers both. With
+    reduced motion the sheet does not animate: it closes on a decisive flick and
+    snaps back otherwise.
 
     Returns the offset to bind to the sheet's transform, a ref for the draggable
-    surface (web), the pan handlers to spread on the header (native), and the
-    reduced-motion flag so the caller can pick its animation. */
+    surface (web), the pan handlers to spread on the header and the body
+    (native), the body's scroll listener, and the reduced-motion flag so the
+    caller can pick its animation. */
 export function useSheetDrag(onClose: () => void) {
   const reduceMotion = useReducedMotion();
 
@@ -97,15 +102,38 @@ export function useSheetDrag(onClose: () => void) {
   const settleRef = useRef(settle);
   settleRef.current = settle;
 
-  // Native: a real touch gesture on the header. Let a tap through untouched;
-  // only claim a real downward drag.
+  // Native: a real touch gesture. The header always claims one — it has no
+  // scroller of its own, so a drag there can only be a dismiss. The body claims
+  // one only while its form is still at the top, because below that a downward
+  // drag is the form scrolling back up. The decision is `claimsSheetDrag`, the
+  // same rule the web path uses, so the two cannot drift apart again.
+  const scrolledAway = useRef(false);
+
   const pan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      // The header never consults `scrolledAway`: it has no scroller, so a drag
+      // there is a dismiss however far down the form is. Gating it on the body's
+      // scroll is the regression that once stopped a scrolled sheet closing.
+      onMoveShouldSetPanResponder: (_e, g) => claimsSheetDrag(g.dy, g.dx, false),
       onPanResponderMove: (_e, g) => trackRef.current(g.dy),
       onPanResponderRelease: (_e, g) => settleRef.current(g.dy, g.vy),
     }),
   ).current;
+
+  // The body's own gesture. Separate from `pan` so the two can be spread on
+  // different nodes: a form scrolled past its top leaves the drag to its
+  // `ScrollView`, and only a body still at the top pulls the sheet.
+  const bodyPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => claimsSheetDrag(g.dy, g.dx, scrolledAway.current),
+      onPanResponderMove: (_e, g) => trackRef.current(g.dy),
+      onPanResponderRelease: (_e, g) => settleRef.current(g.dy, g.vy),
+    }),
+  ).current;
+
+  const onBodyScroll = useCallback((e: { nativeEvent: { contentOffset: { y: number } } }) => {
+    scrolledAway.current = e.nativeEvent.contentOffset.y > 0;
+  }, []);
 
   // Web: the drag is read from the DOM directly (see above). A pointer gesture is
   // a mouse on a desktop browser and a touch on a phone; read the coordinate from
@@ -168,7 +196,7 @@ export function useSheetDrag(onClose: () => void) {
     [web],
   );
 
-  return { translateY, reduceMotion, surfaceRef, panHandlers: pan.panHandlers };
+  return { translateY, reduceMotion, surfaceRef, panHandlers: pan.panHandlers, bodyPanHandlers: bodyPan.panHandlers, onBodyScroll };
 }
 
 /** The sheet chrome every editor shares: scrim, grab handle, title, scroll.
@@ -202,7 +230,13 @@ export function Sheet({
               <Text style={[s.h3, { color: p.text }]}>{title}</Text>
               {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
             </View>
-            <ScrollView style={s.scroll} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              style={s.scroll}
+              keyboardShouldPersistTaps="handled"
+              onScroll={drag.onBodyScroll}
+              scrollEventThrottle={16}
+              {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
+            >
               {children}
             </ScrollView>
           </Pressable>
