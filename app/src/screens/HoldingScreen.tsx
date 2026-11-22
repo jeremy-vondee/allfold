@@ -515,7 +515,11 @@ function MaturityCard({ holding }: { holding: Holding }) {
   const split = redeemSplit(term);
   const [ask, setAsk] = useState<'redeem' | 'roll' | null>(null);
   const [basis, setBasis] = useState<RolloverBasis>('principal+interest');
-  const [date, setDate] = useState(() => ymd(app.data.today));
+  // Defaults to the maturity date, which is the day the money came back for a
+  // term left unrecorded. It is never later than today (the card only shows once
+  // the term has matured) and never earlier than the term, so the mutation's own
+  // guard cannot refuse the default.
+  const [date, setDate] = useState(() => term.maturity);
   const [error, setError] = useState<string | null>(null);
 
   const run = () => {

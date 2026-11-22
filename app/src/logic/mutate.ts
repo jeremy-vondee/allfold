@@ -35,7 +35,7 @@ import { replayTrades, tradesOldestFirst, unitsBeforeTrade, positionOpening } fr
 import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, faceValueFromRate, isTermKind, termRate } from './term.ts';
-import { hasMatured, redeemSplit, rolloverTerm, type RolloverBasis } from './mature.ts';
+import { hasMatured, redeemSplit, rolloverTerm, termIsDue, type RolloverBasis } from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
 import { hasSymbol } from './instrumentFields.ts';
 import { interestForPeriod, isIncomeKind, planForHolding, postingsDue, recordRateChange } from './interest.ts';
@@ -2239,6 +2239,15 @@ export function deleteGoalContribution(d: LoadedData, id: string): Result {
 /** The holding and its account, or the reason there is nothing to mature. A
     maturity is only meaningful on a fixed-term holding that has not been closed
     — a share has no date to reach. */
+/** Interest the automatic poster has already credited to cash for this term.
+    It is the sum of the term's own `auto` entries, which are keyed
+    `${holdingId}:${date}`. A term with posting off has none. */
+function postedInterest(d: LoadedData, holdingId: string): number {
+  return d.transactions
+    .filter((t) => t.auto && t.auto.startsWith(`${holdingId}:`))
+    .reduce((sum, t) => sum + t.amount, 0);
+}
+
 function termFor(d: LoadedData, id: string): { holding: Holding; account: Account } | string {
   const holding = d.holdings.find((h) => h.id === id);
   if (!holding) return 'That investment no longer exists.';
@@ -2266,7 +2275,11 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
   if (!isText(date)) return fail('Pick the date the money came back.');
   const { holding, account } = found;
   const term = holding.term!;
-  const split = redeemSplit(term);
+  // The mutation is clock-free, so the caller's date is the fact — and it must
+  // not be before maturity. Redeeming early would credit interest the term has
+  // not earned yet, as if the bank had paid it out.
+  if (!termIsDue(term, date.trim())) return fail('That term has not matured yet.');
+  const split = redeemSplit(term, postedInterest(d, holding.id));
 
   // The interest is income, and it is filed under the same category the app uses
   // for interest so a report shows it there rather than as an uncategorised gain.
@@ -2316,7 +2329,8 @@ export function rolloverTermInto(d: LoadedData, id: string, date: string, basis:
   if (basis !== 'principal' && basis !== 'principal+interest') return fail('Choose what to roll over.');
   const { holding, account } = found;
   const term = holding.term!;
-  const roll = rolloverTerm(term, basis, date.trim());
+  if (!termIsDue(term, date.trim())) return fail('That term has not matured yet.');
+  const roll = rolloverTerm(term, basis, date.trim(), postedInterest(d, holding.id));
   if (roll.principal <= 0) return fail('There is nothing left to roll over.');
 
   const interestCat = d.categories.find((c) => !c.deleted && /^interest$/i.test(c.name.trim()))?.id

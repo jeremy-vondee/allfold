@@ -47,9 +47,12 @@ export interface RedemptionSplit {
     even when the face value is below it (a loss): `interest` goes negative and
     the split still sums to the face value, because a term that lost money lost
     real money and hiding that would overstate the account. */
-export function redeemSplit(term: Term): RedemptionSplit {
+export function redeemSplit(term: Term, paid = 0): RedemptionSplit {
   const principal = term.principal;
-  const total = term.faceValue;
+  // Interest already credited to cash by the automatic poster is not owed a
+  // second time. It is `paid`, and it has left the term: the term's own value is
+  // already net of it, so crediting the whole face value would pay it twice.
+  const total = term.faceValue - paid;
   return { principal, interest: total - principal, total };
 }
 
@@ -139,10 +142,14 @@ export interface RolloverResult {
     interest for a span it has no evidence of — the app's rule is that a figure
     it cannot know is not invented. Starting at `on` also makes the invariant
     exact: at the moment of a rollover the new term is worth its principal. */
-export function rolloverTerm(term: Term, basis: RolloverBasis, on: string): RolloverResult {
-  const split = redeemSplit(term);
+export function rolloverTerm(term: Term, basis: RolloverBasis, on: string, paid = 0): RolloverResult {
+  const split = redeemSplit(term, paid);
   const interest = basis === 'principal+interest' ? split.interest : 0;
   const payout = basis === 'principal+interest' ? 0 : Math.max(0, split.interest);
+  // The new term carries what is left of the face value once anything already
+  // paid to cash is set aside, less whatever is paid out now. That keeps the
+  // invariant `payout + principal = faceValue - paid`, which is what stops a
+  // rollover from moving net worth.
   const principal = split.total - payout;
   // The new term runs the same span as the old one — a 1-year deposit rolls into
   // another 1-year deposit — measured on the calendar from the rollover day.

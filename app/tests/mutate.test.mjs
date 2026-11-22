@@ -2234,3 +2234,69 @@ test('a term whose closure dates are the wrong type is dropped, not trusted', ()
   assert.ok(parsed, 'the rest of the blob still loads');
   assert.equal(parsed.holdings.find((h) => h.id === 'h_dep'), undefined, 'the bad row is dropped');
 });
+
+/* ---------------- bugs the first pass missed ---------------- */
+
+test('a term cannot be redeemed before it matures', () => {
+  // The screen only shows the maturity card once the date has passed, but the
+  // mutation is the guard: an early redemption would credit interest the term
+  // has not earned yet, as if the bank had already paid it.
+  const r = redeemTerm(termFixture(), 'h_dep', '2026-01-01');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /has not matured/);
+});
+
+test('a term cannot be rolled over before it matures', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-01-01', 'principal');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /has not matured/);
+});
+
+test('interest the poster already paid is not paid a second time on redemption', () => {
+  // A term with autoPost credits its interest to cash monthly. By maturity the
+  // whole gain is already in the account, so redemption must add only what the
+  // term is still worth — crediting the face value would pay the interest twice.
+  const d = termFixture();
+  d.holdings.find((h) => h.id === 'h_dep').term.autoPost = 'monthly';
+  const posted = postDueInterest(d, 'h_dep', '2026-10-01', '2025-10-01');
+  const paid = posted.data.transactions
+    .filter((t) => t.auto && t.auto.startsWith('h_dep:'))
+    .reduce((s, t) => s + t.amount, 0);
+  assert.ok(paid > 400, `the poster paid the interest (${paid})`);
+
+  const before = posted.data.accounts.find((a) => a.id === 'a_inv').balance;
+  const r = redeemTerm(posted.data, 'h_dep', '2026-10-01');
+  assert.equal(r.ok, true);
+  const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
+
+  // The invariant: cash already posted plus what redemption credits equals the
+  // face value, to the penny. Monthly rounding overshoots by a couple of pence,
+  // so it is the total that has to be exact, not the principal alone.
+  assert.equal(Math.round((paid + (after - before)) * 100), Math.round(10450 * 100));
+
+  // The income recorded is what the term earned, no more. Monthly postings round
+  // to the penny and overshoot by a couple of pence, so the redemption books the
+  // difference — including a small negative one — rather than leaving income
+  // overstated.
+  const income = r.data.transactions
+    .filter((t) => t.accountId === 'a_inv' && /^(h_dep:|maturity:h_dep$)/.test(t.auto ?? ''))
+    .reduce((s, t) => s + t.amount, 0);
+  assert.equal(Math.round(income * 100), Math.round(450 * 100), `income booked is ${income}, term earned 450`);
+});
+
+test('an autoPost term does not gain value twice while it runs', () => {
+  // The bug this pins: the holding is counted at its accrued value *and* the
+  // posted interest sits in cash, so the account reads high by the interest.
+  // The term's value must be net of what has already been paid out, so the two
+  // together still sum to the face value.
+  const d = termFixture();
+  d.holdings.find((h) => h.id === 'h_dep').term.autoPost = 'monthly';
+  const day = new Date('2026-10-01T00:00:00Z');
+  const before = netWorth(withContext(d, 'GBP', undefined, day));
+  const posted = postDueInterest(d, 'h_dep', '2026-10-01', '2025-10-01');
+  const after = netWorth(withContext(posted.data, 'GBP', undefined, day));
+  // Posting interest moves value from the term into cash; it creates none. If
+  // the term were still counted at its full accrued value the total would rise
+  // by the interest, which is the double count this pins.
+  assert.equal(Math.round(after * 100), Math.round(before * 100), `before ${before}, after ${after}`);
+});

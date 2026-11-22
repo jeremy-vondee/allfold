@@ -465,9 +465,27 @@ export function holdingPrice(data: FinanceData, h: Holding): Priced {
   // and every total built from them — counts the interest earned so far rather
   // than the face value it has not reached yet. `live` is false: nothing moved.
   if (h.term) {
-    return { price: termAccruedValue(h.term, ymd(data.today)), live: false };
+    // Interest the automatic poster has already credited to the account is not
+    // still owed to the term. Counting the full accrued value *and* the posted
+    // interest would show the gain twice — once inside the holding, once in
+    // cash. What the term is worth is the principal plus the interest that has
+    // not been paid out yet, and the two together always sum to the face value.
+    const accrued = termAccruedValue(h.term, ymd(data.today));
+    return { price: accrued - postedInterestFor(data, h.id), live: false };
   }
   return priceOf(data.quotes ?? null, h.symbol, h.price);
+}
+
+/** Interest the automatic poster has already credited to cash for a holding.
+
+    The poster writes one entry per period, keyed `${holdingId}:${date}`, so a
+    holding's own postings are exactly the entries carrying that prefix. A term
+    with posting off, and every holding that does not post, has none. */
+export function postedInterestFor(data: FinanceData, holdingId: string): number {
+  const prefix = `${holdingId}:`;
+  return (data.transactions ?? [])
+    .filter((t) => t.auto && t.auto.startsWith(prefix))
+    .reduce((sum, t) => sum + t.amount, 0);
 }
 
 /** A holding's value in the display currency, using its live quote when there is
