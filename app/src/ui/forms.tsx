@@ -30,6 +30,7 @@ import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
 import { parseYmd, ymd } from '../logic/finance';
 import { clampWheelDay, wheelDays, wheelYears } from '../logic/wheel';
+import { claimsSheetDrag } from '../logic/gesture';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
 import type { Category } from '../types';
