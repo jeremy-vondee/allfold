@@ -33,6 +33,7 @@ import {
 import { accruedInterest, dailyInterest, recordRateChange, type InterestPlan } from '../logic/interest';
 import { QUOTED_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, kindTitleCase, unitNoun } from '../logic/instrumentFields';
 import { useTheme } from '../ui/ThemeProvider';
+import { errorFor } from '../logic/fieldError';
 import {
   Button, CategoryField, Choice, DateField, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
   TextField, currencyChoiceOptions, currencyOptions,
@@ -1576,30 +1577,34 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               form takes its shape from the kind: a fixed deposit is sold by its
               rate, a treasury bill at a discount, and either figure can be
               worked out from the face value and back again. */}
-          <Field label={`Principal · ${termCurrency}`}>
+          <Field label={`Principal · ${termCurrency}`} error={errorFor(error, 'principal')}>
             <TextField
               value={tPrincipal}
               onChangeText={setTPrincipal}
               keyboardType="decimal-pad"
               placeholder="e.g. 10000"
+              invalid={Boolean(errorFor(error, 'principal'))}
             />
           </Field>
-          <Field label="Start date">
+          <Field label="Start date" error={errorFor(error, 'date')}>
             <DateField
               value={tStart}
               onChange={onTermStart}
               placeholder="Pick the start date"
               accessibilityLabel="Start date"
               maxDate={ymd(app.data.today)}
+              invalid={Boolean(errorFor(error, 'date'))}
             />
           </Field>
-          <Field label="Maturity date">
+          <Field label="Maturity date" error={errorFor(error, 'date')}>
             <DateField
               value={tMaturity}
               onChange={onTermMaturity}
               placeholder="Pick the maturity date"
               accessibilityLabel="Maturity date"
               maxYear={new Date().getFullYear() + 30}
+              minDate={tStart || undefined}
+              invalid={Boolean(errorFor(error, 'date'))}
             />
           </Field>
           {bill ? (
@@ -1621,10 +1626,11 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               />
             </Field>
           )}
-          <Field label={`Face value at maturity · ${termCurrency}`}>
+          <Field label={`Face value at maturity · ${termCurrency}`} error={errorFor(error, 'face')}>
             <TextField
               value={tFace}
               onChangeText={onTermFace}
+              invalid={Boolean(errorFor(error, 'face'))}
               keyboardType="decimal-pad"
               placeholder={bill ? 'Worked out from the purchase price' : 'Worked out from the rate'}
             />
