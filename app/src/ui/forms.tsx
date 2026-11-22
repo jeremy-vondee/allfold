@@ -1012,7 +1012,7 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'ghost' | 'danger' | 'dangerOutline';
   disabled?: boolean;
   /** Layout only — a button that must share a row or sit outside a sheet. The
       colours, height and press behaviour stay the component's, so one button
@@ -1021,14 +1021,17 @@ export function Button({
 }) {
   const { palette: p } = useTheme();
   const bg = variant === 'primary' ? p.accent : variant === 'danger' ? p.neg : p.surface2;
-  const ink = variant === 'ghost' ? p.text : p.accentInk;
+  // An outline reads as the way out rather than as a second action: the fill
+  // stays the surface, and only the border and the ink carry the colour.
+  const ink = variant === 'ghost' ? p.text : variant === 'dangerOutline' ? p.neg : p.accentInk;
+  const border = variant === 'dangerOutline' ? p.neg : p.border;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
-      style={[s.btn, { backgroundColor: bg, borderColor: p.border }, disabled && s.btnDisabled, style]}
+      style={[s.btn, { backgroundColor: bg, borderColor: border }, disabled && s.btnDisabled, style]}
     >
       <Text style={{ color: ink, fontSize: type.body, fontFamily: font.bold }}>{label}</Text>
     </Pressable>

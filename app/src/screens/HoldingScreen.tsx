@@ -19,7 +19,7 @@ import { StyleSheet, View } from 'react-native';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Toggle, Avatar } from '../ui/components';
-import { Button, Choice, DateField, ListPicker } from '../ui/forms';
+import { Button, Choice, DateField, ListPicker, TextField } from '../ui/forms';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -491,12 +491,57 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         <MaturityCard holding={holding} />
       ) : null}
 
+      {hasMatured(term) ? <ClosedTermCard holding={holding} /> : null}
+
       <Card>
         <View style={s.actions}>
           <Button label="Edit terms" variant="ghost" style={s.actionBtn} onPress={() => nav.push({ name: 'editHolding', id: holding.id })} />
         </View>
       </Card>
     </PullToRefresh>
+  );
+}
+
+/** What a closed term shows in place of the maturity card.
+
+    A redeemed or rolled-over term used to leave nothing behind: the card was
+    rendered only while the term was open, so tapping Redeem moved the cash and
+    then made the screen look exactly as though nothing had happened. The money
+    had gone somewhere and the user could not tell where. This says which of the
+    two happened, on what day, and — for a rollover — opens the term that
+    carries the money on. */
+function ClosedTermCard({ holding }: { holding: Holding }) {
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const nav = useNav();
+  const term = holding.term!;
+  const rolledInto = term.rolledInto
+    ? app.data.holdings.find((h) => h.id === term.rolledInto)
+    : undefined;
+
+  return (
+    <Card>
+      <Text style={[s.label, { color: p.text2 }]}>
+        {term.redeemed ? 'REDEEMED' : 'ROLLED OVER'}
+      </Text>
+      <Text style={[s.pctline, { color: p.text2 }]}>
+        {term.redeemed
+          ? `The money went back to your account on ${term.redeemed}.`
+          : rolledInto?.term
+            ? `Carried into a new term that started ${rolledInto.term.start} and matures ${rolledInto.term.maturity}.`
+            : 'Carried into a new term.'}
+      </Text>
+      {!term.redeemed && rolledInto ? (
+        <View style={s.actions}>
+          <Button
+            label="Open the new term"
+            variant="ghost"
+            style={s.actionBtn}
+            onPress={() => nav.push({ name: 'holding', id: rolledInto.id })}
+          />
+        </View>
+      ) : null}
+    </Card>
   );
 }
 
@@ -515,6 +560,8 @@ function MaturityCard({ holding }: { holding: Holding }) {
   const split = redeemSplit(term);
   const [ask, setAsk] = useState<'redeem' | 'roll' | null>(null);
   const [basis, setBasis] = useState<RolloverBasis>('principal+interest');
+  // Blank means "renew at the old rate", so the common case needs no typing.
+  const [rate, setRate] = useState('');
   // Defaults to the maturity date, which is the day the money came back for a
   // term left unrecorded. It is never later than today (the card only shows once
   // the term has matured) and never earlier than the term, so the mutation's own
@@ -523,8 +570,14 @@ function MaturityCard({ holding }: { holding: Holding }) {
   const [error, setError] = useState<string | null>(null);
 
   const run = () => {
+    const typed = rate.trim();
+    const newRate = typed === '' ? undefined : Number(typed);
+    if (newRate !== undefined && !Number.isFinite(newRate)) {
+      setError('Enter a rate as a number, or leave it blank.');
+      return;
+    }
     const r = ask === 'roll'
-      ? app.rolloverTermInto(holding.id, date, basis)
+      ? app.rolloverTermInto(holding.id, date, basis, newRate)
       : app.redeemTerm(holding.id, date);
     if (!r.ok) setError(r.error);
     else setAsk(null);
@@ -548,21 +601,35 @@ function MaturityCard({ holding }: { holding: Holding }) {
       ) : (
         <>
           <Text style={[s.label, { color: p.text3 }]}>THE DAY IT HAPPENED</Text>
-          <DateField value={date} onChange={setDate} accessibilityLabel="Maturity date" />
+          <DateField value={date} onChange={setDate} maxDate={ymd(app.data.today)} accessibilityLabel="Maturity date" />
           {ask === 'roll' ? (
-            <Choice
-              options={[
-                { value: 'principal+interest', label: 'Roll it all in' },
-                { value: 'principal', label: 'Pay the interest out' },
-              ]}
-              value={basis}
-              onChange={setBasis}
-            />
+            <>
+              <Text style={[s.label, { color: p.text3 }]}>WHAT ROLLS OVER</Text>
+              <Choice
+                options={[
+                  { value: 'principal+interest', label: 'Principal + interest' },
+                  { value: 'principal', label: 'Principal only' },
+                ]}
+                value={basis}
+                onChange={setBasis}
+              />
+              <Text style={[s.label, { color: p.text3 }]}>THE NEW RATE</Text>
+              <TextField
+                value={rate}
+                onChangeText={setRate}
+                keyboardType="decimal-pad"
+                placeholder={`${(termRate(term) ?? 0).toFixed(2)} — keep the old rate`}
+              />
+              <Text style={[s.pctline, { color: p.text3 }]}>
+                Leave it blank to renew at {(termRate(term) ?? 0).toFixed(2)}%. A new rate applies
+                to the new term only — what this one earned stays as it is.
+              </Text>
+            </>
           ) : null}
           {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}
-          <View style={s.actions}>
-            <Button label={ask === 'roll' ? 'Roll over' : 'Redeem'} onPress={run} />
-            <Button label="Cancel" variant="ghost" style={s.actionBtn} onPress={() => setAsk(null)} />
+          <View style={s.confirmActions}>
+            <Button label={ask === 'roll' ? 'Roll over' : 'Redeem'} style={s.confirmBtn} onPress={run} />
+            <Button label="Cancel" variant="dangerOutline" style={s.cancelBtn} onPress={() => setAsk(null)} />
           </View>
         </>
       )}
@@ -749,6 +816,13 @@ const s = StyleSheet.create({
   statValue: { fontSize: 14, fontFamily: font.bold, maxWidth: '52%', textAlign: 'right' },
   actions: { flexDirection: 'row', gap: 12 },
   actionBtn: { flex: 1, marginTop: 0 },
+  // The confirm row is the one that commits money, so it gets air above and
+  // below rather than sitting flush against the fields and the card edge. The
+  // cancel is the way out, not a peer of the action: it is sized to its own
+  // label so the primary keeps most of the width.
+  confirmActions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 4 },
+  confirmBtn: { flex: 1, marginTop: 0 },
+  cancelBtn: { paddingHorizontal: 14, marginTop: 0 },
   sideBadge: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   // The dividend card's own bits: a full-width note, a control row that sits
   // below the stat it belongs to, and the reminder switch's own row.

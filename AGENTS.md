@@ -1348,6 +1348,31 @@ Consequences built to:
   corrected back to the current rate simply replaces the rate with no schedule
   left behind. Do not go back to recomputing the whole span at the current rate:
   that rewrites posted history, which is the bug this fixes.
+- **A rollover is a new contract, so a new rate is written to the new term
+  only.** `rolloverTermInto` takes `opts.rate`; when the user gives one it lands
+  on the fresh holding and the old term keeps the rate it earned at. Absent, the
+  old rate carries over — the common renewal, where the bank renewed the same
+  product. Both are one code path (`carriedRate`/`nextRate`), so the face value
+  and the stored rate cannot disagree. Writing the new rate back onto the closed
+  term would restate interest that was already posted — the same class of bug as
+  the rate-change rule above, one record over.
+- **A rollover cannot be dated in the future.** `opts.asOf` is the store's day
+  (`ymd(data.today)`), and a date after it is refused. The mutation stays
+  clock-free, so a caller with no `asOf` keeps the old behaviour; the screen is
+  what supplies it. The date field also carries `maxDate`, so the picker cannot
+  offer a day the guard would reject — the guard is the enforcement, the picker
+  the courtesy.
+- **A closed term still shows a card.** The maturity card renders only while the
+  term is open, so redeeming used to make the card vanish with no record that
+  anything had happened — the money moved and the screen looked untouched.
+  `ClosedTermCard` now stands in its place: REDEEMED with the day, or ROLLED OVER
+  with a way into the term that carries the money on. A card that disappears
+  after a money-moving action reads as a failed tap.
+- **Cancel is a red outline, not a red fill.** `Button`'s `dangerOutline`
+  variant fills with the surface and colours only the border and the ink, so the
+  way out reads as the way out rather than as a second destructive action. It is
+  also sized to its own label (`paddingHorizontal`) while the action beside it
+  takes `flex: 1` — the cancel should never be the wider of the two.
 
 ### Logo and icons
 

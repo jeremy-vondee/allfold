@@ -175,9 +175,15 @@ export function WalletsScreen() {
             }
             amount={<AmountText text={figure(l.value, l.cur, ROW_ROOM)} />}
             amountSub={
-              <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
-                ≈ {figure(conv(l.value, l.cur, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)}
-              </Text></MaybeHidden>
+              // The primary ledger is already in the display currency, so a
+              // converted figure under it would restate the same number with an
+              // `≈` in front — noise that also invites the reader to doubt the
+              // one figure that is exact.
+              l.cur === app.displayCurrency ? undefined : (
+                <MaybeHidden><Text style={[s.conv, { color: p.text2 }]}>
+                  ≈ {figure(conv(l.value, l.cur, app.displayCurrency, data.rates.gbpPerUnit), app.displayCurrency, ROW_ROOM)}
+                </Text></MaybeHidden>
+              )
             }
             right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
           />
