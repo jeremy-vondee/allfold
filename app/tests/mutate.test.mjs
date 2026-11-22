@@ -25,7 +25,15 @@ import {
   importTransactions,
   redeemTerm, rolloverTermInto,
 } from '../src/logic/mutate.ts';
-import { DATA_KEY, toStored, fromStored, saveData, loadData, withContext } from '../src/logic/store.ts';
+import {
+  DATA_KEY,
+  fromStored,
+  loadData,
+  parseStored,
+  saveData,
+  toStored,
+  withContext,
+} from '../src/logic/store.ts';
 import { demoData } from '../src/data/demo.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
 import { countedHoldings, fxBetween, netWorth, portfolioValue } from '../src/logic/finance.ts';
@@ -2213,4 +2221,16 @@ test('a blob written before maturity existed still loads', () => {
   const h = back.holdings.find((x) => x.id === 'h_dep');
   assert.equal(h.term.redeemed, undefined);
   assert.equal(h.term.principal, 10000);
+});
+
+test('a term whose closure dates are the wrong type is dropped, not trusted', () => {
+  const stored = JSON.parse(JSON.stringify(toStored(termFixture())));
+  const term = stored.holdings.find((h) => h.id === 'h_dep').term;
+  // A hand-edited blob: `redeemed` as a number would make every later
+  // `redeemed` check truthy-but-unreadable. `parseStored` is the validating
+  // path a real load takes, so the bad row is what has to be dropped.
+  term.redeemed = 20261001;
+  const parsed = parseStored(stored);
+  assert.ok(parsed, 'the rest of the blob still loads');
+  assert.equal(parsed.holdings.find((h) => h.id === 'h_dep'), undefined, 'the bad row is dropped');
 });

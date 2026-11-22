@@ -322,7 +322,9 @@ const okTerm = (v: unknown): boolean => {
     isStr(t.start) && isStr(t.maturity) &&
     (t.rate === undefined || isNum(t.rate)) &&
     (t.rateType === undefined || RATE_TYPES.includes(t.rateType as RateType)) &&
-    (t.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(t.autoPost as AutoPostFrequency))
+    (t.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(t.autoPost as AutoPostFrequency)) &&
+    (t.redeemed === undefined || isStr(t.redeemed)) &&
+    (t.rolledInto === undefined || isStr(t.rolledInto))
   );
 };
 
