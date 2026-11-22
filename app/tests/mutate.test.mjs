@@ -1794,8 +1794,10 @@ test('a fund posts interest from its invested cost', () => {
   const next = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
   const posted = next.transactions.filter((t) => t.auto);
   assert.equal(posted.length, 1);
-  // 1000 × 6% for 31 days = 5.10.
-  assert.ok(Math.abs(posted[0].amount - 5.1) < 0.01, `posted ${posted[0].amount}`);
+  // 1000 at 6% AER for 31 days, compounded: the rate is effective, so a year
+  // yields exactly 6% and the month is its share of that growth.
+  assert.ok(Math.abs(posted[0].amount - 1000 * (Math.pow(1.06, 31 / 365) - 1)) < 0.01,
+    `posted ${posted[0].amount}`);
 });
 
 test('switching a fund from daily to monthly replaces its daily entries', () => {
@@ -1822,8 +1824,11 @@ test('switching a fund from daily to monthly replaces its daily entries', () => 
   const posted = next.transactions.filter((t) => t.auto);
   assert.equal(posted.length, 1, 'one monthly posting, not the daily ones plus it');
   assert.equal(posted[0].date, '2026-02-01');
-  // One month of interest on £1000 at 6% over 31 days.
-  assert.ok(Math.abs(posted[0].amount - 5.1) < 0.01, `posted ${posted[0].amount}`);
+  // One month of interest on £1000 at 6% AER over 31 days, compounded: the rate
+  // is effective, so a year yields exactly 6% and a month is its share of that
+  // growth — 1000 × (1.06^(31/365) − 1), not a straight 31/365 slice.
+  assert.ok(Math.abs(posted[0].amount - 1000 * (Math.pow(1.06, 31 / 365) - 1)) < 0.01,
+    `posted ${posted[0].amount}`);
 });
 
 test('a top-up does not restate the postings made before it', () => {
@@ -1845,7 +1850,7 @@ test('a top-up does not restate the postings made before it', () => {
   ];
   const jan = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
   const janEntry = jan.transactions.find((t) => t.auto);
-  assert.ok(Math.abs(janEntry.amount - 1000 * 0.05 * (31 / 365)) < 0.01, `jan ${janEntry.amount}`);
+  assert.ok(Math.abs(janEntry.amount - 1000 * (Math.pow(1.05, 31 / 365) - 1)) < 0.01, `jan ${janEntry.amount}`);
 
   // Buy £500 more on 1 April, through the same path the app uses.
   const topped = ok(recordTrade(jan, {
@@ -1856,9 +1861,16 @@ test('a top-up does not restate the postings made before it', () => {
   const posted = next.transactions.filter((t) => t.auto).sort((a, b) => (a.date < b.date ? -1 : 1));
   // January's entry is untouched by the deposit.
   assert.ok(Math.abs(posted[0].amount - janEntry.amount) < 0.01, `jan was ${janEntry.amount}, now ${posted[0].amount}`);
-  // April, the month the deposit landed, earns on the larger £1,500.
+  // April, the month the deposit landed, earns on the larger sum *and* on the
+  // interest already left invested: £1,500 cost plus what February and March
+  // earned, grown for 30 days at 5% AER.
   const april = posted.find((t) => t.date === '2026-05-01');
-  assert.ok(Math.abs(april.amount - 1500 * 0.05 * (30 / 365)) < 0.01, `april ${april.amount}`);
+  const earned = posted
+    .filter((t) => t.date < '2026-05-01')
+    .reduce((sum, t) => sum + t.amount, 0);
+  const grown = 1500 + earned;
+  assert.ok(Math.abs(april.amount - grown * (Math.pow(1.05, 30 / 365) - 1)) < 0.01,
+    `april ${april.amount}, expected on ${grown}`);
 });
 
 test('changing a fund\'s rate leaves the postings already made alone', () => {
@@ -1873,7 +1885,7 @@ test('changing a fund\'s rate leaves the postings already made alone', () => {
   ];
   const first = ok(postDueInterest(d, 'h_fund', '2026-02-01', '2026-01-01')).data;
   const january = first.transactions.find((t) => t.auto);
-  assert.ok(Math.abs(january.amount - 1000 * 0.06 * (31 / 365)) < 0.01, `january ${january.amount}`);
+  assert.ok(Math.abs(january.amount - 1000 * (Math.pow(1.06, 31 / 365) - 1)) < 0.01, `january ${january.amount}`);
 
   // Raise the rate on 1 February, through the same path the editor uses. The rate
   // holds from that day on: January was earned at 6%, so its entry must not move.
@@ -1883,8 +1895,11 @@ test('changing a fund\'s rate leaves the postings already made alone', () => {
   assert.equal(posted.length, 2, 'January and February, no restatement');
   // January is exactly as it was posted.
   assert.ok(Math.abs(posted[0].amount - january.amount) < 0.01, `january was ${january.amount}, now ${posted[0].amount}`);
-  // February, the month the change took effect, earns at the new 12%.
-  assert.ok(Math.abs(posted[1].amount - 1000 * 0.12 * (28 / 365)) < 0.01, `february ${posted[1].amount}`);
+  // February, the month the change took effect, earns at the new 12% — on the
+  // cost plus January's interest, since that interest is left invested.
+  const grown = 1000 + january.amount;
+  assert.ok(Math.abs(posted[1].amount - grown * (Math.pow(1.12, 28 / 365) - 1)) < 0.01,
+    `february ${posted[1].amount}, expected on ${grown}`);
 });
 
 test('a rate change is recorded as a dated schedule on the holding', () => {
