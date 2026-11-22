@@ -253,10 +253,10 @@ export function WalletsScreen() {
             // currency's sum. An investment wallet reports in one currency too, but
             // its accounts may be in several, so its holdings and cash are
             // converted into the reporting currency before they are added — see
-            // `walletValue`. Either way the row shows a single figure of a single
+            // `walletValues`. Either way the row shows a single figure of a single
             // currency.
             const list = data.accounts.filter((a) => a.walletId === w.id);
-            const total = walletValue(data, w);
+            const total = worth.get(w.id) ?? 0;
             const held = [...new Set(list.map((a) => a.currency))];
             // Every wallet is shown, including a new one with nothing in it yet —
             // otherwise a wallet would vanish the moment it was created, with no way
