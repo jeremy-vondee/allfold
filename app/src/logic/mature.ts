@@ -240,3 +240,104 @@ export function rolloverTerm(
   }
   return { principal, payout, start, maturity, interest };
 }
+
+/** One chain of terms: a deposit bought outright, then every term it rolled
+    into, in the order they ran.
+
+    A rollover creates a new holding, so a deposit renewed three times is four
+    rows that share nothing but a pair of links (`rolledInto` forward,
+    `rolledFrom` back). Listed flat, they read as four unrelated products and the
+    history of the money is invisible. This groups them so the screen can show
+    one card per chain: what is running now, and the records beneath it.
+
+    The chain is walked from its **head** — the term with no `rolledFrom`, which
+    is the one bought outright — through `rolledInto`, so the order is the order
+    the money moved. A chain with a broken link (a rollover whose successor was
+    deleted) stops there rather than looping; a term whose head cannot be found
+    starts a chain of its own rather than vanishing from the list.
+
+    `active` is the term the money is in now: the last one that is neither
+    redeemed nor rolled over. It is undefined when the whole chain is closed, so
+    the card can say the chain has ended rather than pretending one is running. */
+/** A holding that carries a fixed term. The chain is made of these, not of bare
+    `Term`s, because the screen needs the id to open one. */
+export interface TermHolding {
+  id: string;
+  term: Term;
+}
+
+export interface TermChain {
+  /** Every term in the chain, oldest first. */
+  terms: TermHolding[];
+  /** The term running now, if any. */
+  active?: TermHolding;
+  /** The terms that have finished, newest first — the records beneath ACTIVE. */
+  matured: TermHolding[];
+}
+
+/** Group term holdings into chains. A holding without a `term` is ignored: this
+    is about fixed terms, and a stock has no chain to walk.
+
+    The ids are the holdings' — a term itself carries no id, because it is a
+    field of the holding that holds it. */
+export function termChains(holdings: readonly { id: string; term?: Term }[]): TermChain[] {
+  const withTerm = holdings.filter((h): h is { id: string; term: Term } => Boolean(h.term));
+  const byId = new Map<string, { id: string; term: Term }>();
+  for (const h of withTerm) byId.set(h.id, h);
+
+  const nextOf = (h: { id: string; term: Term }) => (h.term.rolledInto ? byId.get(h.term.rolledInto) : undefined);
+
+  // A term is a head when it was not rolled from anything we still hold. A link
+  // to a term that is gone leaves it a head, so a deleted successor cannot lose
+  // the survivor.
+  const heads = withTerm.filter((h) => !h.term.rolledFrom || !byId.has(h.term.rolledFrom));
+
+  return heads.map((head) => {
+    const chain: { id: string; term: Term }[] = [];
+    const seen = new Set<string>();
+    let cur: { id: string; term: Term } | undefined = head;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      chain.push(cur);
+      cur = nextOf(cur);
+    }
+    const open = chain.filter((h) => !h.term.redeemed && !h.term.rolledInto);
+    const active = open.length ? open[open.length - 1] : undefined;
+    const matured = chain.filter((h) => h !== active).reverse();
+    return { terms: chain, active, matured };
+  });
+}
+
+/** The rows a term list should show: one per chain, not one per term.
+
+    A deposit renewed twice is three holdings, and listing all three says the
+    user holds three deposits when they hold one that has been renewed. This
+    collapses each chain to the term the money is in now — the active one — or,
+    when the chain has ended, its most recent record, so a closed chain is still
+    visible and can be opened to see what happened to it.
+
+    Non-term holdings pass through untouched and in their original order, so a
+    mixed list keeps its shape. The representative keeps the chain's *original*
+    position, so collapsing does not reshuffle the list around it. */
+export function termListRows<T extends { id: string; term?: Term }>(holdings: readonly T[]): T[] {
+  const chains = termChains(holdings);
+  const representative = new Map<string, string>();
+  for (const c of chains) {
+    const shown = c.active ?? c.matured[0];
+    for (const h of c.terms) representative.set(h.id, shown.id);
+  }
+  const emitted = new Set<string>();
+  const out: T[] = [];
+  for (const h of holdings) {
+    if (!h.term) {
+      out.push(h);
+      continue;
+    }
+    const shown = representative.get(h.id) ?? h.id;
+    if (emitted.has(shown)) continue;
+    emitted.add(shown);
+    const row = holdings.find((x) => x.id === shown);
+    if (row) out.push(row);
+  }
+  return out;
+}

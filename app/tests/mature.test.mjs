@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
   redeemSplit, rolloverTerm, termIsDue, termIsActive, hasMatured, addYears,
   addDaysIso, termDaysName, termLengthDays, ROLLOVER_CHOICES, rolloverChoiceLabel,
+  termChains, termListRows,
 } from '../src/logic/mature.ts';
 
 const deposit = {
@@ -232,4 +233,104 @@ test('a length that is not one of the chips reads as a day count', () => {
   assert.equal(rolloverChoiceLabel(45), '45 days');
   assert.equal(rolloverChoiceLabel(1), '1 day');
   assert.equal(rolloverChoiceLabel(0), '1 day', 'a length is never zero days');
+});
+
+/* ----------------------------------------------------------- term chains ---- */
+
+const t = (id, extra = {}) => ({
+  id,
+  term: { principal: 1000, faceValue: 1010, start: '2026-01-01', maturity: '2026-04-01', ...extra },
+});
+
+test('a term that was never rolled is a chain of one', () => {
+  const chains = termChains([t('a')]);
+  assert.equal(chains.length, 1);
+  assert.equal(chains[0].active.id, 'a');
+  assert.deepEqual(chains[0].matured, []);
+});
+
+test('a rolled chain is grouped under the term bought outright', () => {
+  const chains = termChains([
+    t('a', { rolledInto: 'b' }),
+    t('b', { rolledFrom: 'a', rolledInto: 'c', start: '2026-04-01', maturity: '2026-07-01' }),
+    t('c', { rolledFrom: 'b', start: '2026-07-01', maturity: '2026-10-01' }),
+  ]);
+  assert.equal(chains.length, 1, 'one card, not three rows');
+  assert.deepEqual(chains[0].terms.map((h) => h.id), ['a', 'b', 'c'], 'oldest first');
+  assert.equal(chains[0].active.id, 'c', 'the money is in the newest term');
+  assert.deepEqual(chains[0].matured.map((h) => h.id), ['b', 'a'], 'records newest first');
+});
+
+test('a closed chain has no active term', () => {
+  const chains = termChains([t('a', { redeemed: '2026-04-01' })]);
+  assert.equal(chains[0].active, undefined, 'nothing is running');
+  assert.deepEqual(chains[0].matured.map((h) => h.id), ['a'], 'the record is still shown');
+});
+
+test('two chains do not merge', () => {
+  const chains = termChains([
+    t('a', { rolledInto: 'b' }),
+    t('b', { rolledFrom: 'a' }),
+    t('x', { rolledInto: 'y' }),
+    t('y', { rolledFrom: 'x' }),
+  ]);
+  assert.equal(chains.length, 2);
+});
+
+test('a chain whose successor was deleted keeps the survivor', () => {
+  // `a` points at a holding that is gone. It is still a chain, not a lost row.
+  const chains = termChains([t('a', { rolledInto: 'gone' })]);
+  assert.equal(chains.length, 1);
+  assert.equal(chains[0].terms[0].id, 'a');
+});
+
+test('a cycle does not hang the list', () => {
+  // Hand-edited data can point two terms at each other. The walk stops.
+  const chains = termChains([
+    t('a', { rolledInto: 'b' }),
+    t('b', { rolledFrom: 'a', rolledInto: 'a' }),
+  ]);
+  assert.ok(chains.length >= 1);
+  assert.ok(chains[0].terms.length <= 2, 'the loop is cut');
+});
+
+test('a holding with no term is not a chain', () => {
+  assert.deepEqual(termChains([{ id: 'stock' }]), []);
+});
+
+test('a term list shows one row per chain, not one per term', () => {
+  const rows = termListRows([
+    t('a', { rolledInto: 'b' }),
+    t('b', { rolledFrom: 'a', rolledInto: 'c', start: '2026-04-01', maturity: '2026-07-01' }),
+    t('c', { rolledFrom: 'b', start: '2026-07-01', maturity: '2026-10-01' }),
+  ]);
+  assert.deepEqual(rows.map((h) => h.id), ['c'], 'the row is the term the money is in now');
+});
+
+test('a closed chain still gets a row', () => {
+  // The chain has ended, but the user must still be able to open it and see
+  // what happened to the money.
+  const rows = termListRows([
+    t('a', { rolledInto: 'b' }),
+    t('b', { rolledFrom: 'a', redeemed: '2026-07-01', start: '2026-04-01', maturity: '2026-07-01' }),
+  ]);
+  assert.deepEqual(rows.map((h) => h.id), ['b'], 'the most recent record stands in');
+});
+
+test('a list keeps its order and passes non-terms through', () => {
+  const rows = termListRows([
+    { id: 'stock1' },
+    t('a', { rolledInto: 'b' }),
+    t('b', { rolledFrom: 'a' }),
+    { id: 'stock2' },
+  ]);
+  assert.deepEqual(rows.map((h) => h.id), ['stock1', 'b', 'stock2'],
+    'the chain takes the position of its first term');
+});
+
+test('two separate chains each get a row', () => {
+  const rows = termListRows([
+    t('a'), t('x'),
+  ]);
+  assert.deepEqual(rows.map((h) => h.id), ['a', 'x']);
 });

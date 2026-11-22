@@ -35,6 +35,7 @@ import {
   redeemSplit,
   ROLLOVER_CHOICES,
   rolloverChoiceLabel,
+  termChains,
   termLengthDays,
   type RolloverBasis,
 } from '../logic/mature';
@@ -42,7 +43,7 @@ import { accruedInterest, dailyInterest, incomePlan, isIncomeKind, ytdInterest }
 import { holdingLabel, paysDividends, unitNoun } from '../logic/instrumentFields';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
-import type { Holding } from '../types';
+import type { Holding, Term } from '../types';
 
 export function HoldingScreen({ id }: { id: string }) {
   const app = useApp();
@@ -495,6 +496,8 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         <Stat title="Account" value={accountName ?? '—'} last />
       </Card>
 
+      <TermChainCard holding={holding} />
+
       {matured && !hasMatured(term) ? (
         <MaturityCard holding={holding} />
       ) : null}
@@ -507,6 +510,72 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         </View>
       </Card>
     </PullToRefresh>
+  );
+}
+
+/** The chain a term belongs to: what is running under **ACTIVE**, and the terms
+    that have finished beneath it under **MATURED**.
+
+    A rollover creates a new holding, so a deposit renewed twice is three rows
+    that share nothing but a pair of links. Opening any one of them used to show
+    that term alone, with no way to see that it was part of a longer story or
+    where the money had been before. This puts the whole chain on one screen, in
+    the order the money moved.
+
+    The rows open the term they name, so a record is a way back to its own
+    figures rather than a dead label. The current term is listed last under
+    ACTIVE — the thing the user is looking at is the top of the chain, and the
+    history reads downwards from it. */
+function TermChainCard({ holding }: { holding: Holding }) {
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const nav = useNav();
+  const chain = termChains(app.data.holdings).find((c) =>
+    c.terms.some((h) => h.id === holding.id),
+  );
+  if (!chain || chain.terms.length < 2) return null;
+
+  const row = (h: { id: string; term: Term }, last: boolean) => {
+    const full = app.data.holdings.find((x) => x.id === h.id);
+    const label = full ? holdingLabel(full) : h.id;
+    const isThis = h.id === holding.id;
+    return (
+      <Row
+        key={h.id}
+        last={last}
+        onPress={isThis ? undefined : () => nav.push({ name: 'holding', id: h.id })}
+        title={label}
+        subtitle={`${h.term.start} → ${h.term.maturity}`}
+        amount={
+          <MaybeHidden>
+            <Text style={{ fontSize: 13, color: p.text2 }}>
+              {figure(h.term.faceValue, full?.currency ?? holding.currency, ROW_ROOM)}
+            </Text>
+          </MaybeHidden>
+        }
+      />
+    );
+  };
+
+  return (
+    <Card>
+      {chain.active ? (
+        <>
+          <Text style={[s.label, { color: p.text2 }]}>ACTIVE</Text>
+          {row(chain.active, chain.matured.length === 0)}
+        </>
+      ) : (
+        <Text style={[s.pctline, { color: p.text2 }]}>
+          This chain has ended — nothing is running now.
+        </Text>
+      )}
+      {chain.matured.length ? (
+        <>
+          <Text style={[s.label, { color: p.text3, marginTop: chain.active ? 12 : 0 }]}>MATURED</Text>
+          {chain.matured.map((h, i) => row(h, i === chain.matured.length - 1))}
+        </>
+      ) : null}
+    </Card>
   );
 }
 
