@@ -1096,6 +1096,22 @@ These have all bitten. Each cost real debugging time.
   the tap's own scroll events pass through a real slot on the way and clear it,
   so every tap measured as a swipe. Measured after the fix: arrival 328 ms, snap
   396 ms (was 328 → 605).
+- **A refusal must mark the box, and a disabled Save must say why.** A save
+  that refuses showed one `Notice` at the foot of a sheet that can be several
+  screens tall, so the user had to work out which of a dozen inputs it meant;
+  a save gated on validity showed a greyed button and nothing else. Both are
+  the same dead end. `logic/fieldError.ts` reads the field back out of the
+  refusal sentence (`fieldFor` / `errorFor`), and every editor passes its
+  `error` through it so the label, the reason under the control and the input's
+  border come from the one string. `Button` takes an optional `hint`, drawn
+  only while `disabled`, and a validity-gated form names the missing thing.
+  **A message about a record that is gone is not a field error** — "That account
+  no longer exists." is tested *before* the field patterns, or it would paint a
+  box the user cannot fix. Short patterns need word boundaries: `fee` matched
+  the name "Coffee". A test reads every `fail(` message out of `mutate.ts`, so
+  a new "Enter the …" with no home fails the suite. **Do not reintroduce a
+  second local `Button`** — `AddSheet` had a copy identical to the shared one,
+  so the commonest path could not have shown a hint.
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
