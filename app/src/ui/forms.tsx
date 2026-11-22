@@ -1065,12 +1065,18 @@ export function Button({
   onPress,
   variant = 'primary',
   disabled,
+  hint,
   style,
 }: {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'ghost' | 'danger' | 'dangerOutline';
   disabled?: boolean;
+  /** What the form is still waiting for, shown under the button while it is
+      disabled. A greyed Save with no reason is a dead end: the user can see
+      they cannot save but not what to fix. Read only while `disabled`, so the
+      sentence cannot outlive the state that made it true. */
+  hint?: string;
   /** Layout only — a button that must share a row or sit outside a sheet. The
       colours, height and press behaviour stay the component's, so one button
       looks the same wherever it is used. */
@@ -1083,6 +1089,7 @@ export function Button({
   const ink = variant === 'ghost' ? p.text : variant === 'dangerOutline' ? p.neg : p.accentInk;
   const border = variant === 'dangerOutline' ? p.neg : p.border;
   return (
+    <>
     <Pressable
       onPress={onPress}
       disabled={disabled}
@@ -1092,6 +1099,10 @@ export function Button({
     >
       <Text style={{ color: ink, fontSize: type.body, fontFamily: font.bold }}>{label}</Text>
     </Pressable>
+    {disabled && hint ? (
+      <Text style={[s.btnHint, { color: p.text2 }]}>{hint}</Text>
+    ) : null}
+    </>
   );
 }
 
@@ -1265,5 +1276,6 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
   btnDisabled: { opacity: 0.4 },
+  btnHint: { fontSize: type.small, marginTop: -4, marginBottom: 4, textAlign: 'center' },
   confirmRow: { flexDirection: 'row', gap: 8 },
 } as Record<string, ViewStyle | object>);

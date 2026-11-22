@@ -37,9 +37,6 @@ export type FieldKey =
   | 'face'
   | 'weight';
 
-/** The patterns, tried in order. The first that matches wins, so a specific
-    message must come before the general one it would otherwise fall into —
-    "Enter a valid conversion fee." is a fee, not an amount. */
 /** A refusal about a record that is gone, or an action that is not allowed, is
     not about a box. These are tested **before** the field patterns: "That
     account no longer exists." names an account, and the account pattern would
@@ -47,18 +44,22 @@ export type FieldKey =
 const NOT_A_FIELD =
   /no longer exists|does not exist|does not belong|has not matured|there is nothing|only hold |has no date|has no amount|^That is not a currency|is (already in|not in) the bin|last live category|budget still uses|^Delete the category|^A category cannot|parent category is deleted|^Only Stock holdings|^A pie is a stock mix|^A pie needs|^Every slice needs|belong in an investment account|^One of |^The account the money|^There is no budget|^That trade’s position|^Choose what to roll over|^Add at least one holding|^A trade is a buy or a sell/i;
 
+/** The patterns, tried in order. The first that matches wins, so a specific
+    message must come before the general one it would otherwise fall into —
+    "Enter a valid conversion fee." is a fee, not an amount. */
 const RULES: readonly [FieldKey, RegExp][] = [
   ['balance', /^Enter the balance/i],
   ['arrives', /^Enter what arrives/i],
-  ['quantity', /quantity/i],
+  ['quantity', /\bquantity\b/i],
   ['price', /average price|valid price|valid limit/i],
-  ['fee', /fee/i],
+  ['fee', /\bfee\b/i],
   ['days', /how long the new term/i],
-  ['weight', /weight/i],
-  ['principal', /principal/i],
-  ['face', /face value/i],
-  ['rate', /rate/i],
+  ['weight', /\bweight\b/i],
+  ['principal', /\bprincipal\b/i],
+  ['face', /\bface value\b/i],
+  ['rate', /\brate\b/i],
   ['name', /^Give (the|a) .* a name/i],
+  ['name', /already exists/i],
   ['date', /^Pick (a|the) date|^That day is in the future/i],
   ['currency', /currency/i],
   ['category', /category/i],

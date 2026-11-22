@@ -237,8 +237,14 @@ export function AccountEditor({
           : 'A place money actually sits. Its balance is in one currency.'
       }
     >
-      <Field label="Name">
-        <TextField value={name} onChangeText={setName} placeholder="e.g. Monzo Current" autoFocus={!existing} />
+      <Field label="Name" error={errorFor(error, 'name')}>
+        <TextField
+          value={name}
+          onChangeText={setName}
+          placeholder="e.g. Monzo Current"
+          autoFocus={!existing}
+          invalid={Boolean(errorFor(error, 'name'))}
+        />
       </Field>
 
       <Field label="Icon">
@@ -307,8 +313,14 @@ export function AccountEditor({
         ) : null}
       </Field>
 
-      <Field label={existing ? 'Balance' : 'Starting balance'}>
-        <TextField value={balance} onChangeText={setBalance} keyboardType="decimal-pad" placeholder="0.00" />
+      <Field label={existing ? 'Balance' : 'Starting balance'} error={errorFor(error, 'balance')}>
+        <TextField
+          value={balance}
+          onChangeText={setBalance}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+          invalid={Boolean(errorFor(error, 'balance'))}
+        />
       </Field>
 
       <Field label="Include in totals">
@@ -380,8 +392,14 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
       title={existing ? 'Edit wallet' : 'Add wallet'}
       subtitle="A wallet groups accounts of one currency, and shows their exact total."
     >
-      <Field label="Name">
-        <TextField value={name} onChangeText={setName} placeholder="e.g. Travel" autoFocus={!existing} />
+      <Field label="Name" error={errorFor(error, 'name')}>
+        <TextField
+          value={name}
+          onChangeText={setName}
+          placeholder="e.g. Travel"
+          autoFocus={!existing}
+          invalid={Boolean(errorFor(error, 'name'))}
+        />
       </Field>
 
       {/* A blank form asks the user to invent a name, an icon, a colour and a
@@ -572,11 +590,18 @@ export function TransactionEditor({
         />
       </Field>
 
-      <Field label="Amount">
-        <TextField value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" autoFocus={!existing} />
+      <Field label="Amount" error={errorFor(error, 'amount')}>
+        <TextField
+          value={amount}
+          onChangeText={setAmount}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+          autoFocus={!existing}
+          invalid={Boolean(errorFor(error, 'amount'))}
+        />
       </Field>
 
-      <Field label={contextCur ? `Account · ${contextCur} only` : 'Account'}>
+      <Field label={contextCur ? `Account · ${contextCur} only` : 'Account'} error={errorFor(error, 'account')}>
         <ListPicker
           options={accountChoices}
           value={accId}
@@ -584,6 +609,7 @@ export function TransactionEditor({
           placeholder="Pick an account"
           searchPlaceholder="Search accounts"
           accessibilityLabel="Account"
+          invalid={Boolean(errorFor(error, 'account'))}
         />
         <Text style={[s.locked, { color: p.text2 }]}>
           {contextCur
@@ -606,7 +632,12 @@ export function TransactionEditor({
 
       {error ? <Notice message={error} /> : null}
 
-      <Button label={existing ? 'Save changes' : 'Add transaction'} onPress={save} disabled={!valid} />
+      <Button
+        label={existing ? 'Save changes' : 'Add transaction'}
+        onPress={save}
+        disabled={!valid}
+        hint={valid ? undefined : 'Enter an amount greater than zero.'}
+      />
       {existing ? <DeleteButton label="Delete transaction" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>
@@ -880,23 +911,25 @@ export function TransferEditor({
         </>
       )}
 
-      <Field label={fromAccount ? `Amount · ${fromAccount.currency}` : 'Amount'}>
+      <Field label={fromAccount ? `Amount · ${fromAccount.currency}` : 'Amount'} error={errorFor(error, 'amount')}>
         <TextField
           value={amount}
           onChangeText={onAmountChange}
           keyboardType="decimal-pad"
           placeholder="0.00"
           autoFocus={!existing}
+          invalid={Boolean(errorFor(error, 'amount'))}
         />
       </Field>
 
       {crossCurrency ? (
-        <Field label={toAccount ? `Arrives · ${toAccount.currency}` : 'Arrives'}>
+        <Field label={toAccount ? `Arrives · ${toAccount.currency}` : 'Arrives'} error={errorFor(error, 'arrives') || errorFor(error, 'amount')}>
           <TextField
             value={arrives}
             onChangeText={onArrivesChange}
             keyboardType="decimal-pad"
             placeholder="0.00"
+            invalid={Boolean(errorFor(error, 'arrives') || errorFor(error, 'amount'))}
           />
           <Text style={[s.locked, { color: p.text2 }]}>
             {arrivesTouched ? (
@@ -921,8 +954,14 @@ export function TransferEditor({
         </Field>
       ) : null}
 
-      <Field label="Date">
-        <TextField value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+      <Field label="Date" error={errorFor(error, 'date')}>
+        <TextField
+          value={date}
+          onChangeText={setDate}
+          placeholder="YYYY-MM-DD"
+          autoCapitalize="none"
+          invalid={Boolean(errorFor(error, 'date'))}
+        />
       </Field>
 
       <Field label="Note">
@@ -931,7 +970,18 @@ export function TransferEditor({
 
       {error ? <Notice message={error} /> : null}
 
-      <Button label={existing ? 'Save changes' : 'Add transfer'} onPress={save} disabled={!valid} />
+      <Button
+        label={existing ? 'Save changes' : 'Add transfer'}
+        onPress={save}
+        disabled={!valid}
+        hint={
+          valid
+            ? undefined
+            : crossCurrency && !(Number.isFinite(parsedTo) && parsedTo > 0)
+              ? 'Enter what arrives in the other account.'
+              : 'Enter an amount greater than zero.'
+        }
+      />
       {existing ? <DeleteButton label="Delete transfer" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>
@@ -2430,17 +2480,24 @@ export function TradeEditor({
       {/* Three fields that stay consistent: type any two, the third follows.
           The amount is the one people think in ("invest £500"), so it comes
           first and the quantity is worked out from it. */}
-      <Field label={`Amount · ${account?.currency ?? 'GBP'}`}>
+      <Field label={`Amount · ${account?.currency ?? 'GBP'}`} error={errorFor(error, 'amount')}>
         <TextField
           value={amount}
           onChangeText={onAmount}
           keyboardType="decimal-pad"
           placeholder="e.g. 500"
+          invalid={Boolean(errorFor(error, 'amount'))}
         />
       </Field>
 
-      <Field label={`${unitNoun(tradeKind)}${held ? ` · ${held.qty} held` : ''}`}>
-        <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
+      <Field label={`${unitNoun(tradeKind)}${held ? ` · ${held.qty} held` : ''}`} error={errorFor(error, 'quantity')}>
+        <TextField
+          value={qty}
+          onChangeText={onQty}
+          keyboardType="decimal-pad"
+          placeholder="e.g. 10"
+          invalid={Boolean(errorFor(error, 'quantity'))}
+        />
       </Field>
 
       {/* The price is what the market sets, not a figure the user chooses, so it
@@ -2459,8 +2516,14 @@ export function TradeEditor({
         <Text style={[s.locked, { color: p.text2 }]}>{histNote}</Text>
       ) : null}
 
-      <Field label={account ? `Fee · ${account.currency}` : 'Fee'}>
-        <TextField value={fee} onChangeText={setFee} keyboardType="decimal-pad" placeholder="optional" />
+      <Field label={account ? `Fee · ${account.currency}` : 'Fee'} error={errorFor(error, 'fee')}>
+        <TextField
+          value={fee}
+          onChangeText={setFee}
+          keyboardType="decimal-pad"
+          placeholder="optional"
+          invalid={Boolean(errorFor(error, 'fee'))}
+        />
       </Field>
 
       <Field label="Note">

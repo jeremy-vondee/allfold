@@ -97,3 +97,16 @@ test('no refusal about a missing record marks a field', () => {
     }
   }
 });
+
+test('a duplicate name marks the name field', () => {
+  // A template message, so it does not read as imperative — but it is still
+  // about the box the user just typed in.
+  assert.equal(fieldFor('"Coffee" already exists.'), 'name');
+  assert.equal(fieldFor('"Coffee" already exists under Food & Dining.'), 'name');
+});
+
+test('every message naming a duplicate classifies as a name', () => {
+  for (const m of refusalMessages()) {
+    if (/already exists/.test(m)) assert.equal(fieldFor(m), 'name', m);
+  }
+});
