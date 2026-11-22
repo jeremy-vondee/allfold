@@ -920,6 +920,24 @@ These have all bitten. Each cost real debugging time.
 
 ### UI and layout
 
+- **`accessibilityRole` must be a value React Native accepts *natively*; a
+  web-only role crashes Android.** The prop is typed `| string`, so `tsc` never
+  objects, and React Native Web silently ignores an unknown role — so the web
+  preview cannot show the fault either. Android does not ignore it:
+  `BaseViewManager.setAccessibilityRole` calls `AccessibilityRole.fromValue`,
+  which throws `IllegalArgumentException: Invalid accessibility role value`
+  (`ReactAccessibilityDelegate.kt`), surfacing as **"Error while updating
+  property 'accessibilityRole' of a view managed by: RCTView"** and taking the
+  screen down. The tab bar carried `accessibilityRole="navigation"` — a role that
+  exists only in RNW's web `Role` union — so finishing onboarding (which mounts
+  `TabBar`) crashed the app on a device while the browser looked fine. Web
+  landmark roles belong on **`role=`**, which parses through Android's *separate*
+  web-`Role` enum where `NAVIGATION` does exist (and RNW maps `role` first, so
+  the browser still gets a real `<nav>`). `tests/a11y.test.mjs` scans every
+  `accessibilityRole` literal against RN's native enum and pins the tab bar to
+  `role="navigation"`; it fails, naming file and line, if one comes back. When
+  adding a role, check it against `ReactAccessibilityDelegate.kt`'s
+  `AccessibilityRole` enum, not the TypeScript type.
 - **A message about a lock-screen action cannot live on the lock screen.** The
   wipe *unlocks* the app, so `LockScreen` is unmounted by the time its `error`
   line would be drawn: the user was left with an empty ledger and no word of
@@ -1033,6 +1051,51 @@ These have all bitten. Each cost real debugging time.
   every animation is dropped under `useReducedMotion` (`ui/a11y.ts`) — the change
   still lands in full, it just arrives without the movement. Do not add an
   animation library; the built-in `Animated` API does all of this.
+- **`ui/Text` cannot be animated, and the ways round it are all worse than they
+  look.** It is a plain function component that applies the Satoshi font and does
+  **not** forward a ref, so `Animated.createAnimatedComponent(Text)` compiles and
+  then animates **nothing** — an animated component drives each frame through the
+  ref it is handed, so with no ref the value jumps to its end state. That reads as
+  "the transition is broken", not as a ref bug, and it is easy to ship. Three
+  repairs were tried on the Insights strip, and the third is what ships:
+  1. **Forward a ref from `ui/Text`.** Works, but changes a component used
+     app-wide for one screen's transition. Rejected.
+  2. **Stack two copies of the text and cross-fade an `Animated.View`.** Works
+     visually, but puts the name in the DOM twice, and the ARIA snapshot then
+     read `button "Summary": Summary Summary` — a screen reader announced it
+     twice. Rejected.
+  3. **`Animated.Text` with the font set explicitly** (`fontFamily: on ?
+     font.bold : font.medium`). This is what `StripName` does. It bypasses the
+     wrapper, so the font is the caller's job — that is the whole cost, and it is
+     one line. It is the only option that animates a single node.
+  Check the ARIA snapshot (`locator.ariaSnapshot()`), not just the DOM, whenever a
+  text node is duplicated for effect. Measure a tween by sampling
+  `getComputedStyle().color` across frames and counting distinct values: a snap
+  shows one or two, an ease shows a dozen.
+- **The strip follows the page that was *asked for*, not the page that has
+  settled.** `page` cannot move during a copy jump — it waits for the wrap, by
+  design, so the real page and its copy never mount together. But the strip and
+  the active name's colour were also driven by `page`, so they sat still through
+  the whole rotation and only began at the wrap: measured, the pages arrived at
+  106ms and the name did not start changing until 399ms, finishing at 566ms. The
+  user sees the rotation stop and *then* the name change — a delay after the
+  motion, which is what "there is still a delay after the rotation" was.
+  `shown` is the fix: a second value that moves the instant a page is asked for
+  (a tap knows its destination) and is written by the wrap and by a swipe as
+  well. The strip reads `shown`; the pager and the build window keep reading
+  `page`. A ref (`jumping`) mirrors `jumpSlot` because `onScroll` fires faster
+  than React re-renders — with the state alone a scroll event could still read
+  the pre-tap value and hand the strip back to the page the tap left.
+- **A tapped jump must not wait a swipe's settle.** The Insights pager wraps a
+  copy back to the real page after the scroll goes quiet. `SETTLE_MS` (160) is
+  sized for a *fling*, which the browser keeps moving after the last event. A tap
+  runs `scrollTo`, which has no momentum, so waiting the same 160 ms parked the
+  row on the copy for ~250 ms after it had visibly arrived — the pause that read
+  as a stutter before the snap. `TAP_SETTLE_MS` (40) is the tap's wait, chosen by
+  `jumpSlot === i`. Do not pick it with a "was the last movement a tap" boolean:
+  the tap's own scroll events pass through a real slot on the way and clear it,
+  so every tap measured as a swipe. Measured after the fix: arrival 328 ms, snap
+  396 ms (was 328 → 605).
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
@@ -1241,6 +1304,25 @@ Consequences built to:
   continuously; there is no toggle to switch them off. The key that a provider
   needs is held on-device and sent only to that provider; there is no server, so
   the app cannot hide a key for the user.
+- **Income holdings compound; a fixed term does not.** A fund or a money-market
+  line is bought to earn a yield that is left invested, so its interest earns
+  interest in turn: `InterestPlan.compound` is set by `incomePlan` and by
+  `planForHolding` for an income holding, and never for a `Term`. A fixed deposit
+  and a treasury bill pay a stated amount on a stated day, so compounding one
+  would invent money — that is why `term.ts` stays linear and the two must not be
+  merged. The arithmetic is `basis × ((1 + r)^(days/365) − 1)` per stretch, with
+  `balanceAt` giving the grown balance so the daily line and the accrued figure
+  agree; each period compounds from the balance grown so far, not from the
+  original cost, or the periods would not sum to the whole-span figure (a test
+  pins that sum). **The rate type decides the convention:** AER/APY are
+  *effective* — the quoted figure already includes compounding, so a year yields
+  exactly it and daily growth is its 365th root; Gross/APR are *nominal*, quoted
+  before compounding, so a year of daily compounding yields more. Mixing them
+  overstates one and understates the other, so `compoundOver` branches on
+  `plan.rateType`. A rate the user labelled **Simple** never compounds whatever
+  the plan asks — the label is a promise. Rate changes and top-ups still apply
+  forward only under compounding: a past period recomputes at the rate that held
+  then and on the money at work then, so posted entries are left alone.
 - **A rate change applies forward only — it never restates the past.** A fund or
   money-market rate is a fact that holds for a span, so changing it must not move
   the interest already posted. The holding carries a dated `rateChanges` schedule
@@ -1297,11 +1379,20 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   window ending on the user's date, falling back to `prev` while the date is empty
   or malformed. A custom count is clamped by `customRange()` to 1…`CUSTOM_MAX`, so
   "0", "-3" or a stray keypress cannot run the window backwards or span millennia.
-- **The past date is a picker, not a text field.** `DateField` (`ui/forms.tsx`)
-  drills year → month → day: the year list runs newest-first down to `minYear`,
-  the day grid is sized by `daysInMonth()` (so no 31 February), and a `maxDate`
-  dims anything after it — a comparison can only look backwards. Months show as
-  three-letter names, so a probe that looks for the full word will miss them.
+- **The date is picked on a scroll wheel, not drilled down.** `DateField`
+  (`ui/forms.tsx`) opens three snapped columns — day, month, year — under one
+  centre band, so a date is one scroll rather than the old three taps (open,
+  year, month, day). Each wheel turn commits at once, so the field always shows
+  what sits under the band; `Done` only closes the panel. The arithmetic is
+  `logic/wheel.ts` and is tested: `wheelDays` reads the month's real length (29
+  February in a leap year, never 31 in April), and `clampWheelDay` pulls the day
+  back when the month or year shortens under it — turning 31 January to February
+  lands on the 28th (29th in a leap year) rather than emitting an impossible
+  date. The year column runs newest-first down to `minYear`, and `maxDate` caps
+  the year column so a comparison can only look backwards. Months show as
+  three-letter names (`Jan`), so a probe looking for the full word will miss
+  them. The row height (`WHEEL_ROW`) is both the row's height and the snap
+  interval — change one without the other and the wheel settles between rows.
   The custom window is entered only through the "Custom…" panel; there are
   deliberately no quick chips for the common short windows (4 days, 2 weeks …) —
   the number-and-unit panel is the single place a window is set.
