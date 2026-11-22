@@ -143,6 +143,22 @@ export function termLengthDays(term: Term): number | undefined {
   return span !== undefined && span > 0 ? span : undefined;
 }
 
+/** The lengths a rollover offers as one-tap chips, in days. A deposit is usually
+    renewed for a quarter, a half or a full year; anything else is a custom
+    window. The numbers are the lengths banks actually quote, not round months —
+    a "3 month" deposit is 91 days, which is what the interest is worked out on. */
+export const ROLLOVER_CHOICES = [91, 182, 365] as const;
+
+/** How a length reads on a chip: "3 months", "6 months", "1 year", and the day
+    count for anything that is not one of the three. */
+export function rolloverChoiceLabel(days: number): string {
+  if (days === 91) return '3 months';
+  if (days === 182) return '6 months';
+  if (days === 365) return '1 year';
+  const n = Math.max(1, Math.round(days));
+  return `${n} ${n === 1 ? 'day' : 'days'}`;
+}
+
 /** The term a rollover creates: same length, starting the day after the old one
     matures, with the proceeds as its principal.
 

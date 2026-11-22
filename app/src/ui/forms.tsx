@@ -828,6 +828,7 @@ export function DateField({
           </View>
           <Text style={[s.wheelHint, { color: p.text2 }]}>
             {value ? `Chosen: ${value}` : 'Scroll to a date, then tap Done.'}
+            {minDate ? ` · not earlier than ${minDate}` : ''}
             {maxDate ? ` · not later than ${maxDate}` : ''}
           </Text>
           <Button label="Done" onPress={() => setOpen(false)} />

@@ -29,7 +29,15 @@ import { DELAY_NOTE } from '../logic/quotes';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
-import { hasMatured, redeemSplit, type RolloverBasis } from '../logic/mature';
+import {
+  addDaysIso,
+  hasMatured,
+  redeemSplit,
+  ROLLOVER_CHOICES,
+  rolloverChoiceLabel,
+  termLengthDays,
+  type RolloverBasis,
+} from '../logic/mature';
 import { accruedInterest, dailyInterest, incomePlan, isIncomeKind, ytdInterest } from '../logic/interest';
 import { holdingLabel, paysDividends, unitNoun } from '../logic/instrumentFields';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -545,6 +553,10 @@ function ClosedTermCard({ holding }: { holding: Holding }) {
   );
 }
 
+/** The sentinel the "another date" chip stores in `days`. No real term is -1
+    days long, so it cannot collide with a length the user picked. */
+const CUSTOM = -1;
+
 /** The card a matured term grows: the two things the user can do with the money,
     and nothing else.
 
@@ -567,7 +579,19 @@ function MaturityCard({ holding }: { holding: Holding }) {
   // the term has matured) and never earlier than the term, so the mutation's own
   // guard cannot refuse the default.
   const [date, setDate] = useState(() => term.maturity);
+  // How long the new term runs. `null` means the user has not chosen, so the new
+  // term repeats this one's length — the ordinary renewal.
+  const [days, setDays] = useState<number | null>(null);
+  // The maturity date for the "another date" path, which is a date the user picks
+  // rather than a length. Kept apart from `days` so switching back to a chip does
+  // not leave a stale date behind.
+  const [customMaturity, setCustomMaturity] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  // A rollover is recorded on a day that has already happened, and it cannot
+  // predate the term it replaces. Both are floors on the same picker.
+  const today = ymd(app.data.today);
+  const oldLength = termLengthDays(term) ?? 365;
 
   const run = () => {
     const typed = rate.trim();
@@ -576,8 +600,18 @@ function MaturityCard({ holding }: { holding: Holding }) {
       setError('Enter a rate as a number, or leave it blank.');
       return;
     }
+    // A custom date is turned into a length here, so the mutation keeps its one
+    // rule — a new term is a number of days from the rollover day — and the two
+    // paths cannot produce different terms from the same intent.
+    const chosenDays = days === CUSTOM
+      ? Math.max(1, Math.round((daysBetween(date, customMaturity) ?? 0)))
+      : days ?? undefined;
+    if (days === CUSTOM && !customMaturity) {
+      setError('Pick the day the new term matures.');
+      return;
+    }
     const r = ask === 'roll'
-      ? app.rolloverTermInto(holding.id, date, basis, newRate)
+      ? app.rolloverTermInto(holding.id, date, basis, newRate, chosenDays)
       : app.redeemTerm(holding.id, date);
     if (!r.ok) setError(r.error);
     else setAsk(null);
@@ -601,7 +635,13 @@ function MaturityCard({ holding }: { holding: Holding }) {
       ) : (
         <>
           <Text style={[s.label, { color: p.text3 }]}>THE DAY IT HAPPENED</Text>
-          <DateField value={date} onChange={setDate} maxDate={ymd(app.data.today)} accessibilityLabel="Maturity date" />
+          <DateField
+            value={date}
+            onChange={setDate}
+            maxDate={today}
+            minDate={term.maturity}
+            accessibilityLabel="The day the term was redeemed or rolled over"
+          />
           {ask === 'roll' ? (
             <>
               <Text style={[s.label, { color: p.text3 }]}>WHAT ROLLS OVER</Text>
@@ -613,6 +653,46 @@ function MaturityCard({ holding }: { holding: Holding }) {
                 value={basis}
                 onChange={setBasis}
               />
+              <Text style={[s.label, { color: p.text3 }]}>THE NEW TERM</Text>
+              {/* "Same as this term" is a real chip, not the absence of a
+                  choice: the ordinary renewal is a decision, and a row with
+                  nothing selected read as a field the user had not reached. */}
+              <Choice
+                options={[
+                  { value: 'same', label: `Same (${rolloverChoiceLabel(oldLength)})` },
+                  ...ROLLOVER_CHOICES.map((d) => ({ value: String(d), label: rolloverChoiceLabel(d) })),
+                  { value: 'custom', label: 'Another date' },
+                ]}
+                value={days === null ? 'same' : days === CUSTOM ? 'custom' : String(days)}
+                onChange={(v) => {
+                  setError(null);
+                  if (v === 'custom') setDays(CUSTOM);
+                  else setDays(v === 'same' ? null : Number(v));
+                }}
+              />
+              <Text style={[s.pctline, { color: p.text3 }]}>
+                {days === null
+                  ? `Renews for ${rolloverChoiceLabel(oldLength)}, the same length as this term.`
+                  : days === CUSTOM
+                    ? 'Pick the day the new term matures.'
+                    : `Renews for ${rolloverChoiceLabel(days)}, maturing ${addDaysIso(date, days)}.`}
+              </Text>
+              {days === CUSTOM ? (
+                <>
+                  <DateField
+                    value={customMaturity}
+                    onChange={setCustomMaturity}
+                    minDate={addDaysIso(date, 1)}
+                    accessibilityLabel="The new term's maturity date"
+                    invalid={!customMaturity}
+                  />
+                  {!customMaturity ? (
+                    <Text style={[s.pctline, { color: p.neg }]}>
+                      Pick the day the new term matures.
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
               <Text style={[s.label, { color: p.text3 }]}>THE NEW RATE</Text>
               <TextField
                 value={rate}
@@ -628,7 +708,12 @@ function MaturityCard({ holding }: { holding: Holding }) {
           ) : null}
           {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}
           <View style={s.confirmActions}>
-            <Button label={ask === 'roll' ? 'Roll over' : 'Redeem'} style={s.confirmBtn} onPress={run} />
+            <Button
+              label={ask === 'roll' ? 'Roll over' : 'Redeem'}
+              style={s.confirmBtn}
+              disabled={ask === 'roll' && days === CUSTOM && !customMaturity}
+              onPress={run}
+            />
             <Button label="Cancel" variant="dangerOutline" style={s.cancelBtn} onPress={() => setAsk(null)} />
           </View>
         </>

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 
 import {
   redeemSplit, rolloverTerm, termIsDue, termIsActive, hasMatured, addYears,
-  addDaysIso, termDaysName, termLengthDays,
+  addDaysIso, termDaysName, termLengthDays, ROLLOVER_CHOICES, rolloverChoiceLabel,
 } from '../src/logic/mature.ts';
 
 const deposit = {
@@ -217,4 +217,19 @@ test('the day count stays singular as a compound modifier', () => {
 test('a term name never says zero days', () => {
   // A name is read by a person, so a rounding mishap must not print "0 days".
   assert.equal(termDaysName('Fixed deposit', 0), '1 day fixed deposit');
+});
+
+/* --------------------------------------------------------- rollover chips --- */
+
+test('the rollover chips are 3 months, 6 months and 1 year', () => {
+  assert.deepEqual([...ROLLOVER_CHOICES], [91, 182, 365]);
+  assert.equal(rolloverChoiceLabel(91), '3 months');
+  assert.equal(rolloverChoiceLabel(182), '6 months');
+  assert.equal(rolloverChoiceLabel(365), '1 year');
+});
+
+test('a length that is not one of the chips reads as a day count', () => {
+  assert.equal(rolloverChoiceLabel(45), '45 days');
+  assert.equal(rolloverChoiceLabel(1), '1 day');
+  assert.equal(rolloverChoiceLabel(0), '1 day', 'a length is never zero days');
 });
