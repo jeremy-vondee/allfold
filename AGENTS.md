@@ -1840,6 +1840,50 @@ the cost basis exact, the same shape a fixed-term investment is stored in);
 back to the average, so a fresh position shows no invented gain. Anything less than
 an amount, or a quantity and a price, is refused by name.
 
+### A matured term is redeemed or rolled over, and only the interest is income
+
+A fixed deposit or treasury bill reaches its maturity date and the money has to
+go somewhere. `logic/mature.ts` holds the two answers:
+
+- **Redeem** — `redeemSplit` divides the face value into the **principal** and
+  the **interest**. The face value lands in the account's cash, but only the
+  interest is booked as an income transaction. The principal is the user's own
+  money that went into the term and came back out; booking the whole face value
+  would report a £10,450 gain on a £10,000 deposit. This is the one figure a
+  maturity screen can get wrong in a way that silently misreports a year.
+- **Roll over** — `rolloverTerm` builds the successor. `principal+interest`
+  compounds everything into it; `principal` pays the interest out first and
+  carries the principal. A term that lost money has negative interest, so the
+  payout is floored at zero and the principal is the face value — a rollover
+  cannot conjure a loss back.
+
+**A closed term is history, not a position.** The term stores `redeemed` (a date)
+or `rolledInto` (the successor's id) and `countedHoldings` drops it. Without that
+guard the closed holding and the cash it became would both count, and net worth
+would gain the face value out of nothing. Four tests fail if the guard is
+removed; do not "fix" a total by reading `data.holdings` directly.
+
+**The successor starts the day the user records the rollover, not the old
+maturity.** When the user acts at maturity the two are the same day. When they
+act weeks later the app cannot know whether the bank auto-renewed the deposit or
+the cash sat idle, and starting the term at the old maturity would credit
+interest for a span it has no evidence of. Starting at the rollover day also
+makes the invariant exact: at the moment of a rollover the new term is worth its
+principal, so net worth does not move.
+
+**Anniversaries are calendar years, not +365 days.** `addYears` keeps the day of
+the month and clamps 29 February to the 28th, so a 1 March deposit rolls to
+1 March and a leap-day deposit does not drift.
+
+The UI is `MaturityCard` on `HoldingScreen`, which appears only once the term has
+matured and asks before acting — both actions move real cash. `AccountScreen`
+lists closed terms under **MATURED** with the word "Closed" where the amount
+would be, because the money is already counted elsewhere. `splitClosedHoldings`
+(`finance.ts`) is the one split, so the list and the totals cannot disagree. A
+matured term also raises a `maturity` notice (`logic/notify.ts`), riding the
+planned-payments switch; its key carries the maturity date, so it is announced
+once and not every day it waits.
+
 ### Known gaps
 
 - **Notifications are built for the web.** `logic/notify.ts` decides what is due
