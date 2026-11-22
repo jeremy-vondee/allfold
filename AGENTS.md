@@ -1871,6 +1871,25 @@ interest for a span it has no evidence of. Starting at the rollover day also
 makes the invariant exact: at the moment of a rollover the new term is worth its
 principal, so net worth does not move.
 
+**A term with posting on has already paid some of its interest, so its value is
+net of that.** `autoPost` credits the interest to cash as it accrues. The term
+is therefore worth its accrued figure *minus* what has been posted, or the
+account reads high by every penny already in cash — the same gain counted twice,
+once inside the holding and once in the balance. `holdingPrice` nets it off and
+`redeemSplit`/`rolloverTerm` take the same `paid` figure, so `posted + redeemed`
+always sums to the face value. Monthly posting rounds to the penny and can
+overshoot by a couple of pence, so redemption books the difference — a small
+negative income entry is correct, not a bug.
+
+**A term cannot be redeemed or rolled before it matures.** The card only appears
+once the date has passed, but the mutation is the guard: an early redemption
+credits interest the term has not earned. Both mutations check the date they are
+given, so the rule holds even when the screen is not the caller.
+
+**The redemption date defaults to the maturity date, not today.** For a term left
+unrecorded that is the day the money actually came back; defaulting to today
+books a year's interest in the month the user got round to it.
+
 **Anniversaries are calendar years, not +365 days.** `addYears` keeps the day of
 the month and clamps 29 February to the 28th, so a 1 March deposit rolls to
 1 March and a leap-day deposit does not drift.
