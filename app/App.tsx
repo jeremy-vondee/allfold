@@ -18,6 +18,7 @@ import { AppProvider } from './src/state/AppState';
 import { NavProvider } from './src/state/nav';
 import { SecurityProvider, useSecurity } from './src/state/Security';
 import { LockScreen } from './src/screens/LockScreen';
+import { ErrorBoundary } from './src/ui/ErrorBoundary';
 import { ThemeProvider } from './src/ui/ThemeProvider';
 import { Root } from './src/ui/Root';
 
@@ -56,11 +57,13 @@ export default function App() {
   // providers are above `Gate`, so the lock screen has a palette and the app
   // itself is still not built until the key is held.
   return (
-    <SecurityProvider>
-      <ThemeProvider>
-        <Gate />
-      </ThemeProvider>
-    </SecurityProvider>
+    <ErrorBoundary>
+      <SecurityProvider>
+        <ThemeProvider>
+          <Gate />
+        </ThemeProvider>
+      </SecurityProvider>
+    </ErrorBoundary>
   );
 }
 
