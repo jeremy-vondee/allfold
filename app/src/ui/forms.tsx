@@ -29,7 +29,7 @@ import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
 import { parseYmd, ymd } from '../logic/finance';
-import { clampWheelDay, settledWheelIndex, wheelDays, wheelYears } from '../logic/wheel';
+import { clampWheelDay, settledWheelIndex, wheelDateAllowed, wheelDays, wheelYearSpan } from '../logic/wheel';
 import { claimsSheetDrag } from '../logic/gesture';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
@@ -740,18 +740,11 @@ export function DateField({
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const selected = valid ? parseYmd(value) : null;
   const today = new Date();
-  // A `minDate` caps the picker at the other end, for the same reason `maxDate`
-  // does: a wheel that can reach a span the save will refuse is a dead end.
-  const minDateYear = minDate ? Number(minDate.slice(0, 4)) : undefined;
-  const first = Math.max(minYear ?? 1970, minDateYear ?? 0);
-  // A `maxDate` caps the whole picker, not just the day column: with it set the
-  // year wheel stops at that date's year, so a past-only field cannot be walked
-  // into the future and then found holding a day that is not allowed.
-  const maxDateYear = maxDate ? Number(maxDate.slice(0, 4)) : undefined;
-  // A selected date beyond the cap still has to be shown, or reopening the
-  // picker on it would silently move the year.
-  const last = Math.max(maxDateYear ?? maxYear ?? today.getFullYear(), selected ? selected.getFullYear() : 0);
-  const years = wheelYears(first, last);
+  // The year column's span. The rule — including why `minDate` must not raise
+  // the earliest year — lives in `wheelYearSpan`, so it is tested rather than
+  // re-derived here.
+  const years = wheelYearSpan({ minYear, maxYear, minDate, maxDate, selected, todayYear: today.getFullYear() });
+  const last = years[0] ?? today.getFullYear();
 
   // The three wheels' positions. Default to what is selected, else to today
   // (or the newest allowed year, when the cap is in the past).
@@ -760,6 +753,12 @@ export function DateField({
   const [day, setDay] = useState(selected ? selected.getDate() : clampWheelDay(last, today.getMonth(), today.getDate()));
 
   const days = wheelDays(year, month);
+
+  /** Whether a day can be committed: it must exist in the month *and* fall
+      inside `minDate`/`maxDate`. The column still shows every day the month
+      holds, so the neighbours give the wheel context, but an out-of-span row is
+      drawn dim and a tap or a settle on it commits nothing. */
+  const dayAllowed = (d: number) => wheelDateAllowed(year, month, d, minDate, maxDate);
 
   /** Write the three wheel positions out as the field's value. Every wheel turn
       commits, so the date shown in the field is always the one under the centre
@@ -791,6 +790,7 @@ export function DateField({
     emit(year, m, d);
   };
   const pickDay = (d: number) => {
+    if (!dayAllowed(d)) return;
     setDay(d);
     emit(year, month, d);
   };
@@ -833,6 +833,7 @@ export function DateField({
               items={days.map((d) => ({ value: d, text: String(d) }))}
               selected={day}
               onSelect={pickDay}
+              isAllowed={dayAllowed}
               flex={1}
               rowH={rowH}
             />
@@ -881,6 +882,7 @@ function Wheel<T extends number>({
   label,
   flex,
   rowH = WHEEL_ROW,
+  isAllowed,
 }: {
   items: { value: T; text: string }[];
   selected: T;
@@ -888,6 +890,11 @@ function Wheel<T extends number>({
   label: string;
   flex: number;
   rowH?: number;
+  /** Which rows may be committed. A row outside the span stays visible — the
+      column needs its neighbours for context — but is drawn dim and cannot be
+      chosen, so a `minDate`/`maxDate` bounds the answer without emptying the
+      wheel. */
+  isAllowed?: (v: T) => boolean;
 }) {
   const { palette: p } = useTheme();
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -910,7 +917,9 @@ function Wheel<T extends number>({
     const i = settledWheelIndex(y, rowH, items.length);
     if (i === null) return;
     const item = items[i];
-    if (item && item.value !== selected) onSelect(item.value);
+    if (!item) return;
+    if (isAllowed && !isAllowed(item.value)) return;
+    if (item.value !== selected) onSelect(item.value);
   };
 
   return (
@@ -920,7 +929,7 @@ function Wheel<T extends number>({
       </Text>
       <ScrollView
         ref={ref}
-        style={[s.wheel, { height: rowH * 3 }]}
+        style={[s.wheel, { height: rowH * 3 }, Platform.OS === 'web' ? ({ scrollSnapType: `y mandatory` } as never) : null]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         snapToInterval={rowH}
@@ -931,14 +940,16 @@ function Wheel<T extends number>({
       >
         {items.map((item) => {
           const on = item.value === selected;
+          const allowed = !isAllowed || isAllowed(item.value);
           return (
             <Pressable
               key={item.value}
-              onPress={() => onSelect(item.value)}
+              onPress={() => { if (allowed) onSelect(item.value); }}
+              disabled={!allowed}
               accessibilityRole="button"
               accessibilityLabel={`${label} ${item.text}`}
-              accessibilityState={{ selected: on }}
-              style={[s.wheelItem, { height: rowH }]}
+              accessibilityState={{ selected: on, disabled: !allowed }}
+              style={[s.wheelItem, { height: rowH, opacity: allowed ? 1 : 0.3 }, Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as never) : null]}
             >
               <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
                 {item.text}

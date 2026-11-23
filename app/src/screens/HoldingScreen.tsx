@@ -760,6 +760,13 @@ function MaturityCard({ holding }: { holding: Holding }) {
                     value={customMaturity}
                     onChange={setCustomMaturity}
                     minDate={addDaysIso(date, 1)}
+                    /* The new term runs into the future, so the year column
+                       must reach past today. Without this the span topped out
+                       at the current year and next year could not be picked.
+                       The year comes from the app's own `today`, like the
+                       dividend card and `GoalEditor`, rather than a fresh clock
+                       read. */
+                    maxYear={app.data.today.getFullYear() + 30}
                     accessibilityLabel="The new term's maturity date"
                     invalid={!customMaturity}
                     compact
@@ -885,6 +892,10 @@ function DividendCard({ holding }: { holding: Holding }) {
       />
       <View style={s.dividendControl}>
         <DateField
+          /* A dividend can be declared to pay out in a future year. The card
+             does no date arithmetic, so the year comes from the app's own
+             `today` rather than a fresh clock read. */
+          maxYear={data.today.getFullYear() + 5}
           value={holding.dividendPayDate ?? ''}
           onChange={(v) => app.updateHolding(holding.id, { dividendPayDate: v })}
           placeholder="Add payment date"
