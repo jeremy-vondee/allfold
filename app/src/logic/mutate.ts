@@ -2353,7 +2353,9 @@ export function rolloverTermInto(
   const found = termFor(d, id);
   if (typeof found === 'string') return fail(found);
   if (!isText(date)) return fail('Pick the date of the rollover.');
-  if (basis !== 'principal' && basis !== 'principal+interest') return fail('Choose what to roll over.');
+  if (basis !== 'principal' && basis !== 'principal+interest' && basis !== 'interest') {
+    return fail('Choose what to roll over.');
+  }
   const { holding, account } = found;
   const term = holding.term!;
   if (!termIsDue(term, date.trim())) return fail('That term has not matured yet.');
@@ -2370,7 +2372,17 @@ export function rolloverTermInto(
     return fail('Enter a rate of zero or more, or leave it blank to keep the old one.');
   }
   const roll = rolloverTerm(term, basis, date.trim(), postedInterest(d, holding.id), opts.days);
-  if (roll.principal <= 0) return fail('There is nothing left to roll over.');
+  if (roll.principal <= 0) {
+    // Rolling only the interest has nothing to carry when the term earned none —
+    // a term that broke even or lost money. Said plainly rather than as a bare
+    // "nothing left", because the principal is still there; it is the gain that
+    // is not.
+    return fail(
+      basis === 'interest' && roll.interest <= 0
+        ? 'This term earned no interest to roll over. Roll the principal instead.'
+        : 'There is nothing left to roll over.',
+    );
+  }
 
   const interestCat = d.categories.find((c) => !c.deleted && /^interest$/i.test(c.name.trim()))?.id
     ?? d.categories.find((c) => !c.deleted)?.id

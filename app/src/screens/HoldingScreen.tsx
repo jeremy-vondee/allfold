@@ -33,7 +33,7 @@ import {
   addDaysIso,
   hasMatured,
   redeemSplit,
-  ROLLOVER_CHOICES,
+  rolloverChoices,
   rolloverChoiceLabel,
   termChains,
   termLengthDays,
@@ -716,35 +716,42 @@ function MaturityCard({ holding }: { holding: Holding }) {
               <Text style={[s.label, { color: p.text3 }]}>WHAT ROLLS OVER</Text>
               <Choice
                 options={[
-                  { value: 'principal+interest', label: 'Principal + interest' },
+                  { value: 'principal+interest', label: 'Everything' },
                   { value: 'principal', label: 'Principal only' },
+                  { value: 'interest', label: 'Interest only' },
                 ]}
                 value={basis}
                 onChange={setBasis}
               />
+              {/* The chip names what rolls; this line says where the other half
+                  goes, because "Interest only" on its own does not tell a saver
+                  that their own money is coming back to the account. */}
+              <Text style={[s.pctline, { color: p.text3 }]}>
+                {basis === 'principal+interest'
+                  ? 'The whole balance renews, and the new term earns on all of it.'
+                  : basis === 'principal'
+                    ? `The interest — ${figure(split.interest, holding.currency, ROW_ROOM)} — is paid to your account.`
+                    : `Your ${figure(split.principal, holding.currency, ROW_ROOM)} comes back to your account, and only the interest renews.`}
+              </Text>
               <Text style={[s.label, { color: p.text3 }]}>THE NEW TERM</Text>
               {/* "Same as this term" is a real chip, not the absence of a
                   choice: the ordinary renewal is a decision, and a row with
                   nothing selected read as a field the user had not reached. */}
               <Choice
                 options={[
-                  { value: 'same', label: `Same (${rolloverChoiceLabel(oldLength)})` },
-                  ...ROLLOVER_CHOICES.map((d) => ({ value: String(d), label: rolloverChoiceLabel(d) })),
+                  ...rolloverChoices(oldLength).map((d) => ({ value: String(d), label: rolloverChoiceLabel(d) })),
                   { value: 'custom', label: 'Another date' },
                 ]}
-                value={days === null ? 'same' : days === CUSTOM ? 'custom' : String(days)}
+                value={days === null ? String(oldLength) : days === CUSTOM ? 'custom' : String(days)}
                 onChange={(v) => {
                   setError(null);
-                  if (v === 'custom') setDays(CUSTOM);
-                  else setDays(v === 'same' ? null : Number(v));
+                  setDays(v === 'custom' ? CUSTOM : Number(v));
                 }}
               />
               <Text style={[s.pctline, { color: p.text3 }]}>
-                {days === null
-                  ? `Renews for ${rolloverChoiceLabel(oldLength)}, the same length as this term.`
-                  : days === CUSTOM
-                    ? 'Pick the day the new term matures.'
-                    : `Renews for ${rolloverChoiceLabel(days)}, maturing ${addDaysIso(date, days)}.`}
+                {days === CUSTOM
+                  ? 'Pick the day the new term matures.'
+                  : `Renews for ${rolloverChoiceLabel(days ?? oldLength)}, maturing ${addDaysIso(date, days ?? oldLength)}.`}
               </Text>
               {days === CUSTOM ? (
                 <>

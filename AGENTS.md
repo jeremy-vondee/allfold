@@ -920,6 +920,14 @@ These have all bitten. Each cost real debugging time.
 
 ### UI and layout
 
+- **A date wheel commits a row only when it has actually settled on one.** Rounding
+  a scroll offset to the nearest row looks harmless and is not: on the web
+  `snapToInterval` is only partly honoured, so a light nudge leaves the wheel a few
+  pixels off a boundary, and rounding that silently wrote the neighbouring date.
+  With nothing chosen in the field, a glance at the wheel produced a date nobody
+  picked. `settledWheelIndex` (`logic/wheel.ts`) answers `null` unless the offset
+  is within a quarter row of a boundary, and `Wheel` leaves the value alone then.
+  Do not go back to `Math.round(y / row)` in the component.
 - **`accessibilityRole` must be a value React Native accepts *natively*; a
   web-only role crashes Android.** The prop is typed `| string`, so `tsc` never
   objects, and React Native Web silently ignores an unknown role — so the web
@@ -1946,6 +1954,28 @@ books a year's interest in the month the user got round to it.
 **Anniversaries are calendar years, not +365 days.** `addYears` keeps the day of
 the month and clamps 29 February to the 28th, so a 1 March deposit rolls to
 1 March and a leap-day deposit does not drift.
+
+**A rollover chip is a day count, and the term's own length is not repeated.**
+The lengths are days because the interest is worked out in days, so a chip that
+said "1 year" would name a different figure from the 365 the money is calculated
+on — and beside a 365-day term it read as a second product. `rolloverChoices`
+leads with the term's own length only when it is not already one of the fixed
+choices, so a 365-day deposit offers 91/182/365 once each rather than "Same
+(1 year)" plus "1 year".
+
+**Three bases, because a saver may want the gain and not the deposit.**
+`RolloverBasis` is `principal+interest` (all of it compounds), `principal` (the
+user's own money rolls, the interest is paid out) and `interest` (the gain rolls,
+the principal comes back to the account). Every basis keeps
+`payout + principal = faceValue - paid`, so a rollover never moves net worth. A
+term that earned nothing has no gain to roll, and the mutation refuses it by name
+rather than rolling zero.
+
+**The demo names every term by its length in days**, through the same
+`termDaysName` a rollover uses. "1-year Fixed Deposit" and "6-month Treasury
+Bill" were the only two named in months, and the matured one was named
+"Maturing Fixed Deposit" — a state, not a product — so the Invest list showed two
+naming schemes at once and two deposits that looked like one.
 
 The UI is `MaturityCard` on `HoldingScreen`, which appears only once the term has
 matured and asks before acting — both actions move real cash. `AccountScreen`

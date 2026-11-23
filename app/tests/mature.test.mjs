@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
   redeemSplit, rolloverTerm, termIsDue, termIsActive, hasMatured, addYears,
   addDaysIso, termDaysName, termLengthDays, ROLLOVER_CHOICES, rolloverChoiceLabel,
+  rolloverChoices,
   termChains, termListRows,
 } from '../src/logic/mature.ts';
 
@@ -91,11 +92,30 @@ test('a principal-only rollover pays the interest out', () => {
   assert.equal(r.payout, 450, 'the interest goes to the account');
 });
 
-test('both bases put the same money to work', () => {
-  for (const basis of ['principal', 'principal+interest']) {
+test('an interest-only rollover pays the principal out and keeps the gain working', () => {
+  const r = rolloverTerm(deposit, 'interest', '2027-03-01');
+  assert.equal(r.principal, 450, 'only the gain rolls on');
+  assert.equal(r.payout, 10000, 'the user\'s own money comes back to the account');
+  assert.equal(r.interest, 450, 'the gain is what rolls');
+});
+
+test('every basis puts the same money somewhere, and none of it vanishes', () => {
+  for (const basis of ['principal', 'principal+interest', 'interest']) {
     const r = rolloverTerm(deposit, basis, '2027-03-01');
     assert.equal(r.principal + r.payout, 10450, `${basis}: principal + payout is the face value`);
+    assert.ok(r.principal >= 0 && r.payout >= 0, `${basis}: no negative side`);
   }
+});
+
+test('interest only rolls nothing from a term that earned nothing', () => {
+  // A term that broke even has no gain to roll, and rolling a negative one is
+  // not a thing. The principal is still there, so it is paid out rather than
+  // the rollover inventing a figure.
+  const flat = { ...deposit, faceValue: 10000 };
+  const r = rolloverTerm(flat, 'interest', '2027-03-01');
+  assert.equal(r.principal, 0, 'nothing rolls');
+  assert.equal(r.payout, 10000, 'the principal comes back');
+  assert.equal(r.interest, 0);
 });
 
 test('a rollover recorded at maturity starts on that day', () => {
@@ -222,17 +242,36 @@ test('a term name never says zero days', () => {
 
 /* --------------------------------------------------------- rollover chips --- */
 
-test('the rollover chips are 3 months, 6 months and 1 year', () => {
+test('the rollover chips are day counts, because the interest is worked out in days', () => {
   assert.deepEqual([...ROLLOVER_CHOICES], [91, 182, 365]);
-  assert.equal(rolloverChoiceLabel(91), '3 months');
-  assert.equal(rolloverChoiceLabel(182), '6 months');
-  assert.equal(rolloverChoiceLabel(365), '1 year');
+  // Never "3 months" or "1 year": the chip must name the number the money is
+  // actually calculated on, and "1 year" beside a 365-day term reads as a
+  // second product when it is the same one.
+  assert.equal(rolloverChoiceLabel(91), '91 days');
+  assert.equal(rolloverChoiceLabel(182), '182 days');
+  assert.equal(rolloverChoiceLabel(365), '365 days');
+  for (const d of ROLLOVER_CHOICES) {
+    assert.match(rolloverChoiceLabel(d), /^\d+ days?$/);
+    assert.doesNotMatch(rolloverChoiceLabel(d), /month|year/);
+  }
 });
 
 test('a length that is not one of the chips reads as a day count', () => {
   assert.equal(rolloverChoiceLabel(45), '45 days');
   assert.equal(rolloverChoiceLabel(1), '1 day');
   assert.equal(rolloverChoiceLabel(0), '1 day', 'a length is never zero days');
+});
+
+test('a term the length of a fixed chip does not get a second chip for itself', () => {
+  // The bug: a 365-day deposit offered "Same (1 year)" *and* "1 year" — two
+  // chips, one meaning. The term's own length leads the row only when it is not
+  // already there.
+  assert.deepEqual(rolloverChoices(365), [91, 182, 365]);
+  assert.deepEqual(rolloverChoices(91), [91, 182, 365]);
+  // An unusual length keeps its own chip, so "renew for the same span" is still
+  // reachable.
+  assert.deepEqual(rolloverChoices(45), [45, 91, 182, 365]);
+  assert.equal(new Set(rolloverChoices(45)).size, rolloverChoices(45).length, 'no duplicates');
 });
 
 /* ----------------------------------------------------------- term chains ---- */

@@ -29,7 +29,7 @@ import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
 import { parseYmd, ymd } from '../logic/finance';
-import { clampWheelDay, wheelDays, wheelYears } from '../logic/wheel';
+import { clampWheelDay, settledWheelIndex, wheelDays, wheelYears } from '../logic/wheel';
 import { claimsSheetDrag } from '../logic/gesture';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
@@ -874,9 +874,13 @@ function Wheel<T extends number>({
   }, []);
 
   const settle = (y: number) => {
-    const i = Math.round(y / WHEEL_ROW);
-    const clamped = Math.min(items.length - 1, Math.max(0, i));
-    const item = items[clamped];
+    // A light nudge that has not reached a boundary is not a turn: rounding it
+    // to the nearest row committed a neighbouring value the user never chose,
+    // which is how a glance at an empty field wrote a date. `settledWheelIndex`
+    // answers null for that case and the wheel is left alone.
+    const i = settledWheelIndex(y, WHEEL_ROW, items.length);
+    if (i === null) return;
+    const item = items[i];
     if (item && item.value !== selected) onSelect(item.value);
   };
 

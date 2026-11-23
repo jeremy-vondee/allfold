@@ -27,8 +27,14 @@ import type { Term } from '../types.ts';
 import { daysBetween } from './term.ts';
 import { kindTitleCase } from './instrumentFields.ts';
 
-/** Which money a rollover carries into the new term. */
-export type RolloverBasis = 'principal' | 'principal+interest';
+/** Which money a rollover carries into the new term.
+
+    - `principal+interest` — everything compounds into the new term.
+    - `principal` — the user's own money rolls on and the interest is paid out.
+    - `interest` — only the gain rolls on and the principal is paid out. This is
+      the case a saver often wants: take the earned money now, keep the deposit
+      working. */
+export type RolloverBasis = 'principal' | 'principal+interest' | 'interest';
 
 /** How a matured term's cash splits when it is redeemed.
 
@@ -149,14 +155,28 @@ export function termLengthDays(term: Term): number | undefined {
     a "3 month" deposit is 91 days, which is what the interest is worked out on. */
 export const ROLLOVER_CHOICES = [91, 182, 365] as const;
 
-/** How a length reads on a chip: "3 months", "6 months", "1 year", and the day
-    count for anything that is not one of the three. */
+/** How a length reads on a chip: a plain day count, always.
+
+    Not "3 months" or "1 year". A term's interest is worked out on days, so the
+    chip must say the number the money is actually calculated on, and "1 year"
+    beside a 365-day term reads as a different product when it is the same one. */
 export function rolloverChoiceLabel(days: number): string {
-  if (days === 91) return '3 months';
-  if (days === 182) return '6 months';
-  if (days === 365) return '1 year';
   const n = Math.max(1, Math.round(days));
   return `${n} ${n === 1 ? 'day' : 'days'}`;
+}
+
+/** The lengths a rollover offers for a term that is `oldLength` days long.
+
+    The term's own length leads the row, because renewing for the same span is
+    the ordinary case — and it appears only when it is not already one of the
+    fixed choices. That dedupe is the point: a 365-day deposit used to show
+    "Same (1 year)" and "1 year" as two chips that meant one thing. A term of an
+    unusual length (45 days) keeps its own chip, so the row can hold more than
+    four — the four the user asked for are the ordinary case, not a cap. */
+export function rolloverChoices(oldLength: number): number[] {
+  const own = Math.max(1, Math.round(oldLength));
+  const fixed = ROLLOVER_CHOICES as readonly number[];
+  return fixed.includes(own) ? [...fixed] : [own, ...fixed];
 }
 
 /** The term a rollover creates: same length, starting the day after the old one
@@ -211,8 +231,24 @@ export function rolloverTerm(
   days?: number,
 ): RolloverResult {
   const split = redeemSplit(term, paid);
-  const interest = basis === 'principal+interest' ? split.interest : 0;
-  const payout = basis === 'principal+interest' ? 0 : Math.max(0, split.interest);
+  // What each basis does with the two halves of the split:
+  //
+  // - `principal+interest` rolls it all on, so nothing is paid out.
+  // - `principal` rolls the user's own money and pays the gain out.
+  // - `interest` rolls the gain and pays the principal out — the deposit keeps
+  //   working while the saver takes what it earned.
+  //
+  // A term that lost money has negative interest, and rolling a negative amount
+  // is not a thing: `interest` therefore rolls nothing and pays the principal
+  // out, and `principal` floors its payout at zero, because a rollover cannot
+  // conjure the loss back.
+  const rollsInterest = basis === 'principal+interest' || basis === 'interest';
+  const interest = rollsInterest ? split.interest : 0;
+  const payout = basis === 'principal+interest'
+    ? 0
+    : basis === 'interest'
+      ? split.principal
+      : Math.max(0, split.interest);
   // The new term carries what is left of the face value once anything already
   // paid to cash is set aside, less whatever is paid out now. That keeps the
   // invariant `payout + principal = faceValue - paid`, which is what stops a
