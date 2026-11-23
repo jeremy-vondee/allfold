@@ -744,13 +744,19 @@ export function DateField({
   // the earliest year — lives in `wheelYearSpan`, so it is tested rather than
   // re-derived here.
   const years = wheelYearSpan({ minYear, maxYear, minDate, maxDate, selected, todayYear: today.getFullYear() });
-  const last = years[0] ?? today.getFullYear();
+  const newest = years[0] ?? today.getFullYear();
+  const oldest = years[years.length - 1] ?? newest;
+  // Where an empty field opens. It is *today's* year clamped into the span, not
+  // the newest year: a maturity picker capped 30 years out opened on 2056 and
+  // the user had to scroll back 30 years to reach this one. Clamping still puts
+  // a past-only field on its cap, which is the nearest usable year there.
+  const startYear = Math.min(Math.max(today.getFullYear(), oldest), newest);
 
   // The three wheels' positions. Default to what is selected, else to today
-  // (or the newest allowed year, when the cap is in the past).
-  const [year, setYear] = useState(selected ? selected.getFullYear() : last);
+  // (or the nearest allowed year, when the cap is in the past).
+  const [year, setYear] = useState(selected ? selected.getFullYear() : startYear);
   const [month, setMonth] = useState(selected ? selected.getMonth() : today.getMonth());
-  const [day, setDay] = useState(selected ? selected.getDate() : clampWheelDay(last, today.getMonth(), today.getDate()));
+  const [day, setDay] = useState(selected ? selected.getDate() : clampWheelDay(startYear, today.getMonth(), today.getDate()));
 
   const days = wheelDays(year, month);
 
@@ -777,17 +783,21 @@ export function DateField({
   // A month or year can shorten under the chosen day (31 January → February).
   // The day is pulled back to one the month holds, so an invalid date is never
   // emitted — and never stored, which would break the day column on reopen.
+  // Turning the year or month wheel moves the columns but commits only a date
+  // inside the span. Without that check a turn to an earlier year emitted a date
+  // the field's own `minDate` forbids, so the refused value was written anyway
+  // and the day grid was left dimmed around a date that had already landed.
   const pickYear = (y: number) => {
     const d = clampWheelDay(y, month, day);
     setYear(y);
     setDay(d);
-    emit(y, month, d);
+    if (wheelDateAllowed(y, month, d, minDate, maxDate)) emit(y, month, d);
   };
   const pickMonth = (m: number) => {
     const d = clampWheelDay(year, m, day);
     setMonth(m);
     setDay(d);
-    emit(year, m, d);
+    if (wheelDateAllowed(year, m, d, minDate, maxDate)) emit(year, m, d);
   };
   const pickDay = (d: number) => {
     if (!dayAllowed(d)) return;

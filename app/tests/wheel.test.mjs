@@ -108,26 +108,39 @@ test('the span compares correctly across a year boundary', () => {
   assert.equal(wheelDateAllowed(2026, 11, 31, '2027-01-01'), false);
 });
 
-test('a minDate does not flatten the year column to one row', () => {
-  // The reported bug: a rollover's new-maturity picker passed minDate = the
-  // rollover day and no maxYear. The old rule raised `first` to the minDate's
-  // year, so `first` and `last` were both 2026 — a one-row year column.
+test('a minDate raises the floor, so no unusable years are offered', () => {
+  // The day-it-happened picker is bounded by the term's maturity. Before the
+  // floor was raised it offered every year back to 1970 — 56 years the day grid
+  // would refuse — so scrolling to the only usable year was the whole job.
   const years = wheelYearSpan({ minDate: '2026-11-23', todayYear: 2026 });
-  assert.ok(years.length > 1, 'the column must offer more than one year');
   assert.equal(years[0], 2026, 'newest first');
-  assert.equal(years[1], 2025, 'and the years before it are still offered');
-  assert.ok(!years.includes(2027), 'a field with no maxYear is past-only, so it stops at today');
+  assert.equal(years[years.length - 1], 2026, 'and the floor is the maturity year');
+  assert.ok(!years.includes(2025), 'a year the span refuses is not offered');
+});
+
+test('a floor and ceiling in the same year is one row, not an empty column', () => {
+  // The legitimate one-row case: a field bounded within a single year. This is
+  // what the previous rule mistook for a bug and over-corrected on, which
+  // brought back the decades of dead years.
+  const years = wheelYearSpan({ minDate: '2026-11-23', maxDate: '2026-11-30', todayYear: 2026 });
+  assert.deepEqual(years, [2026]);
 });
 
 test('a future minDate raises the ceiling rather than emptying the column', () => {
   // A column whose ceiling sits below the floor would render no rows at all, so
-  // the floor lifts the ceiling. It does NOT trim the years below the floor:
-  // `minDate` gates the day, not the year, and the day grid refuses anything
-  // earlier. Trimming here would be a second copy of that rule.
+  // the floor lifts the ceiling with it.
   const years = wheelYearSpan({ minDate: '2028-03-01', todayYear: 2026 });
   assert.equal(years[0], 2028, 'the column reaches the floor');
-  assert.ok(years.length > 1, 'and is not empty');
-  assert.ok(years.includes(2028), 'the floor year is offered');
+  assert.equal(years[years.length - 1], 2028, 'and starts there');
+});
+
+test('a future field spans its floor to its cap, not to today', () => {
+  // The new-maturity picker: minDate is the day after the rollover, maxYear is
+  // 30 years out. The column must reach the cap, or the far years are missing.
+  const years = wheelYearSpan({ minDate: '2026-11-24', maxYear: 2056, todayYear: 2026 });
+  assert.equal(years[0], 2056, 'the cap is the newest year');
+  assert.equal(years[years.length - 1], 2026, 'the floor is the oldest');
+  assert.ok(years.includes(2027), 'and next year is reachable');
 });
 
 test('an explicit maxYear raises the far end of the year column', () => {

@@ -71,12 +71,14 @@ export function wheelDateAllowed(
       for a later cap than today).
     - `maxDate` caps the *far* end, so a past-only field cannot be walked into
       the future and then found holding a day the save refuses.
-    - `minDate` bounds the *day chosen*. It must never *raise* the earliest year:
-      doing so collapsed `first` and `last` onto the same year on a rollover's
-      new-maturity picker (whose `minDate` is the rollover day), leaving a
-      one-row year column. It does, however, raise the *ceiling* when the floor
-      lies in the future, since a column whose floor is above its ceiling is
-      empty.
+    - `minDate` raises the *near* end, so a field bounded below does not offer
+      decades of years the day grid will refuse. The day-it-happened picker is
+      bounded by the term's maturity, and offering 1970 was 56 unusable years.
+
+    The floor can never sit above the ceiling: when it would, the floor lifts
+    the ceiling with it, or the column would render no rows at all. That is the
+    case the old rule over-corrected — it stopped `minDate` raising the floor
+    entirely, which brought the decades of dead years back.
 
     A `selected` date outside the caps is still included, or reopening the picker
     on it would silently move the year. */
@@ -95,13 +97,12 @@ export function wheelYearSpan({
   selected?: Date | null;
   todayYear: number;
 }): number[] {
-  const first = minYear ?? 1970;
   const maxDateYear = maxDate && /^\d{4}-\d{2}-\d{2}$/.test(maxDate) ? Number(maxDate.slice(0, 4)) : undefined;
   const minDateYear = minDate && /^\d{4}-\d{2}-\d{2}$/.test(minDate) ? Number(minDate.slice(0, 4)) : undefined;
+  const first = Math.max(minYear ?? 1970, minDateYear ?? 0);
   const last = Math.max(
     maxDateYear ?? maxYear ?? todayYear,
     selected ? selected.getFullYear() : 0,
-    minDateYear ?? 0,
     first,
   );
   return wheelYears(first, last);

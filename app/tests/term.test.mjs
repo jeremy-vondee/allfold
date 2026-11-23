@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  TERM_KINDS, daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue,
+  TERM_KINDS, customTermDays, daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue,
   rateFromFaceValue, termAccruedInterest, termAccruedValue, termInterest, termMatured,
   termPricePct, termRate,
 } from '../src/logic/term.ts';
@@ -123,4 +123,25 @@ test('a discount price and a face value are inverses, and agree with termPricePc
   assert.ok(pct !== undefined);
   assert.equal(termPricePct({ principal: 980, faceValue: 1000, start: '', maturity: '' }), pct);
   assert.equal(pricePctFromFaceValue(980, 0), undefined);
+});
+
+/* ---------------- a custom maturity must run forward ---------------- */
+
+test('a custom maturity after the rollover day is its own length', () => {
+  assert.equal(customTermDays('2026-11-01', '2027-11-01'), 365);
+  assert.equal(customTermDays('2026-11-01', '2026-11-02'), 1, 'one day is a real term');
+});
+
+test('a custom maturity on or before the rollover day makes no term', () => {
+  // The reported bug: picking a past date recorded a maturity one day later.
+  // The screen floored the span at 1, so a date before the rollover silently
+  // became a one-day term instead of being refused.
+  assert.equal(customTermDays('2026-11-01', '2026-11-01'), undefined, 'same day');
+  assert.equal(customTermDays('2026-11-01', '2026-10-31'), undefined, 'the day before');
+  assert.equal(customTermDays('2026-11-01', '2025-11-01'), undefined, 'a year before');
+});
+
+test('an unreadable date makes no term rather than a guessed one', () => {
+  assert.equal(customTermDays('', '2027-01-01'), undefined);
+  assert.equal(customTermDays('2026-11-01', 'not-a-date'), undefined);
 });

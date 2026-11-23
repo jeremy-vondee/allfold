@@ -28,7 +28,7 @@ import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdi
 import { DELAY_NOTE } from '../logic/quotes';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
-import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
+import { customTermDays, daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
 import {
   addDaysIso,
   hasMatured,
@@ -669,14 +669,18 @@ function MaturityCard({ holding }: { holding: Holding }) {
       setError('Enter a rate as a number, or leave it blank.');
       return;
     }
-    // A custom date is turned into a length here, so the mutation keeps its one
-    // rule — a new term is a number of days from the rollover day — and the two
-    // paths cannot produce different terms from the same intent.
-    const chosenDays = days === CUSTOM
-      ? Math.max(1, Math.round((daysBetween(date, customMaturity) ?? 0)))
-      : days ?? undefined;
     if (days === CUSTOM && !customMaturity) {
       setError('Pick the day the new term matures.');
+      return;
+    }
+    // A custom date is turned into a length here, so the mutation keeps its one
+    // rule — a new term is a number of days from the rollover day — and the two
+    // paths cannot produce different terms from the same intent. The arithmetic
+    // is `customTermDays`, so a date that makes no forward term is refused here
+    // and in the mutation rather than clamped to a 1-day term.
+    const chosenDays = days === CUSTOM ? customTermDays(date, customMaturity) : days ?? undefined;
+    if (days === CUSTOM && chosenDays === undefined) {
+      setError('The new maturity has to be after the day it happened — pick a later date.');
       return;
     }
     const r = ask === 'roll'
@@ -706,7 +710,16 @@ function MaturityCard({ holding }: { holding: Holding }) {
           <Text style={[s.label, { color: p.text3 }]}>THE DAY IT HAPPENED</Text>
           <DateField
             value={date}
-            onChange={setDate}
+            onChange={(v) => {
+              setDate(v);
+              setError(null);
+              // Moving the rollover day can strand a maturity already picked for
+              // the new term. Clearing it makes the field say "pick one" again,
+              // rather than showing a date the save will now refuse.
+              if (days === CUSTOM && customTermDays(v, customMaturity) === undefined) {
+                setCustomMaturity('');
+              }
+            }}
             maxDate={today}
             minDate={term.maturity}
             accessibilityLabel="The day the term was redeemed or rolled over"

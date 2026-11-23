@@ -935,17 +935,38 @@ These have all bitten. Each cost real debugging time.
   scroller and `scrollSnapAlign: 'center'` on each row (`Wheel` in `ui/forms.tsx`,
   behind `Platform.OS === 'web'`). Native keeps `snapToInterval`. Both are needed:
   the CSS is a no-op on native, and `snapToInterval` is a no-op on web.
-- **A date's `minDate`/`maxDate` bound the *day*, and the year column must not be
-  collapsed to enforce them.** `wheelDateAllowed` dims and refuses an out-of-span
-  day while still drawing the neighbours for context. The year span is
-  `wheelYearSpan`, and the rule that matters: **`minDate` must never raise the
-  earliest year**. A rollover's new-maturity picker passes `minDate` = the rollover
-  day, so raising the floor there set first = last = the current year, and the
-  year column held a single row — next year was unreachable. It *does* raise the
-  ceiling when the floor lies in the future, or the column would be empty. A field
-  with no `maxYear` is past-only and stops at today; a future-dated field (a
-  maturity, a dividend pay date) must pass `maxYear` or it cannot reach next year.
-  Both functions are in `logic/wheel.ts` and tested in `tests/wheel.test.mjs`.
+- **A date's `minDate`/`maxDate` bound the *day*, and `minDate` also raises the
+  year column's floor.** `wheelDateAllowed` dims and refuses an out-of-span day
+  while still drawing the neighbours for context. The span is `wheelYearSpan`, and
+  both of its rules were got wrong in turn, in opposite directions:
+  - **`minDate` must raise the floor.** The day-it-happened picker is bounded by
+    the term's maturity; leaving the floor at 1970 offered 56 years the day grid
+    refused, so reaching the one usable year was the whole job.
+  - **A one-row year column is not automatically a bug.** A field bounded inside
+    a single year legitimately shows one row. An earlier fix mistook that for the
+    collapse and stopped `minDate` raising the floor at all, which brought the
+    decades of dead years back — and was reported as exactly that.
+  - The floor can never sit above the ceiling; when it would, the floor lifts the
+    ceiling with it, or the column renders nothing.
+
+  A field with no `maxYear` is past-only and stops at today; a future-dated field
+  (a maturity, a dividend pay date) must pass `maxYear` or it cannot reach next
+  year. **An empty picker opens on today's year clamped into the span, not on the
+  newest year** — a maturity capped 30 years out used to open on 2056 with 30
+  years of scrolling between the user and this year. Both functions are in
+  `logic/wheel.ts` and tested in `tests/wheel.test.mjs`.
+- **A wheel turn must not commit a date the field forbids.** `pickYear` and
+  `pickMonth` clamp the day and *then* check `wheelDateAllowed` before emitting;
+  only `pickDay` used to check, so turning the year to an earlier one wrote a date
+  the field's own `minDate` refused, leaving the day grid dimmed around a value
+  that had already landed.
+- **A new term always runs forward, and a past maturity is refused, not clamped.**
+  `customTermDays(on, maturity)` (`logic/term.ts`) returns the span or `undefined`.
+  The screen floored it with `Math.max(1, …)`, so picking a date before the
+  rollover silently recorded a **one-day term maturing in the past**. The screen
+  now refuses with a sentence, disables the confirm, and clears a maturity that a
+  moved rollover day has stranded. The rule lives in `logic/` because a screen is
+  not a guard.
 - **`CappedList` caps *per list*, so a screen with many lists is not covered.**
   Budgets stacks seven (budgets, planned payments, goals, and four invoice groups),
   and at the default 50 each four populated lists mounted 200 rows — measured
