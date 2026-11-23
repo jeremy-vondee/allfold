@@ -1100,6 +1100,29 @@ These have all bitten. Each cost real debugging time.
   pager at all, does the same. `overscroll-behavior-x: contain` on the scroller
   does not prevent it. Give each swipe scenario its own `browser.newContext()`, or
   the assertions after the first right swipe are meaningless.
+- **The Insight pager's `page` and its scroll must not both be authoritative.**
+  `goTo` sets `page` so the target slot is built before the row slides into it,
+  but the scroll events that follow are that same tap's animation: for the first
+  half of the travel they round to the page being *left*. Unguarded, `onScroll`
+  re-committed the old page on every one of those events, so a single tap built
+  its slot three times (`0,1,2 > 1,2,3 > 0,1,2 > 1,2,3`) and cost 232ms of script
+  at 4x CPU with 3,000 rows. The fix is `navSlot`: `goTo` records the **slot** it
+  is scrolling to (a slot, not a page — a tap may land on a copy at either end),
+  and `onScroll` returns early until the row actually reaches that slot. It must
+  be cleared in the wrap branch too, which returns before the normal path. Do not
+  "simplify" this by dropping the eager `setPage` instead: the target slot then
+  is not built yet and the row slides into an empty page on a multi-page tap.
+- **Memoise Insight's derived block, and only then `React.memo` the pages.**
+  `memo` alone does nothing here: `totalsByCurrency`, `txInRange`,
+  `monthlyTrend` and `plannedCurrencies` each return a fresh array, so every
+  render hands the pages new props. The `useMemo`s are what give the props stable
+  identity. Measured together with the `navSlot` fix: 232ms → 67ms per tab tap.
+- **Do not move `compare`/`pastDate` into `SummaryPage`, or `trendStyle` into
+  `CashflowPage`, to "scope" them.** They read as page-local, but the circular
+  pager unmounts a page when you leave it: Summary's real slot (1) is built only
+  for pages 0, 1 and 5, and leaving for Balance mounts the **copy** at slot 7
+  instead. Local state would be silently lost on that trip. They are screen state
+  for as long as the pager has wrap copies.
 - **The add button floats above the bar, not inside it.** It is a 64px circle
   pinned to `bottom: metric.tabbar, right: 18`, so its underside sits exactly on
   the bar's top edge and it overlaps nothing. This replaced the old design where

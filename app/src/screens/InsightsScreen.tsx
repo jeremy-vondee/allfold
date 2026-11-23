@@ -16,7 +16,7 @@
    total of pounds and naira is not a number, it is an estimate — and an estimate
    with no visible rate behind it. */
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
@@ -83,55 +83,81 @@ export function InsightsScreen() {
   const [height, setHeight] = useState(0);
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The SLOT a tap is scrolling to, or null when the row is at rest. A slot, not
+  // a page: a tap may land on a copy at either end, so the resting position is
+  // the only thing that can tell `onScroll` the animation has arrived.
+  const navSlot = useRef<number | null>(null);
 
   // A named window carries its own baseline; a custom one has none, so its
   // baseline is the same number of days immediately before it.
-  const custom = customRange(Number(customCount), customUnit, data.today);
-  const range: PeriodRange =
-    period === 'Custom' ? { ...custom, prev: previousSpan(custom) } : periodRange(period, data.today);
+  const range: PeriodRange = useMemo(
+    () => {
+      const custom = customRange(Number(customCount), customUnit, data.today);
+      return period === 'Custom'
+        ? { ...custom, prev: previousSpan(custom) }
+        : periodRange(period, data.today);
+    },
+    [period, customCount, customUnit, data.today],
+  );
   // What the "vs" line compares against, which the mode decides.
-  const baseline = compareRange(range, compare, pastDate);
+  const baseline = useMemo(() => compareRange(range, compare, pastDate), [range, compare, pastDate]);
   const pastDateValid = /^\d{4}-\d{2}-\d{2}$/.test(pastDate) && !Number.isNaN(parseYmd(pastDate).getTime());
   const isCustom = period === 'Custom';
   // Currencies the user keeps, not just the ones with transactions this period.
   // A currency added in Settings has no transactions yet, so reading only the
   // ledger data made a brand-new ledger invisible here — it never appeared and
   // there was no way to look at it.
-  const present = [...new Set([...currenciesPresent(data), ...app.activeCurrencies])];
+  const present = useMemo(
+    () => [...new Set([...currenciesPresent(data), ...app.activeCurrencies])],
+    [data, app.activeCurrencies],
+  );
   const cur = insightCurrency && present.includes(insightCurrency) ? insightCurrency : null;
 
-  const perCurrency = totalsByCurrency(data, range, scope).filter((c) => !cur || c.currency === cur);
+  const perCurrency = useMemo(
+    () => totalsByCurrency(data, range, scope).filter((c) => !cur || c.currency === cur),
+    [data, range, scope, cur],
+  );
 
-  const scopeName =
-    scope === 'all'
-      ? 'All wallets'
-      : scope.startsWith('w:')
-        ? data.wallets.find((w) => w.id === scope.slice(2))?.name ?? 'Wallet'
-        : data.accounts.find((a) => a.id === scope.slice(2))?.name ?? 'Account';
+  const scopeName = useMemo(
+    () =>
+      scope === 'all'
+        ? 'All wallets'
+        : scope.startsWith('w:')
+          ? data.wallets.find((w) => w.id === scope.slice(2))?.name ?? 'Wallet'
+          : data.accounts.find((a) => a.id === scope.slice(2))?.name ?? 'Account',
+    [scope, data],
+  );
 
   const monthCount = { 'Last 3 months': 3, 'Last 6 months': 6, 'Last 12 months': 12 }[period as string] ?? 6;
   // The trend needs a currency to draw. Prefer the user's own: the insight
   // currency, then the busiest ledger, then the first they keep, then their
   // primary — never a hardcoded GBP, which would label a USD install as GBP.
   const trendCur = cur ?? perCurrency[0]?.currency ?? present[0] ?? app.primaryCurrency;
-  const trend = monthlyTrend(data, trendCur, monthCount, scope);
+  const trend = useMemo(
+    () => monthlyTrend(data, trendCur, monthCount, scope),
+    [data, trendCur, monthCount, scope],
+  );
 
-  const txList = txInRange(data, range, cur, scope)
-    .slice()
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 40);
+  const txList = useMemo(
+    () =>
+      txInRange(data, range, cur, scope)
+        .slice()
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 40),
+    [data, range, cur, scope],
+  );
 
-  const forecast = plannedFor(data, cur);
-  const later = plannedLater(data, cur);
+  const forecast = useMemo(() => plannedFor(data, cur), [data, cur]);
+  const later = useMemo(() => plannedLater(data, cur), [data, cur]);
   // The forecast is reported one currency at a time. When the filter is "All
   // currencies" a single combined total would add pounds to naira and then label
   // the sum with one sign — a converted estimate presented as a balance, which is
   // the one thing this app exists not to do. So each currency gets its own block,
   // with its own balance and its own total, in its own currency.
-  const forecastCurrencies = plannedCurrencies(data, forecast);
+  const forecastCurrencies = useMemo(() => plannedCurrencies(data, forecast), [data, forecast]);
 
   // The balances page lists every ledger the user keeps, in its own currency.
-  const balanceCurrencies = cur ? [cur] : present;
+  const balanceCurrencies = useMemo(() => (cur ? [cur] : present), [cur, present]);
 
   // The pager is circular, so the row carries a copy of the far page at each end:
   //
@@ -212,6 +238,12 @@ export function InsightsScreen() {
   };
 
   const goTo = (i: number) => {
+    // `page` is set here so the target slot is built before the row slides into
+    // it, and `navSlot` tells `onScroll` to leave it alone: the scroll events
+    // that follow are this tap's own animation, and they round to the page being
+    // LEFT for the first half of the travel. Without the guard those events
+    // re-committed the old page and the built window flipped back and forth,
+    // which cost three page rebuilds per tap.
     setPage(i);
     // A tap takes the shorter way round the ring. Each page is reachable at its
     // own slot and at its two copies, and scrolling to the page's own slot made
@@ -226,6 +258,7 @@ export function InsightsScreen() {
       if (Math.abs(c - from) < Math.abs(best - from)) best = c;
     }
     fracRef.current = best;
+    navSlot.current = best;
     if (best !== direct) setJumpSlot(best);
     placeStrip(best);
     pager.current?.scrollTo({ x: best * width, animated: !reduced });
@@ -255,6 +288,7 @@ export function InsightsScreen() {
         settle.current = null;
         pager.current?.scrollTo({ x: (wrapTo + FIRST) * width, animated: false });
         setPage(wrapTo);
+        navSlot.current = null;
         // The wrap teleports the row, so the strip jumps with it rather than
         // sliding back across every page it did not pass through.
         fracRef.current = wrapTo + FIRST;
@@ -270,6 +304,13 @@ export function InsightsScreen() {
       settle.current = null;
     }
     const p = i - FIRST;
+    if (navSlot.current !== null) {
+      // A tap is still animating. Its own `setPage` already picked the page, so
+      // the scroll must not overwrite it with the page it is passing through.
+      // Clear the guard only once the row has actually reached the target slot.
+      if (i === navSlot.current) navSlot.current = null;
+      return;
+    }
     if (p !== page && p >= 0 && p < PAGES.length) setPage(p);
   };
 
@@ -572,7 +613,7 @@ function PageShell({ children }: { children: React.ReactNode }) {
 /** Summary — income, expense and net for the window, per currency, each against
     the chosen baseline. The compare control lives here because this is the one
     page that compares. */
-function SummaryPage({
+const SummaryPage = React.memo(function SummaryPage({
   perCurrency,
   baseline,
   scope,
@@ -651,12 +692,12 @@ function SummaryPage({
       ) : null}
     </>
   );
-}
+});
 
 /** Assets — what the money is worth: the combined figure, then each wallet in
     its own currency. The combined total is the display currency's converted
     estimate; the wallet rows are exact. */
-function AssetsPage({ displayCurrency }: { displayCurrency: CurrencyCode }) {
+const AssetsPage = React.memo(function AssetsPage({ displayCurrency }: { displayCurrency: CurrencyCode }) {
   const { palette: p } = useTheme();
   const { data } = useApp();
   const wallets = data.wallets.slice().sort((a, b) => walletValue(data, b) - walletValue(data, a));
@@ -695,11 +736,11 @@ function AssetsPage({ displayCurrency }: { displayCurrency: CurrencyCode }) {
       </Card>
     </>
   );
-}
+});
 
 /** Spending — what the money went on, as one donut per currency. The donut is
     the page's single moment; everything around it stays quiet. */
-function SpendingPage({
+const SpendingPage = React.memo(function SpendingPage({
   perCurrency,
   scope,
   range,
@@ -769,11 +810,11 @@ function SpendingPage({
       })}
     </>
   );
-}
+});
 
 /** Cashflow — money in and out over time, then the transactions behind it. The
     chart answers "what is the shape", the list answers "what made it". */
-function CashflowPage({
+const CashflowPage = React.memo(function CashflowPage({
   trend,
   trendCur,
   trendStyle,
@@ -841,11 +882,11 @@ function CashflowPage({
       </Card>
     </>
   );
-}
+});
 
 /** Outlook — what is coming: the planned payments inside the forecast window,
     each currency with its own total and its own projected balance. */
-function OutlookPage({
+const OutlookPage = React.memo(function OutlookPage({
   forecast,
   forecastCurrencies,
   later,
@@ -937,11 +978,11 @@ function OutlookPage({
       ) : null}
     </>
   );
-}
+});
 
 /** Balance — each ledger the user keeps, in its own currency: the cash, the
     investments, and the two together. Nothing is summed across currencies. */
-function BalancePage({ currencies, scope }: { currencies: CurrencyCode[]; scope: Scope }) {
+const BalancePage = React.memo(function BalancePage({ currencies, scope }: { currencies: CurrencyCode[]; scope: Scope }) {
   const { palette: p } = useTheme();
   const { data } = useApp();
   const nav = useNav();
@@ -986,7 +1027,7 @@ function BalancePage({ currencies, scope }: { currencies: CurrencyCode[]; scope:
       </Text>
     </>
   );
-}
+});
 
 /** Income, expense and net, each with the change against the previous period.
     A percentage against a zero baseline is meaningless, so it is not shown. */
