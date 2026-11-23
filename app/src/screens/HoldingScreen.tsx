@@ -13,13 +13,13 @@
    The direction flips with the position: a losing holding says what the price
    must rise by, a winning one says how far it can fall before it is a loss. */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Toggle, Avatar } from '../ui/components';
-import { Button, DateField, ListPicker } from '../ui/forms';
+import { Button, Choice, DateField, ListPicker } from '../ui/forms';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Sparkline } from '../ui/charts';
 import { useApp } from '../state/AppState';
@@ -29,6 +29,7 @@ import { DELAY_NOTE } from '../logic/quotes';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
+import { hasMatured, redeemSplit, type RolloverBasis } from '../logic/mature';
 import { accruedInterest, dailyInterest, incomePlan, isIncomeKind, ytdInterest } from '../logic/interest';
 import { holdingLabel, paysDividends, unitNoun } from '../logic/instrumentFields';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -486,12 +487,86 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         <Stat title="Account" value={accountName ?? '—'} last />
       </Card>
 
+      {matured && !hasMatured(term) ? (
+        <MaturityCard holding={holding} />
+      ) : null}
+
       <Card>
         <View style={s.actions}>
           <Button label="Edit terms" variant="ghost" style={s.actionBtn} onPress={() => nav.push({ name: 'editHolding', id: holding.id })} />
         </View>
       </Card>
     </PullToRefresh>
+  );
+}
+
+/** The card a matured term grows: the two things the user can do with the money,
+    and nothing else.
+
+    Both actions move real cash, so each asks first rather than acting on the tap
+    that revealed it. The split is stated plainly — the principal is the user's
+    own money coming back and only the interest is income — because that is the
+    one thing a maturity screen can get wrong in a way that silently misreports
+    a year's earnings. */
+function MaturityCard({ holding }: { holding: Holding }) {
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const term = holding.term!;
+  const split = redeemSplit(term);
+  const [ask, setAsk] = useState<'redeem' | 'roll' | null>(null);
+  const [basis, setBasis] = useState<RolloverBasis>('principal+interest');
+  // Defaults to the maturity date, which is the day the money came back for a
+  // term left unrecorded. It is never later than today (the card only shows once
+  // the term has matured) and never earlier than the term, so the mutation's own
+  // guard cannot refuse the default.
+  const [date, setDate] = useState(() => term.maturity);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = () => {
+    const r = ask === 'roll'
+      ? app.rolloverTermInto(holding.id, date, basis)
+      : app.redeemTerm(holding.id, date);
+    if (!r.ok) setError(r.error);
+    else setAsk(null);
+  };
+
+  return (
+    <Card>
+      <Text style={[s.label, { color: p.text2 }]}>MATURED</Text>
+      <Figure text={figure(split.total, holding.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} />
+      <Text style={[s.pctline, { color: p.text2 }]}>
+        {figure(split.principal, holding.currency, ROW_ROOM)} back in your own money
+        {' · '}
+        {figure(split.interest, holding.currency, ROW_ROOM)} interest
+      </Text>
+
+      {ask === null ? (
+        <View style={s.actions}>
+          <Button label="Redeem to account" style={s.actionBtn} onPress={() => { setError(null); setAsk('redeem'); }} />
+          <Button label="Roll over" variant="ghost" style={s.actionBtn} onPress={() => { setError(null); setAsk('roll'); }} />
+        </View>
+      ) : (
+        <>
+          <Text style={[s.label, { color: p.text3 }]}>THE DAY IT HAPPENED</Text>
+          <DateField value={date} onChange={setDate} accessibilityLabel="Maturity date" />
+          {ask === 'roll' ? (
+            <Choice
+              options={[
+                { value: 'principal+interest', label: 'Roll it all in' },
+                { value: 'principal', label: 'Pay the interest out' },
+              ]}
+              value={basis}
+              onChange={setBasis}
+            />
+          ) : null}
+          {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}
+          <View style={s.actions}>
+            <Button label={ask === 'roll' ? 'Roll over' : 'Redeem'} onPress={run} />
+            <Button label="Cancel" variant="ghost" style={s.actionBtn} onPress={() => setAsk(null)} />
+          </View>
+        </>
+      )}
+    </Card>
   );
 }
 

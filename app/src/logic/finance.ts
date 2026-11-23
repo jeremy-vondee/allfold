@@ -17,6 +17,7 @@ import type { Rates } from './rates.ts';
 import { dayChange, dayChangePct, priceOf, type Priced, type Quotes } from './quotes.ts';
 import { pieSlices, type Slice } from './pie.ts';
 import { termAccruedValue } from './term.ts';
+import { hasMatured } from './mature.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
 
 /** Everything the calculations need, passed in rather than imported.
@@ -196,7 +197,10 @@ export function countedAccounts(data: FinanceData): Account[] {
     read this. */
 export function countedHoldings(data: FinanceData): Holding[] {
   const live = new Set(countedAccounts(data).map((a) => a.id));
-  return data.holdings.filter((h) => !h.excluded && live.has(h.accountId));
+  // A redeemed or rolled-over term is closed: its money is now cash in the
+  // account (or a new term), so counting the closed position as well would put
+  // the same money in the portfolio twice.
+  return data.holdings.filter((h) => !h.excluded && live.has(h.accountId) && !hasMatured(h.term));
 }
 
 /** A wallet's cash total, in the wallet's own (reporting) currency.
@@ -286,6 +290,18 @@ export function fxBetween(
 
 export function holdingsOf(data: FinanceData, accountId: string): Holding[] {
   return data.holdings.filter((h) => h.accountId === accountId);
+}
+
+/** An account's holdings split into the live positions and the closed terms.
+    A redeemed or rolled-over term has paid its money out — into cash or into a
+    successor — so it is history, not a position: listing it with a value would
+    show the same money twice. The two lists keep it visible without counting
+    it, which is the same distinction `countedHoldings` draws for the totals. */
+export function splitClosedHoldings(holdings: Holding[]): { live: Holding[]; closed: Holding[] } {
+  const live: Holding[] = [];
+  const closed: Holding[] = [];
+  for (const h of holdings) (hasMatured(h.term) ? closed : live).push(h);
+  return { live, closed };
 }
 
 /** One slice of the allocation pie. */
@@ -449,9 +465,27 @@ export function holdingPrice(data: FinanceData, h: Holding): Priced {
   // and every total built from them — counts the interest earned so far rather
   // than the face value it has not reached yet. `live` is false: nothing moved.
   if (h.term) {
-    return { price: termAccruedValue(h.term, ymd(data.today)), live: false };
+    // Interest the automatic poster has already credited to the account is not
+    // still owed to the term. Counting the full accrued value *and* the posted
+    // interest would show the gain twice — once inside the holding, once in
+    // cash. What the term is worth is the principal plus the interest that has
+    // not been paid out yet, and the two together always sum to the face value.
+    const accrued = termAccruedValue(h.term, ymd(data.today));
+    return { price: accrued - postedInterestFor(data, h.id), live: false };
   }
   return priceOf(data.quotes ?? null, h.symbol, h.price);
+}
+
+/** Interest the automatic poster has already credited to cash for a holding.
+
+    The poster writes one entry per period, keyed `${holdingId}:${date}`, so a
+    holding's own postings are exactly the entries carrying that prefix. A term
+    with posting off, and every holding that does not post, has none. */
+export function postedInterestFor(data: FinanceData, holdingId: string): number {
+  const prefix = `${holdingId}:`;
+  return (data.transactions ?? [])
+    .filter((t) => t.auto && t.auto.startsWith(prefix))
+    .reduce((sum, t) => sum + t.amount, 0);
 }
 
 /** A holding's value in the display currency, using its live quote when there is

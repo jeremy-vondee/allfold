@@ -920,6 +920,24 @@ These have all bitten. Each cost real debugging time.
 
 ### UI and layout
 
+- **`accessibilityRole` must be a value React Native accepts *natively*; a
+  web-only role crashes Android.** The prop is typed `| string`, so `tsc` never
+  objects, and React Native Web silently ignores an unknown role — so the web
+  preview cannot show the fault either. Android does not ignore it:
+  `BaseViewManager.setAccessibilityRole` calls `AccessibilityRole.fromValue`,
+  which throws `IllegalArgumentException: Invalid accessibility role value`
+  (`ReactAccessibilityDelegate.kt`), surfacing as **"Error while updating
+  property 'accessibilityRole' of a view managed by: RCTView"** and taking the
+  screen down. The tab bar carried `accessibilityRole="navigation"` — a role that
+  exists only in RNW's web `Role` union — so finishing onboarding (which mounts
+  `TabBar`) crashed the app on a device while the browser looked fine. Web
+  landmark roles belong on **`role=`**, which parses through Android's *separate*
+  web-`Role` enum where `NAVIGATION` does exist (and RNW maps `role` first, so
+  the browser still gets a real `<nav>`). `tests/a11y.test.mjs` scans every
+  `accessibilityRole` literal against RN's native enum and pins the tab bar to
+  `role="navigation"`; it fails, naming file and line, if one comes back. When
+  adding a role, check it against `ReactAccessibilityDelegate.kt`'s
+  `AccessibilityRole` enum, not the TypeScript type.
 - **A message about a lock-screen action cannot live on the lock screen.** The
   wipe *unlocks* the app, so `LockScreen` is unmounted by the time its `error`
   line would be drawn: the user was left with an empty ledger and no word of
@@ -1033,6 +1051,51 @@ These have all bitten. Each cost real debugging time.
   every animation is dropped under `useReducedMotion` (`ui/a11y.ts`) — the change
   still lands in full, it just arrives without the movement. Do not add an
   animation library; the built-in `Animated` API does all of this.
+- **`ui/Text` cannot be animated, and the ways round it are all worse than they
+  look.** It is a plain function component that applies the Satoshi font and does
+  **not** forward a ref, so `Animated.createAnimatedComponent(Text)` compiles and
+  then animates **nothing** — an animated component drives each frame through the
+  ref it is handed, so with no ref the value jumps to its end state. That reads as
+  "the transition is broken", not as a ref bug, and it is easy to ship. Three
+  repairs were tried on the Insights strip, and the third is what ships:
+  1. **Forward a ref from `ui/Text`.** Works, but changes a component used
+     app-wide for one screen's transition. Rejected.
+  2. **Stack two copies of the text and cross-fade an `Animated.View`.** Works
+     visually, but puts the name in the DOM twice, and the ARIA snapshot then
+     read `button "Summary": Summary Summary` — a screen reader announced it
+     twice. Rejected.
+  3. **`Animated.Text` with the font set explicitly** (`fontFamily: on ?
+     font.bold : font.medium`). This is what `StripName` does. It bypasses the
+     wrapper, so the font is the caller's job — that is the whole cost, and it is
+     one line. It is the only option that animates a single node.
+  Check the ARIA snapshot (`locator.ariaSnapshot()`), not just the DOM, whenever a
+  text node is duplicated for effect. Measure a tween by sampling
+  `getComputedStyle().color` across frames and counting distinct values: a snap
+  shows one or two, an ease shows a dozen.
+- **The strip follows the page that was *asked for*, not the page that has
+  settled.** `page` cannot move during a copy jump — it waits for the wrap, by
+  design, so the real page and its copy never mount together. But the strip and
+  the active name's colour were also driven by `page`, so they sat still through
+  the whole rotation and only began at the wrap: measured, the pages arrived at
+  106ms and the name did not start changing until 399ms, finishing at 566ms. The
+  user sees the rotation stop and *then* the name change — a delay after the
+  motion, which is what "there is still a delay after the rotation" was.
+  `shown` is the fix: a second value that moves the instant a page is asked for
+  (a tap knows its destination) and is written by the wrap and by a swipe as
+  well. The strip reads `shown`; the pager and the build window keep reading
+  `page`. A ref (`jumping`) mirrors `jumpSlot` because `onScroll` fires faster
+  than React re-renders — with the state alone a scroll event could still read
+  the pre-tap value and hand the strip back to the page the tap left.
+- **A tapped jump must not wait a swipe's settle.** The Insights pager wraps a
+  copy back to the real page after the scroll goes quiet. `SETTLE_MS` (160) is
+  sized for a *fling*, which the browser keeps moving after the last event. A tap
+  runs `scrollTo`, which has no momentum, so waiting the same 160 ms parked the
+  row on the copy for ~250 ms after it had visibly arrived — the pause that read
+  as a stutter before the snap. `TAP_SETTLE_MS` (40) is the tap's wait, chosen by
+  `jumpSlot === i`. Do not pick it with a "was the last movement a tap" boolean:
+  the tap's own scroll events pass through a real slot on the way and clear it,
+  so every tap measured as a swipe. Measured after the fix: arrival 328 ms, snap
+  396 ms (was 328 → 605).
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
@@ -1253,6 +1316,25 @@ Consequences built to:
   continuously; there is no toggle to switch them off. The key that a provider
   needs is held on-device and sent only to that provider; there is no server, so
   the app cannot hide a key for the user.
+- **Income holdings compound; a fixed term does not.** A fund or a money-market
+  line is bought to earn a yield that is left invested, so its interest earns
+  interest in turn: `InterestPlan.compound` is set by `incomePlan` and by
+  `planForHolding` for an income holding, and never for a `Term`. A fixed deposit
+  and a treasury bill pay a stated amount on a stated day, so compounding one
+  would invent money — that is why `term.ts` stays linear and the two must not be
+  merged. The arithmetic is `basis × ((1 + r)^(days/365) − 1)` per stretch, with
+  `balanceAt` giving the grown balance so the daily line and the accrued figure
+  agree; each period compounds from the balance grown so far, not from the
+  original cost, or the periods would not sum to the whole-span figure (a test
+  pins that sum). **The rate type decides the convention:** AER/APY are
+  *effective* — the quoted figure already includes compounding, so a year yields
+  exactly it and daily growth is its 365th root; Gross/APR are *nominal*, quoted
+  before compounding, so a year of daily compounding yields more. Mixing them
+  overstates one and understates the other, so `compoundOver` branches on
+  `plan.rateType`. A rate the user labelled **Simple** never compounds whatever
+  the plan asks — the label is a promise. Rate changes and top-ups still apply
+  forward only under compounding: a past period recomputes at the rate that held
+  then and on the money at work then, so posted entries are left alone.
 - **A rate change applies forward only — it never restates the past.** A fund or
   money-market rate is a fact that holds for a span, so changing it must not move
   the interest already posted. The holding carries a dated `rateChanges` schedule
@@ -1309,11 +1391,20 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   window ending on the user's date, falling back to `prev` while the date is empty
   or malformed. A custom count is clamped by `customRange()` to 1…`CUSTOM_MAX`, so
   "0", "-3" or a stray keypress cannot run the window backwards or span millennia.
-- **The past date is a picker, not a text field.** `DateField` (`ui/forms.tsx`)
-  drills year → month → day: the year list runs newest-first down to `minYear`,
-  the day grid is sized by `daysInMonth()` (so no 31 February), and a `maxDate`
-  dims anything after it — a comparison can only look backwards. Months show as
-  three-letter names, so a probe that looks for the full word will miss them.
+- **The date is picked on a scroll wheel, not drilled down.** `DateField`
+  (`ui/forms.tsx`) opens three snapped columns — day, month, year — under one
+  centre band, so a date is one scroll rather than the old three taps (open,
+  year, month, day). Each wheel turn commits at once, so the field always shows
+  what sits under the band; `Done` only closes the panel. The arithmetic is
+  `logic/wheel.ts` and is tested: `wheelDays` reads the month's real length (29
+  February in a leap year, never 31 in April), and `clampWheelDay` pulls the day
+  back when the month or year shortens under it — turning 31 January to February
+  lands on the 28th (29th in a leap year) rather than emitting an impossible
+  date. The year column runs newest-first down to `minYear`, and `maxDate` caps
+  the year column so a comparison can only look backwards. Months show as
+  three-letter names (`Jan`), so a probe looking for the full word will miss
+  them. The row height (`WHEEL_ROW`) is both the row's height and the snap
+  interval — change one without the other and the wheel settles between rows.
   The custom window is entered only through the "Custom…" panel; there are
   deliberately no quick chips for the common short windows (4 days, 2 weeks …) —
   the number-and-unit panel is the single place a window is set.
@@ -1760,6 +1851,69 @@ the cost basis exact, the same shape a fixed-term investment is stored in);
 (6) quantity and current price → average = the price. A blank current price falls
 back to the average, so a fresh position shows no invented gain. Anything less than
 an amount, or a quantity and a price, is refused by name.
+
+### A matured term is redeemed or rolled over, and only the interest is income
+
+A fixed deposit or treasury bill reaches its maturity date and the money has to
+go somewhere. `logic/mature.ts` holds the two answers:
+
+- **Redeem** — `redeemSplit` divides the face value into the **principal** and
+  the **interest**. The face value lands in the account's cash, but only the
+  interest is booked as an income transaction. The principal is the user's own
+  money that went into the term and came back out; booking the whole face value
+  would report a £10,450 gain on a £10,000 deposit. This is the one figure a
+  maturity screen can get wrong in a way that silently misreports a year.
+- **Roll over** — `rolloverTerm` builds the successor. `principal+interest`
+  compounds everything into it; `principal` pays the interest out first and
+  carries the principal. A term that lost money has negative interest, so the
+  payout is floored at zero and the principal is the face value — a rollover
+  cannot conjure a loss back.
+
+**A closed term is history, not a position.** The term stores `redeemed` (a date)
+or `rolledInto` (the successor's id) and `countedHoldings` drops it. Without that
+guard the closed holding and the cash it became would both count, and net worth
+would gain the face value out of nothing. Four tests fail if the guard is
+removed; do not "fix" a total by reading `data.holdings` directly.
+
+**The successor starts the day the user records the rollover, not the old
+maturity.** When the user acts at maturity the two are the same day. When they
+act weeks later the app cannot know whether the bank auto-renewed the deposit or
+the cash sat idle, and starting the term at the old maturity would credit
+interest for a span it has no evidence of. Starting at the rollover day also
+makes the invariant exact: at the moment of a rollover the new term is worth its
+principal, so net worth does not move.
+
+**A term with posting on has already paid some of its interest, so its value is
+net of that.** `autoPost` credits the interest to cash as it accrues. The term
+is therefore worth its accrued figure *minus* what has been posted, or the
+account reads high by every penny already in cash — the same gain counted twice,
+once inside the holding and once in the balance. `holdingPrice` nets it off and
+`redeemSplit`/`rolloverTerm` take the same `paid` figure, so `posted + redeemed`
+always sums to the face value. Monthly posting rounds to the penny and can
+overshoot by a couple of pence, so redemption books the difference — a small
+negative income entry is correct, not a bug.
+
+**A term cannot be redeemed or rolled before it matures.** The card only appears
+once the date has passed, but the mutation is the guard: an early redemption
+credits interest the term has not earned. Both mutations check the date they are
+given, so the rule holds even when the screen is not the caller.
+
+**The redemption date defaults to the maturity date, not today.** For a term left
+unrecorded that is the day the money actually came back; defaulting to today
+books a year's interest in the month the user got round to it.
+
+**Anniversaries are calendar years, not +365 days.** `addYears` keeps the day of
+the month and clamps 29 February to the 28th, so a 1 March deposit rolls to
+1 March and a leap-day deposit does not drift.
+
+The UI is `MaturityCard` on `HoldingScreen`, which appears only once the term has
+matured and asks before acting — both actions move real cash. `AccountScreen`
+lists closed terms under **MATURED** with the word "Closed" where the amount
+would be, because the money is already counted elsewhere. `splitClosedHoldings`
+(`finance.ts`) is the one split, so the list and the totals cannot disagree. A
+matured term also raises a `maturity` notice (`logic/notify.ts`), riding the
+planned-payments switch; its key carries the maturity date, so it is announced
+once and not every day it waits.
 
 ### Known gaps
 

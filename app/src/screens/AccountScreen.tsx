@@ -12,7 +12,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, categoryName, countedHoldings, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
+import { categoryById, categoryName, countedHoldings, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, splitClosedHoldings, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
 import { holdingLabel } from '../logic/instrumentFields';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
@@ -35,6 +35,9 @@ export function AccountScreen({ id }: { id: string }) {
   const tx = data.transactions.filter((t) => t.accountId === id);
   const transfers = transfersOf(data, id);
   const holdings = holdingsOf(data, id);
+  // A redeemed or rolled-over term has paid out, so it is shown apart and without
+  // a value: counting it with the live positions would show the money twice.
+  const { live: liveHoldings, closed: closedHoldings } = splitClosedHoldings(holdings);
   // The hero counts only the holdings that are in the totals: a position the
   // user excluded is still listed below, but it does not move the account's
   // worth, so this screen cannot disagree with the wallet and Invest tabs.
@@ -109,11 +112,11 @@ export function AccountScreen({ id }: { id: string }) {
             onAction={() => nav.push({ name: 'editHolding', id: `new:${account.id}` })}
           />
           <Card>
-            {holdings.length === 0 ? (
+            {liveHoldings.length === 0 ? (
               <Text style={[s.hint, { color: p.text2 }]}>No holdings yet.</Text>
             ) : (
               <CappedList
-                items={holdings}
+                items={liveHoldings}
                 moreLabel="holding"
                 render={(h) => {
                   const value = holdingValue(h, holdingPrice(data, h).price);
@@ -152,6 +155,28 @@ export function AccountScreen({ id }: { id: string }) {
               right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
             />
           </Card>
+          {closedHoldings.length > 0 ? (
+            <>
+              <SectionHead title="MATURED" />
+              <Card>
+                {closedHoldings.map((h) => (
+                  <Row
+                    key={h.id}
+                    last={h.id === closedHoldings[closedHoldings.length - 1].id}
+                    onPress={() => nav.push({ name: 'holding', id: h.id })}
+                    avatar={<Avatar label="✅" />}
+                    title={h.name}
+                    subtitle={h.term?.redeemed ? `Redeemed ${h.term.redeemed}` : 'Rolled into a new term'}
+                    // No amount: the money is already counted, as cash in this
+                    // account or as the successor term. A figure here would be a
+                    // second copy of it.
+                    amount={<Text style={{ fontSize: 12, color: p.text3 }}>Closed</Text>}
+                    right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+                  />
+                ))}
+              </Card>
+            </>
+          ) : null}
         </>
       ) : null}
 

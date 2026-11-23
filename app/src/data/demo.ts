@@ -139,6 +139,14 @@ export const HOLDINGS: Holding[] = [
     term: { principal: 10000, faceValue: 10450, start: '2026-03-01', maturity: '2027-03-01', rate: 4.5 } },
   { id: 'h15', accountId: 'a_us', kind: 'Treasury bill', symbol: 'T-BILL-6M', name: '6-month Treasury Bill', qty: 1, avg: 4900, price: 4900, currency: 'USD',
     term: { principal: 4900, faceValue: 5000, start: '2026-08-01', maturity: '2027-02-01' } },
+  // A third term, and the only one that has **matured**, so a fresh install
+  // shows the redemption card without the user having to wait a year to see it.
+  // It ended a week before DEMO_TODAY and is still unclosed, which is the state
+  // a real user is in when they open the app to the notification. Left
+  // unredeemed on purpose: the demo must not pre-empt the decision the feature
+  // exists to ask for.
+  { id: 'h16', accountId: 'a_stocks', kind: 'Fixed deposit', symbol: 'FD-MAT', name: 'Maturing Fixed Deposit', qty: 1, avg: 5000, price: 5000, currency: 'GBP',
+    term: { principal: 5000, faceValue: 5212.5, start: '2025-10-30', maturity: '2026-10-30', rate: 4.25 } },
 ];
 
 /* ---- Searchable instrument catalogue.

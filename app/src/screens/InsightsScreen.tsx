@@ -21,6 +21,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEve
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useReducedMotion } from '../ui/a11y';
 import { Card, CappedList, Divider, Figure, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Field, ListPicker, TextField, DateField } from '../ui/forms';
@@ -73,6 +74,11 @@ export function InsightsScreen() {
   const [trendStyle, setTrendStyle] = useState<TrendStyle>('Bars');
 
   const [page, setPage] = useState(0);
+  // The slot a tap is animating to when that slot is a copy. The copy has to be
+  // built while the animation runs, or the row slides into an empty slot: `page`
+  // has not moved yet, so the copy sits outside the one-neighbour build window.
+  const [jumpSlot, setJumpSlot] = useState<number | null>(null);
+  const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -207,9 +213,22 @@ export function InsightsScreen() {
 
   const goTo = (i: number) => {
     setPage(i);
-    fracRef.current = i + FIRST;
-    placeStrip(i + FIRST);
-    pager.current?.scrollTo({ x: (i + FIRST) * width, animated: true });
+    // A tap takes the shorter way round the ring. Each page is reachable at its
+    // own slot and at its two copies, and scrolling to the page's own slot made
+    // a one-step-back tap travel five steps forward: from Summary to Balance is
+    // one step anticlockwise, but its own slot is five slots clockwise. Picking
+    // the nearest candidate turns that into a single step, landing on the copy.
+    const from = fracRef.current;
+    const direct = i + FIRST;
+    let best = direct;
+    for (const c of [direct, direct + PAGES.length, direct - PAGES.length]) {
+      if (c < 0 || c > LAST_SLOT) continue;
+      if (Math.abs(c - from) < Math.abs(best - from)) best = c;
+    }
+    fracRef.current = best;
+    if (best !== direct) setJumpSlot(best);
+    placeStrip(best);
+    pager.current?.scrollTo({ x: best * width, animated: !reduced });
   };
 
   // The active page follows the swipe. `onScroll` rather than `onMomentumScrollEnd`
@@ -240,6 +259,9 @@ export function InsightsScreen() {
         // sliding back across every page it did not pass through.
         fracRef.current = wrapTo + FIRST;
         placeStrip(wrapTo + FIRST);
+        // The copy the tap animated to is the real page now, so it no longer
+        // needs to be built specially.
+        setJumpSlot(null);
       }, SETTLE_MS);
       return;
     }
@@ -442,7 +464,7 @@ export function InsightsScreen() {
               // of Summary. So the wrap always has a real page to land on, and a
               // copy is only ever built while the page it duplicates is off
               // screen — the two are never mounted at once.
-              const built = Math.abs(i - (page + FIRST)) <= 1;
+              const built = Math.abs(i - (page + FIRST)) <= 1 || i === jumpSlot;
               return (
                 <View key={`${name}-${i}`} style={{ width, height }}>
                   {built ? pageBody(name) : null}

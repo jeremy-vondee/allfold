@@ -479,3 +479,68 @@ test('incomePlan carries the rate schedule into the plan', () => {
   assert.equal(rateAt(plan, '2026-02-01'), 5);
   assert.equal(rateAt(plan, '2026-05-01'), 8);
 });
+
+test('an income plan compounds, so a year of interest earns interest in turn', () => {
+  const plan = { principal: 10000, rate: 5, start: '2025-01-01', autoPost: 'monthly', compound: true };
+  // Three years at 5% effective: 10000 × (1.05³ − 1) = 1576.25, not the 1500 a
+  // simple plan pays. The two figures are the whole point of the change.
+  const threeYears = accruedInterest(plan, '2028-01-01');
+  assert.ok(Math.abs(threeYears - 10000 * (Math.pow(1.05, 3) - 1)) < 0.05, `got ${threeYears}`);
+  const simple = accruedInterest({ ...plan, compound: false }, '2028-01-01');
+  assert.ok(simple < threeYears, 'compounding must pay more than simple over a span');
+  // One year still pays exactly the quoted rate, however it is divided.
+  assert.ok(Math.abs(accruedInterest(plan, '2026-01-01') - 500) < 0.02);
+});
+
+test('the daily figure grows with a compounding plan, and stays flat without it', () => {
+  const plan = { principal: 10000, rate: 5, start: '2025-01-01', autoPost: 'monthly', compound: true };
+  const first = dailyInterest(plan, '2025-06-01');
+  const later = dailyInterest(plan, '2027-06-01');
+  assert.ok(later > first, 'interest left invested must raise the daily figure');
+  // A simple plan earns on the original sum every day, so the figure never moves.
+  const simple = { ...plan, compound: false };
+  assert.equal(dailyInterest(simple, '2025-06-01'), dailyInterest(simple, '2027-06-01'));
+});
+
+test('a Simple rate type never compounds, whatever the plan asks', () => {
+  const base = { principal: 10000, rate: 5, start: '2025-01-01', autoPost: 'monthly' };
+  const compounded = accruedInterest({ ...base, compound: true }, '2028-01-01');
+  const simple = accruedInterest(base, '2028-01-01');
+  // A rate the user labelled Simple is a promise that it does not compound.
+  assert.equal(accruedInterest({ ...base, compound: true, rateType: 'Simple' }, '2028-01-01'), simple);
+  assert.ok(compounded > simple);
+});
+
+test('a nominal rate compounds to more than an effective one', () => {
+  const base = { principal: 10000, rate: 5, start: '2025-01-01', autoPost: 'monthly', compound: true };
+  // Gross/APR are quoted before compounding, so a year of daily compounding
+  // yields more than the quoted figure; AER/APY already include it.
+  const gross = accruedInterest({ ...base, rateType: 'Gross' }, '2028-01-01');
+  const aer = accruedInterest({ ...base, rateType: 'AER' }, '2028-01-01');
+  assert.ok(gross > aer, `gross ${gross} should exceed AER ${aer}`);
+  // AER over a whole year is exactly the quoted rate.
+  assert.ok(Math.abs(accruedInterest({ ...base, rateType: 'AER' }, '2026-01-01') - 500) < 0.02);
+});
+
+test('the postings still sum to the accrued figure when compounding', () => {
+  const plan = { principal: 10000, rate: 5, start: '2025-01-01', autoPost: 'monthly', compound: true };
+  const due = postingsDue(plan, '2028-01-01');
+  let sum = 0;
+  for (let i = 0; i < due.length; i++) {
+    sum += interestForPeriod(plan, i === 0 ? plan.start : due[i - 1], due[i]);
+  }
+  // Each period compounds from the grown balance, so the parts add to the whole.
+  assert.ok(Math.abs(sum - accruedInterest(plan, '2028-01-01')) < 0.05, `sum ${sum}`);
+});
+
+test('a rate change still leaves the earlier postings alone when compounding', () => {
+  const plan = {
+    principal: 10000, rate: 3, start: '2025-01-01', autoPost: 'monthly', compound: true,
+    rateChanges: [{ from: '2025-01-01', rate: 5 }, { from: '2025-07-01', rate: 3 }],
+  };
+  // The change lands on 1 July, so everything earned to that day is the 5% figure
+  // and must equal a plan that was 5% all along.
+  const changed = accruedInterest(plan, '2025-07-01');
+  const flat = accruedInterest({ principal: 10000, rate: 5, start: '2025-01-01', autoPost: 'monthly', compound: true }, '2025-07-01');
+  assert.ok(Math.abs(changed - flat) < 1e-9, `changed ${changed}, flat ${flat}`);
+});

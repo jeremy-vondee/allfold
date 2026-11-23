@@ -150,7 +150,7 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
   return (
     <View
       style={[s.tabbar, { backgroundColor: p.surface, borderTopColor: p.separator }]}
-      accessibilityRole="navigation"
+      role="navigation"
       accessibilityLabel="Main"
     >
       <View style={s.tabRow} accessibilityRole="tablist">

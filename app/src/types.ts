@@ -120,6 +120,13 @@ export interface Term {
       of its own, and how often. Absent means nothing is posted automatically:
       the term just accrues on the holding screen. */
   autoPost?: AutoPostFrequency;
+  /** ISO date the term was redeemed — the cash went back to its account. A
+      redeemed term is history: it is not counted as a live position and cannot
+      be redeemed again. Absent means still running (or matured and waiting). */
+  redeemed?: string;
+  /** Id of the holding a rollover created from this term. Set when the term was
+      rolled over rather than cashed out; the new term carries the proceeds. */
+  rolledInto?: string;
 }
 
 /** How often a term's interest is posted as a transaction. `never` is not a
