@@ -26,6 +26,7 @@ import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Button, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
 import { Avatar, Divider } from '../ui/components';
+import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { remainingPieTemplates, type PieTemplate } from '../data/pieTemplates';
@@ -138,11 +139,12 @@ function CreatePie({ onClose }: { onClose: () => void }) {
         </View>
       </Field>
 
-      <Field label="Name">
+      <Field label="Name" error={errorFor(error, 'name')}>
         <TextField
           value={name}
           onChangeText={setName}
           placeholder={template?.name ?? 'e.g. Retirement'}
+          invalid={Boolean(errorFor(error, 'name'))}
         />
       </Field>
 

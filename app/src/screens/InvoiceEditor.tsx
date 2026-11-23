@@ -17,6 +17,7 @@
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
+import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
@@ -208,17 +209,24 @@ export function InvoiceForm({
         />
       </Field>
 
-      <Field label={words.who}>
+      <Field label={words.who} error={errorFor(error, 'name')}>
         <TextField
           value={payee}
           onChangeText={setPayee}
           placeholder={words.whoPlaceholder}
           autoFocus={!existing}
+          invalid={Boolean(errorFor(error, 'name'))}
         />
       </Field>
 
-      <Field label={words.amount}>
-        <TextField value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" />
+      <Field label={words.amount} error={errorFor(error, 'amount')}>
+        <TextField
+          value={amount}
+          onChangeText={setAmount}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+          invalid={Boolean(errorFor(error, 'amount'))}
+        />
       </Field>
 
       <Field label="Currency">
@@ -232,12 +240,13 @@ export function InvoiceForm({
         />
       </Field>
 
-      <Field label="Due">
+      <Field label="Due" error={errorFor(error, 'date')}>
         <DateField
           value={due}
           onChange={setDue}
           placeholder="Pick a due date"
           accessibilityLabel="Due date"
+          invalid={Boolean(errorFor(error, 'date'))}
         />
       </Field>
 
@@ -313,7 +322,20 @@ export function InvoiceForm({
       {savedPdf ? <Notice tone="good" message="Saved. The PDF is in your downloads." /> : null}
       {savedCsv ? <Notice tone="good" message="Saved. The CSV is in your downloads." /> : null}
 
-      <Button label={existing ? 'Save changes' : 'Add invoice'} onPress={save} disabled={!valid} />
+      <Button
+        label={existing ? 'Save changes' : 'Add invoice'}
+        onPress={save}
+        disabled={!valid}
+        hint={
+          valid
+            ? undefined
+            : !payee.trim()
+              ? `Name ${words.who.toLowerCase()}.`
+              : !(Number.isFinite(parsed) && parsed > 0)
+                ? 'Enter an amount greater than zero.'
+                : 'Pick a due date.'
+        }
+      />
       <Button label="Save as PDF" variant="ghost" onPress={savePdf} disabled={!valid} />
       <Button label="Save as CSV" variant="ghost" onPress={saveCsv} disabled={!valid} />
       {existing ? <DeleteButton label="Delete invoice" onConfirm={remove} /> : null}

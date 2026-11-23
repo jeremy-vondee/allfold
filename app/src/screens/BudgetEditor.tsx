@@ -11,6 +11,7 @@
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
+import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
@@ -64,13 +65,14 @@ export function BudgetEditor({ id }: { id?: string }) {
     >
       <CategoryField categories={app.data.categories} value={cat} onChange={setCat} />
 
-      <Field label={`Monthly limit · ${app.primaryCurrency}`}>
+      <Field label={`Monthly limit · ${app.primaryCurrency}`} error={errorFor(error, 'amount') || errorFor(error, 'limit')}>
         <TextField
           value={limit}
           onChangeText={setLimit}
           keyboardType="decimal-pad"
           placeholder="0.00"
           autoFocus={!existing}
+          invalid={Boolean(errorFor(error, 'amount') || errorFor(error, 'limit'))}
         />
       </Field>
 
@@ -81,7 +83,12 @@ export function BudgetEditor({ id }: { id?: string }) {
 
       {error ? <Notice message={error} /> : null}
 
-      <Button label={existing ? 'Save changes' : 'Add budget'} onPress={save} disabled={!valid} />
+      <Button
+        label={existing ? 'Save changes' : 'Add budget'}
+        onPress={save}
+        disabled={!valid}
+        hint={valid ? undefined : 'Enter a monthly limit greater than zero.'}
+      />
       {existing ? <DeleteButton label="Delete budget" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>

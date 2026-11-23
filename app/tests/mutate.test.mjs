@@ -2195,6 +2195,103 @@ test('a rollover keeps net worth whole at the moment it is made', () => {
   }
 });
 
+test('a rollover cannot be dated in the future', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-05', 'principal+interest', { asOf: '2026-10-01' });
+  assert.equal(r.ok, false, 'money cannot have come back on a day that has not happened');
+  assert.match(r.error, /future/);
+});
+
+test('a rollover takes the length the user chose', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { days: 91 });
+  assert.equal(r.ok, true);
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.term.maturity, '2026-12-31', '91 days from 1 October');
+});
+
+test('a rollover with no length repeats the old term, in days', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest');
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.term.maturity, '2027-10-01', 'the same one-year term');
+});
+
+test('a rollover refuses a length that is not a positive number', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { days: 0 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /how long/);
+});
+
+test('the new term carries a backlink to the one it came from', () => {
+  // Without this the term the user now holds cannot say it is a renewal — the
+  // bug that made a rollover look like it had not happened.
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest');
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.term.rolledFrom, 'h_dep');
+});
+
+test('the new term is named by its own length, not the old name', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { days: 91 });
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.name, '91 day fixed deposit');
+  assert.notEqual(next.name, old.name, 'the two rows are distinguishable');
+});
+
+test('a rollover dated today is allowed', () => {
+  // The term matures on 2026-10-01, so that is the earliest day it can be
+  // rolled over; a day before is refused as not yet matured, which the next
+  // test covers.
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { asOf: '2026-10-01' });
+  assert.equal(r.ok, true);
+});
+
+test('a rollover before maturity is still refused, and says why', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-09-30', 'principal+interest', { asOf: '2026-10-01' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /not matured yet/);
+});
+
+test('the future-date guard is off when no day is supplied', () => {
+  // The mutation is clock-free: a caller with no `asOf` (a backfill, a test)
+  // keeps the old behaviour rather than being silently refused.
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2030-01-01', 'principal+interest');
+  assert.equal(r.ok, true);
+});
+
+test('a new rate applies to the new term only', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { rate: 3.1 });
+  assert.equal(r.ok, true);
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(old.term.rate, 4.5, 'the old term keeps the rate it earned at');
+  assert.equal(next.term.rate, 3.1, 'the new term carries the rate the user renewed at');
+});
+
+test('a new rate reworks the new term face value from that rate', () => {
+  const same = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest');
+  const lower = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { rate: 1 });
+  const faceOf = (r) => {
+    const old = r.data.holdings.find((h) => h.id === 'h_dep');
+    return r.data.holdings.find((h) => h.id === old.term.rolledInto).term.faceValue;
+  };
+  assert.ok(faceOf(lower) < faceOf(same), 'a lower rate earns less over the same span');
+});
+
+test('a blank rate keeps the old one, so the common renewal changes nothing', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest');
+  const old = r.data.holdings.find((h) => h.id === 'h_dep');
+  const next = r.data.holdings.find((h) => h.id === old.term.rolledInto);
+  assert.equal(next.term.rate, 4.5, 'the rate carries over');
+});
+
+test('a negative rate is refused', () => {
+  const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest', { rate: -1 });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /rate/);
+});
+
 test('a rolled-over term is closed and its successor is counted', () => {
   const r = rolloverTermInto(termFixture(), 'h_dep', '2026-10-01', 'principal+interest');
   const counted = countedHoldings(r.data).map((h) => h.id);

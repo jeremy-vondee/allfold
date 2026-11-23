@@ -35,7 +35,15 @@ import { replayTrades, tradesOldestFirst, unitsBeforeTrade, positionOpening } fr
 import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_KINDS, faceValueFromRate, isTermKind, termRate } from './term.ts';
-import { hasMatured, redeemSplit, rolloverTerm, termIsDue, type RolloverBasis } from './mature.ts';
+import {
+  hasMatured,
+  redeemSplit,
+  rolloverTerm,
+  termDaysName,
+  termIsDue,
+  termLengthDays,
+  type RolloverBasis,
+} from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
 import { hasSymbol } from './instrumentFields.ts';
 import { interestForPeriod, isIncomeKind, planForHolding, postingsDue, recordRateChange } from './interest.ts';
@@ -983,6 +991,19 @@ export interface HoldingPatch {
 export interface HoldingPatchOptions {
   asOf?: string;
   fallbackStart?: string;
+}
+
+/** What the caller can add to a rollover beyond the user's choices.
+
+    `asOf` is the store's day, so a rollover cannot be dated into the future.
+    `rate` is a rate the user renewed at — absent means the old rate carries
+    over, and when given it is written to the new term only, never the old. */
+export interface RolloverOptions {
+  asOf?: string;
+  rate?: number;
+  /** The length the new term should run, in days (91, 182, 365, or a custom
+      count). Omitted means "the same length as the old term". */
+  days?: number;
 }
 
 export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch, opts: HoldingPatchOptions = {}): Result {
@@ -2322,34 +2343,77 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
     The new holding is a fresh record with its own id: a rolled-over term is a
     new contract, and keeping one record would lose the old term's dates and
     rate. The old term stores `rolledInto` so the two read as one story. */
-export function rolloverTermInto(d: LoadedData, id: string, date: string, basis: RolloverBasis): Result {
+export function rolloverTermInto(
+  d: LoadedData,
+  id: string,
+  date: string,
+  basis: RolloverBasis,
+  opts: RolloverOptions = {},
+): Result {
   const found = termFor(d, id);
   if (typeof found === 'string') return fail(found);
   if (!isText(date)) return fail('Pick the date of the rollover.');
-  if (basis !== 'principal' && basis !== 'principal+interest') return fail('Choose what to roll over.');
+  if (basis !== 'principal' && basis !== 'principal+interest' && basis !== 'interest') {
+    return fail('Choose what to roll over.');
+  }
   const { holding, account } = found;
   const term = holding.term!;
   if (!termIsDue(term, date.trim())) return fail('That term has not matured yet.');
-  const roll = rolloverTerm(term, basis, date.trim(), postedInterest(d, holding.id));
-  if (roll.principal <= 0) return fail('There is nothing left to roll over.');
+  // A rollover is a thing that has happened, so it cannot be dated ahead of the
+  // day the user is recording it. `asOf` is the store's day rather than the wall
+  // clock, so this stays testable and a screen and its tests agree.
+  if (opts.asOf !== undefined && date.trim() > opts.asOf) {
+    return fail('That day is in the future — pick the day the money rolled over.');
+  }
+  if (opts.days !== undefined && (!isNum(opts.days) || opts.days <= 0)) {
+    return fail('Enter how long the new term should run, in days.');
+  }
+  if (opts.rate !== undefined && (!isNum(opts.rate) || opts.rate < 0)) {
+    return fail('Enter a rate of zero or more, or leave it blank to keep the old one.');
+  }
+  const roll = rolloverTerm(term, basis, date.trim(), postedInterest(d, holding.id), opts.days);
+  if (roll.principal <= 0) {
+    // Rolling only the interest has nothing to carry when the term earned none —
+    // a term that broke even or lost money. Said plainly rather than as a bare
+    // "nothing left", because the principal is still there; it is the gain that
+    // is not.
+    return fail(
+      basis === 'interest' && roll.interest <= 0
+        ? 'This term earned no interest to roll over. Roll the principal instead.'
+        : 'There is nothing left to roll over.',
+    );
+  }
 
   const interestCat = d.categories.find((c) => !c.deleted && /^interest$/i.test(c.name.trim()))?.id
     ?? d.categories.find((c) => !c.deleted)?.id
     ?? 'uncategorised';
 
-  // The rate carries over: the user renewed the same product, and the app has no
-  // new rate to offer, so the face value follows from the old rate over the new
-  // span rather than being invented.
-  const carriedRate = termRate(term) ?? 0;
+  // The rate carries over unless the user renews at a different one. The new
+  // term is a fresh record, so a new rate is written there alone — the old
+  // term keeps the rate it earned at, and nothing about its history moves.
+  // `opts.rate` is the user's own figure; when they leave it blank the old rate
+  // stands, which is the common case (the bank renewed the same product).
+  const carriedRate = opts.rate ?? termRate(term) ?? 0;
+  const nextRate = opts.rate ?? term.rate;
+  // The successor is named by its own length, not the old term's name. A
+  // renewal that changes the duration is a different product, and copying
+  // "Maturing Fixed Deposit" forward left two indistinguishable rows in the
+  // invest list.
+  const nextDays = termLengthDays({ principal: 0, faceValue: 0, start: roll.start, maturity: roll.maturity }) ?? 0;
   const next: Holding = {
     ...holding,
     id: newId('h'),
+    name: nextDays > 0 ? termDaysName(holding.kind, nextDays) : holding.name,
     term: {
       principal: roll.principal,
       faceValue: faceValueFromRate(roll.principal, carriedRate, roll.start, roll.maturity),
       start: roll.start,
       maturity: roll.maturity,
-      ...(term.rate !== undefined ? { rate: term.rate } : {}),
+      // The backlink, so the term the user now holds can say where it came
+      // from. `rolledInto` on the old term points forward; without this the
+      // successor had no idea it was a renewal.
+      rolledFrom: holding.id,
+      ...(nextRate !== undefined ? { rate: nextRate } : {}),
       ...(term.rateType !== undefined ? { rateType: term.rateType } : {}),
     },
   };

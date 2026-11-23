@@ -17,7 +17,7 @@ import { Chip, Figure, Row, SaveErrorBanner } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
 import { InvoiceForm } from './InvoiceEditor';
-import { capitalise, CategoryField, ListPicker, currencyChoiceOptions, useSheetDrag } from '../ui/forms';
+import { Button, capitalise, CategoryField, ListPicker, currencyChoiceOptions, useSheetDrag } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -367,8 +367,19 @@ function TransactionForm({
          />
       </View>
 
-      <Button label={saved ? 'Saved — add another' : 'Save transaction'} onPress={save} disabled={!canSave} />
-      <Button label="Close" ghost onPress={onClose} />
+      <Button
+        label={saved ? 'Saved — add another' : 'Save transaction'}
+        onPress={save}
+        disabled={!canSave}
+        hint={
+          canSave
+            ? undefined
+            : chosen === null
+              ? `Add an ${cur} account to record this in.`
+              : 'Enter an amount greater than zero.'
+        }
+      />
+      <Button label="Close" variant="ghost" onPress={onClose} />
     </>
   );
 }
@@ -723,8 +734,23 @@ function TransferForm({
         </Field>
       ) : null}
 
-      <Button label={saved ? 'Saved — add another' : 'Save transfer'} onPress={save} disabled={!canSave} />
-      <Button label="Close" ghost onPress={onClose} />
+      <Button
+        label={saved ? 'Saved — add another' : 'Save transfer'}
+        onPress={save}
+        disabled={!canSave}
+        hint={
+          canSave
+            ? undefined
+            : !fromAccount || !toAccount
+              ? 'Pick the account the money leaves and the one it arrives in.'
+              : from === to
+                ? 'Pick two different accounts.'
+                : crossCurrency && !(Number.isFinite(parsedTo) && parsedTo > 0)
+                  ? 'Enter what arrives in the other account.'
+                  : 'Enter an amount greater than zero.'
+        }
+      />
+      <Button label="Close" variant="ghost" onPress={onClose} />
     </>
   );
 }
@@ -844,11 +870,11 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
           screen, carrying the chosen kind so the form opens in the right shape. */}
       <Button
         label="Not listed? Add it by hand"
-        ghost
+        variant="ghost"
         onPress={() => onOffMarket(kind ? (kind as HoldingKind) : undefined)}
       />
 
-      <Button label="Close" ghost onPress={onClose} />
+      <Button label="Close" variant="ghost" onPress={onClose} />
     </>
   );
 }
@@ -860,37 +886,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <Text style={[s.fieldLabel, { color: p.text2 }]}>{label}</Text>
       {children}
     </View>
-  );
-}
-
-function Button({
-  label,
-  onPress,
-  ghost,
-  disabled,
-}: {
-  label: string;
-  onPress: () => void;
-  ghost?: boolean;
-  disabled?: boolean;
-}) {
-  const { palette: p } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      style={[
-        s.btn,
-        { backgroundColor: ghost ? p.surface2 : p.accent, borderColor: p.border },
-        disabled && s.btnDisabled,
-      ]}
-    >
-      <Text style={{ color: ghost ? p.text : p.accentInk, fontSize: type.body, fontFamily: font.bold }}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -945,13 +940,4 @@ const s = StyleSheet.create({
     marginBottom: 12,
   },
   searchInput: { flex: 1, fontSize: type.body, outlineStyle: 'none' } as never,
-  btnDisabled: { opacity: 0.4 },
-  btn: {
-    minHeight: metric.tap,
-    borderRadius: metric.radiusSm,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 12,
-  },
 });

@@ -25,9 +25,16 @@
 
 import type { Term } from '../types.ts';
 import { daysBetween } from './term.ts';
+import { kindTitleCase } from './instrumentFields.ts';
 
-/** Which money a rollover carries into the new term. */
-export type RolloverBasis = 'principal' | 'principal+interest';
+/** Which money a rollover carries into the new term.
+
+    - `principal+interest` — everything compounds into the new term.
+    - `principal` — the user's own money rolls on and the interest is paid out.
+    - `interest` — only the gain rolls on and the principal is paid out. This is
+      the case a saver often wants: take the earned money now, keep the deposit
+      working. */
+export type RolloverBasis = 'principal' | 'principal+interest' | 'interest';
 
 /** How a matured term's cash splits when it is redeemed.
 
@@ -105,6 +112,73 @@ export function addYears(iso: string, years: number): string {
   return `${String(targetYear).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/** Add a whole number of days to an ISO date.
+
+    The counterpart to `addYears`, and the one a rollover uses now that a term's
+    length is measured in days: 91 days from 1 January is 2 April, whatever the
+    calendar says in between. Worked in UTC so a daylight-saving change cannot
+    shift the result by an hour and land the date on the day before. */
+export function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d || !Number.isFinite(days)) return iso;
+  const at = new Date(Date.UTC(y, m - 1, d + Math.round(days)));
+  return `${String(at.getUTCFullYear()).padStart(4, '0')}-${String(at.getUTCMonth() + 1).padStart(2, '0')}-${String(at.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** How a fixed term is named by its length: "91 day fixed deposit", "182 day
+    treasury bill". The name states the duration because that is the fact that
+    changes between one term and the next — a rollover that renews for a
+    different length is a different product, and a name copied from the old term
+    ("Maturing Fixed Deposit") describes neither.
+
+    "Day" stays singular however large the count: it is a compound modifier
+    ("a 91 day fixed deposit"), the same shape as "a five year plan", and
+    "91 days fixed deposit" reads as two facts rather than one name. The kind is
+    lower-cased inside the name and left alone when it is an acronym, so a
+    treasury bill reads naturally and an abbreviation is not mangled. */
+export function termDaysName(kind: string, days: number): string {
+  const n = Math.max(1, Math.round(days));
+  return `${n} day ${kindTitleCase(kind)}`;
+}
+
+/** The length of a term in days, or undefined when its dates cannot say. Used
+    where a term's duration is read back — its name, and the default length of
+    the term a rollover creates. */
+export function termLengthDays(term: Term): number | undefined {
+  const span = daysBetween(term.start, term.maturity);
+  return span !== undefined && span > 0 ? span : undefined;
+}
+
+/** The lengths a rollover offers as one-tap chips, in days. A deposit is usually
+    renewed for a quarter, a half or a full year; anything else is a custom
+    window. The numbers are the lengths banks actually quote, not round months —
+    a "3 month" deposit is 91 days, which is what the interest is worked out on. */
+export const ROLLOVER_CHOICES = [91, 182, 365] as const;
+
+/** How a length reads on a chip: a plain day count, always.
+
+    Not "3 months" or "1 year". A term's interest is worked out on days, so the
+    chip must say the number the money is actually calculated on, and "1 year"
+    beside a 365-day term reads as a different product when it is the same one. */
+export function rolloverChoiceLabel(days: number): string {
+  const n = Math.max(1, Math.round(days));
+  return `${n} ${n === 1 ? 'day' : 'days'}`;
+}
+
+/** The lengths a rollover offers for a term that is `oldLength` days long.
+
+    The term's own length leads the row, because renewing for the same span is
+    the ordinary case — and it appears only when it is not already one of the
+    fixed choices. That dedupe is the point: a 365-day deposit used to show
+    "Same (1 year)" and "1 year" as two chips that meant one thing. A term of an
+    unusual length (45 days) keeps its own chip, so the row can hold more than
+    four — the four the user asked for are the ordinary case, not a cap. */
+export function rolloverChoices(oldLength: number): number[] {
+  const own = Math.max(1, Math.round(oldLength));
+  const fixed = ROLLOVER_CHOICES as readonly number[];
+  return fixed.includes(own) ? [...fixed] : [own, ...fixed];
+}
+
 /** The term a rollover creates: same length, starting the day after the old one
     matures, with the proceeds as its principal.
 
@@ -141,20 +215,165 @@ export interface RolloverResult {
     cash sat idle, and starting the term at the old maturity would credit
     interest for a span it has no evidence of — the app's rule is that a figure
     it cannot know is not invented. Starting at `on` also makes the invariant
-    exact: at the moment of a rollover the new term is worth its principal. */
-export function rolloverTerm(term: Term, basis: RolloverBasis, on: string, paid = 0): RolloverResult {
+    exact: at the moment of a rollover the new term is worth its principal.
+
+    `days` is the length the user chose for the new term (91, 182, 365, or a
+    custom count). When it is omitted the new term runs the *same number of days*
+    as the old one, so a 91-day deposit renews for 91 days. That default is the
+    whole point of measuring in days: the old rule rounded the span to whole
+    years and floored it at one, so every rollover became a 365-day term and a
+    three-month deposit silently turned into a year. */
+export function rolloverTerm(
+  term: Term,
+  basis: RolloverBasis,
+  on: string,
+  paid = 0,
+  days?: number,
+): RolloverResult {
   const split = redeemSplit(term, paid);
-  const interest = basis === 'principal+interest' ? split.interest : 0;
-  const payout = basis === 'principal+interest' ? 0 : Math.max(0, split.interest);
+  // What each basis does with the two halves of the split:
+  //
+  // - `principal+interest` rolls it all on, so nothing is paid out.
+  // - `principal` rolls the user's own money and pays the gain out.
+  // - `interest` rolls the gain and pays the principal out — the deposit keeps
+  //   working while the saver takes what it earned.
+  //
+  // A term that lost money has negative interest, and rolling a negative amount
+  // is not a thing: `interest` therefore rolls nothing and pays the principal
+  // out, and `principal` floors its payout at zero, because a rollover cannot
+  // conjure the loss back.
+  const rollsInterest = basis === 'principal+interest' || basis === 'interest';
+  const interest = rollsInterest ? split.interest : 0;
+  const payout = basis === 'principal+interest'
+    ? 0
+    : basis === 'interest'
+      ? split.principal
+      : Math.max(0, split.interest);
   // The new term carries what is left of the face value once anything already
   // paid to cash is set aside, less whatever is paid out now. That keeps the
   // invariant `payout + principal = faceValue - paid`, which is what stops a
   // rollover from moving net worth.
   const principal = split.total - payout;
-  // The new term runs the same span as the old one — a 1-year deposit rolls into
-  // another 1-year deposit — measured on the calendar from the rollover day.
-  const years = Math.max(1, Math.round((daysBetween(term.start, term.maturity) ?? 365) / 365));
+  // Two different lengths, and they are deliberately not the same arithmetic:
+  //
+  // - **A length the user chose** (91, 182, 365, a custom count) is literal. The
+  //   chip says "365 days", so the new term ends exactly 365 days later, even
+  //   when that lands a day before the calendar anniversary.
+  // - **No choice** means "the same as the old term", and that one keeps the
+  //   calendar anniversary: a term maturing 1 March rolls to 1 March, not to 29
+  //   February, because 2028 is a leap year and +365 days would drift the
+  //   anniversary by a day a year. A sub-year term has no anniversary to keep, so
+  //   it repeats its own span in days.
+  const span = daysBetween(term.start, term.maturity);
   const start = on;
-  const maturity = addYears(start, years);
+  let maturity: string;
+  if (days !== undefined && Number.isFinite(days) && days > 0) {
+    maturity = addDaysIso(start, Math.round(days));
+  } else if (span !== undefined && span > 0 && span >= 365) {
+    maturity = addYears(start, Math.max(1, Math.round(span / 365)));
+  } else {
+    maturity = addDaysIso(start, span && span > 0 ? span : 365);
+  }
   return { principal, payout, start, maturity, interest };
+}
+
+/** One chain of terms: a deposit bought outright, then every term it rolled
+    into, in the order they ran.
+
+    A rollover creates a new holding, so a deposit renewed three times is four
+    rows that share nothing but a pair of links (`rolledInto` forward,
+    `rolledFrom` back). Listed flat, they read as four unrelated products and the
+    history of the money is invisible. This groups them so the screen can show
+    one card per chain: what is running now, and the records beneath it.
+
+    The chain is walked from its **head** — the term with no `rolledFrom`, which
+    is the one bought outright — through `rolledInto`, so the order is the order
+    the money moved. A chain with a broken link (a rollover whose successor was
+    deleted) stops there rather than looping; a term whose head cannot be found
+    starts a chain of its own rather than vanishing from the list.
+
+    `active` is the term the money is in now: the last one that is neither
+    redeemed nor rolled over. It is undefined when the whole chain is closed, so
+    the card can say the chain has ended rather than pretending one is running. */
+/** A holding that carries a fixed term. The chain is made of these, not of bare
+    `Term`s, because the screen needs the id to open one. */
+export interface TermHolding {
+  id: string;
+  term: Term;
+}
+
+export interface TermChain {
+  /** Every term in the chain, oldest first. */
+  terms: TermHolding[];
+  /** The term running now, if any. */
+  active?: TermHolding;
+  /** The terms that have finished, newest first — the records beneath ACTIVE. */
+  matured: TermHolding[];
+}
+
+/** Group term holdings into chains. A holding without a `term` is ignored: this
+    is about fixed terms, and a stock has no chain to walk.
+
+    The ids are the holdings' — a term itself carries no id, because it is a
+    field of the holding that holds it. */
+export function termChains(holdings: readonly { id: string; term?: Term }[]): TermChain[] {
+  const withTerm = holdings.filter((h): h is { id: string; term: Term } => Boolean(h.term));
+  const byId = new Map<string, { id: string; term: Term }>();
+  for (const h of withTerm) byId.set(h.id, h);
+
+  const nextOf = (h: { id: string; term: Term }) => (h.term.rolledInto ? byId.get(h.term.rolledInto) : undefined);
+
+  // A term is a head when it was not rolled from anything we still hold. A link
+  // to a term that is gone leaves it a head, so a deleted successor cannot lose
+  // the survivor.
+  const heads = withTerm.filter((h) => !h.term.rolledFrom || !byId.has(h.term.rolledFrom));
+
+  return heads.map((head) => {
+    const chain: { id: string; term: Term }[] = [];
+    const seen = new Set<string>();
+    let cur: { id: string; term: Term } | undefined = head;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      chain.push(cur);
+      cur = nextOf(cur);
+    }
+    const open = chain.filter((h) => !h.term.redeemed && !h.term.rolledInto);
+    const active = open.length ? open[open.length - 1] : undefined;
+    const matured = chain.filter((h) => h !== active).reverse();
+    return { terms: chain, active, matured };
+  });
+}
+
+/** The rows a term list should show: one per chain, not one per term.
+
+    A deposit renewed twice is three holdings, and listing all three says the
+    user holds three deposits when they hold one that has been renewed. This
+    collapses each chain to the term the money is in now — the active one — or,
+    when the chain has ended, its most recent record, so a closed chain is still
+    visible and can be opened to see what happened to it.
+
+    Non-term holdings pass through untouched and in their original order, so a
+    mixed list keeps its shape. The representative keeps the chain's *original*
+    position, so collapsing does not reshuffle the list around it. */
+export function termListRows<T extends { id: string; term?: Term }>(holdings: readonly T[]): T[] {
+  const chains = termChains(holdings);
+  const representative = new Map<string, string>();
+  for (const c of chains) {
+    const shown = c.active ?? c.matured[0];
+    for (const h of c.terms) representative.set(h.id, shown.id);
+  }
+  const emitted = new Set<string>();
+  const out: T[] = [];
+  for (const h of holdings) {
+    if (!h.term) {
+      out.push(h);
+      continue;
+    }
+    const shown = representative.get(h.id) ?? h.id;
+    if (emitted.has(shown)) continue;
+    emitted.add(shown);
+    const row = holdings.find((x) => x.id === shown);
+    if (row) out.push(row);
+  }
+  return out;
 }

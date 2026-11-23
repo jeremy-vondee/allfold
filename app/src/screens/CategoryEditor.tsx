@@ -31,6 +31,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 
@@ -151,8 +152,14 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
           : 'Categories group transactions, and budgets are set against them.'
       }
     >
-      <Field label="Name">
-        <TextField value={name} onChangeText={setName} placeholder="e.g. Coffee" autoFocus={!existing} />
+      <Field label="Name" error={errorFor(error, 'name')}>
+        <TextField
+          value={name}
+          onChangeText={setName}
+          placeholder="e.g. Coffee"
+          autoFocus={!existing}
+          invalid={Boolean(errorFor(error, 'name'))}
+        />
       </Field>
 
       <Field label="Icon">

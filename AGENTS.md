@@ -920,6 +920,14 @@ These have all bitten. Each cost real debugging time.
 
 ### UI and layout
 
+- **A date wheel commits a row only when it has actually settled on one.** Rounding
+  a scroll offset to the nearest row looks harmless and is not: on the web
+  `snapToInterval` is only partly honoured, so a light nudge leaves the wheel a few
+  pixels off a boundary, and rounding that silently wrote the neighbouring date.
+  With nothing chosen in the field, a glance at the wheel produced a date nobody
+  picked. `settledWheelIndex` (`logic/wheel.ts`) answers `null` unless the offset
+  is within a quarter row of a boundary, and `Wheel` leaves the value alone then.
+  Do not go back to `Math.round(y / row)` in the component.
 - **`accessibilityRole` must be a value React Native accepts *natively*; a
   web-only role crashes Android.** The prop is typed `| string`, so `tsc` never
   objects, and React Native Web silently ignores an unknown role — so the web
@@ -1096,6 +1104,22 @@ These have all bitten. Each cost real debugging time.
   the tap's own scroll events pass through a real slot on the way and clear it,
   so every tap measured as a swipe. Measured after the fix: arrival 328 ms, snap
   396 ms (was 328 → 605).
+- **A refusal must mark the box, and a disabled Save must say why.** A save
+  that refuses showed one `Notice` at the foot of a sheet that can be several
+  screens tall, so the user had to work out which of a dozen inputs it meant;
+  a save gated on validity showed a greyed button and nothing else. Both are
+  the same dead end. `logic/fieldError.ts` reads the field back out of the
+  refusal sentence (`fieldFor` / `errorFor`), and every editor passes its
+  `error` through it so the label, the reason under the control and the input's
+  border come from the one string. `Button` takes an optional `hint`, drawn
+  only while `disabled`, and a validity-gated form names the missing thing.
+  **A message about a record that is gone is not a field error** — "That account
+  no longer exists." is tested *before* the field patterns, or it would paint a
+  box the user cannot fix. Short patterns need word boundaries: `fee` matched
+  the name "Coffee". A test reads every `fail(` message out of `mutate.ts`, so
+  a new "Enter the …" with no home fails the suite. **Do not reintroduce a
+  second local `Button`** — `AddSheet` had a copy identical to the shared one,
+  so the commonest path could not have shown a hint.
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
@@ -1348,6 +1372,44 @@ Consequences built to:
   corrected back to the current rate simply replaces the rate with no schedule
   left behind. Do not go back to recomputing the whole span at the current rate:
   that rewrites posted history, which is the bug this fixes.
+- **A rollover is a new contract, so a new rate is written to the new term
+  only.** `rolloverTermInto` takes `opts.rate`; when the user gives one it lands
+  on the fresh holding and the old term keeps the rate it earned at. Absent, the
+  old rate carries over — the common renewal, where the bank renewed the same
+  product. Both are one code path (`carriedRate`/`nextRate`), so the face value
+  and the stored rate cannot disagree. Writing the new rate back onto the closed
+  term would restate interest that was already posted — the same class of bug as
+  the rate-change rule above, one record over.
+- **A rollover cannot be dated in the future.** `opts.asOf` is the store's day
+  (`ymd(data.today)`), and a date after it is refused. The mutation stays
+  clock-free, so a caller with no `asOf` keeps the old behaviour; the screen is
+  what supplies it. The date field also carries `maxDate`, so the picker cannot
+  offer a day the guard would reject — the guard is the enforcement, the picker
+  the courtesy.
+- **A closed term still shows a card.** The maturity card renders only while the
+  term is open, so redeeming used to make the card vanish with no record that
+  anything had happened — the money moved and the screen looked untouched.
+  `ClosedTermCard` now stands in its place: REDEEMED with the day, or ROLLED OVER
+  with a way into the term that carries the money on. A card that disappears
+  after a money-moving action reads as a failed tap.
+- **Cancel is a red outline, not a red fill.** `Button`'s `dangerOutline`
+  variant fills with the surface and colours only the border and the ink, so the
+  way out reads as the way out rather than as a second destructive action. It is
+  also sized to its own label (`paddingHorizontal`) while the action beside it
+  takes `flex: 1` — the cancel should never be the wider of the two.
+- **A date wheel inside a card takes `compact`, and every row measurement must
+  come from that one number.** The maturity card is several blocks down a
+  holding screen, so a full-height wheel there pushed the buttons that act on the
+  date off the bottom of the phone. `DateField`'s `compact` drops the row from 34
+  to 28px and `Wheel` takes `rowH`; the snap interval, the scroll offset, the
+  content padding, the row height **and the centre band** all read it. The band
+  used to be placed by a hard-coded `top: WHEEL_ROW + 20`, which silently stops
+  matching the moment the row changes — a compact wheel would then draw its rules
+  across the wrong row. Measured after: wheel 84px (3 × 28), band at top 28 with
+  height 28, and a 5px nudge still commits nothing (`settledWheelIndex` takes the
+  row as an argument, so the blank-state guard works at any row height). Sheet
+  pickers keep the default; only a picker that opens inside a card already on
+  screen is compact.
 
 ### Logo and icons
 
@@ -1905,6 +1967,28 @@ books a year's interest in the month the user got round to it.
 **Anniversaries are calendar years, not +365 days.** `addYears` keeps the day of
 the month and clamps 29 February to the 28th, so a 1 March deposit rolls to
 1 March and a leap-day deposit does not drift.
+
+**A rollover chip is a day count, and the term's own length is not repeated.**
+The lengths are days because the interest is worked out in days, so a chip that
+said "1 year" would name a different figure from the 365 the money is calculated
+on — and beside a 365-day term it read as a second product. `rolloverChoices`
+leads with the term's own length only when it is not already one of the fixed
+choices, so a 365-day deposit offers 91/182/365 once each rather than "Same
+(1 year)" plus "1 year".
+
+**Three bases, because a saver may want the gain and not the deposit.**
+`RolloverBasis` is `principal+interest` (all of it compounds), `principal` (the
+user's own money rolls, the interest is paid out) and `interest` (the gain rolls,
+the principal comes back to the account). Every basis keeps
+`payout + principal = faceValue - paid`, so a rollover never moves net worth. A
+term that earned nothing has no gain to roll, and the mutation refuses it by name
+rather than rolling zero.
+
+**The demo names every term by its length in days**, through the same
+`termDaysName` a rollover uses. "1-year Fixed Deposit" and "6-month Treasury
+Bill" were the only two named in months, and the matured one was named
+"Maturing Fixed Deposit" — a state, not a product — so the Invest list showed two
+naming schemes at once and two deposits that looked like one.
 
 The UI is `MaturityCard` on `HoldingScreen`, which appears only once the term has
 matured and asks before acting — both actions move real cash. `AccountScreen`

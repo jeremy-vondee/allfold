@@ -14,6 +14,7 @@
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
+import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
@@ -91,17 +92,24 @@ export function PlannedEditor({ id }: { id?: string }) {
         />
       </Field>
 
-      <Field label="Payee">
+      <Field label="Payee" error={errorFor(error, 'name')}>
         <TextField
           value={payee}
           onChangeText={setPayee}
           placeholder={kind === 'Expense' ? 'e.g. Rent' : 'e.g. Salary'}
           autoFocus={!existing}
+          invalid={Boolean(errorFor(error, 'name'))}
         />
       </Field>
 
-      <Field label="Amount">
-        <TextField value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" />
+      <Field label="Amount" error={errorFor(error, 'amount')}>
+        <TextField
+          value={amount}
+          onChangeText={setAmount}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+          invalid={Boolean(errorFor(error, 'amount'))}
+        />
       </Field>
 
       <Field label="Currency">
@@ -117,8 +125,14 @@ export function PlannedEditor({ id }: { id?: string }) {
 
       <CategoryField categories={app.data.categories} value={cat} onChange={setCat} />
 
-      <Field label="Next due">
-        <TextField value={next} onChangeText={setNext} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+      <Field label="Next due" error={errorFor(error, 'date')}>
+        <TextField
+          value={next}
+          onChangeText={setNext}
+          placeholder="YYYY-MM-DD"
+          autoCapitalize="none"
+          invalid={Boolean(errorFor(error, 'date'))}
+        />
       </Field>
 
       <Field label="Repeats">
@@ -140,7 +154,18 @@ export function PlannedEditor({ id }: { id?: string }) {
 
       {error ? <Notice message={error} /> : null}
 
-      <Button label={existing ? 'Save changes' : 'Add payment'} onPress={save} disabled={!valid} />
+      <Button
+        label={existing ? 'Save changes' : 'Add payment'}
+        onPress={save}
+        disabled={!valid}
+        hint={
+          valid
+            ? undefined
+            : !payee.trim()
+              ? 'Name who is paid.'
+              : 'Enter an amount greater than zero.'
+        }
+      />
       {existing ? <DeleteButton label="Delete payment" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>

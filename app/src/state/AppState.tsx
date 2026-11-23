@@ -279,7 +279,10 @@ interface AppState {
   /** Fixed-term maturity: cash a matured term back into its account, or roll it
       into a new one. */
   redeemTerm: (id: string, date: string) => Result;
-  rolloverTermInto: (id: string, date: string, basis: RolloverBasis) => Result;
+  /** `rate` is a rate the user renewed at; omitted, the old rate carries over. */
+  /** Roll a matured term into a new one. `days` is the length the user chose for
+      the new term; omitted repeats the old term's own length. */
+  rolloverTermInto: (id: string, date: string, basis: RolloverBasis, rate?: number, days?: number) => Result;
 
   /** Savings goals: an amount to reach by a date, topped up over time. */
   addGoal: (input: GoalInput) => Result;
@@ -916,7 +919,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     editInvoice: (id, patch) => apply((d) => editInvoiceOp(d, id, patch)),
     settleInvoice: (id, date) => apply((d) => settleInvoiceOp(d, id, date)),
     redeemTerm: (id, date) => apply((d) => redeemTermOp(d, id, date)),
-    rolloverTermInto: (id, date, basis) => apply((d) => rolloverTermIntoOp(d, id, date, basis)),
+    rolloverTermInto: (id, date, basis, rate, days) =>
+      apply((d) => rolloverTermIntoOp(d, id, date, basis, { asOf: ymd(data.today), rate, days })),
     deleteInvoice: (id) => apply((d) => deleteInvoiceOp(d, id)),
 
     addGoal: (input) => apply((d) => addGoalOp(d, input)),

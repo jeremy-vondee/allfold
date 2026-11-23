@@ -18,6 +18,7 @@
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
+import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
@@ -99,16 +100,28 @@ export function GoalEditor({ id }: { id?: string }) {
       title={existing ? 'Edit goal' : 'Add goal'}
       subtitle="An amount to save by a date. The app works out what to put in each month."
     >
-      <Field label="Name">
-        <TextField value={name} onChangeText={setName} placeholder="e.g. Emergency fund" autoFocus={!existing} />
+      <Field label="Name" error={errorFor(error, 'name')}>
+        <TextField
+          value={name}
+          onChangeText={setName}
+          placeholder="e.g. Emergency fund"
+          autoFocus={!existing}
+          invalid={Boolean(errorFor(error, 'name'))}
+        />
       </Field>
 
       <Field label="Icon">
         <IconPicker value={emoji} onChange={setEmoji} suggested={GOAL_ICONS} />
       </Field>
 
-      <Field label="Target amount">
-        <TextField value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="0.00" />
+      <Field label="Target amount" error={errorFor(error, 'amount')}>
+        <TextField
+          value={target}
+          onChangeText={setTarget}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+          invalid={Boolean(errorFor(error, 'amount'))}
+        />
       </Field>
 
       <Field label="Currency">
@@ -122,8 +135,14 @@ export function GoalEditor({ id }: { id?: string }) {
         />
       </Field>
 
-      <Field label="Target date">
-        <DateField value={due} onChange={setDue} accessibilityLabel="Target date" maxYear={app.data.today.getFullYear() + 30} />
+      <Field label="Target date" error={errorFor(error, 'date')}>
+        <DateField
+          value={due}
+          onChange={setDue}
+          accessibilityLabel="Target date"
+          maxYear={app.data.today.getFullYear() + 30}
+          invalid={Boolean(errorFor(error, 'date'))}
+        />
       </Field>
 
       <Field label="Note (optional)">
@@ -140,7 +159,20 @@ export function GoalEditor({ id }: { id?: string }) {
 
       {error ? <Notice message={error} /> : null}
 
-      <Button label={existing ? 'Save changes' : 'Add goal'} onPress={save} disabled={!valid} />
+      <Button
+        label={existing ? 'Save changes' : 'Add goal'}
+        onPress={save}
+        disabled={!valid}
+        hint={
+          valid
+            ? undefined
+            : !name.trim()
+              ? 'Give the goal a name.'
+              : !validTarget
+                ? 'Enter a target amount greater than zero.'
+                : 'Pick a target date.'
+        }
+      />
       {existing ? <DeleteButton label="Delete goal" onConfirm={remove} /> : null}
       <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
     </Sheet>

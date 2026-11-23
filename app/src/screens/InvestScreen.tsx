@@ -24,6 +24,7 @@ import { Avatar, CappedList, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLa
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
+import { termListRows } from '../logic/mature';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
@@ -58,7 +59,10 @@ export function InvestScreen() {
 
   // The list, grouped by what each holding is. The order is by value, so the
   // largest exposure leads, and every holding lands in the group for its kind.
-  const groups = holdingsByKind(data);
+  // A chain of renewed terms is one product, so it is one row: the term the
+  // money is in now. Listing every term in the chain said the user held three
+  // deposits when they held one that had been renewed twice.
+  const groups = holdingsByKind({ ...data, holdings: termListRows(data.holdings) });
 
   // A holding needs an investment account, and an account needs a wallet. On a
   // fresh install there are none of either, so a plain "Add a holding" button

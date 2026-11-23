@@ -135,9 +135,15 @@ export const HOLDINGS: Holding[] = [
   // a quantity in any meaningful sense; the position is a single unit whose
   // value accrues from the terms. The deposit carries a stated rate; the bill
   // carries only its money and dates, and its yield is worked out from those.
-  { id: 'h14', accountId: 'a_stocks', kind: 'Fixed deposit', symbol: 'FD-1Y', name: '1-year Fixed Deposit', qty: 1, avg: 10000, price: 10000, currency: 'GBP',
-    term: { principal: 10000, faceValue: 10450, start: '2026-03-01', maturity: '2027-03-01', rate: 4.5 } },
-  { id: 'h15', accountId: 'a_us', kind: 'Treasury bill', symbol: 'T-BILL-6M', name: '6-month Treasury Bill', qty: 1, avg: 4900, price: 4900, currency: 'USD',
+  // Named by their length in days, the same way a rollover names the term it
+  // creates (`termDaysName`). "1-year" and "6-month" were the only two terms
+  // named in months, so the list read as two naming schemes at once — and
+  // "Maturing Fixed Deposit" below named a *state* rather than a product. The
+  // two deposits are also different lengths now (273 and 365 days) so the list
+  // does not show two identically-named rows.
+  { id: 'h14', accountId: 'a_stocks', kind: 'Fixed deposit', symbol: 'FD-273', name: '273 day Fixed deposit', qty: 1, avg: 10000, price: 10336.58, currency: 'GBP',
+    term: { principal: 10000, faceValue: 10336.58, start: '2026-03-01', maturity: '2026-11-29', rate: 4.5 } },
+  { id: 'h15', accountId: 'a_us', kind: 'Treasury bill', symbol: 'T-BILL-182', name: '182 day Treasury bill', qty: 1, avg: 4900, price: 4900, currency: 'USD',
     term: { principal: 4900, faceValue: 5000, start: '2026-08-01', maturity: '2027-02-01' } },
   // A third term, and the only one that has **matured**, so a fresh install
   // shows the redemption card without the user having to wait a year to see it.
@@ -145,7 +151,7 @@ export const HOLDINGS: Holding[] = [
   // a real user is in when they open the app to the notification. Left
   // unredeemed on purpose: the demo must not pre-empt the decision the feature
   // exists to ask for.
-  { id: 'h16', accountId: 'a_stocks', kind: 'Fixed deposit', symbol: 'FD-MAT', name: 'Maturing Fixed Deposit', qty: 1, avg: 5000, price: 5000, currency: 'GBP',
+  { id: 'h16', accountId: 'a_stocks', kind: 'Fixed deposit', symbol: 'FD-365', name: '365 day Fixed deposit', qty: 1, avg: 5000, price: 5000, currency: 'GBP',
     term: { principal: 5000, faceValue: 5212.5, start: '2025-10-30', maturity: '2026-10-30', rate: 4.25 } },
 ];
 

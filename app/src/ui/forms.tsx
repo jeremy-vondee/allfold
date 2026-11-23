@@ -29,7 +29,8 @@ import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
 import { parseYmd, ymd } from '../logic/finance';
-import { clampWheelDay, wheelDays, wheelYears } from '../logic/wheel';
+import { clampWheelDay, settledWheelIndex, wheelDays, wheelYears } from '../logic/wheel';
+import { claimsSheetDrag } from '../logic/gesture';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
 import type { Category } from '../types';
@@ -246,16 +247,43 @@ export function Sheet({
   );
 }
 
-export function Field({ label, action, children }: { label: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Field({
+  label,
+  action,
+  error,
+  children,
+}: {
+  label: string;
+  action?: React.ReactNode;
+  /** Why this field was refused, said under the control. The label turns red
+      with it, so the reason and the field it belongs to cannot be read apart.
+      A field is never marked on its own account — the form decides, because
+      only the form knows what the mutation refused. */
+  error?: string;
+  children: React.ReactNode;
+}) {
   const { palette: p } = useTheme();
   return (
     <View style={s.field}>
       <View style={s.fieldHead}>
-        <Text style={[s.fieldLabel, { color: p.text2 }]}>{label}</Text>
+        <Text style={[s.fieldLabel, { color: error ? p.neg : p.text2 }]}>{label}</Text>
         {action}
       </View>
+      {error ? <FieldError message={error} /> : null}
       {children}
     </View>
+  );
+}
+
+/** The reason under a field. Announced to a screen reader as an alert, because a
+    refused save that only changes a border is silent to someone not looking at
+    it. */
+function FieldError({ message }: { message: string }) {
+  const { palette: p } = useTheme();
+  return (
+    <Text accessibilityRole="alert" style={[s.fieldError, { color: p.neg }]}>
+      {message}
+    </Text>
   );
 }
 
@@ -335,6 +363,7 @@ export function TextField({
   autoFocus,
   multiline,
   secureTextEntry,
+  invalid,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -348,6 +377,9 @@ export function TextField({
       Grows to a few lines and top-aligns the text, rather than the single-line
       height every other field uses. */
   multiline?: boolean;
+  /** Draws the control in the error colour. The reason itself belongs to the
+      `Field` around it, so the border and the sentence are set from one place. */
+  invalid?: boolean;
 }) {
   const { palette: p } = useTheme();
   // Only 'words' (the default for a text field) is title-cased here. The old
@@ -372,7 +404,8 @@ export function TextField({
       numberOfLines={multiline ? 3 : undefined}
       style={[
         s.input,
-        { color: p.text, backgroundColor: p.surface2, borderColor: p.border },
+        { color: p.text, backgroundColor: p.surface2, borderColor: invalid ? p.neg : p.border },
+        invalid ? s.inputInvalid : null,
         multiline ? s.inputMultiline : null,
       ]}
     />
@@ -518,6 +551,7 @@ export function ListPicker({
   placeholder,
   searchPlaceholder = 'Search',
   accessibilityLabel,
+  invalid,
 }: {
   options: readonly ListOption[];
   value: string;
@@ -525,6 +559,9 @@ export function ListPicker({
   placeholder: string;
   searchPlaceholder?: string;
   accessibilityLabel?: string;
+  /** Draws the trigger in the error colour. The reason belongs to the `Field`
+      around it — a picker is as capable of being unanswered as a text box. */
+  invalid?: boolean;
 }) {
   const { palette: p } = useTheme();
   const [open, setOpen] = useState(false);
@@ -546,7 +583,11 @@ export function ListPicker({
         onPress={() => setOpen((v) => !v)}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? placeholder}
-        style={[s.pickerTrigger, { backgroundColor: p.surface2, borderColor: p.border }]}
+        style={[
+          s.pickerTrigger,
+          { backgroundColor: p.surface2, borderColor: invalid ? p.neg : p.border },
+          invalid ? s.inputInvalid : null,
+        ]}
       >
         <Text style={s.pickerValue}>{chosen?.lead ?? '▫️'}</Text>
         <Text
@@ -643,6 +684,16 @@ export function ListPicker({
     wheel always settles on a whole entry. */
 const WHEEL_ROW = 34;
 
+/** The compact wheel's row height. The maturity card already sits several blocks
+    down a holding screen, so a full-height wheel there pushes the buttons that
+    act on the date off the bottom of the phone. Three rows is still a wheel —
+    the chosen date and one either side — and it saves 60px. */
+const COMPACT_ROW = 28;
+
+/** The wheel's column heading ("Day", "Month", "Year"), so the centre band can
+    be placed from the row height rather than a hard-coded offset. */
+const WHEEL_LABEL_H = 20;
+
 /** Month names for the middle wheel, short enough to sit in a narrow column. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -654,6 +705,9 @@ export function DateField({
   minYear,
   maxYear,
   maxDate,
+  minDate,
+  invalid,
+  compact,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -665,14 +719,31 @@ export function DateField({
       passes a later one. */
   maxYear?: number;
   maxDate?: string;
+  /** The earliest date the picker offers. A rollover cannot land before the term
+      it replaces, so the year wheel stops there rather than letting the user walk
+      into a span that will be refused on save. */
+  minDate?: string;
+  /** Draws the control in the error colour. The reason belongs to the `Field`
+      around it. */
+  invalid?: boolean;
+  /** A shorter wheel, for a picker that sits inside a card already on screen
+      rather than in a sheet of its own. The maturity card is the case: it is
+      several blocks down a holding screen, so a full-height wheel pushes the
+      buttons that act on it off the bottom. One row either side of the centre
+      is still enough to see the neighbours and turn the wheel. */
+  compact?: boolean;
 }) {
   const { palette: p } = useTheme();
   const [open, setOpen] = useState(false);
+  const rowH = compact ? COMPACT_ROW : WHEEL_ROW;
 
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const selected = valid ? parseYmd(value) : null;
   const today = new Date();
-  const first = minYear ?? 1970;
+  // A `minDate` caps the picker at the other end, for the same reason `maxDate`
+  // does: a wheel that can reach a span the save will refuse is a dead end.
+  const minDateYear = minDate ? Number(minDate.slice(0, 4)) : undefined;
+  const first = Math.max(minYear ?? 1970, minDateYear ?? 0);
   // A `maxDate` caps the whole picker, not just the day column: with it set the
   // year wheel stops at that date's year, so a past-only field cannot be walked
   // into the future and then found holding a day that is not allowed.
@@ -730,7 +801,11 @@ export function DateField({
         onPress={openPanel}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? placeholder}
-        style={[s.pickerTrigger, { backgroundColor: p.surface2, borderColor: p.border }]}
+        style={[
+          s.pickerTrigger,
+          { backgroundColor: p.surface2, borderColor: invalid ? p.neg : p.border },
+          invalid ? s.inputInvalid : null,
+        ]}
       >
         <Text style={s.pickerValue}>📅</Text>
         <Text style={[s.pickerHint, { color: value ? p.text : p.text3 }]} numberOfLines={1}>
@@ -746,13 +821,20 @@ export function DateField({
               picked in, and it removes the drill-down's three taps — a tap to
               open, a year, a month, a day — for one scroll. */}
           <View style={s.wheelRow}>
-            <View pointerEvents="none" style={[s.wheelBand, { borderColor: p.accent }]} />
+            <View
+              pointerEvents="none"
+              style={[
+                s.wheelBand,
+                { borderColor: p.accent, top: rowH + WHEEL_LABEL_H, height: rowH },
+              ]}
+            />
             <Wheel
               label="Day"
               items={days.map((d) => ({ value: d, text: String(d) }))}
               selected={day}
               onSelect={pickDay}
               flex={1}
+              rowH={rowH}
             />
             <Wheel
               label="Month"
@@ -760,6 +842,7 @@ export function DateField({
               selected={month}
               onSelect={pickMonth}
               flex={1.5}
+              rowH={rowH}
             />
             <Wheel
               label="Year"
@@ -767,10 +850,12 @@ export function DateField({
               selected={year}
               onSelect={pickYear}
               flex={1}
+              rowH={rowH}
             />
           </View>
           <Text style={[s.wheelHint, { color: p.text2 }]}>
             {value ? `Chosen: ${value}` : 'Scroll to a date, then tap Done.'}
+            {minDate ? ` · not earlier than ${minDate}` : ''}
             {maxDate ? ` · not later than ${maxDate}` : ''}
           </Text>
           <Button label="Done" onPress={() => setOpen(false)} />
@@ -795,12 +880,14 @@ function Wheel<T extends number>({
   onSelect,
   label,
   flex,
+  rowH = WHEEL_ROW,
 }: {
   items: { value: T; text: string }[];
   selected: T;
   onSelect: (v: T) => void;
   label: string;
   flex: number;
+  rowH?: number;
 }) {
   const { palette: p } = useTheme();
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -809,16 +896,20 @@ function Wheel<T extends number>({
   // Scroll to the chosen row when the panel opens, so the wheel rests on the
   // date in the field rather than always at the top.
   React.useEffect(() => {
-    ref.current?.scrollTo({ y: index * WHEEL_ROW, animated: false });
+    ref.current?.scrollTo({ y: index * rowH, animated: false });
     // Only on mount: re-running on every `index` change would fight the user's
     // own scrolling as they turn the wheel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const settle = (y: number) => {
-    const i = Math.round(y / WHEEL_ROW);
-    const clamped = Math.min(items.length - 1, Math.max(0, i));
-    const item = items[clamped];
+    // A light nudge that has not reached a boundary is not a turn: rounding it
+    // to the nearest row committed a neighbouring value the user never chose,
+    // which is how a glance at an empty field wrote a date. `settledWheelIndex`
+    // answers null for that case and the wheel is left alone.
+    const i = settledWheelIndex(y, rowH, items.length);
+    if (i === null) return;
+    const item = items[i];
     if (item && item.value !== selected) onSelect(item.value);
   };
 
@@ -829,14 +920,14 @@ function Wheel<T extends number>({
       </Text>
       <ScrollView
         ref={ref}
-        style={s.wheel}
+        style={[s.wheel, { height: rowH * 3 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        snapToInterval={WHEEL_ROW}
+        snapToInterval={rowH}
         decelerationRate="fast"
         onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
         onScrollEndDrag={(e) => settle(e.nativeEvent.contentOffset.y)}
-        contentContainerStyle={{ paddingVertical: WHEEL_ROW }}
+        contentContainerStyle={{ paddingVertical: rowH }}
       >
         {items.map((item) => {
           const on = item.value === selected;
@@ -847,7 +938,7 @@ function Wheel<T extends number>({
               accessibilityRole="button"
               accessibilityLabel={`${label} ${item.text}`}
               accessibilityState={{ selected: on }}
-              style={s.wheelItem}
+              style={[s.wheelItem, { height: rowH }]}
             >
               <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
                 {item.text}
@@ -1007,12 +1098,18 @@ export function Button({
   onPress,
   variant = 'primary',
   disabled,
+  hint,
   style,
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'ghost' | 'danger' | 'dangerOutline';
   disabled?: boolean;
+  /** What the form is still waiting for, shown under the button while it is
+      disabled. A greyed Save with no reason is a dead end: the user can see
+      they cannot save but not what to fix. Read only while `disabled`, so the
+      sentence cannot outlive the state that made it true. */
+  hint?: string;
   /** Layout only — a button that must share a row or sit outside a sheet. The
       colours, height and press behaviour stay the component's, so one button
       looks the same wherever it is used. */
@@ -1020,17 +1117,25 @@ export function Button({
 }) {
   const { palette: p } = useTheme();
   const bg = variant === 'primary' ? p.accent : variant === 'danger' ? p.neg : p.surface2;
-  const ink = variant === 'ghost' ? p.text : p.accentInk;
+  // An outline reads as the way out rather than as a second action: the fill
+  // stays the surface, and only the border and the ink carry the colour.
+  const ink = variant === 'ghost' ? p.text : variant === 'dangerOutline' ? p.neg : p.accentInk;
+  const border = variant === 'dangerOutline' ? p.neg : p.border;
   return (
+    <>
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
-      style={[s.btn, { backgroundColor: bg, borderColor: p.border }, disabled && s.btnDisabled, style]}
+      style={[s.btn, { backgroundColor: bg, borderColor: border }, disabled && s.btnDisabled, style]}
     >
       <Text style={{ color: ink, fontSize: type.body, fontFamily: font.bold }}>{label}</Text>
     </Pressable>
+    {disabled && hint ? (
+      <Text style={[s.btnHint, { color: p.text2 }]}>{hint}</Text>
+    ) : null}
+    </>
   );
 }
 
@@ -1100,6 +1205,7 @@ const s = StyleSheet.create({
   field: { marginBottom: 14 },
   fieldHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
+  fieldError: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
   fieldLink: { fontSize: type.body, fontFamily: font.bold, marginBottom: 8 },
   group: { marginBottom: 6 },
   groupLabel: {
@@ -1118,6 +1224,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     fontSize: type.body,
   },
+  inputInvalid: { borderWidth: 2 },
   inputMultiline: {
     minHeight: metric.tap * 3,
     paddingTop: 10,
@@ -1165,13 +1272,13 @@ const s = StyleSheet.create({
   pickerEmpty: { fontSize: type.label, lineHeight: 18 },
   wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, position: 'relative' },
   /* The two rules that mark the chosen row. Drawn across the whole row and
-     ignored by touch, so the value under them is what a tap cannot disturb. */
+     ignored by touch, so the value under them is what a tap cannot disturb.
+     The top and height come from the wheel's row height at the call site —
+     `DateField` passes them, so a compact wheel's band stays on its row. */
   wheelBand: {
     position: 'absolute',
     left: 0,
     right: 0,
-    top: WHEEL_ROW + 20,
-    height: WHEEL_ROW,
     borderTopWidth: 1,
     borderBottomWidth: 1,
     borderRadius: metric.radiusSm,
@@ -1202,5 +1309,6 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
   btnDisabled: { opacity: 0.4 },
+  btnHint: { fontSize: type.small, marginTop: -4, marginBottom: 4, textAlign: 'center' },
   confirmRow: { flexDirection: 'row', gap: 8 },
 } as Record<string, ViewStyle | object>);

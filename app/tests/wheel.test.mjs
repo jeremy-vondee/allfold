@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clampWheelDay, wheelDays, wheelIndex, wheelYears } from '../src/logic/wheel.ts';
+import { clampWheelDay, settledWheelIndex, wheelDays, wheelIndex, wheelYears } from '../src/logic/wheel.ts';
 
 test('a month offers exactly the days it holds', () => {
   assert.equal(wheelDays(2026, 0).length, 31, 'January has 31');
@@ -44,4 +44,33 @@ test('a wheel rests on the chosen row, or the first when it is absent', () => {
   // A stored 31 with the month now showing 28 falls back to the top rather than
   // returning -1, which would scroll the wheel past its own content.
   assert.equal(wheelIndex(list, 31), 0);
+});
+
+test('a wheel resting on a row reports that row', () => {
+  assert.equal(settledWheelIndex(0, 34, 31), 0, 'the top row');
+  assert.equal(settledWheelIndex(34 * 5, 34, 31), 5);
+  // Native snaps, so an offset is normally an exact multiple of the row height.
+  assert.equal(settledWheelIndex(34 * 30, 34, 31), 30, 'the last row');
+});
+
+test('a light nudge that has not reached a boundary commits nothing', () => {
+  // The bug: rounding a few stray pixels to the nearest row silently committed
+  // the neighbour, so a glance at an empty field wrote a date nobody picked.
+  // Half a row is the furthest a nudge may travel without being a turn.
+  assert.equal(settledWheelIndex(34 * 5 + 12, 34, 31), null, 'a third of a row off');
+  assert.equal(settledWheelIndex(34 * 5 - 12, 34, 31), null, 'a third of a row short');
+  assert.equal(settledWheelIndex(17, 34, 31), null, 'exactly half a row is still ambiguous');
+  // A turn that lands just inside the tolerance counts.
+  assert.equal(settledWheelIndex(34 * 5 + 8, 34, 31), 5, 'a quarter row off is still a settle');
+});
+
+test('a wheel never reports a row past its ends', () => {
+  assert.equal(settledWheelIndex(-34, 34, 31), 0, 'above the first row clamps to it');
+  assert.equal(settledWheelIndex(34 * 99, 34, 31), 30, 'below the last row clamps to it');
+});
+
+test('nonsense offsets settle on nothing rather than a wrong row', () => {
+  assert.equal(settledWheelIndex(Number.NaN, 34, 31), null);
+  assert.equal(settledWheelIndex(100, 0, 31), null, 'a zero row height has no rows');
+  assert.equal(settledWheelIndex(100, 34, 0), null, 'an empty column has no rows');
 });
