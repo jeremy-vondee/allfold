@@ -680,7 +680,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
     // and in the mutation rather than clamped to a 1-day term.
     const chosenDays = days === CUSTOM ? customTermDays(date, customMaturity) : days ?? undefined;
     if (days === CUSTOM && chosenDays === undefined) {
-      setError('The new maturity has to be after the day it happened — pick a later date.');
+      setError('Pick a date after the day it happened.');
       return;
     }
     const r = ask === 'roll'
