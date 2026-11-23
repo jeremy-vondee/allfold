@@ -10,7 +10,10 @@ secrets.json
 credentials.json
 
 # --- dependencies ---
-node_modules/
+# No trailing slash: `node_modules/` ignores only a *directory*, so a symlink of
+# that name (what a worktree uses to borrow the main checkout's install) slipped
+# through and was committed as a blob pointing at an absolute path.
+node_modules
 .pnp
 .pnp.js
 jspm_packages/
