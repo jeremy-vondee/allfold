@@ -49,6 +49,29 @@
         flex: 1;
       }
     </style>
+    <!-- Reduced motion, for the one control the app does not draw itself.
+
+         The app's own transitions (the sheet rise, the screen fade, the card
+         press-scale) all read `useReducedMotion` and are dropped in JS. The
+         `Switch` is not ours: `react-native-web` builds it from two `div`s with a
+         hard-coded `transition-duration: 0.1s` on each, so its knob slides and
+         its track fades even when the user has asked the system for reduced
+         motion — the one animation that ignored the preference.
+
+         A JS fix cannot reach it: the transition lives in react-native-web's own
+         generated stylesheet, not on the elements' inline style. A CSS media
+         query can, and it is the right tool — the rule only has to say "when the
+         user has asked for reduced motion, that 0.1s is 0s". `:has(> [role=
+         "switch"])` selects the switch's wrapper (the only element with the
+         `role="switch"` input as a direct child) and `> div` is its track and
+         thumb, so nothing else on the page is touched. -->
+    <style id="reduced-motion">
+      @media (prefers-reduced-motion: reduce) {
+        :has(> [role='switch']) > div {
+          transition-duration: 0s !important;
+        }
+      }
+    </style>
   </head>
 
   <body>

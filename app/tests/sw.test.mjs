@@ -65,3 +65,15 @@ test('the worker does not duplicate the rate inversion', () => {
   assert.doesNotMatch(sw, /rates\.GBP/);
   assert.match(sw, /response\.text\(\)/, 'the worker stores the body, unparsed');
 });
+
+test('the page drops the Switch transition under reduced motion', () => {
+  // The app's own transitions read useReducedMotion and are dropped in JS, but
+  // the Switch is react-native-web's, with a hard-coded 0.1s CSS transition that
+  // JS cannot reach. The page's media query is the only thing that stops it
+  // animating when the user has asked for reduced motion, so pin that it is
+  // there and gated on the preference — a rename or a deletion silently
+  // reintroduces the one animation that ignores the setting.
+  assert.match(html, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(html, /:has\(> \[role='switch'\]\)\s*>\s*div/);
+  assert.match(html, /transition-duration:\s*0s\s*!important/);
+});
