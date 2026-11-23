@@ -23,6 +23,7 @@ import {
 } from '../logic/quotes';
 import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/dividends';
 import type { FinanceData } from '../logic/finance';
+import type { RolloverBasis } from '../logic/mature';
 import { chosenCurrencies, ymd } from '../logic/finance';
 import { noticesFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import { canNotify, deliver, notificationPermission, requestNotificationPermission, type Permission } from '../ui/notify';
@@ -53,6 +54,8 @@ import {
   restoreCategory as restoreCategoryOp, purgeCategory as purgeCategoryOp,
   setPieTargets as setPieTargetsOp,
   settleInvoice as settleInvoiceOp,
+  redeemTerm as redeemTermOp,
+  rolloverTermInto as rolloverTermIntoOp,
   setTransferToAmount as setTransferToAmountOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
@@ -272,6 +275,11 @@ interface AppState {
   /** Mark an invoice paid (`date` given) or owed again (`date` omitted). */
   settleInvoice: (id: string, date?: string) => Result;
   deleteInvoice: (id: string) => Result;
+
+  /** Fixed-term maturity: cash a matured term back into its account, or roll it
+      into a new one. */
+  redeemTerm: (id: string, date: string) => Result;
+  rolloverTermInto: (id: string, date: string, basis: RolloverBasis) => Result;
 
   /** Savings goals: an amount to reach by a date, topped up over time. */
   addGoal: (input: GoalInput) => Result;
@@ -907,6 +915,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     addInvoice: (input) => apply((d) => addInvoiceOp(d, input)),
     editInvoice: (id, patch) => apply((d) => editInvoiceOp(d, id, patch)),
     settleInvoice: (id, date) => apply((d) => settleInvoiceOp(d, id, date)),
+    redeemTerm: (id, date) => apply((d) => redeemTermOp(d, id, date)),
+    rolloverTermInto: (id, date, basis) => apply((d) => rolloverTermIntoOp(d, id, date, basis)),
     deleteInvoice: (id) => apply((d) => deleteInvoiceOp(d, id)),
 
     addGoal: (input) => apply((d) => addGoalOp(d, input)),

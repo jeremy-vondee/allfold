@@ -28,7 +28,8 @@ import { Chip, CappedList } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
-import { parseYmd, ymd, daysInMonth } from '../logic/finance';
+import { parseYmd, ymd } from '../logic/finance';
+import { clampWheelDay, wheelDays, wheelYears } from '../logic/wheel';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
 import type { Category } from '../types';
@@ -604,6 +605,14 @@ export function ListPicker({
 
    The chosen day is written back as `YYYY-MM-DD`, the one date format the rest of
    the app reads. */
+/** The height of one wheel row, in pixels. The snap interval and the row height
+    are the same number, so a scroll offset divides into a row exactly and the
+    wheel always settles on a whole entry. */
+const WHEEL_ROW = 34;
+
+/** Month names for the middle wheel, short enough to sit in a narrow column. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 export function DateField({
   value,
   onChange,
@@ -631,38 +640,55 @@ export function DateField({
   const selected = valid ? parseYmd(value) : null;
   const today = new Date();
   const first = minYear ?? 1970;
-  // A `maxDate` caps the whole picker, not just the day grid: with it set the
-  // year list stops at that date's year and the month grid stops at its month,
-  // so a past-only field cannot be walked into the future and then found empty.
+  // A `maxDate` caps the whole picker, not just the day column: with it set the
+  // year wheel stops at that date's year, so a past-only field cannot be walked
+  // into the future and then found holding a day that is not allowed.
   const maxDateYear = maxDate ? Number(maxDate.slice(0, 4)) : undefined;
-  const maxDateMonth = maxDate ? Number(maxDate.slice(5, 7)) - 1 : undefined;
   // A selected date beyond the cap still has to be shown, or reopening the
   // picker on it would silently move the year.
   const last = Math.max(maxDateYear ?? maxYear ?? today.getFullYear(), selected ? selected.getFullYear() : 0);
-  const years: number[] = [];
-  for (let y = last; y >= first; y--) years.push(y);
+  const years = wheelYears(first, last);
 
-  // Drill-down state: default to what is selected, else to the newest allowed.
-  const [step, setStep] = useState<'year' | 'month' | 'day'>('year');
+  // The three wheels' positions. Default to what is selected, else to today
+  // (or the newest allowed year, when the cap is in the past).
   const [year, setYear] = useState(selected ? selected.getFullYear() : last);
   const [month, setMonth] = useState(selected ? selected.getMonth() : today.getMonth());
+  const [day, setDay] = useState(selected ? selected.getDate() : clampWheelDay(last, today.getMonth(), today.getDate()));
 
-  const monthLabel = (m: number) => new Date(year, m, 1).toLocaleString('en-GB', { month: 'long' });
-  const cap = (y: number, m: number, d: number) => ymd(new Date(y, m, d));
+  const days = wheelDays(year, month);
+
+  /** Write the three wheel positions out as the field's value. Every wheel turn
+      commits, so the date shown in the field is always the one under the centre
+      line — there is no separate "confirm" step that could be missed. */
+  const emit = (y: number, m: number, d: number) => onChange(ymd(new Date(y, m, d)));
 
   const openPanel = () => {
     if (selected) {
       setYear(selected.getFullYear());
       setMonth(selected.getMonth());
+      setDay(selected.getDate());
     }
-    setStep('year');
     setOpen((v) => !v);
   };
 
-  const commit = (d: number) => {
-    onChange(ymd(new Date(year, month, d)));
-    setOpen(false);
-    setStep('year');
+  // A month or year can shorten under the chosen day (31 January → February).
+  // The day is pulled back to one the month holds, so an invalid date is never
+  // emitted — and never stored, which would break the day column on reopen.
+  const pickYear = (y: number) => {
+    const d = clampWheelDay(y, month, day);
+    setYear(y);
+    setDay(d);
+    emit(y, month, d);
+  };
+  const pickMonth = (m: number) => {
+    const d = clampWheelDay(year, m, day);
+    setMonth(m);
+    setDay(d);
+    emit(year, m, d);
+  };
+  const pickDay = (d: number) => {
+    setDay(d);
+    emit(year, month, d);
   };
 
   return (
@@ -682,102 +708,121 @@ export function DateField({
 
       {open ? (
         <View style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}>
-          <View style={s.dateCrumbRow}>
-            <Pressable onPress={() => setStep('year')} accessibilityRole="button" accessibilityLabel="Choose year">
-              <Text style={[s.dateCrumb, { color: step === 'year' ? p.text : p.accent }]}>{year}</Text>
-            </Pressable>
-            {step !== 'year' ? (
-              <Pressable onPress={() => setStep('month')} accessibilityRole="button" accessibilityLabel="Choose month">
-                <Text style={[s.dateCrumb, { color: step === 'month' ? p.text : p.accent }]}>{monthLabel(month)}</Text>
-              </Pressable>
-            ) : null}
-            {step === 'day' ? (
-              <Text style={[s.dateCrumb, { color: p.text }]}>· day</Text>
-            ) : null}
+          {/* Three wheels under one centre line: the date is whatever sits
+              between the two rules. A wheel is the shape a date is usually
+              picked in, and it removes the drill-down's three taps — a tap to
+              open, a year, a month, a day — for one scroll. */}
+          <View style={s.wheelRow}>
+            <View pointerEvents="none" style={[s.wheelBand, { borderColor: p.accent }]} />
+            <Wheel
+              label="Day"
+              items={days.map((d) => ({ value: d, text: String(d) }))}
+              selected={day}
+              onSelect={pickDay}
+              flex={1}
+            />
+            <Wheel
+              label="Month"
+              items={MONTHS.map((m, i) => ({ value: i, text: m }))}
+              selected={month}
+              onSelect={pickMonth}
+              flex={1.5}
+            />
+            <Wheel
+              label="Year"
+              items={years.map((y) => ({ value: y, text: String(y) }))}
+              selected={year}
+              onSelect={pickYear}
+              flex={1}
+            />
           </View>
-
-          {step === 'year' ? (
-            <ScrollView style={s.pickerList} keyboardShouldPersistTaps="handled">
-              {years.map((y) => {
-                const on = y === year;
-                return (
-                  <Pressable
-                    key={y}
-                    onPress={() => { setYear(y); setStep('month'); }}
-                    accessibilityRole="button"
-                    accessibilityLabel={String(y)}
-                    style={[s.pickerRow, { borderColor: p.border }, on && { backgroundColor: p.accentSoft }]}
-                  >
-                    <Text style={[s.pickerRowLabel, { color: p.text, flex: 1 }]}>{y}</Text>
-                    {on ? <Text style={{ color: p.accent, fontFamily: font.bold }}>✓</Text> : null}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          ) : null}
-
-          {step === 'month' ? (
-            <View style={s.dateGrid}>
-              {Array.from({ length: 12 }, (_, m) => {
-                const on = m === month;
-                const tooLate = maxDateMonth !== undefined && year === maxDateYear && m > maxDateMonth;
-                return (
-                  <Pressable
-                    key={m}
-                    disabled={tooLate}
-                    onPress={() => { setMonth(m); setStep('day'); }}
-                    accessibilityRole="button"
-                    accessibilityLabel={monthLabel(m)}
-                    style={[
-                      s.dateCell,
-                      { borderColor: p.border },
-                      on && { backgroundColor: p.accentSoft, borderColor: p.accent },
-                      tooLate && { opacity: 0.3 },
-                    ]}
-                  >
-                    <Text style={[s.dateCellText, { color: on ? p.accent : p.text }]}>
-                      {monthLabel(m).slice(0, 3)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-
-          {step === 'day' ? (
-            <View style={s.dateGrid}>
-              {Array.from({ length: daysInMonth(year, month) }, (_, i) => {
-                const d = i + 1;
-                const on = !!selected && selected.getFullYear() === year && selected.getMonth() === month && selected.getDate() === d;
-                const tooLate = !!maxDate && cap(year, month, d) > maxDate;
-                return (
-                  <Pressable
-                    key={d}
-                    disabled={tooLate}
-                    onPress={() => commit(d)}
-                    accessibilityRole="button"
-                    accessibilityLabel={String(d)}
-                    style={[
-                      s.dateCell,
-                      { borderColor: p.border },
-                      on && { backgroundColor: p.accent, borderColor: p.accent },
-                      tooLate && { opacity: 0.3 },
-                    ]}
-                  >
-                    <Text style={[s.dateCellText, { color: on ? p.accentInk : p.text }]}>{d}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-
-          {step === 'day' && maxDate ? (
-            <Text style={[s.pickerEmpty, { color: p.text2, marginTop: 8 }]}>
-              Cannot be later than {maxDate}.
-            </Text>
-          ) : null}
+          <Text style={[s.wheelHint, { color: p.text2 }]}>
+            {value ? `Chosen: ${value}` : 'Scroll to a date, then tap Done.'}
+            {maxDate ? ` · not later than ${maxDate}` : ''}
+          </Text>
+          <Button label="Done" onPress={() => setOpen(false)} />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** One wheel: a snapped column of numbers that reports the row resting under the
+    centre line. The rows above and below are drawn faint, and a padding row top
+    and bottom lets the first and last entries reach the centre — without it the
+    ends could never be selected.
+
+    `snapToInterval` does the work on native; on the web the row height is the
+    same number of pixels, so the scroll offset divides into a row exactly. The
+    chosen row is read from `onMomentumScrollEnd` and `onScrollEndDrag`, so a
+    wheel that is flicked and one that is dragged both settle on a value. */
+function Wheel<T extends number>({
+  items,
+  selected,
+  onSelect,
+  label,
+  flex,
+}: {
+  items: { value: T; text: string }[];
+  selected: T;
+  onSelect: (v: T) => void;
+  label: string;
+  flex: number;
+}) {
+  const { palette: p } = useTheme();
+  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const index = Math.max(0, items.findIndex((i) => i.value === selected));
+
+  // Scroll to the chosen row when the panel opens, so the wheel rests on the
+  // date in the field rather than always at the top.
+  React.useEffect(() => {
+    ref.current?.scrollTo({ y: index * WHEEL_ROW, animated: false });
+    // Only on mount: re-running on every `index` change would fight the user's
+    // own scrolling as they turn the wheel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const settle = (y: number) => {
+    const i = Math.round(y / WHEEL_ROW);
+    const clamped = Math.min(items.length - 1, Math.max(0, i));
+    const item = items[clamped];
+    if (item && item.value !== selected) onSelect(item.value);
+  };
+
+  return (
+    <View style={{ flex }}>
+      <Text style={[s.wheelLabel, { color: p.text3 }]} accessibilityLabel={label}>
+        {label}
+      </Text>
+      <ScrollView
+        ref={ref}
+        style={s.wheel}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        snapToInterval={WHEEL_ROW}
+        decelerationRate="fast"
+        onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
+        onScrollEndDrag={(e) => settle(e.nativeEvent.contentOffset.y)}
+        contentContainerStyle={{ paddingVertical: WHEEL_ROW }}
+      >
+        {items.map((item) => {
+          const on = item.value === selected;
+          return (
+            <Pressable
+              key={item.value}
+              onPress={() => onSelect(item.value)}
+              accessibilityRole="button"
+              accessibilityLabel={`${label} ${item.text}`}
+              accessibilityState={{ selected: on }}
+              style={s.wheelItem}
+            >
+              <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
+                {item.text}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
@@ -1085,18 +1130,24 @@ const s = StyleSheet.create({
   pickerTabText: { fontSize: type.tiny, fontFamily: font.medium },
   pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pickerEmpty: { fontSize: type.label, lineHeight: 18 },
-  dateCrumbRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-  dateCrumb: { fontSize: type.body, fontFamily: font.bold },
-  dateGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  dateCell: {
-    minWidth: 52,
-    minHeight: metric.tap,
-    alignItems: 'center',
-    justifyContent: 'center',
+  wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, position: 'relative' },
+  /* The two rules that mark the chosen row. Drawn across the whole row and
+     ignored by touch, so the value under them is what a tap cannot disturb. */
+  wheelBand: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: WHEEL_ROW + 20,
+    height: WHEEL_ROW,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
     borderRadius: metric.radiusSm,
-    borderWidth: 1,
   },
-  dateCellText: { fontSize: type.body, fontFamily: font.medium },
+  wheel: { height: WHEEL_ROW * 3 },
+  wheelItem: { height: WHEEL_ROW, alignItems: 'center', justifyContent: 'center' },
+  wheelText: { fontSize: type.body },
+  wheelLabel: { fontSize: type.tiny, fontFamily: font.medium, textAlign: 'center', marginBottom: 4 },
+  wheelHint: { fontSize: type.label, lineHeight: 18, textAlign: 'center', marginTop: 10, marginBottom: 8 },
   emojiBtn: {
     minWidth: metric.tap,
     minHeight: metric.tap,

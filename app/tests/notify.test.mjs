@@ -261,3 +261,39 @@ test('noticesFor announces nothing for a dividend the user did not set a reminde
   const inputs = [{ holdingId: 'h1', name: 'Apple', dividend: dividend('2026-11-12') }];
   assert.equal(noticesFor(d, settings(), new Date(2026, 10, 11, 9, 0), inputs).length, 0);
 });
+
+/* ------------------------- fixed-term maturity ------------------------- */
+
+const termHolding = (term) => ({
+  id: 'h_dep', accountId: 'a1', kind: 'Fixed deposit', symbol: 'DEP', name: 'One year deposit',
+  qty: 1, avg: 10000, price: 10450, currency: 'GBP', term,
+});
+
+test('a matured term raises a notice, an unredeemed running one does not', () => {
+  const running = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2026-01-01', maturity: '2027-01-01' })] });
+  assert.equal(noticesFor(running, settings(), new Date(2026, 10, 6)).length, 0, 'not yet matured');
+
+  const due = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2025-10-01', maturity: '2026-10-01' })] });
+  const n = noticesFor(due, settings(), new Date(2026, 10, 6));
+  assert.equal(n.length, 1);
+  assert.equal(n[0].kind, 'maturity');
+  assert.match(n[0].title, /has matured/);
+  assert.match(n[0].body, /\+.*450/, 'the notice names the interest, which is the gain');
+});
+
+test('a matured term is announced once, not every day it waits', () => {
+  const due = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2025-10-01', maturity: '2026-10-01' })] });
+  const a = noticesFor(due, settings(), new Date(2026, 10, 6));
+  const b = noticesFor(due, settings(), new Date(2026, 10, 20));
+  assert.equal(a[0].key, b[0].key, 'the key carries the maturity date, so it is one notice');
+});
+
+test('a redeemed term raises no notice', () => {
+  const done = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2025-10-01', maturity: '2026-10-01', redeemed: '2026-10-01' })] });
+  assert.equal(noticesFor(done, settings(), new Date(2026, 10, 6)).length, 0);
+});
+
+test('the maturity notice honours the planned-alerts switch', () => {
+  const due = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2025-10-01', maturity: '2026-10-01' })] });
+  assert.equal(noticesFor(due, settings({ plannedAlerts: false }), new Date(2026, 10, 6)).length, 0);
+});
