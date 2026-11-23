@@ -115,7 +115,11 @@ they cover round-tripping, not Excel's formula parser.
 
 - You edit `app/` including `app/src/logic/`. You do **not** edit
   `docs/reviews/` — that is the reviewers' record.
-- **Never push, open a PR, or merge without Jeremy asking.** The loop ends at a
-  prepared branch and a report. Opening the PR is his call.
+- **Opening a PR is part of the job; merging is not.** Work you build goes up as
+  a **draft** PR with its CI result reported — you do not ask first, because a
+  draft is visible and harmless. Outside `allfold-ship-loop` (e.g. a one-off fix
+  Jeremy described in conversation), open the PR too, as a draft, unless he said
+  otherwise. **Never merge**, and never push straight to `main`: the merge button
+  is Jeremy's.
 - Never commit secrets. `AGENTS.md`: no third-party scripts anywhere, keep
   commits small and focused.

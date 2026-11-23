@@ -1,12 +1,12 @@
 ---
 name: allfold-ship-loop
-description: This skill should be used when the user asks to "ship a finding", "run the loop", "implement the review findings", "take a finding to a PR", "run the ship loop", "code review and fix", "work the review queue", or wants a review finding in docs/reviews/ implemented, conflict-checked, tested against the prompt, and prepared as a PR. It is the loop that turns a team's findings into a branch.
+description: This skill should be used when the user asks to "ship a finding", "run the loop", "implement the review findings", "take a finding to a PR", "run the ship loop", "code review and fix", "work the review queue", or wants a review finding in docs/reviews/ implemented, conflict-checked, tested against the prompt, swept for dead code, and opened as a PR. It is the loop that turns a team's findings into an open pull request.
 ---
 
 # The Allfold ship loop
 
-Turn a finding into a branch that is ready for Jeremy to review. The order below
-is fixed, and the order is most of the value.
+Turn a finding into an open pull request. The order below is fixed, and the order
+is most of the value.
 
 ```
 findings (docs/reviews/<team>.md)
@@ -34,7 +34,12 @@ findings (docs/reviews/<team>.md)
     finding? ──yes──► alert ──► fix ──────┤
         │no                               │
         ▼                                 │
-[5] PR
+[4c] dead-code sweep  ◄───────────────────┤
+        │                                 │
+    dead? ──yes──► remove ──► re-run [4] ─┘
+        │no
+        ▼
+[5] open the PR
 ```
 
 **Never reorder [3] and [4].** Reviewing for conflicts *before* running tests
@@ -142,17 +147,58 @@ and not Excel's formula parser.
 **When not triggered**, say so in the report — "security surface not touched" —
 so the omission reads as a decision rather than an oversight.
 
-## [5] Prepare the PR
+## [4c] Dead-code sweep
+
+The tree is held at **zero** unused imports, locals, parameters and exports, so
+this is a standing step, not a review finding. Run it after the gates pass and
+before the PR, because a sweep edits code and anything it touches needs the tests
+re-run.
+
+Read the command from `app/package.json` and the rule from `AGENTS.md`; at the
+time of writing it is:
+
+```bash
+npx tsc --noEmit --noUnusedLocals --noUnusedParameters
+```
+
+That catches imports, locals and parameters. It does **not** catch the other two
+kinds, so check them by hand:
+
+- **An orphaned export** — a symbol nothing in `src/` or `tests/` references.
+  Flag it only when nothing anywhere uses it, or when it is referenced **only by
+  its own test** (that last pattern is the real signal).
+- **A dead asset or style key** — an image no `require` reaches, a `StyleSheet`
+  key no code reads. The bundle only ships what is imported, so an unreachable
+  folder is dead weight, not a fallback.
+
+Removing a feature means removing what it left behind. When the sweep edits
+anything, re-run [4] before opening the PR — a sweep is a code change.
+
+## [5] Open the PR
 
 - Confirm the gates are green and the evidence is in hand.
 - Release the build lock.
 - Rebuild the preview **from the merged trunk (`main`)** if the preview needs the
   change.
 - Report: the claim, the evidence, the gate results, the **security gate outcome
-  (the finding, or "security surface not touched")**, and the branch name.
+  (the finding, or "security surface not touched")**, the dead-code sweep result,
+  and the branch name.
 
-**Do not open the PR.** Pushing and opening a PR is Jeremy's call; the loop ends
-at a prepared branch and a report. Do not merge.
+Then push and open the PR. **Open it as a draft** unless Jeremy asked for a ready
+one: a draft is a PR he can see and review without the merge button being live,
+which is the point of the loop ending here.
+
+```bash
+GIT_TERMINAL_PROMPT=0 git push -u \
+  "https://${GITHUB_TOKEN}@github.com/jeremy-vondee/allfold.git" <branch>
+git config branch.<branch>.remote origin
+```
+
+That token-bearing URL becomes the branch's upstream, so repoint it to `origin`
+afterwards as shown.
+
+**Do not merge.** Opening the PR is part of the loop; merging it is Jeremy's
+call. Wait for CI and report its result, then stop.
 
 ## Where findings come from
 
@@ -182,4 +228,7 @@ bite if you skip them:
 - **The security gate is conditional but blocking.** It runs when the diff
   touches `csv.ts`/`backup.ts`/`import.ts`, adds a script, or parses user input.
   Skipped silently on everything else; never skipped on those.
-- **Do not open the PR.** The loop ends at a prepared branch and a report.
+- **The dead-code sweep is standing, not conditional.** Every loop run ends with
+  it, because the tree is held at zero unused symbols.
+- **Open the PR, do not merge it.** The loop ends at an open draft PR with CI
+  reported. Merging is Jeremy's call.
