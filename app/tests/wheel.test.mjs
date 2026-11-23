@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clampWheelDay, settledWheelIndex, wheelDays, wheelIndex, wheelYears } from '../src/logic/wheel.ts';
+import { clampWheelDay, settledWheelIndex, wheelDateAllowed, wheelDays, wheelIndex, wheelYearSpan, wheelYears } from '../src/logic/wheel.ts';
 
 test('a month offers exactly the days it holds', () => {
   assert.equal(wheelDays(2026, 0).length, 31, 'January has 31');
@@ -73,4 +73,101 @@ test('nonsense offsets settle on nothing rather than a wrong row', () => {
   assert.equal(settledWheelIndex(Number.NaN, 34, 31), null);
   assert.equal(settledWheelIndex(100, 0, 31), null, 'a zero row height has no rows');
   assert.equal(settledWheelIndex(100, 34, 0), null, 'an empty column has no rows');
+});
+
+test('a day outside the allowed span is refused, and the span is inclusive', () => {
+  // The rollover's new-maturity picker bounds the term by the rollover day, so
+  // the day before it must not be committable.
+  assert.equal(wheelDateAllowed(2026, 10, 23, '2026-11-23'), true, 'the floor itself');
+  assert.equal(wheelDateAllowed(2026, 10, 22, '2026-11-23'), false, 'a day before the floor');
+  assert.equal(wheelDateAllowed(2026, 10, 24, '2026-11-23'), true, 'a day after the floor');
+  // The ceiling is inclusive too.
+  assert.equal(wheelDateAllowed(2026, 10, 30, undefined, '2026-11-30'), true, 'the ceiling itself');
+  assert.equal(wheelDateAllowed(2026, 11, 1, undefined, '2026-11-30'), false, 'a day past the ceiling');
+  // Both at once.
+  assert.equal(wheelDateAllowed(2026, 10, 25, '2026-11-23', '2026-11-30'), true);
+  assert.equal(wheelDateAllowed(2026, 10, 20, '2026-11-23', '2026-11-30'), false);
+});
+
+test('no bounds means every day is allowed', () => {
+  assert.equal(wheelDateAllowed(2026, 0, 1), true);
+  assert.equal(wheelDateAllowed(1999, 11, 31), true);
+});
+
+test('a malformed bound is ignored rather than blocking every day', () => {
+  // A stray keypress must not empty the wheel; the day stays selectable.
+  assert.equal(wheelDateAllowed(2026, 10, 23, 'not-a-date'), true);
+  assert.equal(wheelDateAllowed(2026, 10, 23, '', ''), true);
+  assert.equal(wheelDateAllowed(2026, 10, 23, undefined, '2026-1-3'), true, 'unpadded is not a date');
+});
+
+test('the span compares correctly across a year boundary', () => {
+  // String comparison of ISO dates only works because the parts are zero-padded.
+  assert.equal(wheelDateAllowed(2027, 0, 1, '2026-12-31'), true, 'New Year after the floor');
+  assert.equal(wheelDateAllowed(2026, 11, 31, undefined, '2027-01-01'), true, 'New Year before the ceiling');
+  assert.equal(wheelDateAllowed(2026, 11, 31, '2027-01-01'), false);
+});
+
+test('a minDate raises the floor, so no unusable years are offered', () => {
+  // The day-it-happened picker is bounded by the term's maturity. Before the
+  // floor was raised it offered every year back to 1970 — 56 years the day grid
+  // would refuse — so scrolling to the only usable year was the whole job.
+  const years = wheelYearSpan({ minDate: '2026-11-23', todayYear: 2026 });
+  assert.equal(years[0], 2026, 'newest first');
+  assert.equal(years[years.length - 1], 2026, 'and the floor is the maturity year');
+  assert.ok(!years.includes(2025), 'a year the span refuses is not offered');
+});
+
+test('a floor and ceiling in the same year is one row, not an empty column', () => {
+  // The legitimate one-row case: a field bounded within a single year. This is
+  // what the previous rule mistook for a bug and over-corrected on, which
+  // brought back the decades of dead years.
+  const years = wheelYearSpan({ minDate: '2026-11-23', maxDate: '2026-11-30', todayYear: 2026 });
+  assert.deepEqual(years, [2026]);
+});
+
+test('a future minDate raises the ceiling rather than emptying the column', () => {
+  // A column whose ceiling sits below the floor would render no rows at all, so
+  // the floor lifts the ceiling with it.
+  const years = wheelYearSpan({ minDate: '2028-03-01', todayYear: 2026 });
+  assert.equal(years[0], 2028, 'the column reaches the floor');
+  assert.equal(years[years.length - 1], 2028, 'and starts there');
+});
+
+test('a future field spans its floor to its cap, not to today', () => {
+  // The new-maturity picker: minDate is the day after the rollover, maxYear is
+  // 30 years out. The column must reach the cap, or the far years are missing.
+  const years = wheelYearSpan({ minDate: '2026-11-24', maxYear: 2056, todayYear: 2026 });
+  assert.equal(years[0], 2056, 'the cap is the newest year');
+  assert.equal(years[years.length - 1], 2026, 'the floor is the oldest');
+  assert.ok(years.includes(2027), 'and next year is reachable');
+});
+
+test('an explicit maxYear raises the far end of the year column', () => {
+  const years = wheelYearSpan({ maxYear: 2030, todayYear: 2026 });
+  assert.equal(years[0], 2030, 'the cap is the newest year');
+  assert.ok(years.includes(2026));
+});
+
+test('a maxDate caps the year column at that date, and no further', () => {
+  const years = wheelYearSpan({ maxDate: '2024-06-30', todayYear: 2026 });
+  assert.equal(years[0], 2024, 'a past-only picker cannot be walked into the future');
+});
+
+test('a selected year beyond the caps is still offered', () => {
+  // Otherwise reopening the picker on a stored future date would move the year.
+  const years = wheelYearSpan({ maxDate: '2024-06-30', selected: new Date(2027, 0, 1), todayYear: 2026 });
+  assert.equal(years[0], 2027, 'the stored year leads');
+});
+
+test('a year column never runs backwards from its own floor', () => {
+  const years = wheelYearSpan({ minYear: 2030, todayYear: 2026 });
+  assert.equal(years[0], 2030, 'the floor is also the ceiling when nothing else is set');
+  assert.deepEqual(years, [2030]);
+});
+
+test('a malformed maxDate is ignored rather than emptying the column', () => {
+  const years = wheelYearSpan({ maxDate: 'not-a-date', todayYear: 2026 });
+  assert.equal(years[0], 2026);
+  assert.ok(years.length > 1);
 });

@@ -23,6 +23,17 @@ import { describeGoalDue, goalsWithProgress } from '../logic/goals';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
 
+/* This screen stacks seven lists — budgets, planned payments, goals, and four
+   invoice groups — and `CappedList` caps each one *separately*, so the default
+   of 50 per list is 200+ rows in one commit. Measured at 4x CPU throttle with a
+   3,000-row seed that was ~2,088 DOM nodes (budget 2,000) and a 489ms freeze,
+   because four lists are populated at once. The cap is a *view* limit, so
+   starting lower costs nothing but a tap: each list still holds everything, and
+   "Show more" reveals it. Settled groups start lower again — they are history
+   the user scrolls to, not the answer they opened the screen for. */
+const LIST_ROWS = 20;
+const SETTLED_ROWS = 10;
+
 export function BudgetsScreen() {
   const app = useApp();
   const nav = useNav();
@@ -71,6 +82,7 @@ export function BudgetsScreen() {
       <SectionHead title="BUDGETS" action="Add" onAction={() => nav.push({ name: 'editBudget', id: 'new' })} />
       <CappedList
         items={data.budgets}
+        initial={LIST_ROWS}
         moreLabel="budget"
         render={(b) => {
           const c = categoryById(data, b.cat);
@@ -120,6 +132,7 @@ export function BudgetsScreen() {
         ) : (
           <CappedList
             items={upcoming}
+            initial={LIST_ROWS}
             moreLabel="payment"
             render={(pl, i) => {
               const c = categoryById(data, pl.cat);
@@ -162,6 +175,7 @@ export function BudgetsScreen() {
         <Card>
           <CappedList
             items={goals}
+            initial={LIST_ROWS}
             moreLabel="goal"
             render={(gp, i) => (
               <Row
@@ -229,6 +243,7 @@ export function BudgetsScreen() {
           <>
             <CappedList
               items={owed}
+              initial={LIST_ROWS}
               moreLabel="invoice"
               render={(inv, i) => {
                 const late = isOverdue(inv, data.today);
@@ -264,6 +279,7 @@ export function BudgetsScreen() {
             ) : null}
             <CappedList
               items={settled}
+              initial={SETTLED_ROWS}
               moreLabel="invoice"
               render={(inv, i) => (
                 <Row
@@ -324,6 +340,7 @@ export function BudgetsScreen() {
           <>
             <CappedList
               items={payable}
+              initial={LIST_ROWS}
               moreLabel="bill"
               render={(inv, i) => {
                 const late = isOverdue(inv, data.today);
@@ -359,6 +376,7 @@ export function BudgetsScreen() {
             ) : null}
             <CappedList
               items={payableSettled}
+              initial={SETTLED_ROWS}
               moreLabel="settled bill"
               render={(inv, i) => (
                 <Row

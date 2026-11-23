@@ -28,7 +28,7 @@ import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdi
 import { DELAY_NOTE } from '../logic/quotes';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
-import { daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
+import { customTermDays, daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
 import {
   addDaysIso,
   hasMatured,
@@ -669,14 +669,18 @@ function MaturityCard({ holding }: { holding: Holding }) {
       setError('Enter a rate as a number, or leave it blank.');
       return;
     }
-    // A custom date is turned into a length here, so the mutation keeps its one
-    // rule — a new term is a number of days from the rollover day — and the two
-    // paths cannot produce different terms from the same intent.
-    const chosenDays = days === CUSTOM
-      ? Math.max(1, Math.round((daysBetween(date, customMaturity) ?? 0)))
-      : days ?? undefined;
     if (days === CUSTOM && !customMaturity) {
       setError('Pick the day the new term matures.');
+      return;
+    }
+    // A custom date is turned into a length here, so the mutation keeps its one
+    // rule — a new term is a number of days from the rollover day — and the two
+    // paths cannot produce different terms from the same intent. The arithmetic
+    // is `customTermDays`, so a date that makes no forward term is refused here
+    // and in the mutation rather than clamped to a 1-day term.
+    const chosenDays = days === CUSTOM ? customTermDays(date, customMaturity) : days ?? undefined;
+    if (days === CUSTOM && chosenDays === undefined) {
+      setError('Pick a date after the day it happened.');
       return;
     }
     const r = ask === 'roll'
@@ -706,7 +710,16 @@ function MaturityCard({ holding }: { holding: Holding }) {
           <Text style={[s.label, { color: p.text3 }]}>THE DAY IT HAPPENED</Text>
           <DateField
             value={date}
-            onChange={setDate}
+            onChange={(v) => {
+              setDate(v);
+              setError(null);
+              // Moving the rollover day can strand a maturity already picked for
+              // the new term. Clearing it makes the field say "pick one" again,
+              // rather than showing a date the save will now refuse.
+              if (days === CUSTOM && customTermDays(v, customMaturity) === undefined) {
+                setCustomMaturity('');
+              }
+            }}
             maxDate={today}
             minDate={term.maturity}
             accessibilityLabel="The day the term was redeemed or rolled over"
@@ -760,6 +773,13 @@ function MaturityCard({ holding }: { holding: Holding }) {
                     value={customMaturity}
                     onChange={setCustomMaturity}
                     minDate={addDaysIso(date, 1)}
+                    /* The new term runs into the future, so the year column
+                       must reach past today. Without this the span topped out
+                       at the current year and next year could not be picked.
+                       The year comes from the app's own `today`, like the
+                       dividend card and `GoalEditor`, rather than a fresh clock
+                       read. */
+                    maxYear={app.data.today.getFullYear() + 30}
                     accessibilityLabel="The new term's maturity date"
                     invalid={!customMaturity}
                     compact
@@ -885,6 +905,10 @@ function DividendCard({ holding }: { holding: Holding }) {
       />
       <View style={s.dividendControl}>
         <DateField
+          /* A dividend can be declared to pay out in a future year. The card
+             does no date arithmetic, so the year comes from the app's own
+             `today` rather than a fresh clock read. */
+          maxYear={data.today.getFullYear() + 5}
           value={holding.dividendPayDate ?? ''}
           onChange={(v) => app.updateHolding(holding.id, { dividendPayDate: v })}
           placeholder="Add payment date"

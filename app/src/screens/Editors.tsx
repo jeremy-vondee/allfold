@@ -1685,7 +1685,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               placeholder={bill ? 'Worked out from the purchase price' : 'Worked out from the rate'}
             />
           </Field>
-          <Text style={[s.locked, { color: p.text3 }]}>
+          <Text style={[s.groupHint, { color: p.text3 }]}>
             {bill
               ? 'Type either the purchase price or the face value — the other follows.'
               : 'Type either the rate or the face value — the other follows.'}
@@ -1709,7 +1709,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               onChange={(v) => setTAutoPost(v === 'off' ? undefined : (v as AutoPostFrequency))}
             />
           </Field>
-          <Text style={[s.locked, { color: p.text3 }]}>
+          <Text style={[s.groupHint, { color: p.text3 }]}>
             {tAutoPost
               ? `Interest is added to the account ${FREQ_PHRASES[tAutoPost]}, from the start date.`
               : 'The deposit still accrues on the holding screen; nothing is added to the account.'}
@@ -2604,6 +2604,11 @@ export function TradeEditor({
 
 const s = StyleSheet.create({
   locked: { fontSize: type.label, marginTop: 6 },
+  /* A hint paragraph that sits between two fields rather than inside a card.
+     `locked` has no bottom margin — inside `termBox` its padding supplies the
+     gap — so used between fields it left the next `Field` glued to the text
+     below it with a 0px gap. */
+  groupHint: { fontSize: type.label, lineHeight: 18, marginTop: 6, marginBottom: 14 },
   derived: { fontSize: type.body, fontFamily: font.bold, paddingVertical: 4 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   toggleHint: { flex: 1, fontSize: type.label, lineHeight: 18 },

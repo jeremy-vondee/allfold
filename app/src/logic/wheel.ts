@@ -42,6 +42,72 @@ export function wheelYears(min: number, max: number): number[] {
   return out;
 }
 
+/** Whether `year`/`monthIndex`/`day` falls inside an allowed span. A date
+    picker's `minDate` and `maxDate` bound which days may be chosen; the wheel
+    still shows the neighbours so the column has context, but a day outside the
+    span is drawn dim and cannot be committed.
+
+    Both bounds are inclusive, and either may be absent. A bound that is not a
+    real `YYYY-MM-DD` is ignored rather than silently blocking everything —
+    a malformed cap should cost the user nothing. */
+export function wheelDateAllowed(
+  year: number,
+  monthIndex: number,
+  day: number,
+  minDate?: string,
+  maxDate?: string,
+): boolean {
+  const iso = `${String(year).padStart(4, '0')}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  if (minDate && /^\d{4}-\d{2}-\d{2}$/.test(minDate) && iso < minDate) return false;
+  if (maxDate && /^\d{4}-\d{2}-\d{2}$/.test(maxDate) && iso > maxDate) return false;
+  return true;
+}
+
+/** The years a date picker's year column offers, newest first.
+
+    Three inputs, and the difference between them is the whole point:
+
+    - `minYear`/`maxYear` are the caller's explicit span (a maturity date asks
+      for a later cap than today).
+    - `maxDate` caps the *far* end, so a past-only field cannot be walked into
+      the future and then found holding a day the save refuses.
+    - `minDate` raises the *near* end, so a field bounded below does not offer
+      decades of years the day grid will refuse. The day-it-happened picker is
+      bounded by the term's maturity, and offering 1970 was 56 unusable years.
+
+    The floor can never sit above the ceiling: when it would, the floor lifts
+    the ceiling with it, or the column would render no rows at all. That is the
+    case the old rule over-corrected — it stopped `minDate` raising the floor
+    entirely, which brought the decades of dead years back.
+
+    A `selected` date outside the caps is still included, or reopening the picker
+    on it would silently move the year. */
+export function wheelYearSpan({
+  minYear,
+  maxYear,
+  maxDate,
+  minDate,
+  selected,
+  todayYear,
+}: {
+  minYear?: number;
+  maxYear?: number;
+  maxDate?: string;
+  minDate?: string;
+  selected?: Date | null;
+  todayYear: number;
+}): number[] {
+  const maxDateYear = maxDate && /^\d{4}-\d{2}-\d{2}$/.test(maxDate) ? Number(maxDate.slice(0, 4)) : undefined;
+  const minDateYear = minDate && /^\d{4}-\d{2}-\d{2}$/.test(minDate) ? Number(minDate.slice(0, 4)) : undefined;
+  const first = Math.max(minYear ?? 1970, minDateYear ?? 0);
+  const last = Math.max(
+    maxDateYear ?? maxYear ?? todayYear,
+    selected ? selected.getFullYear() : 0,
+    first,
+  );
+  return wheelYears(first, last);
+}
+
 /** The index of `value` in `list`, or 0 when it is absent — the row a wheel
     should rest on when it opens. Absent is a real case: a stored day of 31 and a
     month now showing 30, or a year outside the offered range. */

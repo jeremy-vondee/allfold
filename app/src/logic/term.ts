@@ -47,6 +47,19 @@ export function daysBetween(from: string, to: string): number | undefined {
   return Math.round((b - a) / DAY_MS);
 }
 
+/** Whole days from the rollover day to a maturity the user picked by date, or
+    `undefined` when that date does not make a new term.
+
+    A new term always runs forward, so a maturity on or before the day it
+    happened is not a length at all. It is refused rather than clamped: the
+    caller used to floor the span at 1 day, which silently recorded a maturity
+    one day after a rollover that had itself been dated in the past — a term
+    ending before it began, with nothing on screen saying so. */
+export function customTermDays(on: string, maturity: string): number | undefined {
+  const span = daysBetween(on, maturity);
+  return span !== undefined && span >= 1 ? span : undefined;
+}
+
 /** The total interest the term pays: face value minus principal. Negative if the
     face value is below the principal, which is a loss and is not hidden. */
 export function termInterest(term: Term): number {
