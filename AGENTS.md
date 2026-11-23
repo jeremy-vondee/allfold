@@ -928,6 +928,32 @@ These have all bitten. Each cost real debugging time.
   picked. `settledWheelIndex` (`logic/wheel.ts`) answers `null` unless the offset
   is within a quarter row of a boundary, and `Wheel` leaves the value alone then.
   Do not go back to `Math.round(y / row)` in the component.
+- **A date wheel must snap on the web, and `snapToInterval` does not do it.**
+  react-native-web ignores `snapToInterval`, so a wheel scrolled freely and rested
+  between rows — the row under the centre line was ambiguous and the column felt
+  unanchored. The web build sets CSS `scrollSnapType: 'y mandatory'` on the
+  scroller and `scrollSnapAlign: 'center'` on each row (`Wheel` in `ui/forms.tsx`,
+  behind `Platform.OS === 'web'`). Native keeps `snapToInterval`. Both are needed:
+  the CSS is a no-op on native, and `snapToInterval` is a no-op on web.
+- **A date's `minDate`/`maxDate` bound the *day*, and the year column must not be
+  collapsed to enforce them.** `wheelDateAllowed` dims and refuses an out-of-span
+  day while still drawing the neighbours for context. The year span is
+  `wheelYearSpan`, and the rule that matters: **`minDate` must never raise the
+  earliest year**. A rollover's new-maturity picker passes `minDate` = the rollover
+  day, so raising the floor there set first = last = the current year, and the
+  year column held a single row — next year was unreachable. It *does* raise the
+  ceiling when the floor lies in the future, or the column would be empty. A field
+  with no `maxYear` is past-only and stops at today; a future-dated field (a
+  maturity, a dividend pay date) must pass `maxYear` or it cannot reach next year.
+  Both functions are in `logic/wheel.ts` and tested in `tests/wheel.test.mjs`.
+- **`CappedList` caps *per list*, so a screen with many lists is not covered.**
+  Budgets stacks seven (budgets, planned payments, goals, and four invoice groups),
+  and at the default 50 each four populated lists mounted 200 rows — measured
+  2,088 DOM nodes and a 489ms freeze at 4x CPU throttle, over the 2,000 budget.
+  The fix is a lower `initial` per list (20 live, 10 settled), not a new component:
+  the cap is a view limit, so "Show more" still reveals everything. When you add a
+  list to a screen that already has several, check the screen's *total*, not the
+  list.
 - **`accessibilityRole` must be a value React Native accepts *natively*; a
   web-only role crashes Android.** The prop is typed `| string`, so `tsc` never
   objects, and React Native Web silently ignores an unknown role — so the web
