@@ -710,6 +710,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
             maxDate={today}
             minDate={term.maturity}
             accessibilityLabel="The day the term was redeemed or rolled over"
+            compact
           />
           {ask === 'roll' ? (
             <>
@@ -761,6 +762,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
                     minDate={addDaysIso(date, 1)}
                     accessibilityLabel="The new term's maturity date"
                     invalid={!customMaturity}
+                    compact
                   />
                   {!customMaturity ? (
                     <Text style={[s.pctline, { color: p.neg }]}>

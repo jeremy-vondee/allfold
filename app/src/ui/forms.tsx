@@ -684,6 +684,16 @@ export function ListPicker({
     wheel always settles on a whole entry. */
 const WHEEL_ROW = 34;
 
+/** The compact wheel's row height. The maturity card already sits several blocks
+    down a holding screen, so a full-height wheel there pushes the buttons that
+    act on the date off the bottom of the phone. Three rows is still a wheel —
+    the chosen date and one either side — and it saves 60px. */
+const COMPACT_ROW = 28;
+
+/** The wheel's column heading ("Day", "Month", "Year"), so the centre band can
+    be placed from the row height rather than a hard-coded offset. */
+const WHEEL_LABEL_H = 20;
+
 /** Month names for the middle wheel, short enough to sit in a narrow column. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -697,6 +707,7 @@ export function DateField({
   maxDate,
   minDate,
   invalid,
+  compact,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -715,9 +726,16 @@ export function DateField({
   /** Draws the control in the error colour. The reason belongs to the `Field`
       around it. */
   invalid?: boolean;
+  /** A shorter wheel, for a picker that sits inside a card already on screen
+      rather than in a sheet of its own. The maturity card is the case: it is
+      several blocks down a holding screen, so a full-height wheel pushes the
+      buttons that act on it off the bottom. One row either side of the centre
+      is still enough to see the neighbours and turn the wheel. */
+  compact?: boolean;
 }) {
   const { palette: p } = useTheme();
   const [open, setOpen] = useState(false);
+  const rowH = compact ? COMPACT_ROW : WHEEL_ROW;
 
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const selected = valid ? parseYmd(value) : null;
@@ -803,13 +821,20 @@ export function DateField({
               picked in, and it removes the drill-down's three taps — a tap to
               open, a year, a month, a day — for one scroll. */}
           <View style={s.wheelRow}>
-            <View pointerEvents="none" style={[s.wheelBand, { borderColor: p.accent }]} />
+            <View
+              pointerEvents="none"
+              style={[
+                s.wheelBand,
+                { borderColor: p.accent, top: rowH + WHEEL_LABEL_H, height: rowH },
+              ]}
+            />
             <Wheel
               label="Day"
               items={days.map((d) => ({ value: d, text: String(d) }))}
               selected={day}
               onSelect={pickDay}
               flex={1}
+              rowH={rowH}
             />
             <Wheel
               label="Month"
@@ -817,6 +842,7 @@ export function DateField({
               selected={month}
               onSelect={pickMonth}
               flex={1.5}
+              rowH={rowH}
             />
             <Wheel
               label="Year"
@@ -824,6 +850,7 @@ export function DateField({
               selected={year}
               onSelect={pickYear}
               flex={1}
+              rowH={rowH}
             />
           </View>
           <Text style={[s.wheelHint, { color: p.text2 }]}>
@@ -853,12 +880,14 @@ function Wheel<T extends number>({
   onSelect,
   label,
   flex,
+  rowH = WHEEL_ROW,
 }: {
   items: { value: T; text: string }[];
   selected: T;
   onSelect: (v: T) => void;
   label: string;
   flex: number;
+  rowH?: number;
 }) {
   const { palette: p } = useTheme();
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -867,7 +896,7 @@ function Wheel<T extends number>({
   // Scroll to the chosen row when the panel opens, so the wheel rests on the
   // date in the field rather than always at the top.
   React.useEffect(() => {
-    ref.current?.scrollTo({ y: index * WHEEL_ROW, animated: false });
+    ref.current?.scrollTo({ y: index * rowH, animated: false });
     // Only on mount: re-running on every `index` change would fight the user's
     // own scrolling as they turn the wheel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -878,7 +907,7 @@ function Wheel<T extends number>({
     // to the nearest row committed a neighbouring value the user never chose,
     // which is how a glance at an empty field wrote a date. `settledWheelIndex`
     // answers null for that case and the wheel is left alone.
-    const i = settledWheelIndex(y, WHEEL_ROW, items.length);
+    const i = settledWheelIndex(y, rowH, items.length);
     if (i === null) return;
     const item = items[i];
     if (item && item.value !== selected) onSelect(item.value);
@@ -891,14 +920,14 @@ function Wheel<T extends number>({
       </Text>
       <ScrollView
         ref={ref}
-        style={s.wheel}
+        style={[s.wheel, { height: rowH * 3 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        snapToInterval={WHEEL_ROW}
+        snapToInterval={rowH}
         decelerationRate="fast"
         onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
         onScrollEndDrag={(e) => settle(e.nativeEvent.contentOffset.y)}
-        contentContainerStyle={{ paddingVertical: WHEEL_ROW }}
+        contentContainerStyle={{ paddingVertical: rowH }}
       >
         {items.map((item) => {
           const on = item.value === selected;
@@ -909,7 +938,7 @@ function Wheel<T extends number>({
               accessibilityRole="button"
               accessibilityLabel={`${label} ${item.text}`}
               accessibilityState={{ selected: on }}
-              style={s.wheelItem}
+              style={[s.wheelItem, { height: rowH }]}
             >
               <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
                 {item.text}
@@ -1243,13 +1272,13 @@ const s = StyleSheet.create({
   pickerEmpty: { fontSize: type.label, lineHeight: 18 },
   wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, position: 'relative' },
   /* The two rules that mark the chosen row. Drawn across the whole row and
-     ignored by touch, so the value under them is what a tap cannot disturb. */
+     ignored by touch, so the value under them is what a tap cannot disturb.
+     The top and height come from the wheel's row height at the call site —
+     `DateField` passes them, so a compact wheel's band stays on its row. */
   wheelBand: {
     position: 'absolute',
     left: 0,
     right: 0,
-    top: WHEEL_ROW + 20,
-    height: WHEEL_ROW,
     borderTopWidth: 1,
     borderBottomWidth: 1,
     borderRadius: metric.radiusSm,

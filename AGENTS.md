@@ -1397,6 +1397,19 @@ Consequences built to:
   way out reads as the way out rather than as a second destructive action. It is
   also sized to its own label (`paddingHorizontal`) while the action beside it
   takes `flex: 1` — the cancel should never be the wider of the two.
+- **A date wheel inside a card takes `compact`, and every row measurement must
+  come from that one number.** The maturity card is several blocks down a
+  holding screen, so a full-height wheel there pushed the buttons that act on the
+  date off the bottom of the phone. `DateField`'s `compact` drops the row from 34
+  to 28px and `Wheel` takes `rowH`; the snap interval, the scroll offset, the
+  content padding, the row height **and the centre band** all read it. The band
+  used to be placed by a hard-coded `top: WHEEL_ROW + 20`, which silently stops
+  matching the moment the row changes — a compact wheel would then draw its rules
+  across the wrong row. Measured after: wheel 84px (3 × 28), band at top 28 with
+  height 28, and a 5px nudge still commits nothing (`settledWheelIndex` takes the
+  row as an argument, so the blank-state guard works at any row height). Sheet
+  pickers keep the default; only a picker that opens inside a card already on
+  screen is compact.
 
 ### Logo and icons
 
