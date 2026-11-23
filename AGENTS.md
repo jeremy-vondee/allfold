@@ -1100,6 +1100,18 @@ These have all bitten. Each cost real debugging time.
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
   were unreachable.
+- **A sheet drags by its header *and* its body, on both platforms.** The whole
+  surface is the target, and the decision is `claimsSheetDrag`
+  (`logic/gesture.ts`), a pure rule both platforms call. Native needs **two**
+  `PanResponder`s, not one: the header's passes `scrolledAway: false` so a
+  scrolled form can still be dismissed by its handle, while the body's reads the
+  `ScrollView`'s offset and yields to the scroller once the form is scrolled
+  down. The bug this fixes: the native path bound `panHandlers` to the header
+  `View` alone, so on a phone a sheet dragged only by its grab handle — while the
+  web path, which attaches DOM listeners to the whole surface, worked. The doc
+  comment claimed the whole surface was draggable the entire time, so the
+  contradiction read as deliberate. **Web-only verification cannot catch this**;
+  the two paths are separate code, and this one only runs on a device.
 - **The tab-bar lab is gone.** `ui/TabBarLab.tsx` and its Settings link were
   deleted once a variant was chosen; do not reintroduce a `?lab=tabbar` route.
 
