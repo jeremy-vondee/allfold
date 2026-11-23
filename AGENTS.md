@@ -950,6 +950,26 @@ These have all bitten. Each cost real debugging time.
   imports `Chip`/`CappedList` from `components.tsx`, so reaching back closes an
   import cycle. A small control needed inside `components.tsx` is a `Pressable`,
   not a `Button`.
+- **A render throw is a black screen, so there is an `ErrorBoundary` at the
+  root.** React unmounts the whole tree when a render throws and nothing catches
+  it, leaving `#root` showing its own background — `#0b0e14`, near-black, there to
+  stop a white flash on a dark-first app. A crash therefore looks *exactly* like a
+  bundle that never loaded: a blank page, no message, nothing to report. That is
+  what "the screen goes black after onboarding" turned out to be, and it cost an
+  afternoon spent chasing service workers and cache headers before anyone read the
+  console. `ui/ErrorBoundary.tsx` wraps every provider in `App.tsx`; it shows what
+  failed, keeps the message short, and leaves the full stack in the console. It
+  reads the colour scheme through `useColorScheme`, not `useTheme`, because it
+  sits *outside* `ThemeProvider` — a boundary that needed the theme to draw
+  itself could never report a theme that threw. Do not remove it.
+- **`tsc` is the guard against this class of bug; the bundler is not.** Expo
+  bundles an undefined name happily — it is only resolved at runtime — so the
+  failure appears as a black screen, not a build error. Two commits in a row on
+  `main` shipped this exact shape (`walletValue`, then `claimsSheetDrag`: a
+  function defined in `logic/gesture.ts` and never imported into `ui/forms.tsx`).
+  `npm run typecheck` names either in one line. If a branch was cut before a fix
+  landed, re-check the file against `origin/main` before "fixing" it again.
+
 - **Long lists render through `CappedList`, never a bare `.map`.** The app has no
   `FlatList` (each screen is a `ScrollView`), so mapping a whole ledger mounted
   every row: opening an account with a just-imported 3,000-row history built
