@@ -20,10 +20,10 @@ import { InvoiceForm } from './InvoiceEditor';
 import { Button, capitalise, CategoryField, ListPicker, currencyChoiceOptions, useSheetDrag } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS } from '../data/demo';
-import { figure, ROW_ROOM } from '../logic/money';
+import { figure, ROW_ROOM, transferFromAmount, transferToAmount } from '../logic/money';
 import { isTermKind } from '../logic/term';
 import { fxBetween, investPrerequisite, transferDestination, ymd } from '../logic/finance';
-import { articleFor, decimalsFor } from '../data/currencies';
+import { articleFor } from '../data/currencies';
 import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
 import type { CurrencyCode, HoldingKind, Instrument } from '../types';
@@ -505,15 +505,11 @@ function TransferForm({
     });
   };
 
-  const impliedTo = (fromAmount: number): string => {
-    if (!toAccount) return '';
-    return (fromAmount * fx).toFixed(decimalsFor(toAccount.currency));
-  };
+  const impliedTo = (fromAmount: number): string =>
+    toAccount ? transferToAmount(fromAmount, toAccount.currency, fx) : '';
 
-  const impliedFrom = (toAmount: number): string => {
-    if (!fromAccount || !fx) return '';
-    return (toAmount / fx).toFixed(decimalsFor(fromAccount.currency));
-  };
+  const impliedFrom = (toAmount: number): string =>
+    fromAccount ? transferFromAmount(toAmount, fromAccount.currency, fx) : '';
 
   const onAmountChange = (v: string) => {
     setAmount(v);

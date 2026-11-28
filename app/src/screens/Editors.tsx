@@ -16,11 +16,10 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import type { AccountType, AutoPostFrequency, CurrencyCode, HoldingKind, Instrument, RateType, Term } from '../types';
 import { AUTO_POST_FREQUENCIES, RATE_TYPES } from '../types';
-import { decimalsFor } from '../data/currencies';
 import { ACCOUNT_ICONS, WALLET_ICONS } from '../data/icons';
 import { remainingTemplates } from '../data/walletTemplates';
 import { fxBetween, transferDestination, ymd, positionOpening, unitsBeforeTrade } from '../logic/finance';
-import { figure, ROW_ROOM } from '../logic/money';
+import { figure, ROW_ROOM, transferFromAmount, transferToAmount } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
 import { suggestInstruments } from '../logic/catalogue';
 import { searchSymbols, fetchPriceOn, priceOf } from '../logic/quotes';
@@ -739,22 +738,14 @@ export function TransferEditor({
     setTo(next.accounts[0]?.id ?? '');
   };
 
-  /** The arriving figure the live rate implies, to two decimals of that
-      currency. Rounded, because that is what actually lands — a bank does not
-      deliver 18.918918... dollars. */
-  const impliedTo = (fromAmount: number): string => {
-    if (!toAccount) return '';
-    const digits = decimalsFor(toAccount.currency);
-    return (fromAmount * fx).toFixed(digits);
-  };
+  /** The arriving figure the rate implies, or the source figure when the user
+      types the destination instead. The arithmetic is `money.ts`'s, so both
+      transfer editors round the same way. */
+  const impliedTo = (fromAmount: number): string =>
+    toAccount ? transferToAmount(fromAmount, toAccount.currency, fx) : '';
 
-  /** The source figure the arriving amount implies, for when the user types the
-      destination instead. */
-  const impliedFrom = (toAmount: number): string => {
-    if (!fromAccount || !fx) return '';
-    const digits = decimalsFor(fromAccount.currency);
-    return (toAmount / fx).toFixed(digits);
-  };
+  const impliedFrom = (toAmount: number): string =>
+    fromAccount ? transferFromAmount(toAmount, fromAccount.currency, fx) : '';
 
   const onAmountChange = (v: string) => {
     setAmount(v);

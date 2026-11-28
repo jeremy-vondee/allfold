@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import {
   abbr, amountSize, BIG, conv, donutFigureSize, figure, fmt, getDefaultShortNumbers,
   heroFigure, isKnownCurrency, setDefaultShortNumbers, signFmt, HERO_ROOM,
+  transferFromAmount, transferToAmount,
 } from '../src/logic/money.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
 import { CURRENCY_CODES, currencyPickerOrder, symbolGoesAfter } from '../src/data/currencies.ts';
@@ -239,4 +240,28 @@ test('the donut figure never shrinks below the legible floor', () => {
 test('a smaller ring shrinks the figure sooner', () => {
   // The rule is proportional to the ring, not fixed.
   assert.ok(donutFigureSize('£12,745.45', 100) < donutFigureSize('£12,745.45', 150));
+});
+
+test('a transfer figure uses the destination currency\'s own decimals', () => {
+  // 100 GBP arriving in dollars: rounded to the cents the bank would deliver.
+  assert.equal(transferToAmount(100, 'USD', 1.25), '125.00');
+  // Yen has no minor unit, so it must not grow a ".00".
+  assert.equal(transferToAmount(100, 'JPY', 190), '19000');
+});
+
+test('the reverse direction is the exact inverse, not a reciprocal multiply', () => {
+  // Dividing by the rate keeps the two sides agreeing; multiplying by 1/rate
+  // drifts in the last digits.
+  assert.equal(transferFromAmount(125, 'GBP', 1.25), '100.00');
+  const there = Number(transferToAmount(100, 'USD', 0.7413));
+  assert.equal(transferFromAmount(there, 'GBP', 0.7413), '100.00');
+});
+
+test('an unusable rate blanks the field instead of showing a figure', () => {
+  // fxBetween never hands back these, but a blank rate must not reach toFixed:
+  // 0 would read as a real "0.00" and NaN would print as the string "NaN".
+  assert.equal(transferToAmount(100, 'USD', 0), '');
+  assert.equal(transferToAmount(100, 'USD', Number.NaN), '');
+  assert.equal(transferFromAmount(125, 'GBP', 0), '');
+  assert.equal(transferFromAmount(125, 'GBP', Number.NaN), '');
 });
