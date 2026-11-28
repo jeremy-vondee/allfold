@@ -68,6 +68,20 @@ test('turning the strip moves the titles and not the pages', () => {
   );
 });
 
+test('a wrap keeps the copy it is showing built', () => {
+  // Swiping from the first page to the last one goes via the leading copy, at
+  // slot 0. Committing the page there moves `page` to the far end of the ring,
+  // which puts the build window round the real page and leaves this copy outside
+  // it — the slot the user is looking at unmounts and the screen shows bare
+  // background until the row jumps on settle (measured 35 frames, ~580ms of black
+  // on Summary to Balance). The copy must be held built for the wrap.
+  assert.match(
+    src,
+    /if \(i === 0 \|\| i === LAST_SLOT\) \{[\s\S]*?setPage\(wrapTo\);[\s\S]*?setJumpSlot\(i\);/,
+    'the wrapping slot must stay in the build window while it is on screen',
+  );
+});
+
 test('the strip and the pager both yield to reduced motion', () => {
   assert.match(src, /const reduced = useReducedMotion\(\)/, 'the preference is read');
   assert.match(src, /animated: animate && !reduced/,
