@@ -1228,6 +1228,26 @@ These have all bitten. Each cost real debugging time.
   the two paths are separate code, and this one only runs on a device.
 - **The tab-bar lab is gone.** `ui/TabBarLab.tsx` and its Settings link were
   deleted once a variant was chosen; do not reintroduce a `?lab=tabbar` route.
+- **A highlight pinned over a scroller must live outside it.** The Insight strip's
+  chip sits at the bar's centre and the titles flow past it, so its *screen*
+  position is the same at every scroll offset — `floatIndex(x) * SPACING - x` is a
+  constant. It used to compute that cancellation into an `Animated` value inside
+  the scrolling row, which was correct arithmetic and still flashed: the strip
+  rebases by a whole copy when it drifts far enough, and the scroll correction and
+  the `Animated` flush land in different frames, so the chip rendered a copy
+  (~580px) from the bar for one frame. Pinning it in the wrapper, outside the
+  `ScrollView`, leaves nothing to keep in step. The general rule: if an element
+  must look stationary while its neighbours scroll, do not scroll it and
+  counter-move it.
+- **The strip's three copies must be one band, not three.** `place`, the `follow`
+  listener and `onScroll` each computed their own rest offset, and two of them
+  rested in copy 0 while the bold style is keyed to `copy === 1`. After a
+  Summary → Balance wrap the bold title was drawn 576px off-screen and the title
+  under the chip stayed grey — a permanent bug in the same gesture as the flash.
+  One `rebase`/`restAt` pair, used by all three. The band is one copy wide and
+  starts where `Math.round` still lands the centre in the middle copy; a wider
+  band leaves a 48px stretch where `Math.round` tips into the last copy and *no*
+  title is highlighted.
 
 ### Onboarding
 
