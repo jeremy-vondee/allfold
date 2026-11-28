@@ -1244,10 +1244,21 @@ These have all bitten. Each cost real debugging time.
   rested in copy 0 while the bold style is keyed to `copy === 1`. After a
   Summary → Balance wrap the bold title was drawn 576px off-screen and the title
   under the chip stayed grey — a permanent bug in the same gesture as the flash.
-  One `rebase`/`restAt` pair, used by all three. The band is one copy wide and
-  starts where `Math.round` still lands the centre in the middle copy; a wider
-  band leaves a 48px stretch where `Math.round` tips into the last copy and *no*
-  title is highlighted.
+  The band is one copy wide and starts where `Math.round` still lands the centre
+  in the middle copy; a wider band leaves a stretch where `Math.round` tips into
+  the last copy and *no* title is highlighted.
+- **The ring arithmetic is in `logic/stripBand.ts`, not in the screen — test it
+  there.** It broke twice (a wrap resting in the wrong copy, a band wide enough
+  that rounding escaped the middle copy) and both times it was found in a browser.
+  The source-scan test that was here could only assert one helper called another,
+  so it passed through both bugs: a rounding error is invisible to a regex. The
+  module is pure (`rebase`, `restAt`, `centreIndex`, `pageOf`, `isInRestCopy`) and
+  `tests/stripBand.test.mjs` sweeps the whole band rather than sampling it.
+- **`rebase` is a modulo, not a one-copy comparison.** A fling moves the row
+  further than a copy between two scroll events; folding by one copy left the row
+  outside the band, where nothing is in the rest copy and no title goes bold. The
+  modulo also makes folding idempotent, which `onScroll` depends on because it
+  folds on every event.
 
 ### Onboarding
 
@@ -1597,6 +1608,14 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   the wrong row — a test that looks like a balance bug when the app is correct.
   Anchor the click to the row by comparing `boundingBox().y` against the `From` /
   `To wallet` / `To account` label positions.
+- **"Bold" is a font family here, not a `font-weight`.** The app has no variable
+  font: `font.bold` resolves to the family `Satoshi_700Bold` and the body face is
+  `Satoshi_500Medium`, and *both* report `font-weight: 400`. A probe that tests
+  `/700|bold/.test(el.style.fontWeight)` sees "not bold" for text that is
+  perfectly bold, which nearly led to reporting a phantom residual frame on a
+  correct build. Test `getComputedStyle(el).fontFamily` for `bold`, or read the
+  colour instead. Same class of error as `adjustsFontSizeToFit`: the web build
+  does not implement the thing the native prop name implies.
 - Verified end to end 2026-11-06 (reads `allfold.data.v1`, `balanceMinor`):
   - same currency — £100 Monzo→Starling: Monzo −10000, Starling +10000 minor;
   - cross currency — 20 GBP → 23.97 EUR at the live rate, and overriding the

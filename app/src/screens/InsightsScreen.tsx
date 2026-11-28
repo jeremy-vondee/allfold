@@ -37,6 +37,8 @@ import {
   type CompareMode, type CustomUnit, type PeriodName,
 } from '../logic/finance';
 import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { SPACING as STRIP_SPACING, floatIndex as stripFloatIndex, rebase as stripRebase,
+  restAt as stripRestAt } from '../logic/stripBand';
 import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
 
@@ -57,7 +59,7 @@ const SETTLE_MS = 160;
 
 /** How far apart the strip's titles sit, in px. One title's width of travel is
     one page of the pager, so a drag converts to pages by dividing by this. */
-const SPACING = 96;
+const SPACING = STRIP_SPACING;
 
 /** How long a tapped jump's scroll animation can still be running. Longer than
     the ~690ms a six-page tap takes to settle, so the guard never expires while
@@ -563,27 +565,13 @@ function PageStrip({
   // changes its width, and an earlier build re-measured on that change and
   // re-aimed the highlight mid-gesture, stalling it for a frame. Fixed widths
   // take the whole class of bug out.
-  const RW = () => P * SPACING;
-  /** The leftmost offset at which the *rounded* centre still falls in the middle
-   *  copy. One title further in and `Math.round` tips to the first title of the
-   *  last copy, which is styled `copy === 1` and so never goes bold — a 48px
-   *  window in which no title under the chip was highlighted. The band is exactly
-   *  one copy wide, so folding cannot loop. */
-  const bandLow = () => RW() - viewW.current / 2;
-  /** Fold an offset into the band the middle copy occupies — the only band in
-   *  which `copy === 1` is the copy under the bar.
-   *
-   *  `place`, the `follow` listener and `onScroll` all have to agree on this or
-   *  the chip, the bold title and the row disagree. They did not: the band used
-   *  to be centred a copy and a half in, so a wrap came to rest in copy 0 while
-   *  the bold style was keyed to copy 1. The bold Balance was drawn 576px
-   *  off-screen and the title under the chip stayed grey. */
-  const rebase = (x: number) => (x < bandLow() ? x + RW() : x >= bandLow() + RW() ? x - RW() : x);
-  /** Where the row rests with tiled title `idx` under the bar. One definition, so
-   *  the three writers cannot disagree about where "under the bar" is. */
-  const restAt = (idx: number) => rebase(idx * SPACING - viewW.current / 2 + SPACING / 2);
-  /** The title index under the bar's centre, as a float. */
-  const floatIndex = (x: number) => (x + viewW.current / 2) / SPACING - 0.5;
+  // The ring arithmetic lives in `logic/stripBand.ts`, unit-tested: it broke twice
+  // (a wrap resting in the wrong copy, and a band wide enough that rounding
+  // escaped the middle copy) and a source scan cannot catch a rounding error.
+  const ring = { pages: P };
+  const rebase = (x: number) => stripRebase(ring, viewW.current, x);
+  const restAt = (idx: number) => stripRestAt(ring, viewW.current, idx);
+  const floatIndex = (x: number) => stripFloatIndex(viewW.current, x);
   // The chip does NOT move. It is pinned to the bar's centre and the titles flow
   // past it, so its screen position is the same at every offset. An animated
   // position that cancelled the scroll exactly used to do this arithmetic, at the

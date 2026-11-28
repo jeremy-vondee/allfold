@@ -67,11 +67,15 @@ test('the chip and the bold title follow the same band', () => {
   // the bar. `place`, the `follow` listener and `onScroll` each computed their
   // own band and two of them rested in copy 0: a wrap landed there, the bold
   // Balance was drawn 576px off-screen, and the title under the chip stayed
-  // grey. One `rebase`/`restAt` pair, used by all three, is the fix.
-  assert.match(src, /const restAt = \(idx: number\) => rebase\(/, 'one rest position, not three');
+  // grey. The arithmetic now lives in `logic/stripBand.ts` and is tested there
+  // as arithmetic (tests/stripBand.test.mjs) — a rounding error is invisible to
+  // a source scan, which is how it survived the first two attempts.
+  assert.match(src, /const restAt = \(idx: number\) => stripRestAt\(ring, viewW\.current, idx\);/,
+    'one rest position, not three');
   assert.match(src, /const x = restAt\(P \+ active\);/, 'place() rests through restAt');
   assert.match(src, /const x = restAt\(idx\);/, 'the settle snap rests through restAt');
-  assert.match(src, /const x = rebase\(\(value - 1 \+ P\) \* SPACING/, 'follow() rebases');
+  assert.match(src, /const rebase = \(x: number\) => stripRebase\(ring, viewW\.current, x\);/,
+    'follow() and onScroll() fold through the same rebase');
   // Every page must land in the middle copy, where the bold style applies.
   assert.match(src, /const on = copy === 1 && i === active;/, 'bold is keyed to the middle copy');
 });
