@@ -46,12 +46,13 @@ test('a tap landing on a copy builds that copy', () => {
     'the slot a tap is animating to must be built while it animates');
 });
 
-test('the accent rule is moved by transform, not layout', () => {
-  // `left`/`width` force a reflow per frame; the rule slides and stretches by
-  // transform so the movement is composited. This is main's own rule and a
-  // rewrite must not quietly drop it for a layout write.
-  assert.match(src, /ind\.setValue\(\{ x:/, 'the rule slides by transform');
-  assert.match(src, /indScale\.setValue\(/, 'the rule stretches by scale');
+test('the highlight is moved by transform, not layout', () => {
+  // `left`/`width` force a reflow per frame; the chip slides by an Animated
+  // value so the movement is composited. The travelling `ind`/`indScale` rule
+  // this test used to pin was replaced by the chip, so the invariant is the
+  // same one applied to `pillX`: a rewrite must not drop it for a layout write.
+  assert.match(src, /pillX\.setValue\(/, 'the chip slides by an Animated value');
+  assert.match(src, /left:\s*pillX/, 'the chip is positioned by that value');
 });
 
 test('the strip and the pager both yield to reduced motion', () => {
