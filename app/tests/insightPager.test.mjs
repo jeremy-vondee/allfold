@@ -55,8 +55,12 @@ test('the chip is pinned outside the scroller, so it cannot be mistimed', () => 
   // Balance). Pinned outside the scroller there is nothing to keep in step.
   const strip = src.slice(src.indexOf('function PageStrip'), src.indexOf('/** One page:'));
   assert.doesNotMatch(strip, /pillX/, 'no animated position to keep in step');
-  assert.match(strip, /<View pointerEvents="none" style=\{\[s\.stripPill/,
-    'the chip is rendered by the wrapper, not the scrolling row');
+  // The wrapper renders it, before the ScrollView opens — so it is a sibling of
+  // the scrolling row, not a child of it.
+  const pillAt = strip.indexOf('s.stripPill');
+  const scrollerAt = strip.indexOf('<ScrollView');
+  assert.ok(pillAt > -1, 'the chip is drawn at all');
+  assert.ok(pillAt < scrollerAt, 'the chip is rendered by the wrapper, not the scrolling row');
   assert.match(src, /stripPill: \{[\s\S]{0,240}?left: '50%'/,
     'and it is centred on the bar');
 });
@@ -113,4 +117,26 @@ test('the strip and the pager both yield to reduced motion', () => {
     'a tapped jump respects it');
   assert.match(src, /goTo\(i, false\)/,
     'a strip turn lands without animating, so the pages do not slide under the finger');
+});
+
+test('the measuring layer is hidden from screen readers', () => {
+  // The bold ink of each title is measured in an invisible copy of the row. That
+  // copy is laid out, so its text is real text — a screen reader would read every
+  // title twice without hiding it. `aria-hidden` is the cross-platform prop;
+  // `accessibilityElementsHidden` is native-only and react-native-web drops it,
+  // which left the layer readable on the web build (verified in the browser:
+  // aria-hidden="true" lands, accessibilityElementsHidden sets no attribute). This
+  // asserts the prop that actually works rather than the one that reads as though
+  // it should.
+  const at = src.indexOf('style={s.stripMeasure}');
+  assert.ok(at > -1, 'the measuring layer is rendered');
+  // The props sit between the tag that opens the layer and the style that names it.
+  const open = src.lastIndexOf('<View', at);
+  const props = src.slice(open, at);
+  assert.match(props, /\baria-hidden\b/, 'the measuring layer is aria-hidden');
+  assert.doesNotMatch(props, /accessibilityElementsHidden/,
+    'and not the native-only prop, which the web build ignores');
+  // Invisible but laid out: `display: none` would measure zero, so the hiding has
+  // to be opacity.
+  assert.match(src, /stripMeasure: \{[^}]*opacity: 0/, 'hidden by opacity, so it still measures');
 });
