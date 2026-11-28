@@ -270,6 +270,12 @@ export function InsightsScreen() {
       // already showing it, and waiting for the timer left the chip on the page
       // just left for the length of the delay.
       setPage(wrapTo);
+      // `page` has moved to the far end of the ring, so the build window is now
+      // round the real page and this copy falls outside it — but the copy is what
+      // the user is looking at. Without this the slot unmounted under the finger
+      // and the screen went to bare background until the row jumped to the real
+      // page on settle (measured 35 frames, ~580ms of black on Summary->Balance).
+      setJumpSlot(i);
       if (settle.current) clearTimeout(settle.current);
       settle.current = setTimeout(() => {
         settle.current = null;
