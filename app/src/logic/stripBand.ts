@@ -1,0 +1,106 @@
+/* The horizontal title strip's ring arithmetic.
+
+   The strip is three identical copies of the page titles, and the one under the
+   bar is the one that goes bold. That makes the offset a position on a ring with
+   three positions, and every writer — the initial placement, the follower that
+   tracks the pager, and the scroll handler — has to fold its offset into the same
+   band or they disagree about which copy is under the bar.
+
+   They did disagree. `place` rested in the middle copy and the follower rested a
+   copy away, so after a wrap the bold title was drawn 576px off-screen and the
+   title under the bar stayed grey. Separately the band was half a title too wide
+   at each end, leaving a stretch where the rounded centre fell into the last copy
+   and *no* title was highlighted.
+
+   Kept out of the screen so it can be unit-tested: this arithmetic broke twice and
+   a source scan cannot catch a rounding error. Pure, no React, no DOM. */
+
+/** Width of one title cell. Fixed on purpose — a bold title changes its width, and
+ *  re-measuring mid-gesture stalled the highlight for a frame. */
+export const SPACING = 96;
+
+export interface StripRing {
+  /** How many distinct titles there are. */
+  pages: number;
+  /** How many times the row is tiled. Three: one either side of the middle copy. */
+  copies?: number;
+}
+
+const copiesOf = (r: StripRing) => r.copies ?? 3;
+
+/** The width of one full copy of the row — how far a rebase jumps. */
+export function ringWidth(r: StripRing): number {
+  return r.pages * SPACING;
+}
+
+/** The leftmost offset at which the *rounded* centre still lands in the middle
+ *  copy.
+ *
+ *  `centreIndex` rounds, so the band has to stop where rounding tips over. It is
+ *  exactly one copy wide and starts a half cell before the middle copy's first
+ *  title is centred, which is the point at which `centreIndex` still rounds back
+ *  into it. Being wider is what left a stretch with no highlighted title. */
+export function bandLow(r: StripRing, viewWidth: number): number {
+  return ringWidth(r) - viewWidth / 2;
+}
+
+/** Fold an offset into the band the middle copy occupies.
+ *
+ *  The copies are identical, so a fold is a scroll that cannot be seen. This is a
+ *  modulo rather than a single comparison each way: a fling can move the row
+ *  further than one copy between two scroll events, and a one-copy fold then left
+ *  the row outside the band — where no title is in the rest copy and none goes
+ *  bold. Folding by the remainder puts any offset in-band in one step, and being
+ *  a modulo it is idempotent, which `onScroll` relies on (it folds every event). */
+export function rebase(r: StripRing, viewWidth: number, x: number): number {
+  const rw = ringWidth(r);
+  const low = bandLow(r, viewWidth);
+  const into = (((x - low) % rw) + rw) % rw;
+  return low + into;
+}
+
+/** Where the row rests with tiled title `idx` under the bar. The one definition
+ *  of "under the bar", so the three writers cannot disagree about it. */
+export function restAt(r: StripRing, viewWidth: number, idx: number): number {
+  return rebase(r, viewWidth, idx * SPACING - viewWidth / 2 + SPACING / 2);
+}
+
+/** The title index under the bar's centre, as a float — the fractional part says
+ *  how far between two titles the strip sits. */
+export function floatIndex(viewWidth: number, x: number): number {
+  return (x + viewWidth / 2) / SPACING - 0.5;
+}
+
+/** The nearest whole title index to the bar's centre. */
+export function centreIndex(viewWidth: number, x: number): number {
+  return Math.round(floatIndex(viewWidth, x));
+}
+
+/** Which tile of the row the centred title belongs to, and which page it is.
+ *
+ *  A tiled index only means a page modulo the ring; `idx % pages` is the page and
+ *  `idx / pages` (floored) is the copy. The bold style is keyed to the middle copy,
+ *  so this is the answer to "is the title under the bar the one that is styled". */
+export function pageOf(r: StripRing, idx: number): { copy: number; page: number } {
+  const page = ((idx % r.pages) + r.pages) % r.pages;
+  const copy = Math.floor(idx / r.pages);
+  return { copy, page };
+}
+
+/** The tiled index of page `p` in copy `c`. */
+export function tiledIndex(r: StripRing, page: number, copy: number): number {
+  return copy * r.pages + page;
+}
+
+/** The copy the bold style is keyed to — the middle one. */
+export function restCopy(r: StripRing): number {
+  return Math.floor(copiesOf(r) / 2);
+}
+
+/** Every offset in the band lands the centred title in the rest copy. This is the
+ *  invariant the whole strip depends on, and the one that was broken. */
+export function isInRestCopy(r: StripRing, viewWidth: number, x: number): boolean {
+  const folded = rebase(r, viewWidth, x);
+  const { copy } = pageOf(r, centreIndex(viewWidth, folded));
+  return copy === restCopy(r);
+}

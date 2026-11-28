@@ -37,6 +37,8 @@ import {
   type CompareMode, type CustomUnit, type PeriodName,
 } from '../logic/finance';
 import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { SPACING as STRIP_SPACING, floatIndex as stripFloatIndex, rebase as stripRebase,
+  restAt as stripRestAt } from '../logic/stripBand';
 import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
 
@@ -57,7 +59,7 @@ const SETTLE_MS = 160;
 
 /** How far apart the strip's titles sit, in px. One title's width of travel is
     one page of the pager, so a drag converts to pages by dividing by this. */
-const SPACING = 96;
+const SPACING = STRIP_SPACING;
 
 /** How long a tapped jump's scroll animation can still be running. Longer than
     the ~690ms a six-page tap takes to settle, so the guard never expires while
@@ -546,7 +548,6 @@ function PageStrip({
   // the page (measured: pf stuck at 1 through six taps).
   const userDriving = useRef(false);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pillX = useRef(new Animated.Value(0)).current;
 
   // The strip is its own scroll view: its own swipe, its own momentum, its own
   // finger tracking. Turning it moves the titles and nothing else — the page is
@@ -564,12 +565,20 @@ function PageStrip({
   // changes its width, and an earlier build re-measured on that change and
   // re-aimed the highlight mid-gesture, stalling it for a frame. Fixed widths
   // take the whole class of bug out.
-  const RW = () => P * SPACING;
-  /** The title index under the bar's centre, as a float. */
-  const floatIndex = (x: number) => (x + viewW.current / 2) / SPACING - 0.5;
-  const paint = (x: number) => {
-    pillX.setValue(floatIndex(x) * SPACING);
-  };
+  // The ring arithmetic lives in `logic/stripBand.ts`, unit-tested: it broke twice
+  // (a wrap resting in the wrong copy, and a band wide enough that rounding
+  // escaped the middle copy) and a source scan cannot catch a rounding error.
+  const ring = { pages: P };
+  const rebase = (x: number) => stripRebase(ring, viewW.current, x);
+  const restAt = (idx: number) => stripRestAt(ring, viewW.current, idx);
+  const floatIndex = (x: number) => stripFloatIndex(viewW.current, x);
+  // The chip does NOT move. It is pinned to the bar's centre and the titles flow
+  // past it, so its screen position is the same at every offset. An animated
+  // position that cancelled the scroll exactly used to do this arithmetic, at the
+  // cost of the two landing in different frames: correcting the scroll by a copy
+  // at a rebase put the chip a whole copy away for one frame (measured: a 580px
+  // jump on Summary to Balance). Pinned outside the scroller there is nothing to
+  // mistime.
   // The row is tiled three times, so a title index is in tiled space and only
   // means a page modulo the ring. Subtracting a copy instead (the obvious
   // `index - P`) is only right while the strip sits in the middle copy — once it
@@ -582,10 +591,11 @@ function PageStrip({
       if (selfDriven.current) return;
       // `value` is in slot space (the pager has a copy at each end) and page p
       // rests at p + 1; the strip's middle copy starts at P, so they line up.
-      const x = (value - 1 + P) * SPACING - viewW.current / 2 + SPACING / 2;
+      // The offset is folded into the band first, so the row is written at the
+      // same place `onScroll` will settle on rather than a copy away from it.
+      const x = rebase((value - 1 + P) * SPACING - viewW.current / 2 + SPACING / 2);
       offset.current = x;
       strip.current?.scrollTo({ x, animated: false });
-      paint(x);
     });
     return () => follow.removeListener(id);
   }, [follow]);
@@ -594,16 +604,14 @@ function PageStrip({
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!viewW.current) return;
-    let x = e.nativeEvent.contentOffset.x;
+    const raw = e.nativeEvent.contentOffset.x;
     // Rebase onto the middle copy once the row has drifted most of a copy away.
     // The copies are identical, so this is a scroll that cannot be seen.
-    if (x < RW() * 0.5) { x += RW(); }
-    else if (x > RW() * 1.5) { x -= RW(); }
-    if (x !== e.nativeEvent.contentOffset.x) {
+    const x = rebase(raw);
+    if (x !== raw) {
       strip.current?.scrollTo({ x, animated: false });
     }
     offset.current = x;
-    paint(x);
     if (!userDriving.current) return;
     selfDriven.current = true;
     // The pager is NOT dragged here. A finger on the bar turns the titles only;
@@ -620,19 +628,17 @@ function PageStrip({
       // a word under the highlight rather than mid-gap. Measured without this: a
       // three-title drag stopped with the nearest title 30px off centre.
       const idx = Math.round(floatIndex(offset.current));
-      const x = idx * SPACING - viewW.current / 2 + SPACING / 2;
+      const x = restAt(idx);
       offset.current = x;
       strip.current?.scrollTo({ x, animated: true });
-      paint(x);
       onSettle(pageAt(x));
     }, SETTLE_MS);
   };
 
   const place = () => {
-    const x = (P + active) * SPACING - viewW.current / 2 + SPACING / 2;
+    const x = restAt(P + active);
     offset.current = x;
     strip.current?.scrollTo({ x, animated: false });
-    paint(x);
   };
 
   return (
@@ -640,6 +646,7 @@ function PageStrip({
       style={[s.stripWrap, { borderBottomColor: p.separator }]}
       onTouchStart={() => { userDriving.current = true; selfDriven.current = true; }}
     >
+      <View pointerEvents="none" style={[s.stripPill, { backgroundColor: p.accentSoft }]} />
       <ScrollView
         ref={strip}
         horizontal
@@ -655,10 +662,6 @@ function PageStrip({
         onLayout={(e) => { viewW.current = e.nativeEvent.layout.width; place(); }}
         contentContainerStyle={s.stripRow}
       >
-        <Animated.View
-          pointerEvents="none"
-          style={[s.stripPill, { width: SPACING - 12, left: pillX, backgroundColor: p.accentSoft }]}
-        />
         {[0, 1, 2].map((copy) =>
           pages.map((name, i) => {
             const on = copy === 1 && i === active;
@@ -1169,18 +1172,23 @@ const s = StyleSheet.create({
 
   // The page strip: quiet chrome, the active page as a filled chip. A chip needs
   // no travelling rule: `on` is React state, so it moves with the page commit and
-  // cannot be mistimed by `onScroll`, which is what the Animated rule was for.
-  // A fixed-height stage: the titles are positioned absolutely and rotate around
-  // the middle, so the bar cannot be sized by its content.
+  // cannot be mistimed by `onScroll`.
+  // A fixed-height stage, and `overflow: hidden` clips the tiled copies to it.
   stripWrap: { borderBottomWidth: 1, height: 52, justifyContent: 'center', overflow: 'hidden' },
   stripRow: { alignItems: 'center' },
-  stripPill: { position: 'absolute', top: 8, height: 36, borderRadius: 999 },
+  // Pinned to the bar's centre, outside the scroller, so the titles flow under
+  // it and nothing has to keep it in step with the scroll.
+  stripPill: {
+    position: 'absolute',
+    top: 8,
+    height: 36,
+    width: SPACING - 12,
+    borderRadius: 999,
+    left: '50%',
+    marginLeft: -(SPACING - 12) / 2,
+  },
 
   stripItem: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999 },
-  stripFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 999 },
-  // One highlight for the whole row, moved by `frac`. Positioned absolutely so
-  // the six labels never relayout as it moves — a background per chip would
-  // change two chips' styles per page instead of moving one thing.
   stripLabel: { fontSize: type.body },
 
   // The shared filter bar, above the pager so it governs every page.
