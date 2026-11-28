@@ -206,7 +206,7 @@ export function InsightsScreen() {
     setJumpSlot(null);
   };
 
-  const goTo = (i: number) => {
+  const goTo = (i: number, animate = true) => {
     // `page` is set here so the target slot is built before the row slides into
     // it, and `navSlot` tells `onScroll` to leave it alone: the scroll events
     // that follow are this tap's own animation, and they round to the page being
@@ -236,24 +236,17 @@ export function InsightsScreen() {
       return;
     }
     navAt.current = Date.now();
-    pager.current?.scrollTo({ x: best * width, animated: !reduced });
+    pager.current?.scrollTo({ x: best * width, animated: animate && !reduced });
   };
 
-  // The strip has its own scroll, so a swipe there is a page swipe too: it moves
-  // the pager as it goes, and on release the pager snaps to the page it landed on.
-  // `selfDriven` inside PageStrip stops the strip hearing its own movement back
-  // through `frac` and fighting itself.
-  const stripPos = (title: number) => {
-    if (!width) return;
-    const target = Math.max(FIRST - 1, Math.min(title + FIRST, LAST_SLOT));
-    pager.current?.scrollTo({ x: target * width, animated: false });
-  };
+  // The strip has its own scroll, and turning it changes the page only when it
+  // comes to rest. Nothing moves the pager mid-gesture: the finger turns the
+  // titles, and on release the pager changes page in one step. It goes through
+  // `goTo` because that is what does the whole job — the ring maths, the build
+  // window for the slot it lands on, and the scroll itself. A bare `setPage`
+  // here changed the bold title while the pages stayed put.
   const stripSettle = (i: number) => {
-    if (!width) return;
-    cancelJump();
-    const slot = i + FIRST;
-    fracRef.current = slot;
-    pager.current?.scrollTo({ x: slot * width, animated: !reduced });
+    goTo(i, false);
   };
 
   // The active page follows the swipe. `onScroll` rather than `onMomentumScrollEnd`
@@ -389,7 +382,6 @@ export function InsightsScreen() {
         pages={PAGES}
         active={page}
         onSelect={goTo}
-        onPos={stripPos}
         onSettle={stripSettle}
         follow={frac}
       />
@@ -519,19 +511,17 @@ function PageStrip({
   pages,
   active,
   onSelect,
-  onPos,
   onSettle,
   follow,
 }: {
   pages: readonly PageName[];
   active: number;
   onSelect: (i: number) => void;
-  /** The strip scrolled to this float position, in pages from the first page. */
-  onPos: (title: number) => void;
-  /** The strip has come to rest on this page. */
+  /** The strip came to rest on this page. The pages are committed here and
+   *  nowhere else: turning the strip moves the titles and nothing else. */
   onSettle: (page: number) => void;
   /** The pager moved on its own (a page swipe or a tap); the strip follows to
-   *  this float position in slot space without calling back into `onPos`. */
+   *  this float position in slot space without committing a page. */
   follow: Animated.Value;
 }) {
   const { palette: p } = useTheme();
@@ -543,19 +533,19 @@ function PageStrip({
   // fight it by scrolling the row back to where the pager still is.
   const selfDriven = useRef(false);
   // Set only between the finger landing and the strip settling. A scroll inside
-  // that window is the USER turning the strip and must drive the pager; a scroll
-  // outside it is the pager moving the strip (a tap, or a swipe on the pages) and
-  // must NOT feed back — doing so scrolled the pager to a whole slot on every
-  // frame of a tap and cancelled the tap's own animation, so a tap changed the
-  // bold title but never the page (measured: pf stuck at 1 through six taps).
+  // that window is the USER turning the strip; a scroll outside it is the pager
+  // moving the strip (a tap, or a swipe on the pages) and must NOT feed back —
+  // doing so scrolled the pager to a whole slot on every frame of a tap and
+  // cancelled the tap's own animation, so a tap changed the bold title but never
+  // the page (measured: pf stuck at 1 through six taps).
   const userDriving = useRef(false);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pillX = useRef(new Animated.Value(0)).current;
 
   // The strip is its own scroll view: its own swipe, its own momentum, its own
-  // finger tracking. It is not a proxy for the pager — a swipe on the bar works
-  // even while the pages are still, which is what "the strip has its own swipe"
-  // means.
+  // finger tracking. Turning it moves the titles and nothing else — the page is
+  // committed once, when the strip comes to rest, so a finger on the bar never
+  // drags the page bodies sideways with it.
   //
   // Six titles do not fit a 354px bar, so the row is TILED: three copies of the
   // six. The middle copy is where it rests, and once the offset drifts a copy
@@ -610,7 +600,8 @@ function PageStrip({
     paint(x);
     if (!userDriving.current) return;
     selfDriven.current = true;
-    onPos(floatIndex(x) - P);
+    // The pager is NOT dragged here. A finger on the bar turns the titles only;
+    // the page is committed once, on settle, below.
     // The browser has no momentum phase, so `onMomentumScrollEnd` never fires
     // there and the row would never settle. A debounce is the portable answer:
     // every scroll event re-arms it, so it fires only once the movement stops.
@@ -653,8 +644,7 @@ function PageStrip({
         // `onScrollBeginDrag` does not fire for touch on react-native-web, so the
         // "the user is turning the strip" flag is set from the touch itself, on
         // the bar below. Without it every strip scroll was treated as the pager
-        // moving the strip and `onPos` was never called — the strip flowed but
-        // the pages never followed.
+        // moving the strip, so a turn never settled and never committed a page.
 
         onLayout={(e) => { viewW.current = e.nativeEvent.layout.width; place(); }}
         contentContainerStyle={s.stripRow}
