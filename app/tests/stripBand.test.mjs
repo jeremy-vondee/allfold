@@ -14,8 +14,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  SPACING, bandLow, centreIndex, floatIndex, isInRestCopy, pageOf, rebase,
-  restAt, restCopy, ringWidth, tiledIndex,
+  SPACING, bandLow, centreIndex, chipWidthFor, CHIP_MAX, CHIP_MIN, CHIP_PAD,
+  floatIndex, isInRestCopy, pageOf, rebase, restAt, restCopy, ringWidth, tiledIndex,
 } from '../src/logic/stripBand.ts';
 
 // The real geometry: six pages in a 390px bar (iPhone 14 logical width).
@@ -130,5 +130,57 @@ test('a narrower bar still keeps every page in the rest copy', () => {
       assert.equal(isInRestCopy(RING, viewW, x), true,
         `page ${page} misses the rest copy at ${viewW}px`);
     }
+  }
+});
+
+// The chip is sized from the title's ink, not from its cell. The titles are
+// per-word and their ink varies by a third, so a chip the width of the cell is
+// snug around one and loose around the next — the "highlight does not fit the
+// title" report. Measured in the app's own face at 15px: `Assets` inks 44.4px,
+// `Summary` 66.5px, against a 96px cell.
+const INK = { Assets: 44.4, Balance: 55.4, Outlook: 55.4, Cashflow: 64.6, Spending: 66.4, Summary: 66.5 };
+
+test('the chip clears every title by the same margin', () => {
+  // The invariant: whatever the title, the gap between its ink and the chip's
+  // edge is CHIP_PAD — the chip fits each title, not just the widest.
+  const gaps = Object.entries(INK)
+    .filter(([, ink]) => ink + CHIP_PAD * 2 <= CHIP_MAX && ink + CHIP_PAD * 2 >= CHIP_MIN)
+    .map(([name, ink]) => ({ name, gap: (chipWidthFor(ink) - ink) / 2 }));
+  assert.ok(gaps.length >= 4, `only ${gaps.length} titles were exercised`);
+  for (const { name, gap } of gaps) {
+    assert.ok(Math.abs(gap - CHIP_PAD) < 0.001, `${name} has ${gap}px of clearance, not ${CHIP_PAD}`);
+  }
+});
+
+test('every real title fits its chip without being clipped', () => {
+  for (const [name, ink] of Object.entries(INK)) {
+    const w = chipWidthFor(ink);
+    assert.ok(w >= ink, `${name} inks ${ink}px into a ${w}px chip — it would clip`);
+    assert.ok(w <= CHIP_MAX, `${name}'s chip is ${w}px, past the ${CHIP_MAX}px cap`);
+  }
+});
+
+test('a short title still gets a chip rather than a tight box', () => {
+  // A one-word title must not produce a chip that hugs its letters: two letters
+  // in the bold face would otherwise measure ~24px and read as a smudge.
+  assert.equal(chipWidthFor(10), CHIP_MIN, 'floored at the minimum');
+  assert.equal(chipWidthFor(0), CHIP_MIN, 'even for no ink at all');
+});
+
+test('a long title is capped at its cell, never past it', () => {
+  // Cells are the unit of travel, so a chip wider than one would overlap the
+  // neighbouring titles. Better to ellipsize the text than overlap the chip.
+  assert.equal(chipWidthFor(500), CHIP_MAX, 'capped');
+  assert.ok(CHIP_MAX < SPACING, 'and the cap is inside one cell');
+});
+
+test('the chip width is monotonic in the ink width', () => {
+  // A wider title never gets a narrower chip — that would be the chip jumping
+  // about as the strip turned.
+  let prev = -1;
+  for (let ink = 0; ink <= 140; ink += 2) {
+    const w = chipWidthFor(ink);
+    assert.ok(w >= prev, `ink ${ink} got ${w}px after ${prev}px`);
+    prev = w;
   }
 });

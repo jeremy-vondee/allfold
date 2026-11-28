@@ -37,8 +37,8 @@ import {
   type CompareMode, type CustomUnit, type PeriodName,
 } from '../logic/finance';
 import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
-import { SPACING as STRIP_SPACING, floatIndex as stripFloatIndex, rebase as stripRebase,
-  restAt as stripRestAt } from '../logic/stripBand';
+import { SPACING as STRIP_SPACING, chipWidthFor, CHIP_MAX, floatIndex as stripFloatIndex,
+  rebase as stripRebase, restAt as stripRestAt } from '../logic/stripBand';
 import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
 
@@ -585,6 +585,27 @@ function PageStrip({
   // rebases, a 5.6-title drag reported Summary instead of Balance.
   const pageAt = (x: number) => ((Math.round(floatIndex(x)) % P) + P) % P;
 
+  // How wide each title's ink actually is, measured once in the bold face — the
+  // widest of the two, so a chip does not shrink when a title picks up the bold.
+  // The chip is sized from this rather than from the cell, because the titles are
+  // per-word and their ink varies by a third (`Assets` 44px against `Summary`
+  // 67px): a chip the width of the cell is snug around one and loose around the
+  // next, which is what "the highlight does not fit the title" is.
+  // Measured, never re-measured: the SPACING comment above explains why a title
+  // whose width changes mid-gesture stalls the highlight.
+  const [inks, setInks] = useState<Record<string, number>>({});
+  const onTitleLayout = (name: string, w: number) => {
+    setInks((prev) => {
+      const had = prev[name] ?? 0;
+      if (w <= had) return prev;
+      return { ...prev, [name]: w };
+    });
+  };
+  // Until the first measurement lands, the widest a chip may be is the closest
+  // guess — the chip is visible on the first paint rather than zero-width, and it
+  // can only shrink from there rather than snap narrower from a cell-wide 96.
+  const chipW = inks[pages[active]] ? chipWidthFor(inks[pages[active]]) : CHIP_MAX;
+
   // Follow the pager, for a swipe on the pages or a tap on a title.
   useEffect(() => {
     const id = follow.addListener(({ value }) => {
@@ -646,7 +667,37 @@ function PageStrip({
       style={[s.stripWrap, { borderBottomColor: p.separator }]}
       onTouchStart={() => { userDriving.current = true; selfDriven.current = true; }}
     >
-      <View pointerEvents="none" style={[s.stripPill, { backgroundColor: p.accentSoft }]} />
+      <View
+        pointerEvents="none"
+        style={[s.stripPill, { backgroundColor: p.accentSoft, width: chipW, marginLeft: -chipW / 2 }]}
+      />
+      {/* The chip is one width per title and must not change when that title takes
+          the bold, so the ink is measured in the bold face for every title — the
+          widest of the two — once, off-screen. Measuring the visible labels
+          instead would measure the grey ones in the medium face and the active one
+          in bold, so the chip would resize as the strip turned. `opacity: 0` keeps
+          it out of sight without taking it out of layout, which is what makes it
+          measurable, and `aria-hidden` keeps it out of the accessibility tree so
+          the titles are not announced twice. Use `aria-hidden`, not
+          `accessibilityElementsHidden`: the latter is native-only and
+          react-native-web drops it, which left the layer readable by a screen
+          reader on the web build. */}
+      <View
+        pointerEvents="none"
+        aria-hidden
+        style={s.stripMeasure}
+      >
+        {pages.map((name) => (
+          <Text
+            key={name}
+            numberOfLines={1}
+            style={[s.stripLabel, { fontFamily: font.bold }]}
+            onLayout={(e) => onTitleLayout(name, e.nativeEvent.layout.width)}
+          >
+            {name}
+          </Text>
+        ))}
+      </View>
       <ScrollView
         ref={strip}
         horizontal
@@ -674,7 +725,7 @@ function PageStrip({
                 accessibilityLabel={name}
                 style={[s.stripItem, { width: SPACING }]}
               >
-                <Text style={[s.stripLabel, { color: on ? p.accent : p.text3, fontFamily: on ? font.bold : font.medium }]}>
+                <Text numberOfLines={1} style={[s.stripLabel, { color: on ? p.accent : p.text3, fontFamily: on ? font.bold : font.medium }]}>
                   {name}
                 </Text>
               </Pressable>
@@ -1182,14 +1233,17 @@ const s = StyleSheet.create({
     position: 'absolute',
     top: 8,
     height: 36,
-    width: SPACING - 12,
     borderRadius: 999,
     left: '50%',
-    marginLeft: -(SPACING - 12) / 2,
   },
 
-  stripItem: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999 },
-  stripLabel: { fontSize: type.body },
+  // Off-screen measurement pass: laid out (so it can be measured) but invisible.
+  stripMeasure: { position: 'absolute', opacity: 0, left: 0, top: 0, flexDirection: 'row' },
+
+  stripItem: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, alignItems: 'center' },
+  // Centred in its cell so the ink sits on the cell's centre line — the line the
+  // chip is pinned to. Left-aligned, a short title sat visibly left of its chip.
+  stripLabel: { fontSize: type.body, textAlign: 'center' },
 
   // The shared filter bar, above the pager so it governs every page.
   filters: { paddingHorizontal: metric.pad, paddingTop: 12, gap: 8 },

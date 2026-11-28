@@ -16,8 +16,46 @@
    a source scan cannot catch a rounding error. Pure, no React, no DOM. */
 
 /** Width of one title cell. Fixed on purpose — a bold title changes its width, and
- *  re-measuring mid-gesture stalled the highlight for a frame. */
+ *  re-measuring mid-gesture stalled the highlight for a frame.
+ *
+ *  Fixed cells are what makes the travel arithmetic exact, but they leave the chip
+ *  the same size for every title. The titles are not: measured in the app's own
+ *  face at 15px, `Assets` inks 44.4px and `Summary` 66.5px. A chip sized to the
+ *  cell is therefore 8.8px clear of one title's ink and 19.8px clear of another's,
+ *  which reads as the chip not fitting — see `chipWidthFor`. */
 export const SPACING = 96;
+
+/** Clear space between a title's ink and the edge of the chip that surrounds it.
+ *  Enough that a descender or an accent does not touch the pill, and the same for
+ *  every title, which is the whole point.
+ *
+ *  10.5 rather than a rounder number because it is the largest pad at which *all
+ *  six* titles fit under `CHIP_MAX` without any of them being capped: at 11 the
+ *  three longest (`Spending`, `Summary`, `Cashflow`) hit the cap and their
+ *  clearance drops to 10.8px, which reintroduces the unevenness by the back door.
+ *  tests/stripBand.test.mjs asserts the uniformity against the measured inks. */
+export const CHIP_PAD = 10.5;
+
+/** The narrowest a chip may be, so a one-word title still reads as a chip rather
+ *  than a tight box around its letters. */
+export const CHIP_MIN = 64;
+
+/** The widest a chip may be. A chip wider than its own cell would overlap the
+ *  neighbouring titles, and cells are the unit of travel, so it cannot. */
+export const CHIP_MAX = SPACING - 8;
+
+/** How wide the chip should be to sit neatly around a title whose ink is
+ *  `inkWidth` wide.
+ *
+ *  Clamped at both ends: below `CHIP_MIN` a short title gets a chip that hugs its
+ *  letters too closely, and above `CHIP_MAX` the chip would run into the titles
+ *  either side. A title too wide to fit even at `CHIP_MAX` keeps the maximum and
+ *  the caller lets the text ellipsize — better a truncated chip than an overlapping
+ *  one. */
+export function chipWidthFor(inkWidth: number): number {
+  const wanted = inkWidth + CHIP_PAD * 2;
+  return Math.min(CHIP_MAX, Math.max(CHIP_MIN, wanted));
+}
 
 export interface StripRing {
   /** How many distinct titles there are. */

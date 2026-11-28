@@ -1259,6 +1259,36 @@ These have all bitten. Each cost real debugging time.
   outside the band, where nothing is in the rest copy and no title goes bold. The
   modulo also makes folding idempotent, which `onScroll` depends on because it
   folds on every event.
+- **The chip is sized from the title's ink, not from its cell.** Cells are a fixed
+  `SPACING` because travel arithmetic needs them to be, but the titles are
+  per-word and their ink varies by a third — measured in the app's own face at
+  15px, `Assets` inks 44.4px and `Summary` 66.5px. A chip the width of the cell is
+  therefore 19.8px clear of one title's letters and 8.8px of another's, which reads
+  as the highlight not fitting the title. `chipWidthFor(ink)` in `logic/stripBand.ts`
+  adds a fixed `CHIP_PAD` and clamps to `CHIP_MIN`/`CHIP_MAX`; the screen measures
+  each title once and passes the ink in. Verified in the browser: every title now
+  clears its chip by 10.3–10.7px, ink centred to 0.0px.
+- **The chip is measured in the bold face, off-screen, once.** Measuring the
+  visible labels would measure the five grey ones in `Satoshi_500Medium` and the
+  active one in `Satoshi_700Bold`, so the chip would **resize as the strip turned**
+  — the chip is one width per title. A hidden `opacity: 0` row of bold titles is
+  laid out (invisible but measurable) and `aria-hidden` keeps it out of the a11y
+  tree so the titles are not announced twice. **Use `aria-hidden`, not
+  `accessibilityElementsHidden`** — the latter is native-only and
+  react-native-web drops it silently, so the layer stayed readable on the web
+  build while the code looked correct. `display: none` cannot be the hiding: an
+  unlaid-out node measures zero. Never re-measure on change: the `SPACING` note
+  below explains why a title whose width changes mid-gesture stalls the highlight
+  for a frame.
+- **`CHIP_PAD` is 10.5, not a rounder number, and the test says why.** It is the
+  largest pad at which all six titles fit under `CHIP_MAX` with none capped. At 11
+  the three longest titles hit the cap and their clearance drops to 10.8px, which
+  puts the unevenness back by the back door. `tests/stripBand.test.mjs` asserts
+  uniformity against the measured inks, so a pad that clips one title fails.
+- **The strip's labels are centre-aligned in their cells** (`textAlign: 'center'`).
+  The chip is pinned to the bar's centre, so the ink has to be centred in its cell
+  or a short title sits visibly left of its chip — left-aligned text in a fixed
+  cell is what made "Assets" look off-centre inside an 84px pill.
 
 ### Onboarding
 
