@@ -52,6 +52,36 @@ export function conv(
   return (value * fromRate) / toRate;
 }
 
+/** The figure the other side of a cross-currency transfer implies.
+
+    Both transfer editors show the arriving amount as the user types and the
+    source amount when they type the arriving side, so the arithmetic has to be
+    one rule rather than one per screen — the two copies had already started to
+    drift apart in their comments, which is how a rounding fix lands in half the
+    app. Rounded to the currency's own decimals because that is what actually
+    lands: a bank does not deliver 18.918918.. dollars.
+
+    `to` converts a source amount into the destination's figure; `from` goes the
+    other way. Both return '' rather than NaN when there is nothing to convert,
+    so a half-filled form shows a blank rather than "NaN". */
+export function transferToAmount(
+  fromAmount: number,
+  currency: CurrencyCode,
+  rate: number,
+): string {
+  if (!rate) return '';
+  return (fromAmount * rate).toFixed(decimalsFor(currency));
+}
+
+export function transferFromAmount(
+  toAmount: number,
+  currency: CurrencyCode,
+  rate: number,
+): string {
+  if (!rate) return '';
+  return (toAmount / rate).toFixed(decimalsFor(currency));
+}
+
 /** Whether large amounts are written short (24.5m) or in full.
 
     A module-level default, set once by AppState when the setting changes, and
