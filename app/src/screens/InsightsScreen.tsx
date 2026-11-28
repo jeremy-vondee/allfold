@@ -55,9 +55,14 @@ type PageName = (typeof PAGES)[number];
     Summary lands after the browser has stopped moving the row, not during it. */
 const SETTLE_MS = 160;
 
-/** The travelling accent rule's own width, before it is scaled to a label. A
-    fixed base means the slide is a compositor-only transform, not a reflow. */
-const RULE_W = 100;
+/** How far apart the strip's titles sit, in px. One title's width of travel is
+    one page of the pager, so a drag converts to pages by dividing by this. */
+const SPACING = 96;
+
+/** How long a tapped jump's scroll animation can still be running. Longer than
+    the ~690ms a six-page tap takes to settle, so the guard never expires while
+    its own animation is in flight. */
+const TAP_FLIGHT_MS = 800;
 
 export function InsightsScreen() {
   const app = useApp();
@@ -87,6 +92,11 @@ export function InsightsScreen() {
   // a page: a tap may land on a copy at either end, so the resting position is
   // the only thing that can tell `onScroll` the animation has arrived.
   const navSlot = useRef<number | null>(null);
+  // When the guard was armed. A tap's animation always ends — but a finger on
+  // the row cancels it, so the row never reaches `navSlot` and the guard would
+  // stay armed for ever, freezing the chip (measured: chip stuck on Outlook
+  // while the pager walked on to slots 2, 3, 4). So the guard expires.
+  const navAt = useRef(0);
 
   // A named window carries its own baseline; a custom one has none, so its
   // baseline is the same number of days immediately before it.
@@ -174,70 +184,29 @@ export function InsightsScreen() {
   const FIRST = 1;
   const LAST_SLOT = slots.length - 1;
 
-  // The menubar travels with the page. The pager's continuous position is kept
-  // in a ref and applied *imperatively* — the strip is scrolled and the accent
-  // rule is moved directly. Doing it through state would re-render this screen,
-  // and every page body with it, once per scroll event.
-  const strip = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const itemBox = useRef<{ x: number; w: number }[]>([]);
+  // The page the pager is at, as a float, for a tap to measure the shorter way
+  // round the ring. The menubar needs nothing from the scroll: its active chip is
+  // `page`, React state, so the two can never disagree.
   const fracRef = useRef(FIRST);
-  // The rule is one fixed-width bar moved by `transform`, not by `left`/`width`.
-  // `left` is a layout property and forces a reflow every frame; a transform is
-  // composited, so the slide costs no layout at all. Width is a scale on the
-  // bar's own axis, from the same origin.
-  const ind = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const indScale = useRef(new Animated.Value(1)).current;
-  // Measured in refs, not state: the active label is bold, so its width changes
-  // with the page, which changes the strip's content width. Holding that in
-  // state would re-render the screen on every page change and re-render all six
-  // page bodies with it.
-  const stripView = useRef(0);
-  const stripContent = useRef(0);
+  // The pager's position as a float, published once per scroll event so the
+  // strip's highlight can travel *with the finger* instead of snapping at the
+  // halfway point. An `Animated.Value`, not state: a per-frame re-render would
+  // rebuild all six page bodies.
+  const frac = useRef(new Animated.Value(FIRST)).current;
 
-  // Where the strip must be scrolled so page `f` sits centred, clamped to the
-  // scrollable range. Pure arithmetic on the measured labels. `stripContent` is
-  // the scroller's own content width, not the last label's edge — the container
-  // has trailing padding, and leaving it out cut the travel short.
-  const stripOffsetFor = (f: number) => {
-    const boxes = itemBox.current;
-    const view = stripView.current;
-    const content = stripContent.current;
-    if (!view || !content || boxes.length < PAGES.length) return 0;
-    const i = Math.min(Math.max(Math.round(f) - FIRST, 0), PAGES.length - 1);
-    const box = boxes[i];
-    if (!box) return 0;
-    const want = box.x + box.w / 2 - view / 2;
-    return Math.min(Math.max(want, 0), Math.max(content - view, 0));
+  // A finger taking the row cancels the tap's animation: the row will stop
+  // wherever the finger leaves it, so it will never reach `navSlot` and the
+  // guard would stay armed. Measured before this: the chip froze on the tapped
+  // page and ignored every later swipe until the guard's own expiry. This is the
+  // event that says the row is no longer the tap's to move.
+  const cancelJump = () => {
+    if (navSlot.current === null) return;
+    navSlot.current = null;
+    navAt.current = 0;
+    setJumpSlot(null);
   };
 
-  // Move the strip and the accent rule to match pager position `f`. Called from
-  // `onScroll`, so it runs once per frame with no React work at all — which is
-  // why the rule is an `Animated.Value` pair rather than state. The strip is only
-  // scrolled when the target actually changes: `scrollTo` on every frame is a
-  // layout write per frame for a value that only moves at page boundaries.
-  const lastOffset = useRef(-1);
-  const placeStrip = (f: number) => {
-    const boxes = itemBox.current;
-    if (!stripView.current || boxes.length < PAGES.length) return;
-    const offset = stripOffsetFor(f);
-    if (offset !== lastOffset.current) {
-      lastOffset.current = offset;
-      strip.current?.scrollTo({ x: offset, animated: false });
-    }
-    const p = Math.min(Math.max(f - FIRST, 0), PAGES.length - 1);
-    const i = Math.floor(p);
-    const t = p - i;
-    const a = boxes[i];
-    const b = boxes[Math.min(i + 1, PAGES.length - 1)] ?? a;
-    if (!a) return;
-    // Positioned in the wrapper, so the strip's own scroll has to come off the
-    // content-space x — otherwise the rule drifts against the labels.
-    const w = a.w + (b.w - a.w) * t;
-    ind.setValue({ x: a.x + (b.x - a.x) * t - offset, y: 0 });
-    indScale.setValue(w / RULE_W);
-  };
-
-  const goTo = (i: number) => {
+  const goTo = (i: number, animate = true) => {
     // `page` is set here so the target slot is built before the row slides into
     // it, and `navSlot` tells `onScroll` to leave it alone: the scroll events
     // that follow are this tap's own animation, and they round to the page being
@@ -260,8 +229,24 @@ export function InsightsScreen() {
     fracRef.current = best;
     navSlot.current = best;
     if (best !== direct) setJumpSlot(best);
-    placeStrip(best);
-    pager.current?.scrollTo({ x: best * width, animated: !reduced });
+    // Already resting on that slot: no scroll events follow, so nothing would
+    // ever clear the guard.
+    if (Math.round(from) === best) {
+      navSlot.current = null;
+      return;
+    }
+    navAt.current = Date.now();
+    pager.current?.scrollTo({ x: best * width, animated: animate && !reduced });
+  };
+
+  // The strip has its own scroll, and turning it changes the page only when it
+  // comes to rest. Nothing moves the pager mid-gesture: the finger turns the
+  // titles, and on release the pager changes page in one step. It goes through
+  // `goTo` because that is what does the whole job — the ring maths, the build
+  // window for the slot it lands on, and the scroll itself. A bare `setPage`
+  // here changed the bold title while the pages stayed put.
+  const stripSettle = (i: number) => {
+    goTo(i, false);
   };
 
   // The active page follows the swipe. `onScroll` rather than `onMomentumScrollEnd`
@@ -269,11 +254,9 @@ export function InsightsScreen() {
   // the strip would keep pointing at the page the user left.
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!width) return;
-    // The continuous position drives the menubar, so it moves with the finger
-    // rather than snapping when the page lands.
     const f = e.nativeEvent.contentOffset.x / width;
     fracRef.current = f;
-    placeStrip(f);
+    frac.setValue(f);
     const i = Math.round(f);
     if (i === 0 || i === LAST_SLOT) {
       // A swipe ran off one end onto its copy. The swap back to the real page
@@ -283,18 +266,19 @@ export function InsightsScreen() {
       // the timer, so it fires only once the movement has stopped
       // (react-native-web emits a final event at rest, ~100ms later).
       const wrapTo = i === 0 ? PAGES.length - 1 : 0;
+      // The copy IS that page, so commit it now: the chip and the page body are
+      // already showing it, and waiting for the timer left the chip on the page
+      // just left for the length of the delay.
+      setPage(wrapTo);
       if (settle.current) clearTimeout(settle.current);
       settle.current = setTimeout(() => {
         settle.current = null;
+        // Only the row jumps, and only once it has stopped: the copy and the
+        // real page are identical, so the jump cannot be seen. Doing it mid-fling
+        // got overridden by the rest of the fling.
         pager.current?.scrollTo({ x: (wrapTo + FIRST) * width, animated: false });
-        setPage(wrapTo);
         navSlot.current = null;
-        // The wrap teleports the row, so the strip jumps with it rather than
-        // sliding back across every page it did not pass through.
         fracRef.current = wrapTo + FIRST;
-        placeStrip(wrapTo + FIRST);
-        // The copy the tap animated to is the real page now, so it no longer
-        // needs to be built specially.
         setJumpSlot(null);
       }, SETTLE_MS);
       return;
@@ -307,9 +291,22 @@ export function InsightsScreen() {
     if (navSlot.current !== null) {
       // A tap is still animating. Its own `setPage` already picked the page, so
       // the scroll must not overwrite it with the page it is passing through.
-      // Clear the guard only once the row has actually reached the target slot.
-      if (i === navSlot.current) navSlot.current = null;
-      return;
+      // Clear the guard once the row reaches the target slot — or once the tap's
+      // animation can no longer be running, because a finger landing on the row
+      // during the flight cancels it and the row never arrives. Without the
+      // expiry the guard stayed armed for ever and every later swipe was
+      // ignored: the chip froze while the pages kept moving.
+      if (i === navSlot.current) {
+        navSlot.current = null;
+        navAt.current = 0;
+      } else if (Date.now() - navAt.current > TAP_FLIGHT_MS) {
+        // The tap was interrupted, so its copy is no longer needed.
+        navSlot.current = null;
+        navAt.current = 0;
+        setJumpSlot(null);
+      } else {
+        return;
+      }
     }
     if (p !== page && p >= 0 && p < PAGES.length) setPage(p);
   };
@@ -385,21 +382,8 @@ export function InsightsScreen() {
         pages={PAGES}
         active={page}
         onSelect={goTo}
-        stripRef={strip}
-        onItemLayout={(i, x, w) => {
-          itemBox.current[i] = { x, w };
-          if (itemBox.current.length >= PAGES.length) placeStrip(fracRef.current);
-        }}
-        onViewWidth={(w) => {
-          stripView.current = w;
-          placeStrip(fracRef.current);
-        }}
-        onContentWidth={(w) => {
-          stripContent.current = w;
-          placeStrip(fracRef.current);
-        }}
-        ind={ind}
-        indScale={indScale}
+        onSettle={stripSettle}
+        follow={frac}
       />
 
       <View style={s.filters}>
@@ -488,6 +472,7 @@ export function InsightsScreen() {
             decelerationRate="fast"
             showsHorizontalScrollIndicator={false}
             onScroll={onScroll}
+            onScrollBeginDrag={cancelJump}
             scrollEventThrottle={16}
           >
             {slots.map((name, i) => {
@@ -526,74 +511,168 @@ function PageStrip({
   pages,
   active,
   onSelect,
-  stripRef,
-  onItemLayout,
-  onViewWidth,
-  onContentWidth,
-  ind,
-  indScale,
+  onSettle,
+  follow,
 }: {
   pages: readonly PageName[];
   active: number;
   onSelect: (i: number) => void;
-  stripRef: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
-  onItemLayout: (i: number, x: number, w: number) => void;
-  onViewWidth: (w: number) => void;
-  onContentWidth: (w: number) => void;
-  ind: Animated.ValueXY;
-  indScale: Animated.Value;
+  /** The strip came to rest on this page. The pages are committed here and
+   *  nowhere else: turning the strip moves the titles and nothing else. */
+  onSettle: (page: number) => void;
+  /** The pager moved on its own (a page swipe or a tap); the strip follows to
+   *  this float position in slot space without committing a page. */
+  follow: Animated.Value;
 }) {
   const { palette: p } = useTheme();
+  const P = pages.length;
+  const strip = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const viewW = useRef(0);
+  const offset = useRef(P * SPACING);
+  // Set while the strip is the one moving, so the `follow` listener does not
+  // fight it by scrolling the row back to where the pager still is.
+  const selfDriven = useRef(false);
+  // Set only between the finger landing and the strip settling. A scroll inside
+  // that window is the USER turning the strip; a scroll outside it is the pager
+  // moving the strip (a tap, or a swipe on the pages) and must NOT feed back —
+  // doing so scrolled the pager to a whole slot on every frame of a tap and
+  // cancelled the tap's own animation, so a tap changed the bold title but never
+  // the page (measured: pf stuck at 1 through six taps).
+  const userDriving = useRef(false);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pillX = useRef(new Animated.Value(0)).current;
+
+  // The strip is its own scroll view: its own swipe, its own momentum, its own
+  // finger tracking. Turning it moves the titles and nothing else — the page is
+  // committed once, when the strip comes to rest, so a finger on the bar never
+  // drags the page bodies sideways with it.
+  //
+  // Six titles do not fit a 354px bar, so the row is TILED: three copies of the
+  // six. The middle copy is where it rests, and once the offset drifts a copy
+  // away it is rebased by exactly one copy. Every copy is identical, so the
+  // rebase cannot be seen — which is what makes the flow unbounded: there is no
+  // edge to run out of, and the titles stream past for as long as the finger
+  // moves.
+  //
+  // Titles are a fixed SPACING wide. That is not cosmetic: a title going bold
+  // changes its width, and an earlier build re-measured on that change and
+  // re-aimed the highlight mid-gesture, stalling it for a frame. Fixed widths
+  // take the whole class of bug out.
+  const RW = () => P * SPACING;
+  /** The title index under the bar's centre, as a float. */
+  const floatIndex = (x: number) => (x + viewW.current / 2) / SPACING - 0.5;
+  const paint = (x: number) => {
+    pillX.setValue(floatIndex(x) * SPACING);
+  };
+  // The row is tiled three times, so a title index is in tiled space and only
+  // means a page modulo the ring. Subtracting a copy instead (the obvious
+  // `index - P`) is only right while the strip sits in the middle copy — once it
+  // rebases, a 5.6-title drag reported Summary instead of Balance.
+  const pageAt = (x: number) => ((Math.round(floatIndex(x)) % P) + P) % P;
+
+  // Follow the pager, for a swipe on the pages or a tap on a title.
+  useEffect(() => {
+    const id = follow.addListener(({ value }) => {
+      if (selfDriven.current) return;
+      // `value` is in slot space (the pager has a copy at each end) and page p
+      // rests at p + 1; the strip's middle copy starts at P, so they line up.
+      const x = (value - 1 + P) * SPACING - viewW.current / 2 + SPACING / 2;
+      offset.current = x;
+      strip.current?.scrollTo({ x, animated: false });
+      paint(x);
+    });
+    return () => follow.removeListener(id);
+  }, [follow]);
+
+  useEffect(() => () => { if (settle.current) clearTimeout(settle.current); }, []);
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!viewW.current) return;
+    let x = e.nativeEvent.contentOffset.x;
+    // Rebase onto the middle copy once the row has drifted most of a copy away.
+    // The copies are identical, so this is a scroll that cannot be seen.
+    if (x < RW() * 0.5) { x += RW(); }
+    else if (x > RW() * 1.5) { x -= RW(); }
+    if (x !== e.nativeEvent.contentOffset.x) {
+      strip.current?.scrollTo({ x, animated: false });
+    }
+    offset.current = x;
+    paint(x);
+    if (!userDriving.current) return;
+    selfDriven.current = true;
+    // The pager is NOT dragged here. A finger on the bar turns the titles only;
+    // the page is committed once, on settle, below.
+    // The browser has no momentum phase, so `onMomentumScrollEnd` never fires
+    // there and the row would never settle. A debounce is the portable answer:
+    // every scroll event re-arms it, so it fires only once the movement stops.
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      settle.current = null;
+      selfDriven.current = false;
+      userDriving.current = false;
+      // Snap the strip onto the title it landed nearest, so it comes to rest with
+      // a word under the highlight rather than mid-gap. Measured without this: a
+      // three-title drag stopped with the nearest title 30px off centre.
+      const idx = Math.round(floatIndex(offset.current));
+      const x = idx * SPACING - viewW.current / 2 + SPACING / 2;
+      offset.current = x;
+      strip.current?.scrollTo({ x, animated: true });
+      paint(x);
+      onSettle(pageAt(x));
+    }, SETTLE_MS);
+  };
+
+  const place = () => {
+    const x = (P + active) * SPACING - viewW.current / 2 + SPACING / 2;
+    offset.current = x;
+    strip.current?.scrollTo({ x, animated: false });
+    paint(x);
+  };
+
   return (
-    <View style={[s.stripWrap, { borderBottomColor: p.separator }]}>
+    <View
+      style={[s.stripWrap, { borderBottomColor: p.separator }]}
+      onTouchStart={() => { userDriving.current = true; selfDriven.current = true; }}
+    >
       <ScrollView
-        ref={stripRef}
+        ref={strip}
         horizontal
-        showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={s.strip}
-        onLayout={(e) => onViewWidth(e.nativeEvent.layout.width)}
-        onContentSizeChange={onContentWidth}
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
+        // `onScrollBeginDrag` does not fire for touch on react-native-web, so the
+        // "the user is turning the strip" flag is set from the touch itself, on
+        // the bar below. Without it every strip scroll was treated as the pager
+        // moving the strip, so a turn never settled and never committed a page.
+
+        onLayout={(e) => { viewW.current = e.nativeEvent.layout.width; place(); }}
+        contentContainerStyle={s.stripRow}
       >
-        {pages.map((name, i) => {
-          const on = i === active;
-          return (
-            <Pressable
-              key={name}
-              onPress={() => onSelect(i)}
-              onLayout={(e) => onItemLayout(i, e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={name}
-              hitSlop={6}
-              style={s.stripItem}
-            >
-              <Text style={[s.stripLabel, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
-                {name}
-              </Text>
-              {/* A spacer only — the accent is drawn by the single travelling
-                  rule below, which sits exactly here when the pager is at rest. */}
-              <View style={s.stripUnderline} />
-            </Pressable>
-          );
-        })}
+        <Animated.View
+          pointerEvents="none"
+          style={[s.stripPill, { width: SPACING - 12, left: pillX, backgroundColor: p.accentSoft }]}
+        />
+        {[0, 1, 2].map((copy) =>
+          pages.map((name, i) => {
+            const on = copy === 1 && i === active;
+            return (
+              <Pressable
+                key={`${copy}-${name}`}
+                onPress={() => onSelect(i)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={name}
+                style={[s.stripItem, { width: SPACING }]}
+              >
+                <Text style={[s.stripLabel, { color: on ? p.accent : p.text3, fontFamily: on ? font.bold : font.medium }]}>
+                  {name}
+                </Text>
+              </Pressable>
+            );
+          }),
+        )}
       </ScrollView>
-      {/* The one accent rule. At rest it sits exactly on the active label, which
-          is why no per-item underline draws an accent of its own; during a swipe
-          it slides between the labels. This is the part of the menubar that
-          really does move with the page: the strip itself is 479px wide in a
-          390px viewport, so it has 89px of travel and cannot follow a six-page
-          swipe. The rule can, because it is placed in the strip's own space. */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          s.stripIndicator,
-          {
-            backgroundColor: p.accent,
-            transform: [{ translateX: ind.x }, { scaleX: indScale }],
-          },
-        ]}
-      />
     </View>
   );
 }
@@ -1082,27 +1161,21 @@ function Compare({
 const s = StyleSheet.create({
   screen: { flex: 1 },
 
-  // The page strip: quiet chrome, the active name in the accent.
-  // `relative` so the travelling accent rule can be placed against the wrapper.
-  stripWrap: { borderBottomWidth: 1, position: 'relative' },
-  strip: { paddingHorizontal: metric.pad, gap: 20, alignItems: 'flex-end' },
-  stripItem: { paddingTop: 12, alignItems: 'center' },
+  // The page strip: quiet chrome, the active page as a filled chip. A chip needs
+  // no travelling rule: `on` is React state, so it moves with the page commit and
+  // cannot be mistimed by `onScroll`, which is what the Animated rule was for.
+  // A fixed-height stage: the titles are positioned absolutely and rotate around
+  // the middle, so the bar cannot be sized by its content.
+  stripWrap: { borderBottomWidth: 1, height: 52, justifyContent: 'center', overflow: 'hidden' },
+  stripRow: { alignItems: 'center' },
+  stripPill: { position: 'absolute', top: 8, height: 36, borderRadius: 999 },
+
+  stripItem: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999 },
+  stripFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 999 },
+  // One highlight for the whole row, moved by `frac`. Positioned absolutely so
+  // the six labels never relayout as it moves — a background per chip would
+  // change two chips' styles per page instead of moving one thing.
   stripLabel: { fontSize: type.body },
-  stripUnderline: { height: 2, borderRadius: 2, marginTop: 8, width: '100%' },
-  // The one accent rule, on the wrapper's bottom edge where the resting
-  // underline sits. A fixed-width bar moved and stretched by `transform`, so the
-  // slide is composited rather than reflowing every frame. The scale has to grow
-  // from the bar's left edge — without `transformOrigin` it grows from the centre
-  // and the rule sits half a label's width to the right of the name it marks.
-  stripIndicator: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    width: RULE_W,
-    height: 2,
-    borderRadius: 2,
-    transformOrigin: 'left',
-  },
 
   // The shared filter bar, above the pager so it governs every page.
   filters: { paddingHorizontal: metric.pad, paddingTop: 12, gap: 8 },

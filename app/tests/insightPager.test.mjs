@@ -46,16 +46,32 @@ test('a tap landing on a copy builds that copy', () => {
     'the slot a tap is animating to must be built while it animates');
 });
 
-test('the accent rule is moved by transform, not layout', () => {
-  // `left`/`width` force a reflow per frame; the rule slides and stretches by
-  // transform so the movement is composited. This is main's own rule and a
-  // rewrite must not quietly drop it for a layout write.
-  assert.match(src, /ind\.setValue\(\{ x:/, 'the rule slides by transform');
-  assert.match(src, /indScale\.setValue\(/, 'the rule stretches by scale');
+test('the highlight is moved by transform, not layout', () => {
+  // `left`/`width` force a reflow per frame; the chip slides by an Animated
+  // value so the movement is composited. The travelling `ind`/`indScale` rule
+  // this test used to pin was replaced by the chip, so the invariant is the
+  // same one applied to `pillX`: a rewrite must not drop it for a layout write.
+  assert.match(src, /pillX\.setValue\(/, 'the chip slides by an Animated value');
+  assert.match(src, /left:\s*pillX/, 'the chip is positioned by that value');
+});
+
+test('turning the strip moves the titles and not the pages', () => {
+  // The strip is a scroll view of its own. A finger on it must turn the titles
+  // and nothing else: the page is committed once, when the strip comes to rest.
+  // The regression is a live `scrollTo` on the pager from the strip's own scroll
+  // handler, which dragged the page bodies sideways under the finger.
+  assert.doesNotMatch(src, /onPos/, 'the strip must not report its position to the pager');
+  assert.match(
+    src,
+    /const stripSettle = \(i: number\) => \{\s*goTo\(i, false\);/,
+    'the strip commits the page through `goTo`, which owns the ring maths and the scroll',
+  );
 });
 
 test('the strip and the pager both yield to reduced motion', () => {
   assert.match(src, /const reduced = useReducedMotion\(\)/, 'the preference is read');
-  assert.match(src, /scrollTo\(\{ x: best \* width, animated: !reduced \}\)/,
+  assert.match(src, /animated: animate && !reduced/,
     'a tapped jump respects it');
+  assert.match(src, /goTo\(i, false\)/,
+    'a strip turn lands without animating, so the pages do not slide under the finger');
 });
