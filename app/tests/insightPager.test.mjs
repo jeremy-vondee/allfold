@@ -46,13 +46,34 @@ test('a tap landing on a copy builds that copy', () => {
     'the slot a tap is animating to must be built while it animates');
 });
 
-test('the highlight is moved by transform, not layout', () => {
-  // `left`/`width` force a reflow per frame; the chip slides by an Animated
-  // value so the movement is composited. The travelling `ind`/`indScale` rule
-  // this test used to pin was replaced by the chip, so the invariant is the
-  // same one applied to `pillX`: a rewrite must not drop it for a layout write.
-  assert.match(src, /pillX\.setValue\(/, 'the chip slides by an Animated value');
-  assert.match(src, /left:\s*pillX/, 'the chip is positioned by that value');
+test('the chip is pinned outside the scroller, so it cannot be mistimed', () => {
+  // The chip sits at the bar's centre and the titles flow past it, so its screen
+  // position is the same at every scroll offset. It used to be inside the row with
+  // a `pillX` that cancelled the scroll exactly — correct arithmetic, two frames.
+  // When a rebase corrected the scroll by a whole copy the chip rendered at the
+  // pre-correction position for one frame (measured: a 580px jump on Summary to
+  // Balance). Pinned outside the scroller there is nothing to keep in step.
+  const strip = src.slice(src.indexOf('function PageStrip'), src.indexOf('/** One page:'));
+  assert.doesNotMatch(strip, /pillX/, 'no animated position to keep in step');
+  assert.match(strip, /<View pointerEvents="none" style=\{\[s\.stripPill/,
+    'the chip is rendered by the wrapper, not the scrolling row');
+  assert.match(src, /stripPill: \{[\s\S]{0,240}?left: '50%'/,
+    'and it is centred on the bar');
+});
+
+test('the chip and the bold title follow the same band', () => {
+  // The row is three copies of six titles and `copy === 1 && i === active` is
+  // what goes bold, so the strip has to come to rest with the middle copy under
+  // the bar. `place`, the `follow` listener and `onScroll` each computed their
+  // own band and two of them rested in copy 0: a wrap landed there, the bold
+  // Balance was drawn 576px off-screen, and the title under the chip stayed
+  // grey. One `rebase`/`restAt` pair, used by all three, is the fix.
+  assert.match(src, /const restAt = \(idx: number\) => rebase\(/, 'one rest position, not three');
+  assert.match(src, /const x = restAt\(P \+ active\);/, 'place() rests through restAt');
+  assert.match(src, /const x = restAt\(idx\);/, 'the settle snap rests through restAt');
+  assert.match(src, /const x = rebase\(\(value - 1 \+ P\) \* SPACING/, 'follow() rebases');
+  // Every page must land in the middle copy, where the bold style applies.
+  assert.match(src, /const on = copy === 1 && i === active;/, 'bold is keyed to the middle copy');
 });
 
 test('turning the strip moves the titles and not the pages', () => {
