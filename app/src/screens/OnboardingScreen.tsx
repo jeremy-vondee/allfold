@@ -24,6 +24,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -35,6 +36,10 @@ import { Text, TextInput } from '../ui/Text';
 export function OnboardingScreen() {
   const app = useApp();
   const { palette: p } = useTheme();
+  // The device draws over the bottom edge — home indicator, gesture pill,
+  // three-button bar — so the pinned footer rises by that inset, as the tab bar
+  // does. Without it the CTA sits underneath the system buttons.
+  const bottom = useSafeAreaInsets().bottom;
 
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<CurrencyCode | null>(null);
@@ -204,7 +209,12 @@ export function OnboardingScreen() {
       </ScrollView>
 
       {/* Pinned, so it is reachable without scrolling however long the grid is. */}
-      <View style={[s.footer, { backgroundColor: p.bg, borderColor: p.border }]}>
+      <View
+        style={[
+          s.footer,
+          { backgroundColor: p.bg, borderColor: p.border, paddingBottom: FOOTER_PAD + bottom },
+        ]}
+      >
         <Pressable
           onPress={() => setSample((v) => !v)}
           accessibilityRole="checkbox"
@@ -283,6 +293,10 @@ function Search({
     </View>
   );
 }
+
+// The air under the CTA. The device inset is added to it at render time, so the
+// button never lands on the home indicator.
+const FOOTER_PAD = 14;
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
@@ -380,5 +394,5 @@ const s = StyleSheet.create({
   sampleLabel: { fontSize: 14, fontFamily: font.bold },
   sampleSub: { fontSize: type.label, marginTop: 2, lineHeight: 18 },
   foot: { fontSize: type.label, textAlign: 'center', marginTop: 18, lineHeight: 17 },
-  footer: { paddingHorizontal: metric.pad, paddingTop: 10, paddingBottom: 14, borderTopWidth: 1 },
+  footer: { paddingHorizontal: metric.pad, paddingTop: 10, paddingBottom: FOOTER_PAD, borderTopWidth: 1 },
 });
