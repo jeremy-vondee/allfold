@@ -1805,6 +1805,16 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   three-letter names (`Jan`), so a probe looking for the full word will miss
   them. The row height (`WHEEL_ROW`) is both the row's height and the snap
   interval — change one without the other and the wheel settles between rows.
+  **The wheel is a drum, and the drum is the design.** Five rows (three with
+  `compact`, for a wheel inside a card already on screen), the centre one on the
+  band and the two either side fading to 0.18 and shrinking to 0.88. The fade is
+  driven by the scroll offset through `Animated.interpolate`, so it travels with
+  the finger instead of stepping — and the last pixel or two onto a boundary is
+  closed with an animated `scrollTo`, because neither platform animates that
+  part. A tap on a row animates the column to it. It was three flat rows with no
+  fade and no motion, which read as three cramped lists rather than a picker;
+  `tests/wheel.test.mjs` pins the row count, the fade, the animation and the
+  panel's padding so it cannot flatten again.
   The custom window is entered only through the "Custom…" panel; there are
   deliberately no quick chips for the common short windows (4 days, 2 weeks …) —
   the number-and-unit panel is the single place a window is set.
