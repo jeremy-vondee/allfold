@@ -975,7 +975,7 @@ function Stat({
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },

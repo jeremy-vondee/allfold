@@ -220,12 +220,18 @@ export function Sheet({
 
   return (
     <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
-      <Pressable style={s.scrim} onPress={onClose}>
+      {/* The backdrop is a sibling of the sheet, never its parent. A `Pressable`
+          wrapped round a `ScrollView` captures the touch on Android, and the
+          scroller inside it only starts scrolling after several attempts — the
+          form reads as stuck. The backdrop still closes on a tap; the sheet no
+          longer needs to stop propagation, because it is not inside it. */}
+      <View style={s.host}>
+        <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         <Animated.View
           ref={drag.surfaceRef}
           style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY: drag.translateY }] }]}
         >
-          <Pressable style={s.sheetInner} onPress={(e) => e.stopPropagation()}>
+          <View style={s.sheetInner}>
             <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
               <View style={[s.grab, { backgroundColor: p.surface3 }]} />
               <Text style={[s.h3, { color: p.text }]}>{title}</Text>
@@ -240,9 +246,9 @@ export function Sheet({
             >
               {children}
             </ScrollView>
-          </Pressable>
+          </View>
         </Animated.View>
-      </Pressable>
+      </View>
     </Modal>
   );
 }
@@ -1198,7 +1204,10 @@ export function DeleteButton({
 }
 
 const s = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' },
+  /* The backdrop is a sibling of the sheet — see the note in `Sheet` above. It
+     paints the whole screen and takes the taps; the sheet is drawn over it. */
+  host: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,.45)' },
+  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   sheet: {
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,

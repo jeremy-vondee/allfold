@@ -612,8 +612,13 @@ They do no I/O and read no React state, so they are tested directly in
   ledger.
 - **Top-level screens that start with a `Card` need their own top padding.**
   `SectionHead` and `Hero` bring a top margin; a bare `Card` does not, so a screen
-  beginning with one (Insight) sat flush against the app bar. Check the first child
-  when adding a screen.
+  beginning with one sat flush against the app bar. Three did at once — account,
+  currency ledger and holding — and were fixed the same way: `paddingTop: 16` on
+  the scroll content (`s.content`), which is what Backup, Import and Categories
+  already used. Check the first child when adding a screen;
+  `tests/screenTopGap.test.mjs` reads every `contentContainerStyle` in
+  `src/screens/` and fails, naming the file, if the first child is a `Card` and
+  the content has no `paddingTop`.
 - **Deleting a category keeps its transactions, and now keeps the label too.**
   A category is a label, not the money, so `deleteCategory` never touches a
   transaction. A category nothing refers to is removed; one that transactions (or
@@ -1173,9 +1178,27 @@ These have all bitten. Each cost real debugging time.
   for pages 0, 1 and 5, and leaving for Balance mounts the **copy** at slot 7
   instead. Local state would be silently lost on that trip. They are screen state
   for as long as the pager has wrap copies.
-- **The add button floats above the bar, not inside it.** It is a 64px circle
-  pinned to `bottom: metric.tabbar, right: 18`, so its underside sits exactly on
-  the bar's top edge and it overlaps nothing. This replaced the old design where
+- **The tab bar adds the device's bottom inset, and the floating button adds it
+  too.** A phone draws over the app along the bottom edge — the iOS home
+  indicator, the Android gesture pill, the three-button navigation bar — so a bar
+  of a fixed height has its labels underneath those buttons. `metric.tabbar` (74)
+  is now the *tab row's* height only: `TabBar` renders `height: metric.tabbar +
+  insets.bottom` with `paddingBottom: insets.bottom` on the row, and the floating
+  button's `bottom` is `metric.tabbar + insets.bottom + 12`, because it is
+  positioned inside the bar's box and would otherwise sink into the new padding.
+  The inset is padding on the **row**, not on the bar box, so the button's
+  `bottom` is measured from one unambiguous edge. Insets come from
+  `react-native-safe-area-context`, whose `SafeAreaProvider` wraps the app in
+  `App.tsx` **outside** `SecurityProvider` — the lock screen is drawn before any
+  other provider and needs the same figure. The web build needs this as much as a
+  device does: `public/index.html` sets `viewport-fit=cover`, so an installed PWA
+  paints under the home indicator. `tests/safeArea.test.mjs` pins the two figures
+  together, because the web preview measures a zero inset and cannot show the
+  fault.
+- **The add button floats above the bar, not inside it.** It is a 56px circle
+  pinned to `bottom: metric.tabbar + insets.bottom + 12, right: metric.pad`, so
+  its underside sits 12px above the bar's top edge and it overlaps nothing. This
+  replaced the old design where
   the button straddled the bar inside a painted notch and the two adjacent tabs
   needed 64px gutters to clear it. Those gutters and the notch are gone: floating
   it clear means no tab can ever be covered, at any button size, so there is
@@ -1276,6 +1299,18 @@ These have all bitten. Each cost real debugging time.
   comment claimed the whole surface was draggable the entire time, so the
   contradiction read as deliberate. **Web-only verification cannot catch this**;
   the two paths are separate code, and this one only runs on a device.
+- **A `Pressable` must never wrap a sheet's `ScrollView`.** Both sheet shells
+  used to nest the form inside two of them: the backdrop, and a second whose only
+  job was `stopPropagation`. On Android a touchable ancestor captures the touch,
+  so the form's `ScrollView` does not scroll — the finger drags, nothing moves,
+  and only some gestures get through, reported as "it wasn't scrolling, but after
+  several attempts it worked". The browser cannot show it (react-native-web
+  dispatches DOM events, not native responders). Both shells now render
+  `<View style={s.host}>` with the backdrop as an absolutely-positioned **sibling**
+  drawn behind the sheet, so the sheet is inside no touchable at all; a tap on
+  the backdrop still closes it and the sheet no longer needs `stopPropagation`.
+  `tests/sheetScroll.test.mjs` pins the structure, because no renderer here can
+  feel the difference.
 - **The tab-bar lab is gone.** `ui/TabBarLab.tsx` and its Settings link were
   deleted once a variant was chosen; do not reintroduce a `?lab=tabbar` route.
 - **A highlight pinned over a scroller must live outside it.** The Insight strip's

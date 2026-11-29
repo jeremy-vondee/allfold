@@ -132,12 +132,16 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
 
   return (
     <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
-      <Pressable style={s.scrim} onPress={onClose}>
+      {/* Backdrop as a sibling, not a parent — the same reason as `Sheet` in
+          ui/forms.tsx: a `Pressable` around a `ScrollView` eats the touch on
+          Android and the form only scrolls after several attempts. */}
+      <View style={s.host}>
+        <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         <Animated.View
           ref={drag.surfaceRef}
           style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY: drag.translateY }] }]}
         >
-          <Pressable style={s.sheetInner} onPress={(e) => e.stopPropagation()}>
+          <View style={s.sheetInner}>
             <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
               <View style={[s.grab, { backgroundColor: p.surface3 }]} />
 
@@ -193,9 +197,9 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
                 <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
               </ScrollView>
             )}
-          </Pressable>
+          </View>
         </Animated.View>
-      </Pressable>
+      </View>
     </Modal>
   );
 }
@@ -886,7 +890,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 const s = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' },
+  host: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,.45)' },
+  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   sheet: {
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
