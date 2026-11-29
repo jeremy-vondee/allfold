@@ -11,7 +11,6 @@
    so a caller can still ask for a heavier weight and everything else still
    inherits. */
 
-import React from 'react';
 import {
   Text as RNText,
   TextInput as RNTextInput,
@@ -20,52 +19,26 @@ import {
 } from 'react-native';
 
 import { font } from './theme';
-import { useTheme } from './ThemeProvider';
 
 export function Text({ style, ...rest }: TextProps) {
   return <RNText {...rest} style={[{ fontFamily: font.regular }, style]} />;
 }
 
-/** Every text input, with a visible focus ring on the web build.
+/** Every text input.
 
-    The browser's default ring was removed because it clashed with the design,
-    but removing it and putting nothing back leaves keyboard users with no idea
-    which field is focused — the classic mistake this used to make. So the
-    wrapper tracks focus and draws its own ring, in the accent colour, which is
-    both visible and on-brand. On native there is no such outline and this is a
-    no-op, so it is safe to keep unconditional.
+    No focus ring, on either platform: the browser's own is removed (it clashes
+    with the design) and nothing is drawn in its place. The field's border, the
+    caret and the text being typed already say where the input goes, and an
+    accent box around the field just tapped read as noise on a phone. The ring
+    that used to live here was also the only reason this wrapper tracked focus.
 
-    The ring is drawn as an outline rather than a border so it does not shift the
-    layout when it appears. */
-export function TextInput({ style, onFocus, onBlur, ...rest }: TextInputProps) {
-  const { palette } = useTheme();
-  const [focused, setFocused] = React.useState(false);
-  return (
-    <RNTextInput
-      {...rest}
-      onFocus={(e) => {
-        setFocused(true);
-        onFocus?.(e);
-      }}
-      onBlur={(e) => {
-        setFocused(false);
-        onBlur?.(e);
-      }}
-      style={[
-        { fontFamily: font.regular },
-        style,
-        s.noOutline,
-        focused ? { ...(s.focusRing as Record<string, unknown>), outlineColor: palette.accent } : null,
-      ]}
-    />
-  );
+    `outlineStyle` is a web-only property and a no-op on native, hence the cast.
+    A search field's own style can still pass it; this is the one place it has to
+    be. */
+export function TextInput({ style, ...rest }: TextInputProps) {
+  return <RNTextInput {...rest} style={[{ fontFamily: font.regular }, style, s.noOutline]} />;
 }
 
 const s = {
   noOutline: { outlineStyle: 'none' } as never,
-  focusRing: {
-    outlineStyle: 'solid',
-    outlineWidth: 2,
-    outlineOffset: 1,
-  } as never,
 };

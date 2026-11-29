@@ -9,7 +9,7 @@
    demo catalogue for a real quote lookup. */
 
 import React, { useState } from 'react';
-import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -17,7 +17,7 @@ import { Chip, Figure, Row, SaveErrorBanner } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
 import { InvoiceForm } from './InvoiceEditor';
-import { Button, capitalise, CategoryField, ListPicker, currencyChoiceOptions, useSheetDrag } from '../ui/forms';
+import { Button, capitalise, CategoryField, ListPicker, Sheet, currencyChoiceOptions } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM, transferFromAmount, transferToAmount } from '../logic/money';
@@ -49,8 +49,6 @@ export function routeIdForMode(mode: Mode): string {
 export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: () => void; initialMode?: Mode }) {
   const app = useApp();
   const nav = useNav();
-  const { palette: p } = useTheme();
-  const drag = useSheetDrag(onClose);
   // The mode is held on the route, not in local state, so that a screen pushed
   // *over* the sheet — the prerequisite account editor, the category manager —
   // and popped back reopens the sheet on the form the user left it on. Local
@@ -130,77 +128,30 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
   // `InvoiceForm` the Budgets screen's own invoice editor wraps.
   const showInvoice = () => setMode('invoice');
 
+  // The chrome — scrim, grab handle, drag, keyboard lift — is the shared `Sheet`,
+  // so this form cannot drift from the editors about any of it. Only the top row
+  // is its own: three modes, not a title.
   return (
-    <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
-      {/* Backdrop as a sibling, not a parent — the same reason as `Sheet` in
-          ui/forms.tsx: a `Pressable` around a `ScrollView` eats the touch on
-          Android and the form only scrolls after several attempts. */}
-      <View style={s.host}>
-        <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
-        <Animated.View
-          ref={drag.surfaceRef}
-          style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY: drag.translateY }] }]}
-        >
-          <View style={s.sheetInner}>
-            <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
-              <View style={[s.grab, { backgroundColor: p.surface3 }]} />
-
-              <View style={s.modeRow}>
-                <Chip
-                  label="Transaction"
-                  on={mode === 'transaction' || mode === 'transfer'}
-                  onPress={showTransaction}
-                />
-                <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
-                <Chip label="Invoice" on={mode === 'invoice'} onPress={showInvoice} />
-              </View>
-            </View>
-
-            {mode === 'transaction' ? (
-              <ScrollView
-                style={s.sheetScroll}
-                keyboardShouldPersistTaps="handled"
-                onScroll={drag.onBodyScroll}
-                scrollEventThrottle={16}
-                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
-              >
-                <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
-              </ScrollView>
-            ) : mode === 'transfer' ? (
-              <ScrollView
-                style={s.sheetScroll}
-                keyboardShouldPersistTaps="handled"
-                onScroll={drag.onBodyScroll}
-                scrollEventThrottle={16}
-                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
-              >
-                <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
-              </ScrollView>
-            ) : mode === 'invoice' ? (
-              <ScrollView
-                style={s.sheetScroll}
-                keyboardShouldPersistTaps="handled"
-                onScroll={drag.onBodyScroll}
-                scrollEventThrottle={16}
-                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
-              >
-                <InvoiceForm onDone={onClose} />
-              </ScrollView>
-            ) : (
-              <ScrollView
-                style={s.sheetScroll}
-                keyboardShouldPersistTaps="handled"
-                onScroll={drag.onBodyScroll}
-                scrollEventThrottle={16}
-                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
-              >
-                <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
-              </ScrollView>
-            )}
-          </View>
-        </Animated.View>
-      </View>
-    </Modal>
+    <Sheet
+      onClose={onClose}
+      header={
+        <View style={s.modeRow}>
+          <Chip label="Transaction" on={mode === 'transaction' || mode === 'transfer'} onPress={showTransaction} />
+          <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
+          <Chip label="Invoice" on={mode === 'invoice'} onPress={showInvoice} />
+        </View>
+      }
+    >
+      {mode === 'transaction' ? (
+        <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
+      ) : mode === 'transfer' ? (
+        <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
+      ) : mode === 'invoice' ? (
+        <InvoiceForm onDone={onClose} />
+      ) : (
+        <InstrumentPicker onClose={onClose} onPick={pickInstrument} onOpen={openHolding} onOffMarket={addOffMarket} />
+      )}
+    </Sheet>
   );
 }
 
@@ -890,28 +841,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 const s = StyleSheet.create({
-  host: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,.45)' },
-  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  sheet: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    paddingHorizontal: metric.pad,
-    paddingTop: 10,
-    paddingBottom: 28,
-    maxHeight: '86%',
-  },
-  grab: { width: 38, height: 4, borderRadius: 99, alignSelf: 'center', marginTop: 6, marginBottom: 16 },
-  /* The sheet is capped at 86% height, but a flex child does not shrink to fit by
-     default in React Native (flexShrink is 0, unlike the web), so the wrapper that
-     holds the header and the scroll must opt in. Without this the wrapper keeps its
-     full content height, the inner ScrollView never becomes scrollable, and a form
-     taller than the cap pushes its lower fields off the screen. `minHeight: 0` is
-     the matching requirement on web, where a flex item will not shrink past its
-     content unless the automatic minimum is cleared. */
-  sheetInner: { flexShrink: 1, minHeight: 0 },
-  // The same shrink-plus-minimum applies to the scroll itself, so the form
-  // overruns into a scroll rather than the cap.
-  sheetScroll: { flexShrink: 1, minHeight: 0 },
   h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 6 },
   sub: { fontSize: type.label, marginBottom: 12 },
   conv: { fontSize: type.body, fontFamily: font.bold, marginTop: 6 },

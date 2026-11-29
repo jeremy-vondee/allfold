@@ -18,7 +18,19 @@
      an accidental delete of an account takes its transactions with it. */
 
 import React, { useCallback, useRef, useState } from 'react';
-import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Animated,
+  KeyboardAvoidingView,
+  Modal,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 
 import { font, metric, motion, type } from './theme';
 import { useTheme } from './ThemeProvider';
@@ -28,6 +40,7 @@ import { Chip, CappedList } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
+import { useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
 import { clampWheelDay, settledWheelIndex, wheelDateAllowed, wheelDays, wheelYearSpan } from '../logic/wheel';
 import { claimsSheetDrag } from '../logic/gesture';
@@ -203,20 +216,34 @@ export function useSheetDrag(onClose: () => void) {
 /** The sheet chrome every editor shares: scrim, grab handle, title, scroll.
 
     The whole sheet can be dragged down to dismiss — see `useSheetDrag` for how
-    the gesture is captured on each platform. */
+    the gesture is captured on each platform.
+
+    The sheet is anchored to the bottom edge, which is where the keyboard opens,
+    so it lifts by the keyboard's height: natively `KeyboardAvoidingView` works
+    that out from its own frame and the keyboard's screen position (and reports
+    zero when the window has already been resized, so nothing is counted twice),
+    and on the web the visual viewport is the only thing that shrinks, so
+    `useKeyboardOverlap` measures it. Without this the field just tapped sits
+    under the keyboard and is typed blind.
+
+    `header` replaces the title block for a sheet whose top row is not a title —
+    the add sheet's mode chips. */
 export function Sheet({
   onClose,
   title,
   subtitle,
+  header,
   children,
 }: {
   onClose: () => void;
-  title: string;
+  title?: string;
   subtitle?: string;
+  header?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { palette: p } = useTheme();
   const drag = useSheetDrag(onClose);
+  const keyboard = useKeyboardOverlap();
 
   return (
     <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
@@ -227,27 +254,44 @@ export function Sheet({
           longer needs to stop propagation, because it is not inside it. */}
       <View style={s.host}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
-        <Animated.View
-          ref={drag.surfaceRef}
-          style={[s.sheet, { backgroundColor: p.surface, transform: [{ translateY: drag.translateY }] }]}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
+          style={s.kav}
         >
-          <View style={s.sheetInner}>
-            <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
-              <View style={[s.grab, { backgroundColor: p.surface3 }]} />
-              <Text style={[s.h3, { color: p.text }]}>{title}</Text>
-              {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
+          <Animated.View
+            ref={drag.surfaceRef}
+            style={[
+              s.sheet,
+              {
+                backgroundColor: p.surface,
+                transform: [{ translateY: drag.translateY }],
+                paddingBottom: SHEET_PAD + keyboard,
+              },
+            ]}
+          >
+            <View style={s.sheetInner}>
+              <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
+                <View style={[s.grab, { backgroundColor: p.surface3 }]} />
+                {header ?? (
+                  <>
+                    <Text style={[s.h3, { color: p.text }]}>{title}</Text>
+                    {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
+                  </>
+                )}
+              </View>
+              <ScrollView
+                style={s.scroll}
+                keyboardShouldPersistTaps="handled"
+                {...(Platform.OS === 'ios' ? { automaticallyAdjustKeyboardInsets: true } : {})}
+                onScroll={drag.onBodyScroll}
+                scrollEventThrottle={16}
+                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
+              >
+                {children}
+              </ScrollView>
             </View>
-            <ScrollView
-              style={s.scroll}
-              keyboardShouldPersistTaps="handled"
-              onScroll={drag.onBodyScroll}
-              scrollEventThrottle={16}
-              {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
-            >
-              {children}
-            </ScrollView>
-          </View>
-        </Animated.View>
+          </Animated.View>
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   );
@@ -1203,17 +1247,25 @@ export function DeleteButton({
   );
 }
 
+// The air under the sheet's last row. The keyboard's height is added to it at
+// render time, so the sheet's own margin is written once.
+const SHEET_PAD = 28;
+
 const s = StyleSheet.create({
   /* The backdrop is a sibling of the sheet — see the note in `Sheet` above. It
      paints the whole screen and takes the taps; the sheet is drawn over it. */
   host: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,.45)' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  /* The keyboard-avoiding wrapper fills the host, so the sheet's 86% cap is a
+     share of the screen (or of what the keyboard leaves) and not of an
+     auto-height parent, where a percentage resolves to nothing. It pins the
+     sheet to the bottom edge, as the host did before it existed. */
+  kav: { width: '100%', flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: metric.pad,
     paddingTop: 10,
-    paddingBottom: 28,
     maxHeight: '86%',
   },
   /* The sheet is capped at 86% of the screen, but a flex child does not shrink
