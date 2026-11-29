@@ -52,8 +52,27 @@ test('a move builds both the slot it leaves and the copy it travels to', () => {
     'both ends of an in-flight move must be pinned');
   assert.match(src, /setFromSlot\(Math\.round\(from\)\)/,
     'the slot being left must be recorded when a move starts');
-  assert.match(src, /builtSlots\(slots\.length, page, FIRST, pinned\)/,
+  assert.match(src, /builtSlots\(slots\.length, windowActive, FIRST, pinned\)/,
     'the build set must come from the tested rule, not an inline comparison');
+});
+
+test('the swipe wrap pins the departing slot too, not just the tap path', () => {
+  // A swipe reaches `onScroll`'s wrap branch without `goTo`, so it never recorded
+  // a departing slot. Fixing only the tap path left a real touch swipe blanking
+  // half the screen for 35 frames — measured, while every tap test passed.
+  const wrap = src.slice(src.indexOf('const wrapTo = i === 0'), src.indexOf('}, SETTLE_MS);'));
+  assert.match(wrap, /setJumpSlot\(i\)/, 'the arriving copy must be built');
+  assert.match(wrap, /setFromSlot\(i === LAST_SLOT \? i - 1 : i \+ 1\)/,
+    'the neighbour being dragged away must stay built');
+});
+
+test('the build window follows the row while it is in flight', () => {
+  // Anchoring the window on the destination mounted three heavy pages at the far
+  // end of the ring in one commit (55-107ms blocking), which stalled the slide.
+  // Anchored on the departing slot, everything the flight needs is already
+  // mounted and the move costs no mounts.
+  assert.match(src, /const windowActive = fromSlot === null \? page : Math\.max\(0, fromSlot - FIRST\)/,
+    'the window must follow the slot the row is on, not the page it is going to');
 });
 
 test('the chip is pinned outside the scroller, so it cannot be mistimed', () => {

@@ -1025,23 +1025,39 @@ These have all bitten. Each cost real debugging time.
   `npm run typecheck` names either in one line. If a branch was cut before a fix
   landed, re-check the file against `origin/main` before "fixing" it again.
 
-- **A pager move must keep the page under the finger mounted, not just the one
-  it is heading to.** The Insight pager builds the active page and its two
-  neighbours. A tap sets `page` to the destination immediately (the strip and the
-  chip must show where the row is going), and on a wrap that swings the build
-  window to the far end of the ring — so the slot the row is still visibly
-  sitting on falls outside it. It unmounted and painted **blank for the whole
-  flight**, which is what "chunky motion between Balance and Summary" was: a blank
-  page sliding away, not a stutter (frame timing was a clean 16.7ms throughout,
-  and the strip's title motion measured identical on wrap and non-wrap). The fix
-  is `builtSlots` in `logic/stripBand.ts`: the window **plus** every slot pinned
-  while a move is in flight (`fromSlot`, `jumpSlot`). Two rules that are easy to
-  get wrong and were both caught here — the pinned set is additive, never a
-  replacement for the window, and every path that clears `jumpSlot` must clear
-  `fromSlot` too or the pin leaks and an extra page stays mounted for ever. Note
-  the duplicate-looking build during a wrap is **correct**: slot 7 is the copy
-  being travelled to and slot 1 is where it settles, and dropping either leaves a
-  blank. Do not "de-duplicate" them by page index.
+- **A pager move must keep every slot it is using mounted — and a swipe is not a
+  tap.** The Insight pager builds the active page and its two neighbours. Two
+  separate bugs lived here, and fixing the first hid the second:
+  1. **The departing slot.** A tap sets `page` to the destination immediately (the
+     strip and chip must show where the row is going), which on a wrap swings the
+     build window to the far end of the ring — so the slot the row was still
+     visibly sitting on fell outside it, unmounted, and painted **blank for the
+     whole flight**. That blank page sliding away is what "chunky" meant; frame
+     timing was a clean 16.7ms throughout and the strip's title motion measured
+     identical on wrap and non-wrap, so it was never a stutter.
+  2. **The swipe path.** A swipe reaches `onScroll`'s wrap branch **without
+     `goTo`**, so it never recorded a departing slot. Pinning only in `goTo`
+     fixed every tap and left a real touch swipe blanking half the screen for 35
+     frames. Both paths must pin: `goTo` pins `Math.round(from)`, the wrap branch
+     pins the neighbour it came from (`i === LAST_SLOT ? i - 1 : i + 1`).
+  `builtSlots` in `logic/stripBand.ts` owns the mount set: the window **plus**
+  every pinned slot. Three rules, each of which was got wrong once here:
+  - **Pinning is additive**, never a replacement for the window.
+  - **Every path that clears `jumpSlot` must clear `fromSlot`**, or the pin leaks
+    and a fourth page stays mounted for ever.
+  - **During flight the window follows the slot the row is on, not the page it is
+    going to** (`windowActive = fromSlot === null ? page : fromSlot - FIRST`).
+    Anchoring on the destination mounted three heavy page bodies at the far end of
+    the ring in one commit — 55-107ms of blocking that stalled the first frames
+    and then made the motion lurch. Anchored on the departing slot, everything the
+    flight needs is already mounted, so a wrap costs **no mounts** (peak 3 pages).
+  The duplicate-looking build during a wrap is **correct**: one slot is the copy
+  being travelled to and the other is where it settles. Do not "de-duplicate"
+  them by page index — that blanks the screen.
+  **Verify with real touch input** (`Input.dispatchTouchEvent`), not `mouse` and
+  not only chip taps: the mouse path never exercises the swipe wrap, which is how
+  bug 2 survived a full tap-based sweep. A screencast (`Page.startScreencast`)
+  diffed frame to frame is the check that actually sees a blank page.
 - **Long lists render through `CappedList`, never a bare `.map`.** The app has no
   `FlatList` (each screen is a `ScrollView`), so mapping a whole ledger mounted
   every row: opening an account with a just-imported 3,000-row history built

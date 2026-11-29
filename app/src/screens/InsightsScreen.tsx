@@ -291,6 +291,12 @@ export function InsightsScreen() {
       // and the screen went to bare background until the row jumped to the real
       // page on settle (measured 35 frames, ~580ms of black on Summary->Balance).
       setJumpSlot(i);
+      // And the slot the finger came *from* is still half on screen. A swipe
+      // reaches here without `goTo`, so it never recorded a departing slot: the
+      // window swung to the real page and the neighbour being dragged away
+      // unmounted, leaving a blank half sliding out (measured 35 frames of blank
+      // on a real touch swipe, while the tap path was already fixed).
+      setFromSlot(i === LAST_SLOT ? i - 1 : i + 1);
       if (settle.current) clearTimeout(settle.current);
       settle.current = setTimeout(() => {
         settle.current = null;
@@ -403,7 +409,19 @@ export function InsightsScreen() {
   // Both ends of an in-flight move, pinned until it settles. `fromSlot` is what
   // the user is looking at; `jumpSlot` is the copy being travelled to.
   const pinned = [fromSlot, jumpSlot].filter((v): v is number => v !== null);
-  const builtSet = new Set(builtSlots(slots.length, page, FIRST, pinned));
+  // While the row is in flight the window follows the slot it is actually on,
+  // not the page it is heading to. `page` moves to the destination the instant a
+  // tap starts (the strip and chip must show where it is going), so anchoring on
+  // it mounted three heavy page bodies at the far end of the ring in one commit —
+  // measured 55-107ms of blocking, which froze the first frames of the slide and
+  // then made the motion lurch (0, 2, 10, 22px then 49, 81px). Anchored on the
+  // departing slot, everything the flight needs is already mounted: at rest the
+  // window is [from-1, from, from+1], and a wrap's destination copy is one of
+  // those neighbours, so the slide costs no mounts at all. The window moves to
+  // the destination when the row settles and jumps — where the two slots show the
+  // same page, so that mount cannot be seen.
+  const windowActive = fromSlot === null ? page : Math.max(0, fromSlot - FIRST);
+  const builtSet = new Set(builtSlots(slots.length, windowActive, FIRST, pinned));
 
   return (
     <View style={[s.screen, { backgroundColor: p.bg }]}>
