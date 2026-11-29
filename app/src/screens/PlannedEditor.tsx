@@ -18,7 +18,7 @@ import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
-import { Button, CategoryField, Choice, DeleteButton, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
+import { Button, CategoryField, Choice, DateField, DeleteButton, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { type } from '../ui/theme';
 import { ymd } from '../logic/finance';
@@ -126,11 +126,11 @@ export function PlannedEditor({ id }: { id?: string }) {
       <CategoryField categories={app.data.categories} value={cat} onChange={setCat} />
 
       <Field label="Next due" error={errorFor(error, 'date')}>
-        <TextField
+        <DateField
           value={next}
-          onChangeText={setNext}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
+          onChange={setNext}
+          accessibilityLabel="Next due"
+          maxYear={app.data.today.getFullYear() + 30}
           invalid={Boolean(errorFor(error, 'date'))}
         />
       </Field>

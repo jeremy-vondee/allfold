@@ -626,7 +626,12 @@ export function TransactionEditor({
       </Field>
 
       <Field label="Date">
-        <TextField value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+        <DateField
+          value={date}
+          onChange={setDate}
+          accessibilityLabel="Date"
+          maxYear={app.data.today.getFullYear() + 1}
+        />
       </Field>
 
       {error ? <Notice message={error} /> : null}
@@ -946,11 +951,11 @@ export function TransferEditor({
       ) : null}
 
       <Field label="Date" error={errorFor(error, 'date')}>
-        <TextField
+        <DateField
           value={date}
-          onChangeText={setDate}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
+          onChange={setDate}
+          accessibilityLabel="Date"
+          maxYear={app.data.today.getFullYear() + 1}
           invalid={Boolean(errorFor(error, 'date'))}
         />
       </Field>
@@ -2465,7 +2470,12 @@ export function TradeEditor({
       )) : null}
 
       <Field label="Date">
-        <TextField value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+        <DateField
+          value={date}
+          onChange={setDate}
+          accessibilityLabel="Date"
+          maxYear={app.data.today.getFullYear() + 1}
+        />
       </Field>
 
       {/* Three fields that stay consistent: type any two, the third follows.

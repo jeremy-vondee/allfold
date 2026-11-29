@@ -1342,14 +1342,22 @@ These have all bitten. Each cost real debugging time.
   and covered only part of the cases: on the web react-native-web's copy is a stub
   whose `onKeyboardChange` is empty, and inside a `Modal` on Android it does not
   see the window resize. So `useKeyboardOverlap` measures instead, and `Sheet`
-  adds the result to `SHEET_PAD`. The two platforms report in different
-  currencies, which is why there are two rules in `logic/keyboard.ts`:
+  lifts the whole card by it. The two platforms report in different currencies,
+  which is why there are two rules in `logic/keyboard.ts`:
   - **Native:** `Keyboard` events give the height, and `Sheet`'s host reports its
     own height through `onLayout`. `nativeOverlap` subtracts whatever the host has
     already given up — Android's `adjustResize` shrinks it, and padding that too
     would lift the sheet twice and leave a keyboard-sized gap under it.
   - **Web:** a soft keyboard does not change `innerHeight` — only
     `visualViewport` shrinks — so `keyboardOverlap` reads the difference.
+  **The card is lifted, not padded from the inside, and its height is capped.**
+  `marginBottom: keyboard` puts the sheet's own bottom edge on the keyboard's top
+  edge, and `maxHeight` drops from 86% to `hostHeight - keyboard - 8`. Padding the
+  inside instead left the card running on underneath the keyboard while its 86%
+  cap stayed taller than the space left, so the form's **Save row** — the thing
+  the user opened the keyboard to reach — sat under it: the budget editor's Save
+  measured 798 with a 300px keyboard up. Lifted and capped, the same card ends at
+  600 and Save reads 498.
   Lifting the sheet is only half of it: the focused field still has to be scrolled
   into the part left visible. `useRevealFocusedField` does that with
   `scrollDelta`, and it is installed **once in `App.tsx`**, not in a sheet — a
@@ -1368,6 +1376,18 @@ These have all bitten. Each cost real debugging time.
   scrim/grab/scroll chrome, which is how it would have missed this; it now renders
   `Sheet` with a `header` (its three mode chips) instead. A second modal is a
   second set of bugs.
+
+- **A date is picked on the wheel, never typed.** `DateField` (`ui/forms.tsx`)
+  opens three snapped columns under one centre band, and it is the only date
+  input the app has. Four fields still asked for `YYYY-MM-DD` by hand — a
+  transaction, a transfer, a trade and a planned payment's next due date — and
+  were converted; `tests/dateFields.test.mjs` fails on a new
+  `placeholder="YYYY-MM-DD"` and on any `Field` labelled a date that does not
+  render a `DateField`. **A forward-looking date must pass `maxYear`** (next due
+  +30, a maturity +30, a goal +30): the wheel's year column stops at this year
+  when it is not given one, so a future date would be unreachable rather than
+  merely awkward. A transaction, transfer or trade passes +1, so a post-dated
+  entry is still possible.
 
 - **A sheet drags by its header *and* its body, on both platforms.** The whole
   surface is the target, and the decision is `claimsSheetDrag`
