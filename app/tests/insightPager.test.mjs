@@ -39,11 +39,21 @@ test('a tapped page animates the shorter way round the ring', () => {
     'the nearest candidate slot must win, so a tap takes one step not five');
 });
 
-test('a tap landing on a copy builds that copy', () => {
-  // Without this the row slides into an empty slot, because `page` has not moved
-  // yet and the copy is outside the one-neighbour build window.
-  assert.match(src, /const built = [^\n]*\|\|\s*i === jumpSlot/,
-    'the slot a tap is animating to must be built while it animates');
+test('a move builds both the slot it leaves and the copy it travels to', () => {
+  // The row is visibly on the departing slot for the whole flight, and `page`
+  // moves to the destination the moment the tap starts — so the build window
+  // swings to the far end of the ring and leaves the departing slot outside it.
+  // Dropping it unmounted the page under the finger and it slid away blank, which
+  // is the chunky Balance -> Summary wrap.
+  //
+  // The mount set is decided by `builtSlots` (unit-tested in stripBand.test.mjs);
+  // this checks the screen actually feeds it both ends rather than only the copy.
+  assert.match(src, /const pinned = \[fromSlot, jumpSlot\]/,
+    'both ends of an in-flight move must be pinned');
+  assert.match(src, /setFromSlot\(Math\.round\(from\)\)/,
+    'the slot being left must be recorded when a move starts');
+  assert.match(src, /builtSlots\(slots\.length, page, FIRST, pinned\)/,
+    'the build set must come from the tested rule, not an inline comparison');
 });
 
 test('the chip is pinned outside the scroller, so it cannot be mistimed', () => {

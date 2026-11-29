@@ -1025,6 +1025,23 @@ These have all bitten. Each cost real debugging time.
   `npm run typecheck` names either in one line. If a branch was cut before a fix
   landed, re-check the file against `origin/main` before "fixing" it again.
 
+- **A pager move must keep the page under the finger mounted, not just the one
+  it is heading to.** The Insight pager builds the active page and its two
+  neighbours. A tap sets `page` to the destination immediately (the strip and the
+  chip must show where the row is going), and on a wrap that swings the build
+  window to the far end of the ring — so the slot the row is still visibly
+  sitting on falls outside it. It unmounted and painted **blank for the whole
+  flight**, which is what "chunky motion between Balance and Summary" was: a blank
+  page sliding away, not a stutter (frame timing was a clean 16.7ms throughout,
+  and the strip's title motion measured identical on wrap and non-wrap). The fix
+  is `builtSlots` in `logic/stripBand.ts`: the window **plus** every slot pinned
+  while a move is in flight (`fromSlot`, `jumpSlot`). Two rules that are easy to
+  get wrong and were both caught here — the pinned set is additive, never a
+  replacement for the window, and every path that clears `jumpSlot` must clear
+  `fromSlot` too or the pin leaks and an extra page stays mounted for ever. Note
+  the duplicate-looking build during a wrap is **correct**: slot 7 is the copy
+  being travelled to and slot 1 is where it settles, and dropping either leaves a
+  blank. Do not "de-duplicate" them by page index.
 - **Long lists render through `CappedList`, never a bare `.map`.** The app has no
   `FlatList` (each screen is a `ScrollView`), so mapping a whole ledger mounted
   every row: opening an account with a just-imported 3,000-row history built
