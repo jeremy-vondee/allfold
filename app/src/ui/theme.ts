@@ -151,7 +151,9 @@ export const metric = {
       margin. One value, so a screen's content and its title share a left edge. */
   pad: 18,
   tap: 44,
-  /** Tab bar height, including the home-indicator allowance. */
+  /** The tab row's own height. The device's bottom safe-area inset is added
+      beneath it at render (`TabBar`), so this figure is the tabs' room and not
+      the bar's total height. */
   tabbar: 74,
   headerHeight: 56,
 } as const;

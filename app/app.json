@@ -25,7 +25,8 @@
     "icon": "./assets/icon.png",
     "plugins": [
       "expo-sqlite",
-      "expo-background-task"
+      "expo-background-task",
+      "expo-font"
     ]
   }
 }

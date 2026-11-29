@@ -10,6 +10,7 @@
 
 import React from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
@@ -123,6 +124,12 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 export function TabBar({ onAdd }: { onAdd: () => void }) {
   const { palette: p } = useTheme();
   const { tab, route, setTab } = useNav();
+  /* Whatever the OS draws along the bottom edge — the iOS home indicator, the
+     Android gesture pill, the Android three-button bar — sits *over* the app, so
+     the bar has to be taller by that much or its labels end up underneath the
+     buttons. It is added beneath the tabs, never taken out of them: the row
+     keeps `metric.tabbar` and the inset is padding below it. */
+  const bottom = useSafeAreaInsets().bottom;
 
   const renderTab = (t: (typeof TABS)[number]) => {
     const on = tab === t.id && !route;
@@ -149,11 +156,18 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
 
   return (
     <View
-      style={[s.tabbar, { backgroundColor: p.surface, borderTopColor: p.separator }]}
+      style={[
+        s.tabbar,
+        {
+          backgroundColor: p.surface,
+          borderTopColor: p.separator,
+          height: metric.tabbar + bottom,
+        },
+      ]}
       role="navigation"
       accessibilityLabel="Main"
     >
-      <View style={s.tabRow} accessibilityRole="tablist">
+      <View style={[s.tabRow, { paddingBottom: bottom }]} accessibilityRole="tablist">
         {TABS.map((t) => renderTab(t))}
       </View>
       <Pressable
@@ -162,7 +176,11 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
         accessibilityRole="button"
         style={({ pressed }) => [
           s.addCircle,
-          { backgroundColor: pressed ? p.accentSoft : p.accent, borderColor: p.surface },
+          {
+            backgroundColor: pressed ? p.accentSoft : p.accent,
+            borderColor: p.surface,
+            bottom: metric.tabbar + bottom + 12,
+          },
         ]}
       >
         <Icon name="plus" size={26} color={p.accentInk} strokeWidth={2.6} />
@@ -194,11 +212,10 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   tabbar: {
-    height: metric.tabbar,
-    /* On native the extra bottom padding clears the home indicator. On web
-       there is no home indicator, and the padding only pushed every cell up off
-       the bar's centre line. Web centres the row in the bar instead. */
-    paddingBottom: Platform.OS === 'web' ? 0 : 10,
+    /* No height here: it is `metric.tabbar` plus the device's bottom inset,
+       which is measured at render, not a constant. The inset is padding on the
+       row rather than padding on this box, so the floating button's `bottom`
+       can be measured from one unambiguous edge. */
     borderTopWidth: StyleSheet.hairlineWidth,
     /* The floating button is drawn above the bar's own box. */
     overflow: 'visible',
@@ -207,15 +224,15 @@ const s = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 1 },
   tabLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.1 },
   /* Floated fully clear of the bar, not straddling it, and lifted off it.
-     `bottom: metric.tabbar + 12` puts the circle's underside 12px above the
-     bar's top edge (the app's usual gap), so it sits entirely in the content
+     `bottom: metric.tabbar + inset + 12` puts the circle's underside 12px above
+     the bar's top edge (the app's usual gap), so it sits entirely in the content
      area, cannot cover a tab, and reads as floating rather than resting on the
      bar — no notch, no gutter, and nothing to re-measure when the button size
      changes. `right: metric.pad` matches the screen padding the rest of the app
-     uses. */
+     uses. The bottom offset is set at render, because it has to include the
+     device's bottom inset — the same figure the bar's own height adds. */
   addCircle: {
     position: 'absolute',
-    bottom: metric.tabbar + 12,
     right: metric.pad,
     width: 56,
     height: 56,

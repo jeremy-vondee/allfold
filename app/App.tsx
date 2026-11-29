@@ -13,6 +13,7 @@
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useFonts } from 'expo-font';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppProvider } from './src/state/AppState';
 import { NavProvider } from './src/state/nav';
@@ -56,13 +57,18 @@ export default function App() {
   // and a theme write must go through the same seam as everything else. Both
   // providers are above `Gate`, so the lock screen has a palette and the app
   // itself is still not built until the key is held.
+  // `SafeAreaProvider` is outermost: the tab bar reads the device's bottom
+  // inset to clear a home indicator or a navigation bar, and the lock screen
+  // needs the same figure before any other provider exists.
   return (
     <ErrorBoundary>
-      <SecurityProvider>
-        <ThemeProvider>
-          <Gate />
-        </ThemeProvider>
-      </SecurityProvider>
+      <SafeAreaProvider>
+        <SecurityProvider>
+          <ThemeProvider>
+            <Gate />
+          </ThemeProvider>
+        </SecurityProvider>
+      </SafeAreaProvider>
     </ErrorBoundary>
   );
 }
