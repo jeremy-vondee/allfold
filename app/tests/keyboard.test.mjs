@@ -114,3 +114,18 @@ test('no focus ring is drawn on a text field', () => {
   assert.match(text, /outlineStyle: 'none'/, 'the browser ring stays off');
   assert.doesNotMatch(text, /focusRing|outlineWidth/, 'and nothing is drawn in its place');
 });
+
+/* A panel that opens below its field has to be brought into view: the date
+   wheels open under the Date row, and at the foot of a long form that put them
+   past the bottom of the sheet — the user saw the top edge of a box. The field
+   is a button, so the focus-reveal never fires for it. */
+const kbSrc = readFileSync(new URL('../src/ui/keyboard.ts', import.meta.url), 'utf8');
+const formsSrc = readFileSync(new URL('../src/ui/forms.tsx', import.meta.url), 'utf8');
+
+test('an opened panel is revealed, on both platforms', () => {
+  assert.match(kbSrc, /export function revealElement/, 'the web half is one function');
+  assert.match(formsSrc, /const SheetScroll = React\.createContext/, 'a sheet exposes its scroller');
+  assert.match(formsSrc, /<SheetScroll\.Provider value=\{reveal\}/, 'and provides it to the form');
+  assert.match(formsSrc, /if \(reveal\) reveal\(panelRef\.current\)/, 'the date panel asks for the reveal when it opens');
+  assert.match(formsSrc, /measure\?\.\(\(_x, _y, _w, height/, 'the device path measures rather than guessing');
+});
