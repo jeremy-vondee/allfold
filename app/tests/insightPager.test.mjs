@@ -169,3 +169,27 @@ test('the measuring layer is hidden from screen readers', () => {
   // to be opacity.
   assert.match(src, /stripMeasure: \{[^}]*opacity: 0/, 'hidden by opacity, so it still measures');
 });
+
+test('the page inset lives on the pager, so two pages meet with no gap', () => {
+  // A page's content carried `paddingHorizontal: metric.pad` on both sides. Mid
+  // slide the outgoing page's right padding and the incoming page's left padding
+  // met at the boundary and opened a 2 x pad channel of bare app background — a
+  // near-black stripe in dark theme and a white one in light, sweeping across the
+  // screen on every transition (measured 36px wide, full height, on all six
+  // swipes in both themes). The whole inset now sits on the pager, so adjacent
+  // pages butt together and a card is still `metric.pad` from the screen edge.
+  //
+  // The regression is putting a horizontal inset back on the page content, which
+  // reopens the channel however the pager is styled.
+  const content = src.match(/content: \{([^}]*)\}/);
+  assert.ok(content, 'the page content style exists');
+  assert.doesNotMatch(content[1], /paddingHorizontal/,
+    'page content must carry no horizontal padding, or two pages leave a gap');
+  assert.doesNotMatch(content[1], /paddingLeft|paddingRight/,
+    'and no one-sided horizontal padding either');
+
+  const pager = src.match(/pagerWrap: \{([^}]*)\}/);
+  assert.ok(pager, 'the pager wrapper style exists');
+  assert.match(pager[1], /marginHorizontal: metric\.pad\b/,
+    'the pager carries the screen side margin');
+});

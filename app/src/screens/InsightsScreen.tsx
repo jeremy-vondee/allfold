@@ -1292,9 +1292,19 @@ const s = StyleSheet.create({
   filterNote: { fontSize: type.tiny, paddingTop: 2 },
 
   // The pager: one page fills the width, each page scrolls vertically.
-  pagerWrap: { flex: 1 },
+  //
+  // The pager carries the screen's side margin, and a page's content carries
+  // none, so the gap between two pages mid-slide is **zero**. That gap is what
+  // the user sees as a stripe: with the inset on the pages, the outgoing page's
+  // right padding and the incoming page's left padding met at the boundary and
+  // opened a channel of bare app background — near-black in dark theme, white in
+  // light — sweeping across the screen on every transition, the wrap included.
+  // Moving the whole inset out to the pager closes the channel and keeps a card
+  // exactly `metric.pad` from the screen edge, because the slot starts at the
+  // pager's inner edge.
+  pagerWrap: { flex: 1, marginHorizontal: metric.pad },
   page: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
+  content: { paddingTop: 16, paddingBottom: 96 },
 
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
   cardTitle: { fontSize: type.body, fontFamily: font.bold },
