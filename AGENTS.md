@@ -297,6 +297,33 @@ Two gotchas found while testing:
 - Both work ports are usable: 12000 → `work-1-...`, 12001 → `work-2-...`. So the
   web preview and a native dev server can run side by side.
 
+### EAS — the project, the profiles, and what the robot may do
+
+`app/app.json` carries `owner: jeremyvondees-team` and `extra.eas.projectId`
+(`accc9a13-32a8-4409-aff0-6d198af222be`), so the project is
+`@jeremyvondees-team/allfold`. `app/eas.json` holds three profiles —
+`development` (dev client, internal distribution, APK), `preview` (internal,
+APK) and `production` (`autoIncrement`) — and `expo-dev-client` is a dependency
+because a development profile without it has nothing to load the JS into.
+
+The account's token is a **robot** ("Openhands") with the **Developer** role, so:
+
+- `eas init --force --non-interactive` creates and links the project, but it
+  **cannot upload the project icon**: the icon step fails with
+  `Entity Not Authorized` (a robot has no profile-image upload session). The
+  link itself succeeds; the icon on expo.dev stays blank.
+- An Android keystore is generated **in the cloud** — there is no local
+  `keytool` here — and is stored on EAS. That account now holds the only copy of
+  the signing key, so it is not disposable.
+- A development build's QR installs an **APK**; the QR from `npx expo start` is
+  Expo Go and cannot carry a config plugin or a background-mode entry. They are
+  not interchangeable.
+
+From `app/`, with `EXPO_TOKEN` set:
+
+    npx eas-cli build --platform android --profile development --no-wait
+    npx eas-cli build:view <build-id>
+
 ## Verified research (do not redo)
 
 - **Yahoo Finance blocks browser requests** — no CORS headers. Cannot be used from
