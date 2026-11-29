@@ -27,6 +27,12 @@
       "expo-sqlite",
       "expo-background-task",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "accc9a13-32a8-4409-aff0-6d198af222be"
+      }
+    },
+    "owner": "jeremyvondees-team"
   }
 }
