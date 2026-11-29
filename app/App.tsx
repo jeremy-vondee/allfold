@@ -22,6 +22,7 @@ import { LockScreen } from './src/screens/LockScreen';
 import { ErrorBoundary } from './src/ui/ErrorBoundary';
 import { ThemeProvider } from './src/ui/ThemeProvider';
 import { Root } from './src/ui/Root';
+import { useRevealFocusedField } from './src/ui/keyboard';
 
 /** How long to wait for the fonts before giving up and using the system face.
     Long enough that a normal load never trips it, short enough that a broken
@@ -29,6 +30,11 @@ import { Root } from './src/ui/Root';
 const FONT_TIMEOUT_MS = 4000;
 
 export default function App() {
+  // Installed here rather than in a screen: a text field can be under the
+  // on-screen keyboard anywhere, and this covers the lock screen and onboarding
+  // as well as every editor. A no-op off the web — see `ui/keyboard.ts`.
+  useRevealFocusedField();
+
   const [loaded, error] = useFonts({
     Satoshi_400Regular: require('./assets/fonts/satoshi-400.woff2'),
     Satoshi_500Medium: require('./assets/fonts/satoshi-500.woff2'),

@@ -487,6 +487,13 @@ From `app/`, with `EXPO_TOKEN` set:
   actually shown are recorded, so a refused permission leaves them pending.
 - `src/logic/text.ts` — pure string rules (first-letter `capitalise`). Kept out
   of `ui/` so it can be unit-tested.
+- `src/logic/keyboard.ts` — how much of the screen the keyboard covers
+  (`keyboardOverlap`) and how far a scroller must move to clear it
+  (`scrollDelta`). Pure; only the web path needs the first, because a soft
+  keyboard shrinks `visualViewport` but not `innerHeight`.
+- `src/ui/keyboard.ts` — the web seam over it: `useKeyboardOverlap` (what `Sheet`
+  adds to its bottom pad) and `useRevealFocusedField` (installed once in
+  `App.tsx`). Both no-ops off the web.
 - `src/data/currencyMeta.ts` — **GENERATED.** All 166 currencies. Do not
   hand-edit; run `node scripts/gen-currencies.mjs`.
 - `src/data/categorySuggestions.ts` — the category catalogue, one list with two
@@ -1246,9 +1253,13 @@ These have all bitten. Each cost real debugging time.
   `react-native`. It merges `{ fontFamily: Satoshi }` under the caller's style, so
   a weight override still works. `defaultProps` does **not** fix this: a default is
   only used when the prop is absent, so any caller passing `style` drops the font.
-- **The focus ring is removed once, in `ui/Text.tsx`.** `TextInput` appends
-  `outlineStyle: 'none'`, so no search bar draws the browser's blue ring. It is a
-  web-only property and a no-op on native, hence the `as never` cast.
+- **There is no focus ring, and it is decided once, in `ui/Text.tsx`.** Every
+  input gets `outlineStyle: 'none'`, so neither the browser's blue ring nor a
+  drawn-in-its-place ring appears; the field's border, the caret and the text say
+  where the typing goes. `outlineStyle` is web-only and a no-op on native, hence
+  the `as never` cast. A ring was drawn here for a while as an accessibility cue
+  and the product owner asked for it gone — a box around the field just tapped
+  reads as noise on a phone. Do not put one back without asking.
 - **Motion is a hint, never a gate — and it always yields to reduced motion.**
   Transitions live in `ui/motion.tsx` and read their durations from
   `theme.motion` (the prototype's own `.18s` speed and `.22s` sheet rise). A
@@ -1323,6 +1334,39 @@ These have all bitten. Each cost real debugging time.
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
   were unreachable.
+- **A sheet's field must clear the keyboard, and the web build needs two
+  separate things.** Every editor is a bottom sheet anchored to the bottom edge —
+  which is exactly where the soft keyboard opens — so tapping a field near the
+  bottom of a form (the budget editor's amount) left it typing blind underneath.
+  Two mechanisms, because the platforms report the keyboard differently:
+  - **Native:** `Sheet` wraps itself in `KeyboardAvoidingView` (`padding` on iOS,
+    `height` on Android). It measures its own frame against the keyboard's screen
+    position, so a window that already resized reports **zero** overlap and
+    nothing is counted twice. iOS also gets `automaticallyAdjustKeyboardInsets`.
+  - **Web:** a soft keyboard does not change `innerHeight` — only
+    `visualViewport` shrinks — and react-native-web's `KeyboardAvoidingView` is a
+    stub whose `onKeyboardChange` is empty, so it does nothing. `ui/keyboard.ts`
+    reads `visualViewport` and `Sheet` adds that height to its `SHEET_PAD`; the
+    arithmetic is `keyboardOverlap` in `logic/keyboard.ts`.
+  Lifting the sheet is only half of it: the focused field still has to be scrolled
+  into the part left visible. `useRevealFocusedField` does that with
+  `scrollDelta`, and it is installed **once in `App.tsx`**, not in a sheet — a
+  field can be under the keyboard on any screen (Settings' API-key field is
+  thousands of pixels down), and a sheet is merely where it is most likely. It
+  listens to both `focusin` and the viewport resize, because a field tapped
+  before the keyboard animates in fires only the second, and a field tapped after
+  it fires only the first.
+  **A desktop browser reports no keyboard at all**, so none of this is visible
+  there: to test it, stub `window.visualViewport` in `addInitScript` (height,
+  `offsetTop`, `addEventListener`) and fire its `resize` listeners with a shrunken
+  height. Measured that way, a 300px keyboard moved the budget editor's amount
+  field from 690 to 390 (clear of the 600 line) and a Settings field parked at
+  4253 to 584.
+  **There is one sheet shell.** `AddSheet` used to carry its own copy of the
+  scrim/grab/scroll chrome, which is how it would have missed this; it now renders
+  `Sheet` with a `header` (its three mode chips) instead. A second modal is a
+  second set of bugs.
+
 - **A sheet drags by its header *and* its body, on both platforms.** The whole
   surface is the target, and the decision is `claimsSheetDrag`
   (`logic/gesture.ts`), a pure rule both platforms call. Native needs **two**
