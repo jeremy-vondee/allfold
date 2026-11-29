@@ -2,9 +2,10 @@
 
    Every editor is a bottom sheet anchored to the bottom edge, which is exactly
    where the keyboard opens, so the sheet has to lift by the keyboard's height.
-   The arithmetic is pure and lives in `logic/keyboard.ts`; the web path is the
-   only one that needs it (a soft keyboard shrinks `visualViewport` but not
-   `innerHeight`), and native uses `KeyboardAvoidingView`.
+   The arithmetic is pure and lives in `logic/keyboard.ts`. The two platforms
+   report the keyboard differently — a device says how tall it is, the web only
+   shrinks `visualViewport` — so each has its own rule, and both are tested
+   here.
 
    These tests cover the arithmetic and pin the wiring, because the fault is a
    layout fact no unit test can render: the browser here reports no keyboard. */
@@ -13,7 +14,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { keyboardOverlap, scrollDelta } from '../src/logic/keyboard.ts';
+import { keyboardOverlap, nativeOverlap, scrollDelta } from '../src/logic/keyboard.ts';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url).pathname, 'utf8');
 
@@ -41,6 +42,28 @@ test('a missing or nonsense measurement reports nothing, never a guess', () => {
   assert.equal(keyboardOverlap(900, 600, Number.NaN), 300);
 });
 
+test('a device pads by the keyboard unless the window already made room', () => {
+  // No resize (iOS, or an Android window that does not shrink): the full height.
+  assert.equal(nativeOverlap(300, 800, 800), 300);
+  // adjustResize: the container gave up exactly the keyboard's height already.
+  assert.equal(nativeOverlap(300, 800, 500), 0);
+  // Partly resized: only the part still hidden is padded.
+  assert.equal(nativeOverlap(300, 800, 700), 200);
+});
+
+test('a container that did not shrink at all is padded in full', () => {
+  // Taller than the baseline (a keyboard hidden before the layout settled) is
+  // still "nothing given up", so the whole keyboard height is padded.
+  assert.equal(nativeOverlap(300, 800, 900), 300);
+});
+
+test('no keyboard, or a nonsense measurement, pads nothing', () => {
+  assert.equal(nativeOverlap(0, 800, 800), 0);
+  assert.equal(nativeOverlap(Number.NaN, 800, 800), 0);
+  assert.equal(nativeOverlap(-40, 800, 800), 0);
+  assert.equal(nativeOverlap(300, Number.NaN, 800), 300);
+});
+
 const app = read('../App.tsx');
 const forms = read('../src/ui/forms.tsx');
 const addSheet = read('../src/screens/AddSheet.tsx');
@@ -61,9 +84,12 @@ test('a nonsense measurement scrolls nothing', () => {
 });
 
 test('the shared sheet lifts by the keyboard on both paths', () => {
-  assert.match(forms, /KeyboardAvoidingView/, 'native needs the platform view');
-  assert.match(forms, /Platform\.OS === 'ios' \? 'padding'/, 'iOS pads, Android resizes');
-  assert.match(forms, /paddingBottom:\s*SHEET_PAD \+ keyboard/, 'the web path adds the measured height');
+  assert.match(forms, /paddingBottom:\s*SHEET_PAD \+ keyboard/, 'the sheet pads by the measured height');
+  assert.match(forms, /onLayout=\{[^}]*setHostHeight/, 'the host must report its height');
+  assert.match(forms, /useKeyboardOverlap\(hostHeight\)/, 'and the height is what the hook needs');
+  // Inside a `Modal` on Android `KeyboardAvoidingView` does not see the resize,
+  // so it covered only some of the cases; the measured number covers them all.
+  assert.doesNotMatch(forms, /<KeyboardAvoidingView/, 'one mechanism, not two');
 });
 
 test('the reveal is installed once, above every screen', () => {

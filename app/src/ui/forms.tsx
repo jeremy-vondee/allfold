@@ -20,7 +20,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
   Modal,
   PanResponder,
   Platform,
@@ -219,12 +218,13 @@ export function useSheetDrag(onClose: () => void) {
     the gesture is captured on each platform.
 
     The sheet is anchored to the bottom edge, which is where the keyboard opens,
-    so it lifts by the keyboard's height: natively `KeyboardAvoidingView` works
-    that out from its own frame and the keyboard's screen position (and reports
-    zero when the window has already been resized, so nothing is counted twice),
-    and on the web the visual viewport is the only thing that shrinks, so
-    `useKeyboardOverlap` measures it. Without this the field just tapped sits
-    under the keyboard and is typed blind.
+    so it lifts by the keyboard's height, measured once for both platforms by
+    `useKeyboardOverlap`: a device reports the keyboard's height and how much the
+    host has already given up (so a resized window is not counted twice), and the
+    web shrinks `visualViewport` and nothing else. `KeyboardAvoidingView` is not
+    used — inside a `Modal` on Android it does not see the resize, so it covered
+    only part of the cases. Without the lift the field just tapped sits under the
+    keyboard and is typed blind.
 
     `header` replaces the title block for a sheet whose top row is not a title —
     the add sheet's mode chips. */
@@ -243,7 +243,8 @@ export function Sheet({
 }) {
   const { palette: p } = useTheme();
   const drag = useSheetDrag(onClose);
-  const keyboard = useKeyboardOverlap();
+  const [hostHeight, setHostHeight] = useState(0);
+  const keyboard = useKeyboardOverlap(hostHeight);
 
   return (
     <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
@@ -252,46 +253,40 @@ export function Sheet({
           scroller inside it only starts scrolling after several attempts — the
           form reads as stuck. The backdrop still closes on a tap; the sheet no
           longer needs to stop propagation, because it is not inside it. */}
-      <View style={s.host}>
+      <View style={s.host} onLayout={(e) => setHostHeight(e.nativeEvent.layout.height)}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
-          style={s.kav}
+        <Animated.View
+          ref={drag.surfaceRef}
+          style={[
+            s.sheet,
+            {
+              backgroundColor: p.surface,
+              transform: [{ translateY: drag.translateY }],
+              paddingBottom: SHEET_PAD + keyboard,
+            },
+          ]}
         >
-          <Animated.View
-            ref={drag.surfaceRef}
-            style={[
-              s.sheet,
-              {
-                backgroundColor: p.surface,
-                transform: [{ translateY: drag.translateY }],
-                paddingBottom: SHEET_PAD + keyboard,
-              },
-            ]}
-          >
-            <View style={s.sheetInner}>
-              <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
-                <View style={[s.grab, { backgroundColor: p.surface3 }]} />
-                {header ?? (
-                  <>
-                    <Text style={[s.h3, { color: p.text }]}>{title}</Text>
-                    {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
-                  </>
-                )}
-              </View>
-              <ScrollView
-                style={s.scroll}
-                keyboardShouldPersistTaps="handled"
-                {...(Platform.OS === 'ios' ? { automaticallyAdjustKeyboardInsets: true } : {})}
-                onScroll={drag.onBodyScroll}
-                scrollEventThrottle={16}
-                {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
-              >
-                {children}
-              </ScrollView>
+          <View style={s.sheetInner}>
+            <View {...(Platform.OS === 'web' ? {} : drag.panHandlers)}>
+              <View style={[s.grab, { backgroundColor: p.surface3 }]} />
+              {header ?? (
+                <>
+                  <Text style={[s.h3, { color: p.text }]}>{title}</Text>
+                  {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
+                </>
+              )}
             </View>
-          </Animated.View>
-        </KeyboardAvoidingView>
+            <ScrollView
+              style={s.scroll}
+              keyboardShouldPersistTaps="handled"
+              onScroll={drag.onBodyScroll}
+              scrollEventThrottle={16}
+              {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
+            >
+              {children}
+            </ScrollView>
+          </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -1256,11 +1251,6 @@ const s = StyleSheet.create({
      paints the whole screen and takes the taps; the sheet is drawn over it. */
   host: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,.45)' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  /* The keyboard-avoiding wrapper fills the host, so the sheet's 86% cap is a
-     share of the screen (or of what the keyboard leaves) and not of an
-     auto-height parent, where a percentage resolves to nothing. It pins the
-     sheet to the bottom edge, as the host did before it existed. */
-  kav: { width: '100%', flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,

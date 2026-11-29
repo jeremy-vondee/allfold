@@ -36,7 +36,7 @@ test(`the sheet's form is not wrapped in a Pressable`, () => {
 test('the backdrop is a sibling, not a layout parent', () => {
   assert.match(forms, /scrim: \{ position: 'absolute'/, 'the backdrop must be out of the sheet\'s layout');
   assert.doesNotMatch(forms, /scrim: \{ flex: 1,/, 'a flex backdrop is an ancestor again');
-  assert.match(forms, /<View style=\{s\.host\}>/, 'the sheet is hosted beside the backdrop');
+  assert.match(forms, /<View style=\{s\.host\}[^>]*>/, 'the sheet is hosted beside the backdrop');
 });
 
 test('the add sheet renders the shared shell, not a second one', () => {
