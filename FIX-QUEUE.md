@@ -10,7 +10,6 @@ Delete an entry when its code change lands.
 |---|--------|------------------------|------|
 | 5 | **Sync is user-selectable** in Settings: auto-sync *or* never | decided as "required, no sync button" | reverse a decision |
 | 6 | **Backup to the user's own Google Drive / Dropbox** | not built | new |
-| 7 | **Every date field uses the day picker**, not a typed `YYYY-MM-DD` | 4 typed fields still: transaction, transfer and trade dates in `screens/Editors.tsx`, and "Next due" in `screens/PlannedEditor.tsx` | consistency |
 
 ## Doc-only items (no code change)
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { clampWheelDay, settledWheelIndex, wheelDateAllowed, wheelDays, wheelIndex, wheelYearSpan, wheelYears } from '../src/logic/wheel.ts';
 
 test('a month offers exactly the days it holds', () => {
@@ -170,4 +171,33 @@ test('a malformed maxDate is ignored rather than emptying the column', () => {
   const years = wheelYearSpan({ maxDate: 'not-a-date', todayYear: 2026 });
   assert.equal(years[0], 2026);
   assert.ok(years.length > 1);
+});
+
+/* The drum's look and motion. These are source checks because the shape is what
+   regressed: three flat rows with no fade, no padding and no settling motion read
+   as three cramped lists rather than a picker. */
+
+const formsSource = readFileSync(new URL('../src/ui/forms.tsx', import.meta.url), 'utf8');
+
+test('the drum shows five rows, and three when compact', () => {
+  assert.match(formsSource, /const rows = compact \? 3 : 5;/, 'a full wheel is five rows');
+  assert.match(formsSource, /height: rowH \* rows/, 'the wheel is as tall as its rows');
+  assert.match(formsSource, /paddingVertical: pad/, 'and padded by half its height so the ends can reach the line');
+});
+
+test('rows fade and shrink away from the centre line', () => {
+  assert.match(formsSource, /scrollY\.interpolate\(/, 'the fade follows the scroll offset');
+  assert.match(formsSource, /outputRange: \[0\.18, 1, 0\.18\]/, 'the neighbours are faint, the centre solid');
+  assert.match(formsSource, /outputRange: \[0\.88, 1, 0\.88\]/, 'and shrink as they leave the line');
+});
+
+test('the wheel animates rather than jumping', () => {
+  assert.match(formsSource, /animated: true/, 'a tap and a settle both glide');
+  assert.match(formsSource, /snapToAlignment="center"/, 'the snap line is the centre row');
+  assert.match(formsSource, /scrollEventThrottle=\{16\}/, 'the fade is driven per frame');
+});
+
+test('the picker panel has air around the wheels', () => {
+  assert.match(formsSource, /padding: 14,\n    gap: 14,/, 'the panel pads its wheels');
+  assert.match(formsSource, /wheelRow: \{[^}]*gap: 10/, 'the columns are apart');
 });

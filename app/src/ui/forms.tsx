@@ -791,6 +791,7 @@ export function DateField({
   const { palette: p } = useTheme();
   const [open, setOpen] = useState(false);
   const rowH = compact ? COMPACT_ROW : WHEEL_ROW;
+  const rows = compact ? 3 : 5;
 
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const selected = valid ? parseYmd(value) : null;
@@ -890,7 +891,7 @@ export function DateField({
               pointerEvents="none"
               style={[
                 s.wheelBand,
-                { borderColor: p.accent, top: rowH + WHEEL_LABEL_H, height: rowH },
+                { borderColor: p.accent, top: Math.floor(rows / 2) * rowH + WHEEL_LABEL_H, height: rowH },
               ]}
             />
             <Wheel
@@ -901,6 +902,7 @@ export function DateField({
               isAllowed={dayAllowed}
               flex={1}
               rowH={rowH}
+              rows={rows}
             />
             <Wheel
               label="Month"
@@ -909,6 +911,7 @@ export function DateField({
               onSelect={pickMonth}
               flex={1.5}
               rowH={rowH}
+              rows={rows}
             />
             <Wheel
               label="Year"
@@ -917,6 +920,7 @@ export function DateField({
               onSelect={pickYear}
               flex={1}
               rowH={rowH}
+              rows={rows}
             />
           </View>
           <Text style={[s.wheelHint, { color: p.text2 }]}>
@@ -932,14 +936,29 @@ export function DateField({
 }
 
 /** One wheel: a snapped column of numbers that reports the row resting under the
-    centre line. The rows above and below are drawn faint, and a padding row top
-    and bottom lets the first and last entries reach the centre — without it the
-    ends could never be selected.
+    centre line.
+
+    It is drawn as a drum: five rows, the middle one on the line and the two
+    either side fading and shrinking away from it. The fade is driven by the
+    scroll offset itself (`Animated` interpolations, not a re-render), so it moves
+    with the finger rather than snapping between two states — which is what makes
+    the column read as turning rather than jumping.
 
     `snapToInterval` does the work on native; on the web the row height is the
-    same number of pixels, so the scroll offset divides into a row exactly. The
-    chosen row is read from `onMomentumScrollEnd` and `onScrollEndDrag`, so a
-    wheel that is flicked and one that is dragged both settle on a value. */
+    same number of pixels, so the scroll offset divides into a row exactly, and
+    the CSS `scroll-snap-align` on each row keeps it on one. Neither platform
+    animates the last few pixels, so a wheel that comes to rest a hair off a
+    boundary is nudged onto it with an animated `scrollTo` — the settling motion
+    is the difference between a wheel that feels machined and one that twitches.
+
+    A padding row top and bottom (two for a five-row drum) lets the first and last
+    entries reach the centre; without it the ends could never be selected.
+
+    The chosen row is read when the wheel has been still for a moment
+    (`SETTLE_MS`), and again on `onMomentumScrollEnd`/`onScrollEndDrag` on a
+    device, so a flicked wheel and a dragged one both settle on a value. */
+const WHEEL_SETTLE_MS = 140;
+
 function Wheel<T extends number>({
   items,
   selected,
@@ -947,6 +966,7 @@ function Wheel<T extends number>({
   label,
   flex,
   rowH = WHEEL_ROW,
+  rows = 5,
   isAllowed,
 }: {
   items: { value: T; text: string }[];
@@ -955,6 +975,9 @@ function Wheel<T extends number>({
   label: string;
   flex: number;
   rowH?: number;
+  /** How many rows the drum shows. Five is the reading height; three is the
+      compact one, for a wheel inside a card that is already on screen. */
+  rows?: number;
   /** Which rows may be committed. A row outside the span stays visible — the
       column needs its neighbours for context — but is drawn dim and cannot be
       chosen, so a `minDate`/`maxDate` bounds the answer without emptying the
@@ -964,15 +987,21 @@ function Wheel<T extends number>({
   const { palette: p } = useTheme();
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const index = Math.max(0, items.findIndex((i) => i.value === selected));
+  const half = Math.floor(rows / 2);
+  const pad = half * rowH;
+  const scrollY = useRef(new Animated.Value(index * rowH)).current;
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // Scroll to the chosen row when the panel opens, so the wheel rests on the
-  // date in the field rather than always at the top.
+  // Rest on the value in the field when the panel opens, rather than at the top.
+  // Only on mount: re-running on every `index` change would fight the user's own
+  // scrolling as they turn the wheel.
   React.useEffect(() => {
+    scrollY.setValue(index * rowH);
     ref.current?.scrollTo({ y: index * rowH, animated: false });
-    // Only on mount: re-running on every `index` change would fight the user's
-    // own scrolling as they turn the wheel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  React.useEffect(() => () => clearTimeout(timer.current), []);
 
   const settle = (y: number) => {
     // A light nudge that has not reached a boundary is not a turn: rounding it
@@ -987,6 +1016,21 @@ function Wheel<T extends number>({
     if (item.value !== selected) onSelect(item.value);
   };
 
+  const onScroll = (y: number) => {
+    scrollY.setValue(y);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      // A hair off a boundary: slide it the last pixel or two, animated. Further
+      // out than half a row cannot happen after a snap, and is left alone rather
+      // than yanked to a row the finger never reached.
+      const nearest = Math.round(y / rowH);
+      const target = Math.max(0, Math.min(items.length - 1, nearest)) * rowH;
+      const off = Math.abs(y - target);
+      if (off > 1 && off < rowH / 2) ref.current?.scrollTo({ y: target, animated: true });
+      settle(y);
+    }, WHEEL_SETTLE_MS);
+  };
+
   return (
     <View style={{ flex }}>
       <Text style={[s.wheelLabel, { color: p.text3 }]} accessibilityLabel={label}>
@@ -994,32 +1038,58 @@ function Wheel<T extends number>({
       </Text>
       <ScrollView
         ref={ref}
-        style={[s.wheel, { height: rowH * 3 }, Platform.OS === 'web' ? ({ scrollSnapType: `y mandatory` } as never) : null]}
+        style={[s.wheel, { height: rowH * rows }, Platform.OS === 'web' ? ({ scrollSnapType: `y mandatory` } as never) : null]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         snapToInterval={rowH}
+        snapToAlignment="center"
         decelerationRate="fast"
+        scrollEventThrottle={16}
+        onScroll={(e) => onScroll(e.nativeEvent.contentOffset.y)}
         onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
         onScrollEndDrag={(e) => settle(e.nativeEvent.contentOffset.y)}
-        contentContainerStyle={{ paddingVertical: rowH }}
+        contentContainerStyle={{ paddingVertical: pad }}
       >
-        {items.map((item) => {
+        {items.map((item, i) => {
           const on = item.value === selected;
           const allowed = !isAllowed || isAllowed(item.value);
+          // The drum: a row is solid on the line, faint two rows away, and eases
+          // between the two as it travels.
+          const fade = scrollY.interpolate({
+            inputRange: [(i - 2) * rowH, i * rowH, (i + 2) * rowH],
+            outputRange: [0.18, 1, 0.18],
+            extrapolate: 'clamp',
+          });
+          const scale = scrollY.interpolate({
+            inputRange: [(i - 1) * rowH, i * rowH, (i + 1) * rowH],
+            outputRange: [0.88, 1, 0.88],
+            extrapolate: 'clamp',
+          });
           return (
-            <Pressable
+            <Animated.View
               key={item.value}
-              onPress={() => { if (allowed) onSelect(item.value); }}
-              disabled={!allowed}
-              accessibilityRole="button"
-              accessibilityLabel={`${label} ${item.text}`}
-              accessibilityState={{ selected: on, disabled: !allowed }}
-              style={[s.wheelItem, { height: rowH, opacity: allowed ? 1 : 0.3 }, Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as never) : null]}
+              style={[
+                { height: rowH, opacity: allowed ? fade : Animated.multiply(fade, 0.35), transform: [{ scale }] },
+                Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as never) : null,
+              ]}
             >
-              <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
-                {item.text}
-              </Text>
-            </Pressable>
+              <Pressable
+                onPress={() => {
+                  if (!allowed) return;
+                  onSelect(item.value);
+                  ref.current?.scrollTo({ y: i * rowH, animated: true });
+                }}
+                disabled={!allowed}
+                accessibilityRole="button"
+                accessibilityLabel={`${label} ${item.text}`}
+                accessibilityState={{ selected: on, disabled: !allowed }}
+                style={s.wheelItem}
+              >
+                <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
+                  {item.text}
+                </Text>
+              </Pressable>
+            </Animated.View>
           );
         })}
       </ScrollView>
@@ -1330,8 +1400,8 @@ const s = StyleSheet.create({
     marginTop: 8,
     borderWidth: 1,
     borderRadius: metric.radiusSm,
-    padding: 10,
-    gap: 10,
+    padding: 14,
+    gap: 14,
   },
   pickerList: { maxHeight: 300 },
   pickerRow: {
@@ -1351,7 +1421,11 @@ const s = StyleSheet.create({
   pickerTabText: { fontSize: type.tiny, fontFamily: font.medium },
   pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pickerEmpty: { fontSize: type.label, lineHeight: 18 },
-  wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, position: 'relative' },
+  /* Air around the drum: the columns were four pixels apart and the panel ten
+     from its edge, which read as three lists crammed into a box rather than a
+     picker. The gap is wide enough to separate the columns and the panel's own
+     padding (below) gives the wheels a margin to turn inside. */
+  wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, position: 'relative', paddingHorizontal: 2 },
   /* The two rules that mark the chosen row. Drawn across the whole row and
      ignored by touch, so the value under them is what a tap cannot disturb.
      The top and height come from the wheel's row height at the call site —
@@ -1364,10 +1438,12 @@ const s = StyleSheet.create({
     borderBottomWidth: 1,
     borderRadius: metric.radiusSm,
   },
-  wheel: { height: WHEEL_ROW * 3 },
-  wheelItem: { height: WHEEL_ROW, alignItems: 'center', justifyContent: 'center' },
+  /* The height is set at the call site from the row count, so a compact wheel and
+     a full one cannot disagree with their own rows. */
+  wheel: { height: WHEEL_ROW * 5 },
+  wheelItem: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   wheelText: { fontSize: type.body },
-  wheelLabel: { fontSize: type.tiny, fontFamily: font.medium, textAlign: 'center', marginBottom: 4 },
+  wheelLabel: { fontSize: type.tiny, fontFamily: font.medium, textAlign: 'center', marginBottom: 8 },
   wheelHint: { fontSize: type.label, lineHeight: 18, textAlign: 'center', marginTop: 10, marginBottom: 8 },
   emojiBtn: {
     minWidth: metric.tap,
