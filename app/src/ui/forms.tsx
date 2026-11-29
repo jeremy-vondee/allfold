@@ -245,6 +245,14 @@ export function Sheet({
   const drag = useSheetDrag(onClose);
   const [hostHeight, setHostHeight] = useState(0);
   const keyboard = useKeyboardOverlap(hostHeight);
+  /* With the keyboard up the sheet is lifted clear of it rather than padded from
+     the inside: the card's own bottom edge sits on the keyboard's top edge, so
+     the whole form — including the Save row at its foot — is above the keyboard
+     instead of the card running on underneath it. The height cap has to come with
+     it: 86% of the screen is taller than the space left, and a card that keeps
+     that height with the keyboard over its lower half hides exactly the row the
+     user is reaching for. */
+  const liftedHeight = keyboard > 0 && hostHeight > 0 ? Math.max(240, hostHeight - keyboard - 8) : null;
 
   return (
     <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
@@ -262,7 +270,9 @@ export function Sheet({
             {
               backgroundColor: p.surface,
               transform: [{ translateY: drag.translateY }],
-              paddingBottom: SHEET_PAD + keyboard,
+              marginBottom: keyboard,
+              maxHeight: liftedHeight ?? '86%',
+              paddingBottom: SHEET_PAD,
             },
           ]}
         >
@@ -1242,8 +1252,7 @@ export function DeleteButton({
   );
 }
 
-// The air under the sheet's last row. The keyboard's height is added to it at
-// render time, so the sheet's own margin is written once.
+// The air under the sheet's last row.
 const SHEET_PAD = 28;
 
 const s = StyleSheet.create({

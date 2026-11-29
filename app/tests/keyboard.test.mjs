@@ -84,12 +84,21 @@ test('a nonsense measurement scrolls nothing', () => {
 });
 
 test('the shared sheet lifts by the keyboard on both paths', () => {
-  assert.match(forms, /paddingBottom:\s*SHEET_PAD \+ keyboard/, 'the sheet pads by the measured height');
   assert.match(forms, /onLayout=\{[^}]*setHostHeight/, 'the host must report its height');
   assert.match(forms, /useKeyboardOverlap\(hostHeight\)/, 'and the height is what the hook needs');
   // Inside a `Modal` on Android `KeyboardAvoidingView` does not see the resize,
   // so it covered only some of the cases; the measured number covers them all.
   assert.doesNotMatch(forms, /<KeyboardAvoidingView/, 'one mechanism, not two');
+});
+
+test('the whole card sits above the keyboard, not just its contents', () => {
+  // Padding from the inside leaves the card running on under the keyboard, and
+  // its 86% cap is taller than the space left — which hides the Save row at the
+  // foot of the form, the one thing the user opened the keyboard to reach.
+  assert.match(forms, /marginBottom:\s*keyboard/, 'the card is lifted, not padded');
+  assert.match(forms, /maxHeight:\s*liftedHeight/, 'and its height is capped to what is left');
+  assert.match(forms, /hostHeight - keyboard - 8/, 'the cap is measured against the host, not the screen');
+  assert.match(forms, /paddingBottom:\s*SHEET_PAD,/, 'the inside padding stays a constant');
 });
 
 test('the reveal is installed once, above every screen', () => {
