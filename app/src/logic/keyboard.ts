@@ -40,3 +40,27 @@ export function scrollDelta(fieldBottom: number, visibleBottom: number, air = 16
   if (!Number.isFinite(fieldBottom) || !Number.isFinite(visibleBottom)) return 0;
   return Math.max(0, Math.ceil(fieldBottom - visibleBottom + air));
 }
+
+/** Pixels of the app's own window the keyboard hides, on a device.
+
+    A device reports the keyboard's height directly, but the window may *also*
+    have been resized for it — Android's `adjustResize` shrinks the Activity, and
+    a sheet already anchored to the new bottom edge needs no padding at all.
+    Padding both would lift the sheet twice and leave a keyboard-sized gap under
+    it, so the part the window has already given up is subtracted: what is left
+    is the part still hidden.
+
+    `baselineHeight` is the container's height with no keyboard, `currentHeight`
+    the height it reports now. */
+export function nativeOverlap(
+  keyboardHeight: number,
+  baselineHeight: number,
+  currentHeight: number,
+): number {
+  if (!Number.isFinite(keyboardHeight) || keyboardHeight <= 0) return 0;
+  const shrank =
+    Number.isFinite(baselineHeight) && Number.isFinite(currentHeight)
+      ? Math.max(0, baselineHeight - currentHeight)
+      : 0;
+  return Math.max(0, Math.round(keyboardHeight - shrank));
+}

@@ -1338,16 +1338,18 @@ These have all bitten. Each cost real debugging time.
   separate things.** Every editor is a bottom sheet anchored to the bottom edge —
   which is exactly where the soft keyboard opens — so tapping a field near the
   bottom of a form (the budget editor's amount) left it typing blind underneath.
-  Two mechanisms, because the platforms report the keyboard differently:
-  - **Native:** `Sheet` wraps itself in `KeyboardAvoidingView` (`padding` on iOS,
-    `height` on Android). It measures its own frame against the keyboard's screen
-    position, so a window that already resized reports **zero** overlap and
-    nothing is counted twice. iOS also gets `automaticallyAdjustKeyboardInsets`.
+  **One measured number, not `KeyboardAvoidingView`.** The view was tried first
+  and covered only part of the cases: on the web react-native-web's copy is a stub
+  whose `onKeyboardChange` is empty, and inside a `Modal` on Android it does not
+  see the window resize. So `useKeyboardOverlap` measures instead, and `Sheet`
+  adds the result to `SHEET_PAD`. The two platforms report in different
+  currencies, which is why there are two rules in `logic/keyboard.ts`:
+  - **Native:** `Keyboard` events give the height, and `Sheet`'s host reports its
+    own height through `onLayout`. `nativeOverlap` subtracts whatever the host has
+    already given up — Android's `adjustResize` shrinks it, and padding that too
+    would lift the sheet twice and leave a keyboard-sized gap under it.
   - **Web:** a soft keyboard does not change `innerHeight` — only
-    `visualViewport` shrinks — and react-native-web's `KeyboardAvoidingView` is a
-    stub whose `onKeyboardChange` is empty, so it does nothing. `ui/keyboard.ts`
-    reads `visualViewport` and `Sheet` adds that height to its `SHEET_PAD`; the
-    arithmetic is `keyboardOverlap` in `logic/keyboard.ts`.
+    `visualViewport` shrinks — so `keyboardOverlap` reads the difference.
   Lifting the sheet is only half of it: the focused field still has to be scrolled
   into the part left visible. `useRevealFocusedField` does that with
   `scrollDelta`, and it is installed **once in `App.tsx`**, not in a sheet — a
@@ -1360,8 +1362,8 @@ These have all bitten. Each cost real debugging time.
   there: to test it, stub `window.visualViewport` in `addInitScript` (height,
   `offsetTop`, `addEventListener`) and fire its `resize` listeners with a shrunken
   height. Measured that way, a 300px keyboard moved the budget editor's amount
-  field from 690 to 390 (clear of the 600 line) and a Settings field parked at
-  4253 to 584.
+  field from 690 to 399, the add sheet's last field from 782 to 584, and a
+  Settings field parked at 4253 to 584 — all clear of the 600 line.
   **There is one sheet shell.** `AddSheet` used to carry its own copy of the
   scrim/grab/scroll chrome, which is how it would have missed this; it now renders
   `Sheet` with a `header` (its three mode chips) instead. A second modal is a

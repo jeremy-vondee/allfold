@@ -1,4 +1,4 @@
-/* Allfold — keeping the field being typed into above the keyboard, on the web.
+/* Allfold — keeping the field being typed into above the keyboard.
 
    Every editor in the app is a bottom sheet, so the field the user just tapped
    can be exactly where the soft keyboard opens. Two things have to happen:
@@ -9,19 +9,34 @@
       leaves (`useRevealFocusedField`, installed once in `App.tsx` so it covers
       full screens as well as sheets).
 
-   Native needs none of this. `KeyboardAvoidingView` computes the overlap from
-   its own frame and the keyboard's screen position, and both platforms scroll a
-   focused input into view inside a `ScrollView` themselves; on the web neither
-   happens, which is why this seam exists and why it does nothing off the web. */
+   The platforms report the keyboard in different currencies, which is why the
+   arithmetic lives in `logic/keyboard.ts` and this file only wires it up:
+
+   - A device says how tall the keyboard is (`Keyboard` events) and may *also*
+     have resized the window for it, so `nativeOverlap` subtracts whatever the
+     container has already given up.
+   - The web says nothing directly: a soft keyboard does not change
+     `window.innerHeight`, only `visualViewport` shrinks, so `keyboardOverlap`
+     reads the difference.
+
+   `KeyboardAvoidingView` is deliberately not used. Inside a `Modal` on Android
+   it is unreliable — the sheet lives in a separate window that does not always
+   resize — and on the web it is a no-op, so it covered only part of the cases.
+   One measured number drives both platforms instead. */
 
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { Keyboard, Platform } from 'react-native';
 
-import { keyboardOverlap, scrollDelta } from '../logic/keyboard';
+import { keyboardOverlap, nativeOverlap, scrollDelta } from '../logic/keyboard';
 
-/** Pixels the on-screen keyboard covers. Always 0 off the web. */
-export function useKeyboardOverlap(): number {
-  const [overlap, setOverlap] = useState(0);
+/** Pixels the keyboard covers of `containerHeight`, on any platform.
+
+    `containerHeight` is the sheet's own height as laid out (`onLayout`); it is
+    what tells the device path whether the window has already made room. */
+export function useKeyboardOverlap(containerHeight = 0): number {
+  const [webOverlap, setWebOverlap] = useState(0);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const baseline = useRef(0);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -29,7 +44,7 @@ export function useKeyboardOverlap(): number {
     if (!viewport) return;
 
     const measure = () =>
-      setOverlap(keyboardOverlap(window.innerHeight, viewport.height, viewport.offsetTop));
+      setWebOverlap(keyboardOverlap(window.innerHeight, viewport.height, viewport.offsetTop));
 
     viewport.addEventListener('resize', measure);
     viewport.addEventListener('scroll', measure);
@@ -40,7 +55,29 @@ export function useKeyboardOverlap(): number {
     };
   }, []);
 
-  return overlap;
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const shown = Keyboard.addListener(showEvent, (e) => setKeyboardHeight(e.endCoordinates.height));
+    const hidden = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    // The container's height with no keyboard on screen: the largest height seen
+    // while the keyboard is down. A shrink caused by the keyboard — or a keyboard
+    // event arriving before the layout has caught up — never becomes the
+    // baseline, or the sheet would lift twice and leave a gap under it.
+    if (keyboardHeight === 0 && containerHeight > baseline.current) baseline.current = containerHeight;
+  }, [keyboardHeight, containerHeight]);
+
+  if (Platform.OS === 'web') return webOverlap;
+  return nativeOverlap(keyboardHeight, baseline.current, containerHeight);
 }
 
 /** The bottom edge of what the user can actually see, in viewport pixels.
@@ -82,7 +119,8 @@ function revealFocused(): void {
     fires only `focusin`, and a field focused before it (the usual order — tap,
     then the keyboard animates in) fires only the viewport resize. The short
     delay is one layout, so the new padding and the keyboard's own scroll have
-    landed before the measurement is taken. */
+    landed before the measurement is taken. A device needs none of it: the
+    platform scrolls a focused input into view inside a `ScrollView` itself. */
 export function useRevealFocusedField(): void {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
