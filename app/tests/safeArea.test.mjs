@@ -50,3 +50,25 @@ test('the inset provider wraps the app, above every consumer', () => {
     'the lock screen is drawn before any other provider, so it needs the insets too',
   );
 });
+
+/* Onboarding is a full-screen wall with no tab bar, so it needs the same
+   treatment of its own: the CTA is pinned to the bottom edge and would otherwise
+   sit under the home indicator / gesture pill. Same fault, same fix — read the
+   inset and add it to the footer's own padding, from one constant so the two
+   figures cannot drift. */
+
+const onboarding = read('../src/screens/OnboardingScreen.tsx');
+
+test('the onboarding CTA rises with the device bottom inset', () => {
+  assert.match(onboarding, /useSafeAreaInsets\(\)\.bottom/, 'the footer must read the inset');
+  assert.match(
+    onboarding,
+    /paddingBottom:\s*FOOTER_PAD \+ bottom/,
+    'the inset must be added to the footer padding, not replace it',
+  );
+  assert.match(
+    onboarding,
+    /paddingBottom:\s*FOOTER_PAD,/,
+    'the style must use the same constant, so the base pad is written once',
+  );
+});

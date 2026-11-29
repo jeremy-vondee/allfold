@@ -1222,6 +1222,15 @@ These have all bitten. Each cost real debugging time.
   paints under the home indicator. `tests/safeArea.test.mjs` pins the two figures
   together, because the web preview measures a zero inset and cannot show the
   fault.
+- **A screen with no tab bar adds the inset itself.** Onboarding is a wall with a
+  pinned footer — the primary button is the last thing on screen and has no bar
+  under it — so the footer reads the same inset: `paddingBottom: FOOTER_PAD +
+  useSafeAreaInsets().bottom`, with `FOOTER_PAD` shared by the style and the
+  render so the base air is written once. Without it the button sits under the
+  home indicator, which the browser cannot show because it measures zero. Any
+  future full-screen surface with a bottom-pinned control (a wizard, a player, a
+  full-bleed editor) needs the same line: the tab bar's fix does not travel to a
+  screen that is not inside it.
 - **The add button floats above the bar, not inside it.** It is a 56px circle
   pinned to `bottom: metric.tabbar + insets.bottom + 12, right: metric.pad`, so
   its underside sits 12px above the bar's top edge and it overlaps nothing. This
