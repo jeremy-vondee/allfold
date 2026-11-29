@@ -1815,6 +1815,14 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   fade and no motion, which read as three cramped lists rather than a picker;
   `tests/wheel.test.mjs` pins the row count, the fade, the animation and the
   panel's padding so it cannot flatten again.
+  **An opened panel is brought into view, because its field is a button.** The
+  wheels open below the Date row; at the foot of a long form that put the whole
+  panel past the bottom of the sheet, so the user saw the top edge of a box and
+  nothing else. The focus-reveal in `ui/keyboard.ts` only fires for inputs, so
+  `Sheet` exposes its scroller through `SheetScroll` and `DateField` asks it to
+  reveal the panel one frame after opening (`revealElement` is the web half;
+  a device measures the panel and the scroller in page pixels). Measured: panel
+  top 815 → 516 with its bottom at 860 in a 900px viewport.
   The custom window is entered only through the "Custom…" panel; there are
   deliberately no quick chips for the common short windows (4 days, 2 weeks …) —
   the number-and-unit panel is the single place a window is set.

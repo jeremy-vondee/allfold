@@ -39,7 +39,7 @@ import { Chip, CappedList } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
-import { useKeyboardOverlap } from './keyboard';
+import { revealElement, useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
 import { clampWheelDay, settledWheelIndex, wheelDateAllowed, wheelDays, wheelYearSpan } from '../logic/wheel';
 import { claimsSheetDrag } from '../logic/gesture';
@@ -228,6 +228,15 @@ export function useSheetDrag(onClose: () => void) {
 
     `header` replaces the title block for a sheet whose top row is not a title —
     the add sheet's mode chips. */
+/** A sheet's scroller, so a control that opens a panel below itself can bring
+    that panel into view. The date wheels open under the Date field, and at the
+    foot of a long form they opened past the bottom of the sheet — the user saw
+    the top edge of a box and nothing else. The field is a button, so the
+    focus-reveal in `ui/keyboard.ts` never fires for it; this is the same job for
+    a control that is not an input. `null` outside a sheet, where the caller
+    falls back to revealing in whatever scrolls the panel. */
+const SheetScroll = React.createContext<((node: unknown) => void) | null>(null);
+
 export function Sheet({
   onClose,
   title,
@@ -253,6 +262,27 @@ export function Sheet({
      that height with the keyboard over its lower half hides exactly the row the
      user is reaching for. */
   const liftedHeight = keyboard > 0 && hostHeight > 0 ? Math.max(240, hostHeight - keyboard - 8) : null;
+
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef(0);
+  const reveal = useCallback((node: unknown) => {
+    if (!node) return;
+    if (Platform.OS === 'web') {
+      revealElement(node as HTMLElement);
+      return;
+    }
+    // A device: measure the panel and the scroller in page pixels, and move by
+    // the overlap. Measuring beats `measureLayout` here because the panel may
+    // still be a frame from its final height when the reveal runs.
+    const target = node as { measure?: (cb: (x: number, y: number, w: number, h: number, px: number, py: number) => void) => void };
+    const scroller = scrollRef.current;
+    scroller?.measure?.((_x, _y, _w, height, _px, pageY) => {
+      target.measure?.((_tx, _ty, _tw, th, _tpx, tPageY) => {
+        const over = tPageY + th - (pageY + height) + 16;
+        if (over > 0) scroller.scrollTo({ y: scrollY.current + over, animated: true });
+      });
+    });
+  }, []);
 
   return (
     <Modal visible transparent animationType={drag.reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
@@ -287,13 +317,17 @@ export function Sheet({
               )}
             </View>
             <ScrollView
+              ref={scrollRef}
               style={s.scroll}
               keyboardShouldPersistTaps="handled"
-              onScroll={drag.onBodyScroll}
+              onScroll={(e) => {
+                scrollY.current = e.nativeEvent.contentOffset.y;
+                drag.onBodyScroll(e);
+              }}
               scrollEventThrottle={16}
               {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
             >
-              {children}
+              <SheetScroll.Provider value={reveal}>{children}</SheetScroll.Provider>
             </ScrollView>
           </View>
         </Animated.View>
@@ -792,6 +826,18 @@ export function DateField({
   const [open, setOpen] = useState(false);
   const rowH = compact ? COMPACT_ROW : WHEEL_ROW;
   const rows = compact ? 3 : 5;
+  const panelRef = useRef<React.ComponentRef<typeof View>>(null);
+  const reveal = React.useContext(SheetScroll);
+  // The panel opens below the field, which can be the last row of a long form.
+  // One frame's grace so the panel has its final height before it is measured.
+  React.useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => {
+      if (reveal) reveal(panelRef.current);
+      else if (Platform.OS === 'web') revealElement(panelRef.current as unknown as HTMLElement);
+    }, 60);
+    return () => clearTimeout(t);
+  }, [open, reveal]);
 
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const selected = valid ? parseYmd(value) : null;
@@ -881,7 +927,7 @@ export function DateField({
       </Pressable>
 
       {open ? (
-        <View style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}>
+        <View ref={panelRef} style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}>
           {/* Three wheels under one centre line: the date is whatever sits
               between the two rules. A wheel is the shape a date is usually
               picked in, and it removes the drill-down's three taps — a tap to

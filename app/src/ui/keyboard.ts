@@ -111,6 +111,26 @@ function revealFocused(): void {
   else window.scrollBy(0, delta);
 }
 
+/** Bring a freshly opened panel into view, on the web.
+
+    The date wheels open *below* their field, and at the foot of a long form that
+    put them past the bottom of the sheet — the user tapped Date and saw the top
+    edge of a box, with the wheels under the fold. Nothing else brings them back:
+    the field that opened the panel is a button, so the focus-reveal below never
+    fires. The bottom edge is what matters, unless the panel is taller than the
+    space it has, where its top edge is the only useful thing to align. */
+export function revealElement(el: HTMLElement | null): void {
+  if (!el || typeof el.getBoundingClientRect !== 'function' || typeof window === 'undefined') return;
+  const scroller = scrollerFor(el);
+  const view = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+  const limit = Math.min(view.bottom, visibleBottom()) - 12;
+  const rect = el.getBoundingClientRect();
+  const delta = rect.height >= limit - view.top ? rect.top - view.top - 8 : rect.bottom - limit;
+  if (Math.abs(delta) < 1) return;
+  if (scroller) scroller.scrollTop += delta;
+  else window.scrollBy(0, delta);
+}
+
 /** Scroll the focused field clear of the keyboard, wherever it is.
 
     Installed once for the whole app, because a field can be under the keyboard
