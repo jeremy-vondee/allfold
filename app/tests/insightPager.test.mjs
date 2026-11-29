@@ -39,11 +39,40 @@ test('a tapped page animates the shorter way round the ring', () => {
     'the nearest candidate slot must win, so a tap takes one step not five');
 });
 
-test('a tap landing on a copy builds that copy', () => {
-  // Without this the row slides into an empty slot, because `page` has not moved
-  // yet and the copy is outside the one-neighbour build window.
-  assert.match(src, /const built = [^\n]*\|\|\s*i === jumpSlot/,
-    'the slot a tap is animating to must be built while it animates');
+test('a move builds both the slot it leaves and the copy it travels to', () => {
+  // The row is visibly on the departing slot for the whole flight, and `page`
+  // moves to the destination the moment the tap starts — so the build window
+  // swings to the far end of the ring and leaves the departing slot outside it.
+  // Dropping it unmounted the page under the finger and it slid away blank, which
+  // is the chunky Balance -> Summary wrap.
+  //
+  // The mount set is decided by `builtSlots` (unit-tested in stripBand.test.mjs);
+  // this checks the screen actually feeds it both ends rather than only the copy.
+  assert.match(src, /const pinned = \[fromSlot, jumpSlot\]/,
+    'both ends of an in-flight move must be pinned');
+  assert.match(src, /setFromSlot\(Math\.round\(from\)\)/,
+    'the slot being left must be recorded when a move starts');
+  assert.match(src, /builtSlots\(slots\.length, windowActive, FIRST, pinned\)/,
+    'the build set must come from the tested rule, not an inline comparison');
+});
+
+test('the swipe wrap pins the departing slot too, not just the tap path', () => {
+  // A swipe reaches `onScroll`'s wrap branch without `goTo`, so it never recorded
+  // a departing slot. Fixing only the tap path left a real touch swipe blanking
+  // half the screen for 35 frames — measured, while every tap test passed.
+  const wrap = src.slice(src.indexOf('const wrapTo = i === 0'), src.indexOf('}, SETTLE_MS);'));
+  assert.match(wrap, /setJumpSlot\(i\)/, 'the arriving copy must be built');
+  assert.match(wrap, /setFromSlot\(i === LAST_SLOT \? i - 1 : i \+ 1\)/,
+    'the neighbour being dragged away must stay built');
+});
+
+test('the build window follows the row while it is in flight', () => {
+  // Anchoring the window on the destination mounted three heavy pages at the far
+  // end of the ring in one commit (55-107ms blocking), which stalled the slide.
+  // Anchored on the departing slot, everything the flight needs is already
+  // mounted and the move costs no mounts.
+  assert.match(src, /const windowActive = fromSlot === null \? page : Math\.max\(0, fromSlot - FIRST\)/,
+    'the window must follow the slot the row is on, not the page it is going to');
 });
 
 test('the chip is pinned outside the scroller, so it cannot be mistimed', () => {
@@ -139,4 +168,28 @@ test('the measuring layer is hidden from screen readers', () => {
   // Invisible but laid out: `display: none` would measure zero, so the hiding has
   // to be opacity.
   assert.match(src, /stripMeasure: \{[^}]*opacity: 0/, 'hidden by opacity, so it still measures');
+});
+
+test('the page inset lives on the pager, so two pages meet with no gap', () => {
+  // A page's content carried `paddingHorizontal: metric.pad` on both sides. Mid
+  // slide the outgoing page's right padding and the incoming page's left padding
+  // met at the boundary and opened a 2 x pad channel of bare app background — a
+  // near-black stripe in dark theme and a white one in light, sweeping across the
+  // screen on every transition (measured 36px wide, full height, on all six
+  // swipes in both themes). The whole inset now sits on the pager, so adjacent
+  // pages butt together and a card is still `metric.pad` from the screen edge.
+  //
+  // The regression is putting a horizontal inset back on the page content, which
+  // reopens the channel however the pager is styled.
+  const content = src.match(/content: \{([^}]*)\}/);
+  assert.ok(content, 'the page content style exists');
+  assert.doesNotMatch(content[1], /paddingHorizontal/,
+    'page content must carry no horizontal padding, or two pages leave a gap');
+  assert.doesNotMatch(content[1], /paddingLeft|paddingRight/,
+    'and no one-sided horizontal padding either');
+
+  const pager = src.match(/pagerWrap: \{([^}]*)\}/);
+  assert.ok(pager, 'the pager wrapper style exists');
+  assert.match(pager[1], /marginHorizontal: metric\.pad\b/,
+    'the pager carries the screen side margin');
 });

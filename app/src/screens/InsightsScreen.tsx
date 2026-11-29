@@ -38,7 +38,7 @@ import {
 } from '../logic/finance';
 import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { SPACING as STRIP_SPACING, chipWidthFor, CHIP_MAX, floatIndex as stripFloatIndex,
-  rebase as stripRebase, restAt as stripRestAt } from '../logic/stripBand';
+  rebase as stripRebase, restAt as stripRestAt, builtSlots } from '../logic/stripBand';
 import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
 
@@ -81,10 +81,16 @@ export function InsightsScreen() {
   const [trendStyle, setTrendStyle] = useState<TrendStyle>('Bars');
 
   const [page, setPage] = useState(0);
-  // The slot a tap is animating to when that slot is a copy. The copy has to be
-  // built while the animation runs, or the row slides into an empty slot: `page`
-  // has not moved yet, so the copy sits outside the one-neighbour build window.
+  // The slots a tap is animating between when one of them is a copy. Both ends
+  // have to be built while the animation runs, or the row slides into (or out of)
+  // an empty slot. `page` moves to the destination immediately — the chip and the
+  // strip must show where the row is going — so the window jumps to the far end
+  // of the ring and neither end is necessarily inside it any more.
   const [jumpSlot, setJumpSlot] = useState<number | null>(null);
+  // The slot the row is leaving. It is still on screen for the whole flight, so
+  // dropping it paints a blank page that slides away — measured on the Balance →
+  // Summary wrap, where the window moved to slots 0..2 while the row sat on slot 6.
+  const [fromSlot, setFromSlot] = useState<number | null>(null);
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
@@ -206,6 +212,7 @@ export function InsightsScreen() {
     navSlot.current = null;
     navAt.current = 0;
     setJumpSlot(null);
+    setFromSlot(null);
   };
 
   const goTo = (i: number, animate = true) => {
@@ -231,10 +238,16 @@ export function InsightsScreen() {
     fracRef.current = best;
     navSlot.current = best;
     if (best !== direct) setJumpSlot(best);
+    // The row is still visibly on this slot for the whole flight. `setPage` has
+    // already moved the build window to the destination's end of the ring, so
+    // without pinning it here the page under the finger unmounts and slides away
+    // blank — the "chunky" wrap.
+    setFromSlot(Math.round(from));
     // Already resting on that slot: no scroll events follow, so nothing would
     // ever clear the guard.
     if (Math.round(from) === best) {
       navSlot.current = null;
+      setFromSlot(null);
       return;
     }
     navAt.current = Date.now();
@@ -278,6 +291,12 @@ export function InsightsScreen() {
       // and the screen went to bare background until the row jumped to the real
       // page on settle (measured 35 frames, ~580ms of black on Summary->Balance).
       setJumpSlot(i);
+      // And the slot the finger came *from* is still half on screen. A swipe
+      // reaches here without `goTo`, so it never recorded a departing slot: the
+      // window swung to the real page and the neighbour being dragged away
+      // unmounted, leaving a blank half sliding out (measured 35 frames of blank
+      // on a real touch swipe, while the tap path was already fixed).
+      setFromSlot(i === LAST_SLOT ? i - 1 : i + 1);
       if (settle.current) clearTimeout(settle.current);
       settle.current = setTimeout(() => {
         settle.current = null;
@@ -288,6 +307,7 @@ export function InsightsScreen() {
         navSlot.current = null;
         fracRef.current = wrapTo + FIRST;
         setJumpSlot(null);
+        setFromSlot(null);
       }, SETTLE_MS);
       return;
     }
@@ -307,11 +327,13 @@ export function InsightsScreen() {
       if (i === navSlot.current) {
         navSlot.current = null;
         navAt.current = 0;
+        setFromSlot(null);
       } else if (Date.now() - navAt.current > TAP_FLIGHT_MS) {
         // The tap was interrupted, so its copy is no longer needed.
         navSlot.current = null;
         navAt.current = 0;
         setJumpSlot(null);
+        setFromSlot(null);
       } else {
         return;
       }
@@ -383,6 +405,23 @@ export function InsightsScreen() {
       {name === 'Balance' ? <BalancePage currencies={balanceCurrencies} scope={scope} /> : null}
     </PageShell>
   );
+
+  // Both ends of an in-flight move, pinned until it settles. `fromSlot` is what
+  // the user is looking at; `jumpSlot` is the copy being travelled to.
+  const pinned = [fromSlot, jumpSlot].filter((v): v is number => v !== null);
+  // While the row is in flight the window follows the slot it is actually on,
+  // not the page it is heading to. `page` moves to the destination the instant a
+  // tap starts (the strip and chip must show where it is going), so anchoring on
+  // it mounted three heavy page bodies at the far end of the ring in one commit —
+  // measured 55-107ms of blocking, which froze the first frames of the slide and
+  // then made the motion lurch (0, 2, 10, 22px then 49, 81px). Anchored on the
+  // departing slot, everything the flight needs is already mounted: at rest the
+  // window is [from-1, from, from+1], and a wrap's destination copy is one of
+  // those neighbours, so the slide costs no mounts at all. The window moves to
+  // the destination when the row settles and jumps — where the two slots show the
+  // same page, so that mount cannot be seen.
+  const windowActive = fromSlot === null ? page : Math.max(0, fromSlot - FIRST);
+  const builtSet = new Set(builtSlots(slots.length, windowActive, FIRST, pinned));
 
   return (
     <View style={[s.screen, { backgroundColor: p.bg }]}>
@@ -484,21 +523,21 @@ export function InsightsScreen() {
             scrollEventThrottle={16}
           >
             {slots.map((name, i) => {
-              // Only the active page and its immediate neighbours are built.
-              // A horizontal pager maps every page into the row, so without this
-              // the Outlook page's forecast list was constructed on the first
-              // paint while the user was still looking at Summary — paying a
-              // multi-second freeze before any swipe. The slot is still rendered
-              // at full width so the paging geometry is unchanged; only the body
-              // is held back.
+              // Only the active page, its immediate neighbours, and any slot a
+              // move is currently using are built. A horizontal pager maps every
+              // page into the row, so without this the Outlook page's forecast
+              // list was constructed on the first paint while the user was still
+              // looking at Summary — paying a multi-second freeze before any
+              // swipe. The slot is still rendered at full width so the paging
+              // geometry is unchanged; only the body is held back.
               //
-              // The neighbours of the *slot* are what matter, and at the two ends
-              // that neighbour is the copy: on Summary the slot to the left is the
-              // copy of Balance, and on Balance the slot to the right is the copy
-              // of Summary. So the wrap always has a real page to land on, and a
-              // copy is only ever built while the page it duplicates is off
-              // screen — the two are never mounted at once.
-              const built = Math.abs(i - (page + FIRST)) <= 1 || i === jumpSlot;
+              // The pinned slots matter as much as the window. `page` moves to the
+              // destination the moment a tap starts, which swings the window to
+              // the far end of the ring; the row is still visibly on the slot it
+              // is leaving and heading for the copy, so both are pinned until it
+              // settles. Dropping them painted a blank page that slid away, which
+              // is the chunky Balance → Summary wrap.
+              const built = builtSet.has(i);
               return (
                 <View key={`${name}-${i}`} style={{ width, height }}>
                   {built ? pageBody(name) : null}
@@ -1253,9 +1292,19 @@ const s = StyleSheet.create({
   filterNote: { fontSize: type.tiny, paddingTop: 2 },
 
   // The pager: one page fills the width, each page scrolls vertically.
-  pagerWrap: { flex: 1 },
+  //
+  // The pager carries the screen's side margin, and a page's content carries
+  // none, so the gap between two pages mid-slide is **zero**. That gap is what
+  // the user sees as a stripe: with the inset on the pages, the outgoing page's
+  // right padding and the incoming page's left padding met at the boundary and
+  // opened a channel of bare app background — near-black in dark theme, white in
+  // light — sweeping across the screen on every transition, the wrap included.
+  // Moving the whole inset out to the pager closes the channel and keeps a card
+  // exactly `metric.pad` from the screen edge, because the slot starts at the
+  // pager's inner edge.
+  pagerWrap: { flex: 1, marginHorizontal: metric.pad },
   page: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
+  content: { paddingTop: 16, paddingBottom: 96 },
 
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
   cardTitle: { fontSize: type.body, fontFamily: font.bold },
