@@ -31,6 +31,7 @@ import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
 import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
 import { DELAY_NOTE } from '../logic/quotes';
+import { APP_VERSION } from '../data/build';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 
 const THEMES: { id: ThemeName; label: string }[] = [
@@ -405,6 +406,16 @@ export function SettingsScreen() {
           prices", never "live". The provider sits behind one swappable module, so changing it
           later is one file, not a rewrite.
         </Text>
+      </Card>
+
+      <SectionHead title="THIS BUILD" />
+      <Card>
+        <ReadOnlyRow
+          title="Version"
+          sub="If this is not the number you were told to look for, this is an older copy — reopen the link, or reinstall the file."
+          action={APP_VERSION}
+          last
+        />
       </Card>
 
       <Text style={[s.footer, { color: p.text3 }]}>
