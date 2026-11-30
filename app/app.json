@@ -3,7 +3,7 @@
     "name": "Allfold",
     "slug": "allfold",
     "scheme": "allfold",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -22,12 +22,10 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#16309c"
       },
-      "versionCode": 2
+      "versionCode": 4
     },
     "icon": "./assets/icon.png",
     "plugins": [
-      "expo-sqlite",
-      "expo-background-task",
       "expo-font"
     ],
     "extra": {
