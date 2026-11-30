@@ -18,17 +18,33 @@
 
 import * as SQLite from 'expo-sqlite';
 
-import type { KeyValueStore } from './storage.ts';
+import { memoryStore, type KeyValueStore } from './storage.ts';
 import { sqliteStore } from './storageDb.ts';
 
 let db: SQLite.SQLiteDatabase | null = null;
+let broken = false;
 
 function handle(): SQLite.SQLiteDatabase {
   if (!db) db = SQLite.openDatabaseSync('allfold.db');
   return db;
 }
 
-/** The device backend: the app's `KeyValueStore`, backed by SQLite. */
+/** The device backend: the app's `KeyValueStore`, backed by SQLite.
+
+    If the database cannot be opened — no native module in this build, a file the
+    OS refuses, a full disk — the session runs on an in-memory store rather than
+    throwing out of the first render. The ledger then works for as long as the app
+    is open and does not survive a relaunch, which is a bad day and not a crash;
+    the alternative is an app that will not open at all and says nothing. The
+    failure is reported once so Settings › DIAGNOSTICS can explain it. */
 export function defaultStore(): KeyValueStore {
-  return sqliteStore(handle);
+  if (broken) return memoryStore();
+  try {
+    handle();
+    return sqliteStore(handle);
+  } catch (error) {
+    broken = true;
+    console.warn('Allfold: SQLite unavailable, running in memory', error);
+    return memoryStore();
+  }
 }

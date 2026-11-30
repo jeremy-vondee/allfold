@@ -23,6 +23,7 @@ import { ErrorBoundary } from './src/ui/ErrorBoundary';
 import { ThemeProvider } from './src/ui/ThemeProvider';
 import { Root } from './src/ui/Root';
 import { useRevealFocusedField } from './src/ui/keyboard';
+import { FONTS } from './src/ui/fonts';
 
 /** How long to wait for the fonts before giving up and using the system face.
     Long enough that a normal load never trips it, short enough that a broken
@@ -35,12 +36,7 @@ export default function App() {
   // as well as every editor. A no-op off the web — see `ui/keyboard.ts`.
   useRevealFocusedField();
 
-  const [loaded, error] = useFonts({
-    Satoshi_400Regular: require('./assets/fonts/satoshi-400.woff2'),
-    Satoshi_500Medium: require('./assets/fonts/satoshi-500.woff2'),
-    Satoshi_700Bold: require('./assets/fonts/satoshi-700.woff2'),
-    Satoshi_900Black: require('./assets/fonts/satoshi-900.woff2'),
-  });
+  const [loaded, error] = useFonts(FONTS);
   const [timedOut, setTimedOut] = React.useState(false);
 
   React.useEffect(() => {
