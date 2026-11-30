@@ -1435,18 +1435,24 @@ These have all bitten. Each cost real debugging time.
   merely awkward. A transaction, transfer or trade passes +1, so a post-dated
   entry is still possible.
 
-- **A sheet drags by its header *and* its body, on both platforms.** The whole
-  surface is the target, and the decision is `claimsSheetDrag`
-  (`logic/gesture.ts`), a pure rule both platforms call. Native needs **two**
-  `PanResponder`s, not one: the header's passes `scrolledAway: false` so a
-  scrolled form can still be dismissed by its handle, while the body's reads the
-  `ScrollView`'s offset and yields to the scroller once the form is scrolled
-  down. The bug this fixes: the native path bound `panHandlers` to the header
-  `View` alone, so on a phone a sheet dragged only by its grab handle — while the
-  web path, which attaches DOM listeners to the whole surface, worked. The doc
-  comment claimed the whole surface was draggable the entire time, so the
-  contradiction read as deliberate. **Web-only verification cannot catch this**;
-  the two paths are separate code, and this one only runs on a device.
+- **A sheet drags by its header *and* its body, on both platforms — and neither
+  platform uses the responder system to do it.** The whole surface is the target,
+  and the decision is `claimsSheetDrag` (`logic/gesture.ts`), a pure rule both
+  platforms call. On a phone the drag is read from **pointer events** on the
+  surface: the header always pulls (it is the dismiss affordance, whatever the
+  form's scroll position), the body pulls only while it is still at its top, and
+  a nested control (`nestedTouch`) never pulls. The web reads the DOM directly,
+  because react-native-web drops a responder gesture once the scrim's `Pressable`
+  holds it — the same reason the pull gesture cannot use one.
+  Two responders were tried here first and **neither moved the sheet on a
+  device**: one on the header `View`, then a second on the body `ScrollView` that
+  read its offset. A responder is negotiated with every view under the finger and
+  with the scroller's own native scrolling, and which one ends up owning the
+  gesture cannot be reasoned about from here — exactly the trap that left the
+  date wheel unturnable. **Do not reintroduce a `PanResponder` for this**;
+  `tests/gesture.test.mjs` fails if one comes back. The pointer path was verified
+  by temporarily routing the web build through it (header `y` 154 → 354 mid-drag,
+  sheet closed on release), which is as close as this workspace gets to a device.
 - **A `Pressable` must never wrap a sheet's `ScrollView`.** Both sheet shells
   used to nest the form inside two of them: the backdrop, and a second whose only
   job was `stopPropagation`. On Android a touchable ancestor captures the touch,

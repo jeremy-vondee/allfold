@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
 import { claimsSheetDrag } from '../src/logic/gesture.ts';
 
 test('a downward drag on an unscrolled body pulls the sheet', () => {
@@ -48,4 +50,18 @@ test('a drag that began in a nested scroller is that scroller\'s, not the sheet\
   // The default keeps every existing caller exactly as it was.
   assert.equal(claimsSheetDrag(40, 2, false), true);
   assert.equal(claimsSheetDrag(40, 2, false, false), true);
+});
+
+test('the sheet drags by pointer events on a phone, not by a responder', () => {
+  // Both responders were tried on the device — one on the header, one on the body
+  // `ScrollView` — and no drag moved the sheet. A responder is negotiated with
+  // every view under the finger and with the scroller's own native scrolling, so
+  // which one owns the gesture is not knowable from here. Pointer events are a
+  // separate stream, and are what the date wheel uses for the same reason.
+  const src = readFileSync(new URL('../src/ui/forms.tsx', import.meta.url), 'utf8');
+  const sheet = src.slice(src.indexOf('export function useSheetDrag'), src.indexOf('export function Sheet('));
+  assert.match(sheet, /onPointerDown/, 'a phone reads the pointer');
+  assert.match(sheet, /onPointerMove/, 'and follows it');
+  assert.match(sheet, /onPointerUp/, 'and settles when it lifts');
+  assert.doesNotMatch(sheet, /PanResponder\.create/, 'a responder lost the drag — do not go back to one');
 });
