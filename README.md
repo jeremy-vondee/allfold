@@ -127,12 +127,12 @@ Worth stating plainly — the limits of what is there, and what is still missing
   screen: a manifest, home-screen icons and a service worker make it open offline
   from the last good bundle. There is no native App Store / Play Store build yet.
 - **Rates keep themselves current.** The app refreshes the rate feed on open, on
-  returning to it, and on a timer while it is open. A closed app is refreshed in
-  the background where the platform allows it: on the web, a periodic background
+  returning to it, and on a timer while it is open, and always shows how old the
+  rate is. In the browser a closed app is refreshed too, by a periodic background
   sync in the service worker (Chrome and other Chromium browsers — Safari and
-  Firefox do not implement it); on a phone, a scheduled background task (iOS and
-  Android, run on the OS's own schedule). Both are best-effort, so the app also
-  refreshes whenever you open it, and always shows how old the rate is.
+  Firefox do not implement it). On a phone the refresh happens when you open the
+  app or return to it: the native background task is not shipped, because
+  registering it stopped the app opening.
 - **Insight takes any window you like.** Named periods, or a custom one — type a
   number and pick days, weeks, months or years — and compare against the previous
   period, the same window a year earlier, or a past date of your choosing.

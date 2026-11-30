@@ -135,8 +135,7 @@ itself), and collapses a burst of saves into one rebuild.
 
 Two things it does **not** fix, both inherent: the **service worker** caches the
 bundle for offline use, so a hard reload (Ctrl/Cmd-Shift-R) is still occasionally
-needed; and a native module (SQLite, the background task) is simply not in the
-web bundle. For in-progress work where even a 2s rebuild is in the way, use
+needed; and a native module (SQLite) is simply not in the web bundle. For in-progress work where even a 2s rebuild is in the way, use
 `npm run preview:dev` on 12001 — Expo's dev server, hot reload, no build. It
 rewrites `tsconfig.json` on start unless `EXPO_NO_TYPESCRIPT_SETUP=1` is set
 (the script sets it), and serves a dev bundle, so it is not what ships.
@@ -278,12 +277,12 @@ Two things that are **not** possible here, and need a device or a cloud build:
 - **No Android emulator.** `/dev/kvm` does not exist, so there is no hardware
   acceleration. An emulator would crawl or fail outright.
 - **No iOS simulator.** That needs macOS, which this is not.
-- **Native modules do not run in the web preview.** SQLite, the background task
-  and anything else behind a `.native.ts` file are simply not in the web bundle,
-  so the browser preview shows the *web* path and proves nothing about the device
-  one. Those need a physical device — and, for iOS background tasks, a development
-  build rather than Expo Go (Expo Go cannot carry the `UIBackgroundModes` entry
-  the OS requires). The pure logic behind them is tested against fakes instead.
+- **Native modules do not run in the web preview.** SQLite and anything else
+  behind a `.native.ts` file are simply not in the web bundle, so the browser
+  preview shows the *web* path and proves nothing about the device one. Those need
+  a physical device — and a preview APK, because Expo Go cannot carry a native
+  module it does not bundle. The pure logic behind them is tested against fakes
+  instead.
 
 So the loop is: build for web, preview in the browser, and check real native
 behaviour on a physical device via Expo Go (`npx expo start`, scan the QR).
@@ -381,10 +380,9 @@ From `app/`, with `EXPO_TOKEN` set:
   tested against a fake. `.native.ts` opens the real database; see the rates
   bullets under Conventions.
 - `src/logic/ratesRuntime.ts` / `.native.ts` — the platform split for the rate
-  cache and the background refresh. Metro picks the file; the store imports one
-  name. The web copy uses Cache Storage and does nothing for the task (the service
-  worker owns it); the device copy uses SQLite and registers an
-  `expo-background-task`.
+  cache. Metro picks the file; the store imports one name. The web copy uses
+  Cache Storage (the service worker owns the closed-app refresh); the device copy
+  uses SQLite and registers **no** background task — see the trap below.
 - `src/logic/quotes.ts` — market-data seam: `fetchQuotes`, `searchSymbols`,
   `priceOf`, freshness. Same rules as `rates.ts`.
 - `src/logic/finance.ts` — totals and aggregations. Pure; takes a `FinanceData`
@@ -847,19 +845,19 @@ These have all bitten. Each cost real debugging time.
   foregrounded, so a backgrounded app does not poll for figures nobody sees. This
   mirrors the quotes timer; do not fetch rates only at launch and leave a stale
   figure on screen.
-- **A closed app is refreshed in the background, where the platform allows it.**
-  The timer above stops when the tab closes, so each platform has its own
-  mechanism, both best-effort and both writing the *raw* feed body for the app to
-  normalise on open. Web (`public/sw.js`): a `periodicsync` event (tag
-  `rates-refresh`), requested from `index.html`, writing to Cache Storage — Chrome
-  and Chromium only; Safari and Firefox have no Periodic Background Sync. Native
-  (`logic/ratesRuntime.native.ts`): an `expo-background-task` (`RATES_TASK`),
-  registered on start, writing to SQLite — run by WorkManager on Android and
-  BGTaskScheduler on iOS, on the OS's schedule, and stopped by iOS if the user
-  force-quits the app. Neither is a guarantee, so the open-time refresh is what
-  the app relies on. The worker and the task must not parse the feed; the rate
-  inversion stays in `rates.ts`, in one place. `tests/sw.test.mjs` and
-  `tests/ratesDb.test.mjs` pin the shared names so the two sources cannot drift.
+- **A closed web app is refreshed in the background; a closed phone app is not.**
+  The timer above stops when the tab closes, so the web build has its own
+  mechanism: `public/sw.js` handles a `periodicsync` event (tag `rates-refresh`),
+  requested from `index.html`, writing the *raw* feed body to Cache Storage for the
+  app to normalise on open — Chrome and Chromium only; Safari and Firefox have no
+  Periodic Background Sync. **Native has none, deliberately.** It used to register
+  an `expo-background-task` on start; that registration killed the app before its
+  first screen (see the trap below), so the library and `expo-task-manager` are out
+  of the build and `logic/ratesRuntime.native.ts` only caches. A device refreshes
+  on open and on returning to the foreground, which is what the app relies on
+  anyway. The worker must not parse the feed; the rate inversion stays in
+  `rates.ts`, in one place. `tests/sw.test.mjs` pins the web names, and
+  `tests/nativeStartup.test.mjs` pins that no task is registered.
 - **Where a fetched rate is kept differs by platform, behind one seam.** Web uses
   Cache Storage (the only store the page and a service worker share — a worker has
   no `localStorage`); a device uses SQLite (`expo-sqlite`, the stack's database,
@@ -908,6 +906,21 @@ These have all bitten. Each cost real debugging time.
   `applyExcluded`, which deletes it when the patch is `false`.
 - **A transaction with no account is dropped.** It has no currency, so it cannot be
   a minor unit of anything, and guessing one is a silently wrong figure.
+
+### A native start-up crash cannot be caught, so it must not be possible
+
+- **Registering a native background task killed the app on start-up.** The first
+  builds that reached a phone opened the splash and then died, with Android saying
+  the app "closed because it has a bug" — a **process** death, not a JS error, so
+  the `ErrorBoundary` and the guarded `index.js` import could neither catch it nor
+  report it. It was found by bisecting with throwaway builds: an empty `App.tsx`
+  with every optional native module removed opened; the real app minus
+  `expo-sqlite`, `expo-background-task` and `expo-task-manager` opened; the real
+  app plus SQLite alone opened; the full app did not. The difference is the
+  background-task registration at start-up, and it is gone. **Do not re-add
+  `expo-background-task` or `expo-task-manager` without testing on a real device
+  first** — a start-up native crash cannot be caught in JS, and the web preview
+  cannot show it.
 
 ### Figures and privacy
 

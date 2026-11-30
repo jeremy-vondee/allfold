@@ -12,9 +12,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  ensureRatesSchema, RATES_TABLE, RATES_TASK, runRatesRefresh, sqliteRatesCache,
+  ensureRatesSchema, RATES_TABLE, sqliteRatesCache,
 } from '../src/logic/ratesDb.ts';
-import { RATES_SYNC_TAG } from '../src/logic/rates.ts';
 
 /** A fake `SQLiteDatabase`: enough to hold the single rates row. */
 function fakeDb() {
@@ -63,29 +62,4 @@ test('a corrupt row costs a fetch, not the app', async () => {
   db.runAsync('', 'not json at all');
   const cache = sqliteRatesCache(async () => db);
   assert.equal(await cache.load(), null);
-});
-
-test('the native task name matches the web sync tag', () => {
-  // Same idea on both platforms; a rename on one side would leave the other
-  // registering a refresh that never runs.
-  assert.equal(RATES_TASK, RATES_SYNC_TAG);
-});
-
-test('the background refresh fetches and stores the feed', async () => {
-  const db = fakeDb();
-  const cache = sqliteRatesCache(async () => db);
-  const ok = await runRatesRefresh(cache, async () => ({ ok: true, json: async () => FEED }));
-  assert.equal(ok, true);
-  const held = await cache.load();
-  assert.ok(Math.abs(held.gbpPerUnit.USD - 0.756072) < 1e-12);
-});
-
-test('a failed background refresh reports failure and keeps the old rate', async () => {
-  const db = fakeDb();
-  const cache = sqliteRatesCache(async () => db);
-  await cache.save({ gbpPerUnit: { GBP: 1, USD: 0.7 }, fetchedAt: 1, source: 'api.exchangerate.fun' });
-  const ok = await runRatesRefresh(cache, async () => { throw new Error('offline'); });
-  assert.equal(ok, false, 'the task result tells the OS it failed');
-  const held = await cache.load();
-  assert.equal(held.gbpPerUnit.USD, 0.7, 'the last known rate survives a failed refresh');
 });
