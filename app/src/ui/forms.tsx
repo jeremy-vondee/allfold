@@ -85,6 +85,33 @@ const pointY = (e: TouchEvent | MouseEvent) =>
     surface (web), the pan handlers to spread on the header and the body
     (native), the body's scroll listener, and the reduced-motion flag so the
     caller can pick its animation. */
+/* A touch that began inside a scroller living *inside* a sheet's body — a date
+   wheel, a picker's list. The sheet's body responder asks this before claiming a
+   downward drag, because the two cannot be told apart by offset: a wheel resting
+   on its first row sits at zero, exactly like a form at its top. Without it the
+   sheet claimed every downward drag on a wheel, so on a phone the wheel could
+   not be turned down at all — the sheet slid instead. Set on the nested
+   scroller's `onTouchStart`, cleared when a touch ends anywhere in the sheet body
+   (touch events bubble, so the body's own `onTouchEnd` always runs last). */
+let nestedTouch = false;
+
+/** Spread on a scroller that lives inside a sheet's body. */
+const nestedTouchStart = {
+  onTouchStart: () => {
+    nestedTouch = true;
+  },
+} as const;
+
+/** Spread on the sheet's body: the end of any touch clears the flag. */
+const nestedTouchEnd = {
+  onTouchEnd: () => {
+    nestedTouch = false;
+  },
+  onTouchCancel: () => {
+    nestedTouch = false;
+  },
+} as const;
+
 export function useSheetDrag(onClose: () => void) {
   const reduceMotion = useReducedMotion();
 
@@ -138,7 +165,8 @@ export function useSheetDrag(onClose: () => void) {
   // `ScrollView`, and only a body still at the top pulls the sheet.
   const bodyPan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => claimsSheetDrag(g.dy, g.dx, scrolledAway.current),
+      onMoveShouldSetPanResponder: (_e, g) =>
+        claimsSheetDrag(g.dy, g.dx, scrolledAway.current, nestedTouch),
       onPanResponderMove: (_e, g) => trackRef.current(g.dy),
       onPanResponderRelease: (_e, g) => settleRef.current(g.dy, g.vy),
     }),
@@ -325,7 +353,7 @@ export function Sheet({
                 drag.onBodyScroll(e);
               }}
               scrollEventThrottle={16}
-              {...(Platform.OS === 'web' ? {} : drag.bodyPanHandlers)}
+              {...(Platform.OS === 'web' ? {} : { ...drag.bodyPanHandlers, ...nestedTouchEnd })}
             >
               <SheetScroll.Provider value={reveal}>{children}</SheetScroll.Provider>
             </ScrollView>
@@ -694,7 +722,10 @@ export function ListPicker({
       </Pressable>
 
       {open ? (
-        <View style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}>
+        <View
+          style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}
+          {...(Platform.OS === 'web' ? {} : nestedTouchStart)}
+        >
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -707,7 +738,7 @@ export function ListPicker({
               Nothing matches “{query.trim()}”.
             </Text>
           ) : (
-            <ScrollView style={s.pickerList} keyboardShouldPersistTaps="handled">
+            <ScrollView style={s.pickerList} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
               <CappedList
                 items={shown}
                 moreLabel="option"
@@ -1041,11 +1072,28 @@ function Wheel<T extends number>({
   // Rest on the value in the field when the panel opens, rather than at the top.
   // Only on mount: re-running on every `index` change would fight the user's own
   // scrolling as they turn the wheel.
-  React.useEffect(() => {
+  //
+  // Twice, because the first attempt can land before the rows exist. Android's
+  // `scrollTo` on a `ScrollView` whose content is not measured yet is dropped
+  // silently, so the wheel opened showing its first row while the field said the
+  // fifteenth — and on a device that reads as a wheel that does not work.
+  // `onContentSizeChange` is the moment the rows are measurable, so the second
+  // attempt is the one that takes, and `placed` keeps a later content change
+  // (a month with fewer days) from yanking the wheel back.
+  const placed = useRef(false);
+  const place = (animated: boolean) => {
     scrollY.setValue(index * rowH);
-    ref.current?.scrollTo({ y: index * rowH, animated: false });
+    ref.current?.scrollTo({ y: index * rowH, animated });
+  };
+  React.useEffect(() => {
+    place(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const onContentSizeChange = () => {
+    if (placed.current) return;
+    placed.current = true;
+    place(false);
+  };
 
   React.useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -1078,7 +1126,7 @@ function Wheel<T extends number>({
   };
 
   return (
-    <View style={{ flex }}>
+    <View style={{ flex }} {...(Platform.OS === 'web' ? {} : nestedTouchStart)}>
       <Text style={[s.wheelLabel, { color: p.text3 }]} accessibilityLabel={label}>
         {label}
       </Text>
@@ -1090,10 +1138,12 @@ function Wheel<T extends number>({
         snapToInterval={rowH}
         snapToAlignment="center"
         decelerationRate="fast"
+        nestedScrollEnabled
         scrollEventThrottle={16}
         onScroll={(e) => onScroll(e.nativeEvent.contentOffset.y)}
         onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
         onScrollEndDrag={(e) => settle(e.nativeEvent.contentOffset.y)}
+        onContentSizeChange={onContentSizeChange}
         contentContainerStyle={{ paddingVertical: pad }}
       >
         {items.map((item, i) => {
@@ -1194,7 +1244,10 @@ export function IconPicker({
       </Pressable>
 
       {open ? (
-        <View style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}>
+        <View
+          style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}
+          {...(Platform.OS === 'web' ? {} : nestedTouchStart)}
+        >
           <TextInput
             value={query}
             onChangeText={setQuery}

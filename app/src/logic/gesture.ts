@@ -19,8 +19,20 @@ const CLAIM_PX = 6;
 
     `dy`/`dx` are the gesture's travel so far. `scrolledAway` is true when the
     form under the finger is already scrolled past its top, where a downward
-    drag is that form scrolling back up and must be left alone. */
-export function claimsSheetDrag(dy: number, dx: number, scrolledAway: boolean): boolean {
+    drag is that form scrolling back up and must be left alone.
+
+    `nested` is true when the gesture began inside a scroller that lives *within*
+    the body — a date wheel, a picker's list. That scroller owns the gesture
+    whatever its own offset is, and however far down the sheet's form has been
+    scrolled: a wheel resting on its first row sits at offset zero, and the form
+    around it may be at the top too, so neither of the other two signals can tell
+    the two apart. Without this the sheet claimed every downward drag on a wheel,
+    so on a phone the wheel could not be turned down at all — the sheet slid
+    instead. The web path finds the same thing by walking the ancestors for a
+    scroller, but it can only see one that is scrolled away from its top, which
+    is why the wheel worked in a browser and not on a device. */
+export function claimsSheetDrag(dy: number, dx: number, scrolledAway: boolean, nested = false): boolean {
+  if (nested) return false;
   if (scrolledAway) return false;
   if (dy <= CLAIM_PX) return false;
   return Math.abs(dy) > Math.abs(dx);
