@@ -483,6 +483,12 @@ From `app/`, with `EXPO_TOKEN` set:
   which shows the due-and-unseen notices and remembers the keys it showed in the
   `KeyValueStore`. Web-only like `download.ts`; a no-op off the web. Only notices
   actually shown are recorded, so a refused permission leaves them pending.
+- `src/logic/flip.ts` — the face-down rule behind "Flip to hide": `isFaceDown`
+  (one reading, in g) and `faceDownSustained` (three in a row). Pure; the sensor
+  is `ui/flip.ts` / `ui/flip.native.ts`, resolved by Metro like the storage seam.
+- `src/ui/FlipSheet.tsx` / `src/ui/NoticeSheet.tsx` — the two sheets the app
+  raises over everything: what a flip did and how to show the figures again, and
+  the reminders `logic/notify.ts` says are due.
 - `src/logic/text.ts` — pure string rules (first-letter `capitalise`). Kept out
   of `ui/` so it can be unit-tested.
 - `src/logic/keyboard.ts` — how much of the screen the keyboard covers
@@ -972,21 +978,34 @@ These have all bitten. Each cost real debugging time.
 
 ### UI and layout
 
-- **A date wheel commits a row only when it has actually settled on one.** Rounding
-  a scroll offset to the nearest row looks harmless and is not: on the web
-  `snapToInterval` is only partly honoured, so a light nudge leaves the wheel a few
-  pixels off a boundary, and rounding that silently wrote the neighbouring date.
-  With nothing chosen in the field, a glance at the wheel produced a date nobody
-  picked. `settledWheelIndex` (`logic/wheel.ts`) answers `null` unless the offset
-  is within a quarter row of a boundary, and `Wheel` leaves the value alone then.
-  Do not go back to `Math.round(y / row)` in the component.
-- **A date wheel must snap on the web, and `snapToInterval` does not do it.**
-  react-native-web ignores `snapToInterval`, so a wheel scrolled freely and rested
-  between rows — the row under the centre line was ambiguous and the column felt
-  unanchored. The web build sets CSS `scrollSnapType: 'y mandatory'` on the
-  scroller and `scrollSnapAlign: 'center'` on each row (`Wheel` in `ui/forms.tsx`,
-  behind `Platform.OS === 'web'`). Native keeps `snapToInterval`. Both are needed:
-  the CSS is a no-op on native, and `snapToInterval` is a no-op on web.
+- **The date wheel is a drum of its own, not a `ScrollView` — and that is the
+  fix for "the wheel does not turn on a phone".** It was a `ScrollView` with
+  `snapToInterval`, then also with CSS scroll-snap on the web, and on a device
+  none of the three columns could be turned at all. Three repairs to that
+  arrangement each fixed one theory and left the next (the sheet's body
+  responder stealing a downward drag, a `scrollTo` issued before the rows were
+  measured, the nested-touch flag), because the fault was the arrangement: a
+  scroller nested inside two others is fought over by Android's responder system
+  and nothing about which view wins is obvious.
+  `Wheel` now owns its gesture from **pointer events** — a separate stream from
+  the responder system, so neither the row's `Pressable` (which claims a touch on
+  start) nor the sheet's body (which claims a drag) can take it — and moves an
+  `Animated` offset itself, snapping to a row on release. There is no scroller,
+  no `snapToInterval`, no `scrollTo` and no measurement to wait for. The web build
+  runs the same handlers, so a browser drag exercises the phone's code rather than
+  a lookalike.
+  Two traps found while getting there: a row's `Pressable` fires `onPress` **on
+  release even after a drag**, which undid every turn by re-selecting the row the
+  finger started on (`dragged` is the flag that tells them apart), and the web
+  sheet's own DOM drag has to skip a drag that began on a nested control
+  (`nestedTouch`), or the sheet slides while the column turns.
+- **A wheel rests on an exact row, so "a nudge commits nothing" is the snap, not a
+  tolerance.** `wheelSnapIndex` (`logic/wheel.ts`) rounds an offset to a row and
+  clamps it to the column's ends; a nudge shorter than half a row lands back on
+  the row it started on. The older `settledWheelIndex` refused a rest that was not
+  within a quarter row of a boundary, because a `ScrollView` could come to rest a
+  few pixels off — with the drum there is no such rest. Do not reintroduce a
+  scroll offset into the component.
 - **A date's `minDate`/`maxDate` bound the *day*, and `minDate` also raises the
   year column's floor.** `wheelDateAllowed` dims and refuses an out-of-span day
   while still drawing the neighbours for context. The span is `wheelYearSpan`, and
@@ -1343,28 +1362,20 @@ These have all bitten. Each cost real debugging time.
   a new "Enter the …" with no home fails the suite. **Do not reintroduce a
   second local `Button`** — `AddSheet` had a copy identical to the shared one,
   so the commonest path could not have shown a hint.
-- **A scroller inside a sheet's body owns its own drags — and on a device the
-  sheet's responder will otherwise take them.** The sheet drags by its body as well
-  as its header (`useSheetDrag`), and that responder is spread on the body
-  `ScrollView`, which makes it an *ancestor* of everything in the form. On a phone
-  a downward drag of more than 6px anywhere in the body became the sheet's, so a
-  date wheel could not be turned down: the sheet slid instead of the column. It
-  cannot be told apart by offset — a wheel resting on its first row sits at zero,
-  exactly like a form at its top — so the *origin* has to decide.
-  `claimsSheetDrag(dy, dx, scrolledAway, nested)` takes `nested`, and the wheel and
-  a picker's list mark their touches (`nestedTouchStart`, cleared by the body's own
-  `onTouchEnd`/`onTouchCancel`, since touch events bubble and the body's runs last).
-  The web path never had the bug because it uses DOM listeners with an ancestor
-  walk, which is exactly why this was invisible in the browser. **`nestedScrollEnabled`
-  is not the fix** — that is Android's native nested scrolling and has nothing to do
-  with a JS responder claiming the gesture; it is set as well, but the rule is the
-  fix.
-- **A wheel must place itself when its rows exist, not when it mounts.** Android
-  drops `scrollTo` on a `ScrollView` whose content is not measured yet, so the
-  column opened on its first row while the field read the fifteenth — on a device
-  that reads as a wheel that does not work. `Wheel` scrolls on mount *and* once on
-  `onContentSizeChange` (guarded by `placed`, so a month with fewer days does not
-  yank the column back).
+- **A scroller inside a sheet's body owns its own drags, and the sheet's responder
+  must be told.** The sheet drags by its body as well as its header
+  (`useSheetDrag`), and that responder is spread on the body `ScrollView`, which
+  makes it an *ancestor* of everything in the form. On a phone a downward drag of
+  more than 6px anywhere in the body became the sheet's. It cannot be told apart
+  by offset — a list resting at its top sits at zero, exactly like a form at its
+  top — so the *origin* decides: `claimsSheetDrag(dy, dx, scrolledAway, nested)`
+  takes `nested`, and a nested control marks its touches (`nestedTouch`, cleared
+  by the body's own `onTouchEnd`/`onTouchCancel`, since touch events bubble and
+  the body's runs last). The wheel sets it from its pointer handlers; a
+  `ListPicker` panel sets it from `nestedTouchStart`. The web path reads the same
+  flag, because its drag is DOM listeners rather than a responder.
+  **`nestedScrollEnabled` is not this rule** — that is Android's native nested
+  scrolling and has nothing to do with a JS responder claiming the gesture.
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
@@ -1511,6 +1522,37 @@ These have all bitten. Each cost real debugging time.
   The chip is pinned to the bar's centre, so the ink has to be centred in its cell
   or a short title sits visibly left of its chip — left-aligned text in a fixed
   cell is what made "Assets" look off-centre inside an 84px pill.
+
+### Flip to hide, and reminders
+
+- **Flip to hide is real now, and the flip explains itself.** Turning the phone
+  face down blurs every figure. The rule is `logic/flip.ts` (`isFaceDown` at
+  `FACE_DOWN_Z` −0.7g, `faceDownSustained` over three readings — one reading is
+  the phone being picked up), the sensor is a platform seam: `ui/flip.ts` reads
+  `DeviceMotionEvent` on the web and divides its metres-per-second-squared into
+  g, `ui/flip.native.ts` subscribes to `expo-sensors`' `Accelerometer`.
+  **`expo-sensors` is imported lazily and only while the setting is on**, so a
+  build whose sensor module cannot load still opens for everyone who has not
+  asked for it — the lesson of the background task that killed start-up.
+- **Turning the phone back over does not un-hide the figures, and that is
+  deliberate.** The explanation is read after the phone is picked up; restoring
+  on face-up would dismiss the sheet before anyone could read it. The sheet
+  (`ui/FlipSheet.tsx`) says what happened, says the eye at the top right shows
+  them again, and offers *Show my figures* — `AppState.showFigures`, which is a
+  separate verb from `toggleHidden` because a switch is the wrong sentence here.
+  The sheet only opens for a flip that actually hid something.
+- **A phone has no system notification, so the reminder sheet is where a notice
+  is seen.** `logic/notify.ts` still decides what is due; `AppState` now keeps
+  the unacknowledged ones in `notices` and `ui/NoticeSheet.tsx` lists them, over
+  every screen, on both platforms. The web keeps the browser `Notification` as
+  well — one list feeds both, so they cannot disagree — and acknowledging writes
+  the same `allfold.notified` keys, so a reminder dismissed in the sheet is not
+  raised again. Only one of the two sheets shows at a time, and the flip wins:
+  it is the one the user just caused.
+- **The demo already raises notices on a first run.** Its Food & Dining budget
+  is at 98% (amber) and Subscriptions is over its limit (red), and a demo term
+  matures against a real date, so a fresh install has something in the sheet
+  without anyone having to make it happen.
 
 ### Onboarding
 
@@ -1774,15 +1816,14 @@ Consequences built to:
   come from that one number.** The maturity card is several blocks down a
   holding screen, so a full-height wheel there pushed the buttons that act on the
   date off the bottom of the phone. `DateField`'s `compact` drops the row from 34
-  to 28px and `Wheel` takes `rowH`; the snap interval, the scroll offset, the
-  content padding, the row height **and the centre band** all read it. The band
-  used to be placed by a hard-coded `top: WHEEL_ROW + 20`, which silently stops
-  matching the moment the row changes — a compact wheel would then draw its rules
-  across the wrong row. Measured after: wheel 84px (3 × 28), band at top 28 with
-  height 28, and a 5px nudge still commits nothing (`settledWheelIndex` takes the
-  row as an argument, so the blank-state guard works at any row height). Sheet
-  pickers keep the default; only a picker that opens inside a card already on
-  screen is compact.
+  to 28px and `Wheel` takes `rowH`; the row height, the drum's offset, the snap
+  arithmetic (`wheelSnapIndex` takes the row as an argument) **and the centre
+  band** all read it. The band used to be placed by a hard-coded
+  `top: WHEEL_ROW + 20`, which silently stops matching the moment the row
+  changes — a compact wheel would then draw its rules across the wrong row.
+  Measured after: wheel 84px (3 × 28), band at top 28 with height 28, and a 5px
+  nudge still commits nothing. Sheet pickers keep the default; only a picker that
+  opens inside a card already on screen is compact.
 
 ### Logo and icons
 
@@ -2400,13 +2441,14 @@ once and not every day it waits.
 
 ### Known gaps
 
-- **Notifications are built for the web.** `logic/notify.ts` decides what is due
-  — a budget that has turned amber or red, a planned payment inside the user's
-  lead time — and `ui/notify.ts` shows it through the browser's Notification API
-  and remembers the ones already shown. On native there is no such API yet, so
-  the seam is a no-op there and the notices wait for a native build. Because a
-  PWA has no background process, a notice is raised while the app is open, not
-  pushed to a closed app.
+- **Notifications show in the app, on both platforms.** `logic/notify.ts` decides
+  what is due — a budget that has turned amber or red, a planned payment inside
+  the user's lead time, a maturing term, a goal — and `ui/NoticeSheet.tsx` lists
+  the unacknowledged ones over every screen. The browser's own Notification is
+  raised as well where the user allowed it (`ui/notify.ts`); a phone has no such
+  API wired yet, so there the sheet is the notice. Because a PWA has no
+  background process, a notice is raised while the app is open, not pushed to a
+  closed app.
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
   at once and **works out each file's currency from the file itself** — an OFX
   `<CURDEF>` tag, a currency column or code in a header, or a currency symbol on

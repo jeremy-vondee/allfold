@@ -41,7 +41,7 @@ import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
 import { revealElement, useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
-import { clampWheelDay, settledWheelIndex, wheelDateAllowed, wheelDays, wheelYearSpan } from '../logic/wheel';
+import { clampWheelDay, wheelDateAllowed, wheelDays, wheelSnapIndex, wheelYearSpan } from '../logic/wheel';
 import { claimsSheetDrag } from '../logic/gesture';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
@@ -191,6 +191,10 @@ export function useSheetDrag(onClose: () => void) {
     webHandlersRef.current = {
       start: (e) => {
         const target = e.target as HTMLElement | null;
+        // A drag that began on a nested scroller — a date wheel, a picker's list —
+        // is that control's, not the sheet's. Its pointer-down runs before this
+        // `mousedown`, so the flag is already set.
+        if (nestedTouch) return;
         // A drag that begins in a field is selecting text in it, not a dismiss.
         if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
         // A drag that begins in a list already scrolled away from its top is that
@@ -1012,30 +1016,32 @@ export function DateField({
   );
 }
 
-/** One wheel: a snapped column of numbers that reports the row resting under the
-    centre line.
+/** One wheel: a column of numbers that reports the row resting under the centre
+    line.
 
     It is drawn as a drum: five rows, the middle one on the line and the two
     either side fading and shrinking away from it. The fade is driven by the
-    scroll offset itself (`Animated` interpolations, not a re-render), so it moves
-    with the finger rather than snapping between two states — which is what makes
-    the column read as turning rather than jumping.
+    offset itself (`Animated` interpolations, not a re-render), so it moves with
+    the finger rather than snapping between two states — which is what makes the
+    column read as turning rather than jumping.
 
-    `snapToInterval` does the work on native; on the web the row height is the
-    same number of pixels, so the scroll offset divides into a row exactly, and
-    the CSS `scroll-snap-align` on each row keeps it on one. Neither platform
-    animates the last few pixels, so a wheel that comes to rest a hair off a
-    boundary is nudged onto it with an animated `scrollTo` — the settling motion
-    is the difference between a wheel that feels machined and one that twitches.
+    **It is not a `ScrollView`, on purpose.** It used to be one — a native
+    scroller with `snapToInterval`, and CSS scroll-snap on the web — and on a
+    phone that meant it sat inside two other scrollers (the sheet's body and, in
+    a card, the screen's). Android's responder system hands a drag to whichever
+    view claims it first, and the sheet's body claims one; the column could not
+    be turned at all. Three separate repairs to that arrangement all failed on a
+    device, each fixing one theory and leaving the next. So the wheel owns its
+    gesture outright, from pointer events: a separate stream from the responder
+    system, so neither the row's `Pressable` (which claims a touch on start) nor
+    the sheet's body (which claims a drag) can take it. It moves an `Animated`
+    offset itself. Nothing about it depends on native scrolling, so it behaves
+    the same on a phone and in the browser — which is also what makes it
+    verifiable: the browser run exercises the same handlers the phone does.
 
-    A padding row top and bottom (two for a five-row drum) lets the first and last
-    entries reach the centre; without it the ends could never be selected.
-
-    The chosen row is read when the wheel has been still for a moment
-    (`SETTLE_MS`), and again on `onMomentumScrollEnd`/`onScrollEndDrag` on a
-    device, so a flicked wheel and a dragged one both settle on a value. */
-const WHEEL_SETTLE_MS = 140;
-
+    A row can still be tapped, which selects it and slides the column to it.
+    On release the column snaps to the nearest row and commits it, so a nudge
+    shorter than half a row lands back where it started and changes nothing. */
 function Wheel<T extends number>({
   items,
   selected,
@@ -1062,133 +1068,164 @@ function Wheel<T extends number>({
   isAllowed?: (v: T) => boolean;
 }) {
   const { palette: p } = useTheme();
-  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const index = Math.max(0, items.findIndex((i) => i.value === selected));
   const half = Math.floor(rows / 2);
-  const pad = half * rowH;
-  const scrollY = useRef(new Animated.Value(index * rowH)).current;
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const index = Math.max(0, items.findIndex((i) => i.value === selected));
 
-  // Rest on the value in the field when the panel opens, rather than at the top.
-  // Only on mount: re-running on every `index` change would fight the user's own
-  // scrolling as they turn the wheel.
-  //
-  // Twice, because the first attempt can land before the rows exist. Android's
-  // `scrollTo` on a `ScrollView` whose content is not measured yet is dropped
-  // silently, so the wheel opened showing its first row while the field said the
-  // fifteenth — and on a device that reads as a wheel that does not work.
-  // `onContentSizeChange` is the moment the rows are measurable, so the second
-  // attempt is the one that takes, and `placed` keeps a later content change
-  // (a month with fewer days) from yanking the wheel back.
-  const placed = useRef(false);
-  const place = (animated: boolean) => {
-    scrollY.setValue(index * rowH);
-    ref.current?.scrollTo({ y: index * rowH, animated });
+  /** Where the column sits, in pixels: 0 puts the first row under the band, and
+      `i * rowH` puts row `i` there. One value drives the strip's offset and every
+      row's fade and scale, so the drum moves with the finger. */
+  const scroll = useRef(new Animated.Value(index * rowH)).current;
+  const resting = useRef(index * rowH);
+
+  // The gesture handlers are created once, so they read the current props from a
+  // ref rather than closing over the first render's.
+  const live = useRef({ items, rowH, selected, isAllowed, onSelect });
+  live.current = { items, rowH, selected, isAllowed, onSelect };
+
+  const clampY = (y: number) => {
+    const { rowH: h, items: list } = live.current;
+    return Math.max(0, Math.min(Math.max(0, list.length - 1) * h, y));
   };
+
+  /** Come to rest on a row: slide there, then commit it. A row that the field
+      forbids is not committed — the column still rests on it, so the wheel does
+      not fight the finger, but the date does not change. */
+  const rest = (y: number, animate: boolean) => {
+    const { rowH: h, items: list, selected: sel, isAllowed: allowed, onSelect: pick } = live.current;
+    const i = wheelSnapIndex(y, h, list.length);
+    const target = i * h;
+    resting.current = target;
+    if (animate) {
+      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 9, tension: 120 }).start();
+    } else {
+      scroll.setValue(target);
+    }
+    const item = list[i];
+    if (item && (!allowed || allowed(item.value)) && item.value !== sel) pick(item.value);
+  };
+
+  /** Where the column is, right now — mid-spring too. `resting` is the row it
+      has settled on, which is what a new drag starts from. */
+  const liveY = useRef(index * rowH);
   React.useEffect(() => {
-    place(false);
+    const id = scroll.addListener(({ value }) => {
+      liveY.current = value;
+    });
+    return () => scroll.removeListener(id);
+  }, [scroll]);
+
+  /* The drag is read from pointer events, not from the responder system.
+
+     Two reasons, both learned on the device. A responder loses to the row's own
+     `Pressable`, which claims a touch on start, and on the web react-native-web
+     drops the gesture once a `Pressable` holds the responder — the same reason
+     the sheet's own drag is read from the DOM. Pointer events are a separate
+     stream: they reach this view whichever child the finger is on, on both
+     platforms, so one implementation covers the phone and the browser. */
+  const drag = useRef<{ startY: number; from: number } | null>(null);
+
+  const beginDrag = (pageY: number) => {
+    dragged.current = false;
+    drag.current = { startY: pageY, from: liveY.current };
+    scroll.stopAnimation();
+    nestedTouch = true;
+  };
+  const moveDrag = (pageY: number) => {
+    const d = drag.current;
+    if (!d) return;
+    if (Math.abs(pageY - d.startY) > 4) dragged.current = true;
+    scroll.setValue(clampY(d.from - (pageY - d.startY)));
+  };
+  const endDrag = (pageY: number | null, vy: number) => {
+    const d = drag.current;
+    drag.current = null;
+    nestedTouch = false;
+    if (!d) return;
+    const travel = pageY === null ? 0 : d.from - (pageY - d.startY);
+    rest(clampY(travel - vy * 60), true);
+  };
+
+  /** Set by a move, so the row's own `Pressable` can tell a drag from a tap. A
+      `Pressable` fires `onPress` on release even when the finger travelled — it
+      undid every turn by re-selecting the row the finger started on. */
+  const dragged = useRef(false);
+
+  // Rest on the value in the field when the wheel appears. A plain value, not a
+  // scroll: there is no scroller to have measured, so there is nothing that can
+  // arrive before the rows exist — the fault that left a native wheel showing
+  // its first row while the field read the fifteenth.
+  React.useEffect(() => {
+    scroll.setValue(index * rowH);
+    resting.current = index * rowH;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const onContentSizeChange = () => {
-    if (placed.current) return;
-    placed.current = true;
-    place(false);
-  };
-
-  React.useEffect(() => () => clearTimeout(timer.current), []);
-
-  const settle = (y: number) => {
-    // A light nudge that has not reached a boundary is not a turn: rounding it
-    // to the nearest row committed a neighbouring value the user never chose,
-    // which is how a glance at an empty field wrote a date. `settledWheelIndex`
-    // answers null for that case and the wheel is left alone.
-    const i = settledWheelIndex(y, rowH, items.length);
-    if (i === null) return;
-    const item = items[i];
-    if (!item) return;
-    if (isAllowed && !isAllowed(item.value)) return;
-    if (item.value !== selected) onSelect(item.value);
-  };
-
-  const onScroll = (y: number) => {
-    scrollY.setValue(y);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      // A hair off a boundary: slide it the last pixel or two, animated. Further
-      // out than half a row cannot happen after a snap, and is left alone rather
-      // than yanked to a row the finger never reached.
-      const nearest = Math.round(y / rowH);
-      const target = Math.max(0, Math.min(items.length - 1, nearest)) * rowH;
-      const off = Math.abs(y - target);
-      if (off > 1 && off < rowH / 2) ref.current?.scrollTo({ y: target, animated: true });
-      settle(y);
-    }, WHEEL_SETTLE_MS);
-  };
 
   return (
-    <View style={{ flex }} {...(Platform.OS === 'web' ? {} : nestedTouchStart)}>
+    <View style={{ flex }}>
       <Text style={[s.wheelLabel, { color: p.text3 }]} accessibilityLabel={label}>
         {label}
       </Text>
-      <ScrollView
-        ref={ref}
-        style={[s.wheel, { height: rowH * rows }, Platform.OS === 'web' ? ({ scrollSnapType: `y mandatory` } as never) : null]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        snapToInterval={rowH}
-        snapToAlignment="center"
-        decelerationRate="fast"
-        nestedScrollEnabled
-        scrollEventThrottle={16}
-        onScroll={(e) => onScroll(e.nativeEvent.contentOffset.y)}
-        onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
-        onScrollEndDrag={(e) => settle(e.nativeEvent.contentOffset.y)}
-        onContentSizeChange={onContentSizeChange}
-        contentContainerStyle={{ paddingVertical: pad }}
+      <View
+        style={[
+          s.wheel,
+          { height: rowH * rows, overflow: 'hidden' },
+          Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as never) : null,
+        ]}
+        onPointerDown={(e) => beginDrag(e.nativeEvent.pageY)}
+        onPointerMove={(e) => moveDrag(e.nativeEvent.pageY)}
+        onPointerUp={(e) => endDrag(e.nativeEvent.pageY, 0)}
+        onPointerCancel={() => endDrag(null, 0)}
+        onPointerLeave={() => drag.current && endDrag(null, 0)}
       >
-        {items.map((item, i) => {
-          const on = item.value === selected;
-          const allowed = !isAllowed || isAllowed(item.value);
-          // The drum: a row is solid on the line, faint two rows away, and eases
-          // between the two as it travels.
-          const fade = scrollY.interpolate({
-            inputRange: [(i - 2) * rowH, i * rowH, (i + 2) * rowH],
-            outputRange: [0.18, 1, 0.18],
-            extrapolate: 'clamp',
-          });
-          const scale = scrollY.interpolate({
-            inputRange: [(i - 1) * rowH, i * rowH, (i + 1) * rowH],
-            outputRange: [0.88, 1, 0.88],
-            extrapolate: 'clamp',
-          });
-          return (
-            <Animated.View
-              key={item.value}
-              style={[
-                { height: rowH, opacity: allowed ? fade : Animated.multiply(fade, 0.35), transform: [{ scale }] },
-                Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as never) : null,
-              ]}
-            >
-              <Pressable
-                onPress={() => {
-                  if (!allowed) return;
-                  onSelect(item.value);
-                  ref.current?.scrollTo({ y: i * rowH, animated: true });
-                }}
-                disabled={!allowed}
-                accessibilityRole="button"
-                accessibilityLabel={`${label} ${item.text}`}
-                accessibilityState={{ selected: on, disabled: !allowed }}
-                style={s.wheelItem}
+        <Animated.View
+          style={{ transform: [{ translateY: Animated.add(half * rowH, Animated.multiply(scroll, -1)) }] }}
+        >
+          {items.map((item, i) => {
+            const on = item.value === selected;
+            const allowed = !isAllowed || isAllowed(item.value);
+            // The drum: a row is solid on the line, faint two rows away, and eases
+            // between the two as it travels.
+            const fade = scroll.interpolate({
+              inputRange: [(i - 2) * rowH, i * rowH, (i + 2) * rowH],
+              outputRange: [0.18, 1, 0.18],
+              extrapolate: 'clamp',
+            });
+            const scale = scroll.interpolate({
+              inputRange: [(i - 1) * rowH, i * rowH, (i + 1) * rowH],
+              outputRange: [0.88, 1, 0.88],
+              extrapolate: 'clamp',
+            });
+            return (
+              <Animated.View
+                key={item.value}
+                style={[
+                  { height: rowH, opacity: allowed ? fade : Animated.multiply(fade, 0.35), transform: [{ scale }] },
+                ]}
               >
-                <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
-                  {item.text}
-                </Text>
-              </Pressable>
-            </Animated.View>
-          );
-        })}
-      </ScrollView>
+                <Pressable
+                  onPress={() => {
+                    if (!allowed) return;
+                    if (dragged.current) {
+                      dragged.current = false;
+                      return;
+                    }
+                    rest(i * rowH, true);
+                  }}
+                  disabled={!allowed}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label} ${item.text}`}
+                  accessibilityState={{ selected: on, disabled: !allowed }}
+                  style={s.wheelItem}
+                >
+                  <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
+                    {item.text}
+                  </Text>
+                </Pressable>
+              </Animated.View>
+            );
+          })}
+        </Animated.View>
+      </View>
     </View>
   );
 }

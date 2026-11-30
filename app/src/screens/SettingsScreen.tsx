@@ -124,10 +124,10 @@ export function SettingsScreen() {
       <Card>
         <ToggleRow
           title="Flip to hide figures"
-          sub="Face the phone down to blur every amount. Needs the native build — no motion sensor on web."
+          sub="Face the phone down and every amount blurs. Works on a phone; a desktop browser has no motion sensor."
           value={app.settings.flipHide}
           onChange={(v) => app.setSetting('flipHide', v)}
-          note={app.settings.flipHide ? 'Saved. Takes effect on the phone build.' : undefined}
+          note={app.settings.flipHide ? 'On. A flip now hides your figures, and says how to show them again.' : undefined}
         />
         <ToggleRow
           title="Hide figures now"
