@@ -41,12 +41,21 @@ export function ratesCache(): RatesCache {
 
 // Defined at import, in the global scope, as TaskManager requires. A cold start
 // by the OS imports this module before the task runs, so the definition is in
-// place by the time the task is invoked.
-if (!TaskManager.isTaskDefined(RATES_TASK)) {
-  TaskManager.defineTask(RATES_TASK, async () => {
-    const ok = await runRatesRefresh(sqliteRatesCache(ratesDb));
-    return ok ? BackgroundTask.BackgroundTaskResult.Success : BackgroundTask.BackgroundTaskResult.Failed;
-  });
+// place by the time the task is invoked. Guarded because this runs while the
+// module is being evaluated: a throw here would stop the app before any screen
+// exists, and a device that cannot register the task still refreshes its rates
+// while it is open.
+try {
+  if (!TaskManager.isTaskDefined(RATES_TASK)) {
+    TaskManager.defineTask(RATES_TASK, async () => {
+      const ok = await runRatesRefresh(sqliteRatesCache(ratesDb));
+      return ok
+        ? BackgroundTask.BackgroundTaskResult.Success
+        : BackgroundTask.BackgroundTaskResult.Failed;
+    });
+  }
+} catch {
+  // No background task. The open-time refresh covers it.
 }
 
 /** Ask the OS to run the refresh in the background, once, on app start.
