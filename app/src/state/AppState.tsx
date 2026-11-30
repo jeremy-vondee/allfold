@@ -26,7 +26,11 @@ import type { FinanceData } from '../logic/finance';
 import type { RolloverBasis } from '../logic/mature';
 import { chosenCurrencies, ymd } from '../logic/finance';
 import { noticesFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
-import { canNotify, deliver, notificationPermission, requestNotificationPermission, type Permission } from '../ui/notify';
+import {
+  canNotify, deliver, notificationPermission, readFired, requestNotificationPermission, writeFired, type Permission,
+} from '../ui/notify';
+import { watchFaceDown } from '../ui/flip';
+import type { Notice } from '../logic/notify';
 import { readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
@@ -337,6 +341,18 @@ interface AppState {
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
   hidden: boolean;
   toggleHidden: () => void;
+  /** Un-blur, for the sheet that explains a flip. Separate from `toggleHidden`
+      because that one is a switch: the sheet says "show them again", and a
+      switch that flipped them back on would be a different sentence. */
+  showFigures: () => void;
+  /** Set when a flip hid the figures, so the explanation sheet opens. */
+  flipNotice: boolean;
+  dismissFlipNotice: () => void;
+  /** Notices that are due and have not been acknowledged yet — what the in-app
+      reminder sheet lists. A phone has no system notification, so this is the
+      only place a notice is seen there; on the web both are raised. */
+  notices: Notice[];
+  dismissNotices: () => void;
 
   settings: Settings;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -407,6 +423,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     return parsed.length ? parsed : DEFAULT_ACTIVE;
   });
   const [hidden, setHidden] = useState(false);
+  const [flipNotice, setFlipNotice] = useState(false);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  // Read inside the sensor callback, which is created once per setting change.
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
 
   const [onboarded, setOnboarded] = useState(() => readBool(kv, K.onboarded, false));
   const [demoDismissed, setDemoDismissed] = useState(() => readBool(kv, K.demoDismissed, false));
@@ -698,7 +719,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // with no server. `deliver` records each notice's key, so reopening the app
   // does not repeat what has already been shown.
   useEffect(() => {
-    if (!canNotify()) return;
     const dividendInputs: DividendNotifyInput[] = data.holdings.map((h) => ({
       holdingId: h.id,
       name: h.name,
@@ -706,7 +726,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       reminder: h.dividendReminder,
     }));
     const anyDividend = dividendInputs.some((i) => i.reminder);
-    if (!settings.notifyBudget && !settings.notifyPlanned && !settings.notifyGoals && !anyDividend) return;
+    if (!settings.notifyBudget && !settings.notifyPlanned && !settings.notifyGoals && !anyDividend) {
+      setNotices([]);
+      return;
+    }
     const notices = noticesFor(
       data,
       {
@@ -718,8 +741,25 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       new Date(),
       dividendInputs,
     );
-    deliver(notices, kv);
+    // The system notification where there is one; the in-app sheet everywhere.
+    // Both read the same list, so the two cannot disagree about what is due.
+    if (canNotify()) deliver(notices, kv);
+    const fired = readFired(kv);
+    setNotices(notices.filter((n) => !fired.has(n.key)));
   }, [data, dividends, settings.notifyBudget, settings.notifyPlanned, settings.notifyGoals, settings.notifyLead, kv]);
+
+  /* Flip to hide. The sensor is the platform's (a browser's motion event, a
+     device's accelerometer); this decides what to do with it. Only a flip that
+     actually hid something raises the explanation — turning the phone over while
+     the figures are already hidden has nothing to explain. */
+  useEffect(() => {
+    if (!settings.flipHide) return;
+    return watchFaceDown(() => {
+      if (hiddenRef.current) return;
+      setHidden(true);
+      setFlipNotice(true);
+    });
+  }, [settings.flipHide]);
 
   /* Every dataset change goes through here: run the pure mutation against the
      current data, persist it, and adopt it only if it was written. A refusal —
@@ -996,6 +1036,16 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     hidden,
     toggleHidden: () => setHidden((h) => !h),
+    showFigures: () => setHidden(false),
+    flipNotice,
+    dismissFlipNotice: () => setFlipNotice(false),
+    notices,
+    dismissNotices: () => {
+      const fired = readFired(kv);
+      for (const n of notices) fired.add(n.key);
+      writeFired(kv, fired);
+      setNotices([]);
+    },
 
     settings,
     setSetting: (key, val) => {

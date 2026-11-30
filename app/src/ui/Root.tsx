@@ -18,6 +18,8 @@ import { useTheme } from './ThemeProvider';
 import { Screen, TabBar } from './shell';
 import { ScreenFade } from './motion';
 import { SaveErrorBanner, WipedBanner } from './components';
+import { FlipSheet } from './FlipSheet';
+import { NoticeSheet } from './NoticeSheet';
 import { useNav, type Tab } from '../state/nav';
 import { useApp } from '../state/AppState';
 import type { AccountType, CurrencyCode, HoldingKind } from '../types';
@@ -111,7 +113,8 @@ const TAB_TITLES: Record<string, { title: string; sub: string }> = {
 export function Root() {
   const { palette: p } = useTheme();
   const { tab, route, stack, push, back } = useNav();
-  const { onboarded } = useApp();
+  const app = useApp();
+  const { onboarded } = app;
 
   // Modals are sheets that sit over a screen rather than replacing it: the
   // editors, and the add sheet. The screen below a modal is the one under it on
@@ -193,6 +196,14 @@ export function Root() {
         </Screen>
         <TabBar onAdd={() => push({ name: 'add', id: '' })} />
         {modal}
+        {/* Two reminders of the app's own, drawn over everything the tab bar
+            covers. A flip explains itself once (the figures are hidden and the
+            user has no idea why); the notice sheet is the only place a phone
+            shows what `logic/notify.ts` decided is due. Only one at a time — two
+            sheets stacked on a phone is two cards fighting for the same space,
+            and the flip is the one the user just caused. */}
+        {app.flipNotice ? <FlipSheet onClose={app.dismissFlipNotice} /> : null}
+        {!app.flipNotice && app.notices.length ? <NoticeSheet onClose={app.dismissNotices} /> : null}
       </View>
     </View>
   );

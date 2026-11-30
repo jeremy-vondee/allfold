@@ -116,22 +116,16 @@ export function wheelIndex(list: readonly number[], value: number): number {
   return i < 0 ? 0 : i;
 }
 
-/** The row a wheel has actually settled on, or `null` when it has not moved far
-    enough to be a deliberate turn.
+/** The row a wheel rests on for an offset, clamped to the column's ends.
 
-    A scroll offset that lands *between* two rows is ambiguous: on the web
-    `snapToInterval` is only partially honoured, so a light nudge can leave the
-    wheel resting a few pixels off a boundary. Rounding that to the nearest row
-    silently commits the neighbour — which is how a glance at the wheel, with
-    nothing chosen in the field, ended up writing a date the user never picked.
-
-    So a turn counts only when the offset is within a quarter row of a boundary.
-    A real turn lands on one (native snaps, and a web drag past half a row
-    rounds to it); a nudge snaps back and commits nothing. */
-export function settledWheelIndex(y: number, row: number, count: number): number | null {
-  if (!Number.isFinite(y) || !(row > 0) || !(count > 0)) return null;
-  const exact = y / row;
-  const nearest = Math.round(exact);
-  if (Math.abs(exact - nearest) > 0.25) return null;
-  return Math.min(count - 1, Math.max(0, nearest));
+    The wheel snaps itself to this on release, so the offset it reports is always
+    an exact multiple of the row height. The old rule here refused a rest that was
+    not within a quarter row of a boundary — it existed because the wheel used to
+    be a `ScrollView` and could come to rest a few pixels off a row, which on the
+    web committed a neighbour nobody picked. The snap is that rule now: a nudge
+    shorter than half a row lands back on the row it started on and commits
+    nothing, and a longer one is a deliberate turn. */
+export function wheelSnapIndex(offset: number, row: number, count: number): number {
+  if (!Number.isFinite(offset) || !(row > 0) || !(count > 0)) return 0;
+  return Math.min(count - 1, Math.max(0, Math.round(offset / row)));
 }

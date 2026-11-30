@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { clampWheelDay, settledWheelIndex, wheelDateAllowed, wheelDays, wheelIndex, wheelYearSpan, wheelYears } from '../src/logic/wheel.ts';
+import { clampWheelDay, wheelDateAllowed, wheelDays, wheelIndex, wheelSnapIndex, wheelYearSpan, wheelYears } from '../src/logic/wheel.ts';
 
 test('a month offers exactly the days it holds', () => {
   assert.equal(wheelDays(2026, 0).length, 31, 'January has 31');
@@ -47,33 +47,29 @@ test('a wheel rests on the chosen row, or the first when it is absent', () => {
   assert.equal(wheelIndex(list, 31), 0);
 });
 
-test('a wheel resting on a row reports that row', () => {
-  assert.equal(settledWheelIndex(0, 34, 31), 0, 'the top row');
-  assert.equal(settledWheelIndex(34 * 5, 34, 31), 5);
-  // Native snaps, so an offset is normally an exact multiple of the row height.
-  assert.equal(settledWheelIndex(34 * 30, 34, 31), 30, 'the last row');
+test('a wheel snaps to the nearest row, clamped to its ends', () => {
+  assert.equal(wheelSnapIndex(0, 34, 31), 0, 'the top row');
+  assert.equal(wheelSnapIndex(34 * 5, 34, 31), 5);
+  assert.equal(wheelSnapIndex(34 * 30, 34, 31), 30, 'the last row');
+  // Past an end the column rests on it rather than running off its content.
+  assert.equal(wheelSnapIndex(-34, 34, 31), 0, 'above the first row clamps to it');
+  assert.equal(wheelSnapIndex(34 * 99, 34, 31), 30, 'below the last row clamps to it');
 });
 
-test('a light nudge that has not reached a boundary commits nothing', () => {
-  // The bug: rounding a few stray pixels to the nearest row silently committed
-  // the neighbour, so a glance at an empty field wrote a date nobody picked.
-  // Half a row is the furthest a nudge may travel without being a turn.
-  assert.equal(settledWheelIndex(34 * 5 + 12, 34, 31), null, 'a third of a row off');
-  assert.equal(settledWheelIndex(34 * 5 - 12, 34, 31), null, 'a third of a row short');
-  assert.equal(settledWheelIndex(17, 34, 31), null, 'exactly half a row is still ambiguous');
-  // A turn that lands just inside the tolerance counts.
-  assert.equal(settledWheelIndex(34 * 5 + 8, 34, 31), 5, 'a quarter row off is still a settle');
+test('a nudge shorter than half a row lands back on the row it started on', () => {
+  // The rule that used to live in `settledWheelIndex` is the snap now: the wheel
+  // rests on an exact row, so the only question is which one, and a glance at the
+  // column can no longer write a neighbour the user never chose.
+  assert.equal(wheelSnapIndex(34 * 5 + 12, 34, 31), 5, 'a third of a row off stays put');
+  assert.equal(wheelSnapIndex(34 * 5 + 16, 34, 31), 5, 'just under half stays put');
+  assert.equal(wheelSnapIndex(34 * 5 + 17, 34, 31), 6, 'just over half is a turn');
+  assert.equal(wheelSnapIndex(34 * 5 + 34, 34, 31), 6, 'a whole row is a turn');
 });
 
-test('a wheel never reports a row past its ends', () => {
-  assert.equal(settledWheelIndex(-34, 34, 31), 0, 'above the first row clamps to it');
-  assert.equal(settledWheelIndex(34 * 99, 34, 31), 30, 'below the last row clamps to it');
-});
-
-test('nonsense offsets settle on nothing rather than a wrong row', () => {
-  assert.equal(settledWheelIndex(Number.NaN, 34, 31), null);
-  assert.equal(settledWheelIndex(100, 0, 31), null, 'a zero row height has no rows');
-  assert.equal(settledWheelIndex(100, 34, 0), null, 'an empty column has no rows');
+test('nonsense offsets rest on the first row rather than a wrong one', () => {
+  assert.equal(wheelSnapIndex(Number.NaN, 34, 31), 0);
+  assert.equal(wheelSnapIndex(100, 0, 31), 0, 'a zero row height has no rows');
+  assert.equal(wheelSnapIndex(100, 34, 0), 0, 'an empty column has no rows');
 });
 
 test('a day outside the allowed span is refused, and the span is inclusive', () => {
@@ -182,19 +178,32 @@ const formsSource = readFileSync(new URL('../src/ui/forms.tsx', import.meta.url)
 test('the drum shows five rows, and three when compact', () => {
   assert.match(formsSource, /const rows = compact \? 3 : 5;/, 'a full wheel is five rows');
   assert.match(formsSource, /height: rowH \* rows/, 'the wheel is as tall as its rows');
-  assert.match(formsSource, /paddingVertical: pad/, 'and padded by half its height so the ends can reach the line');
+  assert.match(formsSource, /half \* rowH/, 'and the strip is offset by half its height so the ends reach the line');
 });
 
 test('rows fade and shrink away from the centre line', () => {
-  assert.match(formsSource, /scrollY\.interpolate\(/, 'the fade follows the scroll offset');
+  assert.match(formsSource, /scroll\.interpolate\(/, 'the fade follows the wheel offset');
   assert.match(formsSource, /outputRange: \[0\.18, 1, 0\.18\]/, 'the neighbours are faint, the centre solid');
   assert.match(formsSource, /outputRange: \[0\.88, 1, 0\.88\]/, 'and shrink as they leave the line');
 });
 
-test('the wheel animates rather than jumping', () => {
-  assert.match(formsSource, /animated: true/, 'a tap and a settle both glide');
-  assert.match(formsSource, /snapToAlignment="center"/, 'the snap line is the centre row');
-  assert.match(formsSource, /scrollEventThrottle=\{16\}/, 'the fade is driven per frame');
+test('the wheel owns its gesture, because a nested scroller could not be turned', () => {
+  // The regression this pins: as a `ScrollView` inside the sheet's body it was
+  // handed to the sheet's responder, and no column turned on a phone at all.
+  // Pointer events are a separate stream from the responder system, so neither
+  // the row's `Pressable` nor the sheet can take the drag away.
+  const wheel = formsSource.slice(
+    formsSource.indexOf('function Wheel<'),
+    formsSource.indexOf('/** Pick an icon.'),
+  );
+  assert.match(wheel, /onPointerDown=/, 'the wheel reads pointer events');
+  assert.match(wheel, /onPointerMove=/, 'and follows the finger');
+  assert.match(wheel, /onPointerUp=/, 'and snaps when it is lifted');
+  assert.doesNotMatch(wheel, /<ScrollView/, 'it is not a scroller any more');
+  assert.doesNotMatch(wheel, /PanResponder/, 'and not a responder either — that lost the drag');
+  // A `Pressable` fires `onPress` on release even after a drag, which undid
+  // every turn; the flag is what tells the two apart.
+  assert.match(wheel, /if \(dragged\.current\)/, 'a drag is not also a tap');
 });
 
 test('the picker panel has air around the wheels', () => {
