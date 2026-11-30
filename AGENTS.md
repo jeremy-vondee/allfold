@@ -1343,6 +1343,28 @@ These have all bitten. Each cost real debugging time.
   a new "Enter the …" with no home fails the suite. **Do not reintroduce a
   second local `Button`** — `AddSheet` had a copy identical to the shared one,
   so the commonest path could not have shown a hint.
+- **A scroller inside a sheet's body owns its own drags — and on a device the
+  sheet's responder will otherwise take them.** The sheet drags by its body as well
+  as its header (`useSheetDrag`), and that responder is spread on the body
+  `ScrollView`, which makes it an *ancestor* of everything in the form. On a phone
+  a downward drag of more than 6px anywhere in the body became the sheet's, so a
+  date wheel could not be turned down: the sheet slid instead of the column. It
+  cannot be told apart by offset — a wheel resting on its first row sits at zero,
+  exactly like a form at its top — so the *origin* has to decide.
+  `claimsSheetDrag(dy, dx, scrolledAway, nested)` takes `nested`, and the wheel and
+  a picker's list mark their touches (`nestedTouchStart`, cleared by the body's own
+  `onTouchEnd`/`onTouchCancel`, since touch events bubble and the body's runs last).
+  The web path never had the bug because it uses DOM listeners with an ancestor
+  walk, which is exactly why this was invisible in the browser. **`nestedScrollEnabled`
+  is not the fix** — that is Android's native nested scrolling and has nothing to do
+  with a JS responder claiming the gesture; it is set as well, but the rule is the
+  fix.
+- **A wheel must place itself when its rows exist, not when it mounts.** Android
+  drops `scrollTo` on a `ScrollView` whose content is not measured yet, so the
+  column opened on its first row while the field read the fifteenth — on a device
+  that reads as a wheel that does not work. `Wheel` scrolls on mount *and* once on
+  `onContentSizeChange` (guarded by `placed`, so a month with fewer days does not
+  yank the column back).
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields

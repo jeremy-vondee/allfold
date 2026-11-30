@@ -36,3 +36,16 @@ test('the header is never gated by the body scroll position', () => {
   // keeps a scrolled sheet closable by its grab handle.
   assert.equal(claimsSheetDrag(200, 0, false), true);
 });
+
+test('a drag that began in a nested scroller is that scroller\'s, not the sheet\'s', () => {
+  // The wheel's own offset cannot be used to tell these apart: a wheel resting
+  // on its first row sits at zero, exactly like a form at its top. So the origin
+  // is what decides, and a drag from inside a nested scroller never moves the
+  // sheet — otherwise the wheel could not be turned down on a phone.
+  assert.equal(claimsSheetDrag(40, 2, false, true), false);
+  assert.equal(claimsSheetDrag(200, 0, false, true), false);
+  assert.equal(claimsSheetDrag(40, 2, true, true), false);
+  // The default keeps every existing caller exactly as it was.
+  assert.equal(claimsSheetDrag(40, 2, false), true);
+  assert.equal(claimsSheetDrag(40, 2, false, false), true);
+});
