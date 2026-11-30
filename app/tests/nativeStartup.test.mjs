@@ -11,8 +11,13 @@
    2. **Module-evaluation throws are unrecoverable.** A release build has no red
       box: anything that throws while a module is being evaluated takes the
       process down and the user sees "Allfold keeps stopping", which names no
-      cause. The task registration and the SQLite open now cannot do that, and a
-      failed import renders the message instead.
+      cause. The SQLite open cannot do that, and a failed import renders the
+      message instead.
+   3. **A background task registration killed the app on start-up.** Registering
+      an `expo-background-task` is what finally stopped the app opening: the
+      process died before any screen existed, so nothing could report it. Both
+      that library and `expo-task-manager` are out of the build; a device
+      refreshes rates on open and on returning to the foreground.
 
    These are source-shape and asset checks, because the behaviour they guard can
    only be seen on a device. */
@@ -57,9 +62,23 @@ test('an import that throws shows the reason instead of taking the process down'
   assert.match(entry, /error\.stack \|\| error\.message/, 'with the message, not a blank screen');
 });
 
-test('nothing that runs while a module is evaluated can stop the app opening', () => {
+test('no background task is registered, because registering one killed the app', () => {
   const rates = read('../src/logic/ratesRuntime.native.ts');
-  assert.match(rates, /try \{\s*if \(!TaskManager\.isTaskDefined/, 'the task definition is guarded');
+  assert.doesNotMatch(rates, /from 'expo-background-task'/, 'the background task library is not imported');
+  assert.doesNotMatch(rates, /from 'expo-task-manager'/, 'nor the task manager');
+  assert.doesNotMatch(rates, /defineTask|registerTaskAsync/, 'nothing registers a task');
+
+  const pkg = JSON.parse(read('../package.json'));
+  for (const name of ['expo-background-task', 'expo-task-manager']) {
+    assert.equal(pkg.dependencies[name], undefined, `${name} is not a dependency`);
+  }
+
+  // The service worker still refreshes a closed web app; that is a different
+  // mechanism and it is unaffected.
+  assert.match(read('../public/sw.js'), /periodicsync/);
+});
+
+test('nothing that runs while a module is evaluated can stop the app opening', () => {
 
   const storage = read('../src/logic/storageRuntime.native.ts');
   assert.match(storage, /catch \(error\) \{\s*broken = true;/, 'a database that will not open falls back');

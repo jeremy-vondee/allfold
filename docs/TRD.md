@@ -137,9 +137,9 @@ disabled:
   (`seedRates`), so the app works offline. The cache and the background refresh
   are platform-split (`logic/ratesRuntime.ts` / `.native.ts`): web uses Cache
   Storage (shared with the service worker's periodic sync); a device uses SQLite
-  (`logic/ratesDb.ts`, shared with an `expo-background-task`). Both refresh on
-  open, on foreground and on a 1h timer while open, and best-effort in the
-  background while closed.
+  (`logic/ratesDb.ts`) and registers no background task — registering one crashed
+  the app at start-up on Android, so the device refreshes on open and on
+  foreground only, plus the 1h timer while open.
 - **Prices — `logic/quotes.ts`.** `api.twelvedata.com`. Price tracking is
   **always on** (not a user setting). Quote TTL 5 minutes; `isQuoteStale` /
   `quoteAgeLabel` / `wantsRefresh` govern freshness; `DELAY_NOTE` states plainly

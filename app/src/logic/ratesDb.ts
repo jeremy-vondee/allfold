@@ -1,8 +1,7 @@
-/* Allfold — the SQLite side of the rate cache, and the refresh routine the
-   background task runs.
+/* Allfold — the SQLite side of the rate cache.
 
-   Split out from `rates.ts` and from `ratesBackground.ts` so it has no platform
-   imports at all: this file is pure TypeScript that a node test can load. The
+   Split out from `rates.ts` so it has no platform imports at all: this file is
+   pure TypeScript that a node test can load. The
    database handle is passed in rather than opened here, exactly as
    `persistentRatesCache` takes a `CacheStorage` — so the cache logic is tested
    against a fake database, not a device.
@@ -14,12 +13,7 @@
    rate blob sits next to the data it will eventually live with. */
 
 import type { RatesCache } from './rates.ts';
-import { fetchRates, ratesFromStored } from './rates.ts';
-
-/** The task name the native background refresh runs under. The same string the
-    web side uses for its periodic sync tag (`RATES_SYNC_TAG`), because it is the
-    same idea — a test pins that the two agree. */
-export const RATES_TASK = 'rates-refresh';
+import { ratesFromStored } from './rates.ts';
 
 /** The one table. A single row, id pinned to 1 by a CHECK, because there is only
     ever one current rate set. */
@@ -78,23 +72,4 @@ export function sqliteRatesCache(getDb: () => Promise<SqlDatabase>): RatesCache 
       }
     },
   };
-}
-
-/** Fetch the feed and store it. Returns whether the feed was reached.
-
-    This is what the background task runs. It always fetches rather than checking
-    the cache first, because the platform has already decided the task is due (it
-    will not run more often than the minimum interval) — so a fresh check here
-    would only add a way for the refresh to quietly do nothing. */
-export async function runRatesRefresh(
-  cache: RatesCache,
-  fetchImpl: typeof fetch = fetch,
-): Promise<boolean> {
-  try {
-    const fresh = await fetchRates(fetchImpl);
-    await cache.save(fresh);
-    return true;
-  } catch {
-    return false;
-  }
 }

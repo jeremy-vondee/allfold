@@ -1,23 +1,36 @@
-/* PROBE BUILD — not for merge.
+/* Allfold — the native wiring for rates (iOS/Android).
 
-   Rates on a device with no SQLite and no background task: an in-memory cache, and
-   nothing registered with the OS. `expo-sqlite`, `expo-background-task` and
-   `expo-task-manager` are removed from this build, because each installs native
-   code when it is imported and any of them could be what stops the app opening. */
+   Metro loads this file in place of `ratesRuntime.ts` on a device. It keeps the
+   rate in SQLite, opened lazily, so a rate fetched in a previous session is
+   waiting on the next open.
 
-import type { Rates, RatesCache } from './rates.ts';
+   There is deliberately no background task. The app used to register an
+   `expo-background-task` at start-up so a closed app could refresh its rates;
+   that registration is what stopped the app opening on a phone — the process died
+   during start-up, before any screen existed, so the failure could not be caught
+   or shown. The open-time refresh and the foreground refresh both remain, and
+   they are what the app relies on anyway (a background task is best-effort by
+   design: the OS decides when, and iOS stops it entirely if the user force-quits). */
 
-let held: Rates | null = null;
+import * as SQLite from 'expo-sqlite';
 
-export function ratesCache(): RatesCache {
-  return {
-    async load() {
-      return held;
-    },
-    async save(rates) {
-      held = rates;
-    },
-  };
+import type { RatesCache } from './rates.ts';
+import { ensureRatesSchema, sqliteRatesCache } from './ratesDb.ts';
+
+let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+
+/** The rate database, opened once and reused. `openDatabaseAsync` is async, so
+    the handle is a promise rather than a value; every caller awaits it. */
+function ratesDb(): Promise<SQLite.SQLiteDatabase> {
+  if (!dbPromise) {
+    dbPromise = SQLite.openDatabaseAsync('allfold-rates.db').then(async (db) => {
+      await ensureRatesSchema(db);
+      return db;
+    });
+  }
+  return dbPromise;
 }
 
-export function installRatesBackgroundTask(): void {}
+export function ratesCache(): RatesCache {
+  return sqliteRatesCache(ratesDb);
+}

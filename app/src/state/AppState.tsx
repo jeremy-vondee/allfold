@@ -17,7 +17,7 @@ import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
 import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
-import { installRatesBackgroundTask, ratesCache } from '../logic/ratesRuntime';
+import { ratesCache } from '../logic/ratesRuntime';
 import {
   fetchQuotes, isQuoteStale, quoteAgeLabel, wantsRefresh, QUOTES_TTL_MS, type Quotes,
 } from '../logic/quotes';
@@ -436,15 +436,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   setDefaultShortNumbers(settings.shortNumbers);
 
   // The platform's rate cache: Cache Storage on web (shared with the service
-  // worker), SQLite on a device (shared with the background task). Either way a
-  // rate fetched while the app was closed is waiting on the next open.
+  // worker), SQLite on a device. Either way a rate fetched in a previous session
+  // is waiting on the next open.
   const cache = useMemo(() => ratesCache(), []);
-
-  // Ask the platform to refresh rates in the background. A no-op on web, where
-  // the service worker handles it; on a device it registers an expo-background-task.
-  useEffect(() => {
-    installRatesBackgroundTask();
-  }, []);
 
   // Pull-to-refresh waits for the effects below to settle, so it needs a way to
   // hear "that fetch finished". A ref holds the pending resolver; the effect's
