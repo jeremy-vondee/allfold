@@ -25,9 +25,10 @@ import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/divide
 import type { FinanceData } from '../logic/finance';
 import type { RolloverBasis } from '../logic/mature';
 import { chosenCurrencies, ymd } from '../logic/finance';
-import { noticesFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
+import { noticesFor, scheduledFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import {
-  canNotify, deliver, notificationPermission, readFired, requestNotificationPermission, writeFired, type Permission,
+  canNotify, deliver, notificationPermission, readFired, refreshPermission, requestNotificationPermission,
+  syncScheduled, writeFired, type Permission,
 } from '../ui/notify';
 import { watchFlip } from '../ui/flip';
 import type { Notice } from '../logic/notify';
@@ -375,13 +376,16 @@ interface AppState {
   settings: Settings;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 
-  /** Whether this build can raise a system notification (web only). */
+  /** Whether this build can raise a system notification at all. */
   canNotify: boolean;
   /** The current permission, without asking. */
   notifyPermission: Permission;
   /** Ask the user to allow notifications, from the switch they just flipped.
       Returns the permission afterwards. */
   askNotifyPermission: () => Promise<Permission>;
+  /** Re-read the permission — after returning from the OS settings, where the
+      user may have changed it without the app being asked. */
+  refreshNotifyPermission: () => Promise<Permission>;
 
   ratesAge: string;
   ratesAreStale: boolean;
@@ -740,6 +744,35 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // side that shows them and remembers what has gone out.
   const [notifyPermission, setNotifyPermission] = useState<Permission>(() => notificationPermission());
 
+  /* Keep the permission honest.
+
+     The first read happens before anyone has been asked, so it says `default` —
+     and on a phone that is exactly what Android shows in its own app screen
+     ("notifications blocked") until the app requests them. Two things follow:
+
+     - **Read it again** on mount and on every return to the foreground. The user
+       can grant or revoke from Android's settings while the app is in the
+       background, and nothing else would notice.
+     - **Ask once, on the first run that has a ledger**, rather than only when a
+       switch is flipped. The switches default to on, so before this there was no
+       moment at which the OS was ever asked: the app shipped with notifications
+       permanently blocked and no way to unblock them from inside it. */
+  useEffect(() => {
+    void refreshPermission().then(setNotifyPermission);
+    const sub = NativeAppState.addEventListener('change', (next) => {
+      if (next === 'active') void refreshPermission().then(setNotifyPermission);
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!canNotify() || seeded) return;
+    if (readBool(kv, 'allfold.notifyAsked', false)) return;
+    if (!settings.notifyBudget && !settings.notifyPlanned && !settings.notifyGoals) return;
+    kv.set('allfold.notifyAsked', '1');
+    void requestNotificationPermission().then(setNotifyPermission);
+  }, [seeded, kv, settings.notifyBudget, settings.notifyPlanned, settings.notifyGoals]);
+
   // Raise any notice that is due, once per state change. Runs on every dataset
   // change rather than on a timer: the app has no background process, so a
   // notice is only ever raised while it is open — the honest limit of a PWA
@@ -770,7 +803,25 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     );
     // The system notification where there is one; the in-app sheet everywhere.
     // Both read the same list, so the two cannot disagree about what is due.
-    if (canNotify()) deliver(notices, kv);
+    if (canNotify()) {
+      deliver(notices, kv);
+      // And the ones that are not due yet, handed to the OS so they arrive with
+      // the app closed. On the web this is a no-op — a browser has no scheduler.
+      void syncScheduled(
+        scheduledFor(
+          data,
+          {
+            budgetAlerts: settings.notifyBudget,
+            plannedAlerts: settings.notifyPlanned,
+            goalAlerts: settings.notifyGoals,
+            leadTime: settings.notifyLead,
+          },
+          new Date(),
+          dividendInputs,
+        ),
+        kv,
+      );
+    }
     const fired = readFired(kv);
     setNotices(notices.filter((n) => !fired.has(n.key)));
   }, [data, dividends, settings.notifyBudget, settings.notifyPlanned, settings.notifyGoals, settings.notifyLead, kv]);
@@ -1150,6 +1201,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     notifyPermission,
     askNotifyPermission: async () => {
       const p = await requestNotificationPermission();
+      setNotifyPermission(p);
+      return p;
+    },
+    refreshNotifyPermission: async () => {
+      const p = await refreshPermission();
       setNotifyPermission(p);
       return p;
     },

@@ -1527,6 +1527,39 @@ These have all bitten. Each cost real debugging time.
   never at module load, so a module that will not initialise costs the system
   notification and nothing else. The config plugin is in `app.json`; Android
   needs it for the channel and the POST_NOTIFICATIONS permission.
+- **A reminder with a date is scheduled with the OS, so it arrives with the app
+  shut.** `logic/notify.ts#scheduledFor` produces the *future* half of the same
+  rules — a planned payment at `due − lead`, a term's maturity, a dividend's
+  ex-date — and `syncScheduled` (`ui/notify.native.ts`) hands them to
+  `expo-notifications` as date triggers. It replaces the queue rather than adding
+  to it, because a payment's date and the lead time both move; the plan's
+  signature is remembered in `allfold.notified.scheduled.sig`, so a ledger edit
+  that changes no reminder costs nothing. This is what makes a reminder a
+  reminder: `noticesFor` can only speak while the app is open, so without
+  scheduling "1 day before" meant "the next time you happen to open it". The
+  **web copy is a no-op** — a browser has no scheduler without a server — and
+  Settings says so in its own words per platform.
+  The two halves must not overlap: `scheduledFor` skips anything whose time has
+  passed, so a reminder is either scheduled ahead or observed now, never both.
+  Exact-alarm permission is **not** required: expo-notifications checks
+  `canScheduleExactAlarms()` and falls back to `setAndAllowWhileIdle`, which can
+  be minutes late on Android 12+ and is the right trade for a reminder (declaring
+  `SCHEDULE_EXACT_ALARM` invites Play review and buys nothing here).
+- **The app must ask Android for notifications, or they are blocked for ever.**
+  Android 13+ treats notifications as a runtime permission, and an app that has
+  never asked shows as "not allowed" in the system app screen — which is exactly
+  what Jeremy reported ("in the app manager it shows notification to this app is
+  blocked"), and it was true: the switches default to on, and the only call to
+  `requestPermissionsAsync` sat in their `onChange`, so no code path ever asked.
+  Two rules now: **ask once on the first run that has a ledger** (guarded by
+  `allfold.notifyAsked`, so it is one prompt and not one per launch), and
+  **re-read the permission on mount and on returning to the foreground**
+  (`refreshPermission`), because the user can change it in Android's own settings
+  while the app is in the background — the first read happens before anyone was
+  asked, and nothing else would ever correct it. Once Android has recorded a
+  refusal, `requestPermissionsAsync` no longer shows a dialog, so the Settings
+  row offers **Open notification settings** (`Linking.openSettings()`) instead;
+  a "blocked" message with no way out is the dead end this replaces.
 - **Turning the phone back over while the flip sheet is up shows the figures
   again — and the sheet says so.** One sensor subscription reports both
   directions (`watchFlip` in `ui/flip.ts` / `.native.ts`), each firing only on a
@@ -2625,9 +2658,10 @@ once and not every day it waits.
   (`ui/notify.ts`), and a phone raises a real system notification through
   `expo-notifications` (`ui/notify.native.ts`). On a device the sheet keeps the
   reminder until it is acknowledged, because that is the channel that cannot be
-  refused or missed. A notice is raised while the app is open — a PWA has no
-  background process, and a scheduled *local* notification would need the app to
-  know the reminder was due while it was closed.
+  refused or missed. A budget turning amber is noticed only while the app is
+  open (a browser has no background process), but **a dated reminder — a payment,
+  a maturity, an ex-dividend day — is scheduled with the phone and arrives with
+  Allfold closed**.
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
   at once and **works out each file's currency from the file itself** — an OFX
   `<CURDEF>` tag, a currency column or code in a header, or a currency symbol on

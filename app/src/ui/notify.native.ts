@@ -21,7 +21,7 @@
      taught. Everything here degrades to "no system notification" and leaves the
      sheet to do the job. */
 
-import type { Notice } from '../logic/notify';
+import type { Notice, ScheduledNotice } from '../logic/notify';
 import type { KeyValueStore } from '../logic/storage';
 
 /** The keys the user has acknowledged. Shared with the web copy. */
@@ -29,6 +29,11 @@ const FIRED_KEY = 'allfold.notified';
 /** The keys the OS has already been told about. */
 const SYSTEM_KEY = 'allfold.notified.system';
 const CHANNEL = 'reminders';
+/** The identifiers the OS is holding for us, so a change can replace them. */
+const SCHEDULED_KEY = 'allfold.notified.scheduled';
+/** What the last sync scheduled, so an unchanged plan is not torn down and
+    rebuilt on every ledger edit. */
+const SCHEDULED_SIG_KEY = 'allfold.notified.scheduled.sig';
 
 export type Permission = 'default' | 'granted' | 'denied' | 'unsupported';
 
@@ -80,6 +85,25 @@ export function canNotify(): boolean {
     from this and updates when the read lands. */
 export function notificationPermission(): Permission {
   void prepare();
+  return cached;
+}
+
+/** Read the permission again and report it.
+
+    Needed because the first read happens before the user has been asked, and
+    nothing re-renders when it lands: without this, Settings keeps saying "allow
+    notifications" after the OS has granted them — and, worse, says nothing at
+    all when the user granted them from Android's own settings while the app was
+    in the background. Called on mount and whenever the app returns to the
+    foreground. */
+export async function refreshPermission(): Promise<Permission> {
+  const N = await prepare();
+  if (!N) return 'unsupported';
+  try {
+    cached = permissionOf(await N.getPermissionsAsync());
+  } catch {
+    // Keep the last answer rather than inventing one.
+  }
   return cached;
 }
 
@@ -135,6 +159,54 @@ export function showNotice(notice: Notice): boolean {
     }
   });
   return true;
+}
+
+/** Hand the future-dated notices to the OS, so they arrive with the app closed.
+
+    Android and iOS both keep their own queue of local notifications; this
+    replaces ours with the plan the data currently implies. Replacing matters
+    because a payment's date, the lead time and the ledger all move — a stale
+    reminder for a payment the user already made is worse than no reminder.
+
+    The plan's signature is remembered, so an edit that does not change any
+    reminder costs nothing: tearing the queue down and rebuilding it on every
+    keystroke in a budget would be both wasteful and racy.
+
+    Everything is best-effort. A device that refuses (no permission, a platform
+    limit on pending notifications) leaves the in-app sheet untouched, which is
+    the fallback everywhere else in this file. */
+export async function syncScheduled(plan: ScheduledNotice[], store: KeyValueStore): Promise<number> {
+  const sig = JSON.stringify(plan.map((n) => [n.key, n.at, n.title, n.body]));
+  if (store.get(SCHEDULED_SIG_KEY) === sig) return 0;
+  const N = await prepare();
+  if (!N) return 0;
+
+  for (const id of readSet(store, SCHEDULED_KEY)) {
+    try {
+      await N.cancelScheduledNotificationAsync(id);
+    } catch {
+      // Already gone: the OS dropped it, or it fired.
+    }
+  }
+
+  const ids: string[] = [];
+  const type = N.SchedulableTriggerInputTypes?.DATE ?? 'date';
+  for (const n of plan) {
+    try {
+      const id = await N.scheduleNotificationAsync({
+        content: { title: n.title, body: n.body, data: { key: n.key } },
+        // `as never`: the trigger union is narrow in the typings and wide at
+        // runtime, and the fallback above covers the SDKs that spell it 'date'.
+        trigger: { type, date: new Date(n.at) } as never,
+      });
+      ids.push(id);
+    } catch {
+      // One reminder the OS would not take must not stop the rest.
+    }
+  }
+  writeSet(store, SCHEDULED_KEY, ids);
+  store.set(SCHEDULED_SIG_KEY, sig);
+  return ids.length;
 }
 
 /** Raise every notice that is due and that the OS has not been told about yet.

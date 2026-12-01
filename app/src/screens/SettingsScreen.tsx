@@ -14,7 +14,7 @@
      that admits it is not built.
    - Short numbers and flip-to-hide are real, and persisted. */
 
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useState } from 'react';
 
 
@@ -144,9 +144,11 @@ export function SettingsScreen() {
       <Card>
         <Text style={[s.title, { color: p.text }]}>What to be told about</Text>
         <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
-          {app.canNotify
-            ? 'Notices appear while Allfold is open. There is no server to wake the app in the background, so a notice is raised the next time you open it.'
-            : 'The phone build will raise these as system notifications. On the web build they need your browser’s permission.'}
+          {!app.canNotify
+            ? 'This build cannot show system notifications, so notices appear only inside the app.'
+            : Platform.OS === 'web'
+              ? 'Notices appear while Allfold is open. There is no server to wake the app in the background, so a notice is raised the next time you open it.'
+              : 'A reminder with a date — a payment, a maturity, an ex-dividend day — is scheduled with the phone, so it arrives even when Allfold is closed. A budget turning amber can only be noticed while the app is open.'}
         </Text>
 
         <ToggleRow
@@ -194,15 +196,39 @@ export function SettingsScreen() {
           </>
         ) : null}
 
+        {/* Permission is the one thing the app cannot grant itself. On the web
+            it is the browser's per-site switch; on a phone it is Android's own —
+            and once Android has been told "no", the app may not ask again, so the
+            only way back is the system screen. Saying "blocked" with no way out
+            is what this row exists to avoid. */}
         {app.canNotify && app.notifyPermission !== 'granted' ? (
-          <Notice
-            tone={app.notifyPermission === 'denied' ? 'bad' : 'good'}
-            message={
-              app.notifyPermission === 'denied'
-                ? 'Notifications are blocked for this site. Allow them in your browser’s settings, then reload.'
-                : 'Allow notifications to see these as system notices.'
-            }
-          />
+          <>
+            <Notice
+              tone={app.notifyPermission === 'denied' ? 'bad' : 'good'}
+              message={
+                app.notifyPermission === 'denied'
+                  ? Platform.OS === 'web'
+                    ? 'Notifications are blocked for this site. Allow them in your browser’s settings, then reload.'
+                    : 'Notifications are blocked for Allfold. Turn them on in Settings › Apps › Allfold › Notifications.'
+                  : 'Allow notifications to have these arrive as system notices.'
+              }
+            />
+            <Button
+              variant="ghost"
+              label={app.notifyPermission === 'denied' ? 'Open notification settings' : 'Allow notifications'}
+              onPress={() => {
+                if (app.notifyPermission === 'denied') {
+                  if (Platform.OS === 'web') return;
+                  // Android's app-info screen, then come back: the store re-reads
+                  // the permission on returning to the foreground.
+                  void Linking.openSettings();
+                  return;
+                }
+                void app.askNotifyPermission();
+              }}
+              style={{ marginTop: 10 }}
+            />
+          </>
         ) : null}
       </Card>
 
