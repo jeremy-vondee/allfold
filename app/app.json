@@ -41,6 +41,14 @@
         "projectId": "accc9a13-32a8-4409-aff0-6d198af222be"
       }
     },
-    "owner": "jeremyvondees-team"
+    "owner": "jeremyvondees-team",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/accc9a13-32a8-4409-aff0-6d198af222be",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

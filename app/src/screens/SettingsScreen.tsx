@@ -15,9 +15,8 @@
    - Short numbers and flip-to-hide are real, and persisted. */
 
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import React, { useRef, useState } from 'react';
+import { useState } from 'react';
 
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -284,12 +283,14 @@ export function SettingsScreen() {
           title="Clear all data"
           sub="Removes every wallet, account, holding and entry, leaving an empty app with just your primary currency. This cannot be undone."
           confirmLabel="Yes, clear everything"
+          done="All data cleared"
           onConfirm={app.startEmpty}
         />
         <DangerRow
           title="Reset to demo data"
           sub="Replaces everything on this device with the sample dataset. Your entries are lost, and there is no undo."
           confirmLabel="Yes, replace with the sample"
+          done="Sample data restored"
           onConfirm={app.resetData}
         />
       </Card>
@@ -531,76 +532,7 @@ function DiagnosticsCard() {
           <Button label="Clear log" variant="ghost" onPress={clear} disabled={count === 0} />
         </View>
       </View>
-      <TouchTest />
     </Card>
-  );
-}
-
-/** Drag this box, and it says what the phone delivered.
-
-    A gesture that works in the browser and not on a phone has now cost three
-    rounds of guessing — a responder, then pointer events, then the native
-    gesture system — because there was no way to ask the device what it saw. This
-    is that way. It uses the same mechanism the date wheel and the sheets use, so
-    a box that counts nothing is the phone telling us the fault is above the
-    widget, not in it. */
-function TouchTest() {
-  const { palette: p } = useTheme();
-  const [moves, setMoves] = useState(0);
-  const [travel, setTravel] = useState(0);
-  const [phase, setPhase] = useState<'idle' | 'moving' | 'ended'>('idle');
-  const travelled = useRef(0);
-
-  const pan = React.useMemo(
-    () =>
-      Gesture.Pan()
-        .runOnJS(true)
-        .onBegin(() => {
-          travelled.current = 0;
-          setMoves(0);
-          setTravel(0);
-          setPhase('moving');
-        })
-        .onUpdate((e) => {
-          // `changeY` is in the change event; the update payload carries the
-          // running translation, so the travel is its magnitude.
-          travelled.current = Math.abs(e.translationY) + Math.abs(e.translationX);
-          setMoves((m) => m + 1);
-          setTravel(Math.round(travelled.current));
-        })
-        .onEnd(() => setPhase('ended')),
-    [],
-  );
-
-  return (
-    <View style={s.touchTest}>
-      <Text style={[s.title, { color: p.text }]}>Touch test</Text>
-      <Text style={[s.sub, { color: p.text2 }]}>
-        Drag the box below. It counts what the phone hands the app.
-      </Text>
-      <GestureDetector gesture={pan}>
-        <View
-          style={[
-            s.touchPad,
-            {
-              borderColor: moves ? p.accent : p.border,
-              backgroundColor: moves ? p.accentSoft : p.surface2,
-            },
-          ]}
-        >
-          <Text style={[s.touchPadText, { color: moves ? p.accent : p.text3 }]}>
-            {moves === 0
-              ? 'Drag here'
-              : `${moves} ${moves === 1 ? 'move' : 'moves'} · ${travel}px${phase === 'ended' ? ' · ended' : ''}`}
-          </Text>
-        </View>
-      </GestureDetector>
-      <Text style={[s.sub, { color: p.text3 }]}>
-        {moves === 0
-          ? 'Still zero after a drag means the phone is not delivering gestures at all.'
-          : 'Gestures are reaching the app.'}
-      </Text>
-    </View>
   );
 }
 
@@ -657,14 +589,20 @@ function DangerRow({
   title,
   sub,
   confirmLabel,
+  done,
   onConfirm,
 }: {
   title: string;
   sub: string;
   confirmLabel: string;
+  /** Said in a toast once it has worked. An empty ledger and a sample dataset
+      both leave a screen that looks much the same as before, so the action
+      needs a word of confirmation of its own. */
+  done: string;
   onConfirm: () => boolean;
 }) {
   const { palette: p } = useTheme();
+  const { showToast } = useApp();
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -689,7 +627,9 @@ function DangerRow({
             variant="danger"
             onPress={() => {
               setConfirming(false);
-              setFailed(!onConfirm());
+              const ok = onConfirm();
+              setFailed(!ok);
+              if (ok) showToast(done);
             }}
           />
           <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
@@ -719,15 +659,6 @@ function DangerRow({
 }
 
 const s = StyleSheet.create({
-  touchTest: { gap: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'transparent' },
-  touchPad: {
-    height: 96,
-    borderWidth: 1,
-    borderRadius: metric.radiusSm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  touchPadText: { fontSize: type.small, fontFamily: 'Satoshi_700Bold' },
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   title: { fontSize: 14, fontFamily: font.bold },

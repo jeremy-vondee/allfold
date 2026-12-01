@@ -175,7 +175,7 @@ export function InvestScreen() {
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
-        <HeroLabel>PORTFOLIO VALUE</HeroLabel>
+        <HeroLabel small>PORTFOLIO VALUE</HeroLabel>
         <HeroAmount text={heroStr(value, app.displayCurrency)} />
         <HeroRow
           cells={[

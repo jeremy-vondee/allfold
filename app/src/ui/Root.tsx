@@ -18,7 +18,7 @@ import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { useTheme } from './ThemeProvider';
 import { Screen, TabBar } from './shell';
 import { ScreenFade } from './motion';
-import { SaveErrorBanner, WipedBanner } from './components';
+import { SaveErrorBanner, Toast, WipedBanner } from './components';
 import { FlipSheet } from './FlipSheet';
 import { NoticeSheet } from './NoticeSheet';
 import { useNav, type Tab } from '../state/nav';
@@ -219,6 +219,9 @@ export function Root() {
           </ScreenFade>
         </Screen>
         <TabBar onAdd={() => push({ name: 'add', id: '' })} />
+        {/* A confirmation of something that has no visible result, over the bar
+            and under any sheet. */}
+        <Toast />
         {modal}
         {/* Two reminders of the app's own, drawn over everything the tab bar
             covers. A flip explains itself once (the figures are hidden and the

@@ -12,7 +12,8 @@
     "preview": "node scripts/preview.mjs 12000",
     "preview:serve": "python3 watch.py 12000",
     "preview:once": "python3 serve.py 12000",
-    "preview:dev": "EXPO_NO_TYPESCRIPT_SETUP=1 expo start --web --port 12001"
+    "preview:dev": "EXPO_NO_TYPESCRIPT_SETUP=1 expo start --web --port 12001",
+    "update": "npx --yes eas-cli@latest update --branch preview --auto"
   },
   "dependencies": {
     "expo": "~58.1.0",
@@ -20,6 +21,7 @@
     "expo-notifications": "~58.1.10",
     "expo-sensors": "~58.0.5",
     "expo-sqlite": "^58.0.18",
+    "expo-updates": "~58.0.23",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",

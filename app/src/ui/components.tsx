@@ -100,8 +100,8 @@ export function HeroAmount({
   return <Figure text={text} style={[s.heroBig, { fontSize: size, color }]} />;
 }
 
-export function HeroLabel({ children }: { children: React.ReactNode }) {
-  return <Text style={s.heroLabel}>{children}</Text>;
+export function HeroLabel({ children, small }: { children: React.ReactNode; small?: boolean }) {
+  return <Text style={[s.heroLabel, small ? s.heroLabelSmall : null]}>{children}</Text>;
 }
 
 /** The row of figures under a hero total. */
@@ -560,6 +560,57 @@ export function SaveErrorBanner() {
   );
 }
 
+/** A short confirmation, for an action that has no visible result.
+
+    Clearing the ledger leaves an empty screen, which is indistinguishable from
+    a tap that did nothing — and the row that did it has already collapsed back
+    to its resting state by the time the user looks up. The toast is the only
+    "that worked" the screen can give without moving the user. It sits above the
+    tab bar, takes no taps (`pointerEvents: none`), and clears itself; it is not
+    an acknowledgement the user has to dismiss.
+
+    One host, raised from the store (`showToast`), so any screen can say
+    something happened without each one growing its own banner. */
+export function Toast() {
+  const { palette: p } = useTheme();
+  const { toast } = useApp();
+  const reduce = useReducedMotion();
+  const [shown, setShown] = useState<string | null>(null);
+  const fade = React.useRef(new Animated.Value(0)).current;
+
+  React.useEffect(() => {
+    if (toast) {
+      setShown(toast);
+      Animated.timing(fade, { toValue: 1, duration: reduce ? 0 : 160, useNativeDriver: false }).start();
+    } else {
+      Animated.timing(fade, { toValue: 0, duration: reduce ? 0 : 180, useNativeDriver: false }).start(({ finished }) => {
+        // Only clear the text once it has faded, so the message does not vanish
+        // from under the fade.
+        if (finished) setShown(null);
+      });
+    }
+  }, [toast, fade, reduce]);
+
+  if (!shown) return null;
+  return (
+    <View pointerEvents="none" style={s.toastHost}>
+      <Animated.View
+        accessibilityRole="alert"
+        style={[
+          s.toast,
+          {
+            backgroundColor: p.text,
+            opacity: fade,
+            transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+          },
+        ]}
+      >
+        <Text style={[s.toastText, { color: p.bg }]}>{shown}</Text>
+      </Animated.View>
+    </View>
+  );
+}
+
 /** Said once, after the app has erased the ledger because of repeated wrong
     passphrases.
 
@@ -609,6 +660,7 @@ const s = StyleSheet.create({
   },
   heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2, ...tabular },
   heroLabel: { color: 'rgba(255,255,255,.8)', fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
+  heroLabelSmall: { fontSize: type.tiny, letterSpacing: 0.6, opacity: 0.9 },
   heroRow: { flexDirection: 'row', gap: 12, marginTop: 18 },
   heroCell: { flex: 1, minWidth: 0 },
   heroCellLabel: { color: 'rgba(255,255,255,.75)', fontSize: type.label, fontFamily: font.bold },
@@ -672,6 +724,16 @@ const s = StyleSheet.create({
      keeps the wrapper the width of the text, not the row. */
   blurFigure: { filter: 'blur(9px)' },
   blurChart: { filter: 'blur(11px)' },
+  toastHost: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: metric.tabbar + 16,
+    alignItems: 'center',
+    paddingHorizontal: metric.pad,
+  },
+  toast: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, maxWidth: '100%' },
+  toastText: { fontSize: type.small, fontFamily: font.bold, textAlign: 'center' },
   saveBanner: {
     borderWidth: 1,
     borderRadius: metric.radius,

@@ -78,6 +78,10 @@ import {
 /** The currencies the demo data actually uses, so the app opens on real figures. */
 const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
 
+/** How long a confirmation stays up. Long enough to read a short sentence,
+    short enough that it is gone before it becomes furniture. */
+const TOAST_MS = 2600;
+
 /** The keys persisted between launches. Prefixed so they do not collide with
     anything else on the origin. */
 const K = {
@@ -183,6 +187,12 @@ interface AppState {
   /** Start a fresh, empty ledger. Returns false when the write was refused, so
       the caller can say the ledger was not replaced. */
   startEmpty: () => boolean;
+
+  /** A short confirmation to show over the tab bar, or null. Raised by an
+      action whose only result is the absence of something (a cleared ledger),
+      cleared by its own timer. See `Toast` in ui/components.tsx. */
+  toast: string | null;
+  showToast: (message: string) => void;
 
   /** The reason a change could not be written to the device, or null. Set only
       when the write itself failed (a full quota, a read-only store), never for an
@@ -405,6 +415,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // the sample is what they left behind.
   const [lostData, setLostData] = useState(initial.lost);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [rates, setRates] = useState<Rates>(() => seedRates());
   const [loadingRates, setLoadingRates] = useState(true);
@@ -875,6 +887,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     });
   };
 
+  /** One toast at a time, replaced by the next, gone after it has been read. */
+  const showToast = (message: string) => {
+    setToast(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+  };
+
   const value: AppState = {
     data,
     rates,
@@ -913,6 +932,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       setDemoDismissed(true);
       kv.set(K.demoDismissed, '1');
     },
+    toast,
+    showToast,
+
     startEmpty: () => {
       // The sample is replaced by a valid empty ledger and written straight
       // back, so it cannot reappear on the next load (see store.parseStored).

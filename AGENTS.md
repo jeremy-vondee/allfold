@@ -87,6 +87,7 @@ Run everything from `app/` unless stated otherwise.
 | `npm run preview:serve` | Serves `dist/` on 12000 with the server watchdog only — no rebuild-on-change. |
 | `npm run preview:once` | Serves `dist/` on 12000 via `serve.py` alone, no watchdog. |
 | `npm run preview:dev` | Expo dev server on 12001 for work-in-progress (hot reload, dev bundle). |
+| `npm run update` | Publish a JS-only change to the installed APK over the air (EAS Update, `preview` channel). No build is spent. See "Over-the-air updates". |
 | `node scripts/gen-currencies.mjs` | Regenerates `src/data/currencyMeta.ts`. |
 
 
@@ -176,6 +177,38 @@ Serve the built app with `npm run preview` (`app/serve.py`), never plain
 which then keeps loading an old JS bundle after `npm run build:web` — a change
 appears not to land when it is really just cached. `serve.py` sends `no-store`,
 so a reload always picks up the current bundle.
+
+## Over-the-air updates — how a fix reaches the phone without a build
+
+The free EAS plan allows **15 Android builds a month**, which is not enough for
+a loop this fast. **EAS Update is the answer, and it is on the same free plan**
+(1,000 monthly active users; this app has one). Once an APK carries
+`expo-updates`, any change that is *only* JavaScript ships straight to the
+installed app: `npm run update` (which is `eas update --branch preview --auto`)
+publishes the current bundle to the `preview` channel, and the app fetches it on
+next launch. No build, no quota, no reinstall.
+
+What that needs, all of it already in place:
+
+- `expo-updates` in `app/package.json`.
+- `app.json`: `updates.url` (`https://u.expo.dev/<projectId>`),
+  `updates.checkAutomatically: "ON_LOAD"`, and
+  `runtimeVersion: { policy: "appVersion" }`.
+- `eas.json`: a `channel` per build profile (`preview` → `preview`).
+
+**A build is only needed when native code changes** — a new native module, a
+permission, an icon, a config plugin. Everything in `src/` alone is an update.
+
+**The trap: `runtimeVersion` follows the app version.** Under the
+`appVersion` policy an update only applies to an APK built from the same
+`version`. So do **not** bump `version` for a JS-only change — bump it for a
+native change, build once, and keep the version steady while updating on top.
+Bumping it silently cuts every installed copy off from the update stream, which
+looks exactly like "the fix did not arrive".
+
+`updates.checkAutomatically: ON_LOAD` means the new bundle arrives on the *next*
+launch after a publish, not mid-session. `fallbackToCacheTimeout: 0` keeps a
+cold start instant instead of waiting on the network for an update.
 
 ## Repo layout
 
@@ -1447,10 +1480,11 @@ These have all bitten. Each cost real debugging time.
   `tests/wheel.test.mjs` fail if they do.
   The lesson underneath is worth more than the API: a browser test proves the
   *arithmetic*, never the *delivery*. Both failures looked like a broken wheel
-  and were a gesture that never arrived. Settings › DIAGNOSTICS now carries a
-  **Touch test** box — the same RNGH pan — so the next time a gesture "does
-  nothing", the device can be asked directly whether it is delivering anything
-  at all, instead of a fourth mechanism being guessed at.
+  and were a gesture that never arrived. The **Touch test** box that used to sit
+  in Settings › DIAGNOSTICS — an RNGH pan that counted what the phone delivered —
+  served its purpose and has been removed at the product owner's request; if a
+  gesture ever "does nothing" again, the diagnosis starts from the fact that
+  RNGH delivery is the suspect, not the arithmetic.
 - **A sheet drags by its header, and its body scrolls.** The header pan is the
   dismiss affordance whatever the form's scroll position, and the body keeps its
   own scroll — a drag that started on the form fought the form's scrolling,
@@ -1906,6 +1940,15 @@ Consequences built to:
   `ClosedTermCard` now stands in its place: REDEEMED with the day, or ROLLED OVER
   with a way into the term that carries the money on. A card that disappears
   after a money-moving action reads as a failed tap.
+- **An action whose only result is an absence needs a word.** Clearing the
+  ledger leaves a screen that looks like a tap that did nothing, and the row
+  that did it has already collapsed back to its resting state. `Toast`
+  (`ui/components.tsx`) is raised from the store (`showToast`) and drawn once in
+  `Root`, over the tab bar and above any sheet, so any screen can say something
+  happened without growing its own banner. It takes no taps
+  (`pointerEvents: none`) and clears itself after `TOAST_MS` (2600) — a
+  confirmation that needs dismissing is a dialog. Clearing and resetting to the
+  sample both raise one.
 - **A confirmation's buttons stack; they do not share a row.** "Yes, clear
   everything" is a full sentence, and half a card's width is not enough for it:
   the label overflowed its button and ran past the border, which is what "the
@@ -2012,7 +2055,11 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   pan. Three numbers are part of the same feel: `WHEEL_DRAG` (1.6) turns the drum
   faster than the finger, the fling projects 120 ms rather than 50, and
   `BAND_AIR` (6) makes the band taller than its row so the value sits in space
-  rather than against the rules. Two rules the copies obey: **a column only
+  rather than against the rules. **The settle is a snappy spring
+  (friction 30, tension 500), not a floaty one**: at the old 9/120 the drum
+  glided for about half a second after the finger had gone, which was reported
+  as the wheel being "played in slow motion". Measured, the column now comes to
+  rest ~170 ms after the release. Two rules the copies obey: **a column only
   repeats when it is long enough to need to** (`n >= rows * 2` — three copies of
   a two-year span showed "2026 2025 2026" in a compact window), and **a turn that
   lands on a row the field refuses parks the drum on the nearest allowed row**

@@ -1196,7 +1196,12 @@ function Wheel<T extends number>({
     };
     resting.current = target;
     if (animate) {
-      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 9, tension: 120 }).start(
+      // A snappy spring, not a floaty one. At friction 9 / tension 120 the drum
+      // glided to its row over about half a second, which read as the wheel
+      // being played in slow motion — the finger had gone and the column was
+      // still travelling. 30 / 500 settles in roughly a sixth of a second, which
+      // is what a picker feels like when it is following the thumb.
+      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 30, tension: 500 }).start(
         ({ finished }) => {
           if (finished) settle();
         },
