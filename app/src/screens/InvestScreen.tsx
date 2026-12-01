@@ -22,6 +22,7 @@ import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, CappedList, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
+import { Button, Choice, Sheet, TextField } from '../ui/forms';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { termListRows } from '../logic/mature';
@@ -29,7 +30,8 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
-  holdingValue, holdingsByKind, investPrerequisite, pctChange, performanceSeries, pieSlicesForWallet, portfolioCost,
+  holdingValue, holdingsByKind, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
+  portfolioCost, seriesWindow, type PerfCustom, type PerfRange,
   portfolioDayChange, portfolioDayChangePct, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
@@ -121,9 +123,19 @@ export function InvestScreen() {
   // line (value − cost) was tried first and starts at nothing, which flattens the
   // whole curve against the final spike; the value pair shows both what was
   // invested and what it became. See performanceSeries.
-  const series = performanceSeries(data);
+  // The window the curve is drawn over. `MAX` is every recorded change; the
+  // named spans and a custom count trim it from the left, keeping the value the
+  // portfolio held on the day the window opened so the line does not begin with a
+  // gap it never had.
+  const [range, setRange] = useState<PerfRange>('MAX');
+  const [custom, setCustom] = useState<PerfCustom>({ count: 6, unit: 'm' });
+  const [customOpen, setCustomOpen] = useState(false);
+  const [countText, setCountText] = useState('6');
+  const [unit, setUnit] = useState<PerfCustom['unit']>('m');
+  const series = seriesWindow(performanceSeries(data), perfWindowStart(range, data.today, custom));
   const curve = series.map((pt) => pt.value);
   const costCurve = series.map((pt) => pt.cost);
+  const customLabel = `${custom.count}${custom.unit.toUpperCase()}`;
 
   // What the freshness line should say. An error leads only when there is no
   // usable batch: a rejected key or a rate-limited feed otherwise looks exactly
@@ -242,6 +254,30 @@ export function InvestScreen() {
                   {up ? '+' : ''}{figure(pl, app.displayCurrency, ROW_ROOM)}
                 </Text>
               </MaybeHidden>
+            </View>
+            <View style={s.rangeRow}>
+              <View style={{ flex: 1 }}>
+                <Choice
+                  options={[
+                    { value: '1D' as PerfRange, label: '1D' },
+                    { value: '1W' as PerfRange, label: '1W' },
+                    { value: '1M' as PerfRange, label: '1M' },
+                    { value: '1Y' as PerfRange, label: '1Y' },
+                    { value: 'MAX' as PerfRange, label: 'MAX' },
+                    ...(range === 'CUSTOM' ? [{ value: 'CUSTOM' as PerfRange, label: customLabel }] : []),
+                  ]}
+                  value={range}
+                  onChange={setRange}
+                />
+              </View>
+              <Pressable
+                onPress={() => setCustomOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Choose a custom period"
+                style={[s.rangeGear, { borderColor: range === 'CUSTOM' ? p.accent : p.border }]}
+              >
+                <Text style={{ color: range === 'CUSTOM' ? p.accent : p.text2, fontSize: 16 }}>⚙</Text>
+              </Pressable>
             </View>
             <Sparkline points={curve} compare={costCurve} />
             <View style={s.perfLegend}>
@@ -426,6 +462,42 @@ export function InvestScreen() {
           );
         })}
       </Card>
+
+      {customOpen ? (
+        <Sheet
+          title="Your own period"
+          subtitle="How far back the performance curve reaches."
+          onClose={() => setCustomOpen(false)}
+        >
+          <TextField
+            value={countText}
+            onChangeText={setCountText}
+            keyboardType="number-pad"
+            placeholder="6"
+            autoFocus
+          />
+          <Choice
+            options={[
+              { value: 'd' as PerfCustom['unit'], label: 'Days' },
+              { value: 'w' as PerfCustom['unit'], label: 'Weeks' },
+              { value: 'm' as PerfCustom['unit'], label: 'Months' },
+              { value: 'y' as PerfCustom['unit'], label: 'Years' },
+            ]}
+            value={unit}
+            onChange={setUnit}
+          />
+          <Button
+            label="Use this period"
+            onPress={() => {
+              const count = Math.max(1, Math.min(10_000, Math.floor(Number(countText) || 1)));
+              setCustom({ count, unit });
+              setCountText(String(count));
+              setRange('CUSTOM');
+              setCustomOpen(false);
+            }}
+          />
+        </Sheet>
+      ) : null}
     </PullToRefresh>
   );
 }
@@ -474,6 +546,15 @@ const s = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   note: { fontSize: type.tiny, marginTop: 8 },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, marginBottom: 4 },
+  rangeGear: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 12 },
   heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 12 },

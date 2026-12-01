@@ -1571,13 +1571,17 @@ These have all bitten. Each cost real debugging time.
   **`expo-sensors` is imported lazily and only while the setting is on**, so a
   build whose sensor module cannot load still opens for everyone who has not
   asked for it — the lesson of the background task that killed start-up.
-- **Turning the phone back over does not un-hide the figures, and that is
-  deliberate.** The explanation is read after the phone is picked up; restoring
-  on face-up would dismiss the sheet before anyone could read it. The sheet
-  (`ui/FlipSheet.tsx`) says what happened, says the eye at the top right shows
-  them again, and offers *Show my figures* — `AppState.showFigures`, which is a
-  separate verb from `toggleHidden` because a switch is the wrong sentence here.
-  The sheet only opens for a flip that actually hid something.
+- **Turning the phone back over brings the figures back — always.** The flip
+  that hid them is the flip that shows them, whether or not the explanation is
+  still up. This replaced the earlier rule that a face-up only restored while
+  the sheet was up: the sheet is read *after* the phone is picked up, so in
+  practice the first face-up dismissed it and every later flip left the figures
+  covered with nothing to say why. `hiddenByFlipRef` is what keeps the two
+  causes apart — a hide the user made themselves (`toggleHidden`, *Show my
+  figures*, *Keep them hidden*) clears it, so turning the phone over leaves that
+  hide alone. Sampling is 100 ms with three agreeing readings (300 ms), not
+  200 ms, because the fold-in delay is the whole of what the user feels. The
+  sheet (`ui/FlipSheet.tsx`) only opens for a flip that actually hid something.
 - **A phone has no system notification, so the reminder sheet is where a notice
   is seen.** `logic/notify.ts` still decides what is due; `AppState` now keeps
   the unacknowledged ones in `notices` and `ui/NoticeSheet.tsx` lists them, over
@@ -1765,6 +1769,17 @@ Consequences built to:
   to say what it was, and it read as if it belonged to the chip; do not put an
   unlabelled figure back in that header. The header is the toggle and nothing
   else.
+- **The performance card has a period, and the period trims the curve honestly.**
+  A row of chips — 1D · 1W · 1M · 1Y · MAX — with a gear beside them for a custom
+  count of days, weeks, months or years. `perfWindowStart` turns a chip (or the
+  custom count, clamped to 1…10,000) into the window's first day, and
+  `seriesWindow` trims the series to it **keeping the point immediately before the
+  window as the window's own first point** — the series is step-wise, so that is
+  where the line actually was on the day the window opened, and without it the
+  curve would begin at the first trade inside the window and draw a gap the
+  portfolio never had. `MAX` is the whole history and is the default, so nothing
+  is hidden until the user asks. Both helpers are pure and tested in
+  `tests/finance.test.mjs`.
 - **The performance curve is reconstructed, never invented.** The free feed
   returns a price *now*, never a series, so there is no price history to plot.
   `performanceSeries` in `finance.ts` rebuilds one from what the app did record:
@@ -1890,6 +1905,14 @@ Consequences built to:
   `ClosedTermCard` now stands in its place: REDEEMED with the day, or ROLLED OVER
   with a way into the term that carries the money on. A card that disappears
   after a money-moving action reads as a failed tap.
+- **An outline carries the colour of the thing it does.** `dangerOutline` is the
+  way out (a red border and red ink on the surface); `posOutline` is its mirror
+  for an action that continues the money rather than ending it — *Roll over* on a
+  matured term, beside the primary *Cash out*. A `ghost` button beside a primary
+  reads as a second, lesser action and hides what the action means.
+- **"Cash out" is the word for redeeming a term, not "Redeem to account".** The
+  user asked for a shorter, plainer word; the money lands in the account as cash,
+  which is exactly what the button does. The confirm button says the same.
 - **Cancel is a red outline, not a red fill.** `Button`'s `dangerOutline`
   variant fills with the surface and colours only the border and the ink, so the
   way out reads as the way out rather than as a second destructive action. It is

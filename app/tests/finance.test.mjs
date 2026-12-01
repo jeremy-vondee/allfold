@@ -15,6 +15,8 @@ import {
   CUSTOM_MAX,
   UNCLASSIFIED_SECTOR,
   accountById,
+  perfWindowStart,
+  seriesWindow,
   accountValue,
   accountValues,
   activeCurrencies,
@@ -1338,4 +1340,50 @@ test('an account splits its holdings into live and closed terms', () => {
 test('a holding that is not a term is never closed', () => {
   const share = { id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'A', name: 'A', qty: 1, avg: 1, price: 1, currency: 'GBP' };
   assert.deepEqual(splitClosedHoldings([share]).closed, [], 'a share has no term and cannot be closed');
+});
+
+test('perfWindowStart counts back from today, and MAX covers everything', () => {
+  const today = new Date(2026, 10, 15); // 15 November 2026
+  assert.equal(perfWindowStart('1D', today), '2026-11-14');
+  assert.equal(perfWindowStart('1W', today), '2026-11-08');
+  assert.equal(perfWindowStart('1M', today), '2026-10-16');
+  assert.equal(perfWindowStart('1Y', today), '2025-11-15');
+  assert.equal(perfWindowStart('MAX', today), null);
+});
+
+test('perfWindowStart takes a custom count, clamped', () => {
+  const today = new Date(2026, 10, 15);
+  assert.equal(perfWindowStart('CUSTOM', today, { count: 3, unit: 'd' }), '2026-11-12');
+  assert.equal(perfWindowStart('CUSTOM', today, { count: 2, unit: 'w' }), '2026-11-01');
+  assert.equal(perfWindowStart('CUSTOM', today, { count: 6, unit: 'm' }), '2026-05-19');
+  assert.equal(perfWindowStart('CUSTOM', today, { count: 0, unit: 'd' }), '2026-11-14');
+  assert.equal(perfWindowStart('CUSTOM', today, { count: -5, unit: 'd' }), '2026-11-14');
+  // MAX still means everything, whatever a leftover custom count says.
+  assert.equal(perfWindowStart('MAX', today, { count: 3, unit: 'd' }), null);
+});
+
+test('seriesWindow keeps the day before the window as its first point', () => {
+  const series = [
+    { date: '2026-01-01', value: 100, cost: 90 },
+    { date: '2026-03-01', value: 140, cost: 110 },
+    { date: '2026-06-01', value: 180, cost: 120 },
+  ];
+  const w = seriesWindow(series, '2026-04-01');
+  assert.deepEqual(w, [
+    { date: '2026-04-01', value: 140, cost: 110 },
+    { date: '2026-06-01', value: 180, cost: 120 },
+  ]);
+});
+
+test('seriesWindow keeps points inside and after the window, and MAX keeps all', () => {
+  const series = [{ date: '2026-06-01', value: 1, cost: 1 }];
+  assert.deepEqual(seriesWindow(series, '2026-01-01'), series);
+  assert.deepEqual(seriesWindow(series, null), series);
+});
+
+test('seriesWindow carries the last point before the window in as its first', () => {
+  const series = [{ date: '2026-06-01', value: 1, cost: 1 }];
+  assert.deepEqual(seriesWindow(series, '2026-01-01'), series);
+  // The value held flat from June, so a July window opens holding it.
+  assert.deepEqual(seriesWindow(series, '2026-07-01'), [{ date: '2026-07-01', value: 1, cost: 1 }]);
 });

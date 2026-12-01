@@ -341,6 +341,9 @@ interface AppState {
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
   hidden: boolean;
   toggleHidden: () => void;
+  /** Keep the figures hidden as a deliberate choice, so turning the phone over
+      no longer undoes it. The "Keep them hidden" button on the flip sheet. */
+  keepHidden: () => void;
   /** Un-blur, for the sheet that explains a flip. Separate from `toggleHidden`
       because that one is a switch: the sheet says "show them again", and a
       switch that flipped them back on would be a different sentence. */
@@ -773,11 +776,12 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         setHidden(true);
         setFlipNotice('hidden');
       },
-      /* Turned back over while the explanation is still up: the figures come
-         back and the sheet says so, rather than sitting there describing a state
-         that no longer holds. Deliberately only while the sheet is up — after it
-         has been dismissed, face up is just the phone in your hand, and the eye
-         in the bar is the deliberate way back. */
+      /* Turned back over: whatever the flip hid comes back, and the sheet says
+         so rather than sitting there describing a state that no longer holds.
+         This holds after the explanation has been dismissed too — a flip the
+         user made should be undone by the opposite flip, or the gesture works
+         once and then leaves them hunting for the eye. Only a hide the user made
+         themselves survives turning the phone over. */
       onFaceUp: () => {
         if (!hiddenByFlipRef.current) return;
         hiddenByFlipRef.current = false;
@@ -1061,16 +1065,25 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     },
 
     hidden,
-    toggleHidden: () => setHidden((h) => !h),
-    showFigures: () => setHidden(false),
+    toggleHidden: () => {
+      // The user hid or showed them by hand, so the flip no longer owns the
+      // state and turning the phone over must leave it alone.
+      hiddenByFlipRef.current = false;
+      setHidden((h) => !h);
+    },
+    keepHidden: () => {
+      hiddenByFlipRef.current = false;
+      setHidden(true);
+    },
+    showFigures: () => {
+      hiddenByFlipRef.current = false;
+      setHidden(false);
+    },
     flipNotice,
     /* Dismissing the explanation makes its hide a deliberate one: after
        "Figures hidden" the figures stay hidden when the phone is picked up,
        which is what that button promised. */
-    dismissFlipNotice: () => {
-      if (flipNoticeRef.current === 'hidden') hiddenByFlipRef.current = false;
-      setFlipNotice(false);
-    },
+    dismissFlipNotice: () => setFlipNotice(false),
     notices,
     dismissNotices: () => {
       const fired = readFired(kv);

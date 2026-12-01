@@ -10,9 +10,10 @@
    the phone in your hand, and leaving a sheet that describes a state which no
    longer holds is how a screen ends up contradicting itself.
 
-   Once the sheet has been dismissed, face up does **not** bring the figures
-   back: by then the phone is simply in your hand, and the eye in the app bar is
-   the deliberate way back. The sheet names it. */
+   Turning the phone back over shows them again, whether or not the sheet is
+   still up: the flip that hid them is the flip that shows them. A hide the user
+   made themselves — the eye, or the button — is left alone, because that was
+   not the flip's doing. */
 
 import { StyleSheet, View } from 'react-native';
 
@@ -61,7 +62,7 @@ export function FlipSheet({ mode, onClose }: { mode: 'hidden' | 'shown'; onClose
           changed — the figures are only covered.
         </Text>
         <Text style={[s.para, { color: p.text2 }]}>
-          They stay hidden when you turn the phone back over. Show them again with the eye at the
+          Turn the phone back over and they come back. You can also show them with the eye at the
           top right of any screen, or the button below.
         </Text>
         <Text style={[s.para, { color: p.text3 }]}>
@@ -75,7 +76,15 @@ export function FlipSheet({ mode, onClose }: { mode: 'hidden' | 'shown'; onClose
           onClose();
         }}
       />
-      <Button label="Keep them hidden" variant="ghost" onPress={onClose} />
+      <Button
+        label="Keep them hidden"
+        variant="ghost"
+        onPress={() => {
+          // A deliberate hide: turning the phone over must not undo it.
+          app.keepHidden();
+          onClose();
+        }}
+      />
     </Sheet>
   );
 }

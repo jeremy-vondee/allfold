@@ -21,7 +21,9 @@ export function watchFlip({ onFaceDown, onFaceUp }: { onFaceDown: () => void; on
   import('expo-sensors')
     .then(({ Accelerometer }) => {
       if (cancelled) return;
-      Accelerometer.setUpdateInterval(200);
+      // 100ms, not 200: three agreeing readings are the whole fold-in, so the
+      // figures follow the finger rather than arriving half a second after it.
+      Accelerometer.setUpdateInterval(100);
       const readings: number[] = [];
       let facing: 'down' | 'up' | null = null;
       const sub = Accelerometer.addListener(({ z }) => {

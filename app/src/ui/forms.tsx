@@ -838,6 +838,16 @@ const COMPACT_ROW = 28;
     be placed from the row height rather than a hard-coded offset. */
 const WHEEL_LABEL_H = 20;
 
+/** How far the chosen row's band reaches above and below the row itself. The
+    value sat hard against the two rules, which read as a field rather than as
+    the row under a picker's line; the band now gives it room to breathe. */
+const BAND_AIR = 6;
+
+/** How far the drum turns per pixel of finger. 1:1 means a row costs 34px of
+    drag, which felt slow on a phone — the column has to be walked rather than
+    turned. A little over one-to-one turns it at the speed the finger expects. */
+const WHEEL_DRAG = 1.6;
+
 /** Month names for the middle wheel, short enough to sit in a narrow column. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -992,7 +1002,12 @@ export function DateField({
               pointerEvents="none"
               style={[
                 s.wheelBand,
-                { borderColor: p.accent, top: Math.floor(rows / 2) * rowH + WHEEL_LABEL_H, height: rowH },
+                {
+                  borderColor: p.accent,
+                  backgroundColor: p.accentSoft,
+                  top: Math.floor(rows / 2) * rowH + WHEEL_LABEL_H - BAND_AIR,
+                  height: rowH + BAND_AIR * 2,
+                },
               ]}
             />
             <Wheel
@@ -1089,7 +1104,19 @@ function Wheel<T extends number>({
 }) {
   const { palette: p } = useTheme();
   const half = Math.floor(rows / 2);
-  const index = Math.max(0, items.findIndex((i) => i.value === selected));
+  const base = Math.max(0, items.findIndex((i) => i.value === selected));
+
+  /* Three copies of the column, with the middle one in view.
+
+     A month wheel that stops at December has to be dragged all the way back to
+     January, and a day wheel that stops at 31 has to be dragged back to the 1st —
+     neither is how a wheel works. With the copies, January follows December and
+     1 follows 31 in either direction. The copies are identical, so once a turn
+     settles the drum is quietly re-centred on the middle copy: a row and its copy
+     are the same pixels in the same place, so the jump cannot be seen. */
+  const n = items.length;
+  const looped = [...items, ...items, ...items];
+  const index = base + n;
 
   /** Where the column sits, in pixels: 0 puts the first row under the band, and
       `i * rowH` puts row `i` there. One value drives the strip's offset and every
@@ -1099,8 +1126,8 @@ function Wheel<T extends number>({
 
   // The gesture handlers are created once, so they read the current props from a
   // ref rather than closing over the first render's.
-  const live = useRef({ items, rowH, selected, isAllowed, onSelect });
-  live.current = { items, rowH, selected, isAllowed, onSelect };
+  const live = useRef({ items: looped, rowH, selected, isAllowed, onSelect, n });
+  live.current = { items: looped, rowH, selected, isAllowed, onSelect, n };
 
   const clampY = (y: number) => {
     const { rowH: h, items: list } = live.current;
@@ -1111,14 +1138,24 @@ function Wheel<T extends number>({
       forbids is not committed — the column still rests on it, so the wheel does
       not fight the finger, but the date does not change. */
   const rest = (y: number, animate: boolean) => {
-    const { rowH: h, items: list, selected: sel, isAllowed: allowed, onSelect: pick } = live.current;
+    const { rowH: h, items: list, selected: sel, isAllowed: allowed, onSelect: pick, n: count } = live.current;
     const i = wheelSnapIndex(y, h, list.length);
     const target = i * h;
+    // The same row in the middle copy, which is where the drum is left to rest.
+    const centre = (i % Math.max(count, 1)) + count;
+    const settle = () => {
+      resting.current = centre * h;
+      scroll.setValue(centre * h);
+    };
     resting.current = target;
     if (animate) {
-      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 9, tension: 120 }).start();
+      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 9, tension: 120 }).start(
+        ({ finished }) => {
+          if (finished) settle();
+        },
+      );
     } else {
-      scroll.setValue(target);
+      settle();
     }
     const item = list[i];
     if (item && (!allowed || allowed(item.value)) && item.value !== sel) pick(item.value);
@@ -1154,17 +1191,17 @@ function Wheel<T extends number>({
     const d = drag.current;
     if (!d) return;
     if (Math.abs(pageY - d.startY) > 4) dragged.current = true;
-    scroll.setValue(clampY(d.from - (pageY - d.startY)));
+    scroll.setValue(clampY(d.from - (pageY - d.startY) * WHEEL_DRAG));
   };
   const endDrag = (pageY: number | null, vy: number) => {
     const d = drag.current;
     drag.current = null;
     nestedTouch = false;
     if (!d) return;
-    const travel = pageY === null ? 0 : d.from - (pageY - d.startY);
-    // `vy` is pixels per second; project 50ms of it so a flick carries on a
-    // little rather than stopping dead where the finger lifted.
-    rest(clampY(travel + vy * 0.05), true);
+    const travel = pageY === null ? d.from : d.from - (pageY - d.startY) * WHEEL_DRAG;
+    // `vy` is pixels per second; project 120ms of it so a flick carries on the
+    // way a wheel should rather than stopping dead where the finger lifted.
+    rest(clampY(travel + vy * 0.12), true);
   };
 
   /** Set by a move, so the row's own `Pressable` can tell a drag from a tap. A
@@ -1198,11 +1235,13 @@ function Wheel<T extends number>({
   // scroll: there is no scroller to have measured, so there is nothing that can
   // arrive before the rows exist — the fault that left a native wheel showing
   // its first row while the field read the fifteenth.
+  // Re-centre when the column's length changes (a month with a different number
+  // of days, a year span that moved), because the middle copy has moved with it.
   React.useEffect(() => {
     scroll.setValue(index * rowH);
     resting.current = index * rowH;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [n, rowH]);
 
   return (
     <View style={{ flex }}>
@@ -1223,7 +1262,7 @@ function Wheel<T extends number>({
         <Animated.View
           style={{ transform: [{ translateY: Animated.add(half * rowH, Animated.multiply(scroll, -1)) }] }}
         >
-          {items.map((item, i) => {
+          {looped.map((item, i) => {
             const on = item.value === selected;
             const allowed = !isAllowed || isAllowed(item.value);
             // The drum: a row is solid on the line, faint two rows away, and eases
@@ -1240,7 +1279,7 @@ function Wheel<T extends number>({
             });
             return (
               <Animated.View
-                key={item.value}
+                key={i}
                 style={[
                   { height: rowH, opacity: allowed ? fade : Animated.multiply(fade, 0.35), transform: [{ scale }] },
                 ]}
@@ -1429,7 +1468,7 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'ghost' | 'danger' | 'dangerOutline';
+  variant?: 'primary' | 'ghost' | 'danger' | 'dangerOutline' | 'posOutline';
   disabled?: boolean;
   /** What the form is still waiting for, shown under the button while it is
       disabled. A greyed Save with no reason is a dead end: the user can see
@@ -1445,8 +1484,15 @@ export function Button({
   const bg = variant === 'primary' ? p.accent : variant === 'danger' ? p.neg : p.surface2;
   // An outline reads as the way out rather than as a second action: the fill
   // stays the surface, and only the border and the ink carry the colour.
-  const ink = variant === 'ghost' ? p.text : variant === 'dangerOutline' ? p.neg : p.accentInk;
-  const border = variant === 'dangerOutline' ? p.neg : p.border;
+  const ink =
+    variant === 'ghost'
+      ? p.text
+      : variant === 'dangerOutline'
+        ? p.neg
+        : variant === 'posOutline'
+          ? p.pos
+          : p.accentInk;
+  const border = variant === 'dangerOutline' ? p.neg : variant === 'posOutline' ? p.pos : p.border;
   return (
     <>
     <Pressable
@@ -1606,10 +1652,12 @@ const s = StyleSheet.create({
      picker. The gap is wide enough to separate the columns and the panel's own
      padding (below) gives the wheels a margin to turn inside. */
   wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, position: 'relative', paddingHorizontal: 2 },
-  /* The two rules that mark the chosen row. Drawn across the whole row and
-     ignored by touch, so the value under them is what a tap cannot disturb.
-     The top and height come from the wheel's row height at the call site —
-     `DateField` passes them, so a compact wheel's band stays on its row. */
+  /* The two rules that mark the chosen row, with air above and below them. Drawn
+     across the whole row and ignored by touch, so the value under them is what a
+     tap cannot disturb. The top, height and padding all come from the wheel's
+     row height at the call site — `DateField` passes them, so a compact wheel's
+     band stays on its row. The band is taller than the row so the chosen value
+     sits in space rather than touching the rules. */
   wheelBand: {
     position: 'absolute',
     left: 0,
