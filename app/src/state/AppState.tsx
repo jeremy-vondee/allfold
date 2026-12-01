@@ -1183,13 +1183,20 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       // screen's: an empty ledger is the default, the sample is one answer, and
       // the importer is a screen to open rather than a write.
       const landing = landingFor(choice);
+      // The wallet is built on the ledger setup has just decided on, not on the
+      // one this render closed over. `apply` reads the render-time data, so
+      // using it here would add the wallet to the *previous* dataset — on a
+      // fresh install that is the seed, which would then be written back with
+      // the wallet on top and the sample data would reappear.
+      let base = loaded;
       if (!landing.seedSample) {
         const { data: empty } = startEmptyOp(kv);
+        base = empty;
         setLoaded(empty);
         setSeeded(false);
       }
       if (landing.createWallet && wallet) {
-        apply((d) =>
+        const made = applySave(kv, base, (d) =>
           addWalletWithAccountOp(d, {
             wallet: {
               name: wallet.template.name,
@@ -1202,6 +1209,12 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
             accountName: wallet.accountName,
           }),
         );
+        if (made.ok) {
+          setLoaded(made.data);
+          setSeeded(false);
+        } else {
+          setSaveError(made.error);
+        }
       }
       setOnboarded(true);
       kv.set(K.onboarded, '1');

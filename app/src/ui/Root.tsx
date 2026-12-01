@@ -275,7 +275,9 @@ function renderModal(
   route: NonNullable<ReturnType<typeof useNav>['route']>,
   back: () => void,
 ) {
-  if (route.name === 'add') return <AddSheet onClose={back} initialMode={modeFromRouteId(route.id)} />;
+  if (route.name === 'add') {
+    return <AddSheet onClose={back} initialMode={modeFromRouteId(route.id)} routeId={route.id} />;
+  }
   return renderEditor(route);
 }
 
