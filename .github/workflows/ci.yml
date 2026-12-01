@@ -76,3 +76,16 @@ jobs:
       - name: No unused imports, locals or parameters
         working-directory: app
         run: npx tsc --noEmit --noUnusedLocals --noUnusedParameters
+
+      # The suite runs a second time here, and only for one test. Everything else
+      # needs nothing but Node, which is what keeps the Test job registry-free;
+      # `deviceKey.test.mjs`'s "the two implementations agree" check opens a value
+      # with `@noble/ciphers`, the cipher a phone actually uses, so it needs the
+      # package. It skips where the package is absent, so it used to pass locally
+      # and fail in CI — the check that a phone-sealed backup restores in a
+      # browser was red on every run. Running it where `npm ci` has already
+      # happened keeps both properties: the fast job stays dependency-free and
+      # the cross-implementation check still gates a merge.
+      - name: Run the suite with dependencies installed
+        working-directory: app
+        run: npm test

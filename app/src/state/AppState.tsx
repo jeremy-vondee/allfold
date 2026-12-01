@@ -25,11 +25,12 @@ import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/divide
 import type { FinanceData } from '../logic/finance';
 import type { RolloverBasis } from '../logic/mature';
 import { chosenCurrencies, ymd } from '../logic/finance';
-import { noticesFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
+import { noticesFor, scheduledFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import {
-  canNotify, deliver, notificationPermission, readFired, requestNotificationPermission, writeFired, type Permission,
+  canNotify, deliver, notificationPermission, readFired, refreshPermission, requestNotificationPermission,
+  syncScheduled, writeFired, type Permission,
 } from '../ui/notify';
-import { watchFaceDown } from '../ui/flip';
+import { watchFlip } from '../ui/flip';
 import type { Notice } from '../logic/notify';
 import { readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
 import {
@@ -37,6 +38,7 @@ import {
 } from '../logic/store';
 import {
   addAccount as addAccountOp, addAccountWithWallet as addAccountWithWalletOp,
+  addWalletWithAccount as addWalletWithAccountOp,
   addCategory as addCategoryOp, addHolding as addHoldingOp,
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
   addGoal as addGoalOp, addGoalContribution as addGoalContributionOp,
@@ -72,11 +74,24 @@ import {
   type TradePatch,
   type Result, type TransactionInput, type TransactionPatch, type TransferInput, type TransferPatch,
   type ImportBatch,
-  type WalletInput,
+  type WalletInput, type WalletWithAccountInput,
 } from '../logic/mutate';
+import { landingFor, type SetupChoice } from '../logic/firstRun';
+import { buildBackup, buildEncryptedBackup, inspectBackup, readBackup, readEncryptedBackup } from '../logic/backup';
+import { downloadBackup, latestBackup, uploadBackup } from '../logic/driveBackup';
+import { freshAccessToken, readTokens, signIn as signInWithGoogle, signOut as forgetTokens } from '../ui/auth';
+import type { WalletTemplate } from '../data/walletTemplates';
+
+/** The answer a sign-in or a Drive call gives. `Result` carries the dataset, which
+    none of these touch, so they get their own smaller shape. */
+type OpResult = { ok: true } | { ok: false; error: string };
 
 /** The currencies the demo data actually uses, so the app opens on real figures. */
 const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
+
+/** How long a confirmation stays up. Long enough to read a short sentence,
+    short enough that it is gone before it becomes furniture. */
+const TOAST_MS = 2600;
 
 /** The keys persisted between launches. Prefixed so they do not collide with
     anything else on the origin. */
@@ -90,6 +105,9 @@ const K = {
   fxFeeRate: 'allfold.fxFeeRate',
   autoLock: 'allfold.autoLock',
   demoDismissed: 'allfold.demoDismissed',
+  firstEntryDismissed: 'allfold.firstEntryDismissed',
+  signInNudgeDismissed: 'allfold.signInNudgeDismissed',
+  backedUpAt: 'allfold.backedUpAt',
   notifyBudget: 'allfold.notifyBudget',
   notifyPlanned: 'allfold.notifyPlanned',
   notifyGoals: 'allfold.notifyGoals',
@@ -184,6 +202,12 @@ interface AppState {
       the caller can say the ledger was not replaced. */
   startEmpty: () => boolean;
 
+  /** A short confirmation to show over the tab bar, or null. Raised by an
+      action whose only result is the absence of something (a cleared ledger),
+      cleared by its own timer. See `Toast` in ui/components.tsx. */
+  toast: string | null;
+  showToast: (message: string) => void;
+
   /** The reason a change could not be written to the device, or null. Set only
       when the write itself failed (a full quota, a read-only store), never for an
       ordinary validation refusal — those are shown beside the field they came
@@ -232,6 +256,8 @@ interface AppState {
   deleteAccount: (id: string) => Result;
 
   addWallet: (input: WalletInput) => Result;
+  /** A wallet and its first account, made together — setup's "tell it myself". */
+  addWalletWithAccount: (input: WalletWithAccountInput) => Result;
   updateWallet: (id: string, patch: Partial<WalletInput>) => Result;
   /** Remove a wallet. Refused while it still holds accounts. */
   deleteWallet: (id: string) => Result;
@@ -333,19 +359,55 @@ interface AppState {
   /** False until the first-run screen is done. The app is not usable before
       then, because every figure needs a primary currency to be shown in. */
   onboarded: boolean;
-  /** Finish first run. `others` are the extra ledgers chosen on the second
-      page; they replace the demo defaults rather than adding to them, so the
-      app opens on exactly what the user asked for. */
-  completeOnboarding: (c: CurrencyCode, others?: CurrencyCode[], sample?: boolean) => void;
+  /** Finish first run. `others` are the extra ledgers chosen on the currency
+      grid; they replace the demo defaults rather than adding to them, so the
+      app opens on exactly what the user asked for. `choice` is the second
+      question's answer, and `logic/firstRun.ts` decides what it writes. */
+  completeOnboarding: (
+    c: CurrencyCode,
+    others: CurrencyCode[],
+    choice: SetupChoice,
+    wallet?: { template: WalletTemplate; accountName: string },
+  ) => void;
+  /** A screen setup asked the app to open once it closes. Cleared by whoever
+      acts on it, so a reload does not re-open the importer. */
+  pendingPush: 'import' | null;
+  clearPendingPush: () => void;
+  /** The first-entry card: dismissed once, and it does not come back. */
+  firstEntryDismissed: boolean;
+  dismissFirstEntry: () => void;
+  /** The sign-in nudge: same idea, its own flag. */
+  signInNudgeDismissed: boolean;
+  dismissSignInNudge: () => void;
+
+  /** Google sign-in, and the one job it has so far: a sealed backup to the
+      user's own Drive app folder. `signedIn` is true once tokens are stored;
+      `accountEmail` is who Google said it is, for the Settings row. */
+  signedIn: boolean;
+  accountEmail: string;
+  /** When the Drive backup last succeeded, as an ISO string. '' until it has. */
+  backedUpAt: string;
+  signIn: () => Promise<OpResult>;
+  signOut: () => void;
+  backUpNow: (passphrase: string) => Promise<OpResult>;
+  restoreFromDrive: (passphrase: string) => Promise<OpResult>;
 
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
   hidden: boolean;
   toggleHidden: () => void;
+  /** Keep the figures hidden as a deliberate choice, so turning the phone over
+      no longer undoes it. The "Keep them hidden" button on the flip sheet. */
+  keepHidden: () => void;
   /** Un-blur, for the sheet that explains a flip. Separate from `toggleHidden`
       because that one is a switch: the sheet says "show them again", and a
       switch that flipped them back on would be a different sentence. */
   showFigures: () => void;
   /** Set when a flip hid the figures, so the explanation sheet opens. */
+  /** Why the flip sheet is up: the phone was just turned face down and the
+      figures are hidden, or it was turned back over and they are showing again.
+      `false` when no sheet is due. */
+  /** Whether the sheet explaining a flip is up. Face-down raises it; turning
+      the phone back over shows the figures and takes the sheet away with them. */
   flipNotice: boolean;
   dismissFlipNotice: () => void;
   /** Notices that are due and have not been acknowledged yet — what the in-app
@@ -357,13 +419,16 @@ interface AppState {
   settings: Settings;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 
-  /** Whether this build can raise a system notification (web only). */
+  /** Whether this build can raise a system notification at all. */
   canNotify: boolean;
   /** The current permission, without asking. */
   notifyPermission: Permission;
   /** Ask the user to allow notifications, from the switch they just flipped.
       Returns the permission afterwards. */
   askNotifyPermission: () => Promise<Permission>;
+  /** Re-read the permission — after returning from the OS settings, where the
+      user may have changed it without the app being asked. */
+  refreshNotifyPermission: () => Promise<Permission>;
 
   ratesAge: string;
   ratesAreStale: boolean;
@@ -397,6 +462,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // the sample is what they left behind.
   const [lostData, setLostData] = useState(initial.lost);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [rates, setRates] = useState<Rates>(() => seedRates());
   const [loadingRates, setLoadingRates] = useState(true);
@@ -428,9 +495,25 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // Read inside the sensor callback, which is created once per setting change.
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
+  /* Whether the flip is what hid the figures. Turning the phone back over
+     restores only a hide the flip made, so a deliberate hide (the eye, or
+     "Keep them hidden") is not undone by picking the phone up — and flipping
+     again later still works. Without it the flip worked exactly once: after a
+     manual hide, every later flip found the figures already hidden and did
+     nothing. */
+  const hiddenByFlipRef = useRef(false);
 
   const [onboarded, setOnboarded] = useState(() => readBool(kv, K.onboarded, false));
   const [demoDismissed, setDemoDismissed] = useState(() => readBool(kv, K.demoDismissed, false));
+  const [firstEntryDismissed, setFirstEntryDismissed] = useState(() =>
+    readBool(kv, K.firstEntryDismissed, false),
+  );
+  const [signInNudgeDismissed, setSignInNudgeDismissed] = useState(() =>
+    readBool(kv, K.signInNudgeDismissed, false),
+  );
+  const [pendingPush, setPendingPush] = useState<'import' | null>(null);
+  const [accountEmail, setAccountEmail] = useState('');
+  const [backedUpAt, setBackedUpAt] = useState(() => kv.get(K.backedUpAt) ?? '');
 
   const [settings, setSettings] = useState<Settings>(() => ({
     shortNumbers: readBool(kv, K.shortNumbers, false),
@@ -465,6 +548,19 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // hear "that fetch finished". A ref holds the pending resolver; the effect's
   // `.finally` (and each early return) calls it and clears it.
   const ratesSettled = useRef<(() => void) | null>(null);
+
+  // Who is signed in, read once. The tokens live in the keystore (or the web's
+  // localStorage), not in the dataset, so a wipe of the ledger does not sign the
+  // user out and a sign-out does not touch their money.
+  useEffect(() => {
+    let cancelled = false;
+    void readTokens().then((t) => {
+      if (!cancelled && t) setAccountEmail(t.email ?? 'signed in');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -713,6 +809,35 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // side that shows them and remembers what has gone out.
   const [notifyPermission, setNotifyPermission] = useState<Permission>(() => notificationPermission());
 
+  /* Keep the permission honest.
+
+     The first read happens before anyone has been asked, so it says `default` —
+     and on a phone that is exactly what Android shows in its own app screen
+     ("notifications blocked") until the app requests them. Two things follow:
+
+     - **Read it again** on mount and on every return to the foreground. The user
+       can grant or revoke from Android's settings while the app is in the
+       background, and nothing else would notice.
+     - **Ask once, on the first run that has a ledger**, rather than only when a
+       switch is flipped. The switches default to on, so before this there was no
+       moment at which the OS was ever asked: the app shipped with notifications
+       permanently blocked and no way to unblock them from inside it. */
+  useEffect(() => {
+    void refreshPermission().then(setNotifyPermission);
+    const sub = NativeAppState.addEventListener('change', (next) => {
+      if (next === 'active') void refreshPermission().then(setNotifyPermission);
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!canNotify() || seeded) return;
+    if (readBool(kv, 'allfold.notifyAsked', false)) return;
+    if (!settings.notifyBudget && !settings.notifyPlanned && !settings.notifyGoals) return;
+    kv.set('allfold.notifyAsked', '1');
+    void requestNotificationPermission().then(setNotifyPermission);
+  }, [seeded, kv, settings.notifyBudget, settings.notifyPlanned, settings.notifyGoals]);
+
   // Raise any notice that is due, once per state change. Runs on every dataset
   // change rather than on a timer: the app has no background process, so a
   // notice is only ever raised while it is open — the honest limit of a PWA
@@ -743,7 +868,25 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     );
     // The system notification where there is one; the in-app sheet everywhere.
     // Both read the same list, so the two cannot disagree about what is due.
-    if (canNotify()) deliver(notices, kv);
+    if (canNotify()) {
+      deliver(notices, kv);
+      // And the ones that are not due yet, handed to the OS so they arrive with
+      // the app closed. On the web this is a no-op — a browser has no scheduler.
+      void syncScheduled(
+        scheduledFor(
+          data,
+          {
+            budgetAlerts: settings.notifyBudget,
+            plannedAlerts: settings.notifyPlanned,
+            goalAlerts: settings.notifyGoals,
+            leadTime: settings.notifyLead,
+          },
+          new Date(),
+          dividendInputs,
+        ),
+        kv,
+      );
+    }
     const fired = readFired(kv);
     setNotices(notices.filter((n) => !fired.has(n.key)));
   }, [data, dividends, settings.notifyBudget, settings.notifyPlanned, settings.notifyGoals, settings.notifyLead, kv]);
@@ -754,10 +897,28 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      the figures are already hidden has nothing to explain. */
   useEffect(() => {
     if (!settings.flipHide) return;
-    return watchFaceDown(() => {
-      if (hiddenRef.current) return;
-      setHidden(true);
-      setFlipNotice(true);
+    return watchFlip({
+      onFaceDown: () => {
+        if (hiddenRef.current) return;
+        hiddenByFlipRef.current = true;
+        setHidden(true);
+        setFlipNotice(true);
+      },
+      /* Turned back over: whatever the flip hid comes back, and the sheet says
+         so rather than sitting there describing a state that no longer holds.
+         This holds after the explanation has been dismissed too — a flip the
+         user made should be undone by the opposite flip, or the gesture works
+         once and then leaves them hunting for the eye. Only a hide the user made
+         themselves survives turning the phone over. */
+      onFaceUp: () => {
+        if (!hiddenByFlipRef.current) return;
+        hiddenByFlipRef.current = false;
+        setHidden(false);
+        // The explanation goes with the hide. Leaving a sheet up saying "showing
+        // again" covers the very figures it is announcing, and the dimmed
+        // backdrop behind it reads as still hidden.
+        setFlipNotice(false);
+      },
     });
   }, [settings.flipHide]);
 
@@ -767,6 +928,26 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      a screen can show the reason without the state having half-moved. The
      persist-and-report rule itself lives in `applySave` (logic/store.ts) so it is
      unit-tested; this wrapper adds only the React state updates. */
+  /* A restored ledger replaces the dataset outright — unlike a mutation it is
+     not a merge. Extracted from the store object because the Drive restore needs
+     it too, and an object literal cannot call its own later key. Returns false
+     when the write was refused, so a screen can say the restore did not land. */
+  const restoreLedger = (data: LoadedData): boolean => {
+    // Persist first, then adopt: a store that rejects the write must not leave
+    // the screen showing a ledger that is not saved anywhere. `saveData`
+    // returns false rather than throwing, so a failed restore leaves the
+    // dataset exactly as it was.
+    if (!saveData(kv, data)) return false;
+    setLoaded(data);
+    setLostData(false);
+    // A restored ledger is the user's own data, whatever the sample banner said
+    // before; the sample is no longer on screen.
+    setSeeded(false);
+    setDemoDismissed(true);
+    kv.set(K.demoDismissed, '1');
+    return true;
+  };
+
   const apply = (op: (d: LoadedData) => Result): Result => {
     const result = applySave(kv, loaded, op);
     if (result.ok) {
@@ -842,6 +1023,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     });
   };
 
+  /** One toast at a time, replaced by the next, gone after it has been read. */
+  const showToast = (message: string) => {
+    setToast(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+  };
+
   const value: AppState = {
     data,
     rates,
@@ -876,15 +1064,100 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     lostData,
 
     demoDismissed,
+    firstEntryDismissed,
+    dismissFirstEntry: () => {
+      setFirstEntryDismissed(true);
+      kv.set(K.firstEntryDismissed, '1');
+    },
+    signInNudgeDismissed,
+    dismissSignInNudge: () => {
+      setSignInNudgeDismissed(true);
+      kv.set(K.signInNudgeDismissed, '1');
+    },
+
+    accountEmail,
+    signedIn: accountEmail !== '',
+    backedUpAt,
+    signIn: async () => {
+      const out = await signInWithGoogle();
+      if (!out.ok) return out;
+      setAccountEmail(out.email ?? 'signed in');
+      return { ok: true };
+    },
+    signOut: () => {
+      void forgetTokens();
+      setAccountEmail('');
+    },
+    /* The backup is the reason sign-in exists. It is the same envelope the file
+       backup writes — `buildBackup` / `buildEncryptedBackup` — so a Drive copy and
+       a downloaded file are one format with one validator, and either restores
+       through either path. The passphrase is optional exactly as it is for a file:
+       blank writes format 1, set writes format 2. */
+    backUpNow: async (passphrase) => {
+      const token = await freshAccessToken();
+      if (!token) return { ok: false, error: 'Sign in with Google first.' };
+      const at = new Date();
+      try {
+        const text = passphrase
+          ? await buildEncryptedBackup(loaded, passphrase, at)
+          : buildBackup(loaded, at);
+        await uploadBackup({
+          token,
+          bytes: new TextEncoder().encode(text),
+          savedAt: at.toISOString(),
+        });
+        setBackedUpAt(at.toISOString());
+        kv.set(K.backedUpAt, at.toISOString());
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'The backup did not upload.' };
+      }
+    },
+    restoreFromDrive: async (passphrase) => {
+      const token = await freshAccessToken();
+      if (!token) return { ok: false, error: 'Sign in with Google first.' };
+      try {
+        const file = await latestBackup({ token });
+        if (!file) return { ok: false, error: 'There is no Allfold backup in your Google Drive yet.' };
+        const text = new TextDecoder().decode(await downloadBackup({ token, id: file.id }));
+        // Inspect before any passphrase work, exactly as the file path does: a
+        // file that is not a backup is refused without a 2-second derivation.
+        const kind = inspectBackup(text);
+        if (kind.kind === 'invalid') return { ok: false, error: kind.error };
+        const read = kind.kind === 'encrypted'
+          ? await readEncryptedBackup(text, passphrase)
+          : readBackup(text);
+        if (!read.ok) return { ok: false, error: read.error };
+        if (!restoreLedger(read.data)) {
+          return { ok: false, error: 'Could not restore. Storage is full or locked.' };
+        }
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'The restore did not run.' };
+      }
+    },
+    pendingPush,
+    clearPendingPush: () => setPendingPush(null),
     dismissDemo: () => {
       setDemoDismissed(true);
       kv.set(K.demoDismissed, '1');
     },
+    toast,
+    showToast,
+
     startEmpty: () => {
       // The sample is replaced by a valid empty ledger and written straight
       // back, so it cannot reappear on the next load (see store.parseStored).
       const { data, saved } = startEmptyOp(kv);
       if (!saved) return false;
+      // Clear means clear. The ledgers the user keeps are a preference, not part
+      // of the dataset, so a wipe that left them behind still showed the four
+      // currencies the sample had opened with — which read as data that had not
+      // been cleared. The primary has to survive, because something has to price
+      // and lead everything; the rest go with the records.
+      const only = [primaryCurrency];
+      setActive(only);
+      kv.set(K.active, only.join(','));
       setLoaded(data);
       setSeeded(false);
       setLostData(false);
@@ -920,6 +1193,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     deleteAccount: (id) => apply((d) => deleteAccountOp(d, id)),
 
     addWallet: (input) => apply((d) => addWalletOp(d, input)),
+    addWalletWithAccount: (input) => apply((d) => addWalletWithAccountOp(d, input)),
     updateWallet: (id, patch) => apply((d) => updateWalletOp(d, id, patch)),
     deleteWallet: (id) => apply((d) => deleteWalletOp(d, id)),
 
@@ -976,21 +1250,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       return true;
     },
 
-    restoreData: (data) => {
-      // Persist first, then adopt: a store that rejects the write must not leave
-      // the screen showing a ledger that is not saved anywhere. `saveData`
-      // returns false rather than throwing, so a failed restore leaves the
-      // dataset exactly as it was.
-      if (!saveData(kv, data)) return false;
-      setLoaded(data);
-      setLostData(false);
-      // A restored ledger is the user's own data, whatever the sample banner said
-      // before; the sample is no longer on screen.
-      setSeeded(false);
-      setDemoDismissed(true);
-      kv.set(K.demoDismissed, '1');
-      return true;
-    },
+    restoreData: (data) => restoreLedger(data),
 
     primaryCurrency,
     setPrimaryCurrency,
@@ -1011,7 +1271,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     },
 
     onboarded,
-    completeOnboarding: (c, others, sample) => {
+    completeOnboarding: (c, others, choice, wallet) => {
       if (isKnownCurrency(c)) setPrimaryCurrency(c);
       // The user has just told us which currencies they keep, so open on exactly
       // those — always, not only when they picked more than one. Leaving the demo
@@ -1022,22 +1282,67 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       const next = chosenCurrencies(c, others);
       setActive(next);
       kv.set(K.active, next.join(','));
-      // An empty ledger is the default. Only an explicit opt-in keeps the
-      // sample, so a brand-new user is never shown invented balances as if they
-      // were theirs.
-      if (!sample) {
+      // What the second answer writes is `landingFor`'s decision, not the
+      // screen's: an empty ledger is the default, the sample is one answer, and
+      // the importer is a screen to open rather than a write.
+      const landing = landingFor(choice);
+      // The wallet is built on the ledger setup has just decided on, not on the
+      // one this render closed over. `apply` reads the render-time data, so
+      // using it here would add the wallet to the *previous* dataset — on a
+      // fresh install that is the seed, which would then be written back with
+      // the wallet on top and the sample data would reappear.
+      let base = loaded;
+      if (!landing.seedSample) {
         const { data: empty } = startEmptyOp(kv);
+        base = empty;
         setLoaded(empty);
         setSeeded(false);
       }
+      if (landing.createWallet && wallet) {
+        const made = applySave(kv, base, (d) =>
+          addWalletWithAccountOp(d, {
+            wallet: {
+              name: wallet.template.name,
+              emoji: wallet.template.emoji,
+              tint: wallet.template.tint,
+              note: wallet.template.note,
+              investment: wallet.template.investment,
+              currency: c,
+            },
+            accountName: wallet.accountName,
+          }),
+        );
+        if (made.ok) {
+          setLoaded(made.data);
+          setSeeded(false);
+        } else {
+          setSaveError(made.error);
+        }
+      }
       setOnboarded(true);
       kv.set(K.onboarded, '1');
+      if (landing.push) setPendingPush(landing.push);
     },
 
     hidden,
-    toggleHidden: () => setHidden((h) => !h),
-    showFigures: () => setHidden(false),
+    toggleHidden: () => {
+      // The user hid or showed them by hand, so the flip no longer owns the
+      // state and turning the phone over must leave it alone.
+      hiddenByFlipRef.current = false;
+      setHidden((h) => !h);
+    },
+    keepHidden: () => {
+      hiddenByFlipRef.current = false;
+      setHidden(true);
+    },
+    showFigures: () => {
+      hiddenByFlipRef.current = false;
+      setHidden(false);
+    },
     flipNotice,
+    /* Dismissing the explanation makes its hide a deliberate one: after
+       "Figures hidden" the figures stay hidden when the phone is picked up,
+       which is what that button promised. */
     dismissFlipNotice: () => setFlipNotice(false),
     notices,
     dismissNotices: () => {
@@ -1072,6 +1377,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     notifyPermission,
     askNotifyPermission: async () => {
       const p = await requestNotificationPermission();
+      setNotifyPermission(p);
+      return p;
+    },
+    refreshNotifyPermission: async () => {
+      const p = await refreshPermission();
       setNotifyPermission(p);
       return p;
     },

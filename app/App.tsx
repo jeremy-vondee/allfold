@@ -14,13 +14,15 @@ import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AppProvider } from './src/state/AppState';
 import { NavProvider } from './src/state/nav';
 import { SecurityProvider, useSecurity } from './src/state/Security';
 import { LockScreen } from './src/screens/LockScreen';
 import { ErrorBoundary } from './src/ui/ErrorBoundary';
-import { ThemeProvider } from './src/ui/ThemeProvider';
+import { ThemeProvider, useTheme } from './src/ui/ThemeProvider';
+import { Text } from './src/ui/Text';
 import { Root } from './src/ui/Root';
 import { useRevealFocusedField } from './src/ui/keyboard';
 import { FONTS } from './src/ui/fonts';
@@ -64,14 +66,36 @@ export default function App() {
   // needs the same figure before any other provider exists.
   return (
     <ErrorBoundary>
-      <SafeAreaProvider>
-        <SecurityProvider>
-          <ThemeProvider>
-            <Gate />
-          </ThemeProvider>
-        </SecurityProvider>
-      </SafeAreaProvider>
+      {/* Every gesture in the app — the date wheel, a sheet's drag — is a
+          gesture-handler one, and on Android it only works inside a root view.
+          Outermost, so a gesture works on the lock screen and in onboarding too.
+          A `Modal` is a separate window and does not inherit it; the sheet brings
+          its own. */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider>
+          <SecurityProvider>
+            <ThemeProvider>
+              <Gate />
+            </ThemeProvider>
+          </SecurityProvider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     </ErrorBoundary>
+  );
+}
+
+/** The beat before the app may read anything: the data key is on its way from
+    the device keystore. Normally a few milliseconds of plain background; if the
+    key cannot be fetched the reason is shown here rather than an empty app, so a
+    keystore problem never reads as "my records are gone". */
+function Opening({ error }: { error: string | null }) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={{ flex: 1, backgroundColor: p.bg, alignItems: 'center', justifyContent: 'center', padding: 28 }}>
+      <Text style={{ color: error ? p.neg : p.text2, fontFamily: 'Satoshi_500Medium', fontSize: 15, textAlign: 'center', lineHeight: 22 }}>
+        {error ?? 'Opening your data…'}
+      </Text>
+    </View>
   );
 }
 
@@ -82,8 +106,12 @@ export default function App() {
     a locked (unreadable) ledger would overwrite the user's sealed data with demo
     data. Nothing below here is built until the key is held. */
 function Gate() {
-  const { status, store } = useSecurity();
+  const { status, store, error } = useSecurity();
   if (status === 'locked') return <LockScreen />;
+  // The device key is fetched from the keystore in this beat. Drawing a blank
+  // themed page is deliberate: the ledger is not readable yet, and anything
+  // built here would read it as absent and seed the sample over it.
+  if (status === 'opening') return <Opening error={error} />;
   return (
     <AppProvider store={store}>
       <NavProvider>

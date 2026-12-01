@@ -12,12 +12,13 @@
 
    Figures blur themselves, not the frame — see ui/components.tsx. */
 
-import { Platform, StyleSheet, View } from 'react-native';
+import React from 'react';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
 import { Screen, TabBar } from './shell';
 import { ScreenFade } from './motion';
-import { SaveErrorBanner, WipedBanner } from './components';
+import { SaveErrorBanner, Toast, WipedBanner } from './components';
 import { FlipSheet } from './FlipSheet';
 import { NoticeSheet } from './NoticeSheet';
 import { useNav, type Tab } from '../state/nav';
@@ -112,9 +113,43 @@ const TAB_TITLES: Record<string, { title: string; sub: string }> = {
 
 export function Root() {
   const { palette: p } = useTheme();
-  const { tab, route, stack, push, back } = useNav();
+  const { tab, route, stack, push, back, setTab } = useNav();
   const app = useApp();
   const { onboarded } = app;
+
+  /* The phone's own Back button walks the app's own history, and only then
+     leaves it. Without this, Back closed the app from anywhere — a wallet, an
+     account, a sheet — which reads as the app crashing rather than navigating.
+     The order is the platform's convention: the top of the stack first (a sheet
+     is a route, so this covers it), then the first tab, and only from there does
+     Back mean "leave". */
+  const stackDepth = stack.length;
+  React.useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stackDepth > 0) {
+        back();
+        return true;
+      }
+      if (tab !== 'wallets') {
+        setTab('wallets');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [stackDepth, tab, back, setTab]);
+
+  /* Setup's answer can be a screen: "import a bank file" closes setup and opens
+     the importer, so the first thing the app shows is the way in the user chose.
+     The push is cleared as it is used — a reload must not reopen the importer,
+     and the answer has already done its work by then. */
+  const { pendingPush, clearPendingPush } = app;
+  React.useEffect(() => {
+    if (!onboarded || pendingPush !== 'import') return;
+    clearPendingPush();
+    push({ name: 'import', id: '' });
+  }, [onboarded, pendingPush, clearPendingPush, push]);
 
   // Modals are sheets that sit over a screen rather than replacing it: the
   // editors, and the add sheet. The screen below a modal is the one under it on
@@ -195,6 +230,9 @@ export function Root() {
           </ScreenFade>
         </Screen>
         <TabBar onAdd={() => push({ name: 'add', id: '' })} />
+        {/* A confirmation of something that has no visible result, over the bar
+            and under any sheet. */}
+        <Toast />
         {modal}
         {/* Two reminders of the app's own, drawn over everything the tab bar
             covers. A flip explains itself once (the figures are hidden and the
@@ -237,7 +275,9 @@ function renderModal(
   route: NonNullable<ReturnType<typeof useNav>['route']>,
   back: () => void,
 ) {
-  if (route.name === 'add') return <AddSheet onClose={back} initialMode={modeFromRouteId(route.id)} />;
+  if (route.name === 'add') {
+    return <AddSheet onClose={back} initialMode={modeFromRouteId(route.id)} routeId={route.id} />;
+  }
   return renderEditor(route);
 }
 

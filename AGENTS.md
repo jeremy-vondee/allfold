@@ -49,6 +49,11 @@ says "today".
   nothing pie-related is shown. Pies are created **one at a time**, each reviewed
   before the next.
 - **Auth:** Google OAuth (OAuth 2.0 + OpenID Connect / "Sign in with Google").
+  **Sign-in is never asked during setup.** It appears where it earns its keep:
+  one nudge on Wallets once the ledger holds transactions, and an always-present
+  Settings › Account row. Its first job is **sealed backup to the user's own
+  Google Drive app folder** (`drive.appdata`, a non-sensitive scope — no Google
+  verification review). Sync comes after sign-in, not with it.
 - **Security:** deferred to the native phase. Build storage behind a small seam
   now so encryption is a swap, not a rewrite later.
 - **Backup:** the user can back their data up to **their own Google Drive or
@@ -87,6 +92,7 @@ Run everything from `app/` unless stated otherwise.
 | `npm run preview:serve` | Serves `dist/` on 12000 with the server watchdog only — no rebuild-on-change. |
 | `npm run preview:once` | Serves `dist/` on 12000 via `serve.py` alone, no watchdog. |
 | `npm run preview:dev` | Expo dev server on 12001 for work-in-progress (hot reload, dev bundle). |
+| `npm run update` | Publish a JS-only change to the installed APK over the air (EAS Update, `preview` channel). No build is spent. See "Over-the-air updates". |
 | `node scripts/gen-currencies.mjs` | Regenerates `src/data/currencyMeta.ts`. |
 
 
@@ -99,6 +105,21 @@ all. Two things about it are deliberate:
   the repo's own files, so there is no registry in the path. That is why it is
   fast, and why a broken dependency cannot change a test result. Do not add
   `npm ci` to it.
+- **One test needs a package, and CI must run the suite where packages exist.**
+  The `deviceKey` cross-implementation check opens a value with
+  `@noble/ciphers` — the cipher a phone uses — so it cannot run without
+  dependencies. Until it was fixed it made **every CI run red**: the Test job
+  installs nothing by design, so the suite died on `ERR_MODULE_NOT_FOUND` before
+  a single assertion, and locally it passed because `node_modules` was there. The
+  check that proves a phone-sealed backup opens in a browser was the one thing CI
+  could not do, and nobody saw it because a red build was normal.
+  It now **skips, printing the reason**, when the package is absent — so the Test
+  job is green and honest — and the gate lives in the Typecheck job, which has
+  already run `npm ci`: it runs `npm test` as its last step. Verified on a real
+  run: the Test job reports `1333 pass, 1 skipped`, the Typecheck job reports
+  `1334 pass, 0 skipped` and the cross-check listed as ✔. Do not "fix" this by
+  adding `npm ci` to the Test job — that would put a registry back in the path of
+  the fast gate.
 - **Node is pinned to 24, not a floating major.** The tests import
   `src/logic/*.ts` directly, which relies on native type stripping (default from
   22.18/23.6). A new Node major could change what CI means without a commit.
@@ -176,6 +197,38 @@ Serve the built app with `npm run preview` (`app/serve.py`), never plain
 which then keeps loading an old JS bundle after `npm run build:web` — a change
 appears not to land when it is really just cached. `serve.py` sends `no-store`,
 so a reload always picks up the current bundle.
+
+## Over-the-air updates — how a fix reaches the phone without a build
+
+The free EAS plan allows **15 Android builds a month**, which is not enough for
+a loop this fast. **EAS Update is the answer, and it is on the same free plan**
+(1,000 monthly active users; this app has one). Once an APK carries
+`expo-updates`, any change that is *only* JavaScript ships straight to the
+installed app: `npm run update` (which is `eas update --branch preview --auto`)
+publishes the current bundle to the `preview` channel, and the app fetches it on
+next launch. No build, no quota, no reinstall.
+
+What that needs, all of it already in place:
+
+- `expo-updates` in `app/package.json`.
+- `app.json`: `updates.url` (`https://u.expo.dev/<projectId>`),
+  `updates.checkAutomatically: "ON_LOAD"`, and
+  `runtimeVersion: { policy: "appVersion" }`.
+- `eas.json`: a `channel` per build profile (`preview` → `preview`).
+
+**A build is only needed when native code changes** — a new native module, a
+permission, an icon, a config plugin. Everything in `src/` alone is an update.
+
+**The trap: `runtimeVersion` follows the app version.** Under the
+`appVersion` policy an update only applies to an APK built from the same
+`version`. So do **not** bump `version` for a JS-only change — bump it for a
+native change, build once, and keep the version steady while updating on top.
+Bumping it silently cuts every installed copy off from the update stream, which
+looks exactly like "the fix did not arrive".
+
+`updates.checkAutomatically: ON_LOAD` means the new bundle arrives on the *next*
+launch after a publish, not mid-session. `fallbackToCacheTimeout: 0` keeps a
+cold start instant instead of waiting on the network for an update.
 
 ## Repo layout
 
@@ -456,6 +509,30 @@ From `app/`, with `EXPO_TOKEN` set:
   `localStorage` (a memory store where the browser refuses it); a device uses
   SQLite. Metro picks the file, so callers import `defaultStore` and never ask
   which platform they are on — the same shape as `ratesRuntime`.
+- `src/logic/firstRun.ts` — **where each first-run answer lands.**
+  `landingFor(choice)` returns `{ push, seedSample, createWallet }`, and
+  `firstEntryFor(currency)` gives the example the first-entry form opens with,
+  scaled to the currency's decimals (3.20 is a coffee; 3 yen is not). Pure and
+  tested, so the setup screen cannot invent a fifth landing.
+- `src/logic/googleAuth.ts` — **the testable half of Google sign-in.** It builds
+  the authorize URL (PKCE, `access_type=offline`, `prompt=consent`) and exchanges
+  or refreshes the code, against an injected `fetchImpl`. The scopes are `openid`,
+  `email` and `drive.appdata` — the app-folder scope, which Google classes as
+  non-sensitive, so no verification and no access to the rest of the user's Drive.
+  `prompt=consent` is not decoration: without it Google issues no refresh token on
+  a repeat sign-in, so the backup would work once and die an hour later.
+- `src/logic/driveBackup.ts` — **the backup in the user's own Drive.** One file
+  (`allfold-backup.json`) in `appDataFolder`: the first upload POSTs, every later
+  one PATCHes that id, because a folder of copies leaves the user guessing which
+  one is theirs. Pure; the bytes are `logic/backup.ts`'s envelope, so a Drive copy
+  and a downloaded file are one format with one validator, and either restores
+  through either door.
+- `src/ui/auth.ts` — **the platform half of sign-in.** `expo-auth-session` opens
+  the consent screen; the token goes to `SecureStore` on a device and
+  `localStorage` on the web, which has no keystore and should not pretend to.
+  `freshAccessToken()` refreshes when it can. A build with no
+  `extra.googleClientId` refuses in a sentence — "Sign-in is not configured on
+  this build." — rather than opening a blank browser and saying nothing.
 - `src/logic/diagnostics.ts` — **the technical half of a failure.** A message on
   screen has to fit on a phone, so it cannot also carry the HTTP status, the
   symbol with no price or the archive part that was too large. Those go in
@@ -589,7 +666,12 @@ From `app/`, with `EXPO_TOKEN` set:
   either one. Neither is undoable, so each asks first (a confirm row, not a nested
   modal), and Clear all data is the one a real user reaches for once they have
   their own data in: it must leave a valid, empty, *seeded=false* ledger, never a
-  bare `null` that would reseed on the next load.
+  bare `null` that would reseed on the next load. It also **trims the ledgers to
+  the primary**: `activeCurrencies` is a preference, not part of the dataset, so
+  a wipe that only rewrote the dataset left the four currencies the sample
+  opened with on the Wallets tab — which reads as "the clear did not work". The
+  primary survives because something has to price and lead everything; the rest
+  go with the records, and Settings says so in the row's own sentence.
 
 ## Editing rules (Phase 3)
 
@@ -928,6 +1010,16 @@ These have all bitten. Each cost real debugging time.
   first** — a start-up native crash cannot be caught in JS, and the web preview
   cannot show it.
 
+- **A default day of `DEMO_TODAY` is a trap, and one shipped.** `currencyTotals`
+  defaulted its `today` to the demo's 6 November 2026, and the Wallets hero and
+  the currency screen both called it without a date — so "This month" was
+  November 2026 for every user, for ever, while the hero's balance (all-time)
+  moved normally. A fresh ledger with one £3.20 entry read "-£3.20" beside
+  "Out -£0.00", which looks like the entry was not recorded. The parameter is now
+  required and both callers pass `data.today`. Any new "this month" figure must
+  take the day from `data.today`; a default that is right for the fixture and
+  wrong for the user is worse than no default.
+
 ### Figures and privacy
 
 - **Every displayed amount goes through `figure(v, cur, room)`** — never `fmt()` or
@@ -994,11 +1086,11 @@ These have all bitten. Each cost real debugging time.
   no `snapToInterval`, no `scrollTo` and no measurement to wait for. The web build
   runs the same handlers, so a browser drag exercises the phone's code rather than
   a lookalike.
-  Two traps found while getting there: a row's `Pressable` fires `onPress` **on
+  One trap found while getting there: a row's `Pressable` fires `onPress` **on
   release even after a drag**, which undid every turn by re-selecting the row the
-  finger started on (`dragged` is the flag that tells them apart), and the web
-  sheet's own DOM drag has to skip a drag that began on a nested control
-  (`nestedTouch`), or the sheet slides while the column turns.
+  finger started on (`dragged` is the flag that tells them apart). The sheet no
+  longer competes for the gesture at all — its pan is on the header — so there is
+  nothing left to skip.
 - **A wheel rests on an exact row, so "a nudge commits nothing" is the snap, not a
   tolerance.** `wheelSnapIndex` (`logic/wheel.ts`) rounds an offset to a row and
   clamps it to the column's ends; a nudge shorter than half a row lands back on
@@ -1362,20 +1454,13 @@ These have all bitten. Each cost real debugging time.
   a new "Enter the …" with no home fails the suite. **Do not reintroduce a
   second local `Button`** — `AddSheet` had a copy identical to the shared one,
   so the commonest path could not have shown a hint.
-- **A scroller inside a sheet's body owns its own drags, and the sheet's responder
-  must be told.** The sheet drags by its body as well as its header
-  (`useSheetDrag`), and that responder is spread on the body `ScrollView`, which
-  makes it an *ancestor* of everything in the form. On a phone a downward drag of
-  more than 6px anywhere in the body became the sheet's. It cannot be told apart
-  by offset — a list resting at its top sits at zero, exactly like a form at its
-  top — so the *origin* decides: `claimsSheetDrag(dy, dx, scrolledAway, nested)`
-  takes `nested`, and a nested control marks its touches (`nestedTouch`, cleared
-  by the body's own `onTouchEnd`/`onTouchCancel`, since touch events bubble and
-  the body's runs last). The wheel sets it from its pointer handlers; a
-  `ListPicker` panel sets it from `nestedTouchStart`. The web path reads the same
-  flag, because its drag is DOM listeners rather than a responder.
-  **`nestedScrollEnabled` is not this rule** — that is Android's native nested
-  scrolling and has nothing to do with a JS responder claiming the gesture.
+- **The sheet's pan is on its header, so nothing in the form competes with it.**
+  With one pan over the whole surface, a drag that started anywhere in the body
+  became the sheet's, and it fought both the form's own scrolling and the wheel
+  inside it — which is why a column would not turn. The body now keeps its
+  scroll and the header owns the drag; a nested control needs no flag because no
+  ancestor is listening. `logic/gesture.ts` and its `nestedTouch` plumbing are
+  gone with it.
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
@@ -1435,24 +1520,31 @@ These have all bitten. Each cost real debugging time.
   merely awkward. A transaction, transfer or trade passes +1, so a post-dated
   entry is still possible.
 
-- **A sheet drags by its header *and* its body, on both platforms — and neither
-  platform uses the responder system to do it.** The whole surface is the target,
-  and the decision is `claimsSheetDrag` (`logic/gesture.ts`), a pure rule both
-  platforms call. On a phone the drag is read from **pointer events** on the
-  surface: the header always pulls (it is the dismiss affordance, whatever the
-  form's scroll position), the body pulls only while it is still at its top, and
-  a nested control (`nestedTouch`) never pulls. The web reads the DOM directly,
-  because react-native-web drops a responder gesture once the scrim's `Pressable`
-  holds it — the same reason the pull gesture cannot use one.
-  Two responders were tried here first and **neither moved the sheet on a
-  device**: one on the header `View`, then a second on the body `ScrollView` that
-  read its offset. A responder is negotiated with every view under the finger and
-  with the scroller's own native scrolling, and which one ends up owning the
-  gesture cannot be reasoned about from here — exactly the trap that left the
-  date wheel unturnable. **Do not reintroduce a `PanResponder` for this**;
-  `tests/gesture.test.mjs` fails if one comes back. The pointer path was verified
-  by temporarily routing the web build through it (header `y` 154 → 354 mid-drag,
-  sheet closed on release), which is as close as this workspace gets to a device.
+- **A drag on a phone goes through the native gesture system, and nothing else
+  has worked.** Three mechanisms were tried in turn and each one worked in the
+  browser while doing nothing on the device: a `PanResponder`, then raw pointer
+  events (`onPointerDown`/`Move`/`Up`), then — this one ships —
+  `react-native-gesture-handler`'s `Gesture.Pan()` inside a `GestureDetector`,
+  with `runOnJS(true)` and a `GestureHandlerRootView` at the root of the app
+  **and** inside the sheet's own `Modal` (a modal is a separate native view
+  hierarchy; a detector in it with no root view above it receives nothing).
+  `index.js` also imports `react-native-gesture-handler` as its very first line.
+  So: **the wheel and the sheet are both RNGH pans, and neither may go back to
+  a responder or to pointer props.** `tests/gesture.test.mjs` and
+  `tests/wheel.test.mjs` fail if they do.
+  The lesson underneath is worth more than the API: a browser test proves the
+  *arithmetic*, never the *delivery*. Both failures looked like a broken wheel
+  and were a gesture that never arrived. The **Touch test** box that used to sit
+  in Settings › DIAGNOSTICS — an RNGH pan that counted what the phone delivered —
+  served its purpose and has been removed at the product owner's request; if a
+  gesture ever "does nothing" again, the diagnosis starts from the fact that
+  RNGH delivery is the suspect, not the arithmetic.
+- **A sheet drags by its header, and its body scrolls.** The header pan is the
+  dismiss affordance whatever the form's scroll position, and the body keeps its
+  own scroll — a drag that started on the form fought the form's scrolling,
+  which is what left the wheel unturnable inside the sheet. There is no shared
+  rule to consult any more: the header always claims, because it has nothing
+  else to do with the gesture.
 - **A `Pressable` must never wrap a sheet's `ScrollView`.** Both sheet shells
   used to nest the form inside two of them: the backdrop, and a second whose only
   job was `stopPropagation`. On Android a touchable ancestor captures the touch,
@@ -1465,6 +1557,71 @@ These have all bitten. Each cost real debugging time.
   the backdrop still closes it and the sheet no longer needs `stopPropagation`.
   `tests/sheetScroll.test.mjs` pins the structure, because no renderer here can
   feel the difference.
+- **A sheet's last button sits above the system navigation bar.** Android draws
+  its gesture/3-button bar over the bottom of the window, and a sheet's frame is
+  the whole window — so the bottom of every sheet (Save, Got it, Done) rendered
+  *under* the bar and was unreachable, which is what "the button is too low, I
+  have to swipe the sheet up to reach it" was. `Sheet` now adds
+  `useSafeAreaInsets().bottom` to its bottom padding, the same figure
+  `TabBar`/`FAB` already add. `tests/keyboard.test.mjs` pins it: a constant plus
+  the inset, and nothing else joining them.
+- **The phone's Back button walks the app's history.** `Root` binds
+  `BackHandler` on Android: the top of the stack first (a sheet is a route, so
+  it covers those), then the Wallets tab, and only from there does Back leave
+  the app. Without it Back closed the app from anywhere — reported as "it just
+  exits", which reads as a crash.
+- **The system notification is in addition to the sheet, not instead of it.**
+  `ui/notify.native.ts` (resolved by Metro on a device) raises each due notice
+  with `expo-notifications` and remembers what the OS was told in its own set,
+  `allfold.notified.system` — *not* the acknowledgement set `allfold.notified`
+  the web copy writes. That is what keeps the in-app sheet listing the reminder
+  until the user taps Got it, while the notification has already arrived; the
+  web copy records what it showed and stays quiet because the OS notification is
+  the only channel there. `expo-notifications` is imported lazily on first use,
+  never at module load, so a module that will not initialise costs the system
+  notification and nothing else. The config plugin is in `app.json`; Android
+  needs it for the channel and the POST_NOTIFICATIONS permission.
+- **A reminder with a date is scheduled with the OS, so it arrives with the app
+  shut.** `logic/notify.ts#scheduledFor` produces the *future* half of the same
+  rules — a planned payment at `due − lead`, a term's maturity, a dividend's
+  ex-date — and `syncScheduled` (`ui/notify.native.ts`) hands them to
+  `expo-notifications` as date triggers. It replaces the queue rather than adding
+  to it, because a payment's date and the lead time both move; the plan's
+  signature is remembered in `allfold.notified.scheduled.sig`, so a ledger edit
+  that changes no reminder costs nothing. This is what makes a reminder a
+  reminder: `noticesFor` can only speak while the app is open, so without
+  scheduling "1 day before" meant "the next time you happen to open it". The
+  **web copy is a no-op** — a browser has no scheduler without a server — and
+  Settings says so in its own words per platform.
+  The two halves must not overlap: `scheduledFor` skips anything whose time has
+  passed, so a reminder is either scheduled ahead or observed now, never both.
+  Exact-alarm permission is **not** required: expo-notifications checks
+  `canScheduleExactAlarms()` and falls back to `setAndAllowWhileIdle`, which can
+  be minutes late on Android 12+ and is the right trade for a reminder (declaring
+  `SCHEDULE_EXACT_ALARM` invites Play review and buys nothing here).
+- **The app must ask Android for notifications, or they are blocked for ever.**
+  Android 13+ treats notifications as a runtime permission, and an app that has
+  never asked shows as "not allowed" in the system app screen — which is exactly
+  what Jeremy reported ("in the app manager it shows notification to this app is
+  blocked"), and it was true: the switches default to on, and the only call to
+  `requestPermissionsAsync` sat in their `onChange`, so no code path ever asked.
+  Two rules now: **ask once on the first run that has a ledger** (guarded by
+  `allfold.notifyAsked`, so it is one prompt and not one per launch), and
+  **re-read the permission on mount and on returning to the foreground**
+  (`refreshPermission`), because the user can change it in Android's own settings
+  while the app is in the background — the first read happens before anyone was
+  asked, and nothing else would ever correct it. Once Android has recorded a
+  refusal, `requestPermissionsAsync` no longer shows a dialog, so the Settings
+  row offers **Open notification settings** (`Linking.openSettings()`) instead;
+  a "blocked" message with no way out is the dead end this replaces.
+- **Turning the phone back over while the flip sheet is up shows the figures
+  again — and the sheet says so.** One sensor subscription reports both
+  directions (`watchFlip` in `ui/flip.ts` / `.native.ts`), each firing only on a
+  change, and `flipNotice` is a mode (`'hidden' | 'shown'`) rather than a flag.
+  Only while the sheet is up: once it is dismissed, face up is just the phone in
+  your hand and the eye in the bar is the deliberate way back. A sheet that kept
+  saying "figures hidden" while they were on screen would be the screen
+  contradicting itself.
 - **The tab-bar lab is gone.** `ui/TabBarLab.tsx` and its Settings link were
   deleted once a variant was chosen; do not reintroduce a `?lab=tabbar` route.
 - **A highlight pinned over a scroller must live outside it.** The Insight strip's
@@ -1540,13 +1697,20 @@ These have all bitten. Each cost real debugging time.
   **`expo-sensors` is imported lazily and only while the setting is on**, so a
   build whose sensor module cannot load still opens for everyone who has not
   asked for it — the lesson of the background task that killed start-up.
-- **Turning the phone back over does not un-hide the figures, and that is
-  deliberate.** The explanation is read after the phone is picked up; restoring
-  on face-up would dismiss the sheet before anyone could read it. The sheet
-  (`ui/FlipSheet.tsx`) says what happened, says the eye at the top right shows
-  them again, and offers *Show my figures* — `AppState.showFigures`, which is a
-  separate verb from `toggleHidden` because a switch is the wrong sentence here.
-  The sheet only opens for a flip that actually hid something.
+- **Turning the phone back over brings the figures back — always.** The flip
+  that hid them is the flip that shows them, whether or not the explanation is
+  still up. This replaced the earlier rule that a face-up only restored while
+  the sheet was up: the sheet is read *after* the phone is picked up, so in
+  practice the first face-up dismissed it and every later flip left the figures
+  covered with nothing to say why. `hiddenByFlipRef` is what keeps the two
+  causes apart — a hide the user made themselves (`toggleHidden`, *Show my
+  figures*, *Keep them hidden*) clears it, so turning the phone over leaves that
+  hide alone. Sampling is 100 ms with three agreeing readings (300 ms), not
+  200 ms, because the fold-in delay is the whole of what the user feels. The
+  sheet (`ui/FlipSheet.tsx`) only opens for a flip that actually hid something,
+  and it has **one state**: face-up shows the figures *and* closes it. It used
+  to switch to a "showing again" panel, which covered — and dimmed — the very
+  figures it was announcing, so a working reveal read as a failure.
 - **A phone has no system notification, so the reminder sheet is where a notice
   is seen.** `logic/notify.ts` still decides what is due; `AppState` now keeps
   the unacknowledged ones in `notices` and `ui/NoticeSheet.tsx` lists them, over
@@ -1562,19 +1726,65 @@ These have all bitten. Each cost real debugging time.
 
 ### Onboarding
 
-- **Onboarding is one screen, not three.** The two currency questions are one
-  question — "which currencies do you keep?" — so they share a single grid: the
-  first tap claims the primary (badged "Primary"), every tap after that toggles
-  another ledger. Splitting them across pages made the user pick a currency, tap
-  through, and then scan the same 166 tiles again to say "and also these".
+- **Onboarding is two questions, not a wizard.** The two *currency* questions
+  are one question — "which currencies do you keep?" — so they share a single
+  grid: the first tap claims the primary (badged "Primary"), every tap after that
+  toggles another ledger. Splitting them across pages made the user pick a
+  currency, tap through, and then scan the same 166 tiles again to say "and also
+  these". The second question is a different subject, so it is a second screen:
+  **where is your money now** — import a bank file, tell it myself, look around
+  with the sample, or skip. Everything after that is a *consequence* of the
+  answer, not another question. (An earlier rule here said "one screen, not
+  three"; that rule was about the currency grid, and it still holds for the
+  grid. It was read too broadly, and the flow is now one screen plus one
+  question. Design: `docs/superpowers/specs/2026-11-29-onboarding-design.md`.)
+- **Setup ends with the user's own money, or says why it does not.** "Import"
+  closes setup and opens the **existing** Import screen — there is no second
+  importer. "Tell it myself" creates a wallet and an account together, from a
+  template, in the primary currency. "Look around" is the sample seed, moved
+  from the old tick. "Skip" lands on today's empty-ledger card.
+  `logic/firstRun.ts` is the one place that says which landing each answer
+  produces, so the screen cannot invent a fifth.
+- **The first entry is the tour.** On a ledger with an account and no
+  transactions, Wallets carries one card that opens the add sheet with an
+  example filled in (`{ name: 'add', id: 'first' }`): editable, dismissible, and
+  nothing written unless Save is pressed. The evidence on tours is that reading
+  one teaches nothing; doing one does (`uxpickle`), and YNAB's onboarding course
+  is the standing example of the failure. So there is no carousel, no coach-mark
+  chain, and no wizard.
 - **The first tap cannot be un-done.** A primary is required — every figure is
   shown in something and the Wallets hero leads with it — so re-tapping the primary
   is a no-op rather than a way to end up with none. Changing it is a Settings job.
 - **"Shorten large amounts" sits above the currency grid.** Below it, on 166 tiles,
   it sat ~6 screens down and was effectively never asked.
-- **The flow is a wall, not a dismissible wizard:** no back button and no skip,
-  because there is no state behind it to go back to. It also cannot be reached
-  again once done — currency and the switch both live on Settings.
+- **The currency page is a wall; the question after it is not.** There is no
+  back button and no skip *on the currency page*, because there is no state
+  behind it to go back to. Step 2 and step 3 do have both — there is something
+  behind them now — and "Skip for now" is a real answer that lands on the empty
+  ledger. Setup cannot be reached again once done: currency and the switch both
+  live on Settings.
+- **Setup writes through `landingFor`, never through the screen.** The screen
+  collects the answer and calls `completeOnboarding(primary, others, choice,
+  wallet?)`; `logic/firstRun.ts` says what that writes, and the store carries it
+  out. A screen that decided for itself would be a second rule, and the two would
+  drift the first time a fifth answer appeared.
+- **The wallet answer creates the wallet and its account in one mutation**
+  (`addWalletWithAccount`). Two calls can be abandoned between them, and a wallet
+  with no account reads "No accounts yet" — the dead end the answer exists to
+  avoid. The account name is typed on step 3 and falls back to the template's
+  name; the balance is never asked for, because the import or the first entries
+  fill it.
+- **The landing is a request, not a navigation.** "Import" sets `pendingPush`
+  on the store and `Root` pushes the importer once, clearing the request as it
+  does. A push performed inside `completeOnboarding` would fight the render that
+  is still showing setup, and a request left standing would reopen the importer
+  on the next reload.
+- **The wallet answer builds on the emptied ledger, not the render-time one.**
+  `apply` closes over the data of the render that called it, so using it here
+  wrote the wallet onto the *previous* dataset — on a fresh install that is the
+  seed, which then came back with a wallet on top. `applySave(kv, base, …)` with
+  `base` being the ledger setup just decided on is the fix; a unit test cannot
+  see this, a browser can.
 - **`completeOnboarding` replaces the active currencies.** It sets the active
   list to exactly what was chosen (primary first), via `chosenCurrencies()` in
   `logic/finance.ts`, rather than adding to the demo defaults. **Always** — not
@@ -1582,8 +1792,8 @@ These have all bitten. Each cost real debugging time.
   `DEFAULT_ACTIVE` (GBP/USD/EUR/NGN/JPY) on screen, so a first run opened on four
   empty ledgers the user never asked for. `chosenCurrencies` is unit-tested; the
   `completeOnboarding` call is the thin part.
-- **Theme is deliberately not asked.** Onboarding stays one screen, so no theme
-  step exists — the app opens on whatever `ThemeProvider`'s `DEFAULT_THEME` says
+- **Theme is deliberately not asked.** Onboarding asks only what it must, so no
+  theme step exists — the app opens on whatever `ThemeProvider`'s `DEFAULT_THEME` says
   (`'system'`, so it follows the device) and Settings switches it. "Not asked" is
   the invariant; what the unasked default *is* lives in `ThemeProvider`
   (`DEFAULT_THEME`), not in onboarding.
@@ -1645,6 +1855,45 @@ These have all bitten. Each cost real debugging time.
   once because `ALL_ICONS` is a `Set`. Icons are tintable text glyphs, not files —
   no bundle cost, no download.
 
+### Charts
+
+- **The chart geometry is pure, in `logic/chartPath.ts`.** `smoothPath` (the
+  curve), `pathLength` (the dash the draw-on hides behind) and `directionRuns`
+  (the stretches a line is coloured by) are all tested in
+  `tests/chartPath.test.mjs`; a chart component only places the result. A curve
+  through the readings, not straight segments between them: a straight segment
+  says the value travelled in a line between two observations, which it did not.
+- **The cash-flow trend has five styles, chosen from a dropdown on the card.**
+  `Curve` (one line for what was kept, income less expense), `Areas` (both sides
+  as soft bands), `Bars` (side by side, rounded, gradient), `Lines` (the two as
+  thin rules with end dots) and `Stacked` (one column per month). The dropdown is
+  a `ListPicker`, because the list can grow and a chip row cannot hold five.
+- **`Curve` carries a comparison series, drawn dashed behind it.** The
+  comparison is the same number of months immediately *before* the window — one
+  `today` shifted back — so the two are the same length and the note under the
+  chart can say exactly what the dashed line is. It is not a projection and must
+  never be labelled as one.
+- **Each trend style is its own component.** They call the reveal hook a
+  different number of times, and one component switching between them changes its
+  hook count between renders — which React refuses with error #300 and the
+  `ErrorBoundary` catches as a black card. `TrendChart` computes the geometry and
+  dispatches; `CurveTrend`, `AreasTrend`, `LinesTrend` and `BarTrend` draw.
+- **The reveal is a draw-on, and the browser fades instead.** `useReveal` dashes
+  a line at its own length and runs the dash offset to zero, so a device sees it
+  drawn left to right. The browser does not drive an SVG dash offset through
+  `Animated` reliably, and a line whose dash never lifts is an invisible line, so
+  there the chart fades and rises. Both are dropped under reduced motion, and the
+  chart is then simply there.
+- **The portfolio value line is coloured by direction: green rising, red
+  falling.** `directionRuns` splits the series where it turns, and each run is
+  drawn in the theme's gain or loss colour, so a portfolio that is up overall but
+  has just dropped shows the drop. The fill under it is one gradient in the
+  overall direction, and the money put in is a faint solid rule — a *dashed* cost
+  line was tried and reads as a glitch where the two coincide.
+- **A gradient id must be unique per chart instance.** SVG ids are
+  document-global, so two charts on one screen would otherwise share the first
+  one's fill — green where the second is falling. `React.useId()` per component.
+
 ### Investments and market data (Phase 7–8)
 
 Jeremy's answers, 2026-11-06, to the four open questions:
@@ -1688,6 +1937,17 @@ Consequences built to:
   to say what it was, and it read as if it belonged to the chip; do not put an
   unlabelled figure back in that header. The header is the toggle and nothing
   else.
+- **The performance card has a period, and the period trims the curve honestly.**
+  A row of chips — 1D · 1W · 1M · 1Y · MAX — with a gear beside them for a custom
+  count of days, weeks, months or years. `perfWindowStart` turns a chip (or the
+  custom count, clamped to 1…10,000) into the window's first day, and
+  `seriesWindow` trims the series to it **keeping the point immediately before the
+  window as the window's own first point** — the series is step-wise, so that is
+  where the line actually was on the day the window opened, and without it the
+  curve would begin at the first trade inside the window and draw a gap the
+  portfolio never had. `MAX` is the whole history and is the default, so nothing
+  is hidden until the user asks. Both helpers are pure and tested in
+  `tests/finance.test.mjs`.
 - **The performance curve is reconstructed, never invented.** The free feed
   returns a price *now*, never a series, so there is no price history to plot.
   `performanceSeries` in `finance.ts` rebuilds one from what the app did record:
@@ -1813,6 +2073,28 @@ Consequences built to:
   `ClosedTermCard` now stands in its place: REDEEMED with the day, or ROLLED OVER
   with a way into the term that carries the money on. A card that disappears
   after a money-moving action reads as a failed tap.
+- **An action whose only result is an absence needs a word.** Clearing the
+  ledger leaves a screen that looks like a tap that did nothing, and the row
+  that did it has already collapsed back to its resting state. `Toast`
+  (`ui/components.tsx`) is raised from the store (`showToast`) and drawn once in
+  `Root`, over the tab bar and above any sheet, so any screen can say something
+  happened without growing its own banner. It takes no taps
+  (`pointerEvents: none`) and clears itself after `TOAST_MS` (2600) — a
+  confirmation that needs dismissing is a dialog. Clearing and resetting to the
+  sample both raise one.
+- **A confirmation's buttons stack; they do not share a row.** "Yes, clear
+  everything" is a full sentence, and half a card's width is not enough for it:
+  the label overflowed its button and ran past the border, which is what "the
+  Clear all data button needs some horizontal spacing" was. One button per line
+  cannot run out of room, whatever the label says.
+- **An outline carries the colour of the thing it does.** `dangerOutline` is the
+  way out (a red border and red ink on the surface); `posOutline` is its mirror
+  for an action that continues the money rather than ending it — *Roll over* on a
+  matured term, beside the primary *Cash out*. A `ghost` button beside a primary
+  reads as a second, lesser action and hides what the action means.
+- **"Cash out" is the word for redeeming a term, not "Redeem to account".** The
+  user asked for a shorter, plainer word; the money lands in the account as cash,
+  which is exactly what the button does. The confirm button says the same.
 - **Cancel is a red outline, not a red fill.** `Button`'s `dangerOutline`
   variant fills with the surface and colours only the border and the ink, so the
   way out reads as the way out rather than as a second destructive action. It is
@@ -1897,6 +2179,27 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   fade and no motion, which read as three cramped lists rather than a picker;
   `tests/wheel.test.mjs` pins the row count, the fade, the animation and the
   panel's padding so it cannot flatten again.
+  **The drum carries three copies of the column, and re-centres on the middle
+  one silently.** December has to be followed by January and the 31st by the 1st,
+  or reaching them means dragging the whole column back. After each turn settles,
+  the drum springs to the row it landed on and then `setValue`s the same row in
+  the middle copy — identical pixels, so the jump cannot be seen; `live` is a ref
+  precisely so the rebase reads the current `n`, not the render that made the
+  pan. Three numbers are part of the same feel: `WHEEL_DRAG` (1.6) turns the drum
+  faster than the finger, the fling projects 120 ms rather than 50, and
+  `BAND_AIR` (6) makes the band taller than its row so the value sits in space
+  rather than against the rules. **The settle is a snappy spring
+  (friction 30, tension 500), not a floaty one**: at the old 9/120 the drum
+  glided for about half a second after the finger had gone, which was reported
+  as the wheel being "played in slow motion". Measured, the column now comes to
+  rest ~170 ms after the release. Two rules the copies obey: **a column only
+  repeats when it is long enough to need to** (`n >= rows * 2` — three copies of
+  a two-year span showed "2026 2025 2026" in a compact window), and **a turn that
+  lands on a row the field refuses parks the drum on the nearest allowed row**
+  (`nearestAllowed`). The narrow span a matured term allows made the wheel look
+  stuck: the drum moved, the value did not, and nothing said why. A compact wheel
+  also turns faster (`COMPACT_DRAG` 3 vs 1.6), because three rows inside a card
+  give a finger half the room a sheet wheel has.
   **An opened panel is brought into view, because its field is a button.** The
   wheels open below the Date row; at the foot of a long form that put the whole
   panel past the bottom of the sheet, so the user saw the top edge of a box and
@@ -1920,6 +2223,13 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   `executablePath: '/usr/lib/chromium/chromium'` and `--no-sandbox`, run scripts
   from `app/` (or Node will not resolve the package), seed the `allfold.*`
   localStorage keys, then click `getByLabel('Add transaction')`.
+- **The demo ledger opens the notices sheet on the first paint.** It has budgets
+  near their limit and planned payments due, so `NoticeSheet` covers the app —
+  including the tab bar — and every click under it is intercepted. Playwright
+  reports this as "`<div>` … intercepts pointer events" on the tab you are
+  clicking, which reads exactly like a layout bug and is not one. Dismiss the
+  sheet, or drive a fresh ledger (setup → "Skip for now"), before asserting
+  anything about the frame.
 - **The trap:** the "From" row and the "To account" row show identical account
   labels, so `getByText('🟣 Starling')` matches both and `.first()` silently picks
   the wrong row — a test that looks like a balance bug when the app is correct.
@@ -2447,14 +2757,18 @@ once and not every day it waits.
 
 ### Known gaps
 
-- **Notifications show in the app, on both platforms.** `logic/notify.ts` decides
-  what is due — a budget that has turned amber or red, a planned payment inside
-  the user's lead time, a maturing term, a goal — and `ui/NoticeSheet.tsx` lists
-  the unacknowledged ones over every screen. The browser's own Notification is
-  raised as well where the user allowed it (`ui/notify.ts`); a phone has no such
-  API wired yet, so there the sheet is the notice. Because a PWA has no
-  background process, a notice is raised while the app is open, not pushed to a
-  closed app.
+- **Notifications show in the app, and reach the system, on both platforms.**
+  `logic/notify.ts` decides what is due — a budget that has turned amber or red, a
+  planned payment inside the user's lead time, a maturing term, a goal — and
+  `ui/NoticeSheet.tsx` lists the unacknowledged ones over every screen. The
+  browser's own Notification is raised as well where the user allowed it
+  (`ui/notify.ts`), and a phone raises a real system notification through
+  `expo-notifications` (`ui/notify.native.ts`). On a device the sheet keeps the
+  reminder until it is acknowledged, because that is the channel that cannot be
+  refused or missed. A budget turning amber is noticed only while the app is
+  open (a browser has no background process), but **a dated reminder — a payment,
+  a maturity, an ex-dividend day — is scheduled with the phone and arrives with
+  Allfold closed**.
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
   at once and **works out each file's currency from the file itself** — an OFX
   `<CURDEF>` tag, a currency column or code in a header, or a currency symbol on
@@ -2506,18 +2820,65 @@ once and not every day it waits.
     not invent a second number. A passphrase is a secret, so its field is
     `autoCapitalize="none"` — `TextField` capitalises by default, which would
     silently alter it.
-- **Backup to Google Drive / Dropbox is not built.**
+- **Backup to Google Drive is built; Dropbox is not.** Settings › Account &
+  Backup signs in with Google and writes one file to the app's hidden Drive
+  folder (`drive.appdata`, so nothing else in the user's Drive is visible to the
+  app and no Google verification is needed). The backup is the same envelope
+  Export writes and can be sealed with a passphrase before it leaves the device;
+  Restore from Drive reads it back through the same validator. **Sign-in is asked
+  for here, never at setup** — a backup means nothing to someone with an empty
+  ledger — and Wallets carries a dismissible card once the ledger has an entry in
+  it. Nothing is uploaded until the user presses "Back up now": there is no
+  auto-sync, which is still "Not built" in Settings. The build needs
+  `expo.extra.googleClientId` filled in; until then the row says so instead of
+  failing silently.
 - **Insight takes any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
   past date the user enters.
 - **No sync.** Export and backup to a *file* is built (phase 10a) and can be
-  encrypted with a passphrase (format 2). **The store is encrypted at rest when
-  the user sets a passphrase** — `logic/secureStore.ts` seals the dataset value
-  behind the same `KeyValueStore` seam, so it applies to `localStorage` on web and
-  SQLite on a device alike. With no passphrase the store stays plain, which is the
-  default and is stated plainly in Settings rather than implied away. See the
-  README roadmap for the phase order.
+  encrypted with a passphrase (format 2).
+- **The ledger is encrypted at rest by default on a device, with no passphrase.**
+  `logic/deviceKey.ts` makes a 32-byte key on the first launch and keeps it in
+  the **OS keystore** (`expo-secure-store` — Android Keystore / iOS Keychain), so
+  `logic/secureStore.ts` seals the dataset value behind the same `KeyValueStore`
+  seam with nothing asked of the user. `state/Security.tsx` opens the key at
+  launch (status `opening`) and the app does not mount until it has, because
+  `loadData` reads an absent dataset as a first run and would seed the sample
+  over a real ledger. **The web has no keystore**, so `deviceKeyRuntime.ts`
+  returns `null` and the store stays plain there — a key in `localStorage` would
+  sit beside the ciphertext and protect nothing. A passphrase remains available
+  on both and is a separate promise: it is what makes the app *ask*, where the
+  device key is what keeps the *file* shut. Settings states each one separately.
+
+  Four rules, each of which is a way to lose a ledger:
+  - **The key is saved before anything is sealed with it.** A crash in between
+    leaves a key and plaintext, and the next launch seals them. The other order
+    leaves ciphertext whose key was never stored.
+  - **A sealed value with no key held reads as `null`, never as ciphertext**, and
+    `isLocked()` is true for it — otherwise `loadData` cannot parse the blob,
+    falls back to the seed, and writes the sample over the records.
+  - **A sealed value with the key gone is refused, not re-keyed.** `enableDevice`
+    throws "…a key this device no longer has" rather than making a fresh key and
+    carrying on over a ledger it cannot open.
+  - **A plaintext value under a device key is tampering**, and `openDevice`
+    refuses it. Plaintext is only legitimate before any key exists (the
+    migration).
+  - The wipe re-seals the empty ledger under a **new** key and erases the old one
+    first, so the previous ciphertext is unopenable afterwards. `rekey` reads the
+    store as it is at that moment, never the in-memory cache, which still holds
+    the ledger being erased.
+- **Hermes has no WebCrypto, and that broke every encrypted path on a phone.**
+  `crypto.subtle` and `crypto.getRandomValues` do not exist on a device, so the
+  passphrase vault (and now the device key) threw "This device cannot encrypt
+  data" — a feature that looked built and had never run. Two seams fix it:
+  `logic/random.ts` / `random.native.ts` (the web CSPRNG, or `expo-crypto`'s OS
+  one) and a pure-JS AES-GCM fallback in `vault.ts` (`@noble/ciphers`, loaded
+  lazily and only where WebCrypto is absent). Both produce the **same envelope**
+  — nonce ‖ ciphertext ‖ tag — so a value sealed on a phone opens in a browser,
+  and a backup moves between them. `tests/deviceKey.test.mjs` pins that. Do not
+  "simplify" this back to one implementation: WebCrypto alone is dead on a
+  device, and the JS cipher alone is a needless cost on the web.
 - **The lock screen exists, and is a gate, not a sheet.** `state/Security.tsx`
   holds the data key in memory and renders `LockScreen` in place of the tree while
   it is absent; auto-lock drops the key on leaving the app and after the chosen

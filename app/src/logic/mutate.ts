@@ -582,6 +582,31 @@ export function addWallet(d: LoadedData, input: WalletInput): Result {
   return done({ ...d, wallets: [...d.wallets, wallet] });
 }
 
+/** A wallet and its first account, made together.
+
+    Setup's "tell it myself" answer needs both, and they must not be able to come
+    apart: a wallet with no account shows "No accounts yet", which is exactly the
+    dead end the answer exists to avoid. The account is created inside the wallet
+    just built, so it is always one of its own currency. */
+export interface WalletWithAccountInput {
+  wallet: WalletInput;
+  accountName: string;
+  accountType?: AccountType;
+}
+
+export function addWalletWithAccount(d: LoadedData, input: WalletWithAccountInput): Result {
+  const made = addWallet(d, input.wallet);
+  if (!made.ok) return made;
+  const wallet = made.data.wallets[made.data.wallets.length - 1];
+  return addAccount(made.data, {
+    walletId: wallet.id,
+    name: input.accountName,
+    emoji: input.wallet.emoji,
+    type: input.accountType ?? 'Bank',
+    currency: input.wallet.currency,
+  });
+}
+
 export function updateWallet(d: LoadedData, id: string, patch: Partial<WalletInput>): Result {
   if (!d.wallets.some((w) => w.id === id)) return fail('That wallet no longer exists.');
 

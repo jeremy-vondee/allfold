@@ -14,15 +14,16 @@
      that admits it is not built.
    - Short numbers and flip-to-hide are real, and persisted. */
 
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useState } from 'react';
+
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
 import { Button, ListPicker, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
-import { useSecurity } from '../state/Security';
+import { useSecureStore, useSecurity } from '../state/Security';
 import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
@@ -45,6 +46,7 @@ const AUTO_LOCK = ['Immediately', '30 sec', '1 min', '5 min', '15 min', 'Never']
 export function SettingsScreen() {
   const app = useApp();
   const security = useSecurity();
+  const secure = useSecureStore();
   const securityEnabled = security.enabled;
   const nav = useNav();
   const { palette: p, name, setTheme, resolved } = useTheme();
@@ -142,9 +144,11 @@ export function SettingsScreen() {
       <Card>
         <Text style={[s.title, { color: p.text }]}>What to be told about</Text>
         <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
-          {app.canNotify
-            ? 'Notices appear while Allfold is open. There is no server to wake the app in the background, so a notice is raised the next time you open it.'
-            : 'The phone build will raise these as system notifications. On the web build they need your browser’s permission.'}
+          {!app.canNotify
+            ? 'This build cannot show system notifications, so notices appear only inside the app.'
+            : Platform.OS === 'web'
+              ? 'Notices appear while Allfold is open. There is no server to wake the app in the background, so a notice is raised the next time you open it.'
+              : 'A reminder with a date — a payment, a maturity, an ex-dividend day — is scheduled with the phone, so it arrives even when Allfold is closed. A budget turning amber can only be noticed while the app is open.'}
         </Text>
 
         <ToggleRow
@@ -192,15 +196,39 @@ export function SettingsScreen() {
           </>
         ) : null}
 
+        {/* Permission is the one thing the app cannot grant itself. On the web
+            it is the browser's per-site switch; on a phone it is Android's own —
+            and once Android has been told "no", the app may not ask again, so the
+            only way back is the system screen. Saying "blocked" with no way out
+            is what this row exists to avoid. */}
         {app.canNotify && app.notifyPermission !== 'granted' ? (
-          <Notice
-            tone={app.notifyPermission === 'denied' ? 'bad' : 'good'}
-            message={
-              app.notifyPermission === 'denied'
-                ? 'Notifications are blocked for this site. Allow them in your browser’s settings, then reload.'
-                : 'Allow notifications to see these as system notices.'
-            }
-          />
+          <>
+            <Notice
+              tone={app.notifyPermission === 'denied' ? 'bad' : 'good'}
+              message={
+                app.notifyPermission === 'denied'
+                  ? Platform.OS === 'web'
+                    ? 'Notifications are blocked for this site. Allow them in your browser’s settings, then reload.'
+                    : 'Notifications are blocked for Allfold. Turn them on in Settings › Apps › Allfold › Notifications.'
+                  : 'Allow notifications to have these arrive as system notices.'
+              }
+            />
+            <Button
+              variant="ghost"
+              label={app.notifyPermission === 'denied' ? 'Open notification settings' : 'Allow notifications'}
+              onPress={() => {
+                if (app.notifyPermission === 'denied') {
+                  if (Platform.OS === 'web') return;
+                  // Android's app-info screen, then come back: the store re-reads
+                  // the permission on returning to the foreground.
+                  void Linking.openSettings();
+                  return;
+                }
+                void app.askNotifyPermission();
+              }}
+              style={{ marginTop: 10 }}
+            />
+          </>
         ) : null}
       </Card>
 
@@ -219,16 +247,30 @@ export function SettingsScreen() {
         <Text style={[s.note, { color: p.text3 }]}>
           {securityEnabled
             ? 'The app locks after this period, and whenever you leave it.'
-            : 'Saved for when encryption is on. Until you set a passphrase there is nothing to lock.'}
+            : 'Saved for when a passphrase is set. A device key encrypts the ledger but cannot ask you for anything, so there is nothing to lock.'}
         </Text>
 
         <Divider />
+        {/* Encryption and the passphrase are two different promises, and saying
+            "off" beside a ledger that *is* sealed with a keystore key would be
+            the same kind of lie as calling a daily rate "live". The passphrase
+            is what makes the app ask for something; the device key is what keeps
+            the file shut. */}
+        <ReadOnlyRow
+          title="Encrypted at rest"
+          sub={
+            secure.hasDeviceKey()
+              ? 'On — your ledger is sealed with a key in this device’s keystore'
+              : 'Not on the web — a browser has no keystore, so the ledger sits in its storage'
+          }
+          action={secure.hasDeviceKey() ? 'On' : 'No'}
+        />
         <ReadOnlyRow
           title="Passphrase"
           sub={
             securityEnabled
-              ? 'On — your ledger is encrypted on this device'
-              : 'Off — anyone who opens the app reads your figures'
+              ? 'On — the app asks for it every time it opens'
+              : 'Off — the app opens without asking. A passphrase adds that'
           }
           action={securityEnabled ? 'Change' : 'Set up'}
           onPress={() => nav.push({ name: 'security', id: '' })}
@@ -280,14 +322,16 @@ export function SettingsScreen() {
             asks first — a confirm row, not a nested modal (see DeleteButton). */}
         <DangerRow
           title="Clear all data"
-          sub="Removes every wallet, account, holding and entry, leaving an empty app. Your currency choices stay. This cannot be undone."
+          sub="Removes every wallet, account, holding and entry, leaving an empty app with just your primary currency. This cannot be undone."
           confirmLabel="Yes, clear everything"
+          done="All data cleared"
           onConfirm={app.startEmpty}
         />
         <DangerRow
           title="Reset to demo data"
           sub="Replaces everything on this device with the sample dataset. Your entries are lost, and there is no undo."
           confirmLabel="Yes, replace with the sample"
+          done="Sample data restored"
           onConfirm={app.resetData}
         />
       </Card>
@@ -295,11 +339,8 @@ export function SettingsScreen() {
       <SectionHead title="DIAGNOSTICS" />
       <DiagnosticsCard />
 
-      <SectionHead title="ACCOUNT" />
-      <Card>
-        <ReadOnlyRow title="Signed in" sub="No account on this build — local only" action="—" />
-        <ReadOnlyRow title="Devices" sub="Sync arrives with accounts" action="—" last />
-      </Card>
+      <SectionHead title="ACCOUNT & BACKUP" />
+      <AccountCard />
 
       <SectionHead title="RATES" />
       <Card>
@@ -586,14 +627,20 @@ function DangerRow({
   title,
   sub,
   confirmLabel,
+  done,
   onConfirm,
 }: {
   title: string;
   sub: string;
   confirmLabel: string;
+  /** Said in a toast once it has worked. An empty ledger and a sample dataset
+      both leave a screen that looks much the same as before, so the action
+      needs a word of confirmation of its own. */
+  done: string;
   onConfirm: () => boolean;
 }) {
   const { palette: p } = useTheme();
+  const { showToast } = useApp();
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -608,20 +655,22 @@ function DangerRow({
             Could not do that. Storage is full or locked.
           </Text>
         ) : null}
+        {/* Stacked, not side by side. These confirmations carry a full sentence
+            ("Yes, clear everything"), and half a card's width is not enough for
+            it: the label overflowed its button and ran past the border. One
+            button per line is the shape that cannot run out of room. */}
         <View style={s.confirmRow}>
-          <View style={{ flex: 1 }}>
-            <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              label={confirmLabel}
-              variant="danger"
-              onPress={() => {
-                setConfirming(false);
-                setFailed(!onConfirm());
-              }}
-            />
-          </View>
+          <Button
+            label={confirmLabel}
+            variant="danger"
+            onPress={() => {
+              setConfirming(false);
+              const ok = onConfirm();
+              setFailed(!ok);
+              if (ok) showToast(done);
+            }}
+          />
+          <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
         </View>
       </View>
     );
@@ -647,7 +696,106 @@ function DangerRow({
   );
 }
 
+/* Google sign-in, and the one job it has: a backup in the user's own Drive.
+
+   Sign-in is deliberately not asked for at setup. It is offered here, and on
+   Wallets once there is something to lose, because "back up your ledger" means
+   nothing to someone with an empty one.
+
+   The build may carry no OAuth client id, and then this says so rather than
+   opening a blank browser: a row that admits it is not configured is honest, and
+   a button that silently does nothing is the thing to avoid. */
+function AccountCard() {
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [passphrase, setPassphrase] = useState('');
+
+  const run = async (op: () => Promise<{ ok: boolean; error?: string }>, done: string) => {
+    setBusy(true);
+    setMessage(null);
+    const result = await op();
+    setBusy(false);
+    setMessage(result.ok ? { ok: true, text: done } : { ok: false, text: result.error ?? 'That did not work.' });
+  };
+
+  const backedUp = app.backedUpAt
+    ? new Date(app.backedUpAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    : 'Never';
+
+  return (
+    <Card>
+      <ReadOnlyRow
+        title="Signed in"
+        sub={app.signedIn ? app.accountEmail : 'No account — everything stays on this device'}
+        action="—"
+      />
+      <ReadOnlyRow
+        title="Drive backup"
+        sub={app.signedIn ? `Last backed up — ${backedUp}` : 'Sign in to keep a copy in your own Drive'}
+        action="—"
+        last={!app.signedIn}
+      />
+
+      {!app.signedIn ? (
+        <>
+          <Text style={[s.para, { color: p.text2 }]}>
+            Signing in gives Allfold one hidden folder in your Google Drive, and
+            nothing else. The backup is the same file Export writes; with a
+            passphrase it is sealed before it leaves the device.
+          </Text>
+          <Button
+            label={busy ? 'Signing in…' : 'Sign in with Google'}
+            onPress={() => run(app.signIn, 'Signed in.')}
+            disabled={busy}
+          />
+        </>
+      ) : (
+        <>
+          <Text style={[s.para, { color: p.text2 }]}>
+            A passphrase seals the backup before it is uploaded, so Google holds
+            ciphertext it cannot read. Leave it blank for a plain file.
+          </Text>
+          <TextField
+            value={passphrase}
+            onChangeText={setPassphrase}
+            placeholder="Backup passphrase (optional)"
+            autoCapitalize="none"
+            secureTextEntry
+          />
+          <View style={s.accountRow}>
+            <Button
+              label={busy ? 'Working…' : 'Back up now'}
+              onPress={() => run(() => app.backUpNow(passphrase), 'Backed up to your Drive.')}
+              disabled={busy}
+            />
+          </View>
+          <View style={s.accountRow}>
+            <Button
+              label="Restore from Drive"
+              variant="dangerOutline"
+              onPress={() => run(() => app.restoreFromDrive(passphrase), 'Restored from your Drive.')}
+              disabled={busy}
+            />
+          </View>
+          <View style={s.accountRow}>
+            <Button label="Sign out" variant="ghost" onPress={app.signOut} />
+          </View>
+        </>
+      )}
+
+      {message ? (
+        <Notice message={message.text} tone={message.ok ? 'good' : 'bad'} />
+      ) : null}
+      <ReadOnlyRow title="Devices" sub="Sync arrives with accounts" action="Not built" last />
+    </Card>
+  );
+}
+
 const s = StyleSheet.create({
+  para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
+  accountRow: { marginTop: 8 },
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   title: { fontSize: 14, fontFamily: font.bold },
@@ -674,7 +822,7 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     marginTop: 12,
   },
-  confirmRow: { flexDirection: 'row', gap: 8 },
+  confirmRow: { gap: 8 },
   statRow: {
     flexDirection: 'row',
     alignItems: 'center',

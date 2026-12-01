@@ -1,3 +1,8 @@
+/* First import, on purpose: gesture-handler has to install itself before any
+   other module builds a native view, or a `GestureDetector` on Android throws
+   while mounting. It is the documented first line of an Expo entry file. */
+import 'react-native-gesture-handler';
+
 import { registerRootComponent } from 'expo';
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';

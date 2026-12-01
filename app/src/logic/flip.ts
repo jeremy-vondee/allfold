@@ -20,9 +20,19 @@ export const FACE_DOWN_Z = -0.7;
     a little over half a second face down. */
 export const FACE_DOWN_SAMPLES = 3;
 
+/** The z reading at or above which the phone is taken to be face up again. The
+    mirror of `FACE_DOWN_Z`, and just as far inside "flat": a phone leaning on
+    something still reads well over zero. */
+export const FACE_UP_Z = 0.7;
+
 /** Whether one reading, in g, is face down. */
 export function isFaceDown(z: number): boolean {
   return Number.isFinite(z) && z <= FACE_DOWN_Z;
+}
+
+/** Whether one reading, in g, is face up. */
+export function isFaceUp(z: number): boolean {
+  return Number.isFinite(z) && z >= FACE_UP_Z;
 }
 
 /** Whether the recent readings, oldest first, all say face down. Fewer than
@@ -30,4 +40,12 @@ export function isFaceDown(z: number): boolean {
 export function faceDownSustained(readings: readonly number[]): boolean {
   if (readings.length < FACE_DOWN_SAMPLES) return false;
   return readings.slice(-FACE_DOWN_SAMPLES).every(isFaceDown);
+}
+
+/** Whether the recent readings, oldest first, all say face up. The same three
+    readings as a flip, so turning the phone back over is as deliberate as
+    turning it face down — a bump on a table is neither. */
+export function faceUpSustained(readings: readonly number[]): boolean {
+  if (readings.length < FACE_DOWN_SAMPLES) return false;
+  return readings.slice(-FACE_DOWN_SAMPLES).every(isFaceUp);
 }

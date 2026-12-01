@@ -23,7 +23,8 @@ import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM, transferFromAmount, transferToAmount } from '../logic/money';
 import { isTermKind } from '../logic/term';
 import { fxBetween, investPrerequisite, transferDestination, ymd } from '../logic/finance';
-import { articleFor } from '../data/currencies';
+import { articleFor, decimalsFor } from '../data/currencies';
+import { firstEntryFor } from '../logic/firstRun';
 import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
 import type { CurrencyCode, HoldingKind, Instrument } from '../types';
@@ -46,7 +47,17 @@ export function routeIdForMode(mode: Mode): string {
   return mode === 'transaction' ? '' : mode;
 }
 
-export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: () => void; initialMode?: Mode }) {
+export function AddSheet({
+  onClose,
+  initialMode = 'transaction',
+  routeId = '',
+}: {
+  onClose: () => void;
+  initialMode?: Mode;
+  /** The raw route id. `'first'` is the first-entry card's form, which opens
+      with an example filled in — see `logic/firstRun.ts`. */
+  routeId?: string;
+}) {
   const app = useApp();
   const nav = useNav();
   // The mode is held on the route, not in local state, so that a screen pushed
@@ -143,7 +154,12 @@ export function AddSheet({ onClose, initialMode = 'transaction' }: { onClose: ()
       }
     >
       {mode === 'transaction' ? (
-        <TransactionForm kind={kind === 'Transfer' ? 'Expense' : kind} onKind={pickKind} onClose={onClose} />
+        <TransactionForm
+          kind={kind === 'Transfer' ? 'Expense' : kind}
+          onKind={pickKind}
+          onClose={onClose}
+          first={routeId === 'first'}
+        />
       ) : mode === 'transfer' ? (
         <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
       ) : mode === 'invoice' ? (
@@ -159,10 +175,13 @@ function TransactionForm({
   onClose,
   kind,
   onKind,
+  first = false,
 }: {
   onClose: () => void;
   kind: 'Expense' | 'Income';
   onKind: (k: Kind) => void;
+  /** The first-entry form: the same form, opened with an example in it. */
+  first?: boolean;
 }) {
   const app = useApp();
   const { palette: p } = useTheme();
@@ -180,8 +199,14 @@ function TransactionForm({
     app.primaryCurrency as CurrencyCode,
   );
   const [cat, setCat] = useState(data.categories.find((c) => !c.deleted)?.id ?? '');
-  const [payee, setPayee] = useState('');
-  const [amount, setAmount] = useState('');
+  // The first-entry example. It is a starting point in the user's own currency,
+  // never a write: the amount, the payee and the category are all editable, and
+  // nothing is saved until Save is pressed.
+  const example = first ? firstEntryFor(app.primaryCurrency as CurrencyCode) : null;
+  const [payee, setPayee] = useState(example?.payee ?? '');
+  const [amount, setAmount] = useState(
+    example ? (example.amountMinor / 10 ** decimalsFor(app.primaryCurrency as CurrencyCode)).toFixed(2) : '',
+  );
   const [saved, setSaved] = useState(false);
 
   const parsed = Number.parseFloat(amount.replace(/[^0-9.]/g, ''));
@@ -228,9 +253,13 @@ function TransactionForm({
 
   return (
     <>
-      <Text style={[s.h3, { color: p.text }]}>Add transaction</Text>
+      <Text style={[s.h3, { color: p.text }]}>
+        {first ? 'Log your first transaction' : 'Add transaction'}
+      </Text>
       <Text style={[s.sub, { color: p.text2 }]}>
-        Saved to this device. The account balance moves with it.
+        {first
+          ? 'This is a real entry, not a demo — it appears on Wallets straight away. Everything below can be changed; nothing is saved until you press Save.'
+          : 'Saved to this device. The account balance moves with it.'}
       </Text>
 
       {/* The sheet covers the frame, so the frame's save-failure banner is hidden

@@ -44,7 +44,10 @@ export function WalletsScreen() {
   const ledgerCurrencies = [
     ...new Set([...chosen, ...data.accounts.map((a) => a.currency)]),
   ].filter(isKnownCurrency);
-  const totalsFor = (c: CurrencyCode) => ({ cur: c, ...currencyTotals(data, c) });
+  // `data.today`, not the function's default: the default is the demo's own day,
+  // so "this month" would be November 2026 for every user for ever — the hero's
+  // In/Out read zero while the balance moved, which looks like a broken app.
+  const totalsFor = (c: CurrencyCode) => ({ cur: c, ...currencyTotals(data, c, data.today) });
   const ledgers = ledgerCurrencies
     .map(totalsFor)
     .sort((a, b) => (a.cur === primary ? -1 : b.cur === primary ? 1 : 0));
@@ -129,6 +132,75 @@ export function WalletsScreen() {
       ) : null}
 
       <RateNote age={app.ratesAge} stale={app.ratesAreStale} onRetry={app.refreshRates} />
+
+      {/* The first entry is the tour. A new ledger with an account and nothing
+          in it is the one moment where showing beats telling: the card opens the
+          ordinary transaction form with an example in it, so the loop is learned
+          by completing it. It needs an account (there is nowhere to post
+          otherwise) and disappears the moment a transaction exists — and it can
+          be dismissed, which falls back to the empty state below. */}
+      {data.accounts.length >= 1 &&
+      data.transactions.length === 0 &&
+      !app.firstEntryDismissed ? (
+        <Card>
+          <Text style={[s.firstTitle, { color: p.text }]}>Log your first transaction</Text>
+          <Text style={[s.firstSub, { color: p.text2 }]}>
+            One entry and the app is yours — it shows on this screen straight away.
+            The form opens with an example you can change.
+          </Text>
+          <View style={s.firstActions}>
+            <Pressable
+              onPress={() => nav.push({ name: 'add', id: 'first' })}
+              accessibilityRole="button"
+              accessibilityLabel="Log your first transaction"
+              style={[s.firstBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
+            >
+              <Text style={[s.firstBtnText, { color: p.accentInk }]}>Log it</Text>
+            </Pressable>
+            <Pressable
+              onPress={app.dismissFirstEntry}
+              accessibilityRole="button"
+              accessibilityLabel="Not now"
+              style={[s.firstBtn, { backgroundColor: 'transparent', borderColor: p.border }]}
+            >
+              <Text style={[s.firstBtnText, { color: p.text }]}>Not now</Text>
+            </Pressable>
+          </View>
+        </Card>
+      ) : null}
+
+      {/* The sign-in offer, once there is something to lose. A backup means
+          nothing to someone with an empty ledger, so it waits until there is at
+          least one entry — and it can be dismissed, because a permanent upsell on
+          the home screen is the thing people learn to ignore. */}
+      {data.transactions.length > 0 && !app.seeded && !app.signedIn && !app.signInNudgeDismissed ? (
+        <Card>
+          <Text style={[s.firstTitle, { color: p.text }]}>Keep a copy off this phone</Text>
+          <Text style={[s.firstSub, { color: p.text2 }]}>
+            Sign in with Google and Allfold keeps a sealed backup in a hidden folder
+            in your own Drive. Nothing else is shared, and your ledger stays on this
+            device.
+          </Text>
+          <View style={s.firstActions}>
+            <Pressable
+              onPress={() => nav.setTab('settings')}
+              accessibilityRole="button"
+              accessibilityLabel="Set up the Google Drive backup"
+              style={[s.firstBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
+            >
+              <Text style={[s.firstBtnText, { color: p.accentInk }]}>Set it up</Text>
+            </Pressable>
+            <Pressable
+              onPress={app.dismissSignInNudge}
+              accessibilityRole="button"
+              accessibilityLabel="Not now"
+              style={[s.firstBtn, { backgroundColor: 'transparent', borderColor: p.border }]}
+            >
+              <Text style={[s.firstBtnText, { color: p.text }]}>Not now</Text>
+            </Pressable>
+          </View>
+        </Card>
+      ) : null}
 
       {/* An empty ledger is the one place a first-time user needs a way in. A
           sample file to download and import gives them something to try without
@@ -355,4 +427,9 @@ const s = StyleSheet.create({
   demoBtnText: { fontSize: type.small, fontFamily: font.bold },
   conv: { fontSize: 12, marginTop: 2 },
   chev: { fontSize: 18 },
+  firstTitle: { fontSize: 16, fontFamily: font.bold, marginBottom: 4 },
+  firstSub: { fontSize: type.label, lineHeight: 19, marginBottom: 12 },
+  firstActions: { flexDirection: 'row', gap: 8 },
+  firstBtn: { borderRadius: metric.radiusSm, borderWidth: 1, paddingVertical: 11, paddingHorizontal: 18 },
+  firstBtnText: { fontSize: 14, fontFamily: font.bold },
 });

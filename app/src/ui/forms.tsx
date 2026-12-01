@@ -30,6 +30,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { font, metric, motion, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
@@ -41,7 +44,6 @@ import { capitalise } from '../logic/text';
 import { revealElement, useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
 import { clampWheelDay, wheelDateAllowed, wheelDays, wheelSnapIndex, wheelYearSpan } from '../logic/wheel';
-import { claimsSheetDrag } from '../logic/gesture';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
 import type { Category } from '../types';
@@ -152,78 +154,32 @@ export function useSheetDrag(onClose: () => void) {
     scrolledAway.current = e.nativeEvent.contentOffset.y > 0;
   }, []);
 
-  /* Native: the drag is read from pointer events, the same mechanism the date
-     wheel uses and for the same reason.
+  /* Native: one `Gesture.Pan()` from react-native-gesture-handler, on the
+     header — the grab handle and the title.
 
-     This used to be two `PanResponder`s — one on the header, one on the body
-     `ScrollView` — and on a phone neither moved the sheet. A responder is
-     negotiated with every view under the finger and with the `ScrollView`'s own
-     native scrolling, and which one ends up owning the gesture is not something
-     that can be reasoned about from here; that is the same trap that made the
-     wheel unturnable, and it took three failed repairs there to accept it.
-     Pointer events are a separate stream: they arrive at this view whichever
-     child the finger is on, and nothing competes for them. The `ScrollView` still
-     scrolls itself, which is what the rule below relies on.
+     Two earlier attempts are recorded here because both shipped and both did
+     nothing on a phone: two `PanResponder`s (header, then body `ScrollView`),
+     then pointer events on the whole surface. A responder is negotiated with
+     every view under the finger and with the scroller's own native scrolling;
+     pointer events, on this build, never reached the handler at all. A
+     gesture-handler `Pan` is driven by the native gesture system directly, which
+     is what every production sheet uses, and it is the one mechanism that does
+     not depend on that negotiation.
 
-     Two things still decide whether a drag belongs to the sheet:
-
-     - **Where it began.** A drag that starts on the header always pulls, however
-       far down the form is scrolled — the header is the dismiss affordance. A
-       drag that starts in the body pulls only while the body is still at its top,
-       because below that it is the form scrolling back up.
-     - **A nested control.** A date wheel or a picker's list inside the form marks
-       its touches (`nestedTouch`), and those are never the sheet's. */
-  const grab = useRef<{ x: number; y: number; engaged: boolean } | null>(null);
-  const fromHeader = useRef(false);
-
-  const pageOf = (e: { nativeEvent: { pageX: number; pageY: number } }) => e.nativeEvent;
-
-  const sheetPointers = {
-    onPointerDown: (e: { nativeEvent: { pageX: number; pageY: number } }) => {
-      const inHeader = fromHeader.current;
-      fromHeader.current = false;
-      if (nestedTouch) return;
-      if (!inHeader && scrolledAway.current) return;
-      const { pageX, pageY } = pageOf(e);
-      grab.current = { x: pageX, y: pageY, engaged: false };
-    },
-    onPointerMove: (e: { nativeEvent: { pageX: number; pageY: number } }) => {
-      const g = grab.current;
-      if (!g) return;
-      const { pageX, pageY } = pageOf(e);
-      const dy = pageY - g.y;
-      if (!g.engaged) {
-        if (!claimsSheetDrag(dy, pageX - g.x, false)) return;
-        g.engaged = true;
-      }
-      trackRef.current(dy);
-    },
-    onPointerUp: (e: { nativeEvent: { pageX: number; pageY: number } }) => {
-      const g = grab.current;
-      grab.current = null;
-      if (!g?.engaged) return;
-      settleRef.current(pageOf(e).pageY - g.y, 0);
-    },
-    onPointerCancel: () => {
-      const g = grab.current;
-      grab.current = null;
-      if (g?.engaged) settleRef.current(0, 0);
-    },
-    // A drag that leaves the surface (off the bottom edge, or onto the scrim)
-    // would otherwise never be released, leaving the sheet parked mid-way.
-    onPointerLeave: () => {
-      const g = grab.current;
-      grab.current = null;
-      if (g?.engaged) settleRef.current(0, 0);
-    },
-  };
-
-  /** Spread on the header: a pointer that starts there is the dismiss gesture. */
-  const headerPointers = {
-    onPointerDown: () => {
-      fromHeader.current = true;
-    },
-  };
+     It is on the header rather than the whole surface on purpose. A pan that
+     also covered the body would compete with the form's own scrolling, and the
+     rule that resolves that (`scrolledAway`) cannot be read by a gesture that
+     has already begun. The handle is the dismiss affordance; the body scrolls.
+     The web keeps its DOM drag, which covers the whole surface and works. */
+  const headerPan = React.useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetY(6)
+        .onUpdate((e) => trackRef.current(e.translationY))
+        .onEnd((e) => settleRef.current(e.translationY, e.velocityY / 1000)),
+    [],
+  );
 
   // Web: the drag is read from the DOM directly (see above). A pointer gesture is
   // a mouse on a desktop browser and a touch on a phone; read the coordinate from
@@ -244,6 +200,10 @@ export function useSheetDrag(onClose: () => void) {
         // is that control's, not the sheet's. Its pointer-down runs before this
         // `mousedown`, so the flag is already set.
         if (nestedTouch) return;
+        // A drag that begins on a date wheel is that column turning, not a
+        // dismiss. The wheel is a gesture now, so it cannot mark a touch; the
+        // marker on its container is what this reads.
+        if (target?.closest?.('[data-wheel]')) return;
         // A drag that begins in a field is selecting text in it, not a dismiss.
         if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
         // A drag that begins in a list already scrolled away from its top is that
@@ -290,7 +250,7 @@ export function useSheetDrag(onClose: () => void) {
     [web],
   );
 
-  return { translateY, reduceMotion, surfaceRef, headerPointers, sheetPointers, onBodyScroll };
+  return { translateY, reduceMotion, surfaceRef, headerPan, onBodyScroll };
 }
 
 /** The sheet chrome every editor shares: scrim, grab handle, title, scroll.
@@ -335,6 +295,7 @@ export function Sheet({
   const drag = useSheetDrag(onClose);
   const [hostHeight, setHostHeight] = useState(0);
   const keyboard = useKeyboardOverlap(hostHeight);
+  const inset = useSafeAreaInsets();
   /* With the keyboard up the sheet is lifted clear of it rather than padded from
      the inside: the card's own bottom edge sits on the keyboard's top edge, so
      the whole form — including the Save row at its foot — is above the keyboard
@@ -372,11 +333,14 @@ export function Sheet({
           scroller inside it only starts scrolling after several attempts — the
           form reads as stuck. The backdrop still closes on a tap; the sheet no
           longer needs to stop propagation, because it is not inside it. */}
-      <View style={s.host} onLayout={(e) => setHostHeight(e.nativeEvent.layout.height)}>
+      {/* A gesture inside a `Modal` needs its own root view on Android, or the
+          gesture is never recognised — the modal is a separate window and the
+          app's root does not reach it. */}
+      <GestureHandlerRootView style={s.host}>
+        <View style={s.host} onLayout={(e) => setHostHeight(e.nativeEvent.layout.height)}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         <Animated.View
           ref={drag.surfaceRef}
-          {...(Platform.OS === 'web' ? {} : drag.sheetPointers)}
           style={[
             s.sheet,
             {
@@ -384,20 +348,25 @@ export function Sheet({
               transform: [{ translateY: drag.translateY }],
               marginBottom: keyboard,
               maxHeight: liftedHeight ?? '86%',
-              paddingBottom: SHEET_PAD,
+              // The last control in a sheet sits above the system navigation
+              // bar, the same way the tab bar does — otherwise Android's gesture
+              // bar covers the Save button.
+              paddingBottom: SHEET_PAD + inset.bottom,
             },
           ]}
         >
           <View style={s.sheetInner}>
-            <View {...(Platform.OS === 'web' ? {} : drag.headerPointers)}>
-              <View style={[s.grab, { backgroundColor: p.surface3 }]} />
-              {header ?? (
-                <>
-                  <Text style={[s.h3, { color: p.text }]}>{title}</Text>
-                  {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
-                </>
-              )}
-            </View>
+            <GestureDetector gesture={drag.headerPan}>
+              <View>
+                <View style={[s.grab, { backgroundColor: p.surface3 }]} />
+                {header ?? (
+                  <>
+                    <Text style={[s.h3, { color: p.text }]}>{title}</Text>
+                    {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
+                  </>
+                )}
+              </View>
+            </GestureDetector>
             <ScrollView
               ref={scrollRef}
               style={s.scroll}
@@ -413,7 +382,8 @@ export function Sheet({
             </ScrollView>
           </View>
         </Animated.View>
-      </View>
+        </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -868,6 +838,43 @@ const COMPACT_ROW = 28;
     be placed from the row height rather than a hard-coded offset. */
 const WHEEL_LABEL_H = 20;
 
+/** How far the chosen row's band reaches above and below the row itself. The
+    value sat hard against the two rules, which read as a field rather than as
+    the row under a picker's line; the band now gives it room to breathe. */
+const BAND_AIR = 6;
+
+/** How far the drum turns per pixel of finger. 1:1 means a row costs 34px of
+    drag, which felt slow on a phone — the column has to be walked rather than
+    turned. A little over one-to-one turns it at the speed the finger expects. */
+const WHEEL_DRAG = 1.6;
+
+/** Where a turn should leave the drum when the row it landed on is refused.
+
+    A date field with a narrow span — a matured term allows only the days since
+    its maturity — dims every other row, and a wheel that came to rest on one of
+    them looked stuck: the drum had moved, the field had not. Parking it on the
+    nearest row that *is* allowed keeps the column honest about where the value
+    actually is. The value is still only committed when it changes, so this
+    never writes a date the user did not pick. */
+function nearestAllowed<T>(
+  i: number,
+  list: { value: T }[],
+  allowed: ((v: T) => boolean) | undefined,
+  count: number,
+): number {
+  if (!allowed || !list[i] || allowed(list[i].value)) return i;
+  for (let step = 1; step <= count; step++) {
+    if (list[i + step] && allowed(list[i + step].value)) return i + step;
+    if (list[i - step] && allowed(list[i - step].value)) return i - step;
+  }
+  return i;
+}
+
+/** The compact wheel's rate. It is three rows tall inside a card several blocks
+    down a screen, so a finger has half the room a sheet wheel does and the same
+    speed felt like walking the column. */
+const COMPACT_DRAG = 3;
+
 /** Month names for the middle wheel, short enough to sit in a narrow column. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -1022,7 +1029,12 @@ export function DateField({
               pointerEvents="none"
               style={[
                 s.wheelBand,
-                { borderColor: p.accent, top: Math.floor(rows / 2) * rowH + WHEEL_LABEL_H, height: rowH },
+                {
+                  borderColor: p.accent,
+                  backgroundColor: p.accentSoft,
+                  top: Math.floor(rows / 2) * rowH + WHEEL_LABEL_H - BAND_AIR,
+                  height: rowH + BAND_AIR * 2,
+                },
               ]}
             />
             <Wheel
@@ -1034,6 +1046,7 @@ export function DateField({
               flex={1}
               rowH={rowH}
               rows={rows}
+              dragRate={compact ? COMPACT_DRAG : WHEEL_DRAG}
             />
             <Wheel
               label="Month"
@@ -1043,6 +1056,7 @@ export function DateField({
               flex={1.5}
               rowH={rowH}
               rows={rows}
+              dragRate={compact ? COMPACT_DRAG : WHEEL_DRAG}
             />
             <Wheel
               label="Year"
@@ -1052,6 +1066,7 @@ export function DateField({
               flex={1}
               rowH={rowH}
               rows={rows}
+              dragRate={compact ? COMPACT_DRAG : WHEEL_DRAG}
             />
           </View>
           <Text style={[s.wheelHint, { color: p.text2 }]}>
@@ -1101,6 +1116,7 @@ function Wheel<T extends number>({
   rowH = WHEEL_ROW,
   rows = 5,
   isAllowed,
+  dragRate = WHEEL_DRAG,
 }: {
   items: { value: T; text: string }[];
   selected: T;
@@ -1116,10 +1132,30 @@ function Wheel<T extends number>({
       chosen, so a `minDate`/`maxDate` bounds the answer without emptying the
       wheel. */
   isAllowed?: (v: T) => boolean;
+  /** How far the drum turns per pixel of finger. A wheel inside a card that is
+      already on screen has less room to be walked, so it turns faster. */
+  dragRate?: number;
 }) {
   const { palette: p } = useTheme();
   const half = Math.floor(rows / 2);
-  const index = Math.max(0, items.findIndex((i) => i.value === selected));
+  const base = Math.max(0, items.findIndex((i) => i.value === selected));
+
+  /* Three copies of the column, with the middle one in view.
+
+     A month wheel that stops at December has to be dragged all the way back to
+     January, and a day wheel that stops at 31 has to be dragged back to the 1st —
+     neither is how a wheel works. With the copies, January follows December and
+     1 follows 31 in either direction. The copies are identical, so once a turn
+     settles the drum is quietly re-centred on the middle copy: a row and its copy
+     are the same pixels in the same place, so the jump cannot be seen. */
+  const n = items.length;
+  /* Three copies only when the column is long enough that no two of them can be
+     in the window at once. A year column bounded to a couple of years is three
+     rows of "2026 2025 2026" otherwise — the copies are meant to be a memory of
+     the calendar, not a repeat of it. */
+  const loops = n >= rows * 2;
+  const looped = loops ? [...items, ...items, ...items] : items;
+  const index = loops ? base + n : base;
 
   /** Where the column sits, in pixels: 0 puts the first row under the band, and
       `i * rowH` puts row `i` there. One value drives the strip's offset and every
@@ -1129,8 +1165,8 @@ function Wheel<T extends number>({
 
   // The gesture handlers are created once, so they read the current props from a
   // ref rather than closing over the first render's.
-  const live = useRef({ items, rowH, selected, isAllowed, onSelect });
-  live.current = { items, rowH, selected, isAllowed, onSelect };
+  const live = useRef({ items: looped, rowH, selected, isAllowed, onSelect, n, loops, rate: dragRate });
+  live.current = { items: looped, rowH, selected, isAllowed, onSelect, n, loops, rate: dragRate };
 
   const clampY = (y: number) => {
     const { rowH: h, items: list } = live.current;
@@ -1141,14 +1177,37 @@ function Wheel<T extends number>({
       forbids is not committed — the column still rests on it, so the wheel does
       not fight the finger, but the date does not change. */
   const rest = (y: number, animate: boolean) => {
-    const { rowH: h, items: list, selected: sel, isAllowed: allowed, onSelect: pick } = live.current;
-    const i = wheelSnapIndex(y, h, list.length);
+    const {
+      rowH: h,
+      items: list,
+      selected: sel,
+      isAllowed: allowed,
+      onSelect: pick,
+      n: count,
+      loops: wraps,
+    } = live.current;
+    const i = nearestAllowed(wheelSnapIndex(y, h, list.length), list, allowed, count);
     const target = i * h;
+    // The same row in the middle copy, which is where the drum is left to rest.
+    const centre = wraps ? (i % Math.max(count, 1)) + count : i;
+    const settle = () => {
+      resting.current = centre * h;
+      scroll.setValue(centre * h);
+    };
     resting.current = target;
     if (animate) {
-      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 9, tension: 120 }).start();
+      // A snappy spring, not a floaty one. At friction 9 / tension 120 the drum
+      // glided to its row over about half a second, which read as the wheel
+      // being played in slow motion — the finger had gone and the column was
+      // still travelling. 30 / 500 settles in roughly a sixth of a second, which
+      // is what a picker feels like when it is following the thumb.
+      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 30, tension: 500 }).start(
+        ({ finished }) => {
+          if (finished) settle();
+        },
+      );
     } else {
-      scroll.setValue(target);
+      settle();
     }
     const item = list[i];
     if (item && (!allowed || allowed(item.value)) && item.value !== sel) pick(item.value);
@@ -1184,15 +1243,17 @@ function Wheel<T extends number>({
     const d = drag.current;
     if (!d) return;
     if (Math.abs(pageY - d.startY) > 4) dragged.current = true;
-    scroll.setValue(clampY(d.from - (pageY - d.startY)));
+    scroll.setValue(clampY(d.from - (pageY - d.startY) * live.current.rate));
   };
   const endDrag = (pageY: number | null, vy: number) => {
     const d = drag.current;
     drag.current = null;
     nestedTouch = false;
     if (!d) return;
-    const travel = pageY === null ? 0 : d.from - (pageY - d.startY);
-    rest(clampY(travel - vy * 60), true);
+    const travel = pageY === null ? d.from : d.from - (pageY - d.startY) * live.current.rate;
+    // `vy` is pixels per second; project 120ms of it so a flick carries on the
+    // way a wheel should rather than stopping dead where the finger lifted.
+    rest(clampY(travel + vy * 0.12), true);
   };
 
   /** Set by a move, so the row's own `Pressable` can tell a drag from a tap. A
@@ -1200,37 +1261,60 @@ function Wheel<T extends number>({
       undid every turn by re-selecting the row the finger started on. */
   const dragged = useRef(false);
 
+  /* The drum's gesture. `react-native-gesture-handler` rather than pointer
+     events: pointer handlers on this view never fired on the device, and a
+     gesture-handler pan is driven by the native gesture system, which is what
+     lets it win over the form's scrolling and over the row `Pressable`s.
+     `activeOffsetY` makes it claim a vertical drag immediately (2px) and leave a
+     horizontal one alone. */
+  const pan = React.useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetY([-2, 2])
+        .onBegin((e) => beginDrag(e.absoluteY))
+        .onUpdate((e) => moveDrag(e.absoluteY))
+        .onEnd((e) => endDrag(e.absoluteY, e.velocityY))
+        .onFinalize((_e, ok) => {
+          if (!ok && drag.current) endDrag(null, 0);
+        }),
+    // The helpers read live props through refs, so one gesture serves every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   // Rest on the value in the field when the wheel appears. A plain value, not a
   // scroll: there is no scroller to have measured, so there is nothing that can
   // arrive before the rows exist — the fault that left a native wheel showing
   // its first row while the field read the fifteenth.
+  // Re-centre when the column's length changes (a month with a different number
+  // of days, a year span that moved), because the middle copy has moved with it.
   React.useEffect(() => {
     scroll.setValue(index * rowH);
     resting.current = index * rowH;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [n, rowH]);
 
   return (
     <View style={{ flex }}>
       <Text style={[s.wheelLabel, { color: p.text3 }]} accessibilityLabel={label}>
         {label}
       </Text>
-      <View
-        style={[
-          s.wheel,
-          { height: rowH * rows, overflow: 'hidden' },
-          Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as never) : null,
-        ]}
-        onPointerDown={(e) => beginDrag(e.nativeEvent.pageY)}
-        onPointerMove={(e) => moveDrag(e.nativeEvent.pageY)}
-        onPointerUp={(e) => endDrag(e.nativeEvent.pageY, 0)}
-        onPointerCancel={() => endDrag(null, 0)}
-        onPointerLeave={() => drag.current && endDrag(null, 0)}
-      >
+      <GestureDetector gesture={pan}>
+        <View
+          style={[
+            s.wheel,
+            { height: rowH * rows, overflow: 'hidden' },
+            Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none', cursor: 'ns-resize' } as never) : null,
+          ]}
+          // Read by the web sheet's own drag, so a drag on the drum turns the
+          // column instead of sliding the sheet out from under it.
+          {...(Platform.OS === 'web' ? { dataSet: { wheel: '1' } } : null)}
+        >
         <Animated.View
           style={{ transform: [{ translateY: Animated.add(half * rowH, Animated.multiply(scroll, -1)) }] }}
         >
-          {items.map((item, i) => {
+          {looped.map((item, i) => {
             const on = item.value === selected;
             const allowed = !isAllowed || isAllowed(item.value);
             // The drum: a row is solid on the line, faint two rows away, and eases
@@ -1247,7 +1331,7 @@ function Wheel<T extends number>({
             });
             return (
               <Animated.View
-                key={item.value}
+                key={i}
                 style={[
                   { height: rowH, opacity: allowed ? fade : Animated.multiply(fade, 0.35), transform: [{ scale }] },
                 ]}
@@ -1275,7 +1359,8 @@ function Wheel<T extends number>({
             );
           })}
         </Animated.View>
-      </View>
+        </View>
+      </GestureDetector>
     </View>
   );
 }
@@ -1435,7 +1520,7 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'ghost' | 'danger' | 'dangerOutline';
+  variant?: 'primary' | 'ghost' | 'danger' | 'dangerOutline' | 'posOutline';
   disabled?: boolean;
   /** What the form is still waiting for, shown under the button while it is
       disabled. A greyed Save with no reason is a dead end: the user can see
@@ -1451,8 +1536,15 @@ export function Button({
   const bg = variant === 'primary' ? p.accent : variant === 'danger' ? p.neg : p.surface2;
   // An outline reads as the way out rather than as a second action: the fill
   // stays the surface, and only the border and the ink carry the colour.
-  const ink = variant === 'ghost' ? p.text : variant === 'dangerOutline' ? p.neg : p.accentInk;
-  const border = variant === 'dangerOutline' ? p.neg : p.border;
+  const ink =
+    variant === 'ghost'
+      ? p.text
+      : variant === 'dangerOutline'
+        ? p.neg
+        : variant === 'posOutline'
+          ? p.pos
+          : p.accentInk;
+  const border = variant === 'dangerOutline' ? p.neg : variant === 'posOutline' ? p.pos : p.border;
   return (
     <>
     <Pressable
@@ -1612,10 +1704,12 @@ const s = StyleSheet.create({
      picker. The gap is wide enough to separate the columns and the panel's own
      padding (below) gives the wheels a margin to turn inside. */
   wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, position: 'relative', paddingHorizontal: 2 },
-  /* The two rules that mark the chosen row. Drawn across the whole row and
-     ignored by touch, so the value under them is what a tap cannot disturb.
-     The top and height come from the wheel's row height at the call site —
-     `DateField` passes them, so a compact wheel's band stays on its row. */
+  /* The two rules that mark the chosen row, with air above and below them. Drawn
+     across the whole row and ignored by touch, so the value under them is what a
+     tap cannot disturb. The top, height and padding all come from the wheel's
+     row height at the call site — `DateField` passes them, so a compact wheel's
+     band stays on its row. The band is taller than the row so the chosen value
+     sits in space rather than touching the rules. */
   wheelBand: {
     position: 'absolute',
     left: 0,

@@ -78,7 +78,7 @@ export function InsightsScreen() {
   const [pastDate, setPastDate] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [insightCurrency, setInsightCurrency] = useState<CurrencyCode | null>(null);
-  const [trendStyle, setTrendStyle] = useState<TrendStyle>('Bars');
+  const [trendStyle, setTrendStyle] = useState<TrendStyle>('Curve');
 
   const [page, setPage] = useState(0);
   // The slots a tap is animating between when one of them is a copy. Both ends
@@ -155,6 +155,14 @@ export function InsightsScreen() {
     () => monthlyTrend(data, trendCur, monthCount, scope),
     [data, trendCur, monthCount, scope],
   );
+  /* The same number of months immediately before the window, so the Curve style
+     has something to be compared with. One `today` shifted back is the whole
+     difference, which keeps the comparison the same length as the window and
+     honest about what it is: the months before, not a projection. */
+  const trendCompare = useMemo(() => {
+    const before = new Date(data.today.getFullYear(), data.today.getMonth() - monthCount, 1);
+    return monthlyTrend(data, trendCur, monthCount, scope, before);
+  }, [data, trendCur, monthCount, scope]);
 
   const txList = useMemo(
     () =>
@@ -391,6 +399,7 @@ export function InsightsScreen() {
           trendCur={trendCur}
           trendStyle={trendStyle}
           setTrendStyle={setTrendStyle}
+          trendCompare={trendCompare}
           txList={txList}
         />
       ) : null}
@@ -994,12 +1003,14 @@ const SpendingPage = React.memo(function SpendingPage({
     chart answers "what is the shape", the list answers "what made it". */
 const CashflowPage = React.memo(function CashflowPage({
   trend,
+  trendCompare,
   trendCur,
   trendStyle,
   setTrendStyle,
   txList,
 }: {
   trend: ReturnType<typeof monthlyTrend>;
+  trendCompare: ReturnType<typeof monthlyTrend>;
   trendCur: CurrencyCode;
   trendStyle: TrendStyle;
   setTrendStyle: (v: TrendStyle) => void;
@@ -1020,13 +1031,15 @@ const CashflowPage = React.memo(function CashflowPage({
             options={TREND_STYLES.map((ts) => ({ value: ts, label: ts }))}
             value={trendStyle}
             onChange={(v) => setTrendStyle(v as TrendStyle)}
-            placeholder="Bars"
+            placeholder="Curve"
             accessibilityLabel="Trend style"
           />
         </View>
-        <TrendChart data={trend} style={trendStyle} />
+        <TrendChart data={trend} compare={trendCompare} style={trendStyle} />
         <Text style={[s.note, { color: p.text3, marginTop: 8 }]}>
-          {trendCur} only — currencies are not mixed.
+          {trendStyle === 'Curve'
+            ? `Dashed: the ${trend.length} months before. ${trendCur} only — currencies are not mixed.`
+            : `${trendCur} only — currencies are not mixed.`}
         </Text>
       </Card>
 

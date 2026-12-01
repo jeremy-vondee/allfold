@@ -13,8 +13,11 @@ import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import {
   CUSTOM_MAX,
+  DEMO_TODAY,
   UNCLASSIFIED_SECTOR,
   accountById,
+  perfWindowStart,
+  seriesWindow,
   accountValue,
   accountValues,
   activeCurrencies,
@@ -42,7 +45,6 @@ import {
   invoicesPayable,
   invoicesSettled,
   invoicesSettledIn,
-  monthSpendByCurrency,
   netWorth,
   pctChange,
   performanceSeries,
@@ -115,14 +117,14 @@ test('a wallet in another currency sums in that currency', () => {
 });
 
 test('a currency ledger sums only its own currency', () => {
-  const gbp = currencyTotals(data, 'GBP');
+  const gbp = currencyTotals(data, 'GBP', DEMO_TODAY);
   const gbpAccounts = data.accounts.filter((a) => a.currency === 'GBP');
   assert.equal(gbp.accounts, gbpAccounts.length);
   assert.ok(gbp.accounts > 1);
 });
 
 test('a single-currency ledger balance needs no conversion', () => {
-  const ngn = currencyTotals(data, 'NGN');
+  const ngn = currencyTotals(data, 'NGN', DEMO_TODAY);
   const raw = data.accounts
     .filter((a) => a.currency === 'NGN')
     .reduce((s, a) => s + a.balance, 0);
@@ -133,7 +135,7 @@ test('a currency ledger value adds the holdings held in that currency', () => {
   // GBP is the currency that holds the investment accounts, so its ledger value
   // must exceed its cash-only balance by the holdings inside them — that is what
   // makes the combined view's rows reconcile with the Estimated total.
-  const gbp = currencyTotals(data, 'GBP');
+  const gbp = currencyTotals(data, 'GBP', DEMO_TODAY);
   assert.ok(gbp.invested > 0, 'GBP accounts hold investments');
   assert.equal(gbp.value, gbp.balance + gbp.invested);
   assert.ok(gbp.value > gbp.balance);
@@ -147,7 +149,7 @@ test("the per-currency values sum to net worth", () => {
   const display = data.displayCurrency;
   const rows = [...new Set(data.accounts.map((a) => a.currency))];
   const sum = rows.reduce(
-    (s, c) => s + conv(currencyTotals(data, c).value, c, display, data.rates.gbpPerUnit),
+    (s, c) => s + conv(currencyTotals(data, c, DEMO_TODAY).value, c, display, data.rates.gbpPerUnit),
     0,
   );
   assert.ok(Math.abs(sum - netWorth(data)) < 0.01, `rows ${sum} vs net worth ${netWorth(data)}`);
@@ -845,11 +847,22 @@ test('spendByCat totals only outgoings, as positive numbers', () => {
   assert.ok(Object.values(spend).every((v) => v > 0));
 });
 
-test('month spend is per currency and never summed across them', () => {
-  const rows = monthSpendByCurrency(data);
-  assert.ok(rows.length > 0);
-  assert.equal(new Set(rows.map((r) => r.currency)).size, rows.length);
-  assert.ok(rows.every((r) => r.expense > 0));
+test('the In/Out figures follow the day the caller passes, not the demo date', () => {
+  // The bug this pins: `currencyTotals` defaulted its day to DEMO_TODAY, so the
+  // Wallets hero and the currency screen reported the demo month's flows for
+  // ever. A ledger with one December expense showed Out £0.00 beside a balance
+  // that had moved — which reads as an app that did not record the entry.
+  const december = new Date(2026, 11, 1);
+  const data = {
+    ...demoData(),
+    transactions: [
+      { id: 't_dec', accountId: 'a_monzo', date: '2026-12-01', cat: 'c_food_dining', payee: 'Coffee', amount: -3.2 },
+    ],
+  };
+  const dec = currencyTotals(data, 'GBP', december);
+  assert.equal(dec.expense, 3.2, 'the December expense is in December');
+  const nov = currencyTotals(data, 'GBP', DEMO_TODAY);
+  assert.equal(nov.expense, 0, 'and it is not in the demo month');
 });
 
 /* ---------------- forecast ---------------- */
@@ -1338,4 +1351,50 @@ test('an account splits its holdings into live and closed terms', () => {
 test('a holding that is not a term is never closed', () => {
   const share = { id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'A', name: 'A', qty: 1, avg: 1, price: 1, currency: 'GBP' };
   assert.deepEqual(splitClosedHoldings([share]).closed, [], 'a share has no term and cannot be closed');
+});
+
+test('perfWindowStart counts back from today, and MAX covers everything', () => {
+  const today = new Date(2026, 10, 15); // 15 November 2026
+  assert.equal(perfWindowStart('1D', today), '2026-11-14');
+  assert.equal(perfWindowStart('1W', today), '2026-11-08');
+  assert.equal(perfWindowStart('1M', today), '2026-10-16');
+  assert.equal(perfWindowStart('1Y', today), '2025-11-15');
+  assert.equal(perfWindowStart('MAX', today), null);
+});
+
+test('perfWindowStart takes a custom count, clamped', () => {
+  const today = new Date(2026, 10, 15);
+  assert.equal(perfWindowStart('CUSTOM', today, { count: 3, unit: 'd' }), '2026-11-12');
+  assert.equal(perfWindowStart('CUSTOM', today, { count: 2, unit: 'w' }), '2026-11-01');
+  assert.equal(perfWindowStart('CUSTOM', today, { count: 6, unit: 'm' }), '2026-05-19');
+  assert.equal(perfWindowStart('CUSTOM', today, { count: 0, unit: 'd' }), '2026-11-14');
+  assert.equal(perfWindowStart('CUSTOM', today, { count: -5, unit: 'd' }), '2026-11-14');
+  // MAX still means everything, whatever a leftover custom count says.
+  assert.equal(perfWindowStart('MAX', today, { count: 3, unit: 'd' }), null);
+});
+
+test('seriesWindow keeps the day before the window as its first point', () => {
+  const series = [
+    { date: '2026-01-01', value: 100, cost: 90 },
+    { date: '2026-03-01', value: 140, cost: 110 },
+    { date: '2026-06-01', value: 180, cost: 120 },
+  ];
+  const w = seriesWindow(series, '2026-04-01');
+  assert.deepEqual(w, [
+    { date: '2026-04-01', value: 140, cost: 110 },
+    { date: '2026-06-01', value: 180, cost: 120 },
+  ]);
+});
+
+test('seriesWindow keeps points inside and after the window, and MAX keeps all', () => {
+  const series = [{ date: '2026-06-01', value: 1, cost: 1 }];
+  assert.deepEqual(seriesWindow(series, '2026-01-01'), series);
+  assert.deepEqual(seriesWindow(series, null), series);
+});
+
+test('seriesWindow carries the last point before the window in as its first', () => {
+  const series = [{ date: '2026-06-01', value: 1, cost: 1 }];
+  assert.deepEqual(seriesWindow(series, '2026-01-01'), series);
+  // The value held flat from June, so a July window opens holding it.
+  assert.deepEqual(seriesWindow(series, '2026-07-01'), [{ date: '2026-07-01', value: 1, cost: 1 }]);
 });

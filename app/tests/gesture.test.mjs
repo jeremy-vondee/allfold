@@ -2,66 +2,42 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { claimsSheetDrag } from '../src/logic/gesture.ts';
+/* The sheet's drag has now been attempted three ways and only the third worked
+   on a phone, so the mechanism is pinned rather than left to a comment:
 
-test('a downward drag on an unscrolled body pulls the sheet', () => {
-  assert.equal(claimsSheetDrag(40, 2, false), true);
-  assert.equal(claimsSheetDrag(200, 0, false), true);
-});
+   1. two `PanResponder`s — one on the header, one on the body `ScrollView`. A
+      responder is negotiated with every view under the finger and with the
+      scroller's own native scrolling; on the device neither one ever moved the
+      sheet.
+   2. pointer events on the whole surface. Never reached the handler on the
+      device at all.
+   3. `react-native-gesture-handler`'s `Gesture.Pan()` — driven by the native
+      gesture system, which is what every production sheet uses.
 
-test('a tap is not a drag', () => {
-  assert.equal(claimsSheetDrag(0, 0, false), false);
-  assert.equal(claimsSheetDrag(4, 0, false), false, 'below the 6px claim line');
-  assert.equal(claimsSheetDrag(6, 0, false), false, 'exactly at it is still a tap');
-  assert.equal(claimsSheetDrag(7, 0, false), true);
-});
-
-test('an upward drag scrolls the form instead of moving the sheet', () => {
-  assert.equal(claimsSheetDrag(-80, 0, false), false);
-});
-
-test('a sideways swipe is not a sheet drag', () => {
-  assert.equal(claimsSheetDrag(30, 90, false), false, 'mostly horizontal');
-  assert.equal(claimsSheetDrag(30, 31, false), false, 'a tie is left to the scroller');
-  assert.equal(claimsSheetDrag(30, 29, false), true);
-});
-
-test('a body already scrolled away from its top keeps its drag', () => {
-  // The regression this pins: gating the body on a scrolled form meant a
-  // downward drag scrolled the form back up and the sheet never moved.
-  assert.equal(claimsSheetDrag(200, 0, true), false);
-  assert.equal(claimsSheetDrag(7, 0, true), false);
-});
-
-test('the header is never gated by the body scroll position', () => {
-  // The header passes `false` however far the form is scrolled, which is what
-  // keeps a scrolled sheet closable by its grab handle.
-  assert.equal(claimsSheetDrag(200, 0, false), true);
-});
-
-test('a drag that began in a nested scroller is that scroller\'s, not the sheet\'s', () => {
-  // The wheel's own offset cannot be used to tell these apart: a wheel resting
-  // on its first row sits at zero, exactly like a form at its top. So the origin
-  // is what decides, and a drag from inside a nested scroller never moves the
-  // sheet — otherwise the wheel could not be turned down on a phone.
-  assert.equal(claimsSheetDrag(40, 2, false, true), false);
-  assert.equal(claimsSheetDrag(200, 0, false, true), false);
-  assert.equal(claimsSheetDrag(40, 2, true, true), false);
-  // The default keeps every existing caller exactly as it was.
-  assert.equal(claimsSheetDrag(40, 2, false), true);
-  assert.equal(claimsSheetDrag(40, 2, false, false), true);
-});
-
-test('the sheet drags by pointer events on a phone, not by a responder', () => {
-  // Both responders were tried on the device — one on the header, one on the body
-  // `ScrollView` — and no drag moved the sheet. A responder is negotiated with
-  // every view under the finger and with the scroller's own native scrolling, so
-  // which one owns the gesture is not knowable from here. Pointer events are a
-  // separate stream, and are what the date wheel uses for the same reason.
+   This reads the source because there is no renderer in this suite; it is the
+   same kind of check the a11y test makes. */
+test('the sheet drags by a gesture-handler pan, not by a responder or a pointer', () => {
   const src = readFileSync(new URL('../src/ui/forms.tsx', import.meta.url), 'utf8');
   const sheet = src.slice(src.indexOf('export function useSheetDrag'), src.indexOf('export function Sheet('));
-  assert.match(sheet, /onPointerDown/, 'a phone reads the pointer');
-  assert.match(sheet, /onPointerMove/, 'and follows it');
-  assert.match(sheet, /onPointerUp/, 'and settles when it lifts');
-  assert.doesNotMatch(sheet, /PanResponder\.create/, 'a responder lost the drag — do not go back to one');
+  assert.match(sheet, /Gesture\.Pan\(\)/, 'a phone needs the native gesture system');
+  assert.doesNotMatch(sheet, /PanResponder\.create/, 'a responder never moved the sheet');
+  assert.doesNotMatch(sheet, /onPointerDown/, 'and neither did pointer events');
+});
+
+test('the date wheel is driven by the same gesture system', () => {
+  const src = readFileSync(new URL('../src/ui/forms.tsx', import.meta.url), 'utf8');
+  const wheel = src.slice(src.indexOf('function Wheel<T extends number>'), src.indexOf('export function IconPicker'));
+  assert.match(wheel, /Gesture\.Pan\(\)/, 'the drum reads a pan');
+  assert.match(wheel, /activeOffsetY/, 'and claims a vertical drag, leaving a horizontal one');
+  assert.doesNotMatch(wheel, /onPointerDown/, 'pointer events never fired on the device');
+  assert.doesNotMatch(wheel, /ScrollView/, 'and it is not a scroller any more');
+});
+
+test('a gesture inside the sheet has its own root view', () => {
+  // On Android a `Modal` is a separate window: the app's root gesture view does
+  // not reach into it, so a gesture there is never recognised.
+  const src = readFileSync(new URL('../src/ui/forms.tsx', import.meta.url), 'utf8');
+  const sheet = src.slice(src.indexOf('export function Sheet('), src.indexOf('export function Field('));
+  assert.match(sheet, /<GestureHandlerRootView/, 'the modal needs its own root');
+  assert.match(sheet, /<GestureDetector/, 'and the header is wrapped in the detector');
 });

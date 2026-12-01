@@ -11,7 +11,7 @@
 
 import { Platform } from 'react-native';
 
-import type { Notice } from '../logic/notify';
+import type { Notice, ScheduledNotice } from '../logic/notify';
 import type { KeyValueStore } from '../logic/storage';
 
 /** Where the keys of notices already shown are remembered. */
@@ -29,6 +29,19 @@ export type Permission = 'default' | 'granted' | 'denied' | 'unsupported';
 export function notificationPermission(): Permission {
   if (!canNotify()) return 'unsupported';
   return window.Notification.permission as Permission;
+}
+
+/** Re-read the permission. On the web this is the same synchronous read, wrapped
+    so both platforms answer the same shape — the caller does not branch. */
+export async function refreshPermission(): Promise<Permission> {
+  return notificationPermission();
+}
+
+/** Nothing to do on the web: a browser has no scheduler that survives the tab
+    being closed, so a future-dated reminder has no one to hold it. The in-app
+    sheet still lists it when the app is next opened, and Settings says so. */
+export async function syncScheduled(_plan: ScheduledNotice[], _store: KeyValueStore): Promise<number> {
+  return 0;
 }
 
 /** Ask the user to allow notifications. Must be called from a user gesture — a

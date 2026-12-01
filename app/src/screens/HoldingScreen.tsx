@@ -155,7 +155,7 @@ export function HoldingScreen({ id }: { id: string }) {
         {hasCurve ? (
           <>
             <View style={{ marginTop: 10 }}>
-              <Sparkline points={curve} up={up} />
+              <Sparkline points={curve} />
             </View>
             <Text style={[s.indicator, { color: p.text3 }]}>
               Rebuilt from the prices on your trades and today's price — the free feed returns no price history.
@@ -702,8 +702,8 @@ function MaturityCard({ holding }: { holding: Holding }) {
 
       {ask === null ? (
         <View style={s.actions}>
-          <Button label="Redeem to account" style={s.actionBtn} onPress={() => { setError(null); setAsk('redeem'); }} />
-          <Button label="Roll over" variant="ghost" style={s.actionBtn} onPress={() => { setError(null); setAsk('roll'); }} />
+          <Button label="Cash out" style={s.actionBtn} onPress={() => { setError(null); setAsk('redeem'); }} />
+          <Button label="Roll over" variant="posOutline" style={s.actionBtn} onPress={() => { setError(null); setAsk('roll'); }} />
         </View>
       ) : (
         <>
@@ -807,7 +807,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
           {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}
           <View style={s.confirmActions}>
             <Button
-              label={ask === 'roll' ? 'Roll over' : 'Redeem'}
+              label={ask === 'roll' ? 'Roll over' : 'Cash out'}
               style={s.confirmBtn}
               disabled={ask === 'roll' && days === CUSTOM && !customMaturity}
               onPress={run}

@@ -3,7 +3,7 @@
     "name": "Allfold",
     "slug": "allfold",
     "scheme": "allfold",
-    "version": "0.1.8",
+    "version": "0.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -22,18 +22,35 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#16309c"
       },
-      "versionCode": 9
+      "versionCode": 11
     },
     "icon": "./assets/icon.png",
     "plugins": [
       "expo-font",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "color": "#2f6bff",
+          "defaultChannel": "reminders"
+        }
+      ],
+      "expo-secure-store"
     ],
     "extra": {
       "eas": {
         "projectId": "accc9a13-32a8-4409-aff0-6d198af222be"
-      }
+      },
+      "googleClientId": ""
     },
-    "owner": "jeremyvondees-team"
+    "owner": "jeremyvondees-team",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/accc9a13-32a8-4409-aff0-6d198af222be",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

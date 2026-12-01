@@ -728,6 +728,54 @@ export function performanceSeries(
   });
 }
 
+/** A performance window: one of the named spans, or a count the user typed. */
+export type PerfRange = '1D' | '1W' | '1M' | '1Y' | 'MAX' | 'CUSTOM';
+export interface PerfCustom {
+  count: number;
+  unit: 'd' | 'w' | 'm' | 'y';
+}
+
+/** The first day a performance window covers, as `YYYY-MM-DD`, or null for all of
+    it. A custom count is clamped at 1…10,000 units so an empty box or a stray
+    keypress cannot ask for a window of no days or of ten thousand years. */
+export function perfWindowStart(
+  range: PerfRange,
+  today: Date,
+  custom?: PerfCustom,
+): string | null {
+  if (range === 'MAX') return null;
+  const days =
+    range === '1D' ? 1 : range === '1W' ? 7 : range === '1M' ? 30 : range === '1Y' ? 365 : null;
+  const span = days ?? customSpan(custom);
+  const from = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  from.setDate(from.getDate() - span);
+  return ymd(from);
+}
+
+function customSpan(custom?: PerfCustom): number {
+  if (!custom) return 365;
+  const n = Number.isFinite(custom.count) ? Math.max(1, Math.min(10_000, Math.floor(custom.count))) : 1;
+  return custom.unit === 'd' ? n : custom.unit === 'w' ? n * 7 : custom.unit === 'm' ? n * 30 : n * 365;
+}
+
+/** A series trimmed to a window.
+
+    The point immediately before the window is kept as the window's own first
+    point, carrying its value and cost forward: the series is step-wise — a value
+    holds from one recorded change to the next — so that is where the line was on
+    the day the window opened. Without it the curve would begin at the first trade
+    inside the window, which draws a gap the portfolio did not have. */
+export function seriesWindow(
+  series: PerformancePoint[],
+  from: string | null,
+): PerformancePoint[] {
+  if (!from) return series;
+  const before = series.filter((pt) => pt.date <= from).pop();
+  const after = series.filter((pt) => pt.date > from);
+  if (!before) return after;
+  return [{ date: from, value: before.value, cost: before.cost }, ...after];
+}
+
 /** The units held on a date and what they cost, by average cost: a buy adds the
     units and what it paid, a sell removes the units and the running average cost
     of what it takes out.
@@ -1284,7 +1332,11 @@ export function currencyAccounts(data: FinanceData, currency: CurrencyCode): Acc
 export function currencyTotals(
   data: FinanceData,
   currency: CurrencyCode,
-  today: Date = DEMO_TODAY,
+  /* Required, and deliberately so: it used to default to `DEMO_TODAY`, so every
+     caller that forgot it reported November 2026's flows for ever — the hero's
+     In/Out read zero while the balance moved, which reads as a broken app. A
+     default that is right for the fixture and wrong for the user is a trap. */
+  today: Date,
 ): LedgerTotals {
   const accounts = countedAccounts(data).filter((a) => a.currency === currency);
   const balance = accounts.reduce((s, a) => s + a.balance, 0);
@@ -1304,13 +1356,6 @@ export function currencyTotals(
       count: 0,
     };
   return { balance, value: balance + invested, invested, accounts: accounts.length, ...month };
-}
-
-/** Spending this month, per currency, largest first. Never summed across currencies. */
-export function monthSpendByCurrency(data: FinanceData, today: Date = DEMO_TODAY): CurrencyTotals[] {
-  return totalsByCurrency(data, periodRange('This month', today))
-    .filter((c) => c.expense > 0)
-    .sort((a, b) => b.expense - a.expense);
 }
 
 /** The currencies the user has added, filtered to ones the app can label. */

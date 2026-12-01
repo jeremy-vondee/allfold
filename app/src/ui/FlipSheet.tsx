@@ -5,10 +5,12 @@
    flip says what happened, in the same bottom sheet an editor uses, and offers
    the one action the moment calls for — show them again.
 
-   Turning the phone back over deliberately does **not** un-hide them: the sheet
-   is read after the phone is picked up, so restoring on face-up would dismiss
-   the explanation before it could be read. The eye in the app bar does the same
-   job, and the sheet names it. */
+   One state, one sheet: it is up while the phone is face down. Turning the
+   phone back over shows the figures *and* dismisses the explanation — a sheet
+   left up saying "showing again" covers the figures it is announcing, and its
+   dimmed backdrop reads as though they were still hidden. A hide the user made
+   themselves — the eye, or the button — is left alone by a flip, because that
+   was not the flip's doing. */
 
 import { StyleSheet, View } from 'react-native';
 
@@ -31,7 +33,7 @@ export function FlipSheet({ onClose }: { onClose: () => void }) {
           changed — the figures are only covered.
         </Text>
         <Text style={[s.para, { color: p.text2 }]}>
-          They stay hidden when you turn the phone back over. Show them again with the eye at the
+          Turn the phone back over and they come back. You can also show them with the eye at the
           top right of any screen, or the button below.
         </Text>
         <Text style={[s.para, { color: p.text3 }]}>
@@ -45,7 +47,15 @@ export function FlipSheet({ onClose }: { onClose: () => void }) {
           onClose();
         }}
       />
-      <Button label="Keep them hidden" variant="ghost" onPress={onClose} />
+      <Button
+        label="Keep them hidden"
+        variant="ghost"
+        onPress={() => {
+          // A deliberate hide: turning the phone over must not undo it.
+          app.keepHidden();
+          onClose();
+        }}
+      />
     </Sheet>
   );
 }

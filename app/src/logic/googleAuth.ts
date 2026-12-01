@@ -1,0 +1,149 @@
+/* Allfold — Google sign-in, the part that can be tested.
+
+   The OAuth dance has two halves. This is the half that is arithmetic: the
+   authorize URL (with PKCE and the scopes Allfold asks for) and the two token
+   calls. They are pure and take an injected `fetchImpl`, the same seam
+   `logic/quotes.ts` uses, so the suite never touches the network.
+
+   The platform half — opening a browser, catching the redirect, storing the
+   token in the keystore — lives in `ui/auth.ts`. Splitting it this way is what
+   lets the parts that go wrong quietly (a missing scope, a token response with
+   no token, a 401) be pinned by a test.
+
+   What Allfold asks Google for, and why nothing more:
+   - `openid` + `email`: who is signed in, so Settings can say so and the user
+     can tell two accounts apart.
+   - `drive.appdata`: one hidden app folder. It is a *non-sensitive* scope, so
+     there is no Google verification review, and it can hold a backup file and
+     nothing else — the app cannot see the rest of the user's Drive. */
+
+import type { Result } from './mutate.ts';
+
+export const GOOGLE_SCOPES = [
+  'openid',
+  'email',
+  'https://www.googleapis.com/auth/drive.appdata',
+] as const;
+
+const AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
+const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
+
+export interface AuthorizeInput {
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  state: string;
+}
+
+/** The URL the browser opens. `access_type=offline` is what asks for a refresh
+    token, and `prompt=consent` is what makes Google actually issue one: without
+    it a second sign-in on the same account returns no refresh token, and the
+    backup stops working the first time the access token expires. */
+export function authorizeUrl(input: AuthorizeInput): string {
+  const url = new URL(AUTH_ENDPOINT);
+  url.searchParams.set('client_id', input.clientId);
+  url.searchParams.set('redirect_uri', input.redirectUri);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('scope', GOOGLE_SCOPES.join(' '));
+  url.searchParams.set('code_challenge', input.codeChallenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  url.searchParams.set('access_type', 'offline');
+  url.searchParams.set('prompt', 'consent');
+  url.searchParams.set('state', input.state);
+  return url.toString();
+}
+
+export interface Tokens {
+  accessToken: string;
+  refreshToken?: string;
+  /** From the id_token, for the Settings row. Not verified here: it arrived
+      over TLS from Google's own token endpoint, which is the trust boundary. */
+  email?: string;
+}
+
+async function postForm(
+  body: Record<string, string>,
+  fetchImpl: typeof fetch,
+): Promise<Record<string, unknown>> {
+  const res = await fetchImpl(TOKEN_ENDPOINT, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body).toString(),
+  });
+  if (!res.ok) {
+    // The status is the diagnostic: 400 is a bad code or a used one, 401 a
+    // revoked client. A sentence on screen cannot carry it, so it goes in the
+    // message and lands in the diagnostics log.
+    throw new Error(`Google sign-in failed (HTTP ${res.status}).`);
+  }
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/** Read the email out of an id_token. No signature check: see `Tokens.email`. */
+export function emailFromIdToken(idToken: string | undefined): string | undefined {
+  if (!idToken) return undefined;
+  const payload = idToken.split('.')[1];
+  if (!payload) return undefined;
+  try {
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+    const claims = JSON.parse(json) as { email?: unknown };
+    return typeof claims.email === 'string' ? claims.email : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function exchangeCode(input: {
+  clientId: string;
+  redirectUri: string;
+  code: string;
+  codeVerifier: string;
+  fetchImpl?: typeof fetch;
+}): Promise<Tokens> {
+  const body = await postForm(
+    {
+      client_id: input.clientId,
+      code: input.code,
+      code_verifier: input.codeVerifier,
+      grant_type: 'authorization_code',
+      redirect_uri: input.redirectUri,
+    },
+    input.fetchImpl ?? fetch,
+  );
+  const accessToken = body.access_token;
+  if (typeof accessToken !== 'string' || !accessToken) {
+    // Returning '' here would look signed in and fail on the first upload.
+    throw new Error('Google returned no access token.');
+  }
+  const refreshToken = typeof body.refresh_token === 'string' ? body.refresh_token : undefined;
+  const email = emailFromIdToken(typeof body.id_token === 'string' ? body.id_token : undefined);
+  return { accessToken, refreshToken, email };
+}
+
+/** A fresh access token from the stored refresh token. The access token lives an
+    hour; the refresh token is what makes "back up now" work next month. */
+export async function refreshAccess(input: {
+  clientId: string;
+  refreshToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ accessToken: string }> {
+  const body = await postForm(
+    {
+      client_id: input.clientId,
+      refresh_token: input.refreshToken,
+      grant_type: 'refresh_token',
+    },
+    input.fetchImpl ?? fetch,
+  );
+  const accessToken = body.access_token;
+  if (typeof accessToken !== 'string' || !accessToken) {
+    throw new Error('Google returned no access token.');
+  }
+  return { accessToken };
+}
+
+/** The honest answer when the build has no OAuth client configured. Sign-in is
+    inert rather than broken: nothing opens, and the row says why. */
+export function notConfigured(): Result {
+  return { ok: false, error: 'Sign-in is not configured on this build.' };
+}

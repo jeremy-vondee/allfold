@@ -50,7 +50,9 @@ export function RateNote({
 }
 
 const s = StyleSheet.create({
-  wrap: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8, paddingHorizontal: 2 },
+  // Air above as well as below: the line sat hard under the card above it and
+  // read as part of that card rather than as a note about the figures in it.
+  wrap: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, marginBottom: 8, paddingHorizontal: 2 },
   text: { fontSize: 12, flexShrink: 1 },
   retry: { fontSize: 12, fontFamily: font.bold },
 });

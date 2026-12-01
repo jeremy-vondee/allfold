@@ -25,7 +25,7 @@
 
 import type { CurrencyCode, DividendReminder, Goal, GoalContribution, Planned } from '../types.ts';
 import type { FinanceData } from './finance.ts';
-import { categoryName, daysUntil, parseYmd, ymd } from './finance.ts';
+import { categoryName, daysUntil, MONTHS, parseYmd, ymd } from './finance.ts';
 import { fmt } from './money.ts';
 import { missedMonth, savedFor } from './goals.ts';
 import type { Dividend } from './dividends.ts';
@@ -218,6 +218,90 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
     });
   }
   return out;
+}
+
+/** A notice with the moment it should be raised, for a phone that can schedule
+    one while the app is closed. */
+export interface ScheduledNotice extends Notice {
+  /** When to raise it, in milliseconds since the epoch. */
+  at: number;
+}
+
+/** A date as the app writes it in a sentence: `12 Nov`. */
+function shortDate(date: string): string {
+  const d = parseYmd(date);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+/** The notices that are **not due yet** but have a day they will be, so a device
+    can hand them to the OS now and have them arrive with the app shut.
+
+    This is the difference between a reminder and a to-do list you have to open.
+    The web copy cannot use it — a browser has no scheduler without a server — so
+    there it is simply not called.
+
+    Only the dated kinds are here: a planned payment, a term's maturity and a
+    dividend's ex-date. A budget turning amber and a month going unfunded are
+    facts the app *observes*, not dates, so there is nothing to schedule and they
+    keep arriving while the app is open.
+
+    Titles here carry the date rather than "in 12 days": the notice is written
+    when it is scheduled and read days later, and a relative phrase would be read
+    against the wrong day. */
+export function scheduledFor(
+  data: FinanceData,
+  settings: NotifySettings,
+  now: Date,
+  dividends: DividendNotifyInput[] = [],
+): ScheduledNotice[] {
+  const out: ScheduledNotice[] = [];
+  const nowMs = now.getTime();
+
+  if (settings.plannedAlerts) {
+    for (const p of data.planned) {
+      if (p.unused) continue;
+      const at = parseYmd(p.next).getTime() - leadMs(settings.leadTime);
+      if (at <= nowMs) continue;
+      out.push({
+        kind: 'planned',
+        key: `planned:${p.id}:${p.next}`,
+        at,
+        title: `${p.payee} is due ${shortDate(p.next)}`,
+        body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
+      });
+    }
+    for (const h of data.holdings) {
+      const term = h.term;
+      if (!term || term.redeemed || term.rolledInto) continue;
+      const at = parseYmd(term.maturity).getTime() - leadMs(settings.leadTime);
+      if (at <= nowMs) continue;
+      out.push({
+        kind: 'maturity',
+        key: `maturity:${h.id}:${term.maturity}`,
+        at,
+        title: `${h.name} matures ${shortDate(term.maturity)}`,
+        body: `${fmt(term.faceValue, h.currency)} coming back to your account`,
+      });
+    }
+  }
+
+  // A dividend reminder carries its own lead time, so the presence of one is the
+  // opt-in — the same rule `dueDividend` follows.
+  for (const input of dividends) {
+    const { dividend, reminder } = input;
+    if (!dividend || !reminder || reminder.exDate !== dividend.exDate) continue;
+    const at = parseYmd(dividend.exDate).getTime() - leadMs(reminder.lead);
+    if (at <= nowMs) continue;
+    out.push({
+      kind: 'dividend',
+      key: `dividend:${input.holdingId}:${dividend.exDate}:upcoming`,
+      at,
+      title: `${input.name} goes ex-dividend ${shortDate(dividend.exDate)}`,
+      body: `${fmt(dividend.amount, dividend.currency)} a share`,
+    });
+  }
+
+  return out.sort((a, b) => a.at - b.at);
 }
 
 /** Every notice that is due at `now`, given the data and the user's settings.
