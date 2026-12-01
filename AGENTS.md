@@ -105,6 +105,20 @@ all. Two things about it are deliberate:
   the repo's own files, so there is no registry in the path. That is why it is
   fast, and why a broken dependency cannot change a test result. Do not add
   `npm ci` to it.
+- **One test needs a package, and CI must run the suite where packages exist.**
+  The `deviceKey` cross-implementation check opens a value with
+  `@noble/ciphers` — the cipher a phone uses — so it cannot run without
+  dependencies. Until it was fixed it made **every CI run red**: the Test job
+  installs nothing by design, so the suite died on `ERR_MODULE_NOT_FOUND` before
+  a single assertion, and locally it passed because `node_modules` was there. The
+  check that proves a phone-sealed backup opens in a browser was the one thing CI
+  could not do, and nobody saw it because a red build was normal.
+  It now **skips, printing the reason**, when the package is absent — so the Test
+  job is green and honest — and the gate belongs in the Typecheck job, which has
+  already run `npm ci`: it runs `npm test` as its last step. **That workflow step
+  is not on `main` yet**: pushing it needs a token with `workflow` scope, which
+  the current PAT does not have, so until it lands the cross-check runs locally
+  and is skipped in CI. Do not "fix" this by adding `npm ci` to the Test job.
 - **Node is pinned to 24, not a floating major.** The tests import
   `src/logic/*.ts` directly, which relies on native type stripping (default from
   22.18/23.6). A new Node major could change what CI means without a commit.

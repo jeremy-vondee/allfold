@@ -153,13 +153,25 @@ test('a device with no keystore is not sealed, and not called encrypted', () => 
   assert.equal(secure.store.get(DATA_KEY), LEDGER, 'the web keeps reading its own plaintext');
 });
 
-test('the two implementations agree, so a backup moves between them', async () => {
+test('the two implementations agree, so a backup moves between them', async (t) => {
   // WebCrypto is what the web and the tests use; the pure-JS cipher is what a
   // phone uses. A value sealed by one must open with the other, or a backup
   // taken on a phone would not restore in a browser.
+  //
+  // This is the one test that needs a package, and CI's Test job installs
+  // nothing on purpose (so a registry cannot change a result). It therefore
+  // skips where the package is absent and runs in the Typecheck job, which does
+  // `npm ci` — see .github/workflows/ci.yml.
+  let gcm;
+  try {
+    ({ gcm } = await import('@noble/ciphers/aes.js'));
+  } catch {
+    t.skip('needs @noble/ciphers — run where dependencies are installed');
+    return;
+  }
   const key = newDeviceKey();
   const sealed = await sealValue(key, LEDGER);
-  const noble = (await import('@noble/ciphers/aes.js')).gcm(
+  const noble = gcm(
     key,
     Uint8Array.from(atob(sealed.slice(SEALED_PREFIX.length)), (c) => c.charCodeAt(0)).subarray(0, 12),
   );
