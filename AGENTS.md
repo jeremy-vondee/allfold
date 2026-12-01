@@ -995,6 +995,16 @@ These have all bitten. Each cost real debugging time.
   first** — a start-up native crash cannot be caught in JS, and the web preview
   cannot show it.
 
+- **A default day of `DEMO_TODAY` is a trap, and one shipped.** `currencyTotals`
+  defaulted its `today` to the demo's 6 November 2026, and the Wallets hero and
+  the currency screen both called it without a date — so "This month" was
+  November 2026 for every user, for ever, while the hero's balance (all-time)
+  moved normally. A fresh ledger with one £3.20 entry read "-£3.20" beside
+  "Out -£0.00", which looks like the entry was not recorded. The parameter is now
+  required and both callers pass `data.today`. Any new "this month" figure must
+  take the day from `data.today`; a default that is right for the fixture and
+  wrong for the user is worse than no default.
+
 ### Figures and privacy
 
 - **Every displayed amount goes through `figure(v, cur, room)`** — never `fmt()` or
