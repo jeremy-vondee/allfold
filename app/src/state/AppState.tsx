@@ -77,7 +77,14 @@ import {
   type WalletInput, type WalletWithAccountInput,
 } from '../logic/mutate';
 import { landingFor, type SetupChoice } from '../logic/firstRun';
+import { buildBackup, buildEncryptedBackup, inspectBackup, readBackup, readEncryptedBackup } from '../logic/backup';
+import { downloadBackup, latestBackup, uploadBackup } from '../logic/driveBackup';
+import { freshAccessToken, readTokens, signIn as signInWithGoogle, signOut as forgetTokens } from '../ui/auth';
 import type { WalletTemplate } from '../data/walletTemplates';
+
+/** The answer a sign-in or a Drive call gives. `Result` carries the dataset, which
+    none of these touch, so they get their own smaller shape. */
+type OpResult = { ok: true } | { ok: false; error: string };
 
 /** The currencies the demo data actually uses, so the app opens on real figures. */
 const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
@@ -100,6 +107,7 @@ const K = {
   demoDismissed: 'allfold.demoDismissed',
   firstEntryDismissed: 'allfold.firstEntryDismissed',
   signInNudgeDismissed: 'allfold.signInNudgeDismissed',
+  backedUpAt: 'allfold.backedUpAt',
   notifyBudget: 'allfold.notifyBudget',
   notifyPlanned: 'allfold.notifyPlanned',
   notifyGoals: 'allfold.notifyGoals',
@@ -372,6 +380,18 @@ interface AppState {
   signInNudgeDismissed: boolean;
   dismissSignInNudge: () => void;
 
+  /** Google sign-in, and the one job it has so far: a sealed backup to the
+      user's own Drive app folder. `signedIn` is true once tokens are stored;
+      `accountEmail` is who Google said it is, for the Settings row. */
+  signedIn: boolean;
+  accountEmail: string;
+  /** When the Drive backup last succeeded, as an ISO string. '' until it has. */
+  backedUpAt: string;
+  signIn: () => Promise<OpResult>;
+  signOut: () => void;
+  backUpNow: (passphrase: string) => Promise<OpResult>;
+  restoreFromDrive: (passphrase: string) => Promise<OpResult>;
+
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
   hidden: boolean;
   toggleHidden: () => void;
@@ -492,6 +512,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     readBool(kv, K.signInNudgeDismissed, false),
   );
   const [pendingPush, setPendingPush] = useState<'import' | null>(null);
+  const [accountEmail, setAccountEmail] = useState('');
+  const [backedUpAt, setBackedUpAt] = useState(() => kv.get(K.backedUpAt) ?? '');
 
   const [settings, setSettings] = useState<Settings>(() => ({
     shortNumbers: readBool(kv, K.shortNumbers, false),
@@ -526,6 +548,19 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // hear "that fetch finished". A ref holds the pending resolver; the effect's
   // `.finally` (and each early return) calls it and clears it.
   const ratesSettled = useRef<(() => void) | null>(null);
+
+  // Who is signed in, read once. The tokens live in the keystore (or the web's
+  // localStorage), not in the dataset, so a wipe of the ledger does not sign the
+  // user out and a sign-out does not touch their money.
+  useEffect(() => {
+    let cancelled = false;
+    void readTokens().then((t) => {
+      if (!cancelled && t) setAccountEmail(t.email ?? 'signed in');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -893,6 +928,26 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      a screen can show the reason without the state having half-moved. The
      persist-and-report rule itself lives in `applySave` (logic/store.ts) so it is
      unit-tested; this wrapper adds only the React state updates. */
+  /* A restored ledger replaces the dataset outright — unlike a mutation it is
+     not a merge. Extracted from the store object because the Drive restore needs
+     it too, and an object literal cannot call its own later key. Returns false
+     when the write was refused, so a screen can say the restore did not land. */
+  const restoreLedger = (data: LoadedData): boolean => {
+    // Persist first, then adopt: a store that rejects the write must not leave
+    // the screen showing a ledger that is not saved anywhere. `saveData`
+    // returns false rather than throwing, so a failed restore leaves the
+    // dataset exactly as it was.
+    if (!saveData(kv, data)) return false;
+    setLoaded(data);
+    setLostData(false);
+    // A restored ledger is the user's own data, whatever the sample banner said
+    // before; the sample is no longer on screen.
+    setSeeded(false);
+    setDemoDismissed(true);
+    kv.set(K.demoDismissed, '1');
+    return true;
+  };
+
   const apply = (op: (d: LoadedData) => Result): Result => {
     const result = applySave(kv, loaded, op);
     if (result.ok) {
@@ -1019,6 +1074,68 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       setSignInNudgeDismissed(true);
       kv.set(K.signInNudgeDismissed, '1');
     },
+
+    accountEmail,
+    signedIn: accountEmail !== '',
+    backedUpAt,
+    signIn: async () => {
+      const out = await signInWithGoogle();
+      if (!out.ok) return out;
+      setAccountEmail(out.email ?? 'signed in');
+      return { ok: true };
+    },
+    signOut: () => {
+      void forgetTokens();
+      setAccountEmail('');
+    },
+    /* The backup is the reason sign-in exists. It is the same envelope the file
+       backup writes — `buildBackup` / `buildEncryptedBackup` — so a Drive copy and
+       a downloaded file are one format with one validator, and either restores
+       through either path. The passphrase is optional exactly as it is for a file:
+       blank writes format 1, set writes format 2. */
+    backUpNow: async (passphrase) => {
+      const token = await freshAccessToken();
+      if (!token) return { ok: false, error: 'Sign in with Google first.' };
+      const at = new Date();
+      try {
+        const text = passphrase
+          ? await buildEncryptedBackup(loaded, passphrase, at)
+          : buildBackup(loaded, at);
+        await uploadBackup({
+          token,
+          bytes: new TextEncoder().encode(text),
+          savedAt: at.toISOString(),
+        });
+        setBackedUpAt(at.toISOString());
+        kv.set(K.backedUpAt, at.toISOString());
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'The backup did not upload.' };
+      }
+    },
+    restoreFromDrive: async (passphrase) => {
+      const token = await freshAccessToken();
+      if (!token) return { ok: false, error: 'Sign in with Google first.' };
+      try {
+        const file = await latestBackup({ token });
+        if (!file) return { ok: false, error: 'There is no Allfold backup in your Google Drive yet.' };
+        const text = new TextDecoder().decode(await downloadBackup({ token, id: file.id }));
+        // Inspect before any passphrase work, exactly as the file path does: a
+        // file that is not a backup is refused without a 2-second derivation.
+        const kind = inspectBackup(text);
+        if (kind.kind === 'invalid') return { ok: false, error: kind.error };
+        const read = kind.kind === 'encrypted'
+          ? await readEncryptedBackup(text, passphrase)
+          : readBackup(text);
+        if (!read.ok) return { ok: false, error: read.error };
+        if (!restoreLedger(read.data)) {
+          return { ok: false, error: 'Could not restore. Storage is full or locked.' };
+        }
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'The restore did not run.' };
+      }
+    },
     pendingPush,
     clearPendingPush: () => setPendingPush(null),
     dismissDemo: () => {
@@ -1133,21 +1250,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       return true;
     },
 
-    restoreData: (data) => {
-      // Persist first, then adopt: a store that rejects the write must not leave
-      // the screen showing a ledger that is not saved anywhere. `saveData`
-      // returns false rather than throwing, so a failed restore leaves the
-      // dataset exactly as it was.
-      if (!saveData(kv, data)) return false;
-      setLoaded(data);
-      setLostData(false);
-      // A restored ledger is the user's own data, whatever the sample banner said
-      // before; the sample is no longer on screen.
-      setSeeded(false);
-      setDemoDismissed(true);
-      kv.set(K.demoDismissed, '1');
-      return true;
-    },
+    restoreData: (data) => restoreLedger(data),
 
     primaryCurrency,
     setPrimaryCurrency,

@@ -166,6 +166,39 @@ export function WalletsScreen() {
         </Card>
       ) : null}
 
+      {/* The sign-in offer, once there is something to lose. A backup means
+          nothing to someone with an empty ledger, so it waits until there is at
+          least one entry — and it can be dismissed, because a permanent upsell on
+          the home screen is the thing people learn to ignore. */}
+      {data.transactions.length > 0 && !app.seeded && !app.signedIn && !app.signInNudgeDismissed ? (
+        <Card>
+          <Text style={[s.firstTitle, { color: p.text }]}>Keep a copy off this phone</Text>
+          <Text style={[s.firstSub, { color: p.text2 }]}>
+            Sign in with Google and Allfold keeps a sealed backup in a hidden folder
+            in your own Drive. Nothing else is shared, and your ledger stays on this
+            device.
+          </Text>
+          <View style={s.firstActions}>
+            <Pressable
+              onPress={() => nav.setTab('settings')}
+              accessibilityRole="button"
+              accessibilityLabel="Set up the Google Drive backup"
+              style={[s.firstBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
+            >
+              <Text style={[s.firstBtnText, { color: p.accentInk }]}>Set it up</Text>
+            </Pressable>
+            <Pressable
+              onPress={app.dismissSignInNudge}
+              accessibilityRole="button"
+              accessibilityLabel="Not now"
+              style={[s.firstBtn, { backgroundColor: 'transparent', borderColor: p.border }]}
+            >
+              <Text style={[s.firstBtnText, { color: p.text }]}>Not now</Text>
+            </Pressable>
+          </View>
+        </Card>
+      ) : null}
+
       {/* An empty ledger is the one place a first-time user needs a way in. A
           sample file to download and import gives them something to try without
           hunting through Settings, and it teaches the feature they will actually

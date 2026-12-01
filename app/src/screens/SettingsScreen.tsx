@@ -339,11 +339,8 @@ export function SettingsScreen() {
       <SectionHead title="DIAGNOSTICS" />
       <DiagnosticsCard />
 
-      <SectionHead title="ACCOUNT" />
-      <Card>
-        <ReadOnlyRow title="Signed in" sub="No account on this build — local only" action="—" />
-        <ReadOnlyRow title="Devices" sub="Sync arrives with accounts" action="—" last />
-      </Card>
+      <SectionHead title="ACCOUNT & BACKUP" />
+      <AccountCard />
 
       <SectionHead title="RATES" />
       <Card>
@@ -699,7 +696,106 @@ function DangerRow({
   );
 }
 
+/* Google sign-in, and the one job it has: a backup in the user's own Drive.
+
+   Sign-in is deliberately not asked for at setup. It is offered here, and on
+   Wallets once there is something to lose, because "back up your ledger" means
+   nothing to someone with an empty one.
+
+   The build may carry no OAuth client id, and then this says so rather than
+   opening a blank browser: a row that admits it is not configured is honest, and
+   a button that silently does nothing is the thing to avoid. */
+function AccountCard() {
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [passphrase, setPassphrase] = useState('');
+
+  const run = async (op: () => Promise<{ ok: boolean; error?: string }>, done: string) => {
+    setBusy(true);
+    setMessage(null);
+    const result = await op();
+    setBusy(false);
+    setMessage(result.ok ? { ok: true, text: done } : { ok: false, text: result.error ?? 'That did not work.' });
+  };
+
+  const backedUp = app.backedUpAt
+    ? new Date(app.backedUpAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    : 'Never';
+
+  return (
+    <Card>
+      <ReadOnlyRow
+        title="Signed in"
+        sub={app.signedIn ? app.accountEmail : 'No account — everything stays on this device'}
+        action="—"
+      />
+      <ReadOnlyRow
+        title="Drive backup"
+        sub={app.signedIn ? `Last backed up — ${backedUp}` : 'Sign in to keep a copy in your own Drive'}
+        action="—"
+        last={!app.signedIn}
+      />
+
+      {!app.signedIn ? (
+        <>
+          <Text style={[s.para, { color: p.text2 }]}>
+            Signing in gives Allfold one hidden folder in your Google Drive, and
+            nothing else. The backup is the same file Export writes; with a
+            passphrase it is sealed before it leaves the device.
+          </Text>
+          <Button
+            label={busy ? 'Signing in…' : 'Sign in with Google'}
+            onPress={() => run(app.signIn, 'Signed in.')}
+            disabled={busy}
+          />
+        </>
+      ) : (
+        <>
+          <Text style={[s.para, { color: p.text2 }]}>
+            A passphrase seals the backup before it is uploaded, so Google holds
+            ciphertext it cannot read. Leave it blank for a plain file.
+          </Text>
+          <TextField
+            value={passphrase}
+            onChangeText={setPassphrase}
+            placeholder="Backup passphrase (optional)"
+            autoCapitalize="none"
+            secureTextEntry
+          />
+          <View style={s.accountRow}>
+            <Button
+              label={busy ? 'Working…' : 'Back up now'}
+              onPress={() => run(() => app.backUpNow(passphrase), 'Backed up to your Drive.')}
+              disabled={busy}
+            />
+          </View>
+          <View style={s.accountRow}>
+            <Button
+              label="Restore from Drive"
+              variant="dangerOutline"
+              onPress={() => run(() => app.restoreFromDrive(passphrase), 'Restored from your Drive.')}
+              disabled={busy}
+            />
+          </View>
+          <View style={s.accountRow}>
+            <Button label="Sign out" variant="ghost" onPress={app.signOut} />
+          </View>
+        </>
+      )}
+
+      {message ? (
+        <Notice message={message.text} tone={message.ok ? 'good' : 'bad'} />
+      ) : null}
+      <ReadOnlyRow title="Devices" sub="Sync arrives with accounts" action="Not built" last />
+    </Card>
+  );
+}
+
 const s = StyleSheet.create({
+  para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
+  accountRow: { marginTop: 8 },
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
   title: { fontSize: 14, fontFamily: font.bold },
