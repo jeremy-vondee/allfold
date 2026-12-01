@@ -114,11 +114,12 @@ all. Two things about it are deliberate:
   check that proves a phone-sealed backup opens in a browser was the one thing CI
   could not do, and nobody saw it because a red build was normal.
   It now **skips, printing the reason**, when the package is absent — so the Test
-  job is green and honest — and the gate belongs in the Typecheck job, which has
-  already run `npm ci`: it runs `npm test` as its last step. **That workflow step
-  is not on `main` yet**: pushing it needs a token with `workflow` scope, which
-  the current PAT does not have, so until it lands the cross-check runs locally
-  and is skipped in CI. Do not "fix" this by adding `npm ci` to the Test job.
+  job is green and honest — and the gate lives in the Typecheck job, which has
+  already run `npm ci`: it runs `npm test` as its last step. Verified on a real
+  run: the Test job reports `1333 pass, 1 skipped`, the Typecheck job reports
+  `1334 pass, 0 skipped` and the cross-check listed as ✔. Do not "fix" this by
+  adding `npm ci` to the Test job — that would put a registry back in the path of
+  the fast gate.
 - **Node is pinned to 24, not a floating major.** The tests import
   `src/logic/*.ts` directly, which relies on native type stripping (default from
   22.18/23.6). A new Node major could change what CI means without a commit.
