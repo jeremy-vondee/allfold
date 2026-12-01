@@ -433,6 +433,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   hiddenRef.current = hidden;
   const flipNoticeRef = useRef(flipNotice);
   flipNoticeRef.current = flipNotice;
+  /* Whether the flip is what hid the figures. Turning the phone back over
+     restores only a hide the flip made, so a deliberate hide (the eye, or
+     "Keep them hidden") is not undone by picking the phone up — and flipping
+     again later still works. Without it the flip worked exactly once: after a
+     manual hide, every later flip found the figures already hidden and did
+     nothing. */
+  const hiddenByFlipRef = useRef(false);
 
   const [onboarded, setOnboarded] = useState(() => readBool(kv, K.onboarded, false));
   const [demoDismissed, setDemoDismissed] = useState(() => readBool(kv, K.demoDismissed, false));
@@ -762,6 +769,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     return watchFlip({
       onFaceDown: () => {
         if (hiddenRef.current) return;
+        hiddenByFlipRef.current = true;
         setHidden(true);
         setFlipNotice('hidden');
       },
@@ -771,9 +779,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
          has been dismissed, face up is just the phone in your hand, and the eye
          in the bar is the deliberate way back. */
       onFaceUp: () => {
-        if (!flipNoticeRef.current) return;
+        if (!hiddenByFlipRef.current) return;
+        hiddenByFlipRef.current = false;
         setHidden(false);
-        setFlipNotice('shown');
+        setFlipNotice((n) => (n === 'hidden' ? 'shown' : n));
       },
     });
   }, [settings.flipHide]);
@@ -1055,7 +1064,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     toggleHidden: () => setHidden((h) => !h),
     showFigures: () => setHidden(false),
     flipNotice,
-    dismissFlipNotice: () => setFlipNotice(false),
+    /* Dismissing the explanation makes its hide a deliberate one: after
+       "Figures hidden" the figures stay hidden when the phone is picked up,
+       which is what that button promised. */
+    dismissFlipNotice: () => {
+      if (flipNoticeRef.current === 'hidden') hiddenByFlipRef.current = false;
+      setFlipNotice(false);
+    },
     notices,
     dismissNotices: () => {
       const fired = readFired(kv);
