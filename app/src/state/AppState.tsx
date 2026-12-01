@@ -918,6 +918,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       // back, so it cannot reappear on the next load (see store.parseStored).
       const { data, saved } = startEmptyOp(kv);
       if (!saved) return false;
+      // Clear means clear. The ledgers the user keeps are a preference, not part
+      // of the dataset, so a wipe that left them behind still showed the four
+      // currencies the sample had opened with — which read as data that had not
+      // been cleared. The primary has to survive, because something has to price
+      // and lead everything; the rest go with the records.
+      const only = [primaryCurrency];
+      setActive(only);
+      kv.set(K.active, only.join(','));
       setLoaded(data);
       setSeeded(false);
       setLostData(false);

@@ -282,7 +282,7 @@ export function SettingsScreen() {
             asks first — a confirm row, not a nested modal (see DeleteButton). */}
         <DangerRow
           title="Clear all data"
-          sub="Removes every wallet, account, holding and entry, leaving an empty app. Your currency choices stay. This cannot be undone."
+          sub="Removes every wallet, account, holding and entry, leaving an empty app with just your primary currency. This cannot be undone."
           confirmLabel="Yes, clear everything"
           onConfirm={app.startEmpty}
         />
@@ -679,20 +679,20 @@ function DangerRow({
             Could not do that. Storage is full or locked.
           </Text>
         ) : null}
+        {/* Stacked, not side by side. These confirmations carry a full sentence
+            ("Yes, clear everything"), and half a card's width is not enough for
+            it: the label overflowed its button and ran past the border. One
+            button per line is the shape that cannot run out of room. */}
         <View style={s.confirmRow}>
-          <View style={{ flex: 1 }}>
-            <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              label={confirmLabel}
-              variant="danger"
-              onPress={() => {
-                setConfirming(false);
-                setFailed(!onConfirm());
-              }}
-            />
-          </View>
+          <Button
+            label={confirmLabel}
+            variant="danger"
+            onPress={() => {
+              setConfirming(false);
+              setFailed(!onConfirm());
+            }}
+          />
+          <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
         </View>
       </View>
     );
@@ -754,7 +754,7 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     marginTop: 12,
   },
-  confirmRow: { flexDirection: 'row', gap: 8 },
+  confirmRow: { gap: 8 },
   statRow: {
     flexDirection: 'row',
     alignItems: 'center',

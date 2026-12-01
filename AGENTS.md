@@ -589,7 +589,12 @@ From `app/`, with `EXPO_TOKEN` set:
   either one. Neither is undoable, so each asks first (a confirm row, not a nested
   modal), and Clear all data is the one a real user reaches for once they have
   their own data in: it must leave a valid, empty, *seeded=false* ledger, never a
-  bare `null` that would reseed on the next load.
+  bare `null` that would reseed on the next load. It also **trims the ledgers to
+  the primary**: `activeCurrencies` is a preference, not part of the dataset, so
+  a wipe that only rewrote the dataset left the four currencies the sample
+  opened with on the Wallets tab — which reads as "the clear did not work". The
+  primary survives because something has to price and lead everything; the rest
+  go with the records, and Settings says so in the row's own sentence.
 
 ## Editing rules (Phase 3)
 
@@ -1901,6 +1906,11 @@ Consequences built to:
   `ClosedTermCard` now stands in its place: REDEEMED with the day, or ROLLED OVER
   with a way into the term that carries the money on. A card that disappears
   after a money-moving action reads as a failed tap.
+- **A confirmation's buttons stack; they do not share a row.** "Yes, clear
+  everything" is a full sentence, and half a card's width is not enough for it:
+  the label overflowed its button and ran past the border, which is what "the
+  Clear all data button needs some horizontal spacing" was. One button per line
+  cannot run out of room, whatever the label says.
 - **An outline carries the colour of the thing it does.** `dangerOutline` is the
   way out (a red border and red ink on the surface); `posOutline` is its mirror
   for an action that continues the money rather than ending it — *Roll over* on a
