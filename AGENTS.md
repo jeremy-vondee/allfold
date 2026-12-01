@@ -494,6 +494,30 @@ From `app/`, with `EXPO_TOKEN` set:
   `localStorage` (a memory store where the browser refuses it); a device uses
   SQLite. Metro picks the file, so callers import `defaultStore` and never ask
   which platform they are on — the same shape as `ratesRuntime`.
+- `src/logic/firstRun.ts` — **where each first-run answer lands.**
+  `landingFor(choice)` returns `{ push, seedSample, createWallet }`, and
+  `firstEntryFor(currency)` gives the example the first-entry form opens with,
+  scaled to the currency's decimals (3.20 is a coffee; 3 yen is not). Pure and
+  tested, so the setup screen cannot invent a fifth landing.
+- `src/logic/googleAuth.ts` — **the testable half of Google sign-in.** It builds
+  the authorize URL (PKCE, `access_type=offline`, `prompt=consent`) and exchanges
+  or refreshes the code, against an injected `fetchImpl`. The scopes are `openid`,
+  `email` and `drive.appdata` — the app-folder scope, which Google classes as
+  non-sensitive, so no verification and no access to the rest of the user's Drive.
+  `prompt=consent` is not decoration: without it Google issues no refresh token on
+  a repeat sign-in, so the backup would work once and die an hour later.
+- `src/logic/driveBackup.ts` — **the backup in the user's own Drive.** One file
+  (`allfold-backup.json`) in `appDataFolder`: the first upload POSTs, every later
+  one PATCHes that id, because a folder of copies leaves the user guessing which
+  one is theirs. Pure; the bytes are `logic/backup.ts`'s envelope, so a Drive copy
+  and a downloaded file are one format with one validator, and either restores
+  through either door.
+- `src/ui/auth.ts` — **the platform half of sign-in.** `expo-auth-session` opens
+  the consent screen; the token goes to `SecureStore` on a device and
+  `localStorage` on the web, which has no keystore and should not pretend to.
+  `freshAccessToken()` refreshes when it can. A build with no
+  `extra.googleClientId` refuses in a sentence — "Sign-in is not configured on
+  this build." — rather than opening a blank browser and saying nothing.
 - `src/logic/diagnostics.ts` — **the technical half of a failure.** A message on
   screen has to fit on a phone, so it cannot also carry the HTTP status, the
   symbol with no price or the archive part that was too large. Those go in
@@ -1708,9 +1732,34 @@ These have all bitten. Each cost real debugging time.
   is a no-op rather than a way to end up with none. Changing it is a Settings job.
 - **"Shorten large amounts" sits above the currency grid.** Below it, on 166 tiles,
   it sat ~6 screens down and was effectively never asked.
-- **The flow is a wall, not a dismissible wizard:** no back button and no skip,
-  because there is no state behind it to go back to. It also cannot be reached
-  again once done — currency and the switch both live on Settings.
+- **The currency page is a wall; the question after it is not.** There is no
+  back button and no skip *on the currency page*, because there is no state
+  behind it to go back to. Step 2 and step 3 do have both — there is something
+  behind them now — and "Skip for now" is a real answer that lands on the empty
+  ledger. Setup cannot be reached again once done: currency and the switch both
+  live on Settings.
+- **Setup writes through `landingFor`, never through the screen.** The screen
+  collects the answer and calls `completeOnboarding(primary, others, choice,
+  wallet?)`; `logic/firstRun.ts` says what that writes, and the store carries it
+  out. A screen that decided for itself would be a second rule, and the two would
+  drift the first time a fifth answer appeared.
+- **The wallet answer creates the wallet and its account in one mutation**
+  (`addWalletWithAccount`). Two calls can be abandoned between them, and a wallet
+  with no account reads "No accounts yet" — the dead end the answer exists to
+  avoid. The account name is typed on step 3 and falls back to the template's
+  name; the balance is never asked for, because the import or the first entries
+  fill it.
+- **The landing is a request, not a navigation.** "Import" sets `pendingPush`
+  on the store and `Root` pushes the importer once, clearing the request as it
+  does. A push performed inside `completeOnboarding` would fight the render that
+  is still showing setup, and a request left standing would reopen the importer
+  on the next reload.
+- **The wallet answer builds on the emptied ledger, not the render-time one.**
+  `apply` closes over the data of the render that called it, so using it here
+  wrote the wallet onto the *previous* dataset — on a fresh install that is the
+  seed, which then came back with a wallet on top. `applySave(kv, base, …)` with
+  `base` being the ledger setup just decided on is the fix; a unit test cannot
+  see this, a browser can.
 - **`completeOnboarding` replaces the active currencies.** It sets the active
   list to exactly what was chosen (primary first), via `chosenCurrencies()` in
   `logic/finance.ts`, rather than adding to the demo defaults. **Always** — not
@@ -2149,6 +2198,13 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   `executablePath: '/usr/lib/chromium/chromium'` and `--no-sandbox`, run scripts
   from `app/` (or Node will not resolve the package), seed the `allfold.*`
   localStorage keys, then click `getByLabel('Add transaction')`.
+- **The demo ledger opens the notices sheet on the first paint.** It has budgets
+  near their limit and planned payments due, so `NoticeSheet` covers the app —
+  including the tab bar — and every click under it is intercepted. Playwright
+  reports this as "`<div>` … intercepts pointer events" on the tab you are
+  clicking, which reads exactly like a layout bug and is not one. Dismiss the
+  sheet, or drive a fresh ledger (setup → "Skip for now"), before asserting
+  anything about the frame.
 - **The trap:** the "From" row and the "To account" row show identical account
   labels, so `getByText('🟣 Starling')` matches both and `.first()` silently picks
   the wrong row — a test that looks like a balance bug when the app is correct.
@@ -2739,7 +2795,18 @@ once and not every day it waits.
     not invent a second number. A passphrase is a secret, so its field is
     `autoCapitalize="none"` — `TextField` capitalises by default, which would
     silently alter it.
-- **Backup to Google Drive / Dropbox is not built.**
+- **Backup to Google Drive is built; Dropbox is not.** Settings › Account &
+  Backup signs in with Google and writes one file to the app's hidden Drive
+  folder (`drive.appdata`, so nothing else in the user's Drive is visible to the
+  app and no Google verification is needed). The backup is the same envelope
+  Export writes and can be sealed with a passphrase before it leaves the device;
+  Restore from Drive reads it back through the same validator. **Sign-in is asked
+  for here, never at setup** — a backup means nothing to someone with an empty
+  ledger — and Wallets carries a dismissible card once the ledger has an entry in
+  it. Nothing is uploaded until the user presses "Back up now": there is no
+  auto-sync, which is still "Not built" in Settings. The build needs
+  `expo.extra.googleClientId` filled in; until then the row says so instead of
+  failing silently.
 - **Insight takes any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a

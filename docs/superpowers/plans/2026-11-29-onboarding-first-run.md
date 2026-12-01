@@ -45,7 +45,7 @@
   - `firstEntryFor(currency: CurrencyCode): { amountMinor: number; payee: string; category: string }`
 - Consumes: `CurrencyCode` from `../types`; the decimal count from `../data/currencies`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```js
 import { landingFor, firstEntryFor, FIRST_ENTRY } from '../src/logic/firstRun.ts';
@@ -69,21 +69,21 @@ test('the first entry is a plausible amount in the account currency', () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify it fails**
+- [x] **Step 2: Run to verify it fails**
 
 Run: `cd app && node --test tests/firstRun.test.mjs`
 Expected: FAIL — cannot find module `../src/logic/firstRun.ts`.
 
-- [ ] **Step 3: Implement `app/src/logic/firstRun.ts`**
+- [x] **Step 3: Implement `app/src/logic/firstRun.ts`**
 
 `landingFor` is a `switch` with a `default: throw` guarded by `never`, so a fifth choice cannot be invented. `firstEntryFor` returns `FIRST_ENTRY` with the amount scaled by the currency's decimal count — a zero-decimal currency gets `500`, a two-decimal one `320`. Comment why: the example must be a plausible amount in the user's own currency, not £3.20 written in yen.
 
-- [ ] **Step 4: Run to verify it passes**
+- [x] **Step 4: Run to verify it passes**
 
 Run: `cd app && node --test tests/firstRun.test.mjs`
 Expected: PASS, 5 tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add app/src/logic/firstRun.ts app/tests/firstRun.test.mjs
@@ -101,20 +101,20 @@ git commit -m "feat(first-run): one place that says where each setup answer land
 - Consumes: `SetupChoice` (Task 1); `WALLET_TEMPLATES` from `../data/walletTemplates`; `useApp().completeOnboarding` (Task 3 signature).
 - Produces: nothing importable.
 
-- [ ] **Step 1: Add the step state and the second screen**
+- [x] **Step 1: Add the step state and the second screen**
 
 Local `step: 1 | 2 | 3` and `choice: SetupChoice | null`. Step 1 is today's screen with the CTA reading "Continue" (it no longer finishes). Step 2 is three doors plus **Skip for now** (`skip` finishes). Step 3, for `wallet` only, is the template row plus an account-name field defaulted to the template's name, with "I'll do this later" → `skip`.
 
-- [ ] **Step 2: Move the sample tick into the "Look around first" door**
+- [x] **Step 2: Move the sample tick into the "Look around first" door**
 
 The footer checkbox goes: sample data is now one of the four answers. `finish()` calls `app.completeOnboarding(picked, others, choice, template)`.
 
-- [ ] **Step 3: Typecheck and smoke**
+- [x] **Step 3: Typecheck and smoke**
 
 Run: `cd app && npm run typecheck`
 Expected: no output. Then `npm run build:web`, load `http://localhost:12000/` in a fresh profile: three steps reachable, Skip lands on Wallets, no console errors.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add app/src/screens/OnboardingScreen.tsx
@@ -133,20 +133,20 @@ git commit -m "feat(onboarding): ask where the money is, and stop asking for the
 - Consumes: `landingFor`, `SetupChoice` (Task 1); `addWalletWithAccount` (existing mutation).
 - Produces: `completeOnboarding(primary, others, choice, template?): void`, and `pendingPush: 'import' | null` on the app state.
 
-- [ ] **Step 1: Change the signature and the body**
+- [x] **Step 1: Change the signature and the body**
 
 `completeOnboarding` keeps its currency work, then branches on `landingFor(choice)`: `seedSample` → today's sample path; `createWallet` → `addWalletWithAccount` with the chosen template in the primary currency; `push: 'import'` → set `pendingPush`.
 
-- [ ] **Step 2: Root honours `pendingPush` once**
+- [x] **Step 2: Root honours `pendingPush` once**
 
 An effect on `pendingPush` pushes `{ name: 'import', id: '' }`, then clears it, so a reload does not re-open the importer.
 
-- [ ] **Step 3: Verify**
+- [x] **Step 3: Verify**
 
 Run: `cd app && npm run typecheck && npm test`
 Expected: clean, all pass.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add app/src/state/AppState.tsx app/src/ui/Root.tsx
@@ -167,19 +167,19 @@ git commit -m "feat(onboarding): the answer decides what is created and where yo
 - Consumes: `firstEntryFor` (Task 1).
 - Produces: route id `'first'` opens the transaction form pre-filled.
 
-- [ ] **Step 1: The card**
+- [x] **Step 1: The card**
 
 On Wallets, when `data.accounts.length >= 1 && data.transactions.length === 0 && !firstEntryDismissed`, one `Card`: "Log your first transaction", a sub line, **Log it** (`nav.push({ name: 'add', id: 'first' })`) and **Not now** (`app.dismissFirstEntry()`). It sits above the existing `TrySampleCard` block, which stays untouched.
 
-- [ ] **Step 2: The prefill**
+- [x] **Step 2: The prefill**
 
 In `AddSheet`, `id === 'first'` is the transaction form with `firstEntryFor(accountCurrency)` seeded into amount, payee and category, plus one hint line: "Everything here can be changed — nothing is saved until you press Save." The amount in that sentence is copy: comment it.
 
-- [ ] **Step 3: Verify by hand on web**
+- [x] **Step 3: Verify by hand on web**
 
 Empty ledger → create one wallet → Wallets shows the card → tapping opens the sheet pre-filled → dismissing leaves the empty state.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add app/src/screens/WalletsScreen.tsx app/src/screens/AddSheet.tsx app/src/state/AppState.tsx
@@ -202,10 +202,10 @@ git commit -m "feat(wallets): the first entry is the tour, and it is editable"
   - `refreshAccess(opts: { clientId: string; refreshToken: string; fetchImpl?: typeof fetch }): Promise<{ accessToken: string }>`
 - Consumes: nothing from earlier tasks.
 
-- [ ] **Step 1: Failing tests** — the authorize URL carries `access_type=offline`, `prompt=consent`, the PKCE challenge and the exact scope string; `exchangeCode` posts `grant_type=authorization_code` and turns a non-200 into a thrown error naming the status; a token response without `access_token` throws rather than returning an empty string.
-- [ ] **Step 2: Run to verify they fail** — `cd app && node --test tests/googleAuth.test.mjs`.
-- [ ] **Step 3: Implement** with `URL`/`URLSearchParams` and the `fetchImpl` seam; read the email from the `id_token` payload (base64url) — no verification here, the token arrived over TLS from Google's own endpoint.
-- [ ] **Step 4: Run to verify they pass**, then commit.
+- [x] **Step 1: Failing tests** — the authorize URL carries `access_type=offline`, `prompt=consent`, the PKCE challenge and the exact scope string; `exchangeCode` posts `grant_type=authorization_code` and turns a non-200 into a thrown error naming the status; a token response without `access_token` throws rather than returning an empty string.
+- [x] **Step 2: Run to verify they fail** — `cd app && node --test tests/googleAuth.test.mjs`.
+- [x] **Step 3: Implement** with `URL`/`URLSearchParams` and the `fetchImpl` seam; read the email from the `id_token` payload (base64url) — no verification here, the token arrived over TLS from Google's own endpoint.
+- [x] **Step 4: Run to verify they pass**, then commit.
 
 ---
 
@@ -223,10 +223,10 @@ git commit -m "feat(wallets): the first entry is the tour, and it is editable"
   - `downloadBackup(opts: { token: string; id: string; fetchImpl?: typeof fetch }): Promise<Uint8Array>`
 - Consumes: nothing; the bytes come from `logic/backup.ts` at the call site.
 
-- [ ] **Step 1: Failing tests** — an upload with no existing file POSTs to `/upload/drive/v3/files` with `uploadType=multipart`; an upload when one exists PATCHes that id; `latestBackup` on an empty list returns `null`; a 401 throws naming "sign in again".
-- [ ] **Step 2: Run to verify they fail.**
-- [ ] **Step 3: Implement** against the injected `fetchImpl`; the multipart body is built by hand (no dependency) and the metadata part declares `parents: ['appDataFolder']`.
-- [ ] **Step 4: Run to verify they pass**, then commit.
+- [x] **Step 1: Failing tests** — an upload with no existing file POSTs to `/upload/drive/v3/files` with `uploadType=multipart`; an upload when one exists PATCHes that id; `latestBackup` on an empty list returns `null`; a 401 throws naming "sign in again".
+- [x] **Step 2: Run to verify they fail.**
+- [x] **Step 3: Implement** against the injected `fetchImpl`; the multipart body is built by hand (no dependency) and the metadata part declares `parents: ['appDataFolder']`.
+- [x] **Step 4: Run to verify they pass**, then commit.
 
 ---
 
@@ -243,10 +243,10 @@ git commit -m "feat(wallets): the first entry is the tour, and it is editable"
 - Consumes: Tasks 5 and 6; `buildBackup` (`logic/backup.ts`); `createVault`/`encrypt` (`logic/vault.ts`).
 - Produces: `signIn(): Promise<Result>`, `signOut(): void`, `backUpNow(passphrase: string): Promise<Result>`.
 
-- [ ] **Step 1: The seam and its honest empty state** — with no `googleClientId` in `extra`, `signIn` returns `{ ok: false, error: 'Sign-in is not configured on this build.' }` and the row says the same; nothing opens.
-- [ ] **Step 2: Settings rows** — not signed in: "Signed in / No account" + **Sign in with Google**; signed in: the email, "Backed up — <date or Never>", **Back up now**, **Sign out**.
-- [ ] **Step 3: The nudge** — Wallets, when `transactions.length > 0 && !signedIn && !nudgeDismissed`: one card, **Sign in** and **Later** (remembered).
-- [ ] **Step 4: Verify** — `npm run typecheck`, `npm test`, web build with no client ID: the row reads "not configured", no blank browser.
+- [x] **Step 1: The seam and its honest empty state** — with no `googleClientId` in `extra`, `signIn` returns `{ ok: false, error: 'Sign-in is not configured on this build.' }` and the row says the same; nothing opens.
+- [x] **Step 2: Settings rows** — not signed in: "Signed in / No account" + **Sign in with Google**; signed in: the email, "Backed up — <date or Never>", **Back up now**, **Sign out**.
+- [x] **Step 3: The nudge** — Wallets, when `transactions.length > 0 && !signedIn && !nudgeDismissed`: one card, **Sign in** and **Later** (remembered).
+- [x] **Step 4: Verify** — `npm run typecheck`, `npm test`, web build with no client ID: the row reads "not configured", no blank browser.
 
 ---
 
