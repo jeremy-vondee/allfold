@@ -35,7 +35,8 @@ export function CurrencyScreen({ id }: { id: string }) {
 
   const cur = id as CurrencyCode;
   const info = currencyInfo(cur);
-  const totals = currencyTotals(data, cur);
+  // Dated to the app's own day, never the demo's (see WalletsScreen).
+  const totals = currencyTotals(data, cur, data.today);
   const accounts = currencyAccounts(data, cur);
   // Every account's worth, grouped once. Reading `accountValue` per row rebuilt
   // the counted-holdings set on each call (O(accounts x holdings)), a freeze the

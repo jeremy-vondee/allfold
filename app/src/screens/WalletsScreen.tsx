@@ -44,7 +44,10 @@ export function WalletsScreen() {
   const ledgerCurrencies = [
     ...new Set([...chosen, ...data.accounts.map((a) => a.currency)]),
   ].filter(isKnownCurrency);
-  const totalsFor = (c: CurrencyCode) => ({ cur: c, ...currencyTotals(data, c) });
+  // `data.today`, not the function's default: the default is the demo's own day,
+  // so "this month" would be November 2026 for every user for ever — the hero's
+  // In/Out read zero while the balance moved, which looks like a broken app.
+  const totalsFor = (c: CurrencyCode) => ({ cur: c, ...currencyTotals(data, c, data.today) });
   const ledgers = ledgerCurrencies
     .map(totalsFor)
     .sort((a, b) => (a.cur === primary ? -1 : b.cur === primary ? 1 : 0));

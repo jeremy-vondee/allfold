@@ -13,6 +13,7 @@ import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
 import {
   CUSTOM_MAX,
+  DEMO_TODAY,
   UNCLASSIFIED_SECTOR,
   accountById,
   perfWindowStart,
@@ -44,7 +45,6 @@ import {
   invoicesPayable,
   invoicesSettled,
   invoicesSettledIn,
-  monthSpendByCurrency,
   netWorth,
   pctChange,
   performanceSeries,
@@ -117,14 +117,14 @@ test('a wallet in another currency sums in that currency', () => {
 });
 
 test('a currency ledger sums only its own currency', () => {
-  const gbp = currencyTotals(data, 'GBP');
+  const gbp = currencyTotals(data, 'GBP', DEMO_TODAY);
   const gbpAccounts = data.accounts.filter((a) => a.currency === 'GBP');
   assert.equal(gbp.accounts, gbpAccounts.length);
   assert.ok(gbp.accounts > 1);
 });
 
 test('a single-currency ledger balance needs no conversion', () => {
-  const ngn = currencyTotals(data, 'NGN');
+  const ngn = currencyTotals(data, 'NGN', DEMO_TODAY);
   const raw = data.accounts
     .filter((a) => a.currency === 'NGN')
     .reduce((s, a) => s + a.balance, 0);
@@ -135,7 +135,7 @@ test('a currency ledger value adds the holdings held in that currency', () => {
   // GBP is the currency that holds the investment accounts, so its ledger value
   // must exceed its cash-only balance by the holdings inside them — that is what
   // makes the combined view's rows reconcile with the Estimated total.
-  const gbp = currencyTotals(data, 'GBP');
+  const gbp = currencyTotals(data, 'GBP', DEMO_TODAY);
   assert.ok(gbp.invested > 0, 'GBP accounts hold investments');
   assert.equal(gbp.value, gbp.balance + gbp.invested);
   assert.ok(gbp.value > gbp.balance);
@@ -149,7 +149,7 @@ test("the per-currency values sum to net worth", () => {
   const display = data.displayCurrency;
   const rows = [...new Set(data.accounts.map((a) => a.currency))];
   const sum = rows.reduce(
-    (s, c) => s + conv(currencyTotals(data, c).value, c, display, data.rates.gbpPerUnit),
+    (s, c) => s + conv(currencyTotals(data, c, DEMO_TODAY).value, c, display, data.rates.gbpPerUnit),
     0,
   );
   assert.ok(Math.abs(sum - netWorth(data)) < 0.01, `rows ${sum} vs net worth ${netWorth(data)}`);
@@ -847,11 +847,22 @@ test('spendByCat totals only outgoings, as positive numbers', () => {
   assert.ok(Object.values(spend).every((v) => v > 0));
 });
 
-test('month spend is per currency and never summed across them', () => {
-  const rows = monthSpendByCurrency(data);
-  assert.ok(rows.length > 0);
-  assert.equal(new Set(rows.map((r) => r.currency)).size, rows.length);
-  assert.ok(rows.every((r) => r.expense > 0));
+test('the In/Out figures follow the day the caller passes, not the demo date', () => {
+  // The bug this pins: `currencyTotals` defaulted its day to DEMO_TODAY, so the
+  // Wallets hero and the currency screen reported the demo month's flows for
+  // ever. A ledger with one December expense showed Out £0.00 beside a balance
+  // that had moved — which reads as an app that did not record the entry.
+  const december = new Date(2026, 11, 1);
+  const data = {
+    ...demoData(),
+    transactions: [
+      { id: 't_dec', accountId: 'a_monzo', date: '2026-12-01', cat: 'c_food_dining', payee: 'Coffee', amount: -3.2 },
+    ],
+  };
+  const dec = currencyTotals(data, 'GBP', december);
+  assert.equal(dec.expense, 3.2, 'the December expense is in December');
+  const nov = currencyTotals(data, 'GBP', DEMO_TODAY);
+  assert.equal(nov.expense, 0, 'and it is not in the demo month');
 });
 
 /* ---------------- forecast ---------------- */
