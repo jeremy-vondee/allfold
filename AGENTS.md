@@ -49,6 +49,11 @@ says "today".
   nothing pie-related is shown. Pies are created **one at a time**, each reviewed
   before the next.
 - **Auth:** Google OAuth (OAuth 2.0 + OpenID Connect / "Sign in with Google").
+  **Sign-in is never asked during setup.** It appears where it earns its keep:
+  one nudge on Wallets once the ledger holds transactions, and an always-present
+  Settings › Account row. Its first job is **sealed backup to the user's own
+  Google Drive app folder** (`drive.appdata`, a non-sensitive scope — no Google
+  verification review). Sync comes after sign-in, not with it.
 - **Security:** deferred to the native phase. Build storage behind a small seam
   now so encryption is a swap, not a rewrite later.
 - **Backup:** the user can back their data up to **their own Google Drive or
@@ -1672,11 +1677,32 @@ These have all bitten. Each cost real debugging time.
 
 ### Onboarding
 
-- **Onboarding is one screen, not three.** The two currency questions are one
-  question — "which currencies do you keep?" — so they share a single grid: the
-  first tap claims the primary (badged "Primary"), every tap after that toggles
-  another ledger. Splitting them across pages made the user pick a currency, tap
-  through, and then scan the same 166 tiles again to say "and also these".
+- **Onboarding is two questions, not a wizard.** The two *currency* questions
+  are one question — "which currencies do you keep?" — so they share a single
+  grid: the first tap claims the primary (badged "Primary"), every tap after that
+  toggles another ledger. Splitting them across pages made the user pick a
+  currency, tap through, and then scan the same 166 tiles again to say "and also
+  these". The second question is a different subject, so it is a second screen:
+  **where is your money now** — import a bank file, tell it myself, look around
+  with the sample, or skip. Everything after that is a *consequence* of the
+  answer, not another question. (An earlier rule here said "one screen, not
+  three"; that rule was about the currency grid, and it still holds for the
+  grid. It was read too broadly, and the flow is now one screen plus one
+  question. Design: `docs/superpowers/specs/2026-11-29-onboarding-design.md`.)
+- **Setup ends with the user's own money, or says why it does not.** "Import"
+  closes setup and opens the **existing** Import screen — there is no second
+  importer. "Tell it myself" creates a wallet and an account together, from a
+  template, in the primary currency. "Look around" is the sample seed, moved
+  from the old tick. "Skip" lands on today's empty-ledger card.
+  `logic/firstRun.ts` is the one place that says which landing each answer
+  produces, so the screen cannot invent a fifth.
+- **The first entry is the tour.** On a ledger with an account and no
+  transactions, Wallets carries one card that opens the add sheet with an
+  example filled in (`{ name: 'add', id: 'first' }`): editable, dismissible, and
+  nothing written unless Save is pressed. The evidence on tours is that reading
+  one teaches nothing; doing one does (`uxpickle`), and YNAB's onboarding course
+  is the standing example of the failure. So there is no carousel, no coach-mark
+  chain, and no wizard.
 - **The first tap cannot be un-done.** A primary is required — every figure is
   shown in something and the Wallets hero leads with it — so re-tapping the primary
   is a no-op rather than a way to end up with none. Changing it is a Settings job.
@@ -1692,8 +1718,8 @@ These have all bitten. Each cost real debugging time.
   `DEFAULT_ACTIVE` (GBP/USD/EUR/NGN/JPY) on screen, so a first run opened on four
   empty ledgers the user never asked for. `chosenCurrencies` is unit-tested; the
   `completeOnboarding` call is the thin part.
-- **Theme is deliberately not asked.** Onboarding stays one screen, so no theme
-  step exists — the app opens on whatever `ThemeProvider`'s `DEFAULT_THEME` says
+- **Theme is deliberately not asked.** Onboarding asks only what it must, so no
+  theme step exists — the app opens on whatever `ThemeProvider`'s `DEFAULT_THEME` says
   (`'system'`, so it follows the device) and Settings switches it. "Not asked" is
   the invariant; what the unasked default *is* lives in `ThemeProvider`
   (`DEFAULT_THEME`), not in onboarding.

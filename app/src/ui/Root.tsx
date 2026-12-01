@@ -140,6 +140,17 @@ export function Root() {
     return () => sub.remove();
   }, [stackDepth, tab, back, setTab]);
 
+  /* Setup's answer can be a screen: "import a bank file" closes setup and opens
+     the importer, so the first thing the app shows is the way in the user chose.
+     The push is cleared as it is used — a reload must not reopen the importer,
+     and the answer has already done its work by then. */
+  const { pendingPush, clearPendingPush } = app;
+  React.useEffect(() => {
+    if (!onboarded || pendingPush !== 'import') return;
+    clearPendingPush();
+    push({ name: 'import', id: '' });
+  }, [onboarded, pendingPush, clearPendingPush, push]);
+
   // Modals are sheets that sit over a screen rather than replacing it: the
   // editors, and the add sheet. The screen below a modal is the one under it on
   // the stack, so it stays visible behind the sheet and closing the sheet

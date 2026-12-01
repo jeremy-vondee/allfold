@@ -38,6 +38,7 @@ import {
 } from '../logic/store';
 import {
   addAccount as addAccountOp, addAccountWithWallet as addAccountWithWalletOp,
+  addWalletWithAccount as addWalletWithAccountOp,
   addCategory as addCategoryOp, addHolding as addHoldingOp,
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
   addGoal as addGoalOp, addGoalContribution as addGoalContributionOp,
@@ -73,8 +74,10 @@ import {
   type TradePatch,
   type Result, type TransactionInput, type TransactionPatch, type TransferInput, type TransferPatch,
   type ImportBatch,
-  type WalletInput,
+  type WalletInput, type WalletWithAccountInput,
 } from '../logic/mutate';
+import { landingFor, type SetupChoice } from '../logic/firstRun';
+import type { WalletTemplate } from '../data/walletTemplates';
 
 /** The currencies the demo data actually uses, so the app opens on real figures. */
 const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
@@ -95,6 +98,8 @@ const K = {
   fxFeeRate: 'allfold.fxFeeRate',
   autoLock: 'allfold.autoLock',
   demoDismissed: 'allfold.demoDismissed',
+  firstEntryDismissed: 'allfold.firstEntryDismissed',
+  signInNudgeDismissed: 'allfold.signInNudgeDismissed',
   notifyBudget: 'allfold.notifyBudget',
   notifyPlanned: 'allfold.notifyPlanned',
   notifyGoals: 'allfold.notifyGoals',
@@ -243,6 +248,8 @@ interface AppState {
   deleteAccount: (id: string) => Result;
 
   addWallet: (input: WalletInput) => Result;
+  /** A wallet and its first account, made together — setup's "tell it myself". */
+  addWalletWithAccount: (input: WalletWithAccountInput) => Result;
   updateWallet: (id: string, patch: Partial<WalletInput>) => Result;
   /** Remove a wallet. Refused while it still holds accounts. */
   deleteWallet: (id: string) => Result;
@@ -344,10 +351,26 @@ interface AppState {
   /** False until the first-run screen is done. The app is not usable before
       then, because every figure needs a primary currency to be shown in. */
   onboarded: boolean;
-  /** Finish first run. `others` are the extra ledgers chosen on the second
-      page; they replace the demo defaults rather than adding to them, so the
-      app opens on exactly what the user asked for. */
-  completeOnboarding: (c: CurrencyCode, others?: CurrencyCode[], sample?: boolean) => void;
+  /** Finish first run. `others` are the extra ledgers chosen on the currency
+      grid; they replace the demo defaults rather than adding to them, so the
+      app opens on exactly what the user asked for. `choice` is the second
+      question's answer, and `logic/firstRun.ts` decides what it writes. */
+  completeOnboarding: (
+    c: CurrencyCode,
+    others: CurrencyCode[],
+    choice: SetupChoice,
+    wallet?: { template: WalletTemplate; accountName: string },
+  ) => void;
+  /** A screen setup asked the app to open once it closes. Cleared by whoever
+      acts on it, so a reload does not re-open the importer. */
+  pendingPush: 'import' | null;
+  clearPendingPush: () => void;
+  /** The first-entry card: dismissed once, and it does not come back. */
+  firstEntryDismissed: boolean;
+  dismissFirstEntry: () => void;
+  /** The sign-in nudge: same idea, its own flag. */
+  signInNudgeDismissed: boolean;
+  dismissSignInNudge: () => void;
 
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
   hidden: boolean;
@@ -462,6 +485,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
   const [onboarded, setOnboarded] = useState(() => readBool(kv, K.onboarded, false));
   const [demoDismissed, setDemoDismissed] = useState(() => readBool(kv, K.demoDismissed, false));
+  const [firstEntryDismissed, setFirstEntryDismissed] = useState(() =>
+    readBool(kv, K.firstEntryDismissed, false),
+  );
+  const [signInNudgeDismissed, setSignInNudgeDismissed] = useState(() =>
+    readBool(kv, K.signInNudgeDismissed, false),
+  );
+  const [pendingPush, setPendingPush] = useState<'import' | null>(null);
 
   const [settings, setSettings] = useState<Settings>(() => ({
     shortNumbers: readBool(kv, K.shortNumbers, false),
@@ -979,6 +1009,18 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     lostData,
 
     demoDismissed,
+    firstEntryDismissed,
+    dismissFirstEntry: () => {
+      setFirstEntryDismissed(true);
+      kv.set(K.firstEntryDismissed, '1');
+    },
+    signInNudgeDismissed,
+    dismissSignInNudge: () => {
+      setSignInNudgeDismissed(true);
+      kv.set(K.signInNudgeDismissed, '1');
+    },
+    pendingPush,
+    clearPendingPush: () => setPendingPush(null),
     dismissDemo: () => {
       setDemoDismissed(true);
       kv.set(K.demoDismissed, '1');
@@ -1034,6 +1076,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     deleteAccount: (id) => apply((d) => deleteAccountOp(d, id)),
 
     addWallet: (input) => apply((d) => addWalletOp(d, input)),
+    addWalletWithAccount: (input) => apply((d) => addWalletWithAccountOp(d, input)),
     updateWallet: (id, patch) => apply((d) => updateWalletOp(d, id, patch)),
     deleteWallet: (id) => apply((d) => deleteWalletOp(d, id)),
 
@@ -1125,7 +1168,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     },
 
     onboarded,
-    completeOnboarding: (c, others, sample) => {
+    completeOnboarding: (c, others, choice, wallet) => {
       if (isKnownCurrency(c)) setPrimaryCurrency(c);
       // The user has just told us which currencies they keep, so open on exactly
       // those — always, not only when they picked more than one. Leaving the demo
@@ -1136,16 +1179,33 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       const next = chosenCurrencies(c, others);
       setActive(next);
       kv.set(K.active, next.join(','));
-      // An empty ledger is the default. Only an explicit opt-in keeps the
-      // sample, so a brand-new user is never shown invented balances as if they
-      // were theirs.
-      if (!sample) {
+      // What the second answer writes is `landingFor`'s decision, not the
+      // screen's: an empty ledger is the default, the sample is one answer, and
+      // the importer is a screen to open rather than a write.
+      const landing = landingFor(choice);
+      if (!landing.seedSample) {
         const { data: empty } = startEmptyOp(kv);
         setLoaded(empty);
         setSeeded(false);
       }
+      if (landing.createWallet && wallet) {
+        apply((d) =>
+          addWalletWithAccountOp(d, {
+            wallet: {
+              name: wallet.template.name,
+              emoji: wallet.template.emoji,
+              tint: wallet.template.tint,
+              note: wallet.template.note,
+              investment: wallet.template.investment,
+              currency: c,
+            },
+            accountName: wallet.accountName,
+          }),
+        );
+      }
       setOnboarded(true);
       kv.set(K.onboarded, '1');
+      if (landing.push) setPendingPush(landing.push);
     },
 
     hidden,
