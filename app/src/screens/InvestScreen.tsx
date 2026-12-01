@@ -243,7 +243,7 @@ export function InvestScreen() {
                 </Text>
               </MaybeHidden>
             </View>
-            <Sparkline points={curve} compare={costCurve} up={up} />
+            <Sparkline points={curve} compare={costCurve} />
             <View style={s.perfLegend}>
               <Text style={[s.perfLegendItem, { color: up ? p.pos : p.neg }]}>— value</Text>
               <Text style={[s.perfLegendItem, { color: p.text3 }]}>— cost</Text>

@@ -155,7 +155,7 @@ export function HoldingScreen({ id }: { id: string }) {
         {hasCurve ? (
           <>
             <View style={{ marginTop: 10 }}>
-              <Sparkline points={curve} up={up} />
+              <Sparkline points={curve} />
             </View>
             <Text style={[s.indicator, { color: p.text3 }]}>
               Rebuilt from the prices on your trades and today's price — the free feed returns no price history.

@@ -1591,6 +1591,13 @@ These have all bitten. Each cost real debugging time.
   matures against a real date, so a fresh install has something in the sheet
   without anyone having to make it happen.
 
+- **A flip must work every time, not only the first.** A hide is remembered as
+  the flip's own (`hiddenByFlipRef`), so turning the phone back over restores it
+  and flipping again later still hides. A deliberate hide — the eye, or "Keep
+  them hidden" — is left alone when the phone is picked up, which is what that
+  button promised. Without the flag, the second flip found the figures already
+  hidden and did nothing, which is exactly what "it only works once" was.
+
 ### Onboarding
 
 - **Onboarding is one screen, not three.** The two currency questions are one
@@ -1675,6 +1682,45 @@ These have all bitten. Each cost real debugging time.
   in two tabs on purpose** (📈 is in Work *and* Invest); a search still shows it
   once because `ALL_ICONS` is a `Set`. Icons are tintable text glyphs, not files —
   no bundle cost, no download.
+
+### Charts
+
+- **The chart geometry is pure, in `logic/chartPath.ts`.** `smoothPath` (the
+  curve), `pathLength` (the dash the draw-on hides behind) and `directionRuns`
+  (the stretches a line is coloured by) are all tested in
+  `tests/chartPath.test.mjs`; a chart component only places the result. A curve
+  through the readings, not straight segments between them: a straight segment
+  says the value travelled in a line between two observations, which it did not.
+- **The cash-flow trend has five styles, chosen from a dropdown on the card.**
+  `Curve` (one line for what was kept, income less expense), `Areas` (both sides
+  as soft bands), `Bars` (side by side, rounded, gradient), `Lines` (the two as
+  thin rules with end dots) and `Stacked` (one column per month). The dropdown is
+  a `ListPicker`, because the list can grow and a chip row cannot hold five.
+- **`Curve` carries a comparison series, drawn dashed behind it.** The
+  comparison is the same number of months immediately *before* the window — one
+  `today` shifted back — so the two are the same length and the note under the
+  chart can say exactly what the dashed line is. It is not a projection and must
+  never be labelled as one.
+- **Each trend style is its own component.** They call the reveal hook a
+  different number of times, and one component switching between them changes its
+  hook count between renders — which React refuses with error #300 and the
+  `ErrorBoundary` catches as a black card. `TrendChart` computes the geometry and
+  dispatches; `CurveTrend`, `AreasTrend`, `LinesTrend` and `BarTrend` draw.
+- **The reveal is a draw-on, and the browser fades instead.** `useReveal` dashes
+  a line at its own length and runs the dash offset to zero, so a device sees it
+  drawn left to right. The browser does not drive an SVG dash offset through
+  `Animated` reliably, and a line whose dash never lifts is an invisible line, so
+  there the chart fades and rises. Both are dropped under reduced motion, and the
+  chart is then simply there.
+- **The portfolio value line is coloured by direction: green rising, red
+  falling.** `directionRuns` splits the series where it turns, and each run is
+  drawn in the theme's gain or loss colour, so a portfolio that is up overall but
+  has just dropped shows the drop. The fill under it is one gradient in the
+  overall direction, and the money put in is a faint solid rule — a *dashed* cost
+  line was tried and reads as a glitch where the two coincide.
+- **A gradient id must be unique per chart instance.** SVG ids are
+  document-global, so two charts on one screen would otherwise share the first
+  one's fill — green where the second is falling. `React.useId()` per component.
 
 ### Investments and market data (Phase 7–8)
 

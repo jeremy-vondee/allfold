@@ -7,15 +7,17 @@
    The donut is arcs with a dash offset — the standard technique, and the reason
    no chart library is needed. */
 
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
+import { directionRuns, pathLength, placeSeries, smoothPath } from '../logic/chartPath';
 import { donutFigureSize } from '../logic/money';
 import { font, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { Text } from './Text';
 import { MaybeHidden } from './components';
+import { useReducedMotion } from './a11y';
 
 export interface Part {
   name: string;
@@ -152,62 +154,151 @@ export function Legend({ parts, stacked = false }: { parts: Part[]; stacked?: bo
   );
 }
 
-/** A filled line, for the portfolio trend. With a `compare` series the area
-    between the two lines is filled — that band is the gain, and it collapses to
-    nothing wherever the two lines meet — and both series are drawn on the *same*
-    scale, scaled to both together rather than each to itself, or the cost line
-    would not line up with the value line above it. */
+/* ---------- the reveal ---------- */
+
+/** The draw-on reveal every chart uses.
+
+    Two motions, one idea: the card settles as the line arrives. On a device the
+    line is dashed at its own length and the dash offset runs to zero, so it
+    looks drawn left to right; in the browser the SVG dash offset is not driven
+    by `Animated` reliably, and a line whose dash never lifts is an invisible
+    line — so there the whole chart fades and rises instead. Both are dropped
+    under reduced motion, and in that case the chart is simply there. */
+function useReveal(trigger: string, length: number) {
+  const reduce = useReducedMotion();
+  const fade = useRef(new Animated.Value(1)).current;
+  const rise = useRef(new Animated.Value(0)).current;
+  const dash = useRef(new Animated.Value(0)).current;
+  const draw = Platform.OS !== 'web';
+
+  useEffect(() => {
+    if (reduce) {
+      fade.setValue(1);
+      rise.setValue(0);
+      dash.setValue(0);
+      return;
+    }
+    fade.setValue(0);
+    rise.setValue(1);
+    if (draw) dash.setValue(length);
+    const anim = Animated.parallel([
+      Animated.timing(fade, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
+      Animated.timing(rise, { toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
+      ...(draw
+        ? [Animated.timing(dash, { toValue: 0, duration: 620, easing: Easing.out(Easing.cubic), useNativeDriver: false })]
+        : []),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [trigger, length, reduce, draw, fade, rise, dash]);
+
+  return {
+    fade,
+    rise,
+    draw,
+    /** What a line's dash props should be, or nothing when the browser is
+        fading instead. */
+    dashProps: draw ? { strokeDasharray: [length, length], strokeDashoffset: dash } : {},
+  };
+}
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+/* ---------- the portfolio value line ---------- */
+
+/** The portfolio value over time: a soft curve with the band under it, the money
+    put in drawn as a faint rule beneath, and the line itself coloured by which
+    way it is going — green where the value rises, red where it falls.
+
+    Direction is the whole point of this chart. A single colour would say "this
+    is the value" and nothing about the movement, and a portfolio that is up
+    overall but has just dropped 8% is a fact the line should show. The runs come
+    from `directionRuns`, so the colour changes exactly where the value turns,
+    and both colours are the theme's own gain/loss pair. */
 export function Sparkline({
   points,
   compare,
-  up = true,
   width = 320,
   height = 90,
 }: {
   points: number[];
   compare?: number[];
-  up?: boolean;
   width?: number;
   height?: number;
 }) {
   const { palette: p } = useTheme();
+  // Gradient ids are document-global in SVG, so two charts on one screen would
+  // otherwise share the first one's fill — green where the second is falling.
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const fillId = `spark-${uid}`;
   const all = compare ? [...points, ...compare] : points;
   const min = Math.min(...all);
   const max = Math.max(...all);
-  const range = max - min || 1;
-  const color = up ? p.pos : p.neg;
 
+  // A small side pad so the end marker is drawn inside the box rather than
+  // clipped in half by the viewBox edge.
   const at = (arr: number[]) =>
-    arr.map((v, i) => ({ x: (i / (arr.length - 1)) * width, y: height - ((v - min) / range) * (height - 14) - 7 }));
-  const line = (pts: { x: number; y: number }[]) => pts.map((pt, i) => `${i ? 'L' : 'M'}${pt.x},${pt.y}`).join(' ');
-
+    placeSeries(arr, { width, height, min, max, top: 8, bottom: 6, pad: 8 });
   const vp = at(points);
   const cp = compare ? at(compare) : [];
-  const d = line(vp);
-  // Along the value line, then back along the cost line reversed, closed: the
-  // band between them. It has no area where the two lines meet, so it vanishes
-  // rather than drawing a rule the eye would read as a stray mark.
-  const band = cp.length ? `${d} ${[...cp].reverse().map((pt) => `L${pt.x},${pt.y}`).join(' ')} Z` : '';
+  const runs = directionRuns(points);
+  const overall = points.length > 1 && points[points.length - 1] < points[0] ? p.neg : p.pos;
+  const { fade, rise, dashProps } = useReveal(
+    `${points.length}:${points[points.length - 1]}:${min}:${max}`,
+    pathLength(vp),
+  );
 
   return (
     <MaybeHidden>
-      <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
-        {band ? (
-          <Path d={band} fill={color} opacity={0.18} />
-        ) : (
-          <Path d={`${d} L${width},${height} L0,${height} Z`} fill={color} opacity={0.12} />
-        )}
-        {cp.length ? (
-          <Path d={line(cp)} fill="none" stroke={p.text3} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
-        ) : null}
-        <Path d={d} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-      </Svg>
+      <Animated.View style={{ opacity: fade, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 6] }) }] }}>
+        <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={overall} stopOpacity={0.3} />
+              <Stop offset="1" stopColor={overall} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Path d={`${smoothPath(vp)} L${vp[vp.length - 1][0]},${height} L${vp[0][0]},${height} Z`} fill={`url(#${fillId})`} />
+          {cp.length ? (
+            <Path
+              d={smoothPath(cp)}
+              fill="none"
+              stroke={p.text3}
+              strokeWidth={1.6}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              opacity={0.9}
+            />
+          ) : null}
+          {runs.map((r) => (
+            <AnimatedPath
+              key={`${r.from}-${r.to}`}
+              d={smoothPath(vp.slice(r.from, r.to + 1))}
+              fill="none"
+              stroke={r.up ? p.pos : p.neg}
+              strokeWidth={2.5}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              {...dashProps}
+            />
+          ))}
+          {vp.length ? (
+            <>
+              <Circle cx={vp[vp.length - 1][0]} cy={vp[vp.length - 1][1]} r={6} fill={overall} opacity={0.18} />
+              <Circle cx={vp[vp.length - 1][0]} cy={vp[vp.length - 1][1]} r={3} fill={overall} />
+            </>
+          ) : null}
+        </Svg>
+      </Animated.View>
     </MaybeHidden>
   );
 }
 
-export type TrendStyle = 'Bars' | 'Grouped bars' | 'Lines' | 'Area' | 'Stacked';
-export const TREND_STYLES: TrendStyle[] = ['Bars', 'Grouped bars', 'Lines', 'Area', 'Stacked'];
+/* ---------- the cash-flow trend ---------- */
+
+export type TrendStyle = 'Curve' | 'Areas' | 'Bars' | 'Lines' | 'Stacked';
+
+export const TREND_STYLES: TrendStyle[] = ['Curve', 'Areas', 'Bars', 'Lines', 'Stacked'];
 
 export interface TrendPoint {
   key: string;
@@ -215,94 +306,222 @@ export interface TrendPoint {
   expense: number;
 }
 
-/** Income against expense per month, in five styles. */
+const TREND_W = 320;
+const TREND_LABEL_H = 18;
+
+/** What the geometry of one trend needs, computed once by the parent so each
+    style component is a plain function of it. */
+interface TrendGeom {
+  width: number;
+  height: number;
+  labelH: number;
+  slot: number;
+  max: number;
+  xAt: (i: number) => number;
+}
+
+/** Income against expense per month, in the styles the user picks between.
+
+    `Curve` draws one line — what was kept (income less expense) — with the
+    period before it as a dashed line behind, so the card answers "is this month
+    better than the run before it" and not only "what happened". `Areas` keeps
+    both sides visible as two soft bands, `Bars` compares them side by side,
+    `Lines` keeps the same two as thin rules, and `Stacked` adds them into one
+    column per month.
+
+    Each style is its own component because each one calls the reveal hook a
+    different number of times; a single component switching between them would
+    change its hook count between renders, which React refuses. */
 export function TrendChart({
   data,
+  compare,
   style,
   height = 130,
 }: {
   data: TrendPoint[];
+  compare?: TrendPoint[];
   style: TrendStyle;
   height?: number;
 }) {
+  const g: TrendGeom = {
+    width: TREND_W,
+    height,
+    labelH: TREND_LABEL_H,
+    slot: (TREND_W - 12) / Math.max(data.length, 1),
+    max: Math.max(...data.map((d) => Math.max(d.income, d.expense)), 1),
+    xAt: (i) => 6 + i * ((TREND_W - 12) / Math.max(data.length, 1)) + (TREND_W - 12) / Math.max(data.length, 1) / 2,
+  };
+  if (style === 'Areas') return <AreasTrend data={data} g={g} />;
+  if (style === 'Lines') return <LinesTrend data={data} g={g} />;
+  if (style === 'Bars') return <BarTrend data={data} g={g} stacked={false} />;
+  if (style === 'Stacked') return <BarTrend data={data} g={g} stacked />;
+  return <CurveTrend data={data} compare={compare} g={g} />;
+}
+
+function TrendLabels({ data, g }: { data: TrendPoint[]; g: TrendGeom }) {
   const { palette: p } = useTheme();
-  const width = 320;
-  const max = Math.max(...data.map((d) => Math.max(d.income, d.expense)), 1);
-  const pad = 6;
-  const slot = (width - pad * 2) / Math.max(data.length, 1);
-
-  if (style === 'Bars' || style === 'Stacked') {
-    const stack = style === 'Stacked';
-    return (
-      <MaybeHidden>
-        <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height}>
-          {data.map((d, i) => {
-            const x = pad + i * slot;
-            const bw = slot * (stack ? 0.62 : 0.3);
-            const ih = (d.income / max) * (height - 24);
-            const eh = (d.expense / max) * (height - 24);
-            const base = height - 18;
-            return (
-              <React.Fragment key={i}>
-                {stack ? (
-                  <>
-                    <Rect x={x + slot / 2 - bw / 2} y={base - ih} width={bw} height={ih} rx={4} fill={p.pos} opacity={0.85} />
-                    <Rect x={x + slot / 2 - bw / 2} y={base - ih - eh} width={bw} height={eh} rx={4} fill={p.neg} opacity={0.85} />
-                  </>
-                ) : (
-                  <>
-                    <Rect x={x + slot / 2 - bw - 1} y={base - ih} width={bw} height={ih} rx={4} fill={p.pos} opacity={0.85} />
-                    <Rect x={x + slot / 2 + 1} y={base - eh} width={bw} height={eh} rx={4} fill={p.neg} opacity={0.85} />
-                  </>
-                )}
-                <SvgText x={x + slot / 2} y={height - 4} fontSize={12} fill={p.text2} textAnchor="middle">
-                  {d.key}
-                </SvgText>
-              </React.Fragment>
-            );
-          })}
-        </Svg>
-      </MaybeHidden>
-    );
-  }
-
-  // Lines and Area share the path; Area fills underneath.
-  const line = (get: (d: TrendPoint) => number) =>
-    data
-      .map((d, i) => {
-        const x = pad + i * slot + slot / 2;
-        const y = height - 18 - (get(d) / max) * (height - 24);
-        return `${i ? 'L' : 'M'}${x},${y}`;
-      })
-      .join(' ');
-
-  const incomePath = line((d) => d.income);
-  const expensePath = line((d) => d.expense);
-
   return (
-    <MaybeHidden>
-    <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height}>
-      {style === 'Area' ? (
-        <>
-          <Path d={`${incomePath} L${width - pad},${height - 18} L${pad},${height - 18} Z`} fill={p.pos} opacity={0.15} />
-          <Path d={`${expensePath} L${width - pad},${height - 18} L${pad},${height - 18} Z`} fill={p.neg} opacity={0.15} />
-        </>
-      ) : null}
-      <Path d={incomePath} fill="none" stroke={p.pos} strokeWidth={2.5} strokeLinejoin="round" />
-      <Path d={expensePath} fill="none" stroke={p.neg} strokeWidth={2.5} strokeLinejoin="round" />
+    <>
       {data.map((d, i) => (
-        <SvgText
-          key={i}
-          x={pad + i * slot + slot / 2}
-          y={height - 4}
-          fontSize={12}
-          fill={p.text2}
-          textAnchor="middle"
-        >
+        <SvgText key={i} x={g.xAt(i)} y={g.height - 4} fontSize={12} fill={p.text2} textAnchor="middle">
           {d.key}
         </SvgText>
       ))}
-    </Svg>
+    </>
+  );
+}
+
+function CurveTrend({ data, compare, g }: { data: TrendPoint[]; compare?: TrendPoint[]; g: TrendGeom }) {
+  const { palette: p } = useTheme();
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const net = data.map((d) => d.income - d.expense);
+  const prev = compare ? compare.map((d) => d.income - d.expense) : [];
+  const lo = Math.min(0, ...net, ...prev);
+  const hi = Math.max(0, ...net, ...prev);
+  const at = (arr: number[]) =>
+    placeSeries(arr, { width: g.width, height: g.height, min: lo, max: hi || 1, top: 12, bottom: g.labelH + 4, pad: 8 });
+  const vp = at(net);
+  const cp = prev.length ? at(prev) : [];
+  const tone = net.length > 1 && net[net.length - 1] >= net[0] ? p.pos : p.neg;
+  const { fade, rise, dashProps } = useReveal(`curve:${net.join(',')}`, pathLength(vp));
+  const floor = g.height - g.labelH;
+  const zeroY = floor - ((0 - lo) / ((hi || 1) - lo || 1)) * (floor - 12);
+  return (
+    <MaybeHidden>
+      <Animated.View style={{ opacity: fade, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 6] }) }] }}>
+        <Svg viewBox={`0 0 ${g.width} ${g.height}`} width="100%" height={g.height}>
+          <Defs>
+            <LinearGradient id={`curve-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={tone} stopOpacity={0.34} />
+              <Stop offset="1" stopColor={tone} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          {[0.2, 0.5, 0.8].map((f, i) => (
+            <Rect key={i} x={0} y={12 + f * (floor - 16)} width={g.width} height={1} fill={p.separator} opacity={0.5} />
+          ))}
+          <Rect x={0} y={zeroY} width={g.width} height={1} fill={p.separator} />
+          <Path d={`${smoothPath(vp)} L${vp[vp.length - 1][0]},${floor} L${vp[0][0]},${floor} Z`} fill={`url(#curve-${uid})`} />
+          {cp.length ? (
+            <Path
+              d={smoothPath(cp)}
+              fill="none"
+              stroke={p.text3}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              strokeDasharray="4 4"
+              opacity={0.9}
+            />
+          ) : null}
+          <AnimatedPath d={smoothPath(vp)} fill="none" stroke={tone} strokeWidth={2.6} strokeLinecap="round" {...dashProps} />
+          <Circle cx={vp[vp.length - 1][0]} cy={vp[vp.length - 1][1]} r={8} fill={tone} opacity={0.18} />
+          <Circle cx={vp[vp.length - 1][0]} cy={vp[vp.length - 1][1]} r={3.6} fill={tone} />
+          <TrendLabels data={data} g={g} />
+        </Svg>
+      </Animated.View>
+    </MaybeHidden>
+  );
+}
+
+function AreasTrend({ data, g }: { data: TrendPoint[]; g: TrendGeom }) {
+  const { palette: p } = useTheme();
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const floor = g.height - g.labelH;
+  const at = (get: (d: TrendPoint) => number) =>
+    data.map((d, i) => [g.xAt(i), floor - (get(d) / g.max) * (floor - 10)] as const);
+  const pi = at((d) => d.income);
+  const pe = at((d) => d.expense);
+  const { fade, rise, dashProps } = useReveal(`areas:${data.length}:${g.max}`, pathLength(pi));
+  return (
+    <MaybeHidden>
+      <Animated.View style={{ opacity: fade, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 6] }) }] }}>
+        <Svg viewBox={`0 0 ${g.width} ${g.height}`} width="100%" height={g.height}>
+          <Defs>
+            <LinearGradient id={`areaIn-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={p.accent} stopOpacity={0.34} />
+              <Stop offset="1" stopColor={p.accent} stopOpacity={0} />
+            </LinearGradient>
+            <LinearGradient id={`areaOut-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={p.neg} stopOpacity={0.22} />
+              <Stop offset="1" stopColor={p.neg} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Path d={`${smoothPath(pi)} L${g.xAt(data.length - 1)},${floor} L${g.xAt(0)},${floor} Z`} fill={`url(#areaIn-${uid})`} />
+          <Path d={`${smoothPath(pe)} L${g.xAt(data.length - 1)},${floor} L${g.xAt(0)},${floor} Z`} fill={`url(#areaOut-${uid})`} />
+          <AnimatedPath d={smoothPath(pi)} fill="none" stroke={p.accent} strokeWidth={2.4} strokeLinecap="round" {...dashProps} />
+          <Path d={smoothPath(pe)} fill="none" stroke={p.neg} strokeWidth={2.4} strokeLinecap="round" opacity={0.9} />
+          <Circle cx={pi[pi.length - 1][0]} cy={pi[pi.length - 1][1]} r={3.5} fill={p.accent} />
+          <Circle cx={pe[pe.length - 1][0]} cy={pe[pe.length - 1][1]} r={3.5} fill={p.neg} />
+          <TrendLabels data={data} g={g} />
+        </Svg>
+      </Animated.View>
+    </MaybeHidden>
+  );
+}
+
+function LinesTrend({ data, g }: { data: TrendPoint[]; g: TrendGeom }) {
+  const { palette: p } = useTheme();
+  const floor = g.height - g.labelH;
+  const at = (get: (d: TrendPoint) => number) =>
+    data.map((d, i) => [g.xAt(i), floor - (get(d) / g.max) * (floor - 10)] as const);
+  const pi = at((d) => d.income);
+  const pe = at((d) => d.expense);
+  const { fade, rise, dashProps } = useReveal(`lines:${data.length}:${g.max}`, pathLength(pi));
+  return (
+    <MaybeHidden>
+      <Animated.View style={{ opacity: fade, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 6] }) }] }}>
+        <Svg viewBox={`0 0 ${g.width} ${g.height}`} width="100%" height={g.height}>
+          {[0, 1, 2].map((i) => (
+            <Rect key={i} x={0} y={10 + i * ((floor - 10) / 2)} width={g.width - 4} height={1} fill={p.separator} opacity={0.5} />
+          ))}
+          <AnimatedPath d={smoothPath(pi)} fill="none" stroke={p.accent} strokeWidth={2.2} strokeLinecap="round" {...dashProps} />
+          <Path d={smoothPath(pe)} fill="none" stroke={p.text3} strokeWidth={2} strokeLinecap="round" />
+          <Circle cx={pi[pi.length - 1][0]} cy={pi[pi.length - 1][1]} r={3.2} fill={p.accent} />
+          <Circle cx={pe[pe.length - 1][0]} cy={pe[pe.length - 1][1]} r={3.2} fill={p.text3} />
+          <TrendLabels data={data} g={g} />
+        </Svg>
+      </Animated.View>
+    </MaybeHidden>
+  );
+}
+
+function BarTrend({ data, g, stacked }: { data: TrendPoint[]; g: TrendGeom; stacked: boolean }) {
+  const { palette: p } = useTheme();
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const floor = g.height - g.labelH;
+  const bw = g.slot * (stacked ? 0.5 : 0.3);
+  const { fade, rise } = useReveal(`bars:${data.length}:${g.max}:${stacked}`, 0);
+  return (
+    <MaybeHidden>
+      <Animated.View style={{ opacity: fade, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 6] }) }] }}>
+        <Svg viewBox={`0 0 ${g.width} ${g.height}`} width="100%" height={g.height}>
+          <Defs>
+            <LinearGradient id={`bar-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={p.accent} stopOpacity={1} />
+              <Stop offset="1" stopColor={p.accent} stopOpacity={0.45} />
+            </LinearGradient>
+          </Defs>
+          {data.map((d, i) => {
+            const ih = (d.income / g.max) * (floor - 8);
+            const eh = (d.expense / g.max) * (floor - 8);
+            return (
+              <React.Fragment key={i}>
+                {stacked ? (
+                  <>
+                    <Rect x={g.xAt(i) - bw / 2} y={floor - ih} width={bw} height={ih} rx={bw / 2} fill={`url(#bar-${uid})`} />
+                    <Rect x={g.xAt(i) - bw / 2} y={floor - ih - eh} width={bw} height={eh} rx={bw / 2} fill={p.text3} opacity={0.3} />
+                  </>
+                ) : (
+                  <>
+                    <Rect x={g.xAt(i) - bw - 1.5} y={floor - ih} width={bw} height={ih} rx={bw / 2} fill={`url(#bar-${uid})`} />
+                    <Rect x={g.xAt(i) + 1.5} y={floor - eh} width={bw} height={eh} rx={bw / 2} fill={p.text3} opacity={0.3} />
+                  </>
+                )}
+              </React.Fragment>
+            );
+          })}
+          <TrendLabels data={data} g={g} />
+        </Svg>
+      </Animated.View>
     </MaybeHidden>
   );
 }
