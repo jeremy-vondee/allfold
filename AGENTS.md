@@ -994,11 +994,11 @@ These have all bitten. Each cost real debugging time.
   no `snapToInterval`, no `scrollTo` and no measurement to wait for. The web build
   runs the same handlers, so a browser drag exercises the phone's code rather than
   a lookalike.
-  Two traps found while getting there: a row's `Pressable` fires `onPress` **on
+  One trap found while getting there: a row's `Pressable` fires `onPress` **on
   release even after a drag**, which undid every turn by re-selecting the row the
-  finger started on (`dragged` is the flag that tells them apart), and the web
-  sheet's own DOM drag has to skip a drag that began on a nested control
-  (`nestedTouch`), or the sheet slides while the column turns.
+  finger started on (`dragged` is the flag that tells them apart). The sheet no
+  longer competes for the gesture at all — its pan is on the header — so there is
+  nothing left to skip.
 - **A wheel rests on an exact row, so "a nudge commits nothing" is the snap, not a
   tolerance.** `wheelSnapIndex` (`logic/wheel.ts`) rounds an offset to a row and
   clamps it to the column's ends; a nudge shorter than half a row lands back on
@@ -1362,20 +1362,13 @@ These have all bitten. Each cost real debugging time.
   a new "Enter the …" with no home fails the suite. **Do not reintroduce a
   second local `Button`** — `AddSheet` had a copy identical to the shared one,
   so the commonest path could not have shown a hint.
-- **A scroller inside a sheet's body owns its own drags, and the sheet's responder
-  must be told.** The sheet drags by its body as well as its header
-  (`useSheetDrag`), and that responder is spread on the body `ScrollView`, which
-  makes it an *ancestor* of everything in the form. On a phone a downward drag of
-  more than 6px anywhere in the body became the sheet's. It cannot be told apart
-  by offset — a list resting at its top sits at zero, exactly like a form at its
-  top — so the *origin* decides: `claimsSheetDrag(dy, dx, scrolledAway, nested)`
-  takes `nested`, and a nested control marks its touches (`nestedTouch`, cleared
-  by the body's own `onTouchEnd`/`onTouchCancel`, since touch events bubble and
-  the body's runs last). The wheel sets it from its pointer handlers; a
-  `ListPicker` panel sets it from `nestedTouchStart`. The web path reads the same
-  flag, because its drag is DOM listeners rather than a responder.
-  **`nestedScrollEnabled` is not this rule** — that is Android's native nested
-  scrolling and has nothing to do with a JS responder claiming the gesture.
+- **The sheet's pan is on its header, so nothing in the form competes with it.**
+  With one pan over the whole surface, a drag that started anywhere in the body
+  became the sheet's, and it fought both the form's own scrolling and the wheel
+  inside it — which is why a column would not turn. The body now keeps its
+  scroll and the header owns the drag; a nested control needs no flag because no
+  ancestor is listening. `logic/gesture.ts` and its `nestedTouch` plumbing are
+  gone with it.
 - **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
   86% height, but React Native children default to `flexShrink: 0` (unlike the
   web), so a taller form overran the cap instead of scrolling and the lower fields
@@ -1435,24 +1428,30 @@ These have all bitten. Each cost real debugging time.
   merely awkward. A transaction, transfer or trade passes +1, so a post-dated
   entry is still possible.
 
-- **A sheet drags by its header *and* its body, on both platforms — and neither
-  platform uses the responder system to do it.** The whole surface is the target,
-  and the decision is `claimsSheetDrag` (`logic/gesture.ts`), a pure rule both
-  platforms call. On a phone the drag is read from **pointer events** on the
-  surface: the header always pulls (it is the dismiss affordance, whatever the
-  form's scroll position), the body pulls only while it is still at its top, and
-  a nested control (`nestedTouch`) never pulls. The web reads the DOM directly,
-  because react-native-web drops a responder gesture once the scrim's `Pressable`
-  holds it — the same reason the pull gesture cannot use one.
-  Two responders were tried here first and **neither moved the sheet on a
-  device**: one on the header `View`, then a second on the body `ScrollView` that
-  read its offset. A responder is negotiated with every view under the finger and
-  with the scroller's own native scrolling, and which one ends up owning the
-  gesture cannot be reasoned about from here — exactly the trap that left the
-  date wheel unturnable. **Do not reintroduce a `PanResponder` for this**;
-  `tests/gesture.test.mjs` fails if one comes back. The pointer path was verified
-  by temporarily routing the web build through it (header `y` 154 → 354 mid-drag,
-  sheet closed on release), which is as close as this workspace gets to a device.
+- **A drag on a phone goes through the native gesture system, and nothing else
+  has worked.** Three mechanisms were tried in turn and each one worked in the
+  browser while doing nothing on the device: a `PanResponder`, then raw pointer
+  events (`onPointerDown`/`Move`/`Up`), then — this one ships —
+  `react-native-gesture-handler`'s `Gesture.Pan()` inside a `GestureDetector`,
+  with `runOnJS(true)` and a `GestureHandlerRootView` at the root of the app
+  **and** inside the sheet's own `Modal` (a modal is a separate native view
+  hierarchy; a detector in it with no root view above it receives nothing).
+  `index.js` also imports `react-native-gesture-handler` as its very first line.
+  So: **the wheel and the sheet are both RNGH pans, and neither may go back to
+  a responder or to pointer props.** `tests/gesture.test.mjs` and
+  `tests/wheel.test.mjs` fail if they do.
+  The lesson underneath is worth more than the API: a browser test proves the
+  *arithmetic*, never the *delivery*. Both failures looked like a broken wheel
+  and were a gesture that never arrived. Settings › DIAGNOSTICS now carries a
+  **Touch test** box — the same RNGH pan — so the next time a gesture "does
+  nothing", the device can be asked directly whether it is delivering anything
+  at all, instead of a fourth mechanism being guessed at.
+- **A sheet drags by its header, and its body scrolls.** The header pan is the
+  dismiss affordance whatever the form's scroll position, and the body keeps its
+  own scroll — a drag that started on the form fought the form's scrolling,
+  which is what left the wheel unturnable inside the sheet. There is no shared
+  rule to consult any more: the header always claims, because it has nothing
+  else to do with the gesture.
 - **A `Pressable` must never wrap a sheet's `ScrollView`.** Both sheet shells
   used to nest the form inside two of them: the backdrop, and a second whose only
   job was `stopPropagation`. On Android a touchable ancestor captures the touch,
@@ -1465,6 +1464,38 @@ These have all bitten. Each cost real debugging time.
   the backdrop still closes it and the sheet no longer needs `stopPropagation`.
   `tests/sheetScroll.test.mjs` pins the structure, because no renderer here can
   feel the difference.
+- **A sheet's last button sits above the system navigation bar.** Android draws
+  its gesture/3-button bar over the bottom of the window, and a sheet's frame is
+  the whole window — so the bottom of every sheet (Save, Got it, Done) rendered
+  *under* the bar and was unreachable, which is what "the button is too low, I
+  have to swipe the sheet up to reach it" was. `Sheet` now adds
+  `useSafeAreaInsets().bottom` to its bottom padding, the same figure
+  `TabBar`/`FAB` already add. `tests/keyboard.test.mjs` pins it: a constant plus
+  the inset, and nothing else joining them.
+- **The phone's Back button walks the app's history.** `Root` binds
+  `BackHandler` on Android: the top of the stack first (a sheet is a route, so
+  it covers those), then the Wallets tab, and only from there does Back leave
+  the app. Without it Back closed the app from anywhere — reported as "it just
+  exits", which reads as a crash.
+- **The system notification is in addition to the sheet, not instead of it.**
+  `ui/notify.native.ts` (resolved by Metro on a device) raises each due notice
+  with `expo-notifications` and remembers what the OS was told in its own set,
+  `allfold.notified.system` — *not* the acknowledgement set `allfold.notified`
+  the web copy writes. That is what keeps the in-app sheet listing the reminder
+  until the user taps Got it, while the notification has already arrived; the
+  web copy records what it showed and stays quiet because the OS notification is
+  the only channel there. `expo-notifications` is imported lazily on first use,
+  never at module load, so a module that will not initialise costs the system
+  notification and nothing else. The config plugin is in `app.json`; Android
+  needs it for the channel and the POST_NOTIFICATIONS permission.
+- **Turning the phone back over while the flip sheet is up shows the figures
+  again — and the sheet says so.** One sensor subscription reports both
+  directions (`watchFlip` in `ui/flip.ts` / `.native.ts`), each firing only on a
+  change, and `flipNotice` is a mode (`'hidden' | 'shown'`) rather than a flag.
+  Only while the sheet is up: once it is dismissed, face up is just the phone in
+  your hand and the eye in the bar is the deliberate way back. A sheet that kept
+  saying "figures hidden" while they were on screen would be the screen
+  contradicting itself.
 - **The tab-bar lab is gone.** `ui/TabBarLab.tsx` and its Settings link were
   deleted once a variant was chosen; do not reintroduce a `?lab=tabbar` route.
 - **A highlight pinned over a scroller must live outside it.** The Insight strip's
@@ -2447,14 +2478,17 @@ once and not every day it waits.
 
 ### Known gaps
 
-- **Notifications show in the app, on both platforms.** `logic/notify.ts` decides
-  what is due — a budget that has turned amber or red, a planned payment inside
-  the user's lead time, a maturing term, a goal — and `ui/NoticeSheet.tsx` lists
-  the unacknowledged ones over every screen. The browser's own Notification is
-  raised as well where the user allowed it (`ui/notify.ts`); a phone has no such
-  API wired yet, so there the sheet is the notice. Because a PWA has no
-  background process, a notice is raised while the app is open, not pushed to a
-  closed app.
+- **Notifications show in the app, and reach the system, on both platforms.**
+  `logic/notify.ts` decides what is due — a budget that has turned amber or red, a
+  planned payment inside the user's lead time, a maturing term, a goal — and
+  `ui/NoticeSheet.tsx` lists the unacknowledged ones over every screen. The
+  browser's own Notification is raised as well where the user allowed it
+  (`ui/notify.ts`), and a phone raises a real system notification through
+  `expo-notifications` (`ui/notify.native.ts`). On a device the sheet keeps the
+  reminder until it is acknowledged, because that is the channel that cannot be
+  refused or missed. A notice is raised while the app is open — a PWA has no
+  background process, and a scheduled *local* notification would need the app to
+  know the reminder was due while it was closed.
 - **Import reads CSV, QIF, OFX, Excel (.xlsx) and JSON.** It takes multiple files
   at once and **works out each file's currency from the file itself** — an OFX
   `<CURDEF>` tag, a currency column or code in a header, or a currency symbol on

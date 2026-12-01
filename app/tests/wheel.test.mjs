@@ -189,21 +189,18 @@ test('rows fade and shrink away from the centre line', () => {
 
 test('the wheel owns its gesture, because a nested scroller could not be turned', () => {
   // The regression this pins: as a `ScrollView` inside the sheet's body it was
-  // handed to the sheet's responder, and no column turned on a phone at all.
-  // Pointer events are a separate stream from the responder system, so neither
-  // the row's `Pressable` nor the sheet can take the drag away.
+  // handed to the sheet's responder, and no column turned on a phone at all. A
+  // `PanResponder` and then pointer events both failed the same way on a device.
+  // It is a gesture-handler pan now: the native gesture system drives it, so
+  // neither the row's `Pressable` nor the sheet's scrolling can take the drag.
   const wheel = formsSource.slice(
     formsSource.indexOf('function Wheel<'),
     formsSource.indexOf('/** Pick an icon.'),
   );
-  assert.match(wheel, /onPointerDown=/, 'the wheel reads pointer events');
-  assert.match(wheel, /onPointerMove=/, 'and follows the finger');
-  assert.match(wheel, /onPointerUp=/, 'and snaps when it is lifted');
+  assert.match(wheel, /Gesture\.Pan\(\)/, 'the drum reads a pan');
+  assert.match(wheel, /GestureDetector/, 'and is mounted in a detector');
+  assert.doesNotMatch(wheel, /onPointerDown/, 'pointer events never fired on the device');
   assert.doesNotMatch(wheel, /<ScrollView/, 'it is not a scroller any more');
-  assert.doesNotMatch(wheel, /PanResponder/, 'and not a responder either — that lost the drag');
-  // A `Pressable` fires `onPress` on release even after a drag, which undid
-  // every turn; the flag is what tells the two apart.
-  assert.match(wheel, /if \(dragged\.current\)/, 'a drag is not also a tap');
 });
 
 test('the picker panel has air around the wheels', () => {

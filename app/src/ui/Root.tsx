@@ -12,7 +12,8 @@
 
    Figures blur themselves, not the frame — see ui/components.tsx. */
 
-import { Platform, StyleSheet, View } from 'react-native';
+import React from 'react';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
 import { Screen, TabBar } from './shell';
@@ -112,9 +113,32 @@ const TAB_TITLES: Record<string, { title: string; sub: string }> = {
 
 export function Root() {
   const { palette: p } = useTheme();
-  const { tab, route, stack, push, back } = useNav();
+  const { tab, route, stack, push, back, setTab } = useNav();
   const app = useApp();
   const { onboarded } = app;
+
+  /* The phone's own Back button walks the app's own history, and only then
+     leaves it. Without this, Back closed the app from anywhere — a wallet, an
+     account, a sheet — which reads as the app crashing rather than navigating.
+     The order is the platform's convention: the top of the stack first (a sheet
+     is a route, so this covers it), then the first tab, and only from there does
+     Back mean "leave". */
+  const stackDepth = stack.length;
+  React.useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stackDepth > 0) {
+        back();
+        return true;
+      }
+      if (tab !== 'wallets') {
+        setTab('wallets');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [stackDepth, tab, back, setTab]);
 
   // Modals are sheets that sit over a screen rather than replacing it: the
   // editors, and the add sheet. The screen below a modal is the one under it on
@@ -202,7 +226,7 @@ export function Root() {
             shows what `logic/notify.ts` decided is due. Only one at a time — two
             sheets stacked on a phone is two cards fighting for the same space,
             and the flip is the one the user just caused. */}
-        {app.flipNotice ? <FlipSheet onClose={app.dismissFlipNotice} /> : null}
+        {app.flipNotice ? <FlipSheet mode={app.flipNotice} onClose={app.dismissFlipNotice} /> : null}
         {!app.flipNotice && app.notices.length ? <NoticeSheet onClose={app.dismissNotices} /> : null}
       </View>
     </View>

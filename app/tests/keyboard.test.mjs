@@ -98,7 +98,10 @@ test('the whole card sits above the keyboard, not just its contents', () => {
   assert.match(forms, /marginBottom:\s*keyboard/, 'the card is lifted, not padded');
   assert.match(forms, /maxHeight:\s*liftedHeight/, 'and its height is capped to what is left');
   assert.match(forms, /hostHeight - keyboard - 8/, 'the cap is measured against the host, not the screen');
-  assert.match(forms, /paddingBottom:\s*SHEET_PAD,/, 'the inside padding stays a constant');
+  // A constant, plus the device's bottom inset: the last control in a sheet
+  // must clear the system navigation bar, which is the same figure the tab bar
+  // already adds. Nothing else may join it.
+  assert.match(forms, /paddingBottom:\s*SHEET_PAD \+ inset\.bottom,/, 'the inside padding is constant, plus the nav bar');
 });
 
 test('the reveal is installed once, above every screen', () => {

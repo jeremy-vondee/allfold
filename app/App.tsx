@@ -14,6 +14,7 @@ import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AppProvider } from './src/state/AppState';
 import { NavProvider } from './src/state/nav';
@@ -64,13 +65,20 @@ export default function App() {
   // needs the same figure before any other provider exists.
   return (
     <ErrorBoundary>
-      <SafeAreaProvider>
-        <SecurityProvider>
-          <ThemeProvider>
-            <Gate />
-          </ThemeProvider>
-        </SecurityProvider>
-      </SafeAreaProvider>
+      {/* Every gesture in the app — the date wheel, a sheet's drag — is a
+          gesture-handler one, and on Android it only works inside a root view.
+          Outermost, so a gesture works on the lock screen and in onboarding too.
+          A `Modal` is a separate window and does not inherit it; the sheet brings
+          its own. */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider>
+          <SecurityProvider>
+            <ThemeProvider>
+              <Gate />
+            </ThemeProvider>
+          </SecurityProvider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     </ErrorBoundary>
   );
 }

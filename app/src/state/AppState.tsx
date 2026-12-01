@@ -29,7 +29,7 @@ import { noticesFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from 
 import {
   canNotify, deliver, notificationPermission, readFired, requestNotificationPermission, writeFired, type Permission,
 } from '../ui/notify';
-import { watchFaceDown } from '../ui/flip';
+import { watchFlip } from '../ui/flip';
 import type { Notice } from '../logic/notify';
 import { readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
 import {
@@ -346,7 +346,10 @@ interface AppState {
       switch that flipped them back on would be a different sentence. */
   showFigures: () => void;
   /** Set when a flip hid the figures, so the explanation sheet opens. */
-  flipNotice: boolean;
+  /** Why the flip sheet is up: the phone was just turned face down and the
+      figures are hidden, or it was turned back over and they are showing again.
+      `false` when no sheet is due. */
+  flipNotice: false | 'hidden' | 'shown';
   dismissFlipNotice: () => void;
   /** Notices that are due and have not been acknowledged yet — what the in-app
       reminder sheet lists. A phone has no system notification, so this is the
@@ -423,11 +426,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     return parsed.length ? parsed : DEFAULT_ACTIVE;
   });
   const [hidden, setHidden] = useState(false);
-  const [flipNotice, setFlipNotice] = useState(false);
+  const [flipNotice, setFlipNotice] = useState<false | 'hidden' | 'shown'>(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   // Read inside the sensor callback, which is created once per setting change.
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
+  const flipNoticeRef = useRef(flipNotice);
+  flipNoticeRef.current = flipNotice;
 
   const [onboarded, setOnboarded] = useState(() => readBool(kv, K.onboarded, false));
   const [demoDismissed, setDemoDismissed] = useState(() => readBool(kv, K.demoDismissed, false));
@@ -754,10 +759,22 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      the figures are already hidden has nothing to explain. */
   useEffect(() => {
     if (!settings.flipHide) return;
-    return watchFaceDown(() => {
-      if (hiddenRef.current) return;
-      setHidden(true);
-      setFlipNotice(true);
+    return watchFlip({
+      onFaceDown: () => {
+        if (hiddenRef.current) return;
+        setHidden(true);
+        setFlipNotice('hidden');
+      },
+      /* Turned back over while the explanation is still up: the figures come
+         back and the sheet says so, rather than sitting there describing a state
+         that no longer holds. Deliberately only while the sheet is up — after it
+         has been dismissed, face up is just the phone in your hand, and the eye
+         in the bar is the deliberate way back. */
+      onFaceUp: () => {
+        if (!flipNoticeRef.current) return;
+        setHidden(false);
+        setFlipNotice('shown');
+      },
     });
   }, [settings.flipHide]);
 

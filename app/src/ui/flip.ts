@@ -1,28 +1,40 @@
-/* Allfold — watching for the phone being turned face down, on the web.
+/* Allfold — watching which way up the phone is, on the web.
 
-   `logic/flip.ts` decides what face down means; this is the part that needs a
-   sensor. The browser exposes `DeviceMotionEvent`, whose z is in metres per
-   second squared, so it is divided into g before the rule sees it.
+   `logic/flip.ts` decides what face down and face up mean; this is the part that
+   needs a sensor. The browser exposes `DeviceMotionEvent`, whose z is in metres
+   per second squared, so it is divided into g before the rule sees it.
+
+   Both directions come out of one subscription, and each fires only on a
+   *change*: face down hides the figures and explains itself, and turning the
+   phone back over while that explanation is up shows them again and says so. A
+   watcher per direction would sample the sensor twice and could disagree with
+   itself about which way up the phone is.
 
    Best-effort by nature: Safari asks for permission from a user gesture, and a
    desktop browser has no motion sensor at all, so on those the watcher simply
    never fires. Nothing here can fail the app — a flip that is never noticed
    leaves the figures exactly as they were. */
 
-import { FACE_DOWN_SAMPLES, faceDownSustained } from '../logic/flip';
+import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained } from '../logic/flip';
 
-export function watchFaceDown(onFaceDown: () => void): () => void {
+export function watchFlip({ onFaceDown, onFaceUp }: { onFaceDown: () => void; onFaceUp: () => void }): () => void {
   if (typeof window === 'undefined' || !('DeviceMotionEvent' in window)) return () => {};
 
   const readings: number[] = [];
+  let facing: 'down' | 'up' | null = null;
   const onMotion = (e: DeviceMotionEvent) => {
     const z = e.accelerationIncludingGravity?.z;
     if (typeof z !== 'number') return;
     readings.push(z / 9.81);
     if (readings.length > FACE_DOWN_SAMPLES) readings.shift();
-    if (faceDownSustained(readings)) {
+    if (faceDownSustained(readings) && facing !== 'down') {
       readings.length = 0;
+      facing = 'down';
       onFaceDown();
+    } else if (faceUpSustained(readings) && facing !== 'up') {
+      readings.length = 0;
+      facing = 'up';
+      onFaceUp();
     }
   };
 

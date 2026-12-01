@@ -30,6 +30,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { font, metric, motion, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
@@ -41,7 +44,6 @@ import { capitalise } from '../logic/text';
 import { revealElement, useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
 import { clampWheelDay, wheelDateAllowed, wheelDays, wheelSnapIndex, wheelYearSpan } from '../logic/wheel';
-import { claimsSheetDrag } from '../logic/gesture';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
 import type { Category } from '../types';
@@ -152,78 +154,32 @@ export function useSheetDrag(onClose: () => void) {
     scrolledAway.current = e.nativeEvent.contentOffset.y > 0;
   }, []);
 
-  /* Native: the drag is read from pointer events, the same mechanism the date
-     wheel uses and for the same reason.
+  /* Native: one `Gesture.Pan()` from react-native-gesture-handler, on the
+     header — the grab handle and the title.
 
-     This used to be two `PanResponder`s — one on the header, one on the body
-     `ScrollView` — and on a phone neither moved the sheet. A responder is
-     negotiated with every view under the finger and with the `ScrollView`'s own
-     native scrolling, and which one ends up owning the gesture is not something
-     that can be reasoned about from here; that is the same trap that made the
-     wheel unturnable, and it took three failed repairs there to accept it.
-     Pointer events are a separate stream: they arrive at this view whichever
-     child the finger is on, and nothing competes for them. The `ScrollView` still
-     scrolls itself, which is what the rule below relies on.
+     Two earlier attempts are recorded here because both shipped and both did
+     nothing on a phone: two `PanResponder`s (header, then body `ScrollView`),
+     then pointer events on the whole surface. A responder is negotiated with
+     every view under the finger and with the scroller's own native scrolling;
+     pointer events, on this build, never reached the handler at all. A
+     gesture-handler `Pan` is driven by the native gesture system directly, which
+     is what every production sheet uses, and it is the one mechanism that does
+     not depend on that negotiation.
 
-     Two things still decide whether a drag belongs to the sheet:
-
-     - **Where it began.** A drag that starts on the header always pulls, however
-       far down the form is scrolled — the header is the dismiss affordance. A
-       drag that starts in the body pulls only while the body is still at its top,
-       because below that it is the form scrolling back up.
-     - **A nested control.** A date wheel or a picker's list inside the form marks
-       its touches (`nestedTouch`), and those are never the sheet's. */
-  const grab = useRef<{ x: number; y: number; engaged: boolean } | null>(null);
-  const fromHeader = useRef(false);
-
-  const pageOf = (e: { nativeEvent: { pageX: number; pageY: number } }) => e.nativeEvent;
-
-  const sheetPointers = {
-    onPointerDown: (e: { nativeEvent: { pageX: number; pageY: number } }) => {
-      const inHeader = fromHeader.current;
-      fromHeader.current = false;
-      if (nestedTouch) return;
-      if (!inHeader && scrolledAway.current) return;
-      const { pageX, pageY } = pageOf(e);
-      grab.current = { x: pageX, y: pageY, engaged: false };
-    },
-    onPointerMove: (e: { nativeEvent: { pageX: number; pageY: number } }) => {
-      const g = grab.current;
-      if (!g) return;
-      const { pageX, pageY } = pageOf(e);
-      const dy = pageY - g.y;
-      if (!g.engaged) {
-        if (!claimsSheetDrag(dy, pageX - g.x, false)) return;
-        g.engaged = true;
-      }
-      trackRef.current(dy);
-    },
-    onPointerUp: (e: { nativeEvent: { pageX: number; pageY: number } }) => {
-      const g = grab.current;
-      grab.current = null;
-      if (!g?.engaged) return;
-      settleRef.current(pageOf(e).pageY - g.y, 0);
-    },
-    onPointerCancel: () => {
-      const g = grab.current;
-      grab.current = null;
-      if (g?.engaged) settleRef.current(0, 0);
-    },
-    // A drag that leaves the surface (off the bottom edge, or onto the scrim)
-    // would otherwise never be released, leaving the sheet parked mid-way.
-    onPointerLeave: () => {
-      const g = grab.current;
-      grab.current = null;
-      if (g?.engaged) settleRef.current(0, 0);
-    },
-  };
-
-  /** Spread on the header: a pointer that starts there is the dismiss gesture. */
-  const headerPointers = {
-    onPointerDown: () => {
-      fromHeader.current = true;
-    },
-  };
+     It is on the header rather than the whole surface on purpose. A pan that
+     also covered the body would compete with the form's own scrolling, and the
+     rule that resolves that (`scrolledAway`) cannot be read by a gesture that
+     has already begun. The handle is the dismiss affordance; the body scrolls.
+     The web keeps its DOM drag, which covers the whole surface and works. */
+  const headerPan = React.useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetY(6)
+        .onUpdate((e) => trackRef.current(e.translationY))
+        .onEnd((e) => settleRef.current(e.translationY, e.velocityY / 1000)),
+    [],
+  );
 
   // Web: the drag is read from the DOM directly (see above). A pointer gesture is
   // a mouse on a desktop browser and a touch on a phone; read the coordinate from
@@ -244,6 +200,10 @@ export function useSheetDrag(onClose: () => void) {
         // is that control's, not the sheet's. Its pointer-down runs before this
         // `mousedown`, so the flag is already set.
         if (nestedTouch) return;
+        // A drag that begins on a date wheel is that column turning, not a
+        // dismiss. The wheel is a gesture now, so it cannot mark a touch; the
+        // marker on its container is what this reads.
+        if (target?.closest?.('[data-wheel]')) return;
         // A drag that begins in a field is selecting text in it, not a dismiss.
         if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
         // A drag that begins in a list already scrolled away from its top is that
@@ -290,7 +250,7 @@ export function useSheetDrag(onClose: () => void) {
     [web],
   );
 
-  return { translateY, reduceMotion, surfaceRef, headerPointers, sheetPointers, onBodyScroll };
+  return { translateY, reduceMotion, surfaceRef, headerPan, onBodyScroll };
 }
 
 /** The sheet chrome every editor shares: scrim, grab handle, title, scroll.
@@ -335,6 +295,7 @@ export function Sheet({
   const drag = useSheetDrag(onClose);
   const [hostHeight, setHostHeight] = useState(0);
   const keyboard = useKeyboardOverlap(hostHeight);
+  const inset = useSafeAreaInsets();
   /* With the keyboard up the sheet is lifted clear of it rather than padded from
      the inside: the card's own bottom edge sits on the keyboard's top edge, so
      the whole form — including the Save row at its foot — is above the keyboard
@@ -372,11 +333,14 @@ export function Sheet({
           scroller inside it only starts scrolling after several attempts — the
           form reads as stuck. The backdrop still closes on a tap; the sheet no
           longer needs to stop propagation, because it is not inside it. */}
-      <View style={s.host} onLayout={(e) => setHostHeight(e.nativeEvent.layout.height)}>
+      {/* A gesture inside a `Modal` needs its own root view on Android, or the
+          gesture is never recognised — the modal is a separate window and the
+          app's root does not reach it. */}
+      <GestureHandlerRootView style={s.host}>
+        <View style={s.host} onLayout={(e) => setHostHeight(e.nativeEvent.layout.height)}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         <Animated.View
           ref={drag.surfaceRef}
-          {...(Platform.OS === 'web' ? {} : drag.sheetPointers)}
           style={[
             s.sheet,
             {
@@ -384,20 +348,25 @@ export function Sheet({
               transform: [{ translateY: drag.translateY }],
               marginBottom: keyboard,
               maxHeight: liftedHeight ?? '86%',
-              paddingBottom: SHEET_PAD,
+              // The last control in a sheet sits above the system navigation
+              // bar, the same way the tab bar does — otherwise Android's gesture
+              // bar covers the Save button.
+              paddingBottom: SHEET_PAD + inset.bottom,
             },
           ]}
         >
           <View style={s.sheetInner}>
-            <View {...(Platform.OS === 'web' ? {} : drag.headerPointers)}>
-              <View style={[s.grab, { backgroundColor: p.surface3 }]} />
-              {header ?? (
-                <>
-                  <Text style={[s.h3, { color: p.text }]}>{title}</Text>
-                  {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
-                </>
-              )}
-            </View>
+            <GestureDetector gesture={drag.headerPan}>
+              <View>
+                <View style={[s.grab, { backgroundColor: p.surface3 }]} />
+                {header ?? (
+                  <>
+                    <Text style={[s.h3, { color: p.text }]}>{title}</Text>
+                    {subtitle ? <Text style={[s.sub, { color: p.text2 }]}>{subtitle}</Text> : null}
+                  </>
+                )}
+              </View>
+            </GestureDetector>
             <ScrollView
               ref={scrollRef}
               style={s.scroll}
@@ -413,7 +382,8 @@ export function Sheet({
             </ScrollView>
           </View>
         </Animated.View>
-      </View>
+        </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -1192,13 +1162,37 @@ function Wheel<T extends number>({
     nestedTouch = false;
     if (!d) return;
     const travel = pageY === null ? 0 : d.from - (pageY - d.startY);
-    rest(clampY(travel - vy * 60), true);
+    // `vy` is pixels per second; project 50ms of it so a flick carries on a
+    // little rather than stopping dead where the finger lifted.
+    rest(clampY(travel + vy * 0.05), true);
   };
 
   /** Set by a move, so the row's own `Pressable` can tell a drag from a tap. A
       `Pressable` fires `onPress` on release even when the finger travelled — it
       undid every turn by re-selecting the row the finger started on. */
   const dragged = useRef(false);
+
+  /* The drum's gesture. `react-native-gesture-handler` rather than pointer
+     events: pointer handlers on this view never fired on the device, and a
+     gesture-handler pan is driven by the native gesture system, which is what
+     lets it win over the form's scrolling and over the row `Pressable`s.
+     `activeOffsetY` makes it claim a vertical drag immediately (2px) and leave a
+     horizontal one alone. */
+  const pan = React.useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetY([-2, 2])
+        .onBegin((e) => beginDrag(e.absoluteY))
+        .onUpdate((e) => moveDrag(e.absoluteY))
+        .onEnd((e) => endDrag(e.absoluteY, e.velocityY))
+        .onFinalize((_e, ok) => {
+          if (!ok && drag.current) endDrag(null, 0);
+        }),
+    // The helpers read live props through refs, so one gesture serves every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   // Rest on the value in the field when the wheel appears. A plain value, not a
   // scroll: there is no scroller to have measured, so there is nothing that can
@@ -1215,18 +1209,17 @@ function Wheel<T extends number>({
       <Text style={[s.wheelLabel, { color: p.text3 }]} accessibilityLabel={label}>
         {label}
       </Text>
-      <View
-        style={[
-          s.wheel,
-          { height: rowH * rows, overflow: 'hidden' },
-          Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as never) : null,
-        ]}
-        onPointerDown={(e) => beginDrag(e.nativeEvent.pageY)}
-        onPointerMove={(e) => moveDrag(e.nativeEvent.pageY)}
-        onPointerUp={(e) => endDrag(e.nativeEvent.pageY, 0)}
-        onPointerCancel={() => endDrag(null, 0)}
-        onPointerLeave={() => drag.current && endDrag(null, 0)}
-      >
+      <GestureDetector gesture={pan}>
+        <View
+          style={[
+            s.wheel,
+            { height: rowH * rows, overflow: 'hidden' },
+            Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none', cursor: 'ns-resize' } as never) : null,
+          ]}
+          // Read by the web sheet's own drag, so a drag on the drum turns the
+          // column instead of sliding the sheet out from under it.
+          {...(Platform.OS === 'web' ? { dataSet: { wheel: '1' } } : null)}
+        >
         <Animated.View
           style={{ transform: [{ translateY: Animated.add(half * rowH, Animated.multiply(scroll, -1)) }] }}
         >
@@ -1275,7 +1268,8 @@ function Wheel<T extends number>({
             );
           })}
         </Animated.View>
-      </View>
+        </View>
+      </GestureDetector>
     </View>
   );
 }
