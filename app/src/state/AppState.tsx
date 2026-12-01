@@ -352,7 +352,9 @@ interface AppState {
   /** Why the flip sheet is up: the phone was just turned face down and the
       figures are hidden, or it was turned back over and they are showing again.
       `false` when no sheet is due. */
-  flipNotice: false | 'hidden' | 'shown';
+  /** Whether the sheet explaining a flip is up. Face-down raises it; turning
+      the phone back over shows the figures and takes the sheet away with them. */
+  flipNotice: boolean;
   dismissFlipNotice: () => void;
   /** Notices that are due and have not been acknowledged yet — what the in-app
       reminder sheet lists. A phone has no system notification, so this is the
@@ -429,13 +431,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     return parsed.length ? parsed : DEFAULT_ACTIVE;
   });
   const [hidden, setHidden] = useState(false);
-  const [flipNotice, setFlipNotice] = useState<false | 'hidden' | 'shown'>(false);
+  const [flipNotice, setFlipNotice] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   // Read inside the sensor callback, which is created once per setting change.
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
-  const flipNoticeRef = useRef(flipNotice);
-  flipNoticeRef.current = flipNotice;
   /* Whether the flip is what hid the figures. Turning the phone back over
      restores only a hide the flip made, so a deliberate hide (the eye, or
      "Keep them hidden") is not undone by picking the phone up — and flipping
@@ -774,7 +774,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         if (hiddenRef.current) return;
         hiddenByFlipRef.current = true;
         setHidden(true);
-        setFlipNotice('hidden');
+        setFlipNotice(true);
       },
       /* Turned back over: whatever the flip hid comes back, and the sheet says
          so rather than sitting there describing a state that no longer holds.
@@ -786,7 +786,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         if (!hiddenByFlipRef.current) return;
         hiddenByFlipRef.current = false;
         setHidden(false);
-        setFlipNotice((n) => (n === 'hidden' ? 'shown' : n));
+        // The explanation goes with the hide. Leaving a sheet up saying "showing
+        // again" covers the very figures it is announcing, and the dimmed
+        // backdrop behind it reads as still hidden.
+        setFlipNotice(false);
       },
     });
   }, [settings.flipHide]);

@@ -5,15 +5,12 @@
    flip says what happened, in the same bottom sheet an editor uses, and offers
    the one action the moment calls for — show them again.
 
-   Two states, one sheet. While it is up, turning the phone back over shows the
-   figures again and the sheet changes to say so — the explanation is read with
-   the phone in your hand, and leaving a sheet that describes a state which no
-   longer holds is how a screen ends up contradicting itself.
-
-   Turning the phone back over shows them again, whether or not the sheet is
-   still up: the flip that hid them is the flip that shows them. A hide the user
-   made themselves — the eye, or the button — is left alone, because that was
-   not the flip's doing. */
+   One state, one sheet: it is up while the phone is face down. Turning the
+   phone back over shows the figures *and* dismisses the explanation — a sheet
+   left up saying "showing again" covers the figures it is announcing, and its
+   dimmed backdrop reads as though they were still hidden. A hide the user made
+   themselves — the eye, or the button — is left alone by a flip, because that
+   was not the flip's doing. */
 
 import { StyleSheet, View } from 'react-native';
 
@@ -23,35 +20,9 @@ import { Text } from './Text';
 import { Button, Sheet } from './forms';
 import { useApp } from '../state/AppState';
 
-export function FlipSheet({ mode, onClose }: { mode: 'hidden' | 'shown'; onClose: () => void }) {
+export function FlipSheet({ onClose }: { onClose: () => void }) {
   const { palette: p } = useTheme();
   const app = useApp();
-
-  if (mode === 'shown') {
-    return (
-      <Sheet title="Figures showing again" subtitle="You turned the phone back over." onClose={onClose}>
-        <View style={s.body}>
-          <Text style={[s.para, { color: p.text2 }]}>
-            Every amount is back on screen, and nothing about your money changed while they were
-            covered.
-          </Text>
-          <Text style={[s.para, { color: p.text2 }]}>
-            <Text style={{ color: p.text }}>Flip to hide</Text> is still on, so putting the phone
-            face down again covers them again.
-          </Text>
-        </View>
-        <Button label="Done" onPress={onClose} />
-        <Button
-          label="Hide them again"
-          variant="ghost"
-          onPress={() => {
-            app.toggleHidden();
-            onClose();
-          }}
-        />
-      </Sheet>
-    );
-  }
 
   return (
     <Sheet title="Figures hidden" subtitle="You turned the phone face down." onClose={onClose}>

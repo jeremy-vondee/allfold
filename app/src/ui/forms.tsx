@@ -848,6 +848,33 @@ const BAND_AIR = 6;
     turned. A little over one-to-one turns it at the speed the finger expects. */
 const WHEEL_DRAG = 1.6;
 
+/** Where a turn should leave the drum when the row it landed on is refused.
+
+    A date field with a narrow span — a matured term allows only the days since
+    its maturity — dims every other row, and a wheel that came to rest on one of
+    them looked stuck: the drum had moved, the field had not. Parking it on the
+    nearest row that *is* allowed keeps the column honest about where the value
+    actually is. The value is still only committed when it changes, so this
+    never writes a date the user did not pick. */
+function nearestAllowed<T>(
+  i: number,
+  list: { value: T }[],
+  allowed: ((v: T) => boolean) | undefined,
+  count: number,
+): number {
+  if (!allowed || !list[i] || allowed(list[i].value)) return i;
+  for (let step = 1; step <= count; step++) {
+    if (list[i + step] && allowed(list[i + step].value)) return i + step;
+    if (list[i - step] && allowed(list[i - step].value)) return i - step;
+  }
+  return i;
+}
+
+/** The compact wheel's rate. It is three rows tall inside a card several blocks
+    down a screen, so a finger has half the room a sheet wheel does and the same
+    speed felt like walking the column. */
+const COMPACT_DRAG = 3;
+
 /** Month names for the middle wheel, short enough to sit in a narrow column. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -1019,6 +1046,7 @@ export function DateField({
               flex={1}
               rowH={rowH}
               rows={rows}
+              dragRate={compact ? COMPACT_DRAG : WHEEL_DRAG}
             />
             <Wheel
               label="Month"
@@ -1028,6 +1056,7 @@ export function DateField({
               flex={1.5}
               rowH={rowH}
               rows={rows}
+              dragRate={compact ? COMPACT_DRAG : WHEEL_DRAG}
             />
             <Wheel
               label="Year"
@@ -1037,6 +1066,7 @@ export function DateField({
               flex={1}
               rowH={rowH}
               rows={rows}
+              dragRate={compact ? COMPACT_DRAG : WHEEL_DRAG}
             />
           </View>
           <Text style={[s.wheelHint, { color: p.text2 }]}>
@@ -1086,6 +1116,7 @@ function Wheel<T extends number>({
   rowH = WHEEL_ROW,
   rows = 5,
   isAllowed,
+  dragRate = WHEEL_DRAG,
 }: {
   items: { value: T; text: string }[];
   selected: T;
@@ -1101,6 +1132,9 @@ function Wheel<T extends number>({
       chosen, so a `minDate`/`maxDate` bounds the answer without emptying the
       wheel. */
   isAllowed?: (v: T) => boolean;
+  /** How far the drum turns per pixel of finger. A wheel inside a card that is
+      already on screen has less room to be walked, so it turns faster. */
+  dragRate?: number;
 }) {
   const { palette: p } = useTheme();
   const half = Math.floor(rows / 2);
@@ -1115,8 +1149,13 @@ function Wheel<T extends number>({
      settles the drum is quietly re-centred on the middle copy: a row and its copy
      are the same pixels in the same place, so the jump cannot be seen. */
   const n = items.length;
-  const looped = [...items, ...items, ...items];
-  const index = base + n;
+  /* Three copies only when the column is long enough that no two of them can be
+     in the window at once. A year column bounded to a couple of years is three
+     rows of "2026 2025 2026" otherwise — the copies are meant to be a memory of
+     the calendar, not a repeat of it. */
+  const loops = n >= rows * 2;
+  const looped = loops ? [...items, ...items, ...items] : items;
+  const index = loops ? base + n : base;
 
   /** Where the column sits, in pixels: 0 puts the first row under the band, and
       `i * rowH` puts row `i` there. One value drives the strip's offset and every
@@ -1126,8 +1165,8 @@ function Wheel<T extends number>({
 
   // The gesture handlers are created once, so they read the current props from a
   // ref rather than closing over the first render's.
-  const live = useRef({ items: looped, rowH, selected, isAllowed, onSelect, n });
-  live.current = { items: looped, rowH, selected, isAllowed, onSelect, n };
+  const live = useRef({ items: looped, rowH, selected, isAllowed, onSelect, n, loops, rate: dragRate });
+  live.current = { items: looped, rowH, selected, isAllowed, onSelect, n, loops, rate: dragRate };
 
   const clampY = (y: number) => {
     const { rowH: h, items: list } = live.current;
@@ -1138,11 +1177,19 @@ function Wheel<T extends number>({
       forbids is not committed — the column still rests on it, so the wheel does
       not fight the finger, but the date does not change. */
   const rest = (y: number, animate: boolean) => {
-    const { rowH: h, items: list, selected: sel, isAllowed: allowed, onSelect: pick, n: count } = live.current;
-    const i = wheelSnapIndex(y, h, list.length);
+    const {
+      rowH: h,
+      items: list,
+      selected: sel,
+      isAllowed: allowed,
+      onSelect: pick,
+      n: count,
+      loops: wraps,
+    } = live.current;
+    const i = nearestAllowed(wheelSnapIndex(y, h, list.length), list, allowed, count);
     const target = i * h;
     // The same row in the middle copy, which is where the drum is left to rest.
-    const centre = (i % Math.max(count, 1)) + count;
+    const centre = wraps ? (i % Math.max(count, 1)) + count : i;
     const settle = () => {
       resting.current = centre * h;
       scroll.setValue(centre * h);
@@ -1191,14 +1238,14 @@ function Wheel<T extends number>({
     const d = drag.current;
     if (!d) return;
     if (Math.abs(pageY - d.startY) > 4) dragged.current = true;
-    scroll.setValue(clampY(d.from - (pageY - d.startY) * WHEEL_DRAG));
+    scroll.setValue(clampY(d.from - (pageY - d.startY) * live.current.rate));
   };
   const endDrag = (pageY: number | null, vy: number) => {
     const d = drag.current;
     drag.current = null;
     nestedTouch = false;
     if (!d) return;
-    const travel = pageY === null ? d.from : d.from - (pageY - d.startY) * WHEEL_DRAG;
+    const travel = pageY === null ? d.from : d.from - (pageY - d.startY) * live.current.rate;
     // `vy` is pixels per second; project 120ms of it so a flick carries on the
     // way a wheel should rather than stopping dead where the finger lifted.
     rest(clampY(travel + vy * 0.12), true);

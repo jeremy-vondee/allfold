@@ -1581,7 +1581,10 @@ These have all bitten. Each cost real debugging time.
   figures*, *Keep them hidden*) clears it, so turning the phone over leaves that
   hide alone. Sampling is 100 ms with three agreeing readings (300 ms), not
   200 ms, because the fold-in delay is the whole of what the user feels. The
-  sheet (`ui/FlipSheet.tsx`) only opens for a flip that actually hid something.
+  sheet (`ui/FlipSheet.tsx`) only opens for a flip that actually hid something,
+  and it has **one state**: face-up shows the figures *and* closes it. It used
+  to switch to a "showing again" panel, which covered — and dimmed — the very
+  figures it was announcing, so a working reveal read as a failure.
 - **A phone has no system notification, so the reminder sheet is where a notice
   is seen.** `logic/notify.ts` still decides what is due; `AppState` now keeps
   the unacknowledged ones in `notices` and `ui/NoticeSheet.tsx` lists them, over
@@ -1594,13 +1597,6 @@ These have all bitten. Each cost real debugging time.
   is at 98% (amber) and Subscriptions is over its limit (red), and a demo term
   matures against a real date, so a fresh install has something in the sheet
   without anyone having to make it happen.
-
-- **A flip must work every time, not only the first.** A hide is remembered as
-  the flip's own (`hiddenByFlipRef`), so turning the phone back over restores it
-  and flipping again later still hides. A deliberate hide — the eye, or "Keep
-  them hidden" — is left alone when the phone is picked up, which is what that
-  button promised. Without the flag, the second flip found the figures already
-  hidden and did nothing, which is exactly what "it only works once" was.
 
 ### Onboarding
 
@@ -1997,6 +1993,23 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   fade and no motion, which read as three cramped lists rather than a picker;
   `tests/wheel.test.mjs` pins the row count, the fade, the animation and the
   panel's padding so it cannot flatten again.
+  **The drum carries three copies of the column, and re-centres on the middle
+  one silently.** December has to be followed by January and the 31st by the 1st,
+  or reaching them means dragging the whole column back. After each turn settles,
+  the drum springs to the row it landed on and then `setValue`s the same row in
+  the middle copy — identical pixels, so the jump cannot be seen; `live` is a ref
+  precisely so the rebase reads the current `n`, not the render that made the
+  pan. Three numbers are part of the same feel: `WHEEL_DRAG` (1.6) turns the drum
+  faster than the finger, the fling projects 120 ms rather than 50, and
+  `BAND_AIR` (6) makes the band taller than its row so the value sits in space
+  rather than against the rules. Two rules the copies obey: **a column only
+  repeats when it is long enough to need to** (`n >= rows * 2` — three copies of
+  a two-year span showed "2026 2025 2026" in a compact window), and **a turn that
+  lands on a row the field refuses parks the drum on the nearest allowed row**
+  (`nearestAllowed`). The narrow span a matured term allows made the wheel look
+  stuck: the drum moved, the value did not, and nothing said why. A compact wheel
+  also turns faster (`COMPACT_DRAG` 3 vs 1.6), because three rows inside a card
+  give a finger half the room a sheet wheel has.
   **An opened panel is brought into view, because its field is a button.** The
   wheels open below the Date row; at the foot of a long form that put the whole
   panel past the bottom of the sheet, so the user saw the top edge of a box and

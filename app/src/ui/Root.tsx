@@ -226,7 +226,7 @@ export function Root() {
             shows what `logic/notify.ts` decided is due. Only one at a time — two
             sheets stacked on a phone is two cards fighting for the same space,
             and the flip is the one the user just caused. */}
-        {app.flipNotice ? <FlipSheet mode={app.flipNotice} onClose={app.dismissFlipNotice} /> : null}
+        {app.flipNotice ? <FlipSheet onClose={app.dismissFlipNotice} /> : null}
         {!app.flipNotice && app.notices.length ? <NoticeSheet onClose={app.dismissNotices} /> : null}
       </View>
     </View>
