@@ -23,7 +23,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
 import { Button, ListPicker, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
-import { useSecurity } from '../state/Security';
+import { useSecureStore, useSecurity } from '../state/Security';
 import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
@@ -46,6 +46,7 @@ const AUTO_LOCK = ['Immediately', '30 sec', '1 min', '5 min', '15 min', 'Never']
 export function SettingsScreen() {
   const app = useApp();
   const security = useSecurity();
+  const secure = useSecureStore();
   const securityEnabled = security.enabled;
   const nav = useNav();
   const { palette: p, name, setTheme, resolved } = useTheme();
@@ -220,16 +221,30 @@ export function SettingsScreen() {
         <Text style={[s.note, { color: p.text3 }]}>
           {securityEnabled
             ? 'The app locks after this period, and whenever you leave it.'
-            : 'Saved for when encryption is on. Until you set a passphrase there is nothing to lock.'}
+            : 'Saved for when a passphrase is set. A device key encrypts the ledger but cannot ask you for anything, so there is nothing to lock.'}
         </Text>
 
         <Divider />
+        {/* Encryption and the passphrase are two different promises, and saying
+            "off" beside a ledger that *is* sealed with a keystore key would be
+            the same kind of lie as calling a daily rate "live". The passphrase
+            is what makes the app ask for something; the device key is what keeps
+            the file shut. */}
+        <ReadOnlyRow
+          title="Encrypted at rest"
+          sub={
+            secure.hasDeviceKey()
+              ? 'On — your ledger is sealed with a key in this device’s keystore'
+              : 'Not on the web — a browser has no keystore, so the ledger sits in its storage'
+          }
+          action={secure.hasDeviceKey() ? 'On' : 'No'}
+        />
         <ReadOnlyRow
           title="Passphrase"
           sub={
             securityEnabled
-              ? 'On — your ledger is encrypted on this device'
-              : 'Off — anyone who opens the app reads your figures'
+              ? 'On — the app asks for it every time it opens'
+              : 'Off — the app opens without asking. A passphrase adds that'
           }
           action={securityEnabled ? 'Change' : 'Set up'}
           onPress={() => nav.push({ name: 'security', id: '' })}

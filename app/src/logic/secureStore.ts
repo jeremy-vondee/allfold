@@ -23,6 +23,7 @@
    financial data is not in it. */
 
 import type { KeyValueStore } from './storage.ts';
+import { formatDeviceKey, newDeviceKey, parseDeviceKey, type DeviceKeyVault } from './deviceKey.ts';
 import {
   createVault, decrypt, encrypt, fromBase64, toBase64, unlockVault,
   type VaultRecord,
@@ -91,6 +92,23 @@ export interface SecureStore {
   store: KeyValueStore;
   /** Whether a passphrase has been set up on this device. */
   hasVault(): boolean;
+  /** Whether this platform seals the data with a key from its own keystore.
+      False on the web, where there is no keystore to put one in. */
+  hasDeviceKey(): boolean;
+  /** Whether anything is sealed at all — by a passphrase or a device key. */
+  isSealing(): boolean;
+  /** Open the data with the device key, if there is one. Resolves false when
+      there is none yet, which is a first run rather than an error. */
+  openDevice(): Promise<boolean>;
+  /** Make a device key if there is none and seal what is already stored with
+      it. Idempotent: a second call with a key in place only opens. */
+  enableDevice(): Promise<void>;
+  /** Seal every value that is still plain text under `key`. Called by the two
+      above; public because `setup` and the migration tests both need it. */
+  sealPlaintext(key: Uint8Array): Promise<void>;
+  /** Forget the key and seal everything again under a fresh one. The old
+      ciphertext is unreadable from the moment the keystore entry goes. */
+  rekey(): Promise<void>;
   /** Whether the data key is held, so sealed values can be read. */
   isLocked(): boolean;
   /** Create a vault and unlock it. Throws on a passphrase below the floor. */
@@ -111,11 +129,16 @@ export interface SecureStore {
 export function secureStore(
   inner: KeyValueStore,
   sealedKeys: readonly string[],
+  device: DeviceKeyVault | null = null,
 ): SecureStore {
   const shouldSeal = (key: string) => sealedKeys.includes(key);
 
   // The data key, held only while unlocked.
   let dataKey: Uint8Array | null = null;
+  // Whether the device key is in use. It is a plain flag rather than a read of
+  // the keystore because every `get` asks, and the keystore is asynchronous.
+  // `openDevice`/`enableDevice` set it once, before the app mounts.
+  let deviceActive = false;
   // Decrypted values, so `get` can answer without crypto.
   const plain = new Map<string, string>();
   // Writes run one at a time, in order. Two concurrent seals of the same key
@@ -140,6 +163,19 @@ export function secureStore(
   // set one must not be confused, because they answer a read differently.
   const hasVault = () => inner.get(VAULT_KEY) !== null;
 
+  // Anything sealed at all. A device key and a passphrase both mean "the values
+  // in this store are ciphertext", and every rule below is about that fact, not
+  // about which of the two produced it.
+  const isSealing = () => hasVault() || deviceActive;
+
+  // A sealed value with no key held: the store cannot read it and must not hand
+  // the ciphertext back, because `loadData` would fail to parse it, fall back to
+  // the seed, and write the sample over a real ledger.
+  const sealedWithoutKey = (key: string) => {
+    const raw = inner.get(key);
+    return raw !== null && isSealed(raw) && dataKey === null;
+  };
+
   const store: KeyValueStore = {
     get(key) {
       // No passphrase set means no encryption: pass everything straight through,
@@ -148,14 +184,15 @@ export function secureStore(
       // sealed key would tell `loadData` the ledger is absent, and it would seed
       // demo data over a real one. An app with encryption off must read its own
       // plaintext.
-      if (!hasVault() || !shouldSeal(key)) return inner.get(key);
+      if (sealedWithoutKey(key)) return null;
+      if (!isSealing() || !shouldSeal(key)) return inner.get(key);
       // With a vault present, a sealed value is readable only once unlocked.
       // `null` is the honest answer there, and the gate means the app is not
       // mounted until it is.
       return plain.has(key) ? plain.get(key)! : null;
     },
     set(key, value) {
-      if (!hasVault() || !shouldSeal(key)) {
+      if (!isSealing() || !shouldSeal(key)) {
         inner.set(key, value);
         return;
       }
@@ -201,7 +238,7 @@ export function secureStore(
       // would then seal as authentic. Refuse instead, so the tamper is visible
       // rather than laundered into ciphertext.
       if (!isSealed(raw)) {
-        if (hasVault()) throw new Error('Your saved data was changed outside Allfold, so it cannot be opened.');
+        if (isSealing()) throw new Error('Your saved data was changed outside Allfold, so it cannot be opened.');
         plain.set(name, raw);
         continue;
       }
@@ -215,22 +252,103 @@ export function secureStore(
     // Locked means "there is something sealed and no key to open it". A device
     // with no passphrase is unprotected, not locked — saying otherwise would make
     // an unencrypted app report itself as secure.
-    isLocked: () => hasVault() && dataKey === null,
+    isLocked: () => dataKey === null && (isSealing() || sealedKeys.some(sealedWithoutKey)),
+    hasDeviceKey: () => device !== null,
+    isSealing,
     async setup(passphrase) {
       const { vault, dataKey: key } = await createVault(passphrase);
       // Seal whatever is already stored, in the same step that creates the
       // vault. Deferring this to "the next save" would leave the ledger in the
       // clear while the user believes a passphrase now protects it — the worst
       // possible state, because it looks safe and is not.
+      await this.sealPlaintext(key);
+      inner.set(VAULT_KEY, JSON.stringify(vault));
+      dataKey = key;
+    },
+    /** Seal everything that is still plain text under `key`.
+
+        Only values that are not already sealed are touched, so this is safe to
+        run on every launch: a store that is already encrypted costs one `get`
+        per key and no writes. */
+    async sealPlaintext(key: Uint8Array) {
       for (const name of sealedKeys) {
         const raw = inner.get(name);
         if (raw === null || isSealed(raw)) continue;
         plain.set(name, raw);
         inner.set(name, await sealValue(key, raw));
       }
-      inner.set(VAULT_KEY, JSON.stringify(vault));
+    },
+
+    async openDevice() {
+      if (!device) return false;
+      const key = parseDeviceKey(await device.load());
+      if (!key) return false;
+      // Set before opening: a device key means "the values here are ciphertext",
+      // so an unprefixed one is a tamper and `loadSealed` must say so rather than
+      // read it as pre-encryption plaintext.
+      deviceActive = true;
+      await loadSealed(key);
+      dataKey = key;
+      return true;
+    },
+
+    async enableDevice() {
+      if (!device) return;
+      const existing = parseDeviceKey(await device.load());
+      if (existing) {
+        deviceActive = true;
+        await loadSealed(existing);
+        dataKey = existing;
+        return;
+      }
+      // A sealed value with no key is a ledger that cannot be opened — not a
+      // first run. Making a fresh key here would leave that ciphertext in place,
+      // `get` would answer `null`, and `loadData` would seed the sample *over* a
+      // real ledger. Refuse instead, so the app says why and stays shut.
+      if (sealedKeys.some((name) => isSealed(inner.get(name)))) {
+        throw new Error('Your data was locked to a key this device no longer has.');
+      }
+      const key = newDeviceKey();
+      // The key is saved **before** anything is sealed with it. A crash between
+      // the two leaves a key and plaintext — and the next launch re-runs this
+      // and seals them. The other order would leave ciphertext whose key was
+      // never stored, which is the ledger gone for good.
+      await device.save(formatDeviceKey(key));
+      deviceActive = true;
+      await this.sealPlaintext(key);
       dataKey = key;
     },
+
+    async rekey() {
+      if (!device) return;
+      // Read what is in the store *now*, before the old key goes: after that
+      // nothing sealed can be opened. A plain value (a wipe writes the empty
+      // ledger in the clear) is carried as it is. The in-memory cache is not
+      // consulted — in the wipe's case it still holds the ledger being erased,
+      // and writing it back would resurrect it.
+      const carried: [string, string][] = [];
+      for (const name of sealedKeys) {
+        const raw = inner.get(name);
+        if (raw === null) continue;
+        if (!isSealed(raw)) carried.push([name, raw]);
+        else if (dataKey) carried.push([name, await openValue(dataKey, raw)]);
+      }
+      // Drop the old key first: from here the previous ciphertext is unopenable,
+      // which is exactly what a wipe wants.
+      await device.erase();
+      dataKey?.fill(0);
+      dataKey = null;
+      plain.clear();
+      const key = newDeviceKey();
+      await device.save(formatDeviceKey(key));
+      deviceActive = true;
+      for (const [name, value] of carried) {
+        plain.set(name, value);
+        inner.set(name, await sealValue(key, value));
+      }
+      dataKey = key;
+    },
+
     async unlock(passphrase) {
       const vault = readVault();
       if (!vault) throw new Error('No passphrase is set on this device yet.');

@@ -2685,12 +2685,48 @@ once and not every day it waits.
   the previous period, the same window a year earlier, or a window ending on a
   past date the user enters.
 - **No sync.** Export and backup to a *file* is built (phase 10a) and can be
-  encrypted with a passphrase (format 2). **The store is encrypted at rest when
-  the user sets a passphrase** — `logic/secureStore.ts` seals the dataset value
-  behind the same `KeyValueStore` seam, so it applies to `localStorage` on web and
-  SQLite on a device alike. With no passphrase the store stays plain, which is the
-  default and is stated plainly in Settings rather than implied away. See the
-  README roadmap for the phase order.
+  encrypted with a passphrase (format 2).
+- **The ledger is encrypted at rest by default on a device, with no passphrase.**
+  `logic/deviceKey.ts` makes a 32-byte key on the first launch and keeps it in
+  the **OS keystore** (`expo-secure-store` — Android Keystore / iOS Keychain), so
+  `logic/secureStore.ts` seals the dataset value behind the same `KeyValueStore`
+  seam with nothing asked of the user. `state/Security.tsx` opens the key at
+  launch (status `opening`) and the app does not mount until it has, because
+  `loadData` reads an absent dataset as a first run and would seed the sample
+  over a real ledger. **The web has no keystore**, so `deviceKeyRuntime.ts`
+  returns `null` and the store stays plain there — a key in `localStorage` would
+  sit beside the ciphertext and protect nothing. A passphrase remains available
+  on both and is a separate promise: it is what makes the app *ask*, where the
+  device key is what keeps the *file* shut. Settings states each one separately.
+
+  Four rules, each of which is a way to lose a ledger:
+  - **The key is saved before anything is sealed with it.** A crash in between
+    leaves a key and plaintext, and the next launch seals them. The other order
+    leaves ciphertext whose key was never stored.
+  - **A sealed value with no key held reads as `null`, never as ciphertext**, and
+    `isLocked()` is true for it — otherwise `loadData` cannot parse the blob,
+    falls back to the seed, and writes the sample over the records.
+  - **A sealed value with the key gone is refused, not re-keyed.** `enableDevice`
+    throws "…a key this device no longer has" rather than making a fresh key and
+    carrying on over a ledger it cannot open.
+  - **A plaintext value under a device key is tampering**, and `openDevice`
+    refuses it. Plaintext is only legitimate before any key exists (the
+    migration).
+  - The wipe re-seals the empty ledger under a **new** key and erases the old one
+    first, so the previous ciphertext is unopenable afterwards. `rekey` reads the
+    store as it is at that moment, never the in-memory cache, which still holds
+    the ledger being erased.
+- **Hermes has no WebCrypto, and that broke every encrypted path on a phone.**
+  `crypto.subtle` and `crypto.getRandomValues` do not exist on a device, so the
+  passphrase vault (and now the device key) threw "This device cannot encrypt
+  data" — a feature that looked built and had never run. Two seams fix it:
+  `logic/random.ts` / `random.native.ts` (the web CSPRNG, or `expo-crypto`'s OS
+  one) and a pure-JS AES-GCM fallback in `vault.ts` (`@noble/ciphers`, loaded
+  lazily and only where WebCrypto is absent). Both produce the **same envelope**
+  — nonce ‖ ciphertext ‖ tag — so a value sealed on a phone opens in a browser,
+  and a backup moves between them. `tests/deviceKey.test.mjs` pins that. Do not
+  "simplify" this back to one implementation: WebCrypto alone is dead on a
+  device, and the JS cipher alone is a needless cost on the web.
 - **The lock screen exists, and is a gate, not a sheet.** `state/Security.tsx`
   holds the data key in memory and renders `LockScreen` in place of the tree while
   it is absent; auto-lock drops the key on leaving the app and after the chosen

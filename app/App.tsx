@@ -21,7 +21,8 @@ import { NavProvider } from './src/state/nav';
 import { SecurityProvider, useSecurity } from './src/state/Security';
 import { LockScreen } from './src/screens/LockScreen';
 import { ErrorBoundary } from './src/ui/ErrorBoundary';
-import { ThemeProvider } from './src/ui/ThemeProvider';
+import { ThemeProvider, useTheme } from './src/ui/ThemeProvider';
+import { Text } from './src/ui/Text';
 import { Root } from './src/ui/Root';
 import { useRevealFocusedField } from './src/ui/keyboard';
 import { FONTS } from './src/ui/fonts';
@@ -83,6 +84,21 @@ export default function App() {
   );
 }
 
+/** The beat before the app may read anything: the data key is on its way from
+    the device keystore. Normally a few milliseconds of plain background; if the
+    key cannot be fetched the reason is shown here rather than an empty app, so a
+    keystore problem never reads as "my records are gone". */
+function Opening({ error }: { error: string | null }) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={{ flex: 1, backgroundColor: p.bg, alignItems: 'center', justifyContent: 'center', padding: 28 }}>
+      <Text style={{ color: error ? p.neg : p.text2, fontFamily: 'Satoshi_500Medium', fontSize: 15, textAlign: 'center', lineHeight: 22 }}>
+        {error ?? 'Opening your data…'}
+      </Text>
+    </View>
+  );
+}
+
 /** Holds the app back while a passphrase is set and not yet entered.
 
     The gate is outside `AppProvider` on purpose: `loadData` reads an absent
@@ -90,8 +106,12 @@ export default function App() {
     a locked (unreadable) ledger would overwrite the user's sealed data with demo
     data. Nothing below here is built until the key is held. */
 function Gate() {
-  const { status, store } = useSecurity();
+  const { status, store, error } = useSecurity();
   if (status === 'locked') return <LockScreen />;
+  // The device key is fetched from the keystore in this beat. Drawing a blank
+  // themed page is deliberate: the ledger is not readable yet, and anything
+  // built here would read it as absent and seed the sample over it.
+  if (status === 'opening') return <Opening error={error} />;
   return (
     <AppProvider store={store}>
       <NavProvider>

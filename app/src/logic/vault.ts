@@ -26,6 +26,12 @@
    push at all lives in the store. */
 
 import { argon2Async, DEFAULT_PARAMS, type Argon2Params } from './argon2.ts';
+import { randomBytes } from './random.ts';
+
+/** Re-exported: `vault.ts` has always been where the rest of the app found the
+    CSPRNG, and callers (and tests) still read it from here. The source of the
+    bytes moved to `random.ts` so a device can use the OS one. */
+export { randomBytes };
 
 /** The only KDF this build writes. Named in the envelope so a future change is
     a new value rather than a silent reinterpretation of old vaults. */
@@ -100,32 +106,39 @@ function fromBase64OrNull(text: string): Uint8Array | null {
 
 /* ------------------------------------------------------------- crypto ----- */
 
-/** The platform's AES-GCM. WebCrypto on the web and in Node 16+, and available
-    on a device through the same global. Kept behind this one accessor so a
-    native build can swap in a hardware-backed implementation without touching
-    the envelope. */
-function subtle(): SubtleCrypto {
+/** The platform's AES-GCM, or `null` where the platform has none.
+
+    WebCrypto exists on the web and in Node 16+. **Hermes has no `crypto` global
+    at all**, so on a phone this is `null` — which used to make every encrypted
+    path throw "This device cannot encrypt data", including the passphrase vault
+    it was supposed to protect. `aesGcm` below is the answer: the same cipher,
+    in pure JS, chosen only when WebCrypto is absent. */
+function subtle(): SubtleCrypto | null {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c?.subtle) {
-    throw new Error('This device cannot encrypt data, so sync is unavailable.');
-  }
-  return c.subtle;
+  return c?.subtle ?? null;
 }
 
-/** Random bytes from the platform CSPRNG. Never `Math.random` — a predictable
-    nonce breaks AES-GCM completely. */
-export function randomBytes(n: number): Uint8Array {
-  const out = new Uint8Array(n);
-  const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c?.getRandomValues) {
-    throw new Error('This device cannot make secure random numbers, so sync is unavailable.');
-  }
-  c.getRandomValues(out);
-  return out;
+/** AES-GCM over one buffer, whichever implementation the platform has.
+
+    Both paths are the same cipher and the same envelope (nonce || ciphertext ||
+    tag), so a value sealed on a phone opens in a browser and vice versa — which
+    is what makes a backup taken on one restorable on the other. `@noble/ciphers`
+    is the pure-JS one: audited, dependency-free, and only reached where WebCrypto
+    does not exist, so the web build keeps the native implementation. */
+function aesGcm(key: Uint8Array, nonce: Uint8Array, aad?: Uint8Array) {
+  // Imported lazily: the web bundle then never pays for the fallback, and a
+  // platform with WebCrypto never loads it at all.
+  const { gcm } = require('@noble/ciphers/aes.js') as {
+    gcm: (k: Uint8Array, n: Uint8Array, aad?: Uint8Array) => { encrypt(m: Uint8Array): Uint8Array; decrypt(c: Uint8Array): Uint8Array };
+  };
+  return gcm(key, nonce, aad);
 }
 
 async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
-  return subtle().importKey('raw', raw as unknown as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const s = subtle();
+  // Only ever reached with WebCrypto present: the callers check `subtle()` first.
+  if (!s) throw new Error('This device cannot encrypt data yet.');
+  return s.importKey('raw', raw as unknown as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
 /** AES-GCM encrypt. Returns nonce || ciphertext||tag as one buffer, so a caller
@@ -139,17 +152,19 @@ export async function encrypt(
   aad?: Uint8Array,
 ): Promise<Uint8Array> {
   const nonce = randomBytes(NONCE_BYTES);
-  const params: AesGcmParams = {
-    name: 'AES-GCM',
-    iv: nonce as unknown as BufferSource,
-    tagLength: TAG_BYTES * 8,
-  };
-  if (aad) params.additionalData = aad as unknown as BufferSource;
-  const ct = new Uint8Array(await subtle().encrypt(
-    params,
-    await aesKey(key),
-    plaintext as unknown as BufferSource,
-  ));
+  const s = subtle();
+  const ct = s
+    ? new Uint8Array(await s.encrypt(
+      {
+        name: 'AES-GCM',
+        iv: nonce as unknown as BufferSource,
+        tagLength: TAG_BYTES * 8,
+        ...(aad ? { additionalData: aad as unknown as BufferSource } : {}),
+      },
+      await aesKey(key),
+      plaintext as unknown as BufferSource,
+    ))
+    : aesGcm(key, nonce, aad).encrypt(plaintext);
   const out = new Uint8Array(nonce.length + ct.length);
   out.set(nonce, 0);
   out.set(ct, nonce.length);
@@ -168,17 +183,26 @@ export async function decrypt(
   if (sealed.length <= NONCE_BYTES) throw new Error('This data is incomplete, so it cannot be opened.');
   const nonce = sealed.subarray(0, NONCE_BYTES);
   const ct = sealed.subarray(NONCE_BYTES);
-  const params: AesGcmParams = {
-    name: 'AES-GCM',
-    iv: nonce as unknown as BufferSource,
-    tagLength: TAG_BYTES * 8,
-  };
-  if (aad) params.additionalData = aad as unknown as BufferSource;
-  return new Uint8Array(await subtle().decrypt(
-    params,
-    await aesKey(key),
-    ct as unknown as BufferSource,
-  ));
+  const s = subtle();
+  if (s) {
+    return new Uint8Array(await s.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: nonce as unknown as BufferSource,
+        tagLength: TAG_BYTES * 8,
+        ...(aad ? { additionalData: aad as unknown as BufferSource } : {}),
+      },
+      await aesKey(key),
+      ct as unknown as BufferSource,
+    ));
+  }
+  // The pure-JS cipher authenticates before it returns, so a wrong key or a
+  // tampered value throws here exactly as WebCrypto's tag check does.
+  try {
+    return aesGcm(key, nonce, aad).decrypt(ct);
+  } catch {
+    throw new Error('This data is damaged, so it cannot be opened.');
+  }
 }
 
 /* -------------------------------------------------------------- vault ----- */

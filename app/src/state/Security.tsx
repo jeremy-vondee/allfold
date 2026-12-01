@@ -23,6 +23,7 @@ import { BOOTSTRAP_KEYS, secureStore, VAULT_KEY, type SecureStore } from '../log
 import { clearDiagnostics } from '../logic/diagnostics';
 import { DATA_KEY, startEmpty } from '../logic/store';
 import { defaultStore } from '../logic/storageRuntime';
+import { deviceKeyVault } from '../logic/deviceKeyRuntime';
 import { readBool, type KeyValueStore } from '../logic/storage';
 
 /** The values that are sealed. The dataset is the only thing worth sealing today;
@@ -43,7 +44,7 @@ const LOCK_AFTER_MS: Record<string, number> = {
   Never: Number.POSITIVE_INFINITY,
 };
 
-export type LockStatus = 'locked' | 'unlocked';
+export type LockStatus = 'opening' | 'locked' | 'unlocked';
 
 export interface Security {
   status: LockStatus;
@@ -74,6 +75,7 @@ export interface Security {
 }
 
 const Ctx = createContext<Security | null>(null);
+
 /** The secure store itself, shared with providers that sit above `AppProvider`. */
 const SecureStoreCtx = createContext<SecureStore | null>(null);
 
@@ -86,11 +88,17 @@ function readAutoLock(kv: KeyValueStore): number {
 
 export function SecurityProvider({ children }: { children: React.ReactNode }) {
   const inner = useMemo(() => defaultStore(), []);
-  const secure: SecureStore = useMemo(() => secureStore(inner, SEALED), [inner]);
-
-  const [status, setStatus] = useState<LockStatus>(() =>
-    secure.hasVault() ? 'locked' : 'unlocked',
+  const secure: SecureStore = useMemo(
+    () => secureStore(inner, SEALED, deviceKeyVault),
+    [inner],
   );
+
+  const [status, setStatus] = useState<LockStatus>(() => {
+    if (secure.hasVault()) return 'locked';
+    // A device with a keystore opens (or creates) its key before anything is
+    // read. Everything else — the web, a phone with no keystore — is open.
+    return secure.hasDeviceKey() ? 'opening' : 'unlocked';
+  });
   const [enabled, setEnabled] = useState(() => secure.hasVault());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -130,7 +138,14 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     // valid empty ledger, which is the same state as a fresh install.
     inner.remove(VAULT_KEY);
     secure.lock();
+    // The empty ledger is written raw, then re-sealed under a **new** device key:
+    // the old key is erased from the keystore, so a wipe leaves nothing behind
+    // that could open the previous ciphertext. Written raw first on purpose —
+    // writing it *through* the secure store would seal it under the old key,
+    // which the very next line throws away, and the app would come back with a
+    // ledger nothing could open.
     startEmpty(inner);
+    if (secure.hasDeviceKey()) void secure.rekey();
     // The log records what the previous session did, including the failures that
     // led here. An erase that left it behind would keep a trace of the ledger it
     // just destroyed.
@@ -155,7 +170,11 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
   }, [inner, lock]);
 
   useEffect(() => {
-    if (status !== 'unlocked' || !secure.hasVault()) return;
+    // Runs whenever anything is sealed — a passphrase *or* the device key — so
+    // a save in flight still lands when the app goes to the background. `lock`
+    // itself is a no-op without a passphrase, which is right: a device key is
+    // not something the user can be asked to re-enter.
+    if (status !== 'unlocked' || !secure.isSealing()) return;
     armIdle();
     const sub = RNAppState.addEventListener('change', (next) => {
       if (next === 'background' || next === 'inactive') {
@@ -171,6 +190,33 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       if (idleTimer.current) clearTimeout(idleTimer.current);
     };
   }, [status, secure, armIdle, lock]);
+
+  /* Open the keystore, or make a key on the first run after this was built.
+
+     This is what makes encryption the default: nothing asks the user, and a
+     ledger that was stored in the clear is sealed the first time the app opens
+     with a keystore available. A failure is not a reason to show the sample data
+     — that would look exactly like "my records are gone" — so it is reported and
+     the app stays shut. */
+  useEffect(() => {
+    if (status !== 'opening') return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const opened = await secure.openDevice();
+        if (!opened) await secure.enableDevice();
+        if (!cancelled) setStatus('unlocked');
+      } catch (e) {
+        if (cancelled) return;
+        setError(e instanceof Error ? e.message : 'Your data could not be opened on this device.');
+        // Stay in `opening`: the gate shows the message and the ledger is never
+        // read, so a damaged store cannot be mistaken for a fresh install.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [status, secure]);
 
   const setup = useCallback(
     async (passphrase: string) => {
