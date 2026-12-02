@@ -1370,6 +1370,27 @@ These have all bitten. Each cost real debugging time.
   needed 64px gutters to clear it. Those gutters and the notch are gone: floating
   it clear means no tab can ever be covered, at any button size, so there is
   nothing to re-measure. **Do not reintroduce a notch or a tab gutter.**
+- **The phone's status bar is drawn *over* the app, so nothing may sit in its
+  band.** Android runs edge to edge: the window extends behind the status bar, and
+  the phone paints the clock, the battery and every app's notification icons on
+  top of whatever is in the first ~24–40px. The app bar's top gap was a constant
+  (`paddingTop: Platform.OS === 'web' ? 10 : 22`) — right on exactly the phone it
+  was tuned on, and wrong on a taller bar or one with a camera cut-out beside it,
+  where those icons landed on the title. It was reported as "social media icons on
+  top of the top bar" and the person who built it could not reproduce it, because
+  the icons are the *reporter's* notifications. `AppBar` reads
+  `useSafeAreaInsets().top` now and onboarding's `Page` takes the same inset; a
+  constant here is the bug. The bottom inset was always handled this way for the
+  tab bar — the top never was.
+- **The status bar icons' colour follows the app's theme, not the build's.**
+  `app.json`'s `userInterfaceStyle: "dark"` fixes it at build time, so white icons
+  sat invisible on the light theme's bar and, on the dark one, read as part of the
+  app bar. `ThemeProvider` renders
+  `<StatusBar barStyle={resolved === 'dark' ? 'light-content' : 'dark-content'} />`
+  from the resolved theme, so the lock screen gets it too. Do not set
+  `backgroundColor` — Android 15 ignores it. Measured by simulating a 32px inset
+  in the web build: the app bar title moved 54 → 86px, onboarding's welcome title
+  162 → 194px, and nothing else shifted.
 - **Font inheritance.** React Native has no font inheritance; the prototype sets
   Satoshi once on `body` and everything inherits. In RN, text with no explicit
   `fontFamily` falls back to the system face — which rendered half the app in Times

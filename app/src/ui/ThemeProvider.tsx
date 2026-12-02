@@ -10,7 +10,7 @@
    and dark are one tap away in Settings. */
 
 import React, { createContext, useContext, useMemo, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { StatusBar, useColorScheme } from 'react-native';
 
 import { dark, light, type Palette, type ThemeName } from './theme';
 import { readChoice, type KeyValueStore } from '../logic/storage';
@@ -67,7 +67,21 @@ export function ThemeProvider({
     [name, resolved],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  /* The phone draws its own status bar — the clock, the battery, and every app's
+     notification icons — over ours, so its icons have to be told which colour to
+     be. Left to the build's `userInterfaceStyle`, they were white: invisible on
+     the light theme and, on the dark one, sitting on top of the app bar's title
+     looking like part of the app. The app's theme decides, and it is set here
+     because this is the one place that knows the resolved theme — the lock screen
+     is inside this provider too, so it is right there before anything else
+     renders. `backgroundColor` is deliberately not set: Android 15 runs edge to
+     edge and ignores it, so the app's own background is what shows through. */
+  return (
+    <Ctx.Provider value={value}>
+      <StatusBar barStyle={resolved === 'dark' ? 'light-content' : 'dark-content'} />
+      {children}
+    </Ctx.Provider>
+  );
 }
 
 export function useTheme(): ThemeCtx {

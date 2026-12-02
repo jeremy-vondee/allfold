@@ -35,9 +35,16 @@ export function AppBar({
   const { palette: p } = useTheme();
   const { hidden, toggleHidden } = useApp();
   const nav = useNav();
+  /* Android runs edge to edge, so the phone's status bar — clock, battery, and
+     every app's notification icons — is drawn over this bar rather than above
+     it. The top gap used to be a constant guess, which is only ever right on the
+     one phone it was tuned on: on a taller bar, or one with a camera cut-out
+     beside it, those icons landed on the title and read as part of the app. The
+     real inset is measured instead, so the bar always starts below them. */
+  const top = useSafeAreaInsets().top;
 
   return (
-    <View style={s.appbar}>
+    <View style={[s.appbar, { paddingTop: top + (Platform.OS === 'web' ? 10 : 8) }]}>
       {back ? (
         <Pressable
           onPress={nav.back}
@@ -195,7 +202,9 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: metric.pad,
-    paddingTop: Platform.OS === 'web' ? 10 : 22,
+    /* No `paddingTop`: it is the device's top inset plus a little air, set at
+       render — see the note in `AppBar`. A constant here is the bug that put the
+       phone's status-bar icons on the title. */
     paddingBottom: 14,
   },
   appbarMain: { flex: 1, minWidth: 0 },
