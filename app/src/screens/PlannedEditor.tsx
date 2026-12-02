@@ -106,7 +106,7 @@ export function PlannedEditor({ id }: { id?: string }) {
         <TextField
           value={amount}
           onChangeText={setAmount}
-          keyboardType="decimal-pad"
+          money={currency}
           placeholder="0.00"
           invalid={Boolean(errorFor(error, 'amount'))}
         />
