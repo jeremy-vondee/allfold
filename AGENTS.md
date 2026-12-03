@@ -935,6 +935,18 @@ These have all bitten. Each cost real debugging time.
   `placeholder="0.00"` is added without a `money` prop.
 - **Decimals are per currency.** 32 currencies use none (JPY, KRW, VND). `fmt`
   reads the count from ICU data; a fixed 2 renders "¥52,000.00", which is wrong.
+- **An explicit `.ts` in an import defeats the platform split.** Metro resolves
+  `./random` to `random.native.ts` on a device, but `./random.ts` pins it to the
+  web file — so the `.native.ts` written for Hermes **never ran**, and a phone
+  said "This device cannot make secure random numbers, so your data cannot be
+  encrypted" while the pure-JS AES-GCM fallback that needed those bytes sat
+  there working. The tests import `src/logic/*.ts` by extension (Node needs it),
+  so a module a test touches **cannot** be split: install the platform
+  difference at the entry point instead (`src/polyfills.native.ts`, imported
+  first from `index.js`), which no import path can bypass. `random.native.ts`
+  is deleted; `tests/cryptoPolyfill.test.mjs` pins the wiring and the order.
+  Check a split actually loads before believing in it — the web preview cannot
+  show a `.native.ts` file that is never resolved.
 - **Hermes lacks `Intl.DisplayNames`.** Never resolve currency names at runtime on
   device. The generated table exists for this reason.
 - **Symbol spacing.** Glyph symbols sit tight ("$950.00"); letter-like symbols need
@@ -2178,6 +2190,25 @@ Consequences built to:
   holdings priced live", and `HoldingScreen` has a third state — "Your price — no
   quote for this symbol" — between live and feed-off. Saying "live feed not
   connected" while the feed is connected and working is a lie the user catches.
+- **A live feed is paced by the poller, not by its age.** A Yahoo batch is the
+  exchange's own last trade, so it is polled every second (`QUOTES_LIVE_TTL_MS`
+  = `QUOTES_POLL_MS` = 1000); Twelve Data's delayed free tier keeps
+  `QUOTES_TTL_MS` (5 min). `wantsRefresh` returns **true** for a Yahoo batch
+  rather than comparing its age, because a 1s tick against a 1s TTL skips every
+  other tick — the measured cadence was 2000ms until that gate was removed. The
+  timer is the throttle, and two guards keep a second's cadence honest: one
+  request in flight at a time (`quotesBusy`), and consecutive failures backing
+  off 5s → 15s → 60s, so a rate limit costs a minute rather than the day's
+  quota. One request per poll, not one per symbol — the proxy takes the whole
+  batch in a single call. Worth knowing before raising the cadence again: one
+  request a second is 86,400 a day against Cloudflare's 100,000 free ceiling.
+- **A holding's subtitle is its ticker and its venue, and nothing else.**
+  `holdingSubtitle` (`logic/instrumentFields.ts`) gives `CSH2 · LSE`; the kind
+  and the currency are already the name above and the figure below, and
+  `MONEY MARKET · LSE · GBP` left out the one identifier the user uses. A fund
+  or a fixed-term investment has no ticker, so it keeps its kind and currency.
+  The rule lives in `logic/`, not the screen, and `tests/instrumentFields.test.mjs`
+  sweeps every tickered kind.
 - **The feed tracks on its own, and a failure is not an empty wait.** `AppState`
   re-polls on a timer at `QUOTES_TTL_MS` and again whenever the app returns to
   the foreground (a phone locked for an hour must not show an hour-old price as
