@@ -31,6 +31,7 @@ import {
 } from '../logic/term';
 import { accruedInterest, dailyInterest, recordRateChange, type InterestPlan } from '../logic/interest';
 import { QUOTED_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, kindTitleCase, unitNoun } from '../logic/instrumentFields';
+import { KIND_LABELS } from '../logic/instrumentFields';
 import { useTheme } from '../ui/ThemeProvider';
 import { errorFor } from '../logic/fieldError';
 import {
@@ -69,15 +70,7 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
     The labels are the plain names a person uses; the values are the stored kinds.
     "Fund" is stored, shown as "Mutual fund", so the wording can change without a
     migration of every saved holding. */
-export const KIND_LABELS: Record<HoldingKind, string> = {
-  Stock: 'Stock',
-  ETF: 'ETF',
-  Fund: 'Mutual fund',
-  'Money market': 'Money market',
-  Crypto: 'Crypto',
-  'Fixed deposit': 'Fixed deposit',
-  'Treasury bill': 'Treasury bill',
-};
+export { KIND_LABELS };
 
 /** How an auto-post frequency reads in a sentence: "added daily", "added
     monthly". One place, so the fixed-term editor and the income editor say the

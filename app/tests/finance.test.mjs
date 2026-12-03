@@ -1192,6 +1192,19 @@ test('holdingsByKind groups by kind, largest group first, with no empty group', 
   }
 });
 
+test('a fund is named "Mutual fund" in the donut and the list heading', () => {
+  // One map names a kind, so the picker and the chart cannot disagree — the
+  // donut used to say "Fund" while the picker said "Mutual fund".
+  const withFund = {
+    ...data,
+    holdings: [{ id: 'h_f', accountId: data.accounts[0].id, kind: 'Fund', symbol: 'F', name: 'Fund', qty: 1, avg: 100, price: 100, currency: data.accounts[0].currency }],
+  };
+  const slice = allocationByKind(withFund, {}).find((a) => a.name === 'Mutual fund');
+  assert.ok(slice, 'the donut slice is named Mutual fund');
+  const group = holdingsByKind(withFund).find((g) => g.kind === 'Fund');
+  assert.equal(group?.label, 'Mutual fund');
+});
+
 test('excluding a holding does not move its group', () => {
   // The toggle used to change the figure the list was sorted by, so a group
   // jumped out from under the finger that tapped the row inside it. The order

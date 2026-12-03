@@ -22,6 +22,26 @@ import { venueLabel } from './exchanges.ts';
 import { isIncomeKind } from './interest.ts';
 import { isTermKind } from './term.ts';
 
+/** How each kind is named in the UI. **One map.** The picker, the allocation
+    donut's slice, the holdings list heading and the catalogue subtitle all read
+    it, so a fund is "Mutual fund" everywhere — it used to be "Mutual fund" in
+    the picker and "Fund" in the donut, which reads as two different things. */
+export const KIND_LABELS: Record<HoldingKind, string> = {
+  Stock: 'Stock',
+  ETF: 'ETF',
+  Fund: 'Mutual fund',
+  'Money market': 'Money market',
+  Crypto: 'Crypto',
+  'Fixed deposit': 'Fixed deposit',
+  'Treasury bill': 'Treasury bill',
+};
+
+/** The label for a kind, or the string itself when it is not one (a cash slice,
+    for instance). */
+export function kindLabel(kind: HoldingKind | string): string {
+  return KIND_LABELS[kind as HoldingKind] ?? kind;
+}
+
 /** The kinds with an industry sector to record: the equity instruments. A share
     is the obvious one; an ETF and a fund are baskets of shares, and the demo
     files them under a sector ("Diversified"). A coin and a money-market line are

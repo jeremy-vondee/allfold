@@ -26,7 +26,7 @@ import { Text } from '../ui/Text';
 /** Instrument-kind colours for a wallet's investment pie, matching the Invest
     screen so a kind is the same colour wherever it appears. */
 const INVEST_KIND_COLORS: Record<string, string> = {
-  Stock: '#2f6bff', ETF: '#00c805', Fund: '#7b5cff',
+  Stock: '#2f6bff', ETF: '#00c805', 'Mutual fund': '#7b5cff',
   'Money market': '#00b8d9', Crypto: '#f5a524', Bond: '#e5484d',
 };
 

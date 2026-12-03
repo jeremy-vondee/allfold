@@ -390,7 +390,7 @@ export function InvestScreen() {
         groups.map((g) => (
           <View key={g.kind} style={s.group}>
             <SectionHead
-              title={g.kind.toUpperCase()}
+              title={g.label.toUpperCase()}
               level={3}
               meta={figure(g.value, app.displayCurrency, ROW_ROOM)}
             />

@@ -13,6 +13,7 @@ import type {
   Holding, Invoice, InvoiceDirection, LedgerTotals, PeriodRange, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { conv } from './money.ts';
+import { kindLabel } from './instrumentFields.ts';
 import type { Rates } from './rates.ts';
 import { dayChange, dayChangePct, priceOf, type Priced, type Quotes } from './quotes.ts';
 import { pieSlices, type Slice } from './pie.ts';
@@ -326,7 +327,10 @@ export interface AllocationSlice {
     in it is excluded. A holding is never dropped: every one lands in the group
     for its kind. */
 export interface HoldingGroup {
+  /** The stored kind — what the group *is*, for callers that compare. */
   kind: string;
+  /** How that kind is named on screen ("Mutual fund", not "Fund"). */
+  label: string;
   holdings: Holding[];
   /** The group's total, in the display currency — the counted holdings only, so
       the heading agrees with the hero above it. */
@@ -355,6 +359,7 @@ export function holdingsByKind(data: FinanceData): HoldingGroup[] {
   return [...acc.entries()]
     .map(([kind, holdings]) => ({
       kind,
+      label: kindLabel(kind),
       holdings,
       value: holdings.filter((h) => counted.has(h.id)).reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
       sortValue: holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
@@ -376,7 +381,7 @@ export function allocationByKind(data: FinanceData, colors: Record<string, strin
   }
   return Object.entries(acc)
     .sort((a, b) => b[1] - a[1])
-    .map(([name, value]) => ({ name, value, color: colors[name] ?? '#98a2b3' }));
+    .map(([kind, value]) => ({ name: kindLabel(kind), value, color: colors[kind] ?? '#98a2b3' }));
 }
 
 /** The name a holding with no sector falls under. A hand-entered instrument has
@@ -441,7 +446,7 @@ export function walletAllocationByKind(
   return Object.entries(byKind)
     .filter(([, value]) => value !== 0)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-    .map(([name, value]) => ({ name, value: Math.abs(value), color: '#98a2b3' }));
+    .map(([kind, value]) => ({ name: kindLabel(kind), value: Math.abs(value), color: '#98a2b3' }));
 }
 
 /** What a holding is worth now, in its own currency.
