@@ -1093,6 +1093,36 @@ These have all bitten. Each cost real debugging time.
   finger started on (`dragged` is the flag that tells them apart). The sheet no
   longer competes for the gesture at all — its pan is on the header — so there is
   nothing left to skip.
+- **A drum builds only the rows near the band — 300 rows is what "slow" means.**
+  A date picker is three wheels, each three copies of its column: 31 + 12 + 57
+  rows, so **300 rows of `Animated.View` + `Pressable` + `Text`**, every one
+  carrying two interpolations that the JS driver restyles on each frame of a drag.
+  On a desktop browser that is free; on a mid-range Android phone it is the whole
+  feel of the picker. `Wheel` now mounts only
+  `wheelWindow(centre, count, half, WHEEL_WINDOW_PAD)` (`logic/wheel.ts`, tested)
+  — 11 rows a column — and a spacer of `first * rowH` stands in for the skipped
+  rows, so **row `i` still sits at `i * rowH`** and every fade, scale and tap
+  target is unchanged. Measured in the browser at 4× CPU throttle: rows 300 → 33,
+  DOM 1332 → 534, panel mount 434 ms → 150 ms, worst frame in a drag 183 → 33 ms.
+  Three rules:
+  - **The window is additive to the coordinate space, never a re-indexing.** Rows
+    numbered from the window start would move every interpolation and the settle
+    jump with them, and break the copy re-centring.
+  - **The window follows the scroll from the `scroll` listener**, re-computed only
+    when the drum passes its inner edge — a few state updates per drag, not one
+    per frame. `moveDrag` alone is not enough: the settle spring moves the drum
+    with no pointer events.
+  - **The columns' item arrays must be stable.** `DateField` memoises
+    `dayItems`/`yearItems` (`MONTH_ITEMS` is module-level) because a fresh array
+    per render reaches `Wheel` as a new prop, rebuilds its row list and defeats
+    `WheelRow`'s memo — the same class of cost as the row count itself.
+- **A web drag ends on a window `pointerup`, not on the element's.** A mouse drag
+  that travels past the drum's box releases outside it, and
+  react-native-gesture-handler's web path listens on the element, so nothing ended
+  the gesture: the column stayed mid-turn, never settled and never committed the
+  row under the band — a wheel that looks like it has stopped working. The phone
+  is fine (a native pan reports its end wherever the finger is); the web now
+  finishes the drag from the last position the pointer reported (`lastY`).
 - **A wheel rests on an exact row, so "a nudge commits nothing" is the snap, not a
   tolerance.** `wheelSnapIndex` (`logic/wheel.ts`) rounds an offset to a row and
   clamps it to the column's ends; a nudge shorter than half a row lands back on

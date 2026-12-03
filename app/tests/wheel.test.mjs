@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { clampWheelDay, wheelDateAllowed, wheelDays, wheelIndex, wheelSnapIndex, wheelYearSpan, wheelYears } from '../src/logic/wheel.ts';
+import { clampWheelDay, wheelDateAllowed, wheelDays, wheelIndex, wheelSnapIndex, wheelWindow, wheelYearSpan, wheelYears } from '../src/logic/wheel.ts';
 
 test('a month offers exactly the days it holds', () => {
   assert.equal(wheelDays(2026, 0).length, 31, 'January has 31');
@@ -206,4 +206,41 @@ test('the wheel owns its gesture, because a nested scroller could not be turned'
 test('the picker panel has air around the wheels', () => {
   assert.match(formsSource, /padding: 14,\n    gap: 14,/, 'the panel pads its wheels');
   assert.match(formsSource, /wheelRow: \{[^}]*gap: 10/, 'the columns are apart');
+});
+
+test('a drum builds only the rows near the band', () => {
+  // A date picker is three wheels of three copies: 31+12+57 = 100 rows each, 300
+  // in all, every one an Animated.View the JS driver restyles on each frame.
+  // The window is what keeps that off the phone's main thread.
+  assert.deepEqual(wheelWindow(50, 300, 2, 3), { first: 45, last: 55 });
+});
+
+test('the window always holds the row under the band, at either end', () => {
+  for (const centre of [0, 1, 2, 3, 7, 8, 9, 10]) {
+    const { first, last } = wheelWindow(centre, 11, 2, 3);
+    assert.ok(first <= centre && centre <= last, `centre ${centre} is inside ${first}..${last}`);
+    // And the whole visible drum, not just its centre row.
+    assert.ok(first <= Math.max(0, centre - 2), `row ${centre - 2} is mounted`);
+    assert.ok(last >= Math.min(10, centre + 2), `row ${centre + 2} is mounted`);
+  }
+  assert.deepEqual(wheelWindow(0, 11, 2, 3), { first: 0, last: 5 });
+  assert.deepEqual(wheelWindow(10, 11, 2, 3), { first: 5, last: 10 });
+});
+
+test('a column shorter than the window is built whole', () => {
+  // A year column bounded to three years is three rows, not a window of nine.
+  assert.deepEqual(wheelWindow(1, 3, 1, 3), { first: 0, last: 2 });
+  // A centre outside the column is clamped rather than trusted.
+  assert.deepEqual(wheelWindow(-4, 3, 1, 3), { first: 0, last: 2 });
+  assert.deepEqual(wheelWindow(99, 3, 1, 3), { first: 0, last: 2 });
+});
+
+test('a wheel turn keeps its window under the drum as it travels', () => {
+  // Sweep the whole column the way a drag does, one row at a time, and check the
+  // window never loses the row it is resting on.
+  let win = wheelWindow(57, 171, 2, 3);
+  for (let centre = 57; centre < 120; centre++) {
+    if (centre < win.first + 2 || centre > win.last - 2) win = wheelWindow(centre, 171, 2, 3);
+    assert.ok(win.first <= centre && centre <= win.last, `centre ${centre} fell outside ${win.first}..${win.last}`);
+  }
 });
