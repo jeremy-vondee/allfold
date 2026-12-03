@@ -6,7 +6,15 @@ anything it cannot price.
 
 It needs no API key and no account on Yahoo's side. The Cloudflare free tier
 (100,000 requests a day) covers a personal portfolio many times over: one request
-per price refresh, cached for a minute.
+per price refresh, cached for ten seconds.
+
+**The cache is the freshness ceiling.** The app polls once a second, and the
+worker's cache key ignores query parameters, so a longer cache is what a
+one-second poll spends its time reading. Ten seconds is the shortest the fan-out
+allows: this worker fetches Yahoo once *per symbol*, so a miss on a sixteen-
+holding portfolio is sixteen upstream requests — six misses a minute is already
+ninety-six. A one-second cache would be nearly a thousand a minute and Yahoo
+would answer with 429s.
 
 ## Deploy
 
