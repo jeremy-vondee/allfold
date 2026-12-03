@@ -120,11 +120,27 @@ export function isQuoteStale(
   return now - quotes.fetchedAt > ttlMs;
 }
 
-/** How old a quote is, in words, for the UI. */
+/** How old a quote is, in words, for the UI.
+
+    The age that matters is the age of the **price**, not of the request that
+    carried it. The proxy answers a batch from a one-minute cache, so a batch the
+    app fetched a second ago can hold a price a minute old — and calling that
+    "just now" is how a screen looks frozen while the app is polling perfectly.
+    Yahoo stamps each quote with the exchange's own time, so the newest stamp is
+    what is shown; a feed that stamps nothing falls back to the fetch time. */
 export function quoteAgeLabel(quotes: Quotes | null, now: number = Date.now()): string {
   if (!quotes || !quotes.fetchedAt) return 'not connected';
-  const mins = Math.max(0, Math.floor((now - quotes.fetchedAt) / 60000));
-  if (mins < 1) return 'just now';
+  const stamps = Object.values(quotes.bySymbol)
+    .map((q) => q.at)
+    .filter((at) => typeof at === 'number' && at > 0 && at <= now);
+  const at = stamps.length > 0 ? Math.max(...stamps) : quotes.fetchedAt;
+  const secs = Math.max(0, Math.round((now - at) / 1000));
+  // Seconds matter here: the proxy caches a batch for a minute, so a figure
+  // that has not moved is 10-60 seconds old, and "just now" would hide exactly
+  // the thing the user is asking about.
+  if (secs < 5) return 'just now';
+  if (secs < 60) return `${secs}s ago`;
+  const mins = Math.floor(secs / 60);
   if (mins < 60) return `${mins}m ago`;
   const hours = Math.round(mins / 60);
   if (hours < 24) return `${hours}h ago`;

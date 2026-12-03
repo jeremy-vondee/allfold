@@ -28,9 +28,19 @@ const LOGO_CACHE_SECONDS = 7 * 24 * 60 * 60;
 /** Yahoo refuses a request with no user agent, and rate-limits one that looks
     like a scraper. This is honest about what it is. */
 const USER_AGENT = 'Mozilla/5.0 (compatible; AllfoldQuotes/1.0; +https://allfold.app)';
-/** One minute: the app polls every five, so this only ever absorbs the repeat
-    fetches of a screen being reopened. */
-const CACHE_SECONDS = 60;
+/** How long one batch is reused. **This is the ceiling on how fresh a price can
+    look**, because the app's poll cannot see past it: the key ignores every
+    query parameter, so a one-second poll against a sixty-second cache returned
+    the same body sixty times and the screen looked frozen.
+
+    Ten seconds is the compromise the fan-out allows. This worker fetches Yahoo
+    **once per symbol** (Yahoo's chart endpoint is per-symbol), so a miss on a
+    sixteen-holding portfolio is sixteen upstream requests: ten seconds is six
+    misses a minute, ninety-six requests, and that is already close to what Yahoo
+    will take from one edge. A one-second cache would be 960 a minute and would
+    be answered with 429s — which is why the app's own poll is the cheap part and
+    this number is the expensive one. */
+const CACHE_SECONDS = 10;
 /** The most symbols one request may ask for. A portfolio is a handful; this is
     the ceiling that stops a mistyped query fanning out to thousands. */
 const MAX_SYMBOLS = 40;

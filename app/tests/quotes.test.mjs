@@ -179,6 +179,28 @@ test('staleness and age read like the rate ones', () => {
   assert.equal(quoteAgeLabel(old, now), '5m ago');
 });
 
+test('the age shown is the price\'s own, not the request\'s', () => {
+  const now = 10_000_000;
+  const quote = (symbol, at) => ({ symbol, name: symbol, price: 1, currency: 'USD', at, source: 'yahoo' });
+
+  // Fetched a second ago, but the proxy answered from its minute-old cache.
+  const cached = {
+    bySymbol: { AAPL: quote('AAPL', now - 62_000), TSLA: quote('TSLA', now - 58_000) },
+    fetchedAt: now - 1_000,
+    source: 'yahoo',
+  };
+  assert.equal(quoteAgeLabel(cached, now), '58s ago');
+
+  // A stamp newer than the batch is nonsense (a clock skew); ignore it rather
+  // than showing a negative age.
+  const skewed = {
+    bySymbol: { AAPL: quote('AAPL', now + 60_000) },
+    fetchedAt: now - 30_000,
+    source: 'yahoo',
+  };
+  assert.equal(quoteAgeLabel(skewed, now), '30s ago');
+});
+
 /* ---------------- the tracking policy ---------------- */
 
 test('the tracker refreshes only when the batch is no longer current', () => {
