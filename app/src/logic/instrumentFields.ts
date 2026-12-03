@@ -18,6 +18,7 @@
      with nothing real to put in it. */
 
 import type { HoldingKind } from '../types.ts';
+import { venueLabel } from './exchanges.ts';
 import { isIncomeKind } from './interest.ts';
 import { isTermKind } from './term.ts';
 
@@ -139,4 +140,25 @@ export function unitNoun(kind: HoldingKind): string {
     holding screen cannot disagree about how a position is labelled. */
 export function holdingLabel(h: { kind: HoldingKind; symbol: string; name: string }): string {
   return hasSymbol(h.kind) ? h.symbol : h.name;
+}
+
+/** The line under a holding's name on its own screen.
+
+    A quoted instrument reads as **its ticker and the venue it trades on** —
+    `CSH2 · LSE` — because that is how the user identifies it, and the kind and
+    the currency are already answered by the name above and the figure below.
+    Showing `MONEY MARKET · LSE · GBP` there answered three questions nobody
+    asked and left out the one identifier they use.
+
+    A fund or a fixed-term investment is not quoted, so it has no ticker to lead
+    with and keeps its kind and its currency. */
+export function holdingSubtitle(h: {
+  kind: HoldingKind;
+  symbol: string;
+  currency: string;
+  exchange?: string;
+}): string {
+  const venue = venueLabel(h.exchange);
+  if (hasSymbol(h.kind)) return venue ? `${h.symbol} · ${venue}` : h.symbol;
+  return venue ? `${h.kind.toUpperCase()} · ${venue} · ${h.currency}` : `${h.kind.toUpperCase()} · ${h.currency}`;
 }

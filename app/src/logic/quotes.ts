@@ -488,7 +488,13 @@ export async function fetchMarketQuotes(
   const apiKey = (sources.apiKey ?? '').trim();
   const feed = sources.feed ?? 'auto';
 
-  if (proxy && feed !== 'twelvedata') {
+  /* Yahoo runs whenever the proxy is there — the proxy is built in, so that is
+     always. The one exception is a user who explicitly chose Twelve Data *and*
+     gave it a key: then their choice is honoured. A stored "twelvedata" with no
+     key is not a choice, it is a dead end, and honouring it left the portfolio
+     with no prices at all and the movers list frozen on the gain since purchase. */
+  const preferTwelve = feed === 'twelvedata' && Boolean(apiKey);
+  if (proxy && !preferTwelve) {
     try {
       const yahoo = await fetchYahooQuotes(wanted, proxy, fetchImpl, onSymbolFailure, now);
       for (const [sym, q] of Object.entries(yahoo.bySymbol)) bySymbol[sym] = q;
