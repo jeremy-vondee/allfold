@@ -1509,6 +1509,9 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               <Field label="Search">
                 <TextField value={q} onChangeText={setQ} placeholder="Symbol or name" autoCapitalize="characters" autoFocus />
               </Field>
+              {/* The search only offers the three venues the app prices; saying
+                  so here is what stops "no results" reading as "broken". */}
+              <Text style={[s.locked, { color: p.text3 }]}>NASDAQ, LSE and XETR. Anything else, enter by hand.</Text>
               {results.length > 0 ? (
                 <Field label={searching ? 'Results · searching the market…' : 'Results'}>
                   <ListPicker

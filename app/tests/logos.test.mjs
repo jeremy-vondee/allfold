@@ -14,11 +14,14 @@ test('a Nasdaq ticker is the bare symbol', () => {
   assert.equal(logoUrl('MSFT'), `${LOGO_HOST}/MSFT.png`);
 });
 
-test('an LSE or XETRA ticker carries the same suffix the price does', () => {
+test('an LSE or XETR ticker carries the same suffix the price does', () => {
   assert.equal(logoUrl('BP', 'LSE'), `${LOGO_HOST}/BP.L.png`);
-  assert.equal(logoUrl('SAP', 'XETRA'), `${LOGO_HOST}/SAP.DE.png`);
+  assert.equal(logoUrl('SAP', 'XETR'), `${LOGO_HOST}/SAP.DE.png`);
   // Lower case in, the same ticker out.
   assert.equal(logoUrl('vod', 'lse'), `${LOGO_HOST}/VOD.L.png`);
+  // The provider's older spelling is the same exchange, so an old holding still
+  // finds its logo.
+  assert.equal(logoUrl('SAP', 'XETRA'), `${LOGO_HOST}/SAP.DE.png`);
 });
 
 test('with a proxy the image comes from the worker, not the logo host', () => {

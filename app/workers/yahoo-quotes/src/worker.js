@@ -152,7 +152,23 @@ export default {
       .map((s) => s.trim().toUpperCase())
       .filter(Boolean);
     if (asked.length === 0) {
-      return json({ error: 'symbols is required, e.g. ?symbols=AAPL,VOD.L' }, env, 400);
+      // Opening the worker's own address in a browser is how a deploy is
+      // checked, and an error there reads as a broken deploy. The root answers
+      // like `/health` and says how to call it; only a request that *asked* for
+      // something malformed is a 400.
+      return json(
+        {
+          ok: true,
+          service: 'allfold-yahoo-quotes',
+          usage: {
+            prices: '?symbols=AAPL,VOD.L,SAP.DE',
+            logo: '/logo?symbol=AAPL',
+            health: '/health',
+          },
+          note: 'Paste this worker\'s address into Allfold › Settings › Live prices › Yahoo proxy.',
+        },
+        env,
+      );
     }
     if (asked.length > MAX_SYMBOLS) {
       return json({ error: `at most ${MAX_SYMBOLS} symbols per request` }, env, 400);

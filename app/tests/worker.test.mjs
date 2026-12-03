@@ -64,9 +64,17 @@ test('the preflight a browser sends before the first fetch is allowed', async ()
   assert.equal(res.headers.get('access-control-allow-origin'), '*');
 });
 
-test('a symbol list is required, and a bad one is refused', async () => {
+test('the bare address answers like health, because that is how a deploy is checked', async () => {
   stubs();
-  assert.equal((await call('/')).status, 400);
+  const res = await call('/');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.match(body.usage.prices, /symbols=/);
+});
+
+test('a malformed request is still refused', async () => {
+  stubs();
   assert.equal((await call('/?symbols=../../etc/passwd')).status, 400);
   // More than the ceiling is a mistyped query, not a portfolio.
   const many = Array.from({ length: 41 }, (_, i) => `S${i}`).join(',');

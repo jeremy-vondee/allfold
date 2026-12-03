@@ -811,6 +811,10 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
             />
           </View>
 
+          <Text style={[s.sub, { color: p.text3, marginBottom: 8 }]}>
+            NASDAQ, LSE and XETR. Anything else, enter by hand.
+          </Text>
+
           <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
             {results.length === 0 ? (
               <Text style={[s.sub, { color: p.text2, paddingVertical: 16 }]}>

@@ -426,7 +426,7 @@ export function SettingsScreen() {
 
         <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Yahoo proxy (primary)</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
-          Yahoo covers the LSE, NASDAQ and XETRA with the exchange's own last trade, but it
+          Yahoo covers NASDAQ, the LSE and XETR with the exchange's own last trade, but it
           cannot be read from a browser. The repo's workers/yahoo-quotes is a free Cloudflare
           Worker that fixes that — deploy it once and paste its URL here.
         </Text>

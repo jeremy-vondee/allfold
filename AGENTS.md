@@ -1899,7 +1899,7 @@ These have all bitten. Each cost real debugging time.
 ### Prices come from Yahoo first, through the app's own proxy
 
 **Yahoo Finance is the primary price feed; Twelve Data is the backup.** Yahoo is
-the exchange's own last trade and covers the **LSE, NASDAQ and XETRA** — the three
+the exchange's own last trade and covers **NASDAQ, the LSE and XETR** — the three
 venues the product owner asked for — but it sends **no CORS header**, so a browser
 cannot read it. `app/workers/yahoo-quotes/` is the fix: a **Cloudflare Worker**
 (free tier, 100,000 requests/day) that fetches Yahoo's chart JSON per symbol, hands
@@ -1908,6 +1908,27 @@ for 60s. The user deploys it once into their own Cloudflare account and pastes t
 URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
 (`allfold.marketProxy`), not a build constant, because it is theirs.
 
+- **There are three venues and one spelling each: `NASDAQ`, `LSE`, `XETR`.** The
+  provider writes `XETRA`, Yahoo writes `GER`, Nasdaq's market tiers come back as
+  `NMS`/`NGM`/`NCM` — all of those are translated in `logic/exchanges.ts`
+  (`venueOf`, `venueLabel`) and nowhere else. `parseSearchResponse` **drops** a
+  result whose venue is not one of the three (a NYSE or Tokyo listing is not
+  offered: the app cannot be relied on to quote it, and a row that cannot be
+  priced is worse than no row), and the search box says so under the field. The
+  catalogue in `data/demo.ts` carries only the three. Two consequences worth
+  keeping:
+  - **`yahooSymbol`'s suffix map stays wide on purpose.** A holding recorded
+    before the list was cut may say `XETRA`, `AMS` or `NYSE`, and it must keep
+    pricing; the three are what a *new* holding can carry, not the only thing
+    that can be read.
+  - **A row shows `venueLabel`, not the stored string**, so an old holding reads
+    `XETR` rather than `XETRA`, and a placeholder like `By hand` reads as no
+    venue at all.
+- **The worker's own address answers like `/health`.** Opening it in a browser is
+  how a deploy gets checked, and `{"error":"symbols is required"}` there reads as
+  a broken deploy — it was reported as one. The root now returns `ok: true` with
+  a `usage` block naming the three routes; only a request that *asks* for
+  something malformed is a 400.
 - **The worker's entry is `src/worker.js`, not `src/index.js`.** The repo already
   has an app entry of that name (`app/index.js`, which imports `react-native`,
   `expo` and `react`), and pasting *that* into the Cloudflare dashboard produces
@@ -1925,7 +1946,7 @@ URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
   the division is rounded to six places because `578.8 / 100` is
   `5.788000000000001` and that noise travels into every converted total.
 - **A ticker is not an instrument, so the exchange decides the suffix.**
-  `yahooSymbol('VOD', 'LSE')` is `VOD.L`, `('SAP','XETRA')` is `SAP.DE`, and a
+  `yahooSymbol('VOD', 'LSE')` is `VOD.L`, `('SAP','XETR')` is `SAP.DE`, and a
   NASDAQ or NYSE ticker is bare. `Holding.exchange` is what makes this possible,
   which is why the quote key now includes it: the same ticker on another venue is
   another instrument and must re-fetch. A venue with no suffix in the map is left
@@ -1953,7 +1974,7 @@ URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
   row's logo and its quote can never be different companies — `BP` → `BP.L` →
   the London mark. Two hosts, one function: the worker's `/logo?symbol=` when the
   user has deployed one, and Financial Modeling Prep's keyless image endpoint
-  (`image-stock/{ticker}.png`, CORS `*`, and it answers the LSE and XETRA
+  (`image-stock/{ticker}.png`, CORS `*`, and it answers the LSE and XETR
   suffixes) when they have not. Through the worker is the better path for privacy
   — one host sees the portfolio — but a logo is decoration, so it must never be a
   prerequisite for prices.
@@ -1969,7 +1990,7 @@ URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
 Verified live (2026-12-02) end to end — worker → Yahoo → parser → app — with the
 demo ledger and a local worker: `12 of 16 holdings priced live · yahoo`, NASDAQ in
 USD (`AAPL 351.24`), the LSE in GBP from pence (`BP 5.788`, `HSBA 13.026`,
-`VOD 1.0835`, `VUSA 107.878`, `VWRL 136.87`), XETRA in EUR (`SAP 187.98`), and no
+`VOD 1.0835`, `VUSA 107.878`, `VWRL 136.87`), XETR in EUR (`SAP 187.98`), and no
 console errors. `tests/yahooQuotes.test.mjs` pins all of it.
 
 ### Investments and market data (Phase 7–8)

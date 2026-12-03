@@ -30,6 +30,7 @@
 
 import type { CurrencyCode, HoldingKind, Instrument } from '../types.ts';
 import { fetchYahooQuotes, type QuoteTarget } from './yahooQuotes.ts';
+import { venueOf } from './exchanges.ts';
 
 /** A price for one symbol, as the provider reported it. */
 export interface Quote {
@@ -273,12 +274,16 @@ export function parseSearchResponse(json: unknown): Instrument[] {
   for (const row of d.data) {
     const symbol = (row.symbol || '').trim().toUpperCase();
     const name = (row.instrument_name || '').trim();
-    const exchange = (row.exchange || '').trim();
     if (!symbol || !name) continue;
-    // The same symbol is listed on several exchanges. Keyed on symbol+exchange
-    // so a genuinely different listing survives, but a duplicate of the same
-    // one does not pad the list.
-    const key = `${symbol}:${exchange}`;
+    // Only the three venues the app covers are offered, and under one spelling
+    // each (XETRA arrives from the provider; the app stores XETR). A listing on
+    // another exchange is not shown at all: its quote is not one the app can be
+    // relied on to fetch, and a row that cannot be priced is worse than no row.
+    const venue = venueOf(row.exchange);
+    if (!venue) continue;
+    // The same symbol is listed on several exchanges. Keyed on symbol+venue so a
+    // genuinely different listing survives, but a duplicate does not pad the list.
+    const key = `${symbol}:${venue}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({
@@ -286,7 +291,7 @@ export function parseSearchResponse(json: unknown): Instrument[] {
       name,
       kind: kindFor(row.instrument_type),
       currency: (row.currency || 'USD').toUpperCase(),
-      exchange: exchange || '—',
+      exchange: venue,
     });
   }
   return out;
