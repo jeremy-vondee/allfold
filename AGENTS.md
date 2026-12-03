@@ -378,8 +378,10 @@ From `app/`, with `EXPO_TOKEN` set:
 
 ## Verified research (do not redo)
 
-- **Yahoo Finance blocks browser requests** — no CORS headers. Cannot be used from
-  a PWA.
+- **Yahoo Finance blocks browser requests** — no CORS headers, so it cannot be
+  read from a PWA directly. Answered by `app/workers/yahoo-quotes/`: a Cloudflare
+  Worker the user deploys, which is now the primary quote feed (see "Prices come
+  from Yahoo first" above).
 - **Free data sources that DO work from a browser** (verified
   `access-control-allow-origin: *`): Twelve Data (800/day, 8/min, free key),
   Finnhub (60/min, free key), CoinGecko (crypto, no key), Frankfurter (ECB FX, no
@@ -1936,6 +1938,76 @@ These have all bitten. Each cost real debugging time.
 - **A gradient id must be unique per chart instance.** SVG ids are
   document-global, so two charts on one screen would otherwise share the first
   one's fill — green where the second is falling. `React.useId()` per component.
+
+### Prices come from Yahoo first, through the app's own proxy
+
+**Yahoo Finance is the primary price feed; Twelve Data is the backup.** Yahoo is
+the exchange's own last trade and covers the **LSE, NASDAQ and XETRA** — the three
+venues the product owner asked for — but it sends **no CORS header**, so a browser
+cannot read it. `app/workers/yahoo-quotes/` is the fix: a **Cloudflare Worker**
+(free tier, 100,000 requests/day) that fetches Yahoo's chart JSON per symbol, hands
+the bodies back untouched with `access-control-allow-origin`, and caches the answer
+for 60s. The user deploys it once into their own Cloudflare account and pastes the
+URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
+(`allfold.marketProxy`), not a build constant, because it is theirs.
+
+- **The worker parses nothing.** One parser lives in `logic/yahooQuotes.ts`
+  (`parseYahooChart`, tested against payloads captured from all three venues) and
+  the worker returns Yahoo's own body. A second parser would be a second thing to
+  keep right — including the pence rule below.
+- **London quotes in pence.** Yahoo answers `VOD.L` with `currency: "GBp"` and
+  `regularMarketPrice: 108.45` — 108.45 *pence*. Read as pounds, every LSE holding
+  is worth a hundred times too much. `yahooCurrency` divides a lowercase-tailed
+  code by 100 and reports the major (`GBp → GBP`, `ZAc → ZAR`, `ILA → ILS`), and
+  the division is rounded to six places because `578.8 / 100` is
+  `5.788000000000001` and that noise travels into every converted total.
+- **A ticker is not an instrument, so the exchange decides the suffix.**
+  `yahooSymbol('VOD', 'LSE')` is `VOD.L`, `('SAP','XETRA')` is `SAP.DE`, and a
+  NASDAQ or NYSE ticker is bare. `Holding.exchange` is what makes this possible,
+  which is why the quote key now includes it: the same ticker on another venue is
+  another instrument and must re-fetch. A venue with no suffix in the map is left
+  bare rather than guessed — a wrong suffix prices a different company, and the
+  live check showed exactly that: bare `BP` answers the **NYSE** line in USD,
+  `BP.L` the LSE line in pence.
+- **The fallback is per symbol, not per batch.** `fetchMarketQuotes`
+  (`logic/quotes.ts`) tries Yahoo for the portfolio, then asks Twelve Data only for
+  what came back unpriced — a symbol Yahoo does not know, or the proxy being down.
+  One ticker failing must not cost the other twelve their quote. `Quotes.source`
+  reads `yahoo`, `twelvedata` or `yahoo+twelvedata`, and Settings shows it.
+- **The user picks the feed, in Settings, and the choice is enforced.** `Prices
+  from` offers **Both** (the default: Yahoo first, Twelve Data for whatever it
+  cannot price), **Yahoo** and **Twelve Data**. `MarketFeed` is the type and
+  `fetchMarketQuotes` honours it in both directions — `yahoo` never calls the
+  backup even for a ticker it cannot price, and `twelvedata` never touches the
+  proxy even when one is configured. `feedConfigured` decides whether the app has
+  a usable feed at all, so a pinned feed with its own field blank reads "No feed
+  yet" instead of fetching into a refusal.
+- **Dividends still need the key.** Yahoo's chart body carries no dividend
+  calendar, so `dividendsEnabled` is the key alone even when the proxy prices
+  everything.
+- **A row shows the company's logo, not only its initials.** `logic/logos.ts`
+  builds the URL from the **same ticker the price uses** (`yahooSymbol`), so a
+  row's logo and its quote can never be different companies — `BP` → `BP.L` →
+  the London mark. Two hosts, one function: the worker's `/logo?symbol=` when the
+  user has deployed one, and Financial Modeling Prep's keyless image endpoint
+  (`image-stock/{ticker}.png`, CORS `*`, and it answers the LSE and XETRA
+  suffixes) when they have not. Through the worker is the better path for privacy
+  — one host sees the portfolio — but a logo is decoration, so it must never be a
+  prerequisite for prices.
+  - **The monogram stays until the image actually loads, then goes.** Drawn
+    underneath, a transparent logo laid over its own initials read as a smear
+    (Vanguard's wordmark over "Vangu"). `onLoad` hides it; `onError` keeps it and
+    stops retrying, so a fund with no logo is a tidy monogram rather than a hole.
+  - The worker's `/logo` route caches for a week and answers **404** for a symbol
+    the host does not know, which is the app's cue to keep the monogram.
+- **Known limit, unchanged:** `Quotes.bySymbol` is keyed by ticker, so a portfolio
+  holding both `BP` listings resolves to one of them. The request asks for both.
+
+Verified live (2026-12-02) end to end — worker → Yahoo → parser → app — with the
+demo ledger and a local worker: `12 of 16 holdings priced live · yahoo`, NASDAQ in
+USD (`AAPL 351.24`), the LSE in GBP from pence (`BP 5.788`, `HSBA 13.026`,
+`VOD 1.0835`, `VUSA 107.878`, `VWRL 136.87`), XETRA in EUR (`SAP 187.98`), and no
+console errors. `tests/yahooQuotes.test.mjs` pins all of it.
 
 ### Investments and market data (Phase 7–8)
 

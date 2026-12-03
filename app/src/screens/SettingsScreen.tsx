@@ -21,7 +21,7 @@ import { useState } from 'react';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
-import { Button, ListPicker, Notice, TextField } from '../ui/forms';
+import { Button, Choice, ListPicker, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useSecureStore, useSecurity } from '../state/Security';
 import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
@@ -31,7 +31,7 @@ import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
 import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
-import { DELAY_NOTE } from '../logic/quotes';
+import { DELAY_NOTE, type MarketFeed } from '../logic/quotes';
 import { APP_VERSION } from '../data/build';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 
@@ -403,13 +403,45 @@ export function SettingsScreen() {
         <Text style={[s.title, { color: p.text }]}>Market prices are always on</Text>
         <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
           Allfold tracks the stocks, ETFs and crypto you hold. There is nothing to switch
-          on — it needs a key, and it sends your symbols to a market-data provider.
+          on — it needs a price feed, and it sends your symbols to one.
         </Text>
 
-        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Twelve Data API key</Text>
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Prices from</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
-          A free key from twelvedata.com. It is stored on this device only and sent only to
-          Twelve Data — the app has no server, so it cannot hide one for you.
+          {app.settings.marketFeed === 'yahoo'
+            ? 'Yahoo only. A ticker it does not cover keeps the price you entered.'
+            : app.settings.marketFeed === 'twelvedata'
+              ? 'Twelve Data only. It needs the key below.'
+              : 'Yahoo first, and anything it cannot price — a ticker it does not know, or the proxy being down — is asked of Twelve Data instead.'}
+        </Text>
+        <Choice
+          options={[
+            { value: 'auto', label: 'Both' },
+            { value: 'yahoo', label: 'Yahoo' },
+            { value: 'twelvedata', label: 'Twelve Data' },
+          ]}
+          value={app.settings.marketFeed}
+          onChange={(v) => app.setSetting('marketFeed', v as MarketFeed)}
+        />
+
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Yahoo proxy (primary)</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          Yahoo covers the LSE, NASDAQ and XETRA with the exchange's own last trade, but it
+          cannot be read from a browser. The repo's workers/yahoo-quotes is a free Cloudflare
+          Worker that fixes that — deploy it once and paste its URL here.
+        </Text>
+        <TextField
+          value={app.settings.marketProxy}
+          onChangeText={(v) => app.setSetting('marketProxy', v)}
+          placeholder="https://allfold-yahoo-quotes.…workers.dev"
+          autoCapitalize="none"
+        />
+
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Twelve Data API key (backup)</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          A free key from twelvedata.com, used for anything Yahoo cannot price and for the
+          dividend calendar. Stored on this device only and sent only to Twelve Data — the
+          app has no server, so it cannot hide one for you.
         </Text>
         <TextField
           value={app.settings.quoteKey}
@@ -424,8 +456,8 @@ export function SettingsScreen() {
             <Text style={[s.sub, { color: p.text2 }]}>
               {app.quotesError
                 ? app.quotesError
-                : !app.settings.quoteKey.trim()
-                  ? 'No key yet — prices are the ones you entered'
+                : !app.quotesEnabled
+                  ? 'No feed yet — prices are the ones you entered'
                   : app.loadingQuotes
                     ? 'Fetching…'
                     : app.quotesAreStale
@@ -444,8 +476,8 @@ export function SettingsScreen() {
 
         <Text style={[s.note, { color: p.text3 }]}>
           {DELAY_NOTE} The delay varies by exchange, which is why this screen says "live
-          prices", never "live". The provider sits behind one swappable module, so changing it
-          later is one file, not a rewrite.
+          prices", never "live". Yahoo is tried first and Twelve Data fills in whatever it
+          cannot price; both sit behind one swappable module.
         </Text>
       </Card>
 

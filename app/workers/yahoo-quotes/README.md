@@ -1,0 +1,82 @@
+# Allfold — Yahoo quotes proxy
+
+A Cloudflare Worker that fetches Yahoo Finance's quote JSON and adds the CORS
+header a browser needs. Allfold calls it first and falls back to Twelve Data for
+anything it cannot price.
+
+It needs no API key and no account on Yahoo's side. The Cloudflare free tier
+(100,000 requests a day) covers a personal portfolio many times over: one request
+per price refresh, cached for a minute.
+
+## Deploy
+
+You need a free Cloudflare account. From this folder:
+
+```sh
+npx wrangler login      # opens the browser once
+npx wrangler deploy     # prints the worker's URL
+```
+
+It prints something like:
+
+    https://allfold-yahoo-quotes.<your-subdomain>.workers.dev
+
+Paste that URL into the app: **Settings › Live prices › Yahoo proxy**.
+
+## The five-minute route, with no terminal
+
+The dashboard does the same deploy without installing anything.
+
+1. Create a free account at **dash.cloudflare.com** — an email and a password, no
+   card, and the Workers free tier is 100,000 requests a day.
+2. **Workers & Pages → Create → Worker → Start with Hello World.** The starter
+   name does not matter; call it `allfold-yahoo-quotes`.
+3. **Edit code**, select everything in the editor, delete it, paste the whole of
+   `src/index.js` from this folder, then **Deploy**.
+4. The page shows the address:
+   `https://allfold-yahoo-quotes.<your-subdomain>.workers.dev`. Open
+   `<address>/health` in a browser — `{"ok":true,"service":…}` means it is live.
+
+Then paste that address into the app: **Settings › Live prices › Yahoo proxy**,
+and leave **Prices from** on **Both**.
+
+What the dashboard cannot do is keep the worker in step with this repo: if
+`src/index.js` changes here, paste it again.
+
+## Deploying without a browser login
+
+`wrangler login` opens a browser and waits for the callback on
+`localhost:8976`, so it only works where the browser and the terminal are the
+same machine. Anywhere else — a container, a remote shell — use an API token:
+
+1. Cloudflare dashboard → **My Profile → API Tokens → Create Token → Edit
+   Cloudflare Workers** template → copy it.
+2. `CLOUDFLARE_API_TOKEN=… npx wrangler deploy` from this folder.
+
+That token can deploy to your account, so treat it as a password: keep it in a
+secret store, not in a file in the repo.
+
+## Check it
+
+```sh
+curl "https://allfold-yahoo-quotes.<your-subdomain>.workers.dev/?symbols=AAPL,VOD.L,SAP.DE"
+```
+
+The answer is `{ results: { "AAPL": …, "VOD.L": … }, errors: {}, fetchedAt: … }`
+— Yahoo's own bodies, untouched. The app parses them.
+
+## Local development
+
+```sh
+npx wrangler dev        # serves on http://localhost:8787
+curl "http://localhost:8787/?symbols=AAPL"
+```
+
+## Notes
+
+- `ALLOW_ORIGIN` in `wrangler.toml` restricts callers. Unset means `*`, which is
+  what the app needs when it is served from another host.
+- The worker never parses a price. The one parser lives in the app
+  (`app/src/logic/yahooQuotes.ts`) so there is only one place to be right.
+- Yahoo rate-limits bursts. The worker retries once on 429, and the app polls
+  every five minutes.

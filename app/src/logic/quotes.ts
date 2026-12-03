@@ -29,6 +29,7 @@
    to prevent, and it is not repeated here. */
 
 import type { CurrencyCode, HoldingKind, Instrument } from '../types.ts';
+import { fetchYahooQuotes, type QuoteTarget } from './yahooQuotes.ts';
 
 /** A price for one symbol, as the provider reported it. */
 export interface Quote {
@@ -389,6 +390,112 @@ export async function fetchQuotes(
     });
   }
   return { bySymbol, fetchedAt: now, source: 'twelvedata' };
+}
+
+/** The feeds, in the order they are tried. Yahoo through the app's own proxy is
+    the primary — it is the exchange's own last trade, and it covers the LSE,
+    NASDAQ and XETRA — and Twelve Data is the backup for whatever it does not
+    price: a symbol it does not know, or the proxy being down.
+
+    Either can be absent. No proxy means Twelve Data alone (the old behaviour, and
+    what a user who has not deployed one gets). No key means Yahoo alone. Both
+    absent is no feed at all, which the caller already treats as "prices are the
+    ones you entered". */
+export interface MarketSources {
+  /** The user's Yahoo proxy — a Cloudflare Worker; see workers/yahoo-quotes/. */
+  proxy?: string;
+  /** The Twelve Data key. */
+  apiKey?: string;
+  /** Which feed the user asked for. `auto` (the default) is Yahoo first with
+      Twelve Data filling in whatever it cannot price; `yahoo` and `twelvedata`
+      pin one feed and refuse to fall back, which is what the Settings choice
+      promises. */
+  feed?: MarketFeed;
+}
+
+/** The user's feed choice, as Settings offers it. */
+export type MarketFeed = 'auto' | 'yahoo' | 'twelvedata';
+
+/** The choice, in the order Settings shows it. */
+export const MARKET_FEEDS: MarketFeed[] = ['auto', 'yahoo', 'twelvedata'];
+
+/** Whether any feed the choice allows is configured. */
+export function feedConfigured(sources: MarketSources): boolean {
+  const feed = sources.feed ?? 'auto';
+  const proxy = (sources.proxy ?? '').trim();
+  const apiKey = (sources.apiKey ?? '').trim();
+  return (feed !== 'twelvedata' && proxy !== '') || (feed !== 'yahoo' && apiKey !== '');
+}
+
+/** Fetch a portfolio's prices from the best available feed, falling back per
+    symbol rather than per batch: one ticker Yahoo does not cover must not cost
+    the other twelve their quote. */
+export async function fetchMarketQuotes(
+  targets: QuoteTarget[],
+  sources: MarketSources,
+  fetchImpl: typeof fetch = fetch,
+  now: number = Date.now(),
+  onSymbolFailure: (symbol: string, error: unknown) => void = () => {},
+): Promise<Quotes> {
+  const wanted: QuoteTarget[] = [];
+  const seen = new Set<string>();
+  for (const t of targets) {
+    const symbol = t.symbol.trim().toUpperCase();
+    if (!symbol) continue;
+    // Deduplicated by ticker *and* venue: BP is BP on the LSE and BP on the NYSE,
+    // and asking for one would price the other. The batch is still keyed by
+    // ticker alone (`Quotes.bySymbol`), which is the known limit noted in
+    // AGENTS.md — a portfolio holding both listings resolves to one of them.
+    const key = `${symbol}:${(t.exchange ?? '').toUpperCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    wanted.push({ symbol, exchange: t.exchange });
+  }
+  if (wanted.length === 0) throw new Error('There is nothing to price.');
+
+  const bySymbol: Record<string, Quote> = {};
+  const used = new Set<string>();
+  const proxy = (sources.proxy ?? '').trim();
+  const apiKey = (sources.apiKey ?? '').trim();
+  const feed = sources.feed ?? 'auto';
+
+  if (proxy && feed !== 'twelvedata') {
+    try {
+      const yahoo = await fetchYahooQuotes(wanted, proxy, fetchImpl, onSymbolFailure, now);
+      for (const [sym, q] of Object.entries(yahoo.bySymbol)) bySymbol[sym] = q;
+      if (Object.keys(yahoo.bySymbol).length > 0) used.add('yahoo');
+    } catch (e) {
+      // The whole proxy failing is not the end: the backup may still price the
+      // portfolio. The reason is kept for the diagnostics log, under a name that
+      // cannot be mistaken for a ticker.
+      onSymbolFailure('yahoo:batch', e);
+    }
+  }
+
+  const remaining = wanted.filter((t) => !bySymbol[t.symbol]);
+  if (remaining.length > 0 && apiKey && feed !== 'yahoo') {
+    try {
+      const backup = await fetchQuotes(
+        remaining.map((t) => t.symbol),
+        apiKey,
+        fetchImpl,
+        undefined,
+        now,
+        onSymbolFailure,
+      );
+      for (const [sym, q] of Object.entries(backup.bySymbol)) bySymbol[sym] = q;
+      if (Object.keys(backup.bySymbol).length > 0) used.add('twelvedata');
+    } catch (e) {
+      onSymbolFailure('twelvedata:batch', e);
+    }
+  }
+
+  if (Object.keys(bySymbol).length === 0) {
+    throw new Error('No price feed could be reached.', {
+      cause: `quotes: ${wanted.length} symbols, feed=${feed} proxy=${proxy ? 'yes' : 'no'} key=${apiKey ? 'yes' : 'no'}`,
+    });
+  }
+  return { bySymbol, fetchedAt: now, source: [...used].join('+') };
 }
 
 /** Search the provider's catalogue. */

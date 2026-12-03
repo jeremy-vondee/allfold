@@ -19,7 +19,8 @@ import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic
 import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import { ratesCache } from '../logic/ratesRuntime';
 import {
-  fetchQuotes, isQuoteStale, quoteAgeLabel, wantsRefresh, QUOTES_TTL_MS, type Quotes,
+  feedConfigured, fetchMarketQuotes, isQuoteStale, MARKET_FEEDS, quoteAgeLabel, wantsRefresh,
+  QUOTES_TTL_MS, type MarketFeed, type Quotes,
 } from '../logic/quotes';
 import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/dividends';
 import type { FinanceData } from '../logic/finance';
@@ -102,6 +103,8 @@ const K = {
   shortNumbers: 'allfold.shortNumbers',
   flipHide: 'allfold.flipHide',
   quoteKey: 'allfold.quoteKey',
+  marketProxy: 'allfold.marketProxy',
+  marketFeed: 'allfold.marketFeed',
   fxFeeRate: 'allfold.fxFeeRate',
   autoLock: 'allfold.autoLock',
   demoDismissed: 'allfold.demoDismissed',
@@ -127,6 +130,14 @@ export interface Settings {
       one. Price tracking itself is always on — there is no on/off toggle; this
       key is the only thing the user supplies. */
   quoteKey: string;
+  /** The user's own Yahoo Finance proxy — the Cloudflare Worker in
+      workers/yahoo-quotes/ — as a URL. Yahoo is the primary price feed and sends
+      no CORS header, so the app cannot read it without one; Twelve Data stays as
+      the backup. Empty means "no proxy", and the backup prices everything. */
+  marketProxy: string;
+  /** Which price feed to use, as Settings asks: `auto` (Yahoo first, Twelve Data
+      for whatever it cannot price), `yahoo` only, or `twelvedata` only. */
+  marketFeed: MarketFeed;
   /** The user's default FX fee, as a fraction (0.0015 = 0.15%). Applied to the
       converted amount on a cross-currency trade, pre-filled in the trade form
       and editable there. Starts **unset** (0): the app asks the user for their
@@ -519,6 +530,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     shortNumbers: readBool(kv, K.shortNumbers, false),
     flipHide: readBool(kv, K.flipHide, false),
     quoteKey: kv.get(K.quoteKey) ?? '',
+    marketProxy: kv.get(K.marketProxy) ?? '',
+    marketFeed: readChoice(kv, K.marketFeed, MARKET_FEEDS, 'auto'),
     // Unset until the user gives a rate: nothing is assumed on their behalf.
     fxFeeRate: readNumber(kv, K.fxFeeRate, 0),
     autoLock: kv.get(K.autoLock) ?? '1 min',
@@ -645,15 +658,28 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const quotesRef = useRef<Quotes | null>(null);
   quotesRef.current = quotes;
 
-  // Price tracking is always on; the only thing that can hold it back is a
-  // missing key, which the user supplies once (the app has no server to hide
-  // one). A key is therefore the whole condition.
-  const quotesEnabled = settings.quoteKey.trim().length > 0;
+  // Price tracking is always on; the only thing that can hold it back is having
+  // no feed at all. Yahoo (through the user's own proxy) is the primary and
+  // Twelve Data the backup, so either one is enough — and the app has no server
+  // to supply a key or a proxy for them.
+  const quotesEnabled = feedConfigured({
+    proxy: settings.marketProxy,
+    apiKey: settings.quoteKey,
+    feed: settings.marketFeed,
+  });
 
   // The symbols to price. Read from the dataset at fetch time rather than
   // captured, so adding a holding refreshes with the new symbol.
-  const heldSymbols = loaded.holdings.map((h) => h.symbol);
-  const symbolKey = [...new Set(heldSymbols)].sort().join(',');
+  const heldTargets = loaded.holdings.map((h) => ({ symbol: h.symbol, exchange: h.exchange }));
+  // The exchange is part of the key: the same ticker on another venue is another
+  // instrument (VOD on the LSE, Vodacom on the JSE), so it must re-fetch.
+  const symbolKey = [...new Set(loaded.holdings.map((h) => `${h.symbol}:${h.exchange ?? ''}`))]
+    .sort()
+    .join(',');
+  // Dividends come from the keyed feed alone — Yahoo's chart body carries no
+  // dividend calendar — so they keep the plain ticker list and the key.
+  const heldSymbols = [...new Set(loaded.holdings.map((h) => h.symbol))].sort();
+  const dividendsEnabled = settings.quoteKey.trim().length > 0;
 
   // Each symbol's instrument currency, so a dividend is tagged in the currency
   // it is actually quoted in rather than a guess. A separate key from
@@ -673,8 +699,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       quotesSettled.current = null;
       return;
     }
-    const symbols = symbolKey ? symbolKey.split(',') : [];
-    if (symbols.length === 0) {
+    if (heldTargets.length === 0) {
       setQuotes(null);
       quotesSettled.current?.();
       quotesSettled.current = null;
@@ -682,8 +707,12 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     }
     let cancelled = false;
     setLoadingQuotes(true);
-    fetchQuotes(symbols, settings.quoteKey, undefined, undefined, undefined, (s: string, e: unknown) =>
-      logDiagnostic('quotes', `${s}: ${technicalDetail(e)}`),
+    fetchMarketQuotes(
+      heldTargets,
+      { proxy: settings.marketProxy, apiKey: settings.quoteKey, feed: settings.marketFeed },
+      undefined,
+      undefined,
+      (s: string, e: unknown) => logDiagnostic('quotes', `${s}: ${technicalDetail(e)}`),
     )
       .then((q) => {
         if (cancelled) return;
@@ -705,20 +734,20 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     return () => {
       cancelled = true;
     };
-  }, [quotesEnabled, settings.quoteKey, symbolKey, quoteNonce]);
+  }, [quotesEnabled, settings.quoteKey, settings.marketProxy, settings.marketFeed, symbolKey, quoteNonce]);
 
   /* Upcoming dividends, from the same keyed feed as the quotes and under the
      same opt-in. Fetched per symbol (the free tier refuses batches), and a
      symbol with no dividend is a valid answer — an empty bag, not an error. A
      failed fetch keeps the previous bag rather than blanking the card. */
   useEffect(() => {
-    if (!quotesEnabled) {
+    if (!dividendsEnabled) {
       setDividends(null);
       dividendsSettled.current?.();
       dividendsSettled.current = null;
       return;
     }
-    const symbols = symbolKey ? symbolKey.split(',') : [];
+    const symbols = heldSymbols;
     if (symbols.length === 0) {
       setDividends(null);
       dividendsSettled.current?.();
@@ -1361,6 +1390,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         shortNumbers: K.shortNumbers,
         flipHide: K.flipHide,
         quoteKey: K.quoteKey,
+        marketProxy: K.marketProxy,
+        marketFeed: K.marketFeed,
         fxFeeRate: K.fxFeeRate,
         autoLock: K.autoLock,
         notifyBudget: K.notifyBudget,
