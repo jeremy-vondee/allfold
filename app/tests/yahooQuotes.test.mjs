@@ -14,7 +14,7 @@ import {
   yahooCurrency,
   yahooSymbol,
 } from '../src/logic/yahooQuotes.ts';
-import { fetchMarketQuotes } from '../src/logic/quotes.ts';
+import { feedConfigured, fetchMarketQuotes } from '../src/logic/quotes.ts';
 
 /** AAPL on the Nasdaq, trimmed to what the parser reads. */
 const AAPL = {
@@ -396,4 +396,44 @@ test('the same ticker on two venues is asked for twice, and both answers are kep
   assert.equal(impl.calls.length, 1);
   assert.match(decodeURIComponent(impl.calls[0]), /VOD\.JO/);
   assert.ok(quotes.bySymbol.VOD);
+});
+
+/* ---------------- the Settings choice ---------------- */
+
+test('"Yahoo only" never calls the backup, even for a symbol it cannot price', async () => {
+  const impl = bothFeeds({ proxyBodies: { AAPL } });
+  const quotes = await fetchMarketQuotes(
+    [
+      { symbol: 'AAPL', exchange: 'NASDAQ' },
+      { symbol: 'TSLA', exchange: 'NASDAQ' },
+    ],
+    { proxy: 'https://proxy.example', apiKey: 'KEY', feed: 'yahoo' },
+    impl,
+  );
+  assert.equal(quotes.source, 'yahoo');
+  assert.equal(quotes.bySymbol.TSLA, undefined);
+  assert.equal(impl.calls.filter((c) => !c.startsWith('https://proxy.example')).length, 0);
+});
+
+test('"Twelve Data only" never calls the proxy, even when one is configured', async () => {
+  const impl = bothFeeds({ proxyBodies: { AAPL } });
+  const quotes = await fetchMarketQuotes(
+    [{ symbol: 'AAPL', exchange: 'NASDAQ' }],
+    { proxy: 'https://proxy.example', apiKey: 'KEY', feed: 'twelvedata' },
+    impl,
+  );
+  assert.equal(quotes.source, 'twelvedata');
+  assert.equal(quotes.bySymbol.AAPL.source, 'twelvedata');
+  assert.equal(impl.calls.filter((c) => c.startsWith('https://proxy.example')).length, 0);
+});
+
+test('the choice decides which feed counts as configured', () => {
+  // "Both" needs either; a pinned feed needs its own.
+  assert.equal(feedConfigured({ proxy: 'https://p', feed: 'auto' }), true);
+  assert.equal(feedConfigured({ apiKey: 'K', feed: 'auto' }), true);
+  assert.equal(feedConfigured({ feed: 'auto' }), false);
+  assert.equal(feedConfigured({ apiKey: 'K', feed: 'yahoo' }), false);
+  assert.equal(feedConfigured({ proxy: 'https://p', feed: 'yahoo' }), true);
+  assert.equal(feedConfigured({ proxy: 'https://p', feed: 'twelvedata' }), false);
+  assert.equal(feedConfigured({ apiKey: 'K', feed: 'twelvedata' }), true);
 });

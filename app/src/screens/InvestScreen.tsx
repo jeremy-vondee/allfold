@@ -16,7 +16,7 @@
    figure presented as live is the mistake this app exists not to make. */
 
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -25,6 +25,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button, Choice, Sheet, TextField } from '../ui/forms';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
+import { logoUrl } from '../logic/logos';
 import { termListRows } from '../logic/mature';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -409,7 +410,7 @@ export function InvestScreen() {
                     key={h.id}
                     last={i === g.holdings.length - 1}
                     onPress={() => nav.push({ name: 'holding', id: h.id })}
-                    avatar={<TickerBadge symbol={holdingLabel(h)} />}
+                    avatar={<TickerBadge symbol={holdingLabel(h)} ticker={h.symbol} exchange={h.exchange} />}
                     title={holdingLabel(h)}
                     subtitle={[holdingLabel(h) !== h.name ? h.name : null, account?.name].filter(Boolean).join(' · ')}
                     amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} dim={h.excluded} />}
@@ -449,7 +450,7 @@ export function InvestScreen() {
               key={h.id}
               last={i === movers.length - 1}
               onPress={() => nav.push({ name: 'holding', id: h.id })}
-              avatar={<TickerBadge symbol={holdingLabel(h)} />}
+              avatar={<TickerBadge symbol={holdingLabel(h)} ticker={h.symbol} exchange={h.exchange} />}
               title={holdingLabel(h)}
               subtitle={holdingLabel(h) !== h.name ? h.name : undefined}
               amount={
@@ -517,8 +518,27 @@ function LiveDot() {
 /** The ticker tile: a monogram. Real logo files exist for some symbols but are
     not bundled here, and a monogram is the honest default — the prototype treats
     it as the common case, not an error. */
-export function TickerBadge({ symbol, size = 40 }: { symbol: string; size?: number }) {
+export function TickerBadge({
+  symbol,
+  ticker,
+  exchange,
+  size = 40,
+}: {
+  /** What the tile reads while there is no logo — the ticker, or a term's name. */
+  symbol: string;
+  /** The instrument's own ticker, when the label is not it. Defaults to
+      `symbol`; a fixed deposit is labelled by its name and has no logo anyway. */
+  ticker?: string;
+  exchange?: string;
+  size?: number;
+}) {
   const { palette: p } = useTheme();
+  const { settings } = useApp();
+  // A logo is decoration: a missing one, or a host that is unreachable, falls
+  // back to the monogram rather than leaving a hole where a company should be.
+  const [broken, setBroken] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const uri = broken ? undefined : logoUrl(ticker ?? symbol, exchange, settings.marketProxy);
   return (
     <View
       style={{
@@ -528,14 +548,29 @@ export function TickerBadge({ symbol, size = 40 }: { symbol: string; size?: numb
         backgroundColor: p.accentSoft,
         alignItems: 'center',
         justifyContent: 'center',
+        overflow: 'hidden',
       }}
     >
       {/* The monogram scales with the tile but never drops below the type
           floor: a ticker you cannot read is worse than one that nearly fills
-          its tile. */}
-      <Text style={{ fontSize: Math.max(type.tiny, size * 0.3), fontFamily: font.black, color: p.accent, letterSpacing: -0.3 }}>
-        {symbol.slice(0, 4)}
-      </Text>
+          its tile. It is drawn until a logo has actually arrived, so a slow
+          image shows a letter rather than an empty square — and then it goes,
+          because a transparent logo laid over its own initials reads as a
+          smear, not as a mark. */}
+      {loaded && uri ? null : (
+        <Text style={{ fontSize: Math.max(type.tiny, size * 0.3), fontFamily: font.black, color: p.accent, letterSpacing: -0.3 }}>
+          {symbol.slice(0, 4)}
+        </Text>
+      )}
+      {uri ? (
+        <Image
+          source={{ uri }}
+          style={{ position: 'absolute', width: size, height: size, borderRadius: 7 }}
+          resizeMode="contain"
+          onLoad={() => setLoaded(true)}
+          onError={() => setBroken(true)}
+        />
+      ) : null}
     </View>
   );
 }

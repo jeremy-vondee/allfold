@@ -828,7 +828,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
                     if (existing) onOpen(existing);
                     else onPick(i);
                   }}
-                  avatar={<TickerBadge symbol={i.symbol} />}
+                  avatar={<TickerBadge symbol={i.symbol} exchange={i.exchange} />}
                   title={i.symbol}
                   subtitle={`${i.name} · ${KIND_LABELS[i.kind]} · ${i.currency}`}
                   amount={

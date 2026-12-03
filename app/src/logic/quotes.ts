@@ -406,6 +406,25 @@ export interface MarketSources {
   proxy?: string;
   /** The Twelve Data key. */
   apiKey?: string;
+  /** Which feed the user asked for. `auto` (the default) is Yahoo first with
+      Twelve Data filling in whatever it cannot price; `yahoo` and `twelvedata`
+      pin one feed and refuse to fall back, which is what the Settings choice
+      promises. */
+  feed?: MarketFeed;
+}
+
+/** The user's feed choice, as Settings offers it. */
+export type MarketFeed = 'auto' | 'yahoo' | 'twelvedata';
+
+/** The choice, in the order Settings shows it. */
+export const MARKET_FEEDS: MarketFeed[] = ['auto', 'yahoo', 'twelvedata'];
+
+/** Whether any feed the choice allows is configured. */
+export function feedConfigured(sources: MarketSources): boolean {
+  const feed = sources.feed ?? 'auto';
+  const proxy = (sources.proxy ?? '').trim();
+  const apiKey = (sources.apiKey ?? '').trim();
+  return (feed !== 'twelvedata' && proxy !== '') || (feed !== 'yahoo' && apiKey !== '');
 }
 
 /** Fetch a portfolio's prices from the best available feed, falling back per
@@ -438,8 +457,9 @@ export async function fetchMarketQuotes(
   const used = new Set<string>();
   const proxy = (sources.proxy ?? '').trim();
   const apiKey = (sources.apiKey ?? '').trim();
+  const feed = sources.feed ?? 'auto';
 
-  if (proxy) {
+  if (proxy && feed !== 'twelvedata') {
     try {
       const yahoo = await fetchYahooQuotes(wanted, proxy, fetchImpl, onSymbolFailure, now);
       for (const [sym, q] of Object.entries(yahoo.bySymbol)) bySymbol[sym] = q;
@@ -453,7 +473,7 @@ export async function fetchMarketQuotes(
   }
 
   const remaining = wanted.filter((t) => !bySymbol[t.symbol]);
-  if (remaining.length > 0 && apiKey) {
+  if (remaining.length > 0 && apiKey && feed !== 'yahoo') {
     try {
       const backup = await fetchQuotes(
         remaining.map((t) => t.symbol),
@@ -472,7 +492,7 @@ export async function fetchMarketQuotes(
 
   if (Object.keys(bySymbol).length === 0) {
     throw new Error('No price feed could be reached.', {
-      cause: `quotes: ${wanted.length} symbols, proxy=${proxy ? 'yes' : 'no'} key=${apiKey ? 'yes' : 'no'}`,
+      cause: `quotes: ${wanted.length} symbols, feed=${feed} proxy=${proxy ? 'yes' : 'no'} key=${apiKey ? 'yes' : 'no'}`,
     });
   }
   return { bySymbol, fetchedAt: now, source: [...used].join('+') };

@@ -1931,9 +1931,32 @@ URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
   what came back unpriced — a symbol Yahoo does not know, or the proxy being down.
   One ticker failing must not cost the other twelve their quote. `Quotes.source`
   reads `yahoo`, `twelvedata` or `yahoo+twelvedata`, and Settings shows it.
+- **The user picks the feed, in Settings, and the choice is enforced.** `Prices
+  from` offers **Both** (the default: Yahoo first, Twelve Data for whatever it
+  cannot price), **Yahoo** and **Twelve Data**. `MarketFeed` is the type and
+  `fetchMarketQuotes` honours it in both directions — `yahoo` never calls the
+  backup even for a ticker it cannot price, and `twelvedata` never touches the
+  proxy even when one is configured. `feedConfigured` decides whether the app has
+  a usable feed at all, so a pinned feed with its own field blank reads "No feed
+  yet" instead of fetching into a refusal.
 - **Dividends still need the key.** Yahoo's chart body carries no dividend
   calendar, so `dividendsEnabled` is the key alone even when the proxy prices
   everything.
+- **A row shows the company's logo, not only its initials.** `logic/logos.ts`
+  builds the URL from the **same ticker the price uses** (`yahooSymbol`), so a
+  row's logo and its quote can never be different companies — `BP` → `BP.L` →
+  the London mark. Two hosts, one function: the worker's `/logo?symbol=` when the
+  user has deployed one, and Financial Modeling Prep's keyless image endpoint
+  (`image-stock/{ticker}.png`, CORS `*`, and it answers the LSE and XETRA
+  suffixes) when they have not. Through the worker is the better path for privacy
+  — one host sees the portfolio — but a logo is decoration, so it must never be a
+  prerequisite for prices.
+  - **The monogram stays until the image actually loads, then goes.** Drawn
+    underneath, a transparent logo laid over its own initials read as a smear
+    (Vanguard's wordmark over "Vangu"). `onLoad` hides it; `onError` keeps it and
+    stops retrying, so a fund with no logo is a tidy monogram rather than a hole.
+  - The worker's `/logo` route caches for a week and answers **404** for a symbol
+    the host does not know, which is the app's cue to keep the monogram.
 - **Known limit, unchanged:** `Quotes.bySymbol` is keyed by ticker, so a portfolio
   holding both `BP` listings resolves to one of them. The request asks for both.
 

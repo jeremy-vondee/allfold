@@ -18,6 +18,13 @@
    Deploy with `npx wrangler deploy`; see README.md. */
 
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart';
+/** Company logos. Free, no key, and it answers `BP.L` and `SAP.DE` as well as a
+    bare Nasdaq ticker — the same suffix the prices use. It is fetched from here
+    rather than by the phone so the only host the app talks to is this worker. */
+const LOGO = 'https://financialmodelingprep.com/image-stock';
+/** A logo does not change; a week of caching is a courtesy to the source, not a
+    freshness claim. */
+const LOGO_CACHE_SECONDS = 7 * 24 * 60 * 60;
 /** Yahoo refuses a request with no user agent, and rate-limits one that looks
     like a scraper. This is honest about what it is. */
 const USER_AGENT = 'Mozilla/5.0 (compatible; AllfoldQuotes/1.0; +https://allfold.app)';
@@ -92,6 +99,44 @@ async function fetchSymbol(symbol) {
   return { ok: false, error: `HTTP ${lastStatus || 'error'}` };
 }
 
+/** One instrument's logo, or a 404 the app turns back into a monogram.
+
+    It never fails loudly: a logo is decoration, not a price. */
+async function logo(url, env, ctx) {
+  const symbol = (url.searchParams.get('symbol') || '').trim().toUpperCase();
+  if (!ALLOWED.test(symbol)) return json({ error: 'a valid symbol is required' }, env, 400);
+
+  const key = new Request(`${url.origin}/logo?symbol=${encodeURIComponent(symbol)}`, { method: 'GET' });
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) return hit;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let upstream;
+  try {
+    upstream = await fetch(`${LOGO}/${encodeURIComponent(symbol)}.png`, {
+      headers: { 'user-agent': USER_AGENT },
+      signal: controller.signal,
+      cf: { cacheTtl: LOGO_CACHE_SECONDS },
+    });
+  } catch {
+    return new Response(null, { status: 404, headers: corsHeaders(env) });
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!upstream.ok) return new Response(null, { status: 404, headers: corsHeaders(env) });
+
+  const headers = {
+    ...corsHeaders(env),
+    'content-type': upstream.headers.get('content-type') || 'image/png',
+    'cache-control': `public, max-age=${LOGO_CACHE_SECONDS}`,
+  };
+  const bytes = await upstream.arrayBuffer();
+  ctx.waitUntil(cache.put(key, new Response(bytes, { headers })));
+  return new Response(bytes, { headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -100,6 +145,7 @@ export default {
     }
     if (request.method !== 'GET') return json({ error: 'GET only' }, env, 405);
     if (url.pathname === '/health') return json({ ok: true, service: 'allfold-yahoo-quotes' }, env);
+    if (url.pathname === '/logo') return logo(url, env, ctx);
 
     const asked = (url.searchParams.get('symbols') || '')
       .split(',')
