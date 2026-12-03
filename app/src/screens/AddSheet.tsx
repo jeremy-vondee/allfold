@@ -17,7 +17,7 @@ import { Chip, Figure, Row, SaveErrorBanner } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
 import { InvoiceForm } from './InvoiceEditor';
-import { Button, capitalise, CategoryField, ListPicker, Sheet, currencyChoiceOptions } from '../ui/forms';
+import { Button, capitalise, CategoryField, ListPicker, Sheet, TextField, currencyChoiceOptions } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM, transferFromAmount, transferToAmount } from '../logic/money';
@@ -274,14 +274,7 @@ function TransactionForm({
       </View>
 
       <Field label="Amount">
-        <TextInput
-          value={amount}
-          onChangeText={setAmount}
-          placeholder="0.00"
-          placeholderTextColor={p.text3}
-          keyboardType="decimal-pad"
-          style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
-        />
+        <TextField value={amount} onChangeText={setAmount} placeholder="0.00" money={currency} />
       </Field>
 
       <Field label="Currency">
@@ -677,13 +670,11 @@ function TransferForm({
       ) : null}
 
       <Field label={fromAccount ? `Amount · ${fromAccount.currency}` : 'Amount'}>
-        <TextInput
+        <TextField
           value={amount}
           onChangeText={onAmountChange}
           placeholder="0.00"
-          placeholderTextColor={p.text3}
-          keyboardType="decimal-pad"
-          style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
+          money={fromAccount?.currency ?? app.primaryCurrency}
         />
         {/* The live conversion, right where the eye is when typing. */}
         {crossCurrency && fromAccount && toAccount && Number.isFinite(parsedFrom) && parsedFrom > 0 && Number.isFinite(parsedTo) ? (
@@ -698,13 +689,11 @@ function TransferForm({
 
       {crossCurrency ? (
         <Field label={toAccount ? `Arrives · ${toAccount.currency}` : 'Arrives'}>
-          <TextInput
+          <TextField
             value={arrives}
             onChangeText={onArrivesChange}
             placeholder="0.00"
-            placeholderTextColor={p.text3}
-            keyboardType="decimal-pad"
-            style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
+            money={toAccount?.currency ?? app.primaryCurrency}
           />
           <Text style={[s.sub, { color: p.text2, marginTop: 6 }]}>
             {arrivesTouched

@@ -41,6 +41,7 @@ import { Chip, CappedList } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise } from '../logic/text';
+import { amountDisplay, amountEdit, amountEditing } from '../logic/amountInput';
 import { revealElement, useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
 import {
@@ -53,7 +54,7 @@ import {
 } from '../logic/wheel';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
-import type { Category } from '../types';
+import type { Category, CurrencyCode } from '../types';
 
 /* Re-exported so the inputs built by hand (the payee field) reach the same rule
    the shared `TextField` uses, without importing from `logic/` directly. */
@@ -512,6 +513,7 @@ export function TextField({
   multiline,
   secureTextEntry,
   invalid,
+  money,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -521,6 +523,11 @@ export function TextField({
   autoFocus?: boolean;
   /** Mask what is typed — a passphrase. */
   secureTextEntry?: boolean;
+  /** The currency this field holds an amount of. The field then shows the figure
+      grouped and with that currency's decimals (`2,000.00`) while the value it
+      hands back stays canonical (`2000`), which is what the editors parse. Omit
+      it for anything that is not money — a quantity, a rate, a name. */
+  money?: CurrencyCode;
   /** A field that takes more than one line — an address, a set of payment terms.
       Grows to a few lines and top-aligns the text, rather than the single-line
       height every other field uses. */
@@ -537,14 +544,32 @@ export function TextField({
   // both pass "none"), which is the worst kind of bug: the user's secret is
   // changed without a word, and a field that does not match it fails to unlock.
   const caps = autoCapitalize ?? (keyboardType ? undefined : 'words');
-  const handle = (v: string) => onChangeText(caps === 'words' ? capitalise(v) : v);
+  // Where the caret is, for a money field: the edit is computed against it, and
+  // the answer is applied back, because the padding means the platform's own
+  // caret would land after the decimals. See `logic/amountInput.ts`.
+  const [sel, setSel] = useState<{ start: number; end: number } | null>(null);
+  const [frac, setFrac] = useState(false);
+  const shown = money ? (frac ? amountEditing(value, money) : amountDisplay(value, money)) : value;
+  const handle = (v: string) => {
+    if (!money) {
+      onChangeText(caps === 'words' ? capitalise(v) : v);
+      return;
+    }
+    const edit = amountEdit(value, v, sel?.start ?? shown.length, money, frac);
+    setSel({ start: edit.caret, end: edit.caret });
+    setFrac(edit.frac);
+    onChangeText(edit.value);
+  };
   return (
     <TextInput
-      value={value}
+      value={shown}
       onChangeText={handle}
+      selection={money ? (sel ?? undefined) : undefined}
+      onSelectionChange={money ? (e) => setSel(e.nativeEvent.selection) : undefined}
+      onBlur={money ? () => { setFrac(false); setSel(null); } : undefined}
       placeholder={placeholder}
       placeholderTextColor={p.text3}
-      keyboardType={keyboardType}
+      keyboardType={money ? 'decimal-pad' : keyboardType}
       autoCapitalize={autoCapitalize}
       secureTextEntry={secureTextEntry}
       autoFocus={autoFocus}

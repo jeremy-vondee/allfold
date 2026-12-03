@@ -118,7 +118,7 @@ export function GoalEditor({ id }: { id?: string }) {
         <TextField
           value={target}
           onChangeText={setTarget}
-          keyboardType="decimal-pad"
+          money={currency}
           placeholder="0.00"
           invalid={Boolean(errorFor(error, 'amount'))}
         />
