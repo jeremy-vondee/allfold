@@ -38,7 +38,7 @@ import {
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { holdingLabel } from '../logic/instrumentFields';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
-import { DELAY_NOTE } from '../logic/quotes';
+import { DEFAULT_MARKET_PROXY, DELAY_NOTE } from '../logic/quotes';
 import { Text } from '../ui/Text';
 
 export function InvestScreen() {
@@ -533,12 +533,11 @@ export function TickerBadge({
   size?: number;
 }) {
   const { palette: p } = useTheme();
-  const { settings } = useApp();
   // A logo is decoration: a missing one, or a host that is unreachable, falls
   // back to the monogram rather than leaving a hole where a company should be.
   const [broken, setBroken] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const uri = broken ? undefined : logoUrl(ticker ?? symbol, exchange, settings.marketProxy);
+  const uri = broken ? undefined : logoUrl(ticker ?? symbol, exchange, DEFAULT_MARKET_PROXY);
   return (
     <View
       style={{

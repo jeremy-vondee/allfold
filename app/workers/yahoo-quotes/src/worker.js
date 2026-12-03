@@ -165,7 +165,7 @@ export default {
             logo: '/logo?symbol=AAPL',
             health: '/health',
           },
-          note: 'Paste this worker\'s address into Allfold › Settings › Live prices › Yahoo proxy.',
+          note: "Allfold's price feed — nothing to configure here.",
         },
         env,
       );

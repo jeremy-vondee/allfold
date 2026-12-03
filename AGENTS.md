@@ -1904,9 +1904,17 @@ venues the product owner asked for — but it sends **no CORS header**, so a bro
 cannot read it. `app/workers/yahoo-quotes/` is the fix: a **Cloudflare Worker**
 (free tier, 100,000 requests/day) that fetches Yahoo's chart JSON per symbol, hands
 the bodies back untouched with `access-control-allow-origin`, and caches the answer
-for 60s. The user deploys it once into their own Cloudflare account and pastes the
-URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
-(`allfold.marketProxy`), not a build constant, because it is theirs.
+for 60s.
+
+**The address is a build constant, not a setting.** `DEFAULT_MARKET_PROXY` in
+`logic/quotes.ts` is the deployed worker, and the app talks to it out of the box.
+Do not put a field for it back in Settings: price tracking is always on, so the app
+has to *arrive* able to price, and asking the owner to deploy a worker and paste a
+URL into a settings screen is the opposite of that — it was asked for twice, and
+the second time the paste carried a typo (`/heath`). Anything a user *does* paste
+goes through `normaliseProxy`, which keeps only scheme and host, because the app
+appends `?symbols=` and `/logo` itself. A different deployment changes the constant
+in one place; `tests/marketProxy.test.mjs` fails if Settings grows the field back.
 
 - **There are three venues and one spelling each: `NASDAQ`, `LSE`, `XETR`.** The
   provider writes `XETRA`, Yahoo writes `GER`, Nasdaq's market tiers come back as
