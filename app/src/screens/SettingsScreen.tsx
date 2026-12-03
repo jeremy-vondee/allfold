@@ -424,18 +424,11 @@ export function SettingsScreen() {
           onChange={(v) => app.setSetting('marketFeed', v as MarketFeed)}
         />
 
-        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Yahoo proxy (primary)</Text>
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Where the prices come from</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
-          Yahoo covers the LSE, NASDAQ and XETRA with the exchange's own last trade, but it
-          cannot be read from a browser. The repo's workers/yahoo-quotes is a free Cloudflare
-          Worker that fixes that — deploy it once and paste its URL here.
+          Yahoo, through Allfold's own proxy — built in, nothing to set up. It covers
+          NASDAQ, the LSE and XETR, and it is the exchange's own last trade.
         </Text>
-        <TextField
-          value={app.settings.marketProxy}
-          onChangeText={(v) => app.setSetting('marketProxy', v)}
-          placeholder="https://allfold-yahoo-quotes.…workers.dev"
-          autoCapitalize="none"
-        />
 
         <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Twelve Data API key (backup)</Text>
         <Text style={[s.sub, { color: p.text2 }]}>

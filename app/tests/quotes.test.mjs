@@ -39,6 +39,7 @@ const SEARCH = {
     { symbol: 'AAPL', instrument_name: 'Apple Inc.', exchange: 'NASDAQ', instrument_type: 'Common Stock', currency: 'USD' },
     { symbol: 'AAPL', instrument_name: 'Apple Inc.', exchange: 'NASDAQ', instrument_type: 'Common Stock', currency: 'USD' },
     { symbol: 'VUSA', instrument_name: 'Vanguard S&P 500 UCITS ETF', exchange: 'LSE', instrument_type: 'ETF', currency: 'GBP' },
+    // A Tokyo listing: real, and outside the three venues the app prices.
     { symbol: '2769', instrument_name: 'Village Vanguard Co., Ltd.', exchange: 'JPX', instrument_type: 'Common Stock', currency: 'JPY' },
   ],
 };
@@ -109,11 +110,12 @@ test('search maps the provider’s instrument types onto holding kinds', () => {
   assert.equal(kindFor(undefined), 'Stock');
 });
 
-test('search dedupes the same listing and keeps distinct ones', () => {
+test('search dedupes the same listing and drops venues the app does not price', () => {
   const found = parseSearchResponse(SEARCH);
-  // The duplicate AAPL on NASDAQ is dropped; the other three survive.
-  assert.equal(found.length, 3);
-  assert.deepEqual(found.map((i) => i.symbol), ['AAPL', 'VUSA', '2769']);
+  // The duplicate AAPL on NASDAQ is dropped, the Tokyo listing is outside the
+  // three venues, and the two that remain are the ones that can be quoted.
+  assert.equal(found.length, 2);
+  assert.deepEqual(found.map((i) => i.symbol), ['AAPL', 'VUSA']);
   assert.equal(found.find((i) => i.symbol === 'VUSA')?.kind, 'ETF');
   assert.equal(found.find((i) => i.symbol === 'VUSA')?.currency, 'GBP');
 });
@@ -124,17 +126,18 @@ test('an empty search is an empty list, not an error', () => {
 });
 
 test('the same symbol on two exchanges stays two instruments', () => {
-  // VOD is Vodafone on LSE (GBP) and Vodacom on JSE (ZAC). Keying on symbol
-  // alone would keep one and silently drop the other, or swap the company.
+  // VOD is Vodafone on the LSE (GBP) and its ADR on Nasdaq (USD). Keying on
+  // symbol alone would keep one and silently drop the other, or swap the
+  // company — and with it the currency.
   const found = parseSearchResponse({
     data: [
       { symbol: 'VOD', instrument_name: 'Vodafone Group plc', exchange: 'LSE', instrument_type: 'Common Stock', currency: 'GBP' },
-      { symbol: 'VOD', instrument_name: 'Vodacom Group Ltd.', exchange: 'JSE', instrument_type: 'Common Stock', currency: 'ZAC' },
+      { symbol: 'VOD', instrument_name: 'Vodafone Group plc (ADR)', exchange: 'NASDAQ', instrument_type: 'ADR', currency: 'USD' },
     ],
   });
   assert.equal(found.length, 2);
   assert.equal(found.find((i) => i.exchange === 'LSE')?.currency, 'GBP');
-  assert.equal(found.find((i) => i.exchange === 'JSE')?.currency, 'ZAC');
+  assert.equal(found.find((i) => i.exchange === 'NASDAQ')?.currency, 'USD');
 });
 
 test('a failed batch keeps the symbols it could price', async () => {

@@ -36,13 +36,11 @@ export interface QuoteTarget {
   exchange?: string;
 }
 
-/** Yahoo's suffix for each venue the app records. The three the product owner
-    asked for come first; the rest are here because a holding can be anywhere,
-    and a missing suffix would price the wrong listing rather than fail.
-
-    Yahoo's own codes (`NMS`, `GER`, `LSE`) are accepted alongside the names
-    Twelve Data returns (`NASDAQ`, `XETRA`), because a holding's exchange is
-    whatever catalogue it came from. */
+/** Yahoo's suffix for each venue. The three the app records — `NASDAQ`, `LSE`,
+    `XETR` (`logic/exchanges.ts`) — are the ones a new holding can carry; the
+    rest are tolerated because a holding recorded earlier may name a venue in
+    the provider's spelling, and a missing suffix would price the wrong listing
+    rather than fail. `XETR` and `XETRA` are the same exchange. */
 const SUFFIX: Record<string, string> = {
   LSE: '.L',
   LON: '.L',

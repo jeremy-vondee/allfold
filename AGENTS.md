@@ -1115,6 +1115,36 @@ These have all bitten. Each cost real debugging time.
   finger started on (`dragged` is the flag that tells them apart). The sheet no
   longer competes for the gesture at all — its pan is on the header — so there is
   nothing left to skip.
+- **A drum builds only the rows near the band — 300 rows is what "slow" means.**
+  A date picker is three wheels, each three copies of its column: 31 + 12 + 57
+  rows, so **300 rows of `Animated.View` + `Pressable` + `Text`**, every one
+  carrying two interpolations that the JS driver restyles on each frame of a drag.
+  On a desktop browser that is free; on a mid-range Android phone it is the whole
+  feel of the picker. `Wheel` now mounts only
+  `wheelWindow(centre, count, half, WHEEL_WINDOW_PAD)` (`logic/wheel.ts`, tested)
+  — 11 rows a column — and a spacer of `first * rowH` stands in for the skipped
+  rows, so **row `i` still sits at `i * rowH`** and every fade, scale and tap
+  target is unchanged. Measured in the browser at 4× CPU throttle: rows 300 → 33,
+  DOM 1332 → 534, panel mount 434 ms → 150 ms, worst frame in a drag 183 → 33 ms.
+  Three rules:
+  - **The window is additive to the coordinate space, never a re-indexing.** Rows
+    numbered from the window start would move every interpolation and the settle
+    jump with them, and break the copy re-centring.
+  - **The window follows the scroll from the `scroll` listener**, re-computed only
+    when the drum passes its inner edge — a few state updates per drag, not one
+    per frame. `moveDrag` alone is not enough: the settle spring moves the drum
+    with no pointer events.
+  - **The columns' item arrays must be stable.** `DateField` memoises
+    `dayItems`/`yearItems` (`MONTH_ITEMS` is module-level) because a fresh array
+    per render reaches `Wheel` as a new prop, rebuilds its row list and defeats
+    `WheelRow`'s memo — the same class of cost as the row count itself.
+- **A web drag ends on a window `pointerup`, not on the element's.** A mouse drag
+  that travels past the drum's box releases outside it, and
+  react-native-gesture-handler's web path listens on the element, so nothing ended
+  the gesture: the column stayed mid-turn, never settled and never committed the
+  row under the band — a wheel that looks like it has stopped working. The phone
+  is fine (a native pan reports its end wherever the finger is); the web now
+  finishes the drag from the last position the pointer reported (`lastY`).
 - **A wheel rests on an exact row, so "a nudge commits nothing" is the snap, not a
   tolerance.** `wheelSnapIndex` (`logic/wheel.ts`) rounds an offset to a row and
   clamps it to the column's ends; a nudge shorter than half a row lands back on
@@ -1942,15 +1972,50 @@ These have all bitten. Each cost real debugging time.
 ### Prices come from Yahoo first, through the app's own proxy
 
 **Yahoo Finance is the primary price feed; Twelve Data is the backup.** Yahoo is
-the exchange's own last trade and covers the **LSE, NASDAQ and XETRA** — the three
+the exchange's own last trade and covers **NASDAQ, the LSE and XETR** — the three
 venues the product owner asked for — but it sends **no CORS header**, so a browser
 cannot read it. `app/workers/yahoo-quotes/` is the fix: a **Cloudflare Worker**
 (free tier, 100,000 requests/day) that fetches Yahoo's chart JSON per symbol, hands
 the bodies back untouched with `access-control-allow-origin`, and caches the answer
-for 60s. The user deploys it once into their own Cloudflare account and pastes the
-URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
-(`allfold.marketProxy`), not a build constant, because it is theirs.
+for 60s.
 
+**The address is a build constant, not a setting.** `DEFAULT_MARKET_PROXY` in
+`logic/quotes.ts` is the deployed worker, and the app talks to it out of the box.
+Do not put a field for it back in Settings: price tracking is always on, so the app
+has to *arrive* able to price, and asking the owner to deploy a worker and paste a
+URL into a settings screen is the opposite of that — it was asked for twice, and
+the second time the paste carried a typo (`/heath`). Anything a user *does* paste
+goes through `normaliseProxy`, which keeps only scheme and host, because the app
+appends `?symbols=` and `/logo` itself. A different deployment changes the constant
+in one place; `tests/marketProxy.test.mjs` fails if Settings grows the field back.
+
+- **There are three venues and one spelling each: `NASDAQ`, `LSE`, `XETR`.** The
+  provider writes `XETRA`, Yahoo writes `GER`, Nasdaq's market tiers come back as
+  `NMS`/`NGM`/`NCM` — all of those are translated in `logic/exchanges.ts`
+  (`venueOf`, `venueLabel`) and nowhere else. `parseSearchResponse` **drops** a
+  result whose venue is not one of the three (a NYSE or Tokyo listing is not
+  offered: the app cannot be relied on to quote it, and a row that cannot be
+  priced is worse than no row), and the search box says so under the field. The
+  catalogue in `data/demo.ts` carries only the three. Two consequences worth
+  keeping:
+  - **`yahooSymbol`'s suffix map stays wide on purpose.** A holding recorded
+    before the list was cut may say `XETRA`, `AMS` or `NYSE`, and it must keep
+    pricing; the three are what a *new* holding can carry, not the only thing
+    that can be read.
+  - **A row shows `venueLabel`, not the stored string**, so an old holding reads
+    `XETR` rather than `XETRA`, and a placeholder like `By hand` reads as no
+    venue at all.
+- **The worker's own address answers like `/health`.** Opening it in a browser is
+  how a deploy gets checked, and `{"error":"symbols is required"}` there reads as
+  a broken deploy — it was reported as one. The root now returns `ok: true` with
+  a `usage` block naming the three routes; only a request that *asks* for
+  something malformed is a 400.
+- **The worker's entry is `src/worker.js`, not `src/index.js`.** The repo already
+  has an app entry of that name (`app/index.js`, which imports `react-native`,
+  `expo` and `react`), and pasting *that* into the Cloudflare dashboard produces
+  `Cannot find module 'react'` / `'expo'` / `'react-native'` in its editor — the
+  file is simply the wrong one, not a broken build. Renamed so the two cannot be
+  confused; `tests/worker.test.mjs` pins `wrangler.toml`'s `main` to it.
 - **The worker parses nothing.** One parser lives in `logic/yahooQuotes.ts`
   (`parseYahooChart`, tested against payloads captured from all three venues) and
   the worker returns Yahoo's own body. A second parser would be a second thing to
@@ -1962,7 +2027,7 @@ URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
   the division is rounded to six places because `578.8 / 100` is
   `5.788000000000001` and that noise travels into every converted total.
 - **A ticker is not an instrument, so the exchange decides the suffix.**
-  `yahooSymbol('VOD', 'LSE')` is `VOD.L`, `('SAP','XETRA')` is `SAP.DE`, and a
+  `yahooSymbol('VOD', 'LSE')` is `VOD.L`, `('SAP','XETR')` is `SAP.DE`, and a
   NASDAQ or NYSE ticker is bare. `Holding.exchange` is what makes this possible,
   which is why the quote key now includes it: the same ticker on another venue is
   another instrument and must re-fetch. A venue with no suffix in the map is left
@@ -1990,7 +2055,7 @@ URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
   row's logo and its quote can never be different companies — `BP` → `BP.L` →
   the London mark. Two hosts, one function: the worker's `/logo?symbol=` when the
   user has deployed one, and Financial Modeling Prep's keyless image endpoint
-  (`image-stock/{ticker}.png`, CORS `*`, and it answers the LSE and XETRA
+  (`image-stock/{ticker}.png`, CORS `*`, and it answers the LSE and XETR
   suffixes) when they have not. Through the worker is the better path for privacy
   — one host sees the portfolio — but a logo is decoration, so it must never be a
   prerequisite for prices.
@@ -2006,7 +2071,7 @@ URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
 Verified live (2026-12-02) end to end — worker → Yahoo → parser → app — with the
 demo ledger and a local worker: `12 of 16 holdings priced live · yahoo`, NASDAQ in
 USD (`AAPL 351.24`), the LSE in GBP from pence (`BP 5.788`, `HSBA 13.026`,
-`VOD 1.0835`, `VUSA 107.878`, `VWRL 136.87`), XETRA in EUR (`SAP 187.98`), and no
+`VOD 1.0835`, `VUSA 107.878`, `VWRL 136.87`), XETR in EUR (`SAP 187.98`), and no
 console errors. `tests/yahooQuotes.test.mjs` pins all of it.
 
 ### Investments and market data (Phase 7–8)

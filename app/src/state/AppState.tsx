@@ -19,8 +19,8 @@ import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic
 import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import { ratesCache } from '../logic/ratesRuntime';
 import {
-  feedConfigured, fetchMarketQuotes, isQuoteStale, MARKET_FEEDS, quoteAgeLabel, wantsRefresh,
-  QUOTES_TTL_MS, type MarketFeed, type Quotes,
+  DEFAULT_MARKET_PROXY, feedConfigured, fetchMarketQuotes, isQuoteStale, MARKET_FEEDS,
+  quoteAgeLabel, wantsRefresh, QUOTES_TTL_MS, type MarketFeed, type Quotes,
 } from '../logic/quotes';
 import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/dividends';
 import type { FinanceData } from '../logic/finance';
@@ -103,7 +103,6 @@ const K = {
   shortNumbers: 'allfold.shortNumbers',
   flipHide: 'allfold.flipHide',
   quoteKey: 'allfold.quoteKey',
-  marketProxy: 'allfold.marketProxy',
   marketFeed: 'allfold.marketFeed',
   fxFeeRate: 'allfold.fxFeeRate',
   autoLock: 'allfold.autoLock',
@@ -130,11 +129,6 @@ export interface Settings {
       one. Price tracking itself is always on — there is no on/off toggle; this
       key is the only thing the user supplies. */
   quoteKey: string;
-  /** The user's own Yahoo Finance proxy — the Cloudflare Worker in
-      workers/yahoo-quotes/ — as a URL. Yahoo is the primary price feed and sends
-      no CORS header, so the app cannot read it without one; Twelve Data stays as
-      the backup. Empty means "no proxy", and the backup prices everything. */
-  marketProxy: string;
   /** Which price feed to use, as Settings asks: `auto` (Yahoo first, Twelve Data
       for whatever it cannot price), `yahoo` only, or `twelvedata` only. */
   marketFeed: MarketFeed;
@@ -530,7 +524,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     shortNumbers: readBool(kv, K.shortNumbers, false),
     flipHide: readBool(kv, K.flipHide, false),
     quoteKey: kv.get(K.quoteKey) ?? '',
-    marketProxy: kv.get(K.marketProxy) ?? '',
     marketFeed: readChoice(kv, K.marketFeed, MARKET_FEEDS, 'auto'),
     // Unset until the user gives a rate: nothing is assumed on their behalf.
     fxFeeRate: readNumber(kv, K.fxFeeRate, 0),
@@ -662,8 +655,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // no feed at all. Yahoo (through the user's own proxy) is the primary and
   // Twelve Data the backup, so either one is enough — and the app has no server
   // to supply a key or a proxy for them.
+  // The proxy is the app's own, not a setting: price tracking is always on, so
+  // the feed has to be usable without the user being asked for anything.
   const quotesEnabled = feedConfigured({
-    proxy: settings.marketProxy,
+    proxy: DEFAULT_MARKET_PROXY,
     apiKey: settings.quoteKey,
     feed: settings.marketFeed,
   });
@@ -709,7 +704,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     setLoadingQuotes(true);
     fetchMarketQuotes(
       heldTargets,
-      { proxy: settings.marketProxy, apiKey: settings.quoteKey, feed: settings.marketFeed },
+      { proxy: DEFAULT_MARKET_PROXY, apiKey: settings.quoteKey, feed: settings.marketFeed },
       undefined,
       undefined,
       (s: string, e: unknown) => logDiagnostic('quotes', `${s}: ${technicalDetail(e)}`),
@@ -734,7 +729,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     return () => {
       cancelled = true;
     };
-  }, [quotesEnabled, settings.quoteKey, settings.marketProxy, settings.marketFeed, symbolKey, quoteNonce]);
+  }, [quotesEnabled, settings.quoteKey, settings.marketFeed, symbolKey, quoteNonce]);
 
   /* Upcoming dividends, from the same keyed feed as the quotes and under the
      same opt-in. Fetched per symbol (the free tier refuses batches), and a
@@ -1390,7 +1385,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         shortNumbers: K.shortNumbers,
         flipHide: K.flipHide,
         quoteKey: K.quoteKey,
-        marketProxy: K.marketProxy,
         marketFeed: K.marketFeed,
         fxFeeRate: K.fxFeeRate,
         autoLock: K.autoLock,

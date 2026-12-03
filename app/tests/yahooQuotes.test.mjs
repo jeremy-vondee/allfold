@@ -62,7 +62,7 @@ const VOD = {
   },
 };
 
-/** SAP.DE on XETRA (Yahoo calls the venue `GER`). */
+/** SAP.DE on XETR (Yahoo calls the venue `GER`, the provider `XETRA`). */
 const SAP = {
   chart: {
     result: [
@@ -93,8 +93,9 @@ const NOT_FOUND = { chart: { result: null, error: { code: 'Not Found', descripti
 test('the exchange decides the suffix, so a ticker is not a guess', () => {
   assert.equal(yahooSymbol('VOD', 'LSE'), 'VOD.L');
   assert.equal(yahooSymbol('HSBA', 'LSE'), 'HSBA.L');
+  // The app's code, and the two spellings a provider or an old holding may use.
+  assert.equal(yahooSymbol('SAP', 'XETR'), 'SAP.DE');
   assert.equal(yahooSymbol('SAP', 'XETRA'), 'SAP.DE');
-  // Yahoo's own code for XETRA, which is what a chart body reports back.
   assert.equal(yahooSymbol('SAP', 'GER'), 'SAP.DE');
   // Nasdaq needs nothing: it is Yahoo's default listing.
   assert.equal(yahooSymbol('AAPL', 'NASDAQ'), 'AAPL');
@@ -168,7 +169,7 @@ test('a pence figure divides cleanly, with no float noise', () => {
   assert.equal(q.previousClose, 5.702);
 });
 
-test('an XETRA quote keeps its euros', () => {
+test('an XETR quote keeps its euros', () => {
   const q = parseYahooChart(SAP, 'SAP.DE', 1_000);
   assert.equal(q.currency, 'EUR');
   assert.equal(q.price, 187.9);

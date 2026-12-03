@@ -26,6 +26,7 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
+import { venueLabel } from '../logic/exchanges';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 import { customTermDays, daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
@@ -141,7 +142,7 @@ export function HoldingScreen({ id }: { id: string }) {
       <Card>
         <Text style={[s.label, { color: p.text2 }]}>
           {h.kind.toUpperCase()}
-          {h.exchange ? ` · ${h.exchange}` : ''} · {h.currency}
+          {venueLabel(h.exchange) ? ` · ${venueLabel(h.exchange)}` : ''} · {h.currency}
         </Text>
                   <Figure text={figure(value, h.currency, ROW_ROOM)} style={[s.big, { color: up ? p.pos : p.neg }]} numberOfLines={1} adjustsFontSizeToFit />
         <MaybeHidden><Text style={[s.pctline, { color: up ? p.pos : p.neg }]}>

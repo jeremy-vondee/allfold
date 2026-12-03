@@ -63,6 +63,33 @@ export function wheelDateAllowed(
   return true;
 }
 
+/** Which rows of a column are worth building.
+
+    A drum mounts only the rows near the band: the three-copy column a date
+    picker uses is 300 rows across the three wheels, and every one of them
+    carries an `Animated.View` whose style the JS driver updates on each frame of
+    a drag. That is free on a desktop browser and is what a wheel that "feels
+    slow" is on a phone. The rows outside the window are clipped by the drum, so
+    not building them costs nothing visible.
+
+    `first`/`last` are inclusive indices into the *whole* column (all copies), and
+    the window always contains `centre`, so the row under the band is never the
+    one missing. A spacer of `first` rows stands in for what is skipped, so row
+    `i` still sits at `i * rowH` and every fade and scale keeps its own index. */
+export function wheelWindow(
+  centre: number,
+  count: number,
+  half: number,
+  pad: number,
+): { first: number; last: number } {
+  if (!(count > 0)) return { first: 0, last: 0 };
+  const c = Math.min(count - 1, Math.max(0, Math.round(centre)));
+  return {
+    first: Math.max(0, c - half - pad),
+    last: Math.min(count - 1, c + half + pad),
+  };
+}
+
 /** The years a date picker's year column offers, newest first.
 
     Three inputs, and the difference between them is the whole point:

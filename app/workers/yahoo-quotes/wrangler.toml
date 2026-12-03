@@ -1,5 +1,5 @@
 name = "allfold-yahoo-quotes"
-main = "src/index.js"
+main = "src/worker.js"
 compatibility_date = "2025-01-01"
 
 # Optional: restrict who may call it. Left unset the worker answers `*`, which is

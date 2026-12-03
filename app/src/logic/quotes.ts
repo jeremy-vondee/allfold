@@ -30,6 +30,7 @@
 
 import type { CurrencyCode, HoldingKind, Instrument } from '../types.ts';
 import { fetchYahooQuotes, type QuoteTarget } from './yahooQuotes.ts';
+import { venueOf } from './exchanges.ts';
 
 /** A price for one symbol, as the provider reported it. */
 export interface Quote {
@@ -273,12 +274,16 @@ export function parseSearchResponse(json: unknown): Instrument[] {
   for (const row of d.data) {
     const symbol = (row.symbol || '').trim().toUpperCase();
     const name = (row.instrument_name || '').trim();
-    const exchange = (row.exchange || '').trim();
     if (!symbol || !name) continue;
-    // The same symbol is listed on several exchanges. Keyed on symbol+exchange
-    // so a genuinely different listing survives, but a duplicate of the same
-    // one does not pad the list.
-    const key = `${symbol}:${exchange}`;
+    // Only the three venues the app covers are offered, and under one spelling
+    // each (XETRA arrives from the provider; the app stores XETR). A listing on
+    // another exchange is not shown at all: its quote is not one the app can be
+    // relied on to fetch, and a row that cannot be priced is worse than no row.
+    const venue = venueOf(row.exchange);
+    if (!venue) continue;
+    // The same symbol is listed on several exchanges. Keyed on symbol+venue so a
+    // genuinely different listing survives, but a duplicate does not pad the list.
+    const key = `${symbol}:${venue}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({
@@ -286,7 +291,7 @@ export function parseSearchResponse(json: unknown): Instrument[] {
       name,
       kind: kindFor(row.instrument_type),
       currency: (row.currency || 'USD').toUpperCase(),
-      exchange: exchange || '—',
+      exchange: venue,
     });
   }
   return out;
@@ -411,6 +416,30 @@ export interface MarketSources {
       pin one feed and refuse to fall back, which is what the Settings choice
       promises. */
   feed?: MarketFeed;
+}
+
+/** The quotes proxy this build talks to.
+
+    A Cloudflare Worker in the project owner's account that fetches Yahoo's chart
+    JSON and adds the CORS header a browser needs (see
+    `app/workers/yahoo-quotes/`). It is baked in rather than asked for: price
+    tracking is always on, so the app must arrive able to price, not with a
+    settings field waiting to be filled in. Nothing secret is in here — the
+    address is a public endpoint, and the worker holds no key. */
+export const DEFAULT_MARKET_PROXY = 'https://allfold-yahoo-quotes.solomonodonkor79.workers.dev';
+
+/** A pasted address reduced to the origin the app appends its own paths to.
+
+    The app calls `<proxy>?symbols=…` and `<proxy>/logo?symbol=…`, so anything
+    after the host is a mistake that breaks both — and the likeliest mistake is
+    pasting the address the README told the user to *check*, `/health` (or a typo
+    of it). Keeping the origin makes either paste work. */
+export function normaliseProxy(input: string | undefined): string {
+  const raw = (input ?? '').trim();
+  if (!raw) return '';
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const origin = /^(https?:\/\/[^/?#]+)/i.exec(withScheme);
+  return origin ? origin[1] : '';
 }
 
 /** The user's feed choice, as Settings offers it. */

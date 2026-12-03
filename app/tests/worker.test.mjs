@@ -8,6 +8,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 
 /** The Cache API the worker expects, recording what it stores. */
 const stored = new Map();
@@ -20,7 +21,7 @@ globalThis.caches = {
   },
 };
 
-const { default: worker } = await import('../workers/yahoo-quotes/src/index.js');
+const { default: worker } = await import('../workers/yahoo-quotes/src/worker.js');
 
 const ctx = { waitUntil: (p) => p };
 
@@ -63,9 +64,17 @@ test('the preflight a browser sends before the first fetch is allowed', async ()
   assert.equal(res.headers.get('access-control-allow-origin'), '*');
 });
 
-test('a symbol list is required, and a bad one is refused', async () => {
+test('the bare address answers like health, because that is how a deploy is checked', async () => {
   stubs();
-  assert.equal((await call('/')).status, 400);
+  const res = await call('/');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.match(body.usage.prices, /symbols=/);
+});
+
+test('a malformed request is still refused', async () => {
+  stubs();
   assert.equal((await call('/?symbols=../../etc/passwd')).status, 400);
   // More than the ceiling is a mistyped query, not a portfolio.
   const many = Array.from({ length: 41 }, (_, i) => `S${i}`).join(',');
@@ -115,4 +124,15 @@ test('a logo is served as an image, and a missing one as a 404 the app can fall 
   assert.equal(missing.headers.get('access-control-allow-origin'), '*');
 
   assert.equal((await call('/logo?symbol=<script>')).status, 400);
+});
+
+test('wrangler.toml points at the worker this file runs', () => {
+  // The repo has two files called index.js and people paste the wrong one — the
+  // app's Expo entry, which imports react and expo and cannot run on Cloudflare.
+  // The worker entry is therefore named worker.js, and this pins the rename.
+  const toml = readFileSync(new URL('../workers/yahoo-quotes/wrangler.toml', import.meta.url), 'utf8');
+  const main = /^main\s*=\s*"([^"]+)"/m.exec(toml)?.[1];
+  assert.equal(main, 'src/worker.js');
+  assert.ok(existsSync(new URL(`../workers/yahoo-quotes/${main}`, import.meta.url)));
+  assert.equal(typeof worker.fetch, 'function');
 });

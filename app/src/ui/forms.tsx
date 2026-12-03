@@ -44,7 +44,14 @@ import { capitalise } from '../logic/text';
 import { amountDisplay, amountEdit, amountEditing } from '../logic/amountInput';
 import { revealElement, useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
-import { clampWheelDay, wheelDateAllowed, wheelDays, wheelSnapIndex, wheelYearSpan } from '../logic/wheel';
+import {
+  clampWheelDay,
+  wheelDateAllowed,
+  wheelDays,
+  wheelSnapIndex,
+  wheelWindow,
+  wheelYearSpan,
+} from '../logic/wheel';
 import { useNav } from '../state/nav';
 import { flattenCategories } from '../data/categories';
 import type { Category, CurrencyCode } from '../types';
@@ -902,6 +909,8 @@ const COMPACT_DRAG = 3;
 
 /** Month names for the middle wheel, short enough to sit in a narrow column. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Built once: a fresh array per render would rebuild every row of the column. */
+const MONTH_ITEMS = MONTHS.map((m, i) => ({ value: i, text: m }));
 
 export function DateField({
   value,
@@ -962,7 +971,14 @@ export function DateField({
   // The year column's span. The rule — including why `minDate` must not raise
   // the earliest year — lives in `wheelYearSpan`, so it is tested rather than
   // re-derived here.
-  const years = wheelYearSpan({ minYear, maxYear, minDate, maxDate, selected, todayYear: today.getFullYear() });
+  const todayYear = today.getFullYear();
+  const years = React.useMemo(
+    () => wheelYearSpan({ minYear, maxYear, minDate, maxDate, selected, todayYear }),
+    // `selected` is read only through its calendar day, so the day is the dep.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [minYear, maxYear, minDate, maxDate, selected?.getTime(), todayYear],
+  );
+  const yearItems = React.useMemo(() => years.map((y) => ({ value: y, text: String(y) })), [years]);
   const newest = years[0] ?? today.getFullYear();
   const oldest = years[years.length - 1] ?? newest;
   // Where an empty field opens. It is *today's* year clamped into the span, not
@@ -977,7 +993,13 @@ export function DateField({
   const [month, setMonth] = useState(selected ? selected.getMonth() : today.getMonth());
   const [day, setDay] = useState(selected ? selected.getDate() : clampWheelDay(startYear, today.getMonth(), today.getDate()));
 
-  const days = wheelDays(year, month);
+  /* The three columns' items, kept identical between renders. A fresh array per
+     render reaches `Wheel` as a new prop, which rebuilds the drum's row list and
+     defeats the row memo — cheap on a desktop, felt on a phone. */
+  const dayItems = React.useMemo(
+    () => wheelDays(year, month).map((d) => ({ value: d, text: String(d) })),
+    [year, month],
+  );
 
   /** Whether a day can be committed: it must exist in the month *and* fall
       inside `minDate`/`maxDate`. The column still shows every day the month
@@ -1064,7 +1086,7 @@ export function DateField({
             />
             <Wheel
               label="Day"
-              items={days.map((d) => ({ value: d, text: String(d) }))}
+              items={dayItems}
               selected={day}
               onSelect={pickDay}
               isAllowed={dayAllowed}
@@ -1075,7 +1097,7 @@ export function DateField({
             />
             <Wheel
               label="Month"
-              items={MONTHS.map((m, i) => ({ value: i, text: m }))}
+              items={MONTH_ITEMS}
               selected={month}
               onSelect={pickMonth}
               flex={1.5}
@@ -1085,7 +1107,7 @@ export function DateField({
             />
             <Wheel
               label="Year"
-              items={years.map((y) => ({ value: y, text: String(y) }))}
+              items={yearItems}
               selected={year}
               onSelect={pickYear}
               flex={1}
@@ -1105,6 +1127,10 @@ export function DateField({
     </View>
   );
 }
+
+/** How many rows beyond the visible drum are kept mounted, so a drag never
+    uncovers a row that has not been built yet. */
+const WHEEL_WINDOW_PAD = 3;
 
 /** One wheel: a column of numbers that reports the row resting under the centre
     line.
@@ -1132,6 +1158,75 @@ export function DateField({
     A row can still be tapped, which selects it and slides the column to it.
     On release the column snaps to the nearest row and commits it, so a nudge
     shorter than half a row lands back where it started and changes nothing. */
+/** One row of a drum.
+
+   Memoised, and its two interpolations are built once per row: a wheel re-renders
+   whenever its window moves or a value changes, and rebuilding the animation
+   graph for every mounted row on each of those renders was a real cost on the
+   device. `scroll` is one `Animated.Value` shared by every row, so the drum still
+   moves as one piece. */
+const WheelRow = React.memo(function WheelRow({
+  index,
+  text,
+  on,
+  allowed,
+  scroll,
+  rowH,
+  label,
+  onPress,
+}: {
+  index: number;
+  text: string;
+  on: boolean;
+  allowed: boolean;
+  scroll: Animated.Value;
+  rowH: number;
+  label: string;
+  onPress: (i: number) => void;
+}) {
+  const { palette: p } = useTheme();
+  // The drum: a row is solid on the line, faint two rows away, and eases between
+  // the two as it travels.
+  const fade = React.useMemo(
+    () =>
+      scroll.interpolate({
+        inputRange: [(index - 2) * rowH, index * rowH, (index + 2) * rowH],
+        outputRange: [0.18, 1, 0.18],
+        extrapolate: 'clamp',
+      }),
+    [scroll, index, rowH],
+  );
+  const scale = React.useMemo(
+    () =>
+      scroll.interpolate({
+        inputRange: [(index - 1) * rowH, index * rowH, (index + 1) * rowH],
+        outputRange: [0.88, 1, 0.88],
+        extrapolate: 'clamp',
+      }),
+    [scroll, index, rowH],
+  );
+  const opacity = React.useMemo(
+    () => (allowed ? fade : Animated.multiply(fade, 0.35)),
+    [fade, allowed],
+  );
+  return (
+    <Animated.View style={{ height: rowH, opacity, transform: [{ scale }] }}>
+      <Pressable
+        onPress={() => onPress(index)}
+        disabled={!allowed}
+        accessibilityRole="button"
+        accessibilityLabel={`${label} ${text}`}
+        accessibilityState={{ selected: on, disabled: !allowed }}
+        style={s.wheelItem}
+      >
+        <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
+          {text}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+});
+
 function Wheel<T extends number>({
   items,
   selected,
@@ -1179,7 +1274,10 @@ function Wheel<T extends number>({
      rows of "2026 2025 2026" otherwise — the copies are meant to be a memory of
      the calendar, not a repeat of it. */
   const loops = n >= rows * 2;
-  const looped = loops ? [...items, ...items, ...items] : items;
+  const looped = React.useMemo(
+    () => (loops ? [...items, ...items, ...items] : items),
+    [loops, items],
+  );
   const index = loops ? base + n : base;
 
   /** Where the column sits, in pixels: 0 puts the first row under the band, and
@@ -1241,12 +1339,49 @@ function Wheel<T extends number>({
   /** Where the column is, right now — mid-spring too. `resting` is the row it
       has settled on, which is what a new drag starts from. */
   const liveY = useRef(index * rowH);
+
+  /* Only the rows near the band are mounted.
+
+     The drum used to render all three copies — a year column 57 years long was
+     171 rows, and a date picker was 300 rows of `Animated.View` + `Pressable` +
+     `Text`, every one of them carrying two interpolations that the JS driver
+     updates on every frame of a drag. That is invisible on a desktop browser and
+     is exactly what "the wheels are slow" means on a mid-range Android phone.
+     The rows outside the window are not on screen (the drum clips at
+     `rowH * rows`), so not building them costs nothing.
+
+     The coordinate space is unchanged: a spacer stands in for the rows before
+     the window, so row `i` still sits at `i * rowH` and every interpolation is
+     keyed exactly as before. The window follows the scroll, re-computed only
+     when the drum has moved a few rows past its edge — a handful of state
+     updates across a whole drag, not one per frame. */
+  const windowFor = (centre: number) => wheelWindow(centre, looped.length, half, WHEEL_WINDOW_PAD);
+  const [win, setWin] = useState(() => windowFor(index));
+  const winRef = useRef(win);
+  winRef.current = win;
+  // A new value from outside (a month turn shortening the day column, a field
+  // reopened on another date) moves the drum: the window goes with it.
+  React.useEffect(() => {
+    const next = windowFor(index);
+    winRef.current = next;
+    setWin(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, n, rowH]);
+
   React.useEffect(() => {
     const id = scroll.addListener(({ value }) => {
       liveY.current = value;
+      const centre = Math.round(value / rowH);
+      const w = winRef.current;
+      if (centre < w.first + 2 || centre > w.last - 2) {
+        const next = windowFor(centre);
+        winRef.current = next;
+        setWin(next);
+      }
     });
     return () => scroll.removeListener(id);
-  }, [scroll]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scroll, rowH, half, looped.length]);
 
   /* The drag is read from pointer events, not from the responder system.
 
@@ -1257,6 +1392,7 @@ function Wheel<T extends number>({
      stream: they reach this view whichever child the finger is on, on both
      platforms, so one implementation covers the phone and the browser. */
   const drag = useRef<{ startY: number; from: number } | null>(null);
+  const lastY = useRef<number | null>(null);
 
   const beginDrag = (pageY: number) => {
     dragged.current = false;
@@ -1265,6 +1401,7 @@ function Wheel<T extends number>({
     nestedTouch = true;
   };
   const moveDrag = (pageY: number) => {
+    lastY.current = pageY;
     const d = drag.current;
     if (!d) return;
     if (Math.abs(pageY - d.startY) > 4) dragged.current = true;
@@ -1280,6 +1417,29 @@ function Wheel<T extends number>({
     // way a wheel should rather than stopping dead where the finger lifted.
     rest(clampY(travel + vy * 0.12), true);
   };
+
+  /* A drag must end even when the finger leaves the drum.
+
+     On a phone the native pan reports its end wherever the finger is. On the web
+     the gesture's own listener is on the element, so a mouse drag that travels
+     past the drum's box releases outside it and nothing ends the gesture: the
+     column was left mid-turn, never settled, and never committed the row under
+     the band — a wheel that looks like it has stopped working. One window-level
+     `pointerup` closes it, from the last position the finger reported. */
+  const endRef = useRef(endDrag);
+  endRef.current = endDrag;
+  React.useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const finish = () => {
+      if (drag.current) endRef.current(lastY.current, 0);
+    };
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    return () => {
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+    };
+  }, []);
 
   /** Set by a move, so the row's own `Pressable` can tell a drag from a tap. A
       `Pressable` fires `onPress` on release even when the finger travelled — it
@@ -1307,6 +1467,25 @@ function Wheel<T extends number>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
+  /* The row's own press. One stable callback for the whole wheel: a new function
+     per row per render would defeat `WheelRow`'s memo and rebuild every row's
+     interpolations on each state change, which is the cost the memo exists to
+     avoid. The body reads current props through a ref. */
+  const pressRef = useRef<(i: number) => void>(() => {});
+  pressRef.current = (i: number) => {
+    const item = looped[i];
+    if (!item) return;
+    if (isAllowed && !isAllowed(item.value)) return;
+    // A `Pressable` fires on release even when the finger travelled; without
+    // this a drag would undo every turn by re-selecting the row it started on.
+    if (dragged.current) {
+      dragged.current = false;
+      return;
+    }
+    rest(i * rowH, true);
+  };
+  const pickRow = React.useCallback((i: number) => pressRef.current(i), []);
 
   // Rest on the value in the field when the wheel appears. A plain value, not a
   // scroll: there is no scroller to have measured, so there is nothing that can
@@ -1339,48 +1518,21 @@ function Wheel<T extends number>({
         <Animated.View
           style={{ transform: [{ translateY: Animated.add(half * rowH, Animated.multiply(scroll, -1)) }] }}
         >
-          {looped.map((item, i) => {
-            const on = item.value === selected;
-            const allowed = !isAllowed || isAllowed(item.value);
-            // The drum: a row is solid on the line, faint two rows away, and eases
-            // between the two as it travels.
-            const fade = scroll.interpolate({
-              inputRange: [(i - 2) * rowH, i * rowH, (i + 2) * rowH],
-              outputRange: [0.18, 1, 0.18],
-              extrapolate: 'clamp',
-            });
-            const scale = scroll.interpolate({
-              inputRange: [(i - 1) * rowH, i * rowH, (i + 1) * rowH],
-              outputRange: [0.88, 1, 0.88],
-              extrapolate: 'clamp',
-            });
+          {win.first > 0 ? <View style={{ height: win.first * rowH }} /> : null}
+          {looped.slice(win.first, win.last + 1).map((item, k) => {
+            const i = win.first + k;
             return (
-              <Animated.View
+              <WheelRow
                 key={i}
-                style={[
-                  { height: rowH, opacity: allowed ? fade : Animated.multiply(fade, 0.35), transform: [{ scale }] },
-                ]}
-              >
-                <Pressable
-                  onPress={() => {
-                    if (!allowed) return;
-                    if (dragged.current) {
-                      dragged.current = false;
-                      return;
-                    }
-                    rest(i * rowH, true);
-                  }}
-                  disabled={!allowed}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${label} ${item.text}`}
-                  accessibilityState={{ selected: on, disabled: !allowed }}
-                  style={s.wheelItem}
-                >
-                  <Text style={[s.wheelText, { color: on ? p.text : p.text3, fontFamily: on ? font.bold : font.medium }]}>
-                    {item.text}
-                  </Text>
-                </Pressable>
-              </Animated.View>
+                index={i}
+                text={item.text}
+                on={item.value === selected}
+                allowed={!isAllowed || isAllowed(item.value)}
+                scroll={scroll}
+                rowH={rowH}
+                label={label}
+                onPress={pickRow}
+              />
             );
           })}
         </Animated.View>

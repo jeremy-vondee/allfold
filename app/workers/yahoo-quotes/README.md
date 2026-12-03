@@ -21,7 +21,10 @@ It prints something like:
 
     https://allfold-yahoo-quotes.<your-subdomain>.workers.dev
 
-Paste that URL into the app: **Settings › Live prices › Yahoo proxy**.
+Allfold already points at the project owner's deployment of this worker, so a
+fresh deploy needs nothing pasted anywhere. To use your own, change
+`DEFAULT_MARKET_PROXY` in `app/src/logic/quotes.ts` — the app appends `?symbols=`
+and `/logo` itself, so the constant is the bare origin, never `/health`.
 
 ## The five-minute route, with no terminal
 
@@ -32,16 +35,17 @@ The dashboard does the same deploy without installing anything.
 2. **Workers & Pages → Create → Worker → Start with Hello World.** The starter
    name does not matter; call it `allfold-yahoo-quotes`.
 3. **Edit code**, select everything in the editor, delete it, paste the whole of
-   `src/index.js` from this folder, then **Deploy**.
+   `src/worker.js` from this folder, then **Deploy**.
 4. The page shows the address:
    `https://allfold-yahoo-quotes.<your-subdomain>.workers.dev`. Open
    `<address>/health` in a browser — `{"ok":true,"service":…}` means it is live.
 
-Then paste that address into the app: **Settings › Live prices › Yahoo proxy**,
-and leave **Prices from** on **Both**.
+Nothing to paste: Allfold talks to the project owner's worker already. To point a
+build at your own, change `DEFAULT_MARKET_PROXY` in `app/src/logic/quotes.ts` and
+leave **Settings › Prices from** on **Both**.
 
 What the dashboard cannot do is keep the worker in step with this repo: if
-`src/index.js` changes here, paste it again.
+`src/worker.js` changes here, paste it again.
 
 ## Deploying without a browser login
 
