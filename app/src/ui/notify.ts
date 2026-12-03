@@ -80,15 +80,35 @@ export function writeFired(store: KeyValueStore, keys: Iterable<string>): void {
     browser, or the constructor refused — so the caller knows not to record it as
     sent. `tag` is the notice's key, so a repeated notice replaces rather than
     stacks. */
+/** The event a clicked notification raises, carrying its route. One name, read
+    by `listenForTaps` — a browser notification has no callback that survives the
+    page, so the click is bridged through the window. */
+const TAP_EVENT = 'allfold:notice-tap';
+
 export function showNotice(notice: Notice): boolean {
   if (!canNotify() || window.Notification.permission !== 'granted') return false;
   try {
-    // eslint-disable-next-line no-new
-    new window.Notification(notice.title, { body: notice.body, tag: notice.key });
+    const n = new window.Notification(notice.title, { body: notice.body, tag: notice.key });
+    n.onclick = () => {
+      window.focus();
+      window.dispatchEvent(new CustomEvent(TAP_EVENT, { detail: notice.route }));
+      n.close();
+    };
     return true;
   } catch {
     return false;
   }
+}
+
+/** Listen for a notice being opened. Returns an unsubscribe. */
+export function listenForTaps(cb: (route: string) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (e: Event) => {
+    const route = (e as CustomEvent<unknown>).detail;
+    if (typeof route === 'string') cb(route);
+  };
+  window.addEventListener(TAP_EVENT, handler);
+  return () => window.removeEventListener(TAP_EVENT, handler);
 }
 
 /** Show every notice that is due and not already announced, then remember the

@@ -558,6 +558,19 @@ From `app/`, with `EXPO_TOKEN` set:
   is derived from its *state* (`budget:b2:amber`, `planned:p1:2026-11-10`), so a
   notice is raised once and raised again only when the state changes — that is
   what makes "once on amber, again on red" fall out of the data, not a timer.
+- **The OS notification is the one channel, and it opens where it points.** A
+  notice arrives in the phone's notification bar and is acted on there, once per
+  state change (`deliver` remembers the key). `ui/NoticeSheet.tsx` and the
+  `notices` / `dismissNotices` state are gone — a second copy inside the app was a
+  reminder of a reminder. Each notice carries a `route` (`logic/noticeRoute.ts`,
+  `kind:id`), so a tap lands on the budget, payment, goal or holding it names,
+  never on the front door; the cold-start response is replayed and de-duplicated
+  in `ui/noticeTaps.ts`. The budget body says what was spent, against what, the
+  money left or over and the share used — it is read with the app closed, and a
+  bare amount has no scale beside it.
+- **`Opening` draws no text.** The keystore beat before the store may read is a
+  plain themed page; a sentence shown for two frames on a first launch reads as
+  the app doing something slow when it is doing nothing. Only a *failure* speaks.
 - `src/ui/notify.ts` — the browser side: permission, `showNotice`, and `deliver`,
   which shows the due-and-unseen notices and remembers the keys it showed in the
   `KeyValueStore`. Web-only like `download.ts`; a no-op off the web. Only notices

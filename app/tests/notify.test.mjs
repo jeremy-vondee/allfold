@@ -11,6 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 
 import {
   budgetState, dueDividend, duePlanned, noticesFor, leadMs, LEAD_TIMES, WARN_AT,
@@ -123,6 +124,29 @@ test('a red budget says how far over it is', () => {
   const n = noticesFor(d, settings(), new Date(2026, 10, 6));
   assert.equal(n[0].title, 'Food is over budget');
   assert.match(n[0].body, /30\.00 over/);
+});
+
+test('a budget notice says what is left, or how far over, and the share used', () => {
+  const cats = [cat('c_food', 'Food')];
+  const amber = noticesFor(
+    data({ budgets: [{ id: 'b1', cat: 'c_food', limit: 200, spent: 180 }], categories: cats }),
+    settings(), new Date(2026, 10, 6),
+  );
+  assert.match(amber[0].body, /left/);
+  assert.match(amber[0].body, /90% used/);
+
+  const red = noticesFor(
+    data({ budgets: [{ id: 'b1', cat: 'c_food', limit: 200, spent: 230 }], categories: cats }),
+    settings(), new Date(2026, 10, 6),
+  );
+  assert.match(red[0].body, /30\.00 over/);
+  assert.match(red[0].body, /115% used/);
+});
+
+test('there is no in-app notice sheet: the OS notification is the one channel', () => {
+  const root = readFileSync(new URL('../src/ui/Root.tsx', import.meta.url), 'utf8');
+  assert.equal(/NoticeSheet/.test(root), false);
+  assert.equal(existsSync(new URL('../src/ui/NoticeSheet.tsx', import.meta.url)), false);
 });
 
 test('the key changes from amber to red, so both are announced', () => {

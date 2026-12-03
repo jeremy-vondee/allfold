@@ -599,9 +599,13 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 12 },
-  heroNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 12 },
+  // The note is long (holdings priced, source, age, the delay caveat) and its
+  // age changes every second, so it must take the free width and wrap. Left to
+  // its own width in a `space-between` row it overflowed, and the label pinned to
+  // the right edge slid about as the sentence grew and shrank — the twitch.
+  heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 12, flex: 1, flexShrink: 1 },
+  heroNoteRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 12, flexShrink: 0 },
   donutWrap: { alignItems: 'center', marginTop: 12 },
   donutSeg: { flexDirection: 'row', gap: 6, marginBottom: 10 },
   perfWrap: { marginTop: 14 },
