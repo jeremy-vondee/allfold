@@ -69,6 +69,31 @@ export interface Quotes {
     rate-limited feed. */
 export const QUOTES_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
+/** How long a *Yahoo* quote is treated as current.
+
+    Yahoo is the one feed close enough to intraday for a second to mean
+    something — it returns the exchange's own last trade, where Twelve Data's
+    free tier is delayed by a varying number of minutes. So a Yahoo batch is
+    polled once a second and a Twelve Data batch keeps the five-minute TTL,
+    where polling faster would only spend a rate-limited quota on figures that
+    have not moved.
+
+    One request per poll, not one per symbol: the proxy takes the whole batch in
+    a single call, so a second's cadence is one request a second. */
+export const QUOTES_LIVE_TTL_MS = 1000;
+
+/** How often the tracker may poll, per feed. The timer ticks at this and the
+    TTL decides whether the tick does anything, so a slower feed costs nothing
+    but a no-op. */
+export const QUOTES_POLL_MS = QUOTES_LIVE_TTL_MS;
+
+/** Whether a batch came from the near-real-time feed. A Yahoo answer is the
+    exchange's own last trade, so a second of age is worth acting on; Twelve
+    Data's free tier is delayed by minutes, so the same age is not. */
+export function quotesLive(quotes: Quotes | null): boolean {
+  return !!quotes?.source?.includes('yahoo');
+}
+
 /** The one sentence every screen uses to say a quote is not tick-by-tick.
 
     Twelve Data's free tier is delayed and the delay varies by exchange, so the
@@ -113,7 +138,14 @@ export function quoteAgeLabel(quotes: Quotes | null, now: number = Date.now()): 
     policy the background timer asks on every tick, pulled out of the effect so
     it can be pinned by a test rather than only observed. */
 export function wantsRefresh(quotes: Quotes | null, now: number = Date.now()): boolean {
-  return !quotes || isQuoteStale(quotes, now);
+  if (!quotes) return true;
+  // A live feed is paced by the poller itself — the tick is the throttle, so
+  // every tick that finds a Yahoo batch asks for the next one. Comparing its
+  // age instead would spend the gap between "a second old" and "the tick after
+  // the one that could not see it" doing nothing, and the cadence drifted to
+  // two seconds.
+  if (quotesLive(quotes)) return true;
+  return isQuoteStale(quotes, now);
 }
 
 /** The price to use for a holding: the live quote when there is one, otherwise

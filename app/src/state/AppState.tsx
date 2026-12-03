@@ -20,7 +20,7 @@ import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } fro
 import { ratesCache } from '../logic/ratesRuntime';
 import {
   DEFAULT_MARKET_PROXY, feedConfigured, fetchMarketQuotes, isQuoteStale, MARKET_FEEDS,
-  quoteAgeLabel, wantsRefresh, QUOTES_TTL_MS, type MarketFeed, type Quotes,
+  quoteAgeLabel, wantsRefresh, QUOTES_POLL_MS, type MarketFeed, type Quotes,
 } from '../logic/quotes';
 import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/dividends';
 import type { FinanceData } from '../logic/finance';
@@ -651,6 +651,15 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const quotesRef = useRef<Quotes | null>(null);
   quotesRef.current = quotes;
 
+  /* The poller's own state. A second's cadence is only honest if a slow request
+     cannot stack up behind it and a refusing feed cannot be hammered, so the
+     timer reads these instead of firing blind: `quotesBusy` is one request in
+     flight, `quotesFailed` counts consecutive failures (a 429 costs a minute,
+     not the day's quota) and `quotesAskedAt` is when the last one started. */
+  const quotesBusy = useRef(false);
+  const quotesFailed = useRef(0);
+  const quotesAskedAt = useRef(0);
+
   // Price tracking is always on; the only thing that can hold it back is having
   // no feed at all. Yahoo (through the user's own proxy) is the primary and
   // Twelve Data the backup, so either one is enough — and the app has no server
@@ -702,6 +711,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     }
     let cancelled = false;
     setLoadingQuotes(true);
+    quotesBusy.current = true;
+    quotesAskedAt.current = Date.now();
     fetchMarketQuotes(
       heldTargets,
       { proxy: DEFAULT_MARKET_PROXY, apiKey: settings.quoteKey, feed: settings.marketFeed },
@@ -710,11 +721,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       (s: string, e: unknown) => logDiagnostic('quotes', `${s}: ${technicalDetail(e)}`),
     )
       .then((q) => {
+        quotesFailed.current = 0;
         if (cancelled) return;
         setQuotes(q);
         setQuotesError(null);
       })
       .catch((e: unknown) => {
+        quotesFailed.current += 1;
         logDiagnostic('quotes', technicalDetail(e));
         if (cancelled) return;
         // Keep the previous batch: an old price beats no price, and its age is
@@ -722,6 +735,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         setQuotesError(e instanceof Error ? e.message : 'Prices could not be updated.');
       })
       .finally(() => {
+        quotesBusy.current = false;
         if (!cancelled) setLoadingQuotes(false);
         quotesSettled.current?.();
         quotesSettled.current = null;
@@ -797,11 +811,20 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     if (!quotesEnabled) return;
 
     const id = setInterval(() => {
+      // One request at a time: at a second's cadence a slow answer would
+      // otherwise stack a queue of them behind it.
+      if (quotesBusy.current) return;
+      // A feed that is refusing is not a feed to hammer. Each consecutive
+      // failure buys a longer pause, so a rate limit costs a minute rather than
+      // a day's request budget.
+      const pause = [0, 5_000, 15_000, 60_000][Math.min(quotesFailed.current, 3)];
+      if (pause && Date.now() - quotesAskedAt.current < pause) return;
       // Skip a poll that would return the same batch: the feed is rate-limited
-      // and a figure younger than the TTL is still current.
+      // and a figure younger than the TTL is still current. The TTL is the
+      // batch's own — a second for Yahoo, five minutes for the delayed feed.
       if (!wantsRefresh(quotesRef.current)) return;
       setQuoteNonce((n) => n + 1);
-    }, QUOTES_TTL_MS);
+    }, QUOTES_POLL_MS);
 
     // On web, `visibilitychange` is the foreground signal; on native,
     // React Native's own AppState. Both call the same thing.

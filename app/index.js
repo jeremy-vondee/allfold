@@ -3,6 +3,10 @@
    while mounting. It is the documented first line of an Expo entry file. */
 import 'react-native-gesture-handler';
 
+/* Before anything else that may reach the crypto: Hermes has no
+   `crypto.getRandomValues`, and the store asks for bytes on the first load. */
+import './src/polyfills';
+
 import { registerRootComponent } from 'expo';
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';

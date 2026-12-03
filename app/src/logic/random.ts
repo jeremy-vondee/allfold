@@ -1,10 +1,12 @@
 /* Allfold — the platform's secure random source.
 
-   Split in two because the two platforms disagree about where it lives. The web
-   and Node have `crypto.getRandomValues`; Hermes has no `crypto` global at all,
-   so a device asks `expo-crypto` for the same bytes from the OS CSPRNG. Metro
-   picks `random.native.ts` for the device build; tests and the web build use
-   this file.
+   One implementation for every platform. The web and Node have
+   `crypto.getRandomValues`; Hermes has no `crypto` global, so the device build
+   installs the OS CSPRNG as that global before the app loads
+   (`src/polyfills.native.ts`, from `expo-crypto`). This file therefore needs no
+   platform twin — and a twin would be a trap anyway: an import written with an
+   explicit `.ts` pins Metro to this file, so a `.native.ts` beside it would
+   never run. That is exactly how a phone came to say it could not encrypt.
 
    Never `Math.random`: a predictable nonce breaks AES-GCM completely, and a
    predictable data key is no key at all. */

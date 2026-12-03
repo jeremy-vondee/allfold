@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 
 import {
   dayChange, dayChangePct, DELAY_NOTE, fetchQuotes, isQuoteStale, kindFor, parseQuoteResponse,
-  parseSearchResponse, priceOf, quoteAgeLabel, QUOTES_TTL_MS, wantsRefresh,
+  parseSearchResponse, priceOf, quoteAgeLabel, QUOTES_LIVE_TTL_MS, QUOTES_TTL_MS, quotesLive, wantsRefresh,
 } from '../src/logic/quotes.ts';
 
 /** A trimmed copy of the provider's real quote response for AAPL. Numbers arrive
@@ -199,4 +199,31 @@ test('the delay note says delayed, and never claims live', () => {
   assert.match(DELAY_NOTE, /delayed/);
   assert.doesNotMatch(DELAY_NOTE, /\blive\b/i);
   assert.doesNotMatch(DELAY_NOTE, /\breal-?time\b/i);
+});
+
+/* ---------------- the poll cadence follows the feed ----------------
+
+   A Yahoo batch is the exchange's own last trade, so a second of age is worth
+   acting on; Twelve Data's free tier is delayed by minutes, so polling it every
+   second would spend a rate-limited quota on figures that cannot have moved.
+   The TTL is therefore a property of the batch, not a constant. */
+
+test('a Yahoo batch is refreshed on every tick, a delayed one only when it ages out', () => {
+  const now = 1_000_000;
+  const at = (ms, source) => ({ bySymbol: {}, fetchedAt: now - ms, source });
+
+  assert.equal(quotesLive(at(0, 'yahoo')), true);
+  assert.equal(quotesLive(at(0, 'yahoo+twelvedata')), true);
+  assert.equal(quotesLive(at(0, 'twelvedata')), false);
+
+  // Live: the poller paces it, so even a half-second-old batch asks again —
+  // the timer's own second is what stops it becoming a request storm.
+  assert.equal(wantsRefresh(at(500, 'yahoo'), now), true);
+  assert.equal(wantsRefresh(at(1_500, 'yahoo'), now), true);
+  // Delayed: the same age is still current, and so is a minute.
+  assert.equal(wantsRefresh(at(1_500, 'twelvedata'), now), false);
+  assert.equal(wantsRefresh(at(60_000, 'twelvedata'), now), false);
+  assert.equal(wantsRefresh(at(QUOTES_TTL_MS + 1, 'twelvedata'), now), true);
+  // The poll interval is the live TTL, so the two cannot drift apart.
+  assert.equal(QUOTES_LIVE_TTL_MS, 1000);
 });
