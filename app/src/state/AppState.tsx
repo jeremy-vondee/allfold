@@ -28,11 +28,10 @@ import type { RolloverBasis } from '../logic/mature';
 import { chosenCurrencies, ymd } from '../logic/finance';
 import { noticesFor, scheduledFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import {
-  canNotify, deliver, notificationPermission, readFired, refreshPermission, requestNotificationPermission,
-  syncScheduled, writeFired, type Permission,
+  canNotify, deliver, notificationPermission, refreshPermission, requestNotificationPermission,
+  syncScheduled, type Permission,
 } from '../ui/notify';
 import { watchFlip } from '../ui/flip';
-import type { Notice } from '../logic/notify';
 import { readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
@@ -415,12 +414,6 @@ interface AppState {
       the phone back over shows the figures and takes the sheet away with them. */
   flipNotice: boolean;
   dismissFlipNotice: () => void;
-  /** Notices that are due and have not been acknowledged yet — what the in-app
-      reminder sheet lists. A phone has no system notification, so this is the
-      only place a notice is seen there; on the web both are raised. */
-  notices: Notice[];
-  dismissNotices: () => void;
-
   settings: Settings;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 
@@ -496,7 +489,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   });
   const [hidden, setHidden] = useState(false);
   const [flipNotice, setFlipNotice] = useState(false);
-  const [notices, setNotices] = useState<Notice[]>([]);
   // Read inside the sensor callback, which is created once per setting change.
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
@@ -899,7 +891,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     }));
     const anyDividend = dividendInputs.some((i) => i.reminder);
     if (!settings.notifyBudget && !settings.notifyPlanned && !settings.notifyGoals && !anyDividend) {
-      setNotices([]);
       return;
     }
     const notices = noticesFor(
@@ -913,8 +904,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       new Date(),
       dividendInputs,
     );
-    // The system notification where there is one; the in-app sheet everywhere.
-    // Both read the same list, so the two cannot disagree about what is due.
+    // The system notification is the one channel: a notice that has already been
+    // raised is remembered by `deliver`, so it is announced once per state
+    // change and not again on every open. There is no in-app sheet — the OS
+    // notification is where the user acts on it, and a second copy inside the
+    // app was a reminder of a reminder.
     if (canNotify()) {
       deliver(notices, kv);
       // And the ones that are not due yet, handed to the OS so they arrive with
@@ -934,8 +928,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         kv,
       );
     }
-    const fired = readFired(kv);
-    setNotices(notices.filter((n) => !fired.has(n.key)));
   }, [data, dividends, settings.notifyBudget, settings.notifyPlanned, settings.notifyGoals, settings.notifyLead, kv]);
 
   /* Flip to hide. The sensor is the platform's (a browser's motion event, a
@@ -1391,13 +1383,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
        "Figures hidden" the figures stay hidden when the phone is picked up,
        which is what that button promised. */
     dismissFlipNotice: () => setFlipNotice(false),
-    notices,
-    dismissNotices: () => {
-      const fired = readFired(kv);
-      for (const n of notices) fired.add(n.key);
-      writeFired(kv, fired);
-      setNotices([]);
-    },
 
     settings,
     setSetting: (key, val) => {

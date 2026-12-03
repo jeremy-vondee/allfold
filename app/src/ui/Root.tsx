@@ -20,7 +20,7 @@ import { Screen, TabBar } from './shell';
 import { ScreenFade } from './motion';
 import { SaveErrorBanner, Toast, WipedBanner } from './components';
 import { FlipSheet } from './FlipSheet';
-import { NoticeSheet } from './NoticeSheet';
+import { useNoticeTaps } from './noticeTaps';
 import { useNav, type Tab } from '../state/nav';
 import { useApp } from '../state/AppState';
 import type { AccountType, CurrencyCode, HoldingKind } from '../types';
@@ -112,6 +112,8 @@ const TAB_TITLES: Record<string, { title: string; sub: string }> = {
 };
 
 export function Root() {
+  // A notice tapped in the notification bar opens the thing it names.
+  useNoticeTaps();
   const { palette: p } = useTheme();
   const { tab, route, stack, push, back, setTab } = useNav();
   const app = useApp();
@@ -234,14 +236,12 @@ export function Root() {
             and under any sheet. */}
         <Toast />
         {modal}
-        {/* Two reminders of the app's own, drawn over everything the tab bar
-            covers. A flip explains itself once (the figures are hidden and the
-            user has no idea why); the notice sheet is the only place a phone
-            shows what `logic/notify.ts` decided is due. Only one at a time — two
-            sheets stacked on a phone is two cards fighting for the same space,
-            and the flip is the one the user just caused. */}
+        {/* One reminder of the app's own, drawn over everything the tab bar
+            covers: a flip explains itself once, because the figures are hidden
+            and the user has no idea why. Notices are **not** repeated here —
+            they are the operating system's, so a budget that has gone over
+            arrives in the notification bar and is acted on there, once. */}
         {app.flipNotice ? <FlipSheet onClose={app.dismissFlipNotice} /> : null}
-        {!app.flipNotice && app.notices.length ? <NoticeSheet onClose={app.dismissNotices} /> : null}
       </View>
     </View>
   );

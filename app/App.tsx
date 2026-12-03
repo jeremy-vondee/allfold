@@ -85,15 +85,18 @@ export default function App() {
 }
 
 /** The beat before the app may read anything: the data key is on its way from
-    the device keystore. Normally a few milliseconds of plain background; if the
-    key cannot be fetched the reason is shown here rather than an empty app, so a
-    keystore problem never reads as "my records are gone". */
+    the device keystore. A few milliseconds of plain background — **and no
+    text**, because a sentence that appears for two frames on a first launch
+    reads as the app doing something slow when it is doing nothing. The one
+    exception is a failure: a key that cannot be fetched says why here, rather
+    than showing an empty app that reads as "my records are gone". */
 function Opening({ error }: { error: string | null }) {
   const { palette: p } = useTheme();
+  if (!error) return <View style={{ flex: 1, backgroundColor: p.bg }} />;
   return (
     <View style={{ flex: 1, backgroundColor: p.bg, alignItems: 'center', justifyContent: 'center', padding: 28 }}>
-      <Text style={{ color: error ? p.neg : p.text2, fontFamily: 'Satoshi_500Medium', fontSize: 15, textAlign: 'center', lineHeight: 22 }}>
-        {error ?? 'Opening your data…'}
+      <Text style={{ color: p.neg, fontFamily: 'Satoshi_500Medium', fontSize: 15, textAlign: 'center', lineHeight: 22 }}>
+        {error}
       </Text>
     </View>
   );

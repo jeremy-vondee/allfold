@@ -151,7 +151,7 @@ export function showNotice(notice: Notice): boolean {
     if (!N) return;
     try {
       await N.scheduleNotificationAsync({
-        content: { title: notice.title, body: notice.body, data: { key: notice.key } },
+        content: { title: notice.title, body: notice.body, data: { key: notice.key, route: notice.route } },
         trigger: null,
       });
     } catch {
@@ -194,7 +194,7 @@ export async function syncScheduled(plan: ScheduledNotice[], store: KeyValueStor
   for (const n of plan) {
     try {
       const id = await N.scheduleNotificationAsync({
-        content: { title: n.title, body: n.body, data: { key: n.key } },
+        content: { title: n.title, body: n.body, data: { key: n.key, route: n.route } },
         // `as never`: the trigger union is narrow in the typings and wide at
         // runtime, and the fallback above covers the SDKs that spell it 'date'.
         trigger: { type, date: new Date(n.at) } as never,
@@ -222,4 +222,36 @@ export function deliver(notices: Notice[], store: KeyValueStore): number {
   }
   if (fresh.length) writeSet(store, SYSTEM_KEY, told);
   return fresh.length;
+}
+
+/** Listen for the user opening a notification, and hand back the route it
+    carries. Returns an unsubscribe.
+
+    The cold start is covered as well: a tap that *launches* the app delivers its
+    response before anything in the tree is mounted, so the last response is
+    replayed once on subscription. Replaying the same response twice is the
+    caller's problem to absorb (it remembers the identifier), not this file's —
+    a listener that silently swallowed a second genuine tap would be worse. */
+export function listenForTaps(cb: (route: string) => void): () => void {
+  let sub: { remove: () => void } | null = null;
+  let cancelled = false;
+  void prepare().then(async (N) => {
+    if (!N || cancelled) return;
+    const handle = (res: unknown) => {
+      const data = (res as { notification?: { request?: { content?: { data?: { route?: unknown } } } } })
+        ?.notification?.request?.content?.data;
+      if (typeof data?.route === 'string') cb(data.route);
+    };
+    try {
+      const last = await N.getLastNotificationResponseAsync?.();
+      if (last) handle(last);
+    } catch {
+      // No response to replay: the app was opened by its icon, not a notice.
+    }
+    sub = N.addNotificationResponseReceivedListener(handle);
+  });
+  return () => {
+    cancelled = true;
+    sub?.remove();
+  };
 }

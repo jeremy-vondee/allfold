@@ -30,6 +30,7 @@ import { fmt } from './money.ts';
 import { missedMonth, savedFor } from './goals.ts';
 import type { Dividend } from './dividends.ts';
 import { termIsDue } from './mature.ts';
+import { noticeRoute } from './noticeRoute.ts';
 import { termInterest } from './term.ts';
 
 /** The share of a budget at which the bar turns amber, matching the Budgets
@@ -104,6 +105,10 @@ export interface Notice {
   kind: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity';
   title: string;
   body: string;
+  /** Where tapping it should land, as `kind:id` — see `noticeRoute.ts`. Carried
+      on the notice rather than derived from the title, which names a category
+      two budgets can share. */
+  route: string;
 }
 
 /** The user's notification choices, as the rules need them. A subset of
@@ -173,6 +178,7 @@ export function dueDividend(input: DividendNotifyInput, now: Date): Notice | und
     kind: 'dividend',
     key: `dividend:${input.holdingId}:${dividend.exDate}:${state}`,
     title: `${input.name} goes ex-dividend ${describeExDividend(dividend.exDate, now)}`,
+    route: noticeRoute('holding', input.holdingId),
     body: `${fmt(dividend.amount, dividend.currency)} a share`,
   };
 }
@@ -201,6 +207,7 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
       kind: 'goal',
       key: `goal:${goal.id}:missed:${missed}`,
       title: `You have not added to ${goal.name} yet`,
+      route: noticeRoute('goal', goal.id),
       body: `${fmt(goal.target, goal.currency)} target — put something in to stay on track.`,
     });
   }
@@ -214,6 +221,7 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
       kind: 'goal',
       key: `goal:${goal.id}:due:${goal.due}`,
       title: `${goal.name} is due`,
+      route: noticeRoute('goal', goal.id),
       body: `${fmt(left, goal.currency)} still to save of ${fmt(goal.target, goal.currency)}.`,
     });
   }
@@ -267,6 +275,7 @@ export function scheduledFor(
         key: `planned:${p.id}:${p.next}`,
         at,
         title: `${p.payee} is due ${shortDate(p.next)}`,
+        route: noticeRoute('planned', p.id),
         body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
       });
     }
@@ -280,6 +289,7 @@ export function scheduledFor(
         key: `maturity:${h.id}:${term.maturity}`,
         at,
         title: `${h.name} matures ${shortDate(term.maturity)}`,
+        route: noticeRoute('holding', h.id),
         body: `${fmt(term.faceValue, h.currency)} coming back to your account`,
       });
     }
@@ -297,6 +307,7 @@ export function scheduledFor(
       key: `dividend:${input.holdingId}:${dividend.exDate}:upcoming`,
       at,
       title: `${input.name} goes ex-dividend ${shortDate(dividend.exDate)}`,
+      route: noticeRoute('holding', input.holdingId),
       body: `${fmt(dividend.amount, dividend.currency)} a share`,
     });
   }
@@ -325,14 +336,19 @@ export function noticesFor(
       const state = budgetState(b.spent, b.limit);
       if (state === 'ok') continue;
       const name = categoryName(data, b.cat);
+      const pct = Math.round((b.spent / b.limit) * 100);
+      // The body has to answer "how bad is it" without the app open: what was
+      // spent, against what, the money left or over, and the share used. The
+      // amount alone was a figure with no scale beside it.
       out.push({
         kind: 'budget',
         key: `budget:${b.id}:${state}`,
         title: state === 'red' ? `${name} is over budget` : `${name} is nearing its limit`,
+        route: noticeRoute('budget', b.id),
         body:
           state === 'red'
-            ? `${fmt(b.spent, cur)} spent of ${fmt(b.limit, cur)} — ${fmt(b.spent - b.limit, cur)} over.`
-            : `${fmt(b.spent, cur)} spent of ${fmt(b.limit, cur)}.`,
+            ? `${fmt(b.spent, cur)} spent of ${fmt(b.limit, cur)} — ${fmt(b.spent - b.limit, cur)} over (${pct}% used).`
+            : `${fmt(b.spent, cur)} spent of ${fmt(b.limit, cur)} — ${fmt(b.limit - b.spent, cur)} left (${pct}% used).`,
       });
     }
   }
@@ -343,6 +359,7 @@ export function noticesFor(
         kind: 'planned',
         key: `planned:${p.id}:${p.next}`,
         title: `${p.payee} ${describeDue(p.next, now)}`,
+        route: noticeRoute('planned', p.id),
         body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
       });
     }
@@ -360,6 +377,7 @@ export function noticesFor(
         kind: 'maturity',
         key: `maturity:${h.id}:${h.term.maturity}`,
         title: `${h.name} has matured`,
+        route: noticeRoute('holding', h.id),
         body: `${fmt(h.term.faceValue, h.currency)} ready · ${gain >= 0 ? '+' : ''}${fmt(gain, h.currency)} interest`,
       });
     }
