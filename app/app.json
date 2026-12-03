@@ -3,7 +3,7 @@
     "name": "Allfold",
     "slug": "allfold",
     "scheme": "allfold",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -22,7 +22,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#16309c"
       },
-      "versionCode": 11
+      "versionCode": 12
     },
     "icon": "./assets/icon.png",
     "plugins": [
