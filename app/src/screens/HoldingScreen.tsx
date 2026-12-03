@@ -26,7 +26,7 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
 import { DELAY_NOTE } from '../logic/quotes';
-import { venueLabel } from '../logic/exchanges';
+import { holdingSubtitle } from '../logic/instrumentFields';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 import { customTermDays, daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
@@ -140,10 +140,7 @@ export function HoldingScreen({ id }: { id: string }) {
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
-        <Text style={[s.label, { color: p.text2 }]}>
-          {h.kind.toUpperCase()}
-          {venueLabel(h.exchange) ? ` · ${venueLabel(h.exchange)}` : ''} · {h.currency}
-        </Text>
+        <Text style={[s.label, { color: p.text2 }]}>{holdingSubtitle(h)}</Text>
                   <Figure text={figure(value, h.currency, ROW_ROOM)} style={[s.big, { color: up ? p.pos : p.neg }]} numberOfLines={1} adjustsFontSizeToFit />
         <MaybeHidden><Text style={[s.pctline, { color: up ? p.pos : p.neg }]}>
           {up ? '▲' : '▼'} {figure(Math.abs(gain), h.currency, ROW_ROOM)} ({((value / cost - 1) * 100).toFixed(2)}%) all time

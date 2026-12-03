@@ -416,6 +416,23 @@ test('"Yahoo only" never calls the backup, even for a symbol it cannot price', a
   assert.equal(impl.calls.filter((c) => !c.startsWith('https://proxy.example')).length, 0);
 });
 
+test('a stored "Twelve Data" choice with no key still asks Yahoo', async () => {
+  /* The dead end this fixes: the feed was a Settings choice, and a stored
+     "twelvedata" with an empty key left the portfolio with no prices at all —
+     the Invest tab then ranked movers by gain since purchase, which never
+     changes, and read as a list that was stuck. A choice that cannot answer is
+     not a choice. */
+  const impl = bothFeeds({ proxyBodies: { AAPL } });
+  const quotes = await fetchMarketQuotes(
+    [{ symbol: 'AAPL', exchange: 'NASDAQ' }],
+    { proxy: 'https://proxy.example', apiKey: '', feed: 'twelvedata' },
+    impl,
+  );
+  assert.equal(quotes.source, 'yahoo');
+  assert.equal(quotes.bySymbol.AAPL.source, 'yahoo');
+  assert.equal(impl.calls.filter((c) => !c.startsWith('https://proxy.example')).length, 0);
+});
+
 test('"Twelve Data only" never calls the proxy, even when one is configured', async () => {
   const impl = bothFeeds({ proxyBodies: { AAPL } });
   const quotes = await fetchMarketQuotes(

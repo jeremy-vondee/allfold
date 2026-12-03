@@ -440,9 +440,19 @@ export function InvestScreen() {
         ))
       )}
 
-      <SectionHead title={hasDay ? 'MOVERS TODAY' : 'TOP MOVERS'} />
+      {/* The heading is the promise. With live prices this is today's moves and
+          changes every time the feed does. Without them it can only rank the gain
+          since purchase, which is a fixed figure — so it says so instead of
+          calling itself "top movers" and looking stuck. */}
+      <SectionHead title={hasDay ? 'MOVERS TODAY' : 'ALL-TIME MOVERS'} meta={hasDay ? undefined : 'no live prices'} />
 
       <Card>
+        {!hasDay ? (
+          <Text style={{ color: p.text2, fontSize: type.small, paddingHorizontal: metric.pad, paddingBottom: 10 }}>
+            Ranked by gain since you bought, because no live price has arrived. Today's moves
+            need the price feed.
+          </Text>
+        ) : null}
         {movers.map((h, i) => {
           const r = rankOf(h);
           return (

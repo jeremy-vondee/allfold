@@ -13,7 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { DIVIDEND_KINDS, QUOTED_KINDS, SECTOR_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, isQuotedKind, kindTitleCase, paysDividends, unitNoun } from '../src/logic/instrumentFields.ts';
+import { DIVIDEND_KINDS, QUOTED_KINDS, SECTOR_KINDS, hasSector, hasSymbol, holdingLabel, holdingSubtitle, instrumentFields, isQuotedKind, kindTitleCase, paysDividends, unitNoun } from '../src/logic/instrumentFields.ts';
 
 const KINDS = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill'];
 
@@ -144,4 +144,40 @@ test('a trade is a unit-price buy or sell, so only quoted kinds are offered', ()
     assert.equal(instrumentFields(kind).position, true, `${kind} is sized by quantity`);
     assert.equal(instrumentFields(kind).terms, false, `${kind} has no fixed term`);
   }
+});
+
+/* ---------------- the line under the name on the holding screen ----------------
+
+   The complaint was `MONEY MARKET · LSE · GBP` where a ticker belongs: the kind
+   and the currency answered questions nobody asked, and the identifier the user
+   actually uses — CSH2 — was missing. A quoted instrument now reads as its
+   ticker and its venue; an instrument that is not quoted keeps its kind. */
+
+test('a quoted holding reads as its ticker and venue, not its kind', () => {
+  const line = (kind, symbol, exchange, currency = 'GBP') => holdingSubtitle({ kind, symbol, exchange, currency });
+  assert.equal(line('Money market', 'CSH2', 'LSE'), 'CSH2 · LSE');
+  assert.equal(line('Stock', 'AAPL', 'NASDAQ', 'USD'), 'AAPL · NASDAQ');
+  assert.equal(line('ETF', 'VUSA', 'LSE'), 'VUSA · LSE');
+  assert.equal(line('Crypto', 'BTC', 'Coinbase', 'GBP'), 'BTC · Coinbase');
+  // The kind and the currency are gone: they are the name above and the figure below.
+  // Every kind that carries a ticker — a fund is quoted but named, not tickered.
+  for (const kind of QUOTED_KINDS.filter((k) => hasSymbol(k))) {
+    const text = line(kind, 'XYZ', 'LSE', 'GBP');
+    assert.doesNotMatch(text, /GBP/, `${kind} should not repeat the currency`);
+    assert.ok(!text.startsWith(`${kind.toUpperCase()} ·`), `${kind} should not lead with its kind`);
+    assert.match(text, /^XYZ/);
+  }
+});
+
+test('a venue the app does not record is shown as it was stored, or not at all', () => {
+  assert.equal(holdingSubtitle({ kind: 'Stock', symbol: 'XYZ', currency: 'USD' }), 'XYZ');
+  assert.equal(holdingSubtitle({ kind: 'Stock', symbol: 'XYZ', exchange: '—', currency: 'USD' }), 'XYZ');
+  // XETRA is the provider's spelling; the app shows one spelling per venue.
+  assert.equal(holdingSubtitle({ kind: 'Stock', symbol: 'SAP', exchange: 'XETRA', currency: 'EUR' }), 'SAP · XETR');
+});
+
+test('an instrument that is not quoted keeps its kind and currency', () => {
+  assert.equal(holdingSubtitle({ kind: 'Fund', symbol: 'HSBC-G', currency: 'GBP' }), 'FUND · GBP');
+  assert.equal(holdingSubtitle({ kind: 'Fixed deposit', symbol: '', currency: 'GBP' }), 'FIXED DEPOSIT · GBP');
+  assert.equal(holdingSubtitle({ kind: 'Treasury bill', symbol: '', currency: 'NGN' }), 'TREASURY BILL · NGN');
 });
