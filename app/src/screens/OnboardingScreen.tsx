@@ -394,7 +394,11 @@ function Door({
 
 function Page({ children }: { children: React.ReactNode }) {
   const { palette: p } = useTheme();
-  return <View style={[s.screen, { backgroundColor: p.bg }]}>{children}</View>;
+  /* The phone's status bar is drawn over the top of the screen, so the welcome
+     page starts below it — the same inset the app bar takes. Without it the logo
+     sat under the clock on a device whose bar is taller than the padding. */
+  const top = useSafeAreaInsets().top;
+  return <View style={[s.screen, { backgroundColor: p.bg, paddingTop: top }]}>{children}</View>;
 }
 
 function Search({
