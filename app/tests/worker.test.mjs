@@ -8,6 +8,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 
 /** The Cache API the worker expects, recording what it stores. */
 const stored = new Map();
@@ -20,7 +21,7 @@ globalThis.caches = {
   },
 };
 
-const { default: worker } = await import('../workers/yahoo-quotes/src/index.js');
+const { default: worker } = await import('../workers/yahoo-quotes/src/worker.js');
 
 const ctx = { waitUntil: (p) => p };
 
@@ -115,4 +116,15 @@ test('a logo is served as an image, and a missing one as a 404 the app can fall 
   assert.equal(missing.headers.get('access-control-allow-origin'), '*');
 
   assert.equal((await call('/logo?symbol=<script>')).status, 400);
+});
+
+test('wrangler.toml points at the worker this file runs', () => {
+  // The repo has two files called index.js and people paste the wrong one — the
+  // app's Expo entry, which imports react and expo and cannot run on Cloudflare.
+  // The worker entry is therefore named worker.js, and this pins the rename.
+  const toml = readFileSync(new URL('../workers/yahoo-quotes/wrangler.toml', import.meta.url), 'utf8');
+  const main = /^main\s*=\s*"([^"]+)"/m.exec(toml)?.[1];
+  assert.equal(main, 'src/worker.js');
+  assert.ok(existsSync(new URL(`../workers/yahoo-quotes/${main}`, import.meta.url)));
+  assert.equal(typeof worker.fetch, 'function');
 });

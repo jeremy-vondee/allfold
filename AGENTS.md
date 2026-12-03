@@ -1908,6 +1908,12 @@ for 60s. The user deploys it once into their own Cloudflare account and pastes t
 URL into **Settings › Live prices › Yahoo proxy**; the URL is a setting
 (`allfold.marketProxy`), not a build constant, because it is theirs.
 
+- **The worker's entry is `src/worker.js`, not `src/index.js`.** The repo already
+  has an app entry of that name (`app/index.js`, which imports `react-native`,
+  `expo` and `react`), and pasting *that* into the Cloudflare dashboard produces
+  `Cannot find module 'react'` / `'expo'` / `'react-native'` in its editor — the
+  file is simply the wrong one, not a broken build. Renamed so the two cannot be
+  confused; `tests/worker.test.mjs` pins `wrangler.toml`'s `main` to it.
 - **The worker parses nothing.** One parser lives in `logic/yahooQuotes.ts`
   (`parseYahooChart`, tested against payloads captured from all three venues) and
   the worker returns Yahoo's own body. A second parser would be a second thing to

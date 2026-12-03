@@ -32,7 +32,7 @@ The dashboard does the same deploy without installing anything.
 2. **Workers & Pages → Create → Worker → Start with Hello World.** The starter
    name does not matter; call it `allfold-yahoo-quotes`.
 3. **Edit code**, select everything in the editor, delete it, paste the whole of
-   `src/index.js` from this folder, then **Deploy**.
+   `src/worker.js` from this folder, then **Deploy**.
 4. The page shows the address:
    `https://allfold-yahoo-quotes.<your-subdomain>.workers.dev`. Open
    `<address>/health` in a browser — `{"ok":true,"service":…}` means it is live.
@@ -41,7 +41,7 @@ Then paste that address into the app: **Settings › Live prices › Yahoo proxy
 and leave **Prices from** on **Both**.
 
 What the dashboard cannot do is keep the worker in step with this repo: if
-`src/index.js` changes here, paste it again.
+`src/worker.js` changes here, paste it again.
 
 ## Deploying without a browser login
 
