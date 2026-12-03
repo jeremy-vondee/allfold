@@ -316,7 +316,7 @@ export function AccountEditor({
         <TextField
           value={balance}
           onChangeText={setBalance}
-          keyboardType="decimal-pad"
+          money={currency}
           placeholder="0.00"
           invalid={Boolean(errorFor(error, 'balance'))}
         />
@@ -593,7 +593,7 @@ export function TransactionEditor({
         <TextField
           value={amount}
           onChangeText={setAmount}
-          keyboardType="decimal-pad"
+          money={contextCur}
           placeholder="0.00"
           autoFocus={!existing}
           invalid={Boolean(errorFor(error, 'amount'))}
@@ -911,7 +911,7 @@ export function TransferEditor({
         <TextField
           value={amount}
           onChangeText={onAmountChange}
-          keyboardType="decimal-pad"
+          money={fromAccount?.currency ?? app.primaryCurrency}
           placeholder="0.00"
           autoFocus={!existing}
           invalid={Boolean(errorFor(error, 'amount'))}
@@ -923,7 +923,7 @@ export function TransferEditor({
           <TextField
             value={arrives}
             onChangeText={onArrivesChange}
-            keyboardType="decimal-pad"
+            money={toAccount?.currency ?? app.primaryCurrency}
             placeholder="0.00"
             invalid={Boolean(errorFor(error, 'arrives') || errorFor(error, 'amount'))}
           />
@@ -1627,7 +1627,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
             <TextField
               value={tPrincipal}
               onChangeText={setTPrincipal}
-              keyboardType="decimal-pad"
+              money={termCurrency}
               placeholder="e.g. 10000"
               invalid={Boolean(errorFor(error, 'principal'))}
             />
@@ -1677,7 +1677,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               value={tFace}
               onChangeText={onTermFace}
               invalid={Boolean(errorFor(error, 'face'))}
-              keyboardType="decimal-pad"
+              money={termCurrency}
               placeholder={bill ? 'Worked out from the purchase price' : 'Worked out from the rate'}
             />
           </Field>
@@ -1737,7 +1737,12 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               The current price is separate — what the position is worth, not what
               it cost. */}
           <Field label={`Amount invested · ${picked?.currency ?? app.primaryCurrency}`}>
-            <TextField value={amount} onChangeText={onAmount} keyboardType="decimal-pad" placeholder="e.g. 500" />
+            <TextField
+              value={amount}
+              onChangeText={onAmount}
+              money={picked?.currency ?? app.primaryCurrency}
+              placeholder="e.g. 500"
+            />
           </Field>
 
           {fields.units ? (
@@ -2485,7 +2490,7 @@ export function TradeEditor({
         <TextField
           value={amount}
           onChangeText={onAmount}
-          keyboardType="decimal-pad"
+          money={account?.currency ?? app.primaryCurrency}
           placeholder="e.g. 500"
           invalid={Boolean(errorFor(error, 'amount'))}
         />
@@ -2521,7 +2526,7 @@ export function TradeEditor({
         <TextField
           value={fee}
           onChangeText={setFee}
-          keyboardType="decimal-pad"
+          money={account?.currency ?? app.primaryCurrency}
           placeholder="optional"
           invalid={Boolean(errorFor(error, 'fee'))}
         />

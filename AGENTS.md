@@ -909,6 +909,28 @@ These have all bitten. Each cost real debugging time.
   computed once on ingest. Getting the leg the wrong way round gives a
   plausible-looking wrong number (~£1,278 instead of ~£718 for $950), so it is
   tested explicitly.
+- **An amount field shows the money and keeps the value canonical.** Typing
+  `2000` shows `2,000.00` — thousands grouped, with the currency's own decimals —
+  while the editor's state stays `2000`, because `Number('2,000.00')` is `NaN` and
+  every editor parses what the field hands it. `logic/amountInput.ts` is the whole
+  rule (`amountDisplay`, `amountEdit`, `amountEditing`), `TextField`'s `money` prop
+  wires it, and `tests/amountInput.test.mjs` types each keystroke the way a phone
+  does. Three ways it goes wrong if the caret is left to the platform, all found in
+  a browser rather than by reading the code:
+  - **The caret must be placed.** The field always shows `.00`, so unless the
+    caret is put back at the end of the digits actually typed, the next digit lands
+    *after* the decimals (`5.00` + `0` → `5.000`, capped away to nothing).
+  - **The edit must be diffed against the text on screen.** While the decimals are
+    being edited the field shows them unpadded (`2,000.5`); diffing the keystroke
+    against the *padded* form read it as "no change", and the typed digit vanished.
+  - **The decimals must not be re-padded while they are being edited**, or a
+    deletion looks like nothing happened — `2,000.50` minus a digit is `2,000.5`,
+    which pads straight back to `2,000.50`.
+  A money field is an **amount in a currency**, not every decimal input: a share
+  price can carry more decimals than the currency has (a penny stock at 0.0012), a
+  quantity is not money, and a rate is a percentage. Those keep `keyboardType` and
+  no `money` prop. The suite also fails, naming the file, if a `TextField` with
+  `placeholder="0.00"` is added without a `money` prop.
 - **Decimals are per currency.** 32 currencies use none (JPY, KRW, VND). `fmt`
   reads the count from ICU data; a fixed 2 renders "¥52,000.00", which is wrong.
 - **Hermes lacks `Intl.DisplayNames`.** Never resolve currency names at runtime on

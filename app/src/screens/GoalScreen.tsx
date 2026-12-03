@@ -180,7 +180,7 @@ function ContributionSheet({ goalId, currency, onClose }: { goalId: string; curr
   return (
     <Sheet onClose={onClose} title="Add to goal" subtitle={`Money put in, in ${currency}.`}>
       <Field label={`Amount · ${currency}`}>
-        <TextField value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" autoFocus />
+        <TextField value={amount} onChangeText={setAmount} money={currency} placeholder="0.00" autoFocus />
       </Field>
       <Field label="Date">
         <DateField value={date} onChange={setDate} accessibilityLabel="Top-up date" />

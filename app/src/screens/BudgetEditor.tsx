@@ -69,7 +69,7 @@ export function BudgetEditor({ id }: { id?: string }) {
         <TextField
           value={limit}
           onChangeText={setLimit}
-          keyboardType="decimal-pad"
+          money={app.primaryCurrency}
           placeholder="0.00"
           autoFocus={!existing}
           invalid={Boolean(errorFor(error, 'amount') || errorFor(error, 'limit'))}
