@@ -49,3 +49,14 @@ export function faceUpSustained(readings: readonly number[]): boolean {
   if (readings.length < FACE_DOWN_SAMPLES) return false;
   return readings.slice(-FACE_DOWN_SAMPLES).every(isFaceUp);
 }
+
+/** How long after a flip the opposite direction is ignored, in ms. A phone being
+    turned over passes through both thresholds on the way, and a hand that
+    wobbles does the same: without this the figures hid, showed and hid again in
+    under a second, which reads as the flip being broken rather than obeyed. */
+export const FLIP_COOLDOWN_MS = 800;
+
+/** Whether a reading may change the state, given when the last change landed. */
+export function flipAllowed(now: number, lastChangeAt: number): boolean {
+  return now - lastChangeAt >= FLIP_COOLDOWN_MS;
+}

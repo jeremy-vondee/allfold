@@ -15,7 +15,7 @@
    never fires. Nothing here can fail the app — a flip that is never noticed
    leaves the figures exactly as they were. */
 
-import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained } from '../logic/flip';
+import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained, flipAllowed } from '../logic/flip';
 
 export function watchFlip({
   onFaceDown,
@@ -34,18 +34,22 @@ export function watchFlip({
 
   const readings: number[] = [];
   let facing: 'down' | 'up' | null = null;
+  let lastChange = 0;
   const onMotion = (e: DeviceMotionEvent) => {
     const z = e.accelerationIncludingGravity?.z;
     if (typeof z !== 'number') return;
     readings.push(z / 9.81);
     if (readings.length > FACE_DOWN_SAMPLES) readings.shift();
-    if (faceDownSustained(readings) && facing !== 'down') {
+    const now = Date.now();
+    if (faceDownSustained(readings) && facing !== 'down' && flipAllowed(now, lastChange)) {
       readings.length = 0;
       facing = 'down';
+      lastChange = now;
       onFaceDown();
-    } else if (faceUpSustained(readings) && facing !== 'up') {
+    } else if (faceUpSustained(readings) && facing !== 'up' && flipAllowed(now, lastChange)) {
       readings.length = 0;
       facing = 'up';
+      lastChange = now;
       onFaceUp();
     }
   };

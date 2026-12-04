@@ -493,8 +493,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [hidden, setHidden] = useState(false);
   const [flipNotice, setFlipNotice] = useState(false);
   // Read inside the sensor callback, which is created once per setting change.
-  const hiddenRef = useRef(hidden);
-  hiddenRef.current = hidden;
   /* Whether the flip is what hid the figures. Turning the phone back over
      restores only a hide the flip made, so a deliberate hide (the eye, or
      "Keep them hidden") is not undone by picking the phone up — and flipping
@@ -946,9 +944,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     if (!settings.flipHide) return;
     return watchFlip({
       onUnavailable: () => setFlipSensorMissing(true),
+      /* Both directions act unconditionally. They used to check what they
+         thought the state was (`hiddenRef`, `hiddenByFlipRef`), and every one of
+         those checks was a way to end up stuck: already hidden, so the flip did
+         nothing; or the flip's ownership cleared by a sheet button, so turning
+         the phone back over never showed the figures again. A flip is a direct
+         instruction from the user's hands — face down hides, face up shows —
+         and the cost of obeying it when it was not needed is nothing. */
       onFaceDown: () => {
-        if (hiddenRef.current) return;
-        hiddenByFlipRef.current = true;
         setHidden(true);
         setFlipNotice(true);
       },
@@ -959,7 +962,6 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
          once and then leaves them hunting for the eye. Only a hide the user made
          themselves survives turning the phone over. */
       onFaceUp: () => {
-        if (!hiddenByFlipRef.current) return;
         hiddenByFlipRef.current = false;
         setHidden(false);
         // The explanation goes with the hide. Leaving a sheet up saying "showing

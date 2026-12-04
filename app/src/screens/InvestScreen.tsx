@@ -38,7 +38,7 @@ import {
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { holdingLabel } from '../logic/instrumentFields';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
-import { DEFAULT_MARKET_PROXY, DELAY_NOTE } from '../logic/quotes';
+import { DEFAULT_MARKET_PROXY } from '../logic/quotes';
 import { Text } from '../ui/Text';
 
 export function InvestScreen() {
@@ -99,10 +99,6 @@ export function InvestScreen() {
   const parts: Part[] = allocation.map((a) => ({ name: a.name, value: a.value, color: a.color }));
 
   const hasDay = day !== undefined;
-  // A quote can be live for some holdings and not others (a small LSE listing
-  // often has none), so "priced live" is a per-holding fact, not a setting. The
-  // note below says which, rather than claiming the whole portfolio is live.
-  const liveCount = data.holdings.filter((h) => holdingPrice(data, h).live).length;
   const total = data.holdings.length;
 
   // With live quotes the movers are today's moves, which is what a tracker is
@@ -135,25 +131,8 @@ export function InvestScreen() {
   const [unit, setUnit] = useState<PerfCustom['unit']>('m');
   const series = seriesWindow(performanceSeries(data), perfWindowStart(range, data.today, custom));
   const curve = series.map((pt) => pt.value);
-  const costCurve = series.map((pt) => pt.cost);
   const customLabel = `${custom.count}${custom.unit.toUpperCase()}`;
 
-  // What the freshness line should say. An error leads only when there is no
-  // usable batch: a rejected key or a rate-limited feed otherwise looks exactly
-  // like "still loading", and the user waits for a figure that is never coming.
-  // With a previous batch still on screen the prices are shown and their age is
-  // the honest thing to say, so the error does not overwrite that.
-  const priceNote = !app.quotesEnabled
-    ? 'Prices are the ones you entered. Turn on live prices in Settings to track the market.'
-    : app.quotesError && liveCount === 0
-      ? `Live prices could not be fetched — ${app.quotesError}. Showing the prices you entered.`
-      : liveCount === 0
-        ? app.loadingQuotes
-          ? 'Fetching live prices… showing the prices you entered for now.'
-          : 'Live prices are on, but no quote has come back yet. Showing the prices you entered.'
-        : liveCount === total
-          ? `Live prices · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE}`
-          : `${liveCount} of ${total} holdings priced live · ${app.quotesSource} · ${app.quotesAge}. ${DELAY_NOTE} The rest show the price you entered.`;
 
   // The pies: investment wallets the user has actually given a target mix.
   // Listed above the flat holdings list because a pie is the *group* a holding
@@ -203,21 +182,6 @@ export function InvestScreen() {
             </View>
           ))}
         </View>
-        <Pressable
-          onPress={app.quotesEnabled ? app.refreshQuotes : undefined}
-          disabled={!app.quotesEnabled}
-          style={s.noteRow}
-        >
-          <Text style={[s.note, s.noteInline, { color: p.text3 }]}>{priceNote}</Text>
-          {app.quotesEnabled ? (
-            <Text style={[s.refreshLink, { color: p.accent }]}>
-              {app.loadingQuotes ? 'Refreshing…' : 'Tap to refresh'}
-            </Text>
-          ) : null}
-        </Pressable>
-
-        <View style={[s.divider, { backgroundColor: p.border }]} />
-
         {/* Performance and allocation in one card, switched by a toggle. They are
           the two readings of the same thing — how it has done, and what it is —
           and stacking them cost the holdings list half a screen for no gain.
@@ -260,22 +224,10 @@ export function InvestScreen() {
           </View>
         ) : (
           <View style={s.perfWrap}>
-            <View style={s.perfHead}>
-              {/* Not "PORTFOLIO VALUE" again: the card's own heading is two
-                  lines up, and repeating it made the curve look like a second
-                  card with its own total. This is the change over the window. */}
-              <Text style={[s.perfLabel, { color: p.text2 }]}>CHANGE</Text>
-              <MaybeHidden>
-                <Text style={[s.perfValue, { color: up ? p.pos : p.neg }]}>
-                  {up ? '+' : ''}{figure(pl, app.displayCurrency, ROW_ROOM)}
-                </Text>
-              </MaybeHidden>
-            </View>
-            <Sparkline points={curve} compare={costCurve} />
-            <View style={s.perfLegend}>
-              <Text style={[s.perfLegendItem, { color: up ? p.pos : p.neg }]}>— value</Text>
-              <Text style={[s.perfLegendItem, { color: p.text3 }]}>— cost</Text>
-            </View>
+            {/* One line, the value. The cost rule under it was drawn in grey and
+                read as a stray mark on the short windows, where the two series
+                sit on top of each other. */}
+            <Sparkline points={curve} />
             <View style={s.rangeRow}>
               <View style={{ flex: 1 }}>
                 <Choice
@@ -600,7 +552,8 @@ const s = StyleSheet.create({
   screen: { flex: 1 },
   // The screen opens with a card, not a `SectionHead`, so the top gap is its own
   content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
-  cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  // The divider is gone, so the toggle takes its own gap from the figures above
+  cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 16 },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   note: { fontSize: type.tiny, marginTop: 8 },
   rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },

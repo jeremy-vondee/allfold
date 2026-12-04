@@ -13,7 +13,7 @@
    the effect that made it. */
 
 import { logDiagnostic } from '../logic/diagnostics';
-import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained } from '../logic/flip';
+import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained, flipAllowed } from '../logic/flip';
 
 export function watchFlip({
   onFaceDown,
@@ -42,6 +42,7 @@ export function watchFlip({
       Accelerometer.setUpdateInterval(100);
       const readings: number[] = [];
       let facing: 'down' | 'up' | null = null;
+      let lastChange = 0;
       let logged = 0;
       const sub = Accelerometer.addListener(({ z }) => {
         if (logged < 3) {
@@ -50,14 +51,17 @@ export function watchFlip({
         }
         readings.push(z);
         if (readings.length > FACE_DOWN_SAMPLES) readings.shift();
-        if (faceDownSustained(readings) && facing !== 'down') {
+        const now = Date.now();
+        if (faceDownSustained(readings) && facing !== 'down' && flipAllowed(now, lastChange)) {
           readings.length = 0;
           facing = 'down';
+          lastChange = now;
           logDiagnostic('flip', 'face down');
           onFaceDown();
-        } else if (faceUpSustained(readings) && facing !== 'up') {
+        } else if (faceUpSustained(readings) && facing !== 'up' && flipAllowed(now, lastChange)) {
           readings.length = 0;
           facing = 'up';
+          lastChange = now;
           logDiagnostic('flip', 'face up');
           onFaceUp();
         }

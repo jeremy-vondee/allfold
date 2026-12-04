@@ -581,15 +581,25 @@ From `app/`, with `EXPO_TOKEN` set:
   (`toldAfterScheduling`), and nothing is removed from that set when the reminder
   leaves the plan — it leaves *because it fired*, and un-telling it there is what
   produced two identical banners a minute apart.
+- **A flip is obeyed unconditionally, and the opposite direction waits.** `onFaceDown`
+  hides and raises the sheet, `onFaceUp` shows and dismisses it, with no
+  "was it already hidden / did the flip own it" checks: every such check was a
+  way to get stuck, which is exactly how the feature read as broken. The phone
+  passes through both thresholds while being turned, so `flipAllowed` ignores the
+  opposite direction for `FLIP_COOLDOWN_MS` (800ms) — without it the figures hid,
+  showed and hid again inside a second.
 - **Flip to hide defaults on.** It is a product decision, not a preference to
   discover, so `readBool(kv, K.flipHide, true)`. A device with no motion sensor
   says so in Settings (`flipSensorMissing`) rather than leaving a switch that
   silently does nothing.
-- **The Invest tab is one card.** The portfolio value, today's move and the curve
-  that explains it share a surface; two stacked panels cost the holdings list
-  half a screen and made the figure look unrelated to its own chart. The range
-  chips are `compact` and the card's inner label says CHANGE, not the value's
-  label a second time.
+- **The Invest tab is one card, and it is deliberately bare.** The portfolio
+  value, today's move, the Performance↔Allocation toggle, the curve and the range
+  chips share one surface. There is no legend, no second gain figure, no
+  freshness note and no divider: the owner removed each of them, and the chart
+  plots the **value line alone** — the grey cost rule read as a stray mark on the
+  short windows, where the two series sit on top of each other. `DELAY_NOTE`
+  ("free feeds are delayed") therefore appears in Settings, not here; do not
+  reintroduce a "live" claim on this card to fill the space.
 - **An OTA update is something the user can ask for.** Settings › THIS BUILD ›
   *Check for updates* (`ui/updates.native.ts`) checks, downloads and restarts.
   The default policy applies an update on the *next* launch, which is invisible —

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FACE_DOWN_SAMPLES, FACE_DOWN_Z, faceDownSustained, isFaceDown } from '../src/logic/flip.ts';
+import { FLIP_COOLDOWN_MS, flipAllowed, FACE_DOWN_SAMPLES, FACE_DOWN_Z, faceDownSustained, isFaceDown } from '../src/logic/flip.ts';
 
 test('face up is not face down, and neither is standing on its edge', () => {
   assert.equal(isFaceDown(1), false, 'lying on its back');
@@ -38,4 +38,13 @@ test('a bounce in the middle of the readings means it was not held', () => {
 test('only the latest readings count, so a flip after a shake still lands', () => {
   assert.equal(faceDownSustained([0.9, 0.9, 0.9, -1, -1, -1]), true);
   assert.equal(faceDownSustained([-1, -1, -1, 0.9, 0.9, 0.9]), false, 'it was turned back over');
+});
+
+test('a flip is obeyed at once and the opposite direction waits', () => {
+  // The phone passes through both thresholds while it is being turned, and a
+  // hand wobbles: without the wait the figures hid, showed and hid again inside
+  // a second, which reads as the flip being broken rather than obeyed.
+  assert.equal(flipAllowed(10_000, 0), true);
+  assert.equal(flipAllowed(10_000, 9_900), false);
+  assert.equal(flipAllowed(10_000 + FLIP_COOLDOWN_MS, 10_000), true);
 });
