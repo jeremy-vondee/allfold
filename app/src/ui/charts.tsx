@@ -220,11 +220,17 @@ export function Sparkline({
   compare,
   width = 320,
   height = 90,
+  color,
 }: {
   points: number[];
   compare?: number[];
   width?: number;
   height?: number;
+  /** One colour for the whole line. Without it the line is green where it rose
+      and red where it fell, which is right for a cash-flow chart and wrong for a
+      price chart, where one series has one colour and the direction is the
+      shape. */
+  color?: string;
 }) {
   const { palette: p } = useTheme();
   // Gradient ids are document-global in SVG, so two charts on one screen would
@@ -242,7 +248,7 @@ export function Sparkline({
   const vp = at(points);
   const cp = compare ? at(compare) : [];
   const runs = directionRuns(points);
-  const overall = points.length > 1 && points[points.length - 1] < points[0] ? p.neg : p.pos;
+  const overall = color ?? (points.length > 1 && points[points.length - 1] < points[0] ? p.neg : p.pos);
   const { fade, rise, dashProps } = useReveal(
     `${points.length}:${points[points.length - 1]}:${min}:${max}`,
     pathLength(vp),
@@ -275,7 +281,7 @@ export function Sparkline({
               key={`${r.from}-${r.to}`}
               d={smoothPath(vp.slice(r.from, r.to + 1))}
               fill="none"
-              stroke={r.up ? p.pos : p.neg}
+              stroke={color ?? (r.up ? p.pos : p.neg)}
               strokeWidth={2.5}
               strokeLinejoin="round"
               strokeLinecap="round"

@@ -603,15 +603,20 @@ From `app/`, with `EXPO_TOKEN` set:
   ("free feeds are delayed") therefore appears in Settings, not here; do not
   reintroduce a "live" claim on this card to fill the space.
 
-  **The shape is the owner's, copied from a trading app.** Value and its label,
+  **The shape is the owner's, copied from a trading app.** `ACCOUNT VALUE` and its figure,
   then two figures — `LAST 24H` (the feed's own day change) and `RATE OF RETURN`
   (gain over the cost basis) — each with a `↗`/`↘` arrow, then the view toggle,
   then the curve, then the range row along the card's foot. The figures do **not**
   follow the range: a headline whose meaning changes as you browse the chart is
   one you cannot trust. The range row is `1D 1W 1M 3M YTD 1Y MAX` plus the custom
   gear, spread edge to edge, and only the chosen window is filled (`surface3`).
-  `YTD` is a calendar window (1 January), not a day count. Do not reintroduce the
-  legend, the second gain line, the freshness note or the grey cost rule.
+  `YTD` is a calendar window (1 January), not a day count. The curve is **one
+  colour** (`Sparkline`'s `color`, the accent): a price series has one colour and
+  the direction is the shape, so the green/red run split belongs to cash flow, not
+  here. The label reads `ACCOUNT VALUE` because the owner asked for the picture's
+  wording verbatim; the app's own vocabulary would call it the portfolio. Do not
+  reintroduce the legend, the second gain line, the freshness note or the grey
+  cost rule.
 - **An OTA update is something the user can ask for.** Settings › THIS BUILD ›
   *Check for updates* (`ui/updates.native.ts`) checks, downloads and restarts.
   The default policy applies an update on the *next* launch, which is invisible —

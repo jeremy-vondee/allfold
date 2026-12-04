@@ -167,7 +167,7 @@ export function InvestScreen() {
       {/* One card: the value, the two moves that explain it, the toggle, the
           curve, and the range chips along the foot. */}
       <Card>
-        <Text style={[s.pvLabel, { color: p.text2 }]}>PORTFOLIO VALUE</Text>
+        <Text style={[s.pvLabel, { color: p.text2 }]}>ACCOUNT VALUE</Text>
         <Figure text={heroStr(value, app.displayCurrency)} style={[s.pvValue, { color: p.text }]} />
         <View style={s.pvRow}>
           {cells.map(([label, cell, tone]) => (
@@ -230,7 +230,7 @@ export function InvestScreen() {
             {/* One line, the value. The cost rule under it was drawn in grey and
                 read as a stray mark on the short windows, where the two series
                 sit on top of each other. */}
-            <Sparkline points={curve} height={160} />
+            <Sparkline points={curve} height={160} color={p.accent} />
             {/* Seven windows, spread across the card's foot: the same shape a
                 trading app uses, and the row reads as one control rather than a
                 set of buttons — only the chosen one is filled. */}
