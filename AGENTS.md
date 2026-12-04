@@ -603,14 +603,15 @@ From `app/`, with `EXPO_TOKEN` set:
   ("free feeds are delayed") therefore appears in Settings, not here; do not
   reintroduce a "live" claim on this card to fill the space.
 
-  **The two figures follow the range chips, and there is no headline total.**
-  The card opens on the window's change in money and in percent, labelled with
-  the window (`1W`, `1W %`; `Today` for 1D; the custom label when set), and both
-  move together so a week never sits beside a day. 1D reads the feed's own
-  day change; every other window reads the reconstructed series, because a feed
-  that returns one price now has no intraday history. The portfolio total and
-  the cost basis were removed from this card on the owner's instruction — do not
-  put them back as a convenience.
+  **The shape is the owner's, copied from a trading app.** Value and its label,
+  then two figures — `LAST 24H` (the feed's own day change) and `RATE OF RETURN`
+  (gain over the cost basis) — each with a `↗`/`↘` arrow, then the view toggle,
+  then the curve, then the range row along the card's foot. The figures do **not**
+  follow the range: a headline whose meaning changes as you browse the chart is
+  one you cannot trust. The range row is `1D 1W 1M 3M YTD 1Y MAX` plus the custom
+  gear, spread edge to edge, and only the chosen window is filled (`surface3`).
+  `YTD` is a calendar window (1 January), not a day count. Do not reintroduce the
+  legend, the second gain line, the freshness note or the grey cost rule.
 - **An OTA update is something the user can ask for.** Settings › THIS BUILD ›
   *Check for updates* (`ui/updates.native.ts`) checks, downloads and restarts.
   The default policy applies an update on the *next* launch, which is invisible —

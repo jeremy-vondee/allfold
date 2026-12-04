@@ -734,7 +734,7 @@ export function performanceSeries(
 }
 
 /** A performance window: one of the named spans, or a count the user typed. */
-export type PerfRange = '1D' | '1W' | '1M' | '1Y' | 'MAX' | 'CUSTOM';
+export type PerfRange = '1D' | '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'MAX' | 'CUSTOM';
 export interface PerfCustom {
   count: number;
   unit: 'd' | 'w' | 'm' | 'y';
@@ -749,8 +749,21 @@ export function perfWindowStart(
   custom?: PerfCustom,
 ): string | null {
   if (range === 'MAX') return null;
+  // Year to date is a calendar window, not a count of days: on 3 January it is
+  // three days, in December it is most of a year, and both are what "YTD" means.
+  if (range === 'YTD') return ymd(new Date(today.getFullYear(), 0, 1));
   const days =
-    range === '1D' ? 1 : range === '1W' ? 7 : range === '1M' ? 30 : range === '1Y' ? 365 : null;
+    range === '1D'
+      ? 1
+      : range === '1W'
+        ? 7
+        : range === '1M'
+          ? 30
+          : range === '3M'
+            ? 90
+            : range === '1Y'
+              ? 365
+              : null;
   const span = days ?? customSpan(custom);
   const from = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   from.setDate(from.getDate() - span);

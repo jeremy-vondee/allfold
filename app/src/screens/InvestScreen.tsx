@@ -33,13 +33,15 @@ import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, holdingsByKind, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
   seriesWindow, type PerfCustom, type PerfRange,
-  portfolioDayChange, portfolioDayChangePct, portfolioValue, walletHasPie,
+  portfolioCost, portfolioDayChange, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { holdingLabel } from '../logic/instrumentFields';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { DEFAULT_MARKET_PROXY } from '../logic/quotes';
 import { Text } from '../ui/Text';
+
+const RANGES: PerfRange[] = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'MAX'];
 
 export function InvestScreen() {
   const app = useApp();
@@ -54,8 +56,8 @@ export function InvestScreen() {
   const [view, setView] = useState<'Performance' | 'Allocation'>('Performance');
 
   const value = portfolioValue(data);
+  const cost = portfolioCost(data);
   const day = portfolioDayChange(data);
-  const dayPct = portfolioDayChangePct(data);
 
   // The list, grouped by what each holding is. The order is by value, so the
   // largest exposure leads, and every holding lands in the group for its kind.
@@ -149,47 +151,37 @@ export function InvestScreen() {
     };
   });
 
-  /* The two figures follow the range chips. "Today" is the market's move since
-     the previous close, which the feed gives directly; every other window is the
-     change in the reconstructed value across that window, because a feed that
-     returns only a price now has no intraday history to ask for. Both figures
-     move together, so a week never sits beside a day. */
-  const rangeLabel = range === 'CUSTOM' ? customLabel : range === '1D' ? 'Today' : range;
-  const first = series[0];
-  const last = series[series.length - 1];
-  const winDelta = first && last ? last.value - first.value : 0;
-  const winPct = first && first.value ? (winDelta / first.value) * 100 : 0;
-  const useDay = range === '1D' && hasDay;
-  const delta = useDay ? (day ?? 0) : winDelta;
-  const deltaPct = useDay ? (dayPct ?? 0) : winPct;
-
-  const cells: [string, string, 'pos' | 'neg' | undefined][] = [
-    [
-      rangeLabel,
-      `${delta >= 0 ? '+' : ''}${heroStr(delta, app.displayCurrency)}`,
-      delta >= 0 ? 'pos' : 'neg',
-    ],
-    [
-      `${rangeLabel} %`,
-      `${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(2)}%`,
-      deltaPct >= 0 ? 'pos' : 'neg',
-    ],
+  /* The card's two figures are the ones that answer "how is it doing": the move
+     since the previous close, and the return on everything paid in. The chart
+     below is the window, and the range chips choose that — the figures stay put,
+     because a headline that changes meaning as you browse the chart is a
+     headline you cannot trust. */
+  const returnPct = cost > 0 ? ((value - cost) / cost) * 100 : 0;
+  const cells: [string, string, number][] = [
+    ['LAST 24H', hasDay ? heroStr(day ?? 0, app.displayCurrency) : '—', day ?? 0],
+    ['RATE OF RETURN', `${returnPct.toFixed(1)}%`, returnPct],
   ];
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
-      {/* One card: the window's move, the toggle, the curve, the range chips.
-          No headline total and no cost — the owner removed both, and the two
-          figures that remain are the ones that answer "how has it gone". */}
+      {/* One card: the value, the two moves that explain it, the toggle, the
+          curve, and the range chips along the foot. */}
       <Card>
+        <Text style={[s.pvLabel, { color: p.text2 }]}>PORTFOLIO VALUE</Text>
+        <Figure text={heroStr(value, app.displayCurrency)} style={[s.pvValue, { color: p.text }]} />
         <View style={s.pvRow}>
           {cells.map(([label, cell, tone]) => (
             <View key={label} style={s.pvCell}>
-              <Text style={[s.pvCellLabel, { color: p.text3 }]}>{label}</Text>
-              <Figure
-                text={cell}
-                style={[s.pvCellValue, { color: tone === 'pos' ? p.pos : tone === 'neg' ? p.neg : p.text }]}
-              />
+              <Text style={[s.pvCellLabel, { color: p.text2 }]}>{label}</Text>
+              <View style={s.pvCellValueRow}>
+                <Text style={[s.pvArrow, { color: tone >= 0 ? p.pos : p.neg }]}>
+                  {tone >= 0 ? '↗' : '↘'}
+                </Text>
+                <Figure
+                  text={cell}
+                  style={[s.pvCellValue, { color: tone >= 0 ? p.pos : p.neg }]}
+                />
+              </View>
             </View>
           ))}
         </View>
@@ -238,30 +230,45 @@ export function InvestScreen() {
             {/* One line, the value. The cost rule under it was drawn in grey and
                 read as a stray mark on the short windows, where the two series
                 sit on top of each other. */}
-            <Sparkline points={curve} />
+            <Sparkline points={curve} height={160} />
+            {/* Seven windows, spread across the card's foot: the same shape a
+                trading app uses, and the row reads as one control rather than a
+                set of buttons — only the chosen one is filled. */}
             <View style={s.rangeRow}>
-              <View style={{ flex: 1 }}>
-                <Choice
-                  compact
-                  options={[
-                    { value: '1D' as PerfRange, label: '1D' },
-                    { value: '1W' as PerfRange, label: '1W' },
-                    { value: '1M' as PerfRange, label: '1M' },
-                    { value: '1Y' as PerfRange, label: '1Y' },
-                    { value: 'MAX' as PerfRange, label: 'MAX' },
-                    ...(range === 'CUSTOM' ? [{ value: 'CUSTOM' as PerfRange, label: customLabel }] : []),
-                  ]}
-                  value={range}
-                  onChange={setRange}
-                />
-              </View>
+              {RANGES.map((r) => (
+                <Pressable
+                  key={r}
+                  onPress={() => setRange(r)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Range ${r}`}
+                  accessibilityState={{ selected: range === r }}
+                  style={[s.rangeChip, range === r && { backgroundColor: p.surface3 }]}
+                >
+                  <Text
+                    style={[
+                      s.rangeText,
+                      {
+                        color: range === r ? p.text : p.text2,
+                        fontFamily: range === r ? font.bold : font.medium,
+                      },
+                    ]}
+                  >
+                    {r}
+                  </Text>
+                </Pressable>
+              ))}
+              {range === 'CUSTOM' ? (
+                <Pressable onPress={() => setCustomOpen(true)} accessibilityRole="button" accessibilityLabel="Custom range">
+                  <Text style={[s.rangeText, { color: p.accent, fontFamily: font.bold }]}>{customLabel}</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => setCustomOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="Choose a custom period"
-                style={[s.rangeGear, { borderColor: range === 'CUSTOM' ? p.accent : p.border }]}
+                style={s.rangeGear}
               >
-                <Text style={{ color: range === 'CUSTOM' ? p.accent : p.text2, fontSize: 16 }}>⚙</Text>
+                <Text style={{ color: range === 'CUSTOM' ? p.accent : p.text3, fontSize: 15 }}>⚙</Text>
               </Pressable>
             </View>
           </View>
@@ -567,18 +574,17 @@ const s = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 16 },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   note: { fontSize: type.tiny, marginTop: 8 },
-  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
-  rangeGear: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pvRow: { flexDirection: 'row', gap: 18, marginTop: 10 },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 },
+  rangeChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
+  rangeText: { fontSize: type.label },
+  rangeGear: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  pvLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.6, marginBottom: 2 },
+  pvValue: { fontSize: type.hero, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+  pvRow: { flexDirection: 'row', gap: 26, marginTop: 12 },
+  pvCellValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  pvArrow: { fontSize: type.label, fontFamily: font.bold },
   pvCell: { gap: 2 },
-  pvCellLabel: { fontSize: type.tiny },
+  pvCellLabel: { fontSize: type.tiny, letterSpacing: 0.6, fontFamily: font.bold },
   pvCellValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   // The note is long (holdings priced, source, age, the delay caveat) and its
   // age changes every second, so it must take the free width and wrap. Left to

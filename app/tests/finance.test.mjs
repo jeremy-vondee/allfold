@@ -1371,6 +1371,8 @@ test('perfWindowStart counts back from today, and MAX covers everything', () => 
   assert.equal(perfWindowStart('1D', today), '2026-11-14');
   assert.equal(perfWindowStart('1W', today), '2026-11-08');
   assert.equal(perfWindowStart('1M', today), '2026-10-16');
+  assert.equal(perfWindowStart('3M', today), '2026-08-17');
+  assert.equal(perfWindowStart('YTD', today), '2026-01-01');
   assert.equal(perfWindowStart('1Y', today), '2025-11-15');
   assert.equal(perfWindowStart('MAX', today), null);
 });
