@@ -2207,6 +2207,19 @@ Consequences built to:
   portfolio never had. `MAX` is the whole history and is the default, so nothing
   is hidden until the user asks. Both helpers are pure and tested in
   `tests/finance.test.mjs`.
+- **On a device the curve is the feed's real daily closes; on the web it is the
+  reconstructed one.** `logic/history.ts` (`parseChartHistory`,
+  `historyValueSeries`) turns Yahoo's per-symbol chart body into a portfolio
+  value per trading day, and `logic/historyFetch.ts` asks for a year of closes per
+  holding — cached six hours under `allfold.quotes.history`, because a close is
+  final once printed. It runs on the phone only: Yahoo sends no CORS header, so a
+  browser cannot read it, and `AppState` skips the fetch on web rather than log
+  thirteen failures a launch. Two rules make the line honest: a holding with no
+  series is **flat at its own price** (a hand-entered fund has no market to quote
+  it), and a series that starts after the window is **back-filled from its first
+  close** rather than reading as a cliff to zero. Pence still divide by 100 here —
+  the same rule as the quote parser, or a London holding is a hundred times too
+  big.
 - **The performance curve is reconstructed, never invented.** The free feed
   returns a price *now*, never a series, so there is no price history to plot.
   `performanceSeries` in `finance.ts` rebuilds one from what the app did record:

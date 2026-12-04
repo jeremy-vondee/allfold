@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { historyValueSeries, parseChartHistory } from '../src/logic/history.ts';
+
+const chart = (currency, stamps, closes) => ({
+  chart: {
+    result: [
+      {
+        meta: { currency },
+        timestamp: stamps,
+        indicators: { quote: [{ close: closes }] },
+      },
+    ],
+  },
+});
+
+const at = (iso) => Math.floor(new Date(`${iso}T00:00:00Z`).getTime() / 1000);
+
+test('a chart body becomes dated closes, in the major unit', () => {
+  // Yahoo writes pence for a London listing: 108.45 is £1.0845, and reading it
+  // as pounds would make the holding a hundred times too big.
+  const pence = parseChartHistory(chart('GBp', [at('2026-11-03'), at('2026-11-04')], [10845, 11000]));
+  assert.deepEqual(pence, [
+    { date: '2026-11-03', close: 108.45 },
+    { date: '2026-11-04', close: 110 },
+  ]);
+
+  const dollars = parseChartHistory(chart('USD', [at('2026-11-03')], [12.5]));
+  assert.deepEqual(dollars, [{ date: '2026-11-03', close: 12.5 }]);
+});
+
+test('a day with no print is a gap, not a crash to zero', () => {
+  const series = parseChartHistory(chart('USD', [at('2026-11-03'), at('2026-11-04')], [10, null]));
+  assert.deepEqual(series, [{ date: '2026-11-03', close: 10 }]);
+});
+
+test('an empty or malformed body is an empty series, never a throw', () => {
+  assert.deepEqual(parseChartHistory({}), []);
+  assert.deepEqual(parseChartHistory({ chart: { result: [] } }), []);
+  assert.deepEqual(parseChartHistory(null), []);
+});
+
+test('a holding with no feed series is flat at its own price', () => {
+  const rates = { gbpPerUnit: { GBP: 1, USD: 0.8 } };
+  const points = historyValueSeries(
+    [
+      { symbol: 'MANUAL', qty: 10, price: 5, currency: 'GBP' },
+      { symbol: 'AAPL', qty: 1, price: 100, currency: 'USD' },
+    ],
+    { AAPL: [{ date: '2026-11-03', close: 10 }, { date: '2026-11-04', close: 20 }] },
+    'GBP',
+    rates,
+    '2026-11-05',
+  );
+  // The hand-entered fund never moves; the quoted holding does. Its £50 sits
+  // under the market's line instead of vanishing from the chart.
+  assert.deepEqual(points.map((p) => p.value), [50 + 8, 50 + 16, 50 + 16]);
+});
+
+test('quoted holdings move with the close, and a later series is back-filled', () => {
+  const rates = { gbpPerUnit: { GBP: 1, USD: 0.8 } };
+  const points = historyValueSeries(
+    [
+      { symbol: 'AAPL', qty: 2, price: 100, currency: 'USD' },
+      { symbol: 'FUND', qty: 1, price: 50, currency: 'GBP' },
+    ],
+    {
+      AAPL: [
+        { date: '2026-11-03', close: 10 },
+        { date: '2026-11-04', close: 12 },
+      ],
+      FUND: [{ date: '2026-11-04', close: 55 }],
+    },
+    'GBP',
+    rates,
+    '2026-11-05',
+  );
+
+  // 3 Nov: AAPL 2 × $10 = $20 → £16 at 0.8. FUND's series starts a day later, so
+  // it is back-filled from its first close (£55) rather than reading as nothing.
+  assert.deepEqual(points[0], { date: '2026-11-03', value: 16 + 55 });
+  // 4 Nov: AAPL 2 × $12 = $24 → £19.20; FUND at its own close.
+  assert.deepEqual(points[1], { date: '2026-11-04', value: 19.2 + 55 });
+  // Today, carried forward from the last close.
+  assert.deepEqual(points[2], { date: '2026-11-05', value: 19.2 + 55 });
+});
+
+test('no series anywhere means no curve, so the caller keeps its own', () => {
+  assert.deepEqual(historyValueSeries([{ symbol: 'X', qty: 1, price: 1, currency: 'GBP' }], {}, 'GBP', { gbpPerUnit: { GBP: 1 } }, '2026-11-05'), []);
+});

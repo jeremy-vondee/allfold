@@ -1,0 +1,126 @@
+/* Allfold — the portfolio's real price history.
+
+   `performanceSeries` rebuilds a curve from what the app recorded: each trade's
+   price at its date, held flat until the next one. That is honest, and it is a
+   staircase — a line that only moves on the days a trade happened. The feed has
+   the real thing: Yahoo's chart endpoint answers a daily close for every day the
+   exchange traded, so the curve can move the way the market did.
+
+   Two rules, both of them ways the chart lies otherwise:
+
+   - A holding with no series is **flat at its own price**, not zero and not
+     dropped. A hand-entered fund has no market to quote it, so its contribution
+     is what the user typed, held still, while the quoted holdings move around it.
+   - A series that starts after the window's first day is **back-filled from its
+     first close**, so a holding bought two months ago does not read as a cliff
+     to zero on the left of the chart.
+
+   Pure and clock-free: the fetch lives in `historyFetch.ts`, the dates are the
+   series' own, and the caller says what today is. */
+
+import { conv } from './money.ts';
+import type { CurrencyCode } from '../types.ts';
+import type { Rates } from './rates.ts';
+
+/** One day's close, in the instrument's own currency. */
+export interface DailyClose {
+  /** ISO date, YYYY-MM-DD. */
+  date: string;
+  close: number;
+}
+
+/** One day of the portfolio, in the display currency. */
+export interface HistoryPoint {
+  date: string;
+  value: number;
+}
+
+/** The holding fields the series needs — not the whole `Holding`, so a test can
+    build one without an account, a kind or a pie weight. */
+export interface HistoryHolding {
+  symbol: string;
+  qty: number;
+  price: number;
+  currency: CurrencyCode;
+}
+
+/** Read Yahoo's chart body into dated closes, in the instrument's major unit.
+
+    Yahoo writes a minor unit with a lowercase final letter (`GBp` = pence), so
+    the divisor comes from the same rule the quote parser uses — 108.45 pence is
+    £1.0845, and treating it as pounds makes a holding a hundred times too big.
+    Nulls are skipped rather than read as zero: a day the exchange did not print
+    a close is a gap, not a crash. */
+export function parseChartHistory(json: unknown): DailyClose[] {
+  const result = (json as { chart?: { result?: unknown[] } })?.chart?.result?.[0] as
+    | {
+        meta?: { currency?: string };
+        timestamp?: number[];
+        indicators?: { quote?: { close?: (number | null)[] }[] };
+      }
+    | undefined;
+  const stamps = result?.timestamp ?? [];
+  const closes = result?.indicators?.quote?.[0]?.close ?? [];
+  const code = (result?.meta?.currency ?? '').trim();
+  const last = code[code.length - 1];
+  const minor = Boolean(last) && last === last.toLowerCase() && last !== last.toUpperCase();
+  const divisor = code === 'GBX' || code === 'ILA' || code === 'ZAc' || code === 'ZAC' || minor ? 100 : 1;
+
+  const out: DailyClose[] = [];
+  for (let i = 0; i < stamps.length; i += 1) {
+    const close = closes[i];
+    if (typeof close !== 'number' || !Number.isFinite(close)) continue;
+    const date = new Date(stamps[i] * 1000).toISOString().slice(0, 10);
+    out.push({ date, close: close / divisor });
+  }
+  // Sorted and de-duplicated: the last print for a day wins, which is the close.
+  out.sort((a, b) => a.date.localeCompare(b.date));
+  const deduped: DailyClose[] = [];
+  for (const p of out) {
+    if (deduped.length && deduped[deduped.length - 1].date === p.date) deduped[deduped.length - 1] = p;
+    else deduped.push(p);
+  }
+  return deduped;
+}
+
+/** The last close on or before `date`, or the series' first close when the
+    series begins later — a holding is never worth nothing just because the feed
+    has no print for that day. */
+function closeOn(series: DailyClose[], date: string): number | null {
+  let found: number | null = null;
+  for (const p of series) {
+    if (p.date <= date) found = p.close;
+    else break;
+  }
+  return found ?? (series.length ? series[0].close : null);
+}
+
+/** The portfolio's value on each date the feed covers, in the display currency.
+
+    Every counted holding contributes on every date: a quoted one at that day's
+    close, an unquoted one at its stored price. So the chart's shape is the
+    market's, and a hand-entered fund is a flat band underneath it. */
+export function historyValueSeries(
+  holdings: HistoryHolding[],
+  closes: Record<string, DailyClose[]>,
+  display: CurrencyCode,
+  rates: Rates,
+  today: string,
+): HistoryPoint[] {
+  const dates = new Set<string>();
+  for (const h of holdings) for (const p of closes[h.symbol] ?? []) dates.add(p.date);
+  if (dates.size === 0) return [];
+  dates.add(today);
+
+  const ordered = [...dates].sort();
+  return ordered.map((date) => {
+    let value = 0;
+    for (const h of holdings) {
+      if (!Number.isFinite(h.qty) || h.qty === 0) continue;
+      const series = closes[h.symbol];
+      const price = series && series.length ? (closeOn(series, date) ?? h.price) : h.price;
+      value += conv(h.qty * price, h.currency, display, rates.gbpPerUnit);
+    }
+    return { date, value };
+  });
+}

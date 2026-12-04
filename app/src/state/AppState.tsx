@@ -10,12 +10,14 @@
    theme. Same names where they exist, so the two are easy to compare. */
 
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState as NativeAppState } from 'react-native';
+import { AppState as NativeAppState, Platform } from 'react-native';
 
 import type { CurrencyCode } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
 import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic/diagnostics';
+import { fetchHistory } from '../logic/historyFetch';
+import type { DailyClose } from '../logic/history';
 import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import { ratesCache } from '../logic/ratesRuntime';
 import {
@@ -32,7 +34,7 @@ import {
   syncScheduled, type Permission,
 } from '../ui/notify';
 import { watchFlip } from '../ui/flip';
-import { readBool, readChoice, readNumber, type KeyValueStore } from '../logic/storage';
+import { readBool, readChoice, readJson, readNumber, writeJson, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
 } from '../logic/store';
@@ -167,6 +169,10 @@ interface AppState {
       answered. Screens read this through the finance helpers rather than
       directly, so a stored price is never mistaken for a live one. */
   quotes: Quotes | null;
+  /** Daily closes per ticker, for the chart that moves like the market. Null
+      until the first fetch lands, and null for good on the web build, where the
+      feed has no CORS header and the chart keeps its reconstructed curve. */
+  history: Record<string, DailyClose[]> | null;
   loadingQuotes: boolean;
   quotesError: string | null;
   refreshQuotes: () => void;
@@ -631,6 +637,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      user's back. With the feed off, or no key, `quotes` stays null and every
      figure falls back to the price stored on the holding. */
   const [quotes, setQuotes] = useState<Quotes | null>(null);
+  const [history, setHistory] = useState<Record<string, DailyClose[]> | null>(null);
+  /** Daily closes live in their own key: they are a cache of the feed, not part
+      of the ledger, and a stale copy costs one refetch rather than a restore. */
+  const HISTORY_KEY = 'allfold.quotes.history';
+  const HISTORY_TTL_MS = 6 * 60 * 60 * 1000;
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [quotesError, setQuotesError] = useState<string | null>(null);
   const [quoteNonce, setQuoteNonce] = useState(0);
@@ -744,6 +755,45 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       cancelled = true;
     };
   }, [quotesEnabled, settings.quoteKey, settings.marketFeed, symbolKey, quoteNonce]);
+
+  /* A year of daily closes, cached for half a day. One request per holding, so
+     it is fetched on the same triggers as the quotes but kept far longer: a
+     close is final once the exchange has printed it, and re-asking every five
+     minutes would spend the feed's patience for a figure that cannot change. */
+  useEffect(() => {
+    if (!quotesEnabled || heldTargets.length === 0) {
+      setHistory(null);
+      return;
+    }
+    // Yahoo sends no CORS header, so a browser cannot read the history at all.
+    // Asking anyway would cost thirteen failed requests and thirteen log lines
+    // on every launch, for an answer that is known in advance.
+    if (Platform.OS === 'web') {
+      setHistory(null);
+      return;
+    }
+    const cached = readJson<{ at: number; bySymbol: Record<string, DailyClose[]> }>(kv, HISTORY_KEY, {
+      at: 0,
+      bySymbol: {},
+    });
+    if (Date.now() - cached.at < HISTORY_TTL_MS && Object.keys(cached.bySymbol).length > 0) {
+      setHistory(cached.bySymbol);
+      return;
+    }
+    let cancelled = false;
+    fetchHistory(heldTargets, undefined, (s: string, e: unknown) =>
+      logDiagnostic('history', `${s}: ${technicalDetail(e)}`),
+    )
+      .then((bySymbol) => {
+        if (cancelled || Object.keys(bySymbol).length === 0) return;
+        setHistory(bySymbol);
+        writeJson(kv, HISTORY_KEY, { at: Date.now(), bySymbol });
+      })
+      .catch((e: unknown) => logDiagnostic('history', technicalDetail(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [quotesEnabled, symbolKey]);
 
   /* Upcoming dividends, from the same keyed feed as the quotes and under the
      same opt-in. Fetched per symbol (the free tier refuses batches), and a
@@ -1431,6 +1481,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     ratesAreStale: isStale(rates),
 
     quotes,
+    history,
     loadingQuotes,
     quotesError,
     refreshQuotes: () => setQuoteNonce((n) => n + 1),

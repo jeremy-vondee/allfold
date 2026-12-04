@@ -32,10 +32,11 @@ import { useNav } from '../state/nav';
 import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, holdingsByKind, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
-  seriesWindow, type PerfCustom, type PerfRange,
+  countedHoldings, seriesWindow, ymd, type PerfCustom, type PerfRange,
   portfolioCost, portfolioDayChange, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
+import { historyValueSeries } from '../logic/history';
 import { holdingLabel } from '../logic/instrumentFields';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { DEFAULT_MARKET_PROXY } from '../logic/quotes';
@@ -128,8 +129,28 @@ export function InvestScreen() {
   const [customOpen, setCustomOpen] = useState(false);
   const [countText, setCountText] = useState('6');
   const [unit, setUnit] = useState<PerfCustom['unit']>('m');
-  const series = seriesWindow(performanceSeries(data), perfWindowStart(range, data.today, custom));
-  const curve = series.map((pt) => pt.value);
+  const from = perfWindowStart(range, data.today, custom);
+  const series = seriesWindow(performanceSeries(data), from);
+  /* The real thing when the feed gave it: one point per trading day, from the
+     exchange's own closes. The reconstructed curve is the fallback, and it is
+     the only curve the web build can draw — Yahoo sends no CORS header, so a
+     browser cannot read the history even though the phone can. */
+  const market = app.history
+    ? historyValueSeries(
+        countedHoldings(data).map((h) => ({
+          symbol: h.symbol,
+          qty: h.qty,
+          price: h.price,
+          currency: h.currency,
+        })),
+        app.history,
+        app.displayCurrency,
+        data.rates,
+        ymd(data.today),
+      )
+    : null;
+  const live = market && market.length > 1 ? market.filter((pt) => !from || pt.date >= from) : null;
+  const curve = live && live.length > 1 ? live.map((pt) => pt.value) : series.map((pt) => pt.value);
   const customLabel = `${custom.count}${custom.unit.toUpperCase()}`;
 
 
