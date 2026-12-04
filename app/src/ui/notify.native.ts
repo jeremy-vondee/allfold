@@ -19,6 +19,7 @@
 
 import { toldAfterScheduling, type Notice, type ScheduledNotice } from '../logic/notify';
 import type { KeyValueStore } from '../logic/storage';
+import { defaultStore } from '../logic/storageRuntime';
 
 /** The keys the user has acknowledged. Shared with the web copy. */
 const FIRED_KEY = 'allfold.notified';
@@ -231,15 +232,46 @@ export function deliver(notices: Notice[], store: KeyValueStore): number {
     replayed once on subscription. Replaying the same response twice is the
     caller's problem to absorb (it remembers the identifier), not this file's —
     a listener that silently swallowed a second genuine tap would be worse. */
+/** The notifications already opened, so a replay opens each one once. Without
+    this the cold-start replay (`getLastNotificationResponseAsync`) sends the
+    user back to yesterday's tap on every launch. */
+const OPENED_KEY = 'allfold.notified.opened';
+
+function openedIds(): Set<string> {
+  try {
+    const raw = defaultStore().get(OPENED_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function markOpened(id: string): void {
+  try {
+    const ids = [...openedIds(), id].slice(-50);
+    defaultStore().set(OPENED_KEY, JSON.stringify(ids));
+  } catch {
+    // The route still opens; it may open again on the next launch.
+  }
+}
+
 export function listenForTaps(cb: (route: string) => void): () => void {
   let sub: { remove: () => void } | null = null;
   let cancelled = false;
   void prepare().then(async (N) => {
     if (!N || cancelled) return;
     const handle = (res: unknown) => {
-      const data = (res as { notification?: { request?: { content?: { data?: { route?: unknown } } } } })
-        ?.notification?.request?.content?.data;
-      if (typeof data?.route === 'string') cb(data.route);
+      const req = (res as { notification?: { request?: { identifier?: string; content?: { data?: { route?: unknown } } } } })
+        ?.notification?.request;
+      const route = req?.content?.data?.route;
+      if (typeof route !== 'string') return;
+      const id = req?.identifier;
+      if (id) {
+        if (openedIds().has(id)) return;
+        markOpened(id);
+      }
+      cb(route);
     };
     try {
       const last = await N.getLastNotificationResponseAsync?.();

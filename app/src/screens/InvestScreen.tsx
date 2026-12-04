@@ -602,7 +602,8 @@ export function TickerBadge({
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  // The screen opens with a card, not a `SectionHead`, so the top gap is its own
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   note: { fontSize: type.tiny, marginTop: 8 },

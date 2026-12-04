@@ -24,6 +24,7 @@ import { ErrorBoundary } from './src/ui/ErrorBoundary';
 import { ThemeProvider, useTheme } from './src/ui/ThemeProvider';
 import { Text } from './src/ui/Text';
 import { Root } from './src/ui/Root';
+import { useNoticeTapListener } from './src/ui/noticeTaps';
 import { useRevealFocusedField } from './src/ui/keyboard';
 import { FONTS } from './src/ui/fonts';
 
@@ -110,6 +111,9 @@ function Opening({ error }: { error: string | null }) {
     data. Nothing below here is built until the key is held. */
 function Gate() {
   const { status, store, error } = useSecurity();
+  // Above the gate on purpose: a notification is usually tapped while the app is
+  // locked, and everything below here is unmounted then.
+  useNoticeTapListener();
   if (status === 'locked') return <LockScreen />;
   // The device key is fetched from the keystore in this beat. Drawing a blank
   // themed page is deliberate: the ledger is not readable yet, and anything

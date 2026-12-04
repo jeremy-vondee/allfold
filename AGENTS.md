@@ -568,6 +568,14 @@ From `app/`, with `EXPO_TOKEN` set:
   in `ui/noticeTaps.ts`. The budget body says what was spent, against what, the
   money left or over and the share used — it is read with the app closed, and a
   bare amount has no scale beside it.
+- **The notification-tap listener lives above the lock gate.** `useNoticeTapListener`
+  is mounted in `Gate` (`App.tsx`), outside `Security`'s unlocked branch, and parks
+  the route for `useNoticeTaps` in `Root` to consume. A tap arrives when the app is
+  backgrounded — which is when auto-lock has already unmounted everything below the
+  gate — so a listener living in `Root` is gone at exactly the moment it is needed.
+  The route is logged (`notice-tap`) so Settings › DIAGNOSTICS says whether the tap
+  arrived, and the opened notification id is remembered so the cold-start replay
+  opens each notice once instead of on every launch.
 - **A reminder handed to the OS ahead of time counts as told.** `syncScheduled`
   gives a future payment to the OS and writes its key into the told set
   (`toldAfterScheduling`), and nothing is removed from that set when the reminder
