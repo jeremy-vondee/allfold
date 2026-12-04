@@ -22,7 +22,6 @@ import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, CappedList, Card, Chip, Empty, Figure, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
-import { Button, Choice, Sheet, TextField } from '../ui/forms';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { logoUrl } from '../logic/logos';
@@ -32,7 +31,7 @@ import { useNav } from '../state/nav';
 import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, holdingsByKind, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
-  countedHoldings, seriesWindow, ymd, type PerfCustom, type PerfRange,
+  countedHoldings, seriesWindow, ymd, type PerfRange,
   portfolioCost, portfolioDayChange, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
@@ -125,11 +124,7 @@ export function InvestScreen() {
   // portfolio held on the day the window opened so the line does not begin with a
   // gap it never had.
   const [range, setRange] = useState<PerfRange>('MAX');
-  const [custom, setCustom] = useState<PerfCustom>({ count: 6, unit: 'm' });
-  const [customOpen, setCustomOpen] = useState(false);
-  const [countText, setCountText] = useState('6');
-  const [unit, setUnit] = useState<PerfCustom['unit']>('m');
-  const from = perfWindowStart(range, data.today, custom);
+  const from = perfWindowStart(range, data.today);
   /* The real thing when the feed gave it: one point per trading day from the
      exchange's own closes, and today at five-minute granularity for the 1D
      window — a daily series holds only two prints for a day, which draws as a
@@ -177,7 +172,6 @@ export function InvestScreen() {
   const live = market && market.length > 1 ? market.filter((pt) => !from || pt.date >= from) : null;
   const points = live && live.length > 1 ? live : rebuilt;
   const curve = points.map((pt) => pt.value);
-  const customLabel = `${custom.count}${custom.unit.toUpperCase()}`;
 
 
   // The pies: investment wallets the user has actually given a target mix.
@@ -205,7 +199,7 @@ export function InvestScreen() {
      was paid in — and it does not move, because those two figures have nothing
      to do with which window is being drawn. Dropping the second pair on every
      window but MAX left the card unable to answer the question it exists for. */
-  const windowLabel = range === 'CUSTOM' ? customLabel : range === '1D' ? 'LAST 24H' : range;
+  const windowLabel = range === '1D' ? 'LAST 24H' : range;
   const firstValue = points.length ? points[0].value : 0;
   const lastValue = points.length ? points[points.length - 1].value : 0;
   const winDelta = lastValue - firstValue;
@@ -213,12 +207,21 @@ export function InvestScreen() {
   const totalGain = value - cost;
   const returnPct = cost > 0 ? (totalGain / cost) * 100 : 0;
   const hasPoints = points.length > 1;
-  const cells: [string, string, number][] = [
-    [windowLabel, hasPoints ? heroStr(winDelta, app.displayCurrency) : '—', winDelta],
-    [`${windowLabel} %`, hasPoints ? `${winPct.toFixed(1)}%` : '—', winPct],
+  /* MAX is the whole history, so its window pair would only restate the totals —
+     and "change since the first recorded trade" reads as +6135%, which is true
+     and useless. On MAX the totals stand alone. */
+  const totals: [string, string, number][] = [
     ['TOTAL GAIN', heroStr(totalGain, app.displayCurrency), totalGain],
     ['RATE OF RETURN', `${returnPct.toFixed(1)}%`, returnPct],
   ];
+  const cells: [string, string, number][] =
+    range === 'MAX'
+      ? totals
+      : [
+          [windowLabel, hasPoints ? heroStr(winDelta, app.displayCurrency) : '—', winDelta],
+          [`${windowLabel} %`, hasPoints ? `${winPct.toFixed(1)}%` : '—', winPct],
+          ...totals,
+        ];
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -315,19 +318,6 @@ export function InvestScreen() {
                   </Text>
                 </Pressable>
               ))}
-              {range === 'CUSTOM' ? (
-                <Pressable onPress={() => setCustomOpen(true)} accessibilityRole="button" accessibilityLabel="Custom range">
-                  <Text style={[s.rangeText, { color: p.accent, fontFamily: font.bold }]}>{customLabel}</Text>
-                </Pressable>
-              ) : null}
-              <Pressable
-                onPress={() => setCustomOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Choose a custom period"
-                style={s.rangeGear}
-              >
-                <Text style={{ color: range === 'CUSTOM' ? p.accent : p.text3, fontSize: 15 }}>⚙</Text>
-              </Pressable>
             </View>
           </View>
         )}
@@ -514,41 +504,6 @@ export function InvestScreen() {
         })}
       </Card>
 
-      {customOpen ? (
-        <Sheet
-          title="Your own period"
-          subtitle="How far back the performance curve reaches."
-          onClose={() => setCustomOpen(false)}
-        >
-          <TextField
-            value={countText}
-            onChangeText={setCountText}
-            keyboardType="number-pad"
-            placeholder="6"
-            autoFocus
-          />
-          <Choice
-            options={[
-              { value: 'd' as PerfCustom['unit'], label: 'Days' },
-              { value: 'w' as PerfCustom['unit'], label: 'Weeks' },
-              { value: 'm' as PerfCustom['unit'], label: 'Months' },
-              { value: 'y' as PerfCustom['unit'], label: 'Years' },
-            ]}
-            value={unit}
-            onChange={setUnit}
-          />
-          <Button
-            label="Use this period"
-            onPress={() => {
-              const count = Math.max(1, Math.min(10_000, Math.floor(Number(countText) || 1)));
-              setCustom({ count, unit });
-              setCountText(String(count));
-              setRange('CUSTOM');
-              setCustomOpen(false);
-            }}
-          />
-        </Sheet>
-      ) : null}
     </PullToRefresh>
   );
 }

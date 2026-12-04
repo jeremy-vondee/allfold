@@ -612,7 +612,11 @@ From `app/`, with `EXPO_TOKEN` set:
   and the second does not: `TOTAL GAIN` (value − cost) and `RATE OF RETURN` (that
   gain over the cost basis). The owner asked for both: the window pair answers
   "what did this window do", the totals answer "how am I doing", and dropping the
-  totals on every window but MAX left the card unable to answer the second. The range row is `1D 1W 1M 3M YTD 1Y MAX` plus the custom
+  totals on every window but MAX left the card unable to answer the second. On
+  `MAX` the totals stand alone — the window pair there is the whole history, so it
+  restates them and reads as +6135%, true and useless. **There is no custom
+  period on this card**: the owner had the gear and its sheet removed, so the
+  seven chips are the only windows it offers. The range row is `1D 1W 1M 3M YTD 1Y MAX` plus the custom
   gear, spread edge to edge, and only the chosen window is filled (`surface3`).
   `YTD` is a calendar window (1 January), not a day count. The curve is **one
   colour** (`Sparkline`'s `color`, the accent): a price series has one colour and
