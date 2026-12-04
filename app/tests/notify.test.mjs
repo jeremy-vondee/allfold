@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
 import {
-  budgetState, dueDividend, duePlanned, noticesFor, leadMs, LEAD_TIMES, WARN_AT,
+  budgetState, dueDividend, duePlanned, noticesFor, leadMs, LEAD_TIMES, WARN_AT, toldAfterScheduling,
 } from '../src/logic/notify.ts';
 
 /* A minimal FinanceData. Only the fields the rules read are populated. */
@@ -320,4 +320,22 @@ test('a redeemed term raises no notice', () => {
 test('the maturity notice honours the planned-alerts switch', () => {
   const due = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2025-10-01', maturity: '2026-10-01' })] });
   assert.equal(noticesFor(due, settings({ plannedAlerts: false }), new Date(2026, 10, 6)).length, 0);
+});
+
+/* ---------------- the OS is told once ---------------- */
+
+test('a reminder handed to the OS counts as told, so it is not posted twice', () => {
+  // The duplicate this prevents: `syncScheduled` gives a payment to the OS a day
+  // early; the OS fires it; the payment is then due, so `deliver` posts it again.
+  const plan = [{ kind: 'planned', key: 'planned:p1:2026-11-07', at: 0, title: 't', body: 'b', route: 'planned:p1' }];
+  const told = toldAfterScheduling(['budget:b1:amber'], plan);
+  assert.ok(told.has('budget:b1:amber'), 'what was already told is kept');
+  assert.ok(told.has('planned:p1:2026-11-07'), 'the plan counts as told');
+});
+
+test('nothing is un-told when a reminder leaves the plan', () => {
+  // A scheduled reminder leaves the plan the moment it fires. Forgetting it
+  // there is exactly what produced two banners a second apart.
+  const told = toldAfterScheduling(['planned:p1:2026-11-07'], []);
+  assert.ok(told.has('planned:p1:2026-11-07'));
 });

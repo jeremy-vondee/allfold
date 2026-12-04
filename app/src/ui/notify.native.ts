@@ -4,16 +4,12 @@
    asking permission, raising a real system notification, and remembering which
    ones have already gone out.
 
-   Two differences from the web copy, both deliberate:
-
-   - **The system notification is in addition to the sheet, not instead of it.**
-     On the web a notice that reaches the OS notification centre is recorded as
-     shown, so the in-app sheet stays out of the way. Here the sheet is the app's
-     own, always-present channel — the user asked for the reminder to arrive as a
-     real notification *as well* — so what the OS has been told is remembered in
-     its own set (`SYSTEM_KEY`) and the sheet still lists everything unacknowledged.
-     Acknowledging in the sheet writes the same set the web copy uses, so a
-     dismissed reminder is not raised again on either channel.
+   The system notification is **the** channel — there is no in-app sheet — so
+   what the OS has been told is remembered in its own set (`SYSTEM_KEY`), and a
+   notice is raised once per state change on this platform exactly as it is on
+   the web. A reminder handed to the OS ahead of time counts as told from that
+   moment (`toldAfterScheduling`), or it would be announced twice: once by the
+   OS at the appointed minute and again by the app when it came due.
 
    - **Nothing is imported at start-up.** `expo-notifications` is loaded on the
      first call, never at module load: a native module that fails to initialise
@@ -21,7 +17,7 @@
      taught. Everything here degrades to "no system notification" and leaves the
      sheet to do the job. */
 
-import type { Notice, ScheduledNotice } from '../logic/notify';
+import { toldAfterScheduling, type Notice, type ScheduledNotice } from '../logic/notify';
 import type { KeyValueStore } from '../logic/storage';
 
 /** The keys the user has acknowledged. Shared with the web copy. */
@@ -205,6 +201,9 @@ export async function syncScheduled(plan: ScheduledNotice[], store: KeyValueStor
     }
   }
   writeSet(store, SCHEDULED_KEY, ids);
+  // What the OS now holds is also "already told": without this the same reminder
+  // is posted a second time by `deliver` the moment it comes due.
+  writeSet(store, SYSTEM_KEY, toldAfterScheduling(readSet(store, SYSTEM_KEY), plan));
   store.set(SCHEDULED_SIG_KEY, sig);
   return ids.length;
 }

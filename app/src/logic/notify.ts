@@ -256,6 +256,24 @@ function shortDate(date: string): string {
     Titles here carry the date rather than "in 12 days": the notice is written
     when it is scheduled and read days later, and a relative phrase would be read
     against the wrong day. */
+/** The keys the OS has been told about, after a plan has been handed to it.
+
+    Every key already told, plus the plan's — and **nothing is removed**. A
+    scheduled reminder leaves the plan at the moment it fires (`scheduledFor`
+    skips anything already due), so un-telling it there would let the immediate
+    path post the very same reminder again: two banners, same words, a second
+    apart. That is the duplicate this exists to stop. A reminder that is
+    genuinely rescheduled carries a new key (a payment's key ends in its date),
+    so it still announces itself. */
+export function toldAfterScheduling(
+  told: Iterable<string>,
+  plan: readonly ScheduledNotice[],
+): Set<string> {
+  const out = new Set(told);
+  for (const n of plan) out.add(n.key);
+  return out;
+}
+
 export function scheduledFor(
   data: FinanceData,
   settings: NotifySettings,

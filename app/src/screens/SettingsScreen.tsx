@@ -129,7 +129,13 @@ export function SettingsScreen() {
           sub="Face the phone down and every amount blurs. Works on a phone; a desktop browser has no motion sensor."
           value={app.settings.flipHide}
           onChange={(v) => app.setSetting('flipHide', v)}
-          note={app.settings.flipHide ? 'On. A flip now hides your figures, and says how to show them again.' : undefined}
+          note={
+            app.settings.flipHide
+              ? app.flipSensorMissing
+                ? 'This device reports no motion sensor, so a flip cannot be detected. Use the eye in the top bar.'
+                : 'On. A flip now hides your figures, and says how to show them again.'
+              : undefined
+          }
         />
         <ToggleRow
           title="Hide figures now"

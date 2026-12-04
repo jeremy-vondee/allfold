@@ -413,6 +413,9 @@ interface AppState {
   /** Whether the sheet explaining a flip is up. Face-down raises it; turning
       the phone back over shows the figures and takes the sheet away with them. */
   flipNotice: boolean;
+  /** True when flip-to-hide is on but the device reports no motion sensor, so
+      Settings can say why a flip does nothing. */
+  flipSensorMissing: boolean;
   dismissFlipNotice: () => void;
   settings: Settings;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -499,6 +502,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      manual hide, every later flip found the figures already hidden and did
      nothing. */
   const hiddenByFlipRef = useRef(false);
+  /* The sensor module or the hardware itself can be missing — a build without
+     expo-sensors, a tablet with no accelerometer. Saying so is the difference
+     between "this phone has no motion sensor" and "the setting does nothing",
+     and the second is what a silent failure reads as. */
+  const [flipSensorMissing, setFlipSensorMissing] = useState(false);
 
   const [onboarded, setOnboarded] = useState(() => readBool(kv, K.onboarded, false));
   const [demoDismissed, setDemoDismissed] = useState(() => readBool(kv, K.demoDismissed, false));
@@ -514,7 +522,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
   const [settings, setSettings] = useState<Settings>(() => ({
     shortNumbers: readBool(kv, K.shortNumbers, false),
-    flipHide: readBool(kv, K.flipHide, false),
+    flipHide: readBool(kv, K.flipHide, true),
     quoteKey: kv.get(K.quoteKey) ?? '',
     marketFeed: readChoice(kv, K.marketFeed, MARKET_FEEDS, 'auto'),
     // Unset until the user gives a rate: nothing is assumed on their behalf.
@@ -937,6 +945,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   useEffect(() => {
     if (!settings.flipHide) return;
     return watchFlip({
+      onUnavailable: () => setFlipSensorMissing(true),
       onFaceDown: () => {
         if (hiddenRef.current) return;
         hiddenByFlipRef.current = true;
@@ -1379,6 +1388,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       setHidden(false);
     },
     flipNotice,
+    flipSensorMissing,
     /* Dismissing the explanation makes its hide a deliberate one: after
        "Figures hidden" the figures stay hidden when the phone is picked up,
        which is what that button promised. */

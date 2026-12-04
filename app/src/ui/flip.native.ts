@@ -14,12 +14,27 @@
 
 import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained } from '../logic/flip';
 
-export function watchFlip({ onFaceDown, onFaceUp }: { onFaceDown: () => void; onFaceUp: () => void }): () => void {
+export function watchFlip({
+  onFaceDown,
+  onFaceUp,
+  onUnavailable,
+}: {
+  onFaceDown: () => void;
+  onFaceUp: () => void;
+  /** Called when there is no sensor to watch, so the app can say so rather than
+      leave a setting that silently does nothing. */
+  onUnavailable?: () => void;
+}): () => void {
   let stop = () => {};
   let cancelled = false;
 
   import('expo-sensors')
-    .then(({ Accelerometer }) => {
+    .then(async ({ Accelerometer }) => {
+      if (cancelled) return;
+      if (!(await Accelerometer.isAvailableAsync())) {
+        onUnavailable?.();
+        return;
+      }
       if (cancelled) return;
       // 100ms, not 200: three agreeing readings are the whole fold-in, so the
       // figures follow the finger rather than arriving half a second after it.
@@ -41,7 +56,7 @@ export function watchFlip({ onFaceDown, onFaceUp }: { onFaceDown: () => void; on
       });
       stop = () => sub.remove();
     })
-    .catch(() => {});
+    .catch(() => onUnavailable?.());
 
   return () => {
     cancelled = true;

@@ -280,8 +280,12 @@ export function Chip({
   labelNode,
   on,
   onPress,
+  compact,
 }: {
   label: string;
+  /** A tighter chip, for a row of short range labels that must not compete with
+      the figure above them. Opt-in: every other chip keeps its size. */
+  compact?: boolean;
   /** A chip whose label contains a figure passes a Figure here, so the amount
       blurs with everything else. `label` is still required: it is the
       accessibility name, and the two must not drift. */
@@ -297,10 +301,15 @@ export function Chip({
       accessibilityLabel={label}
       style={[
         s.chip,
+        compact ? s.chipCompact : null,
         { backgroundColor: on ? p.accent : p.surface2, borderColor: on ? p.accent : p.border },
       ]}
     >
-      {labelNode ?? <Text style={[s.chipText, { color: on ? p.accentInk : p.text2 }]}>{label}</Text>}
+      {labelNode ?? (
+        <Text style={[s.chipText, compact ? s.chipTextCompact : null, { color: on ? p.accentInk : p.text2 }]}>
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -687,6 +696,8 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   chipText: { fontSize: type.small, fontFamily: font.bold },
+  chipCompact: { paddingHorizontal: 9, paddingVertical: 4 },
+  chipTextCompact: { fontSize: type.tiny },
   pill: {
     paddingHorizontal: 7,
     paddingVertical: 3,

@@ -20,7 +20,7 @@ import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, CappedList, Card, Chip, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
+import { Avatar, CappedList, Card, Chip, Empty, Figure, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button, Choice, Sheet, TextField } from '../ui/forms';
 import { AmountText } from './WalletsScreen';
@@ -173,39 +173,52 @@ export function InvestScreen() {
     };
   });
 
+  const cells: [string, string, 'pos' | 'neg' | undefined][] = [
+    hasDay
+      ? ['Today', `${(day ?? 0) >= 0 ? '+' : ''}${heroStr(day ?? 0, app.displayCurrency)}`, (day ?? 0) >= 0 ? 'pos' : 'neg']
+      : ['Total P/L', `${up ? '+' : ''}${heroStr(pl, app.displayCurrency)}`, up ? 'pos' : 'neg'],
+    hasDay
+      ? ['Today %', `${(dayPct ?? 0) >= 0 ? '+' : ''}${(dayPct ?? 0).toFixed(2)}%`, (dayPct ?? 0) >= 0 ? 'pos' : 'neg']
+      : ['Return', `${pctChange(value, cost) >= 0 ? '+' : ''}${pctChange(value, cost).toFixed(1)}%`, up ? 'pos' : 'neg'],
+    ['Cost', heroStr(cost, app.displayCurrency), undefined],
+  ];
+
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
-      <Hero>
-        <HeroLabel small>PORTFOLIO VALUE</HeroLabel>
-        <HeroAmount text={heroStr(value, app.displayCurrency)} />
-        <HeroRow
-          cells={[
-            hasDay
-              ? ['Today', `${(day ?? 0) >= 0 ? '+' : ''}${heroStr(day ?? 0, app.displayCurrency)}`, (day ?? 0) >= 0 ? 'pos' : 'neg']
-              : ['Total P/L', `${up ? '+' : ''}${heroStr(pl, app.displayCurrency)}`, up ? 'pos' : 'neg'],
-            hasDay
-              ? ['Today %', `${(dayPct ?? 0) >= 0 ? '+' : ''}${(dayPct ?? 0).toFixed(2)}%`, (dayPct ?? 0) >= 0 ? 'pos' : 'neg']
-              : ['Return', `${pctChange(value, cost) >= 0 ? '+' : ''}${pctChange(value, cost).toFixed(1)}%`, up ? 'pos' : 'neg'],
-            ['Cost', heroStr(cost, app.displayCurrency), undefined],
-          ]}
-        />
+      {/* One card, not two. The portfolio value, the move and the curve that
+          explains it are one reading of one thing, so they share a surface: two
+          stacked panels cost the holdings list half a screen and made the figure
+          and its own chart look like unrelated cards. */}
+      <Card>
+        <Text style={[s.pvLabel, { color: p.text3 }]}>PORTFOLIO VALUE</Text>
+        <Figure text={heroStr(value, app.displayCurrency)} style={[s.pvValue, { color: p.text }]} />
+        <View style={s.pvRow}>
+          {cells.map(([label, cell, tone]) => (
+            <View key={label} style={s.pvCell}>
+              <Text style={[s.pvCellLabel, { color: p.text3 }]}>{label}</Text>
+              <Figure
+                text={cell}
+                style={[s.pvCellValue, { color: tone === 'pos' ? p.pos : tone === 'neg' ? p.neg : p.text }]}
+              />
+            </View>
+          ))}
+        </View>
         <Pressable
           onPress={app.quotesEnabled ? app.refreshQuotes : undefined}
           disabled={!app.quotesEnabled}
-          style={s.heroNoteRow}
+          style={s.noteRow}
         >
-          <Text style={s.heroNote}>
-            {priceNote}
-          </Text>
+          <Text style={[s.note, s.noteInline, { color: p.text3 }]}>{priceNote}</Text>
           {app.quotesEnabled ? (
-            <Text style={s.heroRefresh}>
+            <Text style={[s.refreshLink, { color: p.accent }]}>
               {app.loadingQuotes ? 'Refreshing…' : 'Tap to refresh'}
             </Text>
           ) : null}
         </Pressable>
-      </Hero>
 
-      {/* Performance and allocation in one card, switched by a toggle. They are
+        <View style={[s.divider, { backgroundColor: p.border }]} />
+
+        {/* Performance and allocation in one card, switched by a toggle. They are
           the two readings of the same thing — how it has done, and what it is —
           and stacking them cost the holdings list half a screen for no gain.
 
@@ -219,7 +232,6 @@ export function InvestScreen() {
           The gain lives once, in the body, under its own label. It used to be
           repeated in the header beside the chips, where a bare "+£2,358.94"
           landed next to the Allocation chip with nothing to say what it was. */}
-      <Card>
         <View style={s.cardHead}>
           <View style={s.seg}>
             {(['Performance', 'Allocation'] as const).map((v) => (
@@ -249,7 +261,10 @@ export function InvestScreen() {
         ) : (
           <View style={s.perfWrap}>
             <View style={s.perfHead}>
-              <Text style={[s.perfLabel, { color: p.text2 }]}>PORTFOLIO VALUE</Text>
+              {/* Not "PORTFOLIO VALUE" again: the card's own heading is two
+                  lines up, and repeating it made the curve look like a second
+                  card with its own total. This is the change over the window. */}
+              <Text style={[s.perfLabel, { color: p.text2 }]}>CHANGE</Text>
               <MaybeHidden>
                 <Text style={[s.perfValue, { color: up ? p.pos : p.neg }]}>
                   {up ? '+' : ''}{figure(pl, app.displayCurrency, ROW_ROOM)}
@@ -259,6 +274,7 @@ export function InvestScreen() {
             <View style={s.rangeRow}>
               <View style={{ flex: 1 }}>
                 <Choice
+                  compact
                   options={[
                     { value: '1D' as PerfRange, label: '1D' },
                     { value: '1W' as PerfRange, label: '1W' },
@@ -592,20 +608,27 @@ const s = StyleSheet.create({
   note: { fontSize: type.tiny, marginTop: 8 },
   rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, marginBottom: 4 },
   rangeGear: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pvLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.6, marginBottom: 2 },
+  pvValue: { fontSize: type.hero, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+  pvRow: { flexDirection: 'row', gap: 18, marginTop: 10 },
+  pvCell: { gap: 2 },
+  pvCellLabel: { fontSize: type.tiny },
+  pvCellValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   // The note is long (holdings priced, source, age, the delay caveat) and its
   // age changes every second, so it must take the free width and wrap. Left to
   // its own width in a `space-between` row it overflowed, and the label pinned to
   // the right edge slid about as the sentence grew and shrank — the twitch.
-  heroNote: { color: 'rgba(255,255,255,.75)', fontSize: type.tiny, marginTop: 12, flex: 1, flexShrink: 1 },
-  heroNoteRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
-  heroRefresh: { color: '#fff', fontSize: type.tiny, fontFamily: font.bold, marginTop: 12, flexShrink: 0 },
+  noteRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  noteInline: { flex: 1, flexShrink: 1 },
+  refreshLink: { fontSize: type.tiny, fontFamily: font.bold, marginTop: 8, flexShrink: 0 },
+  divider: { height: StyleSheet.hairlineWidth, marginTop: 14 },
   donutWrap: { alignItems: 'center', marginTop: 12 },
   donutSeg: { flexDirection: 'row', gap: 6, marginBottom: 10 },
   perfWrap: { marginTop: 14 },

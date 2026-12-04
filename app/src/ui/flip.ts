@@ -17,8 +17,20 @@
 
 import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained } from '../logic/flip';
 
-export function watchFlip({ onFaceDown, onFaceUp }: { onFaceDown: () => void; onFaceUp: () => void }): () => void {
-  if (typeof window === 'undefined' || !('DeviceMotionEvent' in window)) return () => {};
+export function watchFlip({
+  onFaceDown,
+  onFaceUp,
+  onUnavailable,
+}: {
+  onFaceDown: () => void;
+  onFaceUp: () => void;
+  /** Called when the browser has no motion sensor to read. */
+  onUnavailable?: () => void;
+}): () => void {
+  if (typeof window === 'undefined' || !('DeviceMotionEvent' in window)) {
+    onUnavailable?.();
+    return () => {};
+  }
 
   const readings: number[] = [];
   let facing: 'down' | 'up' | null = null;

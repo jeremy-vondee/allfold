@@ -590,15 +590,23 @@ export function Choice<T extends string>({
   options,
   value,
   onChange,
+  compact,
 }: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
+  compact?: boolean;
 }) {
   return (
     <View style={s.chips}>
       {options.map((o) => (
-        <Chip key={o.value} label={o.label} on={value === o.value} onPress={() => onChange(o.value)} />
+        <Chip
+          key={o.value}
+          label={o.label}
+          on={value === o.value}
+          onPress={() => onChange(o.value)}
+          compact={compact}
+        />
       ))}
     </View>
   );
