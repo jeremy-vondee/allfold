@@ -271,6 +271,11 @@ export function InvestScreen() {
                 </Text>
               </MaybeHidden>
             </View>
+            <Sparkline points={curve} compare={costCurve} />
+            <View style={s.perfLegend}>
+              <Text style={[s.perfLegendItem, { color: up ? p.pos : p.neg }]}>— value</Text>
+              <Text style={[s.perfLegendItem, { color: p.text3 }]}>— cost</Text>
+            </View>
             <View style={s.rangeRow}>
               <View style={{ flex: 1 }}>
                 <Choice
@@ -296,15 +301,6 @@ export function InvestScreen() {
                 <Text style={{ color: range === 'CUSTOM' ? p.accent : p.text2, fontSize: 16 }}>⚙</Text>
               </Pressable>
             </View>
-            <Sparkline points={curve} compare={costCurve} />
-            <View style={s.perfLegend}>
-              <Text style={[s.perfLegendItem, { color: up ? p.pos : p.neg }]}>— value</Text>
-              <Text style={[s.perfLegendItem, { color: p.text3 }]}>— cost</Text>
-            </View>
-            <Text style={[s.note, { color: p.text3 }]}>
-              Rebuilt from the prices recorded on your trades, a fixed term's accrual, and today's price — the free
-              feed returns no price history, so between trades the last known price is held flat.
-            </Text>
           </View>
         )}
       </Card>
@@ -607,7 +603,7 @@ const s = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   note: { fontSize: type.tiny, marginTop: 8 },
-  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, marginBottom: 4 },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
   rangeGear: {
     width: 28,
     height: 28,

@@ -15,7 +15,7 @@
    - Short numbers and flip-to-hide are real, and persisted. */
 
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 
 import { font, metric, type } from '../ui/theme';
@@ -28,6 +28,7 @@ import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { applyUpdate, checkForUpdate, runningUpdate } from '../ui/updates';
+import { watchReading } from '../ui/flip';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
@@ -159,6 +160,7 @@ export function SettingsScreen() {
               : undefined
           }
         />
+        {app.settings.flipHide && !app.flipSensorMissing ? <MotionReadout /> : null}
         <ToggleRow
           title="Hide figures now"
           sub="Or tap the eye in the top bar"
@@ -517,6 +519,28 @@ export function SettingsScreen() {
       </Text>
     </ScrollView>
   );
+}
+
+/** What the motion sensor is reading right now, under the flip switch.
+
+    A sensor feature that does nothing looks exactly like a rule that is wrong,
+    and only the device can say which it is: this line says whether readings are
+    arriving at all and which way up the phone is. Its state lives here, not in
+    `AppState`, so a tick every quarter second re-renders one line and not the
+    whole app. */
+function MotionReadout() {
+  const { palette: p } = useTheme();
+  const [z, setZ] = useState<number | null>(null);
+  useEffect(() => watchReading(setZ), []);
+  const text =
+    z === null
+      ? 'Sensor: waiting for a reading. If this never changes, this phone is not reporting motion.'
+      : z <= -0.7
+        ? `Sensor: face down (${z.toFixed(2)} g) — figures hidden.`
+        : z >= 0.7
+          ? `Sensor: face up (${z.toFixed(2)} g).`
+          : `Sensor: on its edge (${z.toFixed(2)} g).`;
+  return <Text style={[s.note, { color: p.text3 }]}>{text}</Text>;
 }
 
 /** A switch that is wired to something. */

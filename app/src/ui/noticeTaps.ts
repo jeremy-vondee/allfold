@@ -22,6 +22,7 @@ import { useEffect, useRef } from 'react';
 
 import { logDiagnostic } from '../logic/diagnostics';
 import { parseNoticeRoute } from '../logic/noticeRoute';
+import type { KeyValueStore } from '../logic/storage';
 import { listenForTaps } from './notify';
 import { useNav, type Route, type Tab } from '../state/nav';
 
@@ -36,10 +37,10 @@ function take(route: string): void {
 }
 
 /** Mounted above the lock gate: the OS listener must outlive a lock. */
-export function useNoticeTapListener(): void {
+export function useNoticeTapListener(store?: KeyValueStore): void {
   useEffect(() => {
-    return listenForTaps((route) => take(route));
-  }, []);
+    return listenForTaps((route) => take(route), store);
+  }, [store]);
 }
 
 /** Mounted with the app: turns a route into a tab and a pushed screen. */

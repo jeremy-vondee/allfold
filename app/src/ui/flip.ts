@@ -53,3 +53,19 @@ export function watchFlip({
   window.addEventListener('devicemotion', onMotion);
   return () => window.removeEventListener('devicemotion', onMotion);
 }
+
+/** The raw reading, for Settings' own check (see the native copy). */
+export function watchReading(cb: (z: number) => void): () => void {
+  if (typeof window === 'undefined' || !('DeviceMotionEvent' in window)) return () => {};
+  let last = 0;
+  const onMotion = (e: DeviceMotionEvent) => {
+    const z = e.accelerationIncludingGravity?.z;
+    if (typeof z !== 'number') return;
+    const now = Date.now();
+    if (now - last < 250) return;
+    last = now;
+    cb(z / 9.81);
+  };
+  window.addEventListener('devicemotion', onMotion);
+  return () => window.removeEventListener('devicemotion', onMotion);
+}

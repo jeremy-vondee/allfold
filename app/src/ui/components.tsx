@@ -696,7 +696,9 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   chipText: { fontSize: type.small, fontFamily: font.bold },
-  chipCompact: { paddingHorizontal: 9, paddingVertical: 4 },
+  // No outline: a short range label reads as a segment of one control, and a
+  // ring around five of them turned the row into five buttons.
+  chipCompact: { paddingHorizontal: 9, paddingVertical: 4, borderWidth: 0 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
     paddingHorizontal: 7,

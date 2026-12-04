@@ -19,7 +19,6 @@
 
 import { toldAfterScheduling, type Notice, type ScheduledNotice } from '../logic/notify';
 import type { KeyValueStore } from '../logic/storage';
-import { defaultStore } from '../logic/storageRuntime';
 
 /** The keys the user has acknowledged. Shared with the web copy. */
 const FIRED_KEY = 'allfold.notified';
@@ -237,26 +236,35 @@ export function deliver(notices: Notice[], store: KeyValueStore): number {
     user back to yesterday's tap on every launch. */
 const OPENED_KEY = 'allfold.notified.opened';
 
-function openedIds(): Set<string> {
+/** This session's, always. The store is the app's own (`Security` hands it in),
+    never a backend opened here — the storage seam is the security gate's to
+    cross, and a second opener would bypass the seal. */
+const sessionOpened = new Set<string>();
+
+function openedIds(store?: KeyValueStore): Set<string> {
+  const out = new Set(sessionOpened);
+  if (!store) return out;
   try {
-    const raw = defaultStore().get(OPENED_KEY);
+    const raw = store.get(OPENED_KEY);
     const arr = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : []);
+    for (const id of Array.isArray(arr) ? arr : []) if (typeof id === 'string') out.add(id);
   } catch {
-    return new Set();
+    // An unreadable list only costs a replay.
   }
+  return out;
 }
 
-function markOpened(id: string): void {
+function markOpened(id: string, store?: KeyValueStore): void {
+  sessionOpened.add(id);
+  if (!store) return;
   try {
-    const ids = [...openedIds(), id].slice(-50);
-    defaultStore().set(OPENED_KEY, JSON.stringify(ids));
+    store.set(OPENED_KEY, JSON.stringify([...openedIds(store)].slice(-50)));
   } catch {
     // The route still opens; it may open again on the next launch.
   }
 }
 
-export function listenForTaps(cb: (route: string) => void): () => void {
+export function listenForTaps(cb: (route: string) => void, store?: KeyValueStore): () => void {
   let sub: { remove: () => void } | null = null;
   let cancelled = false;
   void prepare().then(async (N) => {
@@ -268,8 +276,8 @@ export function listenForTaps(cb: (route: string) => void): () => void {
       if (typeof route !== 'string') return;
       const id = req?.identifier;
       if (id) {
-        if (openedIds().has(id)) return;
-        markOpened(id);
+        if (openedIds(store).has(id)) return;
+        markOpened(id, store);
       }
       cb(route);
     };

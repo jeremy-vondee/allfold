@@ -113,7 +113,7 @@ function Gate() {
   const { status, store, error } = useSecurity();
   // Above the gate on purpose: a notification is usually tapped while the app is
   // locked, and everything below here is unmounted then.
-  useNoticeTapListener();
+  useNoticeTapListener(status === 'unlocked' ? store : undefined);
   if (status === 'locked') return <LockScreen />;
   // The device key is fetched from the keystore in this beat. Drawing a blank
   // themed page is deliberate: the ledger is not readable yet, and anything

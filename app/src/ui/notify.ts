@@ -101,7 +101,12 @@ export function showNotice(notice: Notice): boolean {
 }
 
 /** Listen for a notice being opened. Returns an unsubscribe. */
-export function listenForTaps(cb: (route: string) => void): () => void {
+export function listenForTaps(
+  cb: (route: string) => void,
+  store?: KeyValueStore,
+): () => void {
+  void cb;
+  void store;
   if (typeof window === 'undefined') return () => {};
   const handler = (e: Event) => {
     const route = (e as CustomEvent<unknown>).detail;

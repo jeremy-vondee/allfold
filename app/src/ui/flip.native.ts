@@ -12,6 +12,7 @@
    Foreground only, by the product's own rule: the subscription lives as long as
    the effect that made it. */
 
+import { logDiagnostic } from '../logic/diagnostics';
 import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained } from '../logic/flip';
 
 export function watchFlip({
@@ -41,16 +42,23 @@ export function watchFlip({
       Accelerometer.setUpdateInterval(100);
       const readings: number[] = [];
       let facing: 'down' | 'up' | null = null;
+      let logged = 0;
       const sub = Accelerometer.addListener(({ z }) => {
+        if (logged < 3) {
+          logged += 1;
+          logDiagnostic('flip', `z=${z.toFixed(2)}`);
+        }
         readings.push(z);
         if (readings.length > FACE_DOWN_SAMPLES) readings.shift();
         if (faceDownSustained(readings) && facing !== 'down') {
           readings.length = 0;
           facing = 'down';
+          logDiagnostic('flip', 'face down');
           onFaceDown();
         } else if (faceUpSustained(readings) && facing !== 'up') {
           readings.length = 0;
           facing = 'up';
+          logDiagnostic('flip', 'face up');
           onFaceUp();
         }
       });
@@ -58,6 +66,28 @@ export function watchFlip({
     })
     .catch(() => onUnavailable?.());
 
+  return () => {
+    cancelled = true;
+    stop();
+  };
+}
+
+/** The raw reading, for Settings' own check. A separate subscription on purpose:
+    the state it feeds lives in one small component, so a sensor tick cannot
+    re-render the whole app the way a value held in `AppState` would. */
+export function watchReading(cb: (z: number) => void): () => void {
+  let stop = () => {};
+  let cancelled = false;
+  import('expo-sensors')
+    .then(async ({ Accelerometer }) => {
+      if (cancelled) return;
+      if (!(await Accelerometer.isAvailableAsync())) return;
+      if (cancelled) return;
+      Accelerometer.setUpdateInterval(250);
+      const sub = Accelerometer.addListener(({ z }) => cb(z));
+      stop = () => sub.remove();
+    })
+    .catch(() => {});
   return () => {
     cancelled = true;
     stop();
