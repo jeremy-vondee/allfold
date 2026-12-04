@@ -20,30 +20,24 @@ import { useState } from 'react';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Row, SectionHead } from '../ui/components';
 import { Button, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { ReadOnlyRow, ToggleRow } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { applyUpdate, checkForUpdate, runningUpdate } from '../ui/updates';
-import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
 import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
 import { DELAY_NOTE } from '../logic/quotes';
 import { APP_VERSION } from '../data/build';
 
-const THEMES: { id: ThemeName; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'system', label: 'System' },
-];
 
 export function SettingsScreen() {
   const app = useApp();
   const nav = useNav();
-  const { palette: p, name, setTheme, resolved } = useTheme();
+  const { palette: p, name, resolved } = useTheme();
   const { data } = app;
 
   const primaryInfo = currencyInfo(app.primaryCurrency);
@@ -71,26 +65,6 @@ export function SettingsScreen() {
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      <SectionHead title="APPEARANCE" />
-      <Card>
-        <Text style={[s.title, { color: p.text }]}>Theme</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>
-          {name === 'system' ? `Following your device · ${resolved}` : `Always ${name}`}
-        </Text>
-        <View style={s.chips}>
-          {THEMES.map((t) => (
-            <Chip key={t.id} label={t.label} on={name === t.id} onPress={() => setTheme(t.id)} />
-          ))}
-        </View>
-
-        <ToggleRow
-          title="Short numbers"
-          sub="Write large amounts as 24.5m rather than 24,479,442.31"
-          value={app.settings.shortNumbers}
-          onChange={(v) => app.setSetting('shortNumbers', v)}
-        />
-      </Card>
-
       <SectionHead
         title="CURRENCIES"
         action="+ Add currency"
@@ -161,27 +135,28 @@ export function SettingsScreen() {
       <SectionHead title="PREFERENCES" />
       <Card>
         <ReadOnlyRow
+          title="Theme"
+          sub={name === 'system' ? `Following your device · ${resolved}` : `Always ${name}`}
+          onPress={() => nav.push({ name: 'theme', id: '' })}
+        />
+        <ReadOnlyRow
           title="Notifications"
           sub="Configure notifications you want to receive"
-          action="Open"
           onPress={() => nav.push({ name: 'notifications', id: '' })}
+        />
+        <ReadOnlyRow
+          title="Language"
+          sub="English — the only language written so far"
+          onPress={() => nav.push({ name: 'languages', id: '' })}
         />
         <ReadOnlyRow
           title="Security"
           sub="Auto-lock, passphrase and the wipe"
-          action="Open"
           onPress={() => nav.push({ name: 'securitySettings', id: '' })}
         />
         <ReadOnlyRow
-          title="Data"
-          sub="Import, export, backup and starting over"
-          action="Open"
-          onPress={() => nav.push({ name: 'data', id: '' })}
-        />
-        <ReadOnlyRow
-          title="Account & backup"
-          sub="Sign in, and keep a copy in your own Drive"
-          action="Open"
+          title="Account"
+          sub="Your name, your Drive backup, and importing or clearing data"
           onPress={() => nav.push({ name: 'accountBackup', id: '' })}
           last
         />
@@ -231,20 +206,6 @@ export function SettingsScreen() {
             />
           </View>
         </View>
-      </Card>
-
-      <SectionHead title="YOUR DETAILS" />
-      <Card>
-        <Text style={[s.title, { color: p.text }]}>Your name</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>
-          Written at the top of an invoice you save as a PDF to send on. Optional — leave it
-          blank and the invoice still carries everything the person who owes you needs.
-        </Text>
-        <TextField
-          value={app.settings.issuerName}
-          onChangeText={(v) => app.setSetting('issuerName', v)}
-          placeholder="e.g. Your name or business"
-        />
       </Card>
 
       <SectionHead title="LIVE PRICES" />

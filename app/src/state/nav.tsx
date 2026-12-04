@@ -38,9 +38,10 @@ export type Route =
   | { name: 'security'; id: string }
   /** The settings pages: Settings is an index, and each of these is one of its
       rows opened. Ids are unused, kept so every route stays a plain pair. */
+  | { name: 'theme'; id: string }
   | { name: 'notifications'; id: string }
+  | { name: 'languages'; id: string }
   | { name: 'securitySettings'; id: string }
-  | { name: 'data'; id: string }
   | { name: 'accountBackup'; id: string }
   /** Editors. `id` is the thing being edited, or a sentinel for "new": the
       editors read it, so the route stays a plain (name, id) pair. */

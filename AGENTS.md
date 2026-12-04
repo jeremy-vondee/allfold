@@ -601,16 +601,26 @@ From `app/`, with `EXPO_TOKEN` set:
   `flipSensorMissing` still exists, and still says on the switch itself why a
   flip does nothing on a device with no motion sensor — that is the note, not a
   second control.
-- **Settings is an index, and each section is a page.** Notifications, Security,
-  Data and Account & backup are four rows with a title and one line saying what
-  is behind them; the controls live on the pushed pages
-  (`screens/NotificationsScreen.tsx`, `SecuritySettingsScreen.tsx`,
-  `DataScreen.tsx`, `AccountBackupScreen.tsx`, routes of the same names). The
+- **Settings is an index, and each section is a page.** Theme, Notifications,
+  Language, Security and Account are five rows with a title and one line saying
+  what is behind them, and each ends in a `›` rather than the word "Open" — a
+  chevron is what says "this opens", and the word is what a button says. The
+  controls live on the pushed pages (`screens/ThemeScreen.tsx`,
+  `NotificationsScreen.tsx`, `LanguagesScreen.tsx`,
+  `SecuritySettingsScreen.tsx`, `AccountBackupScreen.tsx`, routes of the same
+  names). **Account is one page, not three:** your name (the invoice issuer
+  line), the Google sign-in and Drive backup, then Data (import, export, sync)
+  and Start over (clear, reset) beneath it. There is no separate Data page and no
+  "Your details" section — the name is a detail of your account, which is where
+  a user looks for it. The
   owner's words for the notifications row are the description: "Configure
   notifications you want to receive". The three shared shapes a settings page is
   made of — `ToggleRow`, `ReadOnlyRow`, `DangerRow` — live in
   `ui/settingsRows.tsx` with `SettingsPage`, so two pages cannot drift into two
-  versions of a confirm row.
+  versions of a confirm row. **`SettingsPage` carries the top gap** (`paddingTop:
+  metric.pad`) because a page that opens with a `Card` has nothing above it —
+  `SectionHead` brings its own margin and a bare card does not, which is the
+  same trap as a screen starting with a card. Put it there, not on each page.
 - **Notifications are one switch, not four.** `notifyBudget`, `notifyPlanned` and
   `notifyGoals` still decide what is due (`noticesFor`), but Settings shows a
   single **Notifications** toggle that sets all three together, and the lead time

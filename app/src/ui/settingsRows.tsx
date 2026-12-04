@@ -80,7 +80,11 @@ export function ReadOnlyRow({
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
       </View>
-      <Text style={[s.statValue, { color: onPress ? p.accent : p.text3 }]}>{action ?? 'Not built'}</Text>
+      {onPress ? (
+        <Text style={[s.chevron, { color: p.text3 }]}>›</Text>
+      ) : (
+        <Text style={[s.statValue, { color: p.text3 }]}>{action ?? 'Not built'}</Text>
+      )}
     </>
   );
   if (onPress) {
@@ -180,7 +184,9 @@ export function DangerRow({
 
 export const settingsRowStyles = StyleSheet.create({
   page: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  /* A page that opens with a `Card` has nothing above it, so the top gap
+     belongs here — `SectionHead` brings its own, a bare card does not. */
+  content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 96 },
   title: { fontSize: 14, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
   pickRow: {
@@ -214,6 +220,7 @@ export const settingsRowStyles = StyleSheet.create({
   },
   statMeta: { flex: 1, minWidth: 0 },
   statValue: { fontSize: 14, fontFamily: font.bold },
+  chevron: { fontSize: 18 },
   note: { fontSize: type.tiny, marginTop: 10 },
 });
 

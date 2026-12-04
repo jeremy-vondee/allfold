@@ -11,16 +11,18 @@
 
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Card } from '../ui/components';
+import { Card, SectionHead } from '../ui/components';
 import { Button, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { Text } from '../ui/Text';
-import { ReadOnlyRow, SettingsPage } from '../ui/settingsRows';
+import { DangerRow, ReadOnlyRow, SettingsPage } from '../ui/settingsRows';
+import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
-import { type } from '../ui/theme';
+import { font, type } from '../ui/theme';
 
 export function AccountBackupScreen() {
   const app = useApp();
+  const nav = useNav();
   const { palette: p } = useTheme();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -40,6 +42,20 @@ export function AccountBackupScreen() {
 
   return (
     <SettingsPage>
+      <Card>
+        <Text style={[s.title, { color: p.text }]}>Your name</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          Written at the top of an invoice you save as a PDF to send on. Optional — leave it
+          blank and the invoice still carries everything the person who owes you needs.
+        </Text>
+        <TextField
+          value={app.settings.issuerName}
+          onChangeText={(v) => app.setSetting('issuerName', v)}
+          placeholder="e.g. Your name or business"
+        />
+      </Card>
+
+      <SectionHead title="BACKUP" />
       <Card>
         <ReadOnlyRow
           title="Signed in"
@@ -103,11 +119,46 @@ export function AccountBackupScreen() {
         {message ? <Notice message={message.text} tone={message.ok ? 'good' : 'bad'} /> : null}
         <ReadOnlyRow title="Devices" sub="Sync arrives with accounts" action="Not built" last />
       </Card>
+
+      <SectionHead title="DATA" />
+      <Card>
+        <ReadOnlyRow
+          title="Import from another app"
+          sub="Wallet by BudgetBakers, Money Manager, CSV, QIF, OFX, Excel, JSON"
+          onPress={() => nav.push({ name: 'import', id: '' })}
+        />
+        <ReadOnlyRow
+          title="Export & backup"
+          sub="Save everything to a file, or restore one"
+          onPress={() => nav.push({ name: 'backup', id: '' })}
+        />
+        <ReadOnlyRow title="Sync" sub="Automatic · end-to-end encrypted" action="Not built" last />
+      </Card>
+
+      <SectionHead title="START OVER" />
+      <Card>
+        <DangerRow
+          title="Clear all data"
+          sub="Removes every wallet, account, holding and entry, leaving an empty app with just your primary currency. This cannot be undone."
+          confirmLabel="Yes, clear everything"
+          done="All data cleared"
+          onConfirm={app.startEmpty}
+        />
+        <DangerRow
+          title="Reset to demo data"
+          sub="Replaces everything on this device with the sample dataset. Your entries are lost, and there is no undo."
+          confirmLabel="Yes, replace with the sample"
+          done="Sample data restored"
+          onConfirm={app.resetData}
+        />
+      </Card>
     </SettingsPage>
   );
 }
 
 const s = StyleSheet.create({
+  title: { fontSize: 14, fontFamily: font.bold },
+  sub: { fontSize: type.label, marginTop: 2, marginBottom: 8 },
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   row: { marginTop: 8 },
 });

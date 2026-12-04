@@ -110,6 +110,7 @@ const K = {
   active: 'allfold.active',
   onboarded: 'allfold.onboarded',
   shortNumbers: 'allfold.shortNumbers',
+  language: 'allfold.language',
   flipHide: 'allfold.flipHide',
   quoteKey: 'allfold.quoteKey',
   marketFeed: 'allfold.marketFeed',
@@ -130,6 +131,9 @@ const K = {
 export interface Settings {
   /** Write large amounts as 24.5m rather than 24,479,442.31. */
   shortNumbers: boolean;
+  /** The language the app is read in. Only English is written today; the choice
+      is stored so a translation can land without moving a setting. */
+  language: string;
   /** Blur the figures when the phone is face down. Motion sensors, so it is a
       no-op on web until the native build. */
   flipHide: boolean;
@@ -549,6 +553,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
   const [settings, setSettings] = useState<Settings>(() => ({
     shortNumbers: readBool(kv, K.shortNumbers, false),
+    language: kv.get(K.language) ?? 'en',
     flipHide: readBool(kv, K.flipHide, true),
     quoteKey: kv.get(K.quoteKey) ?? '',
     marketFeed: readChoice(kv, K.marketFeed, MARKET_FEEDS, 'auto'),
@@ -1529,6 +1534,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       // at the point it changes rather than derived from the setting's name.
       const storageKey: Record<keyof Settings, string> = {
         shortNumbers: K.shortNumbers,
+        language: K.language,
         flipHide: K.flipHide,
         quoteKey: K.quoteKey,
         marketFeed: K.marketFeed,

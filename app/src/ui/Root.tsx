@@ -45,9 +45,10 @@ import {
   AccountEditor, HoldingEditor, TradeEditor, TransactionEditor, TransferEditor, WalletEditor,
 } from '../screens/Editors';
 import { CategoryEditor } from '../screens/CategoryEditor';
+import { ThemeScreen } from '../screens/ThemeScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
+import { LanguagesScreen } from '../screens/LanguagesScreen';
 import { SecuritySettingsScreen } from '../screens/SecuritySettingsScreen';
-import { DataScreen } from '../screens/DataScreen';
 import { AccountBackupScreen } from '../screens/AccountBackupScreen';
 import { BudgetEditor } from '../screens/BudgetEditor';
 import { PlannedEditor } from '../screens/PlannedEditor';
@@ -97,10 +98,11 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   import: { title: 'Import', sub: 'Bring in a CSV, QIF, OFX, Excel or JSON from another app' },
   backup: { title: 'Export & backup', sub: 'Save everything to a file, or restore one' },
   security: { title: 'Passphrase', sub: 'Encrypt your ledger on this device' },
+  theme: { title: 'Theme', sub: 'Light, dark or your device' },
   notifications: { title: 'Notifications', sub: 'What Allfold tells you about' },
+  languages: { title: 'Language', sub: 'The language Allfold is read in' },
   securitySettings: { title: 'Security', sub: 'Lock, passphrase and wipe' },
-  data: { title: 'Data', sub: 'Import, export and starting over' },
-  accountBackup: { title: 'Account & backup', sub: 'Your Google account and your Drive copy' },
+  accountBackup: { title: 'Account', sub: 'Your name, backup and data' },
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
@@ -393,12 +395,14 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <BackupScreen />;
     case 'security':
       return <SecurityScreen />;
+    case 'theme':
+      return <ThemeScreen />;
     case 'notifications':
       return <NotificationsScreen />;
+    case 'languages':
+      return <LanguagesScreen />;
     case 'securitySettings':
       return <SecuritySettingsScreen />;
-    case 'data':
-      return <DataScreen />;
     case 'accountBackup':
       return <AccountBackupScreen />;
     case 'goal':
