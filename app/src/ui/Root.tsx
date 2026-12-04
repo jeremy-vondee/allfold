@@ -45,6 +45,10 @@ import {
   AccountEditor, HoldingEditor, TradeEditor, TransactionEditor, TransferEditor, WalletEditor,
 } from '../screens/Editors';
 import { CategoryEditor } from '../screens/CategoryEditor';
+import { NotificationsScreen } from '../screens/NotificationsScreen';
+import { SecuritySettingsScreen } from '../screens/SecuritySettingsScreen';
+import { DataScreen } from '../screens/DataScreen';
+import { AccountBackupScreen } from '../screens/AccountBackupScreen';
 import { BudgetEditor } from '../screens/BudgetEditor';
 import { PlannedEditor } from '../screens/PlannedEditor';
 import { InvoiceEditor } from '../screens/InvoiceEditor';
@@ -93,6 +97,10 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   import: { title: 'Import', sub: 'Bring in a CSV, QIF, OFX, Excel or JSON from another app' },
   backup: { title: 'Export & backup', sub: 'Save everything to a file, or restore one' },
   security: { title: 'Passphrase', sub: 'Encrypt your ledger on this device' },
+  notifications: { title: 'Notifications', sub: 'What Allfold tells you about' },
+  securitySettings: { title: 'Security', sub: 'Lock, passphrase and wipe' },
+  data: { title: 'Data', sub: 'Import, export and starting over' },
+  accountBackup: { title: 'Account & backup', sub: 'Your Google account and your Drive copy' },
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
@@ -385,6 +393,14 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <BackupScreen />;
     case 'security':
       return <SecurityScreen />;
+    case 'notifications':
+      return <NotificationsScreen />;
+    case 'securitySettings':
+      return <SecuritySettingsScreen />;
+    case 'data':
+      return <DataScreen />;
+    case 'accountBackup':
+      return <AccountBackupScreen />;
     case 'goal':
       return <GoalScreen id={route.id} />;
   }

@@ -63,12 +63,13 @@ test('the publish command targets the preview channel', () => {
 test('a wipe and a reset say they happened', () => {
   // Both leave a screen that looks much like the one before, so each raises a
   // toast. The label comes from the row, so it cannot drift from the action.
-  const settings = readFileSync(join(here, '..', 'src', 'screens', 'SettingsScreen.tsx'), 'utf8');
+  const settings = readFileSync(join(here, '..', 'src', 'screens', 'DataScreen.tsx'), 'utf8');
+  const rows = readFileSync(join(here, '..', 'src', 'ui', 'settingsRows.tsx'), 'utf8');
   for (const [title, done] of [['Clear all data', 'All data cleared'], ['Reset to demo data', 'Sample data restored']]) {
     const start = settings.indexOf(`title="${title}"`);
     assert.ok(start > 0, `${title} row is missing`);
     const row = settings.slice(start, start + 700);
     assert.match(row, new RegExp(`done="${done}"`), `${title} needs its confirmation word`);
   }
-  assert.match(settings, /if \(ok\) showToast\(done\)/, 'the confirmation is raised only when the action worked');
+  assert.match(rows, /if \(ok\) showToast\(done\)/, 'the confirmation is raised only when the action worked');
 });

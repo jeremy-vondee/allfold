@@ -601,6 +601,16 @@ From `app/`, with `EXPO_TOKEN` set:
   `flipSensorMissing` still exists, and still says on the switch itself why a
   flip does nothing on a device with no motion sensor — that is the note, not a
   second control.
+- **Settings is an index, and each section is a page.** Notifications, Security,
+  Data and Account & backup are four rows with a title and one line saying what
+  is behind them; the controls live on the pushed pages
+  (`screens/NotificationsScreen.tsx`, `SecuritySettingsScreen.tsx`,
+  `DataScreen.tsx`, `AccountBackupScreen.tsx`, routes of the same names). The
+  owner's words for the notifications row are the description: "Configure
+  notifications you want to receive". The three shared shapes a settings page is
+  made of — `ToggleRow`, `ReadOnlyRow`, `DangerRow` — live in
+  `ui/settingsRows.tsx` with `SettingsPage`, so two pages cannot drift into two
+  versions of a confirm row.
 - **Notifications are one switch, not four.** `notifyBudget`, `notifyPlanned` and
   `notifyGoals` still decide what is due (`noticesFor`), but Settings shows a
   single **Notifications** toggle that sets all three together, and the lead time

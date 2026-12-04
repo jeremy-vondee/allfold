@@ -1,0 +1,220 @@
+/* Allfold — the rows a settings page is made of.
+
+   Settings is an index: each row that opens a page of its own carries a title
+   and one line saying what is behind it. The controls themselves — a switch, a
+   state, a destructive action that asks first — live on those pages, so the same
+   three shapes are drawn in more than one file. They live here rather than in
+   `screens/SettingsScreen.tsx` for that reason: two copies of a confirm row is
+   how the two copies drift. */
+
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { font, metric, type } from './theme';
+import { useTheme } from './ThemeProvider';
+import { Button } from './forms';
+import { Text } from './Text';
+import { useApp } from '../state/AppState';
+
+/** A settings page's scroller: the app bar comes from `Screen`, so this is only
+    the body, with the standard side margin and room for the tab bar. */
+export function SettingsPage({ children }: { children: React.ReactNode }) {
+  const { palette: p } = useTheme();
+  return (
+    <ScrollView
+      style={[s.page, { backgroundColor: p.bg }]}
+      contentContainerStyle={s.content}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
+export function ToggleRow({
+  title,
+  sub,
+  value,
+  onChange,
+  note,
+  last,
+}: {
+  title: string;
+  sub: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  note?: string;
+  last?: boolean;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={[s.statRow, !last && { borderTopWidth: 1, borderTopColor: p.border, marginTop: 12 }]}>
+      <View style={s.statMeta}>
+        <Text style={[s.title, { color: p.text }]}>{title}</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
+        {note ? <Text style={[s.note, { color: p.accent }]}>{note}</Text> : null}
+      </View>
+      <Switch value={value} onValueChange={onChange} />
+    </View>
+  );
+}
+
+export function ReadOnlyRow({
+  title,
+  sub,
+  action,
+  last,
+  onPress,
+}: {
+  title: string;
+  sub: string;
+  action?: string;
+  last?: boolean;
+  /** When set, the row is tappable and pushes to that screen. Used for the rows
+      that open a page of their own rather than only reporting a state. */
+  onPress?: () => void;
+}) {
+  const { palette: p } = useTheme();
+  const body = (
+    <>
+      <View style={s.statMeta}>
+        <Text style={[s.title, { color: p.text }]}>{title}</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
+      </View>
+      <Text style={[s.statValue, { color: onPress ? p.accent : p.text3 }]}>{action ?? 'Not built'}</Text>
+    </>
+  );
+  if (onPress) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}
+      >
+        {body}
+      </Pressable>
+    );
+  }
+  return (
+    <View style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}>
+      {body}
+    </View>
+  );
+}
+
+/** A destructive action that asks first. Pressing the row swaps in a confirm
+    row — the same shape `DeleteButton` uses, so a nested modal is avoided and a
+    mistaken tap costs one more tap rather than every entry on the device. */
+export function DangerRow({
+  title,
+  sub,
+  confirmLabel,
+  done,
+  onConfirm,
+}: {
+  title: string;
+  sub: string;
+  confirmLabel: string;
+  /** Said in a toast once it has worked. An empty ledger and a sample dataset
+      both leave a screen that looks much the same as before, so the action
+      needs a word of confirmation of its own. */
+  done: string;
+  onConfirm: () => boolean;
+}) {
+  const { palette: p } = useTheme();
+  const { showToast } = useApp();
+  const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (confirming) {
+    return (
+      <View style={[s.dangerRow, { backgroundColor: p.surface2, borderColor: p.border }]}>
+        <Text style={[s.pickSub, { color: p.text2 }]}>
+          {title} — this cannot be undone.
+        </Text>
+        {failed ? (
+          <Text style={[s.pickSub, { color: p.neg, marginTop: 8 }]}>
+            Could not do that. Storage is full or locked.
+          </Text>
+        ) : null}
+        {/* Stacked, not side by side. These confirmations carry a full sentence
+            ("Yes, clear everything"), and half a card's width is not enough for
+            it: the label overflowed its button and ran past the border. One
+            button per line is the shape that cannot run out of room. */}
+        <View style={s.confirmRow}>
+          <Button
+            label={confirmLabel}
+            variant="danger"
+            onPress={() => {
+              setConfirming(false);
+              const ok = onConfirm();
+              setFailed(!ok);
+              if (ok) showToast(done);
+            }}
+          />
+          <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={() => {
+        setFailed(false);
+        setConfirming(true);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border, marginTop: 12 }]}
+    >
+      <View style={s.pickMeta}>
+        <Text style={[s.pickTitle, { color: p.neg }]}>{title}</Text>
+        <Text style={[s.pickSub, { color: p.text2 }]} numberOfLines={3}>
+          {sub}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+export const settingsRowStyles = StyleSheet.create({
+  page: { flex: 1 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  title: { fontSize: 14, fontFamily: font.bold },
+  sub: { fontSize: type.label, marginTop: 2 },
+  pickRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginTop: 12,
+  },
+  pickMeta: { flex: 1, minWidth: 0 },
+  pickTitle: { fontSize: 15, fontFamily: font.bold },
+  pickSub: { fontSize: type.label, marginTop: 1 },
+  dangerRow: {
+    gap: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginTop: 12,
+  },
+  confirmRow: { gap: 8 },
+  statRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 15,
+  },
+  statMeta: { flex: 1, minWidth: 0 },
+  statValue: { fontSize: 14, fontFamily: font.bold },
+  note: { fontSize: type.tiny, marginTop: 10 },
+});
+
+const s = settingsRowStyles;

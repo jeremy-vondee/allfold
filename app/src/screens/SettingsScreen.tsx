@@ -14,17 +14,16 @@
      that admits it is not built.
    - Short numbers is real, and persisted. */
 
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useState } from 'react';
 
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
-import { Button, ListPicker, Notice, Sheet, TextField } from '../ui/forms';
+import { Avatar, Card, Chip, Row, SectionHead } from '../ui/components';
+import { Button, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
-import { useSecureStore, useSecurity } from '../state/Security';
-import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
+import { ReadOnlyRow, ToggleRow } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { applyUpdate, checkForUpdate, runningUpdate } from '../ui/updates';
@@ -41,13 +40,8 @@ const THEMES: { id: ThemeName; label: string }[] = [
   { id: 'system', label: 'System' },
 ];
 
-const AUTO_LOCK = ['Immediately', '30 sec', '1 min', '5 min', '15 min', 'Never'];
-
 export function SettingsScreen() {
   const app = useApp();
-  const security = useSecurity();
-  const secure = useSecureStore();
-  const securityEnabled = security.enabled;
   const nav = useNav();
   const { palette: p, name, setTheme, resolved } = useTheme();
   const { data } = app;
@@ -161,179 +155,41 @@ export function SettingsScreen() {
         />
       </Card>
 
-      <SectionHead title="NOTIFICATIONS" />
+      {/* Settings is an index. Each of these opens a page of its own, so the
+          controls — a switch, a passphrase, a wipe — are one tap away instead of
+          stacked under the thing that explains them. */}
+      <SectionHead title="PREFERENCES" />
       <Card>
-        <Text style={[s.title, { color: p.text }]}>What to be told about</Text>
-        <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
-          {!app.canNotify
-            ? 'This build cannot show system notifications, so notices appear only inside the app.'
-            : Platform.OS === 'web'
-              ? 'Notices appear while Allfold is open. There is no server to wake the app in the background, so a notice is raised the next time you open it.'
-              : 'A reminder with a date — a payment, a maturity, an ex-dividend day — is scheduled with the phone, so it arrives even when Allfold is closed. A budget turning amber can only be noticed while the app is open.'}
-        </Text>
-
-        {/* One switch, because the app knows what is worth a notice: a budget
-            turning amber and then red, a payment or a goal coming due, a term
-            maturing, a dividend going ex. Asking the user to tick four boxes and
-            choose a lead time for each was a settings page, not a decision. */}
-        <ToggleRow
+        <ReadOnlyRow
           title="Notifications"
-          sub="Allfold tells you when a budget turns amber and again when it goes red, before a planned payment or a goal falls due, when a term matures, and the day before a dividend goes ex. All automatic — there is nothing to set."
-          value={app.settings.notifyBudget && app.settings.notifyPlanned && app.settings.notifyGoals}
-          onChange={(v) => {
-            app.setSetting('notifyBudget', v);
-            app.setSetting('notifyPlanned', v);
-            app.setSetting('notifyGoals', v);
-            if (v) void app.askNotifyPermission();
-          }}
+          sub="Configure notifications you want to receive"
+          action="Open"
+          onPress={() => nav.push({ name: 'notifications', id: '' })}
+        />
+        <ReadOnlyRow
+          title="Security"
+          sub="Auto-lock, passphrase and the wipe"
+          action="Open"
+          onPress={() => nav.push({ name: 'securitySettings', id: '' })}
+        />
+        <ReadOnlyRow
+          title="Data"
+          sub="Import, export, backup and starting over"
+          action="Open"
+          onPress={() => nav.push({ name: 'data', id: '' })}
+        />
+        <ReadOnlyRow
+          title="Account & backup"
+          sub="Sign in, and keep a copy in your own Drive"
+          action="Open"
+          onPress={() => nav.push({ name: 'accountBackup', id: '' })}
           last
-        />
-
-        {/* Permission is the one thing the app cannot grant itself. On the web
-            it is the browser's per-site switch; on a phone it is Android's own —
-            and once Android has been told "no", the app may not ask again, so the
-            only way back is the system screen. Saying "blocked" with no way out
-            is what this row exists to avoid. */}
-        {app.canNotify && app.notifyPermission !== 'granted' ? (
-          <>
-            <Notice
-              tone={app.notifyPermission === 'denied' ? 'bad' : 'good'}
-              message={
-                app.notifyPermission === 'denied'
-                  ? Platform.OS === 'web'
-                    ? 'Notifications are blocked for this site. Allow them in your browser’s settings, then reload.'
-                    : 'Notifications are blocked for Allfold. Turn them on in Settings › Apps › Allfold › Notifications.'
-                  : 'Allow notifications to have these arrive as system notices.'
-              }
-            />
-            <Button
-              variant="ghost"
-              label={app.notifyPermission === 'denied' ? 'Open notification settings' : 'Allow notifications'}
-              onPress={() => {
-                if (app.notifyPermission === 'denied') {
-                  if (Platform.OS === 'web') return;
-                  // Android's app-info screen, then come back: the store re-reads
-                  // the permission on returning to the foreground.
-                  void Linking.openSettings();
-                  return;
-                }
-                void app.askNotifyPermission();
-              }}
-              style={{ marginTop: 10 }}
-            />
-          </>
-        ) : null}
-      </Card>
-
-      <SectionHead title="SECURITY" />
-      <Card>
-        <Text style={[s.title, { color: p.text }]}>Auto-lock</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>Lock after a period of inactivity</Text>
-        <ListPicker
-          options={AUTO_LOCK.map((v) => ({ value: v, label: v }))}
-          value={app.settings.autoLock}
-          onChange={(v) => app.setSetting('autoLock', v)}
-          placeholder="Pick a time"
-          searchPlaceholder="Search"
-          accessibilityLabel="Auto-lock"
-        />
-        <Text style={[s.note, { color: p.text3 }]}>
-          {securityEnabled
-            ? 'The app locks after this period, and whenever you leave it.'
-            : 'Saved for when a passphrase is set. A device key encrypts the ledger but cannot ask you for anything, so there is nothing to lock.'}
-        </Text>
-
-        <Divider />
-        {/* Encryption and the passphrase are two different promises, and saying
-            "off" beside a ledger that *is* sealed with a keystore key would be
-            the same kind of lie as calling a daily rate "live". The passphrase
-            is what makes the app ask for something; the device key is what keeps
-            the file shut. */}
-        <ReadOnlyRow
-          title="Encrypted at rest"
-          sub={
-            secure.hasDeviceKey()
-              ? 'On — your ledger is sealed with a key in this device’s keystore'
-              : 'Not on the web — a browser has no keystore, so the ledger sits in its storage'
-          }
-          action={secure.hasDeviceKey() ? 'On' : 'No'}
-        />
-        <ReadOnlyRow
-          title="Passphrase"
-          sub={
-            securityEnabled
-              ? 'On — the app asks for it every time it opens'
-              : 'Off — the app opens without asking. A passphrase adds that'
-          }
-          action={securityEnabled ? 'Change' : 'Set up'}
-          onPress={() => nav.push({ name: 'security', id: '' })}
-        />
-        {/* These describe behaviour that does not exist yet. They are shown as
-            unavailable, not as switches that flip and do nothing — a control
-            that lies about what it does is the thing this section is fixing. */}
-        <ReadOnlyRow title="Unlock with biometrics" sub="Face ID / fingerprint, PIN fallback" action="Not built" />
-        {/* Only meaningful with a passphrase set: with nothing sealed there is
-            no ledger to erase, so the switch would do nothing. Shown disabled
-            rather than hidden, so the setting is discoverable. */}
-        {securityEnabled ? (
-          <ToggleRow
-            title={`Wipe after ${WIPE_AFTER_ATTEMPTS} failed attempts`}
-            sub="Erase the ledger after that many wrong passphrases in a row. Off by default, and it cannot be undone."
-            value={security.wipeEnabled}
-            onChange={(v) => security.setWipeEnabled(v)}
-            note={security.wipeEnabled ? `On. ${WIPE_AFTER_ATTEMPTS} wrong guesses in a row erases everything.` : undefined}
-            last
-          />
-        ) : (
-          <ReadOnlyRow
-            title={`Wipe after ${WIPE_AFTER_ATTEMPTS} failed attempts`}
-            sub="Set a passphrase first — with nothing encrypted there is nothing to erase."
-            action="Off"
-            last
-          />
-        )}
-      </Card>
-
-      <SectionHead title="DATA" />
-      <Card>
-        <ReadOnlyRow
-          title="Import from another app"
-          sub="Wallet by BudgetBakers, Money Manager, CSV, QIF, OFX, Excel, JSON"
-          action="Open"
-          onPress={() => nav.push({ name: 'import', id: '' })}
-        />
-        <ReadOnlyRow
-          title="Export & backup"
-          sub="Save everything to a file, or restore one"
-          action="Open"
-          onPress={() => nav.push({ name: 'backup', id: '' })}
-        />
-        <ReadOnlyRow title="Sync" sub="Automatic · end-to-end encrypted" action="Not built" />
-        {/* Two ways to start over, side by side so the difference is plain:
-            Clear all data leaves you an empty app, Reset to demo data puts the
-            sample back. Both are destructive and neither is undoable, so each
-            asks first — a confirm row, not a nested modal (see DeleteButton). */}
-        <DangerRow
-          title="Clear all data"
-          sub="Removes every wallet, account, holding and entry, leaving an empty app with just your primary currency. This cannot be undone."
-          confirmLabel="Yes, clear everything"
-          done="All data cleared"
-          onConfirm={app.startEmpty}
-        />
-        <DangerRow
-          title="Reset to demo data"
-          sub="Replaces everything on this device with the sample dataset. Your entries are lost, and there is no undo."
-          confirmLabel="Yes, replace with the sample"
-          done="Sample data restored"
-          onConfirm={app.resetData}
         />
       </Card>
 
       <SectionHead title="DIAGNOSTICS" />
       <DiagnosticsCard />
 
-      <SectionHead title="ACCOUNT & BACKUP" />
-      <AccountCard />
 
       <SectionHead title="RATES" />
       <Card>
@@ -486,37 +342,6 @@ export function SettingsScreen() {
 
 
 /** A switch that is wired to something. */
-function ToggleRow({
-  title,
-  sub,
-  value,
-  onChange,
-  note,
-  last,
-}: {
-  title: string;
-  sub: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-  note?: string;
-  last?: boolean;
-}) {
-  const { palette: p } = useTheme();
-  return (
-    <View style={[s.statRow, !last && { borderTopWidth: 1, borderTopColor: p.border, marginTop: 12 }]}>
-      <View style={s.statMeta}>
-        <Text style={[s.title, { color: p.text }]}>{title}</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
-        {note ? <Text style={[s.note, { color: p.accent }]}>{note}</Text> : null}
-      </View>
-      <Switch value={value} onValueChange={onChange} />
-    </View>
-  );
-}
-
-/** A percent field for the FX fee, kept in local text so a half-typed value
-    ("0.") does not get reformatted under the cursor. It commits a fraction on
-    every valid keystroke and ignores the rest. */
 function FxFeeField({ value, onChange }: { value: number; onChange: (rate: number) => void }) {
   const [text, setText] = useState(String(value * 100));
   const onText = (v: string) => {
@@ -612,126 +437,6 @@ function DiagnosticsCard() {
 
 /** A row that shows a setting but cannot change it, because the behaviour it
     describes does not exist yet. */
-function ReadOnlyRow({
-  title,
-  sub,
-  action,
-  last,
-  onPress,
-}: {
-  title: string;
-  sub: string;
-  action?: string;
-  last?: boolean;
-  /** When set, the row is tappable and pushes to that screen. Used for the rows
-      that open a page of their own rather than only reporting a state. */
-  onPress?: () => void;
-}) {
-  const { palette: p } = useTheme();
-  const body = (
-    <>
-      <View style={s.statMeta}>
-        <Text style={[s.title, { color: p.text }]}>{title}</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
-      </View>
-      <Text style={[s.statValue, { color: onPress ? p.accent : p.text3 }]}>{action ?? 'Not built'}</Text>
-    </>
-  );
-  if (onPress) {
-    return (
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}
-      >
-        {body}
-      </Pressable>
-    );
-  }
-  return (
-    <View style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}>
-      {body}
-    </View>
-  );
-}
-
-/** A destructive action that asks first. Pressing the row swaps in a confirm
-    row — the same shape `DeleteButton` uses, so a nested modal is avoided and a
-    mistaken tap costs one more tap rather than every entry on the device. */
-function DangerRow({
-  title,
-  sub,
-  confirmLabel,
-  done,
-  onConfirm,
-}: {
-  title: string;
-  sub: string;
-  confirmLabel: string;
-  /** Said in a toast once it has worked. An empty ledger and a sample dataset
-      both leave a screen that looks much the same as before, so the action
-      needs a word of confirmation of its own. */
-  done: string;
-  onConfirm: () => boolean;
-}) {
-  const { palette: p } = useTheme();
-  const { showToast } = useApp();
-  const [confirming, setConfirming] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  if (confirming) {
-    return (
-      <View style={[s.dangerRow, { backgroundColor: p.surface2, borderColor: p.border }]}>
-        <Text style={[s.pickSub, { color: p.text2 }]}>
-          {title} — this cannot be undone.
-        </Text>
-        {failed ? (
-          <Text style={[s.pickSub, { color: p.neg, marginTop: 8 }]}>
-            Could not do that. Storage is full or locked.
-          </Text>
-        ) : null}
-        {/* Stacked, not side by side. These confirmations carry a full sentence
-            ("Yes, clear everything"), and half a card's width is not enough for
-            it: the label overflowed its button and ran past the border. One
-            button per line is the shape that cannot run out of room. */}
-        <View style={s.confirmRow}>
-          <Button
-            label={confirmLabel}
-            variant="danger"
-            onPress={() => {
-              setConfirming(false);
-              const ok = onConfirm();
-              setFailed(!ok);
-              if (ok) showToast(done);
-            }}
-          />
-          <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
-        </View>
-      </View>
-    );
-  }
-
-  return (
-    <Pressable
-      onPress={() => {
-        setFailed(false);
-        setConfirming(true);
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border, marginTop: 12 }]}
-    >
-      <View style={s.pickMeta}>
-        <Text style={[s.pickTitle, { color: p.neg }]}>{title}</Text>
-        <Text style={[s.pickSub, { color: p.text2 }]} numberOfLines={3}>
-          {sub}
-        </Text>
-      </View>
-    </Pressable>
-  );
-}
-
 /* Google sign-in, and the one job it has: a backup in the user's own Drive.
 
    Sign-in is deliberately not asked for at setup. It is offered here, and on
@@ -741,94 +446,6 @@ function DangerRow({
    The build may carry no OAuth client id, and then this says so rather than
    opening a blank browser: a row that admits it is not configured is honest, and
    a button that silently does nothing is the thing to avoid. */
-function AccountCard() {
-  const app = useApp();
-  const { palette: p } = useTheme();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [passphrase, setPassphrase] = useState('');
-
-  const run = async (op: () => Promise<{ ok: boolean; error?: string }>, done: string) => {
-    setBusy(true);
-    setMessage(null);
-    const result = await op();
-    setBusy(false);
-    setMessage(result.ok ? { ok: true, text: done } : { ok: false, text: result.error ?? 'That did not work.' });
-  };
-
-  const backedUp = app.backedUpAt
-    ? new Date(app.backedUpAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-    : 'Never';
-
-  return (
-    <Card>
-      <ReadOnlyRow
-        title="Signed in"
-        sub={app.signedIn ? app.accountEmail : 'No account — everything stays on this device'}
-        action="—"
-      />
-      <ReadOnlyRow
-        title="Drive backup"
-        sub={app.signedIn ? `Last backed up — ${backedUp}` : 'Sign in to keep a copy in your own Drive'}
-        action="—"
-        last={!app.signedIn}
-      />
-
-      {!app.signedIn ? (
-        <>
-          <Text style={[s.para, { color: p.text2 }]}>
-            Signing in gives Allfold one hidden folder in your Google Drive, and
-            nothing else. The backup is the same file Export writes; with a
-            passphrase it is sealed before it leaves the device.
-          </Text>
-          <Button
-            label={busy ? 'Signing in…' : 'Sign in with Google'}
-            onPress={() => run(app.signIn, 'Signed in.')}
-            disabled={busy}
-          />
-        </>
-      ) : (
-        <>
-          <Text style={[s.para, { color: p.text2 }]}>
-            A passphrase seals the backup before it is uploaded, so Google holds
-            ciphertext it cannot read. Leave it blank for a plain file.
-          </Text>
-          <TextField
-            value={passphrase}
-            onChangeText={setPassphrase}
-            placeholder="Backup passphrase (optional)"
-            autoCapitalize="none"
-            secureTextEntry
-          />
-          <View style={s.accountRow}>
-            <Button
-              label={busy ? 'Working…' : 'Back up now'}
-              onPress={() => run(() => app.backUpNow(passphrase), 'Backed up to your Drive.')}
-              disabled={busy}
-            />
-          </View>
-          <View style={s.accountRow}>
-            <Button
-              label="Restore from Drive"
-              variant="dangerOutline"
-              onPress={() => run(() => app.restoreFromDrive(passphrase), 'Restored from your Drive.')}
-              disabled={busy}
-            />
-          </View>
-          <View style={s.accountRow}>
-            <Button label="Sign out" variant="ghost" onPress={app.signOut} />
-          </View>
-        </>
-      )}
-
-      {message ? (
-        <Notice message={message.text} tone={message.ok ? 'good' : 'bad'} />
-      ) : null}
-      <ReadOnlyRow title="Devices" sub="Sync arrives with accounts" action="Not built" last />
-    </Card>
-  );
-}
-
 const s = StyleSheet.create({
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   accountRow: { marginTop: 8 },
