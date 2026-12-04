@@ -594,6 +594,19 @@ From `app/`, with `EXPO_TOKEN` set:
   discover, so `readBool(kv, K.flipHide, true)`. A device with no motion sensor
   says so in Settings (`flipSensorMissing`) rather than leaving a switch that
   silently does nothing.
+- **Settings carries the flip switch and nothing else about it.** The live sensor
+  readout ("Sensor: face down (−0.98 g)") and the "Hide figures now" row were
+  removed at the owner's request: the eye in the top bar already hides the
+  figures, and the readout was a diagnostic in a place a user reads as settings.
+  `flipSensorMissing` still exists, and still says on the switch itself why a
+  flip does nothing on a device with no motion sensor — that is the note, not a
+  second control.
+- **Notifications are one switch, not four.** `notifyBudget`, `notifyPlanned` and
+  `notifyGoals` still decide what is due (`noticesFor`), but Settings shows a
+  single **Notifications** toggle that sets all three together, and the lead time
+  is fixed (`notifyLead`, '1 day before') with no picker. The owner's rule: the
+  app knows what is worth a notice, so it says what it will tell you about and
+  asks nothing else.
 - **The Invest tab is one card, and it is deliberately bare.** The portfolio
   value, today's move, the Performance↔Allocation toggle, the curve and the range
   chips share one surface. There is no legend, no second gain figure, no

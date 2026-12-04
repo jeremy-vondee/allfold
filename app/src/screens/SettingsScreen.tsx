@@ -12,10 +12,10 @@
    - The switches that do nothing yet say so, in place, rather than looking like
      working toggles. A toggle that silently does nothing is worse than a label
      that admits it is not built.
-   - Short numbers and flip-to-hide are real, and persisted. */
+   - Short numbers is real, and persisted. */
 
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 
 import { font, metric, type } from '../ui/theme';
@@ -28,14 +28,12 @@ import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { applyUpdate, checkForUpdate, runningUpdate } from '../ui/updates';
-import { watchReading } from '../ui/flip';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
 import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
 import { DELAY_NOTE } from '../logic/quotes';
 import { APP_VERSION } from '../data/build';
-import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 
 const THEMES: { id: ThemeName; label: string }[] = [
   { id: 'light', label: 'Light' },
@@ -159,13 +157,6 @@ export function SettingsScreen() {
                 : 'On. Each flip hides or shows your figures — flip again to bring them back.'
               : undefined
           }
-        />
-        {app.settings.flipHide && !app.flipSensorMissing ? <MotionReadout /> : null}
-        <ToggleRow
-          title="Hide figures now"
-          sub="Or tap the eye in the top bar"
-          value={app.hidden}
-          onChange={() => app.toggleHidden()}
           last
         />
       </Card>
@@ -181,50 +172,22 @@ export function SettingsScreen() {
               : 'A reminder with a date — a payment, a maturity, an ex-dividend day — is scheduled with the phone, so it arrives even when Allfold is closed. A budget turning amber can only be noticed while the app is open.'}
         </Text>
 
+        {/* One switch, because the app knows what is worth a notice: a budget
+            turning amber and then red, a payment or a goal coming due, a term
+            maturing, a dividend going ex. Asking the user to tick four boxes and
+            choose a lead time for each was a settings page, not a decision. */}
         <ToggleRow
-          title="Budget alerts"
-          sub="When a budget turns amber near its limit, and again when it goes red"
-          value={app.settings.notifyBudget}
+          title="Notifications"
+          sub="Allfold tells you when a budget turns amber and again when it goes red, before a planned payment or a goal falls due, when a term matures, and the day before a dividend goes ex. All automatic — there is nothing to set."
+          value={app.settings.notifyBudget && app.settings.notifyPlanned && app.settings.notifyGoals}
           onChange={(v) => {
             app.setSetting('notifyBudget', v);
-            if (v) void app.askNotifyPermission();
-          }}
-        />
-        <ToggleRow
-          title="Upcoming payments"
-          sub="A reminder before a planned payment falls due"
-          value={app.settings.notifyPlanned}
-          onChange={(v) => {
             app.setSetting('notifyPlanned', v);
-            if (v) void app.askNotifyPermission();
-          }}
-        />
-        <ToggleRow
-          title="Savings goals"
-          sub="When a month goes by without a top-up, and when a goal's date arrives"
-          value={app.settings.notifyGoals}
-          onChange={(v) => {
             app.setSetting('notifyGoals', v);
             if (v) void app.askNotifyPermission();
           }}
+          last
         />
-
-        {app.settings.notifyPlanned ? (
-          <>
-            <Text style={[s.title, { color: p.text, marginTop: 14 }]}>How early</Text>
-            <Text style={[s.sub, { color: p.text2 }]}>
-              How long before a payment is due the reminder arrives.
-            </Text>
-            <ListPicker
-              options={LEAD_TIMES.map((v) => ({ value: v, label: v }))}
-              value={app.settings.notifyLead}
-              onChange={(v) => app.setSetting('notifyLead', v as LeadTime)}
-              placeholder="Pick a time"
-              searchPlaceholder="Search"
-              accessibilityLabel="Reminder lead time"
-            />
-          </>
-        ) : null}
 
         {/* Permission is the one thing the app cannot grant itself. On the web
             it is the browser's per-site switch; on a phone it is Android's own —
@@ -521,27 +484,6 @@ export function SettingsScreen() {
   );
 }
 
-/** What the motion sensor is reading right now, under the flip switch.
-
-    A sensor feature that does nothing looks exactly like a rule that is wrong,
-    and only the device can say which it is: this line says whether readings are
-    arriving at all and which way up the phone is. Its state lives here, not in
-    `AppState`, so a tick every quarter second re-renders one line and not the
-    whole app. */
-function MotionReadout() {
-  const { palette: p } = useTheme();
-  const [z, setZ] = useState<number | null>(null);
-  useEffect(() => watchReading(setZ), []);
-  const text =
-    z === null
-      ? 'Sensor: waiting for a reading. If this never changes, this phone is not reporting motion.'
-      : z <= -0.7
-        ? `Sensor: face down (${z.toFixed(2)} g) — figures hidden.`
-        : z >= 0.7
-          ? `Sensor: face up (${z.toFixed(2)} g).`
-          : `Sensor: on its edge (${z.toFixed(2)} g).`;
-  return <Text style={[s.note, { color: p.text3 }]}>{text}</Text>;
-}
 
 /** A switch that is wired to something. */
 function ToggleRow({
