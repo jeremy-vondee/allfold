@@ -6,8 +6,11 @@
    policy. So this is best-effort by design — on the web build it fails, the
    caller keeps its reconstructed curve, and nothing on screen claims otherwise.
 
-   One symbol at a time, capped, and a failure costs that symbol only: a ticker
-   the feed does not know must not take the other twelve off the chart. */
+   A few at a time, capped, and a failure costs that symbol only: a ticker the
+   feed does not know must not take the other twelve off the chart. The requests
+   run in a small pool rather than one after another, because a window switch
+   waits on all of them: thirteen sequential calls is several seconds of a chart
+   that has not changed yet. */
 
 import { parseChartHistory, type DailyClose } from './history.ts';
 import { yahooSymbol, type QuoteTarget } from './yahooQuotes.ts';
@@ -41,6 +44,9 @@ export const QUARTER_SPAN: HistorySpan = { range: '3mo', interval: '1h' };
 /** The most symbols one refresh will ask about. A portfolio is a handful; this
     is the ceiling that stops a mistyped import fanning out. */
 const MAX_SYMBOLS = 24;
+/** How many requests are in flight at once. Polite to the feed, and still fast
+    enough that a window's bars land in about the time one request takes. */
+const CONCURRENCY = 5;
 
 /** Daily closes keyed by the app's own ticker (not the Yahoo one, which carries
     an exchange suffix). */
@@ -61,19 +67,26 @@ export async function fetchHistory(
   }
 
   const bySymbol: Record<string, DailyClose[]> = {};
-  for (const t of wanted) {
-    const ticker = yahooSymbol(t.symbol, t.exchange);
-    if (!ticker) continue;
-    try {
-      const res = await fetchImpl(`${YAHOO}/${encodeURIComponent(ticker)}?interval=${span.interval}&range=${span.range}`, {
-        headers: { accept: 'application/json' },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const series = parseChartHistory(await res.json());
-      if (series.length > 1) bySymbol[t.symbol] = series;
-    } catch (e) {
-      onSymbolFailure(t.symbol, e);
+  const queue = [...wanted];
+  const worker = async () => {
+    for (;;) {
+      const t = queue.shift();
+      if (!t) return;
+      const ticker = yahooSymbol(t.symbol, t.exchange);
+      if (!ticker) continue;
+      try {
+        const res = await fetchImpl(
+          `${YAHOO}/${encodeURIComponent(ticker)}?interval=${span.interval}&range=${span.range}`,
+          { headers: { accept: 'application/json' } },
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const series = parseChartHistory(await res.json());
+        if (series.length > 1) bySymbol[t.symbol] = series;
+      } catch (e) {
+        onSymbolFailure(t.symbol, e);
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
   return bySymbol;
 }

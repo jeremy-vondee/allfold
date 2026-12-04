@@ -797,7 +797,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      header, so a browser cannot read any of it and would only log failures. */
   const spanAsked = useRef(new Set<string>());
   const loadSpan = useCallback(
-    (key: string, ttl: number, span: HistorySpan, apply: (bySymbol: Record<string, DailyClose[]>) => void) => {
+    (
+      range: string,
+      key: string,
+      ttl: number,
+      span: HistorySpan,
+      apply: (bySymbol: Record<string, DailyClose[]>) => void,
+    ) => {
       const cached = readJson<{ at: number; bySymbol: Record<string, DailyClose[]> }>(kv, key, {
         at: 0,
         bySymbol: {},
@@ -810,11 +816,19 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         logDiagnostic('history', `${sym}: ${technicalDetail(e)}`),
       )
         .then((bySymbol) => {
-          if (Object.keys(bySymbol).length === 0) return;
+          if (Object.keys(bySymbol).length === 0) {
+            // Nothing came back: let the next visit to this window try again
+            // rather than pinning it to the fallback for the rest of the session.
+            spanAsked.current.delete(range);
+            return;
+          }
           apply(bySymbol);
           writeJson(kv, key, { at: Date.now(), bySymbol });
         })
-        .catch((e: unknown) => logDiagnostic('history', technicalDetail(e)));
+        .catch((e: unknown) => {
+          spanAsked.current.delete(range);
+          logDiagnostic('history', technicalDetail(e));
+        });
     },
     // `heldTargets` is rebuilt every render; the symbol set is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -826,11 +840,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       if (!quotesEnabled || heldTargets.length === 0 || Platform.OS === 'web') return;
       if (spanAsked.current.has(range)) return;
       spanAsked.current.add(range);
-      if (range === '1D') loadSpan(INTRADAY_KEY, INTRADAY_TTL_MS, INTRADAY_SPAN, setIntraday);
-      else if (range === '1W') loadSpan(WEEK_KEY, WEEK_TTL_MS, WEEK_SPAN, setWeek);
-      else if (range === '1M') loadSpan(MONTH_KEY, MONTH_TTL_MS, MONTH_SPAN, setMonth);
-      else if (range === '3M') loadSpan(QUARTER_KEY, QUARTER_TTL_MS, QUARTER_SPAN, setQuarter);
-      else loadSpan(HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
+      if (range === '1D') loadSpan(range, INTRADAY_KEY, INTRADAY_TTL_MS, INTRADAY_SPAN, setIntraday);
+      else if (range === '1W') loadSpan(range, WEEK_KEY, WEEK_TTL_MS, WEEK_SPAN, setWeek);
+      else if (range === '1M') loadSpan(range, MONTH_KEY, MONTH_TTL_MS, MONTH_SPAN, setMonth);
+      else if (range === '3M') loadSpan(range, QUARTER_KEY, QUARTER_TTL_MS, QUARTER_SPAN, setQuarter);
+      else loadSpan(range, HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [loadSpan, quotesEnabled, symbolKey],
@@ -848,7 +862,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     }
     // The daily series is the one every window falls back to, so it is the one
     // fetched at launch.
-    loadSpan(HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
+    loadSpan('MAX', HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quotesEnabled, symbolKey]);
 

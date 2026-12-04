@@ -104,18 +104,6 @@ export function parseChartHistory(json: unknown): DailyClose[] {
   return deduped;
 }
 
-/** The last close on or before `date`, or the series' first close when the
-    series begins later — a holding is never worth nothing just because the feed
-    has no print for that day. */
-function closeOn(series: DailyClose[], date: string): number | null {
-  let found: number | null = null;
-  for (const p of series) {
-    if (p.date <= date) found = p.close;
-    else break;
-  }
-  return found ?? (series.length ? series[0].close : null);
-}
-
 /** The portfolio's value on each date the feed covers, in the display currency.
 
     Every counted holding contributes on every date: a quoted one at that day's
@@ -136,15 +124,43 @@ export function historyValueSeries(
   dates.add(`${today}T23:59`);
 
   const ordered = [...dates].sort();
-  return ordered.map((date) => {
+  /* A cursor per holding, advanced as the dates move forward. Scanning each
+     series from its start for every date is O(dates x holdings x series), which
+     on a quarter of hourly bars is millions of string comparisons per render —
+     enough to stall the screen on a phone. The dates are sorted, so one pass is
+     exact. */
+  const cursor = holdings.map(() => 0);
+  const out: HistoryPoint[] = [];
+  for (const date of ordered) {
     let value = 0;
-    for (const h of holdings) {
+    for (let k = 0; k < holdings.length; k++) {
+      const h = holdings[k];
       const held = unitsOn(h, date);
       if (!Number.isFinite(held) || held === 0) continue;
       const series = closes[h.symbol];
-      const price = series && series.length ? (closeOn(series, date) ?? h.price) : h.price;
+      let price = h.price;
+      if (series && series.length > 0) {
+        while (cursor[k] < series.length && series[cursor[k]].date <= date) cursor[k] += 1;
+        // Before the first print, back-fill from it rather than reading zero.
+        price = series[Math.max(0, cursor[k] - 1)].close;
+      }
       value += conv(held * price, h.currency, display, rates.gbpPerUnit);
     }
-    return { date, value };
-  });
+    out.push({ date, value });
+  }
+  return out;
+}
+
+/** At most `max` points, evenly spaced, first and last kept exactly.
+
+    A quarter of hourly bars is around four hundred and fifty points: more than a
+    phone-width chart can show, and every one of them is a path segment rebuilt
+    on each render. Sampling keeps the shape and the endpoints — the last point
+    is the figure the card states, so it must not be a near neighbour of it. */
+export function samplePoints<T>(points: T[], max: number): T[] {
+  if (points.length <= max || max < 2) return points;
+  const step = (points.length - 1) / (max - 1);
+  const out: T[] = [];
+  for (let i = 0; i < max; i += 1) out.push(points[Math.round(i * step)]);
+  return out;
 }

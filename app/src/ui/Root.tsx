@@ -12,7 +12,7 @@
 
    Figures blur themselves, not the frame — see ui/components.tsx. */
 
-import React from 'react';
+import React, { memo } from 'react';
 import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
@@ -249,14 +249,22 @@ export function Root() {
 
 /** The tab screens, keyed by tab id. One function so the layer stack can build
     the bottom layer from the current tab the same way it builds the pushed ones. */
+/* Memoised so a tab tap re-renders the shell and the screen being opened, not
+   every screen still mounted underneath. The screens read the store through
+   context, which reaches them regardless of memo; what this stops is the shell's
+   own state (the tab, the stack, a toast) dragging four idle screens through a
+   render each time. */
+const TAB_SCREENS: Record<Tab, React.ComponentType> = {
+  wallets: memo(WalletsScreen),
+  invest: memo(InvestScreen),
+  budgets: memo(BudgetsScreen),
+  insights: memo(InsightsScreen),
+  settings: memo(SettingsScreen),
+};
+
 function tabBody(tab: Tab) {
-  switch (tab) {
-    case 'wallets': return <WalletsScreen />;
-    case 'invest': return <InvestScreen />;
-    case 'budgets': return <BudgetsScreen />;
-    case 'insights': return <InsightsScreen />;
-    case 'settings': return <SettingsScreen />;
-  }
+  const Screen = TAB_SCREENS[tab];
+  return <Screen />;
 }
 
 const EDITOR_ROUTES = [

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { historyValueSeries, parseChartHistory } from '../src/logic/history.ts';
+import {
+  samplePoints, historyValueSeries, parseChartHistory } from '../src/logic/history.ts';
 
 const chart = (currency, stamps, closes) => ({
   chart: {
@@ -115,4 +116,13 @@ test('a position counts only from the day it was bought', () => {
   // Nothing held before the buy, so the line starts at the trade rather than
   // pricing today's two units back through the day before it existed.
   assert.deepEqual(points.map((p) => p.value), [0, 22, 22]);
+});
+
+test('sampling keeps the ends and the count', () => {
+  const many = Array.from({ length: 450 }, (_, i) => i);
+  const out = samplePoints(many, 140);
+  assert.equal(out.length, 140);
+  assert.equal(out[0], 0);
+  assert.equal(out[out.length - 1], 449);
+  assert.deepEqual(samplePoints([1, 2, 3], 140), [1, 2, 3]);
 });

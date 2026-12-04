@@ -35,7 +35,7 @@ import {
   portfolioCost, portfolioDayChange, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
-import { historyValueSeries } from '../logic/history';
+import { historyValueSeries, samplePoints } from '../logic/history';
 import { holdingLabel } from '../logic/instrumentFields';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { DEFAULT_MARKET_PROXY } from '../logic/quotes';
@@ -192,9 +192,15 @@ export function InvestScreen() {
     [closes, data, app.displayCurrency, tradeUnits],
   );
   const rebuilt = useMemo(() => seriesWindow(performanceSeries(data), from), [data, from]);
-  const live = market && market.length > 1 ? market.filter((pt) => !from || pt.date >= from) : null;
-  const points = live && live.length > 1 ? live : rebuilt;
-  const curve = points.map((pt) => pt.value);
+  const live = useMemo(
+    () => (market && market.length > 1 ? market.filter((pt) => !from || pt.date >= from) : null),
+    [market, from],
+  );
+  const points = useMemo(
+    () => samplePoints(live && live.length > 1 ? live : rebuilt, 140),
+    [live, rebuilt],
+  );
+  const curve = useMemo(() => points.map((pt) => pt.value), [points]);
 
 
   // The pies: investment wallets the user has actually given a target mix.

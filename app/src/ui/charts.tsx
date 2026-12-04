@@ -7,7 +7,7 @@
    The donut is arcs with a dash offset — the standard technique, and the reason
    no chart library is needed. */
 
-import React, { useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
@@ -224,7 +224,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
     overall but has just dropped 8% is a fact the line should show. The runs come
     from `directionRuns`, so the colour changes exactly where the value turns,
     and both colours are the theme's own gain/loss pair. */
-export function Sparkline({
+function SparklineView({
   points,
   compare,
   width = 320,
@@ -351,6 +351,10 @@ interface TrendGeom {
     Each style is its own component because each one calls the reveal hook a
     different number of times; a single component switching between them would
     change its hook count between renders, which React refuses. */
+/** Memoised: a chart's path is rebuilt from its points, so a parent that renders
+    for an unrelated reason must not rebuild it. */
+export const Sparkline = memo(SparklineView);
+
 export function TrendChart({
   data,
   compare,

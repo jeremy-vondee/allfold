@@ -2226,6 +2226,15 @@ Consequences built to:
   **The fine spans are fetched on demand**, one per window visited
   (`loadHistorySpan`), because all five at launch is sixty-five requests for a
   chart the user may never open past MAX. It runs on the phone only: Yahoo sends no CORS header, so a
+  Three performance rules come with it, each measured rather than guessed: the
+  series is built in **one pass** with a cursor per holding (scanning every series
+  for every date is millions of string comparisons on a quarter of hourly bars),
+  the requests run in a **pool of five** rather than one after another (thirteen
+  sequential calls is several seconds of a chart that has not changed yet), and
+  the drawn curve is **sampled to 140 points** with both ends kept. The tab
+  screens in `Root.tsx` are `memo`ised so a tab tap does not drag four idle
+  screens through a render, and `Sparkline` is `memo`ised so a parent render does
+  not rebuild its path.
   browser cannot read it, and `AppState` skips the fetch on web rather than log
   thirteen failures a launch. Two rules make the line honest: a holding with no
   series is **flat at its own price** (a hand-entered fund has no market to quote
