@@ -27,6 +27,7 @@ import { useSecureStore, useSecurity } from '../state/Security';
 import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
+import { applyUpdate, checkForUpdate, runningUpdate } from '../ui/updates';
 import { type ThemeName } from '../ui/theme';
 import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
@@ -53,6 +54,27 @@ export function SettingsScreen() {
   const { data } = app;
 
   const primaryInfo = currencyInfo(app.primaryCurrency);
+
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateNote, setUpdateNote] = useState<string | null>(null);
+  const checkNow = async () => {
+    setUpdateBusy(true);
+    setUpdateNote(null);
+    const result = await checkForUpdate();
+    if (result === 'downloaded') {
+      setUpdateNote('Update downloaded — restarting…');
+      await applyUpdate();
+      return;
+    }
+    setUpdateNote(
+      result === 'none'
+        ? 'You are on the newest version.'
+        : Platform.OS === 'web'
+          ? 'The web build reloads from the server — nothing to fetch.'
+          : 'This build cannot check for updates. Reinstall the file you were sent.',
+    );
+    setUpdateBusy(false);
+  };
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
@@ -475,6 +497,15 @@ export function SettingsScreen() {
           title="Version"
           sub="If this is not the number you were told to look for, this is an older copy — reopen the link, or reinstall the file."
           action={APP_VERSION}
+        />
+        {/* A JS change can reach an installed copy without a new install. The
+            default policy applies one on the *next* launch, which is invisible —
+            so the app can be asked to look now and restart into it. */}
+        <ReadOnlyRow
+          title="Check for updates"
+          sub={updateNote ?? `Running ${runningUpdate()}.`}
+          action={updateBusy ? 'Checking…' : 'Check'}
+          onPress={updateBusy ? undefined : checkNow}
           last
         />
       </Card>

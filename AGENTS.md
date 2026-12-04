@@ -568,6 +568,25 @@ From `app/`, with `EXPO_TOKEN` set:
   in `ui/noticeTaps.ts`. The budget body says what was spent, against what, the
   money left or over and the share used — it is read with the app closed, and a
   bare amount has no scale beside it.
+- **A reminder handed to the OS ahead of time counts as told.** `syncScheduled`
+  gives a future payment to the OS and writes its key into the told set
+  (`toldAfterScheduling`), and nothing is removed from that set when the reminder
+  leaves the plan — it leaves *because it fired*, and un-telling it there is what
+  produced two identical banners a minute apart.
+- **Flip to hide defaults on.** It is a product decision, not a preference to
+  discover, so `readBool(kv, K.flipHide, true)`. A device with no motion sensor
+  says so in Settings (`flipSensorMissing`) rather than leaving a switch that
+  silently does nothing.
+- **The Invest tab is one card.** The portfolio value, today's move and the curve
+  that explains it share a surface; two stacked panels cost the holdings list
+  half a screen and made the figure look unrelated to its own chart. The range
+  chips are `compact` and the card's inner label says CHANGE, not the value's
+  label a second time.
+- **An OTA update is something the user can ask for.** Settings › THIS BUILD ›
+  *Check for updates* (`ui/updates.native.ts`) checks, downloads and restarts.
+  The default policy applies an update on the *next* launch, which is invisible —
+  `eas update --branch preview` publishes one, and the runtime version
+  (`appVersion`) must match the installed APK or it will not be offered.
 - **`Opening` draws no text.** The keystore beat before the store may read is a
   plain themed page; a sentence shown for two frames on a first launch reads as
   the app doing something slow when it is doing nothing. Only a *failure* speaks.
