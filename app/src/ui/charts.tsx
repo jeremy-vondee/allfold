@@ -164,7 +164,7 @@ export function Legend({ parts, stacked = false }: { parts: Part[]; stacked?: bo
     by `Animated` reliably, and a line whose dash never lifts is an invisible
     line — so there the whole chart fades and rises instead. Both are dropped
     under reduced motion, and in that case the chart is simply there. */
-function useReveal(trigger: string, length: number) {
+function useReveal(trigger: string, length: number, enabled = true) {
   const reduce = useReducedMotion();
   const fade = useRef(new Animated.Value(1)).current;
   const rise = useRef(new Animated.Value(0)).current;
@@ -172,6 +172,15 @@ function useReveal(trigger: string, length: number) {
   const draw = Platform.OS !== 'web';
 
   useEffect(() => {
+    // A chart that is already on screen when its data changes — a window switch,
+    // a refresh — swaps its line in place. Replaying the draw-in there reads as
+    // the screen re-rendering, not as the figure arriving.
+    if (!enabled) {
+      fade.setValue(1);
+      rise.setValue(0);
+      dash.setValue(0);
+      return;
+    }
     if (reduce) {
       fade.setValue(1);
       rise.setValue(0);
@@ -190,7 +199,7 @@ function useReveal(trigger: string, length: number) {
     ]);
     anim.start();
     return () => anim.stop();
-  }, [trigger, length, reduce, draw, fade, rise, dash]);
+  }, [trigger, length, reduce, draw, fade, rise, dash, enabled]);
 
   return {
     fade,
@@ -221,11 +230,14 @@ export function Sparkline({
   width = 320,
   height = 90,
   color,
+  animate = true,
 }: {
   points: number[];
   compare?: number[];
   width?: number;
   height?: number;
+  /** Off for a chart that is already on screen and only changing its window. */
+  animate?: boolean;
   /** One colour for the whole line. Without it the line is green where it rose
       and red where it fell, which is right for a cash-flow chart and wrong for a
       price chart, where one series has one colour and the direction is the
@@ -252,6 +264,7 @@ export function Sparkline({
   const { fade, rise, dashProps } = useReveal(
     `${points.length}:${points[points.length - 1]}:${min}:${max}`,
     pathLength(vp),
+    animate,
   );
 
   return (

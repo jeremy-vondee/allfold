@@ -32,6 +32,11 @@ export const INTRADAY_SPAN: HistorySpan = { range: '1d', interval: '5m' };
     series holds five prints for a week, which reads as five joined dots; this
     reads as a week of trading. */
 export const WEEK_SPAN: HistorySpan = { range: '5d', interval: '30m' };
+/** A month at hourly granularity, for the 1M window — twenty-one daily dots is a
+    shape, but an hour is a month of trading. */
+export const MONTH_SPAN: HistorySpan = { range: '1mo', interval: '1h' };
+/** Three months at hourly granularity, for the 3M window. */
+export const QUARTER_SPAN: HistorySpan = { range: '3mo', interval: '1h' };
 
 /** The most symbols one refresh will ask about. A portfolio is a handful; this
     is the ceiling that stops a mistyped import fanning out. */

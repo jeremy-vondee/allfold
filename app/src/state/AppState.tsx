@@ -9,14 +9,22 @@
    list of active currencies, the display currency, hidden figures, and the
    theme. Same names where they exist, so the two are easy to compare. */
 
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState as NativeAppState, Platform } from 'react-native';
 
 import type { CurrencyCode } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
 import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic/diagnostics';
-import { DAILY_SPAN, INTRADAY_SPAN, WEEK_SPAN, fetchHistory, type HistorySpan } from '../logic/historyFetch';
+import {
+  DAILY_SPAN,
+  INTRADAY_SPAN,
+  MONTH_SPAN,
+  QUARTER_SPAN,
+  WEEK_SPAN,
+  fetchHistory,
+  type HistorySpan,
+} from '../logic/historyFetch';
 import type { DailyClose } from '../logic/history';
 import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import { ratesCache } from '../logic/ratesRuntime';
@@ -178,6 +186,14 @@ interface AppState {
   intraday: Record<string, DailyClose[]> | null;
   /** The last five sessions at half-hour granularity, for the 1W window. */
   week: Record<string, DailyClose[]> | null;
+  /** A month at hourly granularity, for the 1M window. */
+  month: Record<string, DailyClose[]> | null;
+  /** Three months at hourly granularity, for the 3M window. */
+  quarter: Record<string, DailyClose[]> | null;
+  /** Ask for the granularity a window needs, once. The fine spans are fetched on
+      demand rather than all at launch: six spans over thirteen holdings is
+      seventy-eight requests, and the feed answers that with a rate limit. */
+  loadHistorySpan: (range: string) => void;
   loadingQuotes: boolean;
   quotesError: string | null;
   refreshQuotes: () => void;
@@ -645,6 +661,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [history, setHistory] = useState<Record<string, DailyClose[]> | null>(null);
   const [intraday, setIntraday] = useState<Record<string, DailyClose[]> | null>(null);
   const [week, setWeek] = useState<Record<string, DailyClose[]> | null>(null);
+  const [month, setMonth] = useState<Record<string, DailyClose[]> | null>(null);
+  const [quarter, setQuarter] = useState<Record<string, DailyClose[]> | null>(null);
   /** Daily closes live in their own key: they are a cache of the feed, not part
       of the ledger, and a stale copy costs one refetch rather than a restore. */
   const HISTORY_KEY = 'allfold.quotes.history';
@@ -653,6 +671,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const INTRADAY_TTL_MS = 5 * 60 * 1000;
   const WEEK_KEY = 'allfold.quotes.week';
   const WEEK_TTL_MS = 30 * 60 * 1000;
+  const MONTH_KEY = 'allfold.quotes.month';
+  const MONTH_TTL_MS = 60 * 60 * 1000;
+  const QUARTER_KEY = 'allfold.quotes.quarter';
+  const QUARTER_TTL_MS = 2 * 60 * 60 * 1000;
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [quotesError, setQuotesError] = useState<string | null>(null);
   const [quoteNonce, setQuoteNonce] = useState(0);
@@ -767,25 +789,15 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     };
   }, [quotesEnabled, settings.quoteKey, settings.marketFeed, symbolKey, quoteNonce]);
 
-  /* The chart's own data: a year of daily closes, and today at five-minute
-     granularity. Cached separately because they age at different rates — a
-     close is final once the exchange has printed it, a five-minute bar is stale
-     in five minutes. Device only: Yahoo sends no CORS header, so a browser
-     cannot read either and would only log thirteen failures a launch. */
-  useEffect(() => {
-    if (!quotesEnabled || heldTargets.length === 0 || Platform.OS === 'web') {
-      setHistory(null);
-      setIntraday(null);
-      setWeek(null);
-      return;
-    }
-    let cancelled = false;
-    const load = (
-      key: string,
-      ttl: number,
-      span: HistorySpan,
-      apply: (bySymbol: Record<string, DailyClose[]>) => void,
-    ) => {
+  /* The chart's own data: a year of daily closes, and the finer spans fetched
+     only when a window asks for one — today at five-minute bars, the week at
+     half-hour, the month and quarter at hourly. Each is cached under its own key
+     with its own TTL, because a close is final once the exchange has printed it
+     and a five-minute bar is stale in five. Device only: Yahoo sends no CORS
+     header, so a browser cannot read any of it and would only log failures. */
+  const spanAsked = useRef(new Set<string>());
+  const loadSpan = useCallback(
+    (key: string, ttl: number, span: HistorySpan, apply: (bySymbol: Record<string, DailyClose[]>) => void) => {
       const cached = readJson<{ at: number; bySymbol: Record<string, DailyClose[]> }>(kv, key, {
         at: 0,
         bySymbol: {},
@@ -798,18 +810,46 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         logDiagnostic('history', `${sym}: ${technicalDetail(e)}`),
       )
         .then((bySymbol) => {
-          if (cancelled || Object.keys(bySymbol).length === 0) return;
+          if (Object.keys(bySymbol).length === 0) return;
           apply(bySymbol);
           writeJson(kv, key, { at: Date.now(), bySymbol });
         })
         .catch((e: unknown) => logDiagnostic('history', technicalDetail(e)));
-    };
-    load(HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
-    load(INTRADAY_KEY, INTRADAY_TTL_MS, INTRADAY_SPAN, setIntraday);
-    load(WEEK_KEY, WEEK_TTL_MS, WEEK_SPAN, setWeek);
-    return () => {
-      cancelled = true;
-    };
+    },
+    // `heldTargets` is rebuilt every render; the symbol set is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kv, symbolKey],
+  );
+
+  const loadHistorySpan = useCallback(
+    (range: string) => {
+      if (!quotesEnabled || heldTargets.length === 0 || Platform.OS === 'web') return;
+      if (spanAsked.current.has(range)) return;
+      spanAsked.current.add(range);
+      if (range === '1D') loadSpan(INTRADAY_KEY, INTRADAY_TTL_MS, INTRADAY_SPAN, setIntraday);
+      else if (range === '1W') loadSpan(WEEK_KEY, WEEK_TTL_MS, WEEK_SPAN, setWeek);
+      else if (range === '1M') loadSpan(MONTH_KEY, MONTH_TTL_MS, MONTH_SPAN, setMonth);
+      else if (range === '3M') loadSpan(QUARTER_KEY, QUARTER_TTL_MS, QUARTER_SPAN, setQuarter);
+      else loadSpan(HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [loadSpan, quotesEnabled, symbolKey],
+  );
+
+  useEffect(() => {
+    if (!quotesEnabled || heldTargets.length === 0 || Platform.OS === 'web') {
+      setHistory(null);
+      setIntraday(null);
+      setWeek(null);
+      setMonth(null);
+      setQuarter(null);
+      spanAsked.current.clear();
+      return;
+    }
+    // The daily series is the one every window falls back to, so it is the one
+    // fetched at launch.
+    loadSpan(HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quotesEnabled, symbolKey]);
 
   /* Upcoming dividends, from the same keyed feed as the quotes and under the
@@ -1501,6 +1541,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     history,
     intraday,
     week,
+    month,
+    quarter,
+    loadHistorySpan,
     loadingQuotes,
     quotesError,
     refreshQuotes: () => setQuoteNonce((n) => n + 1),

@@ -15,7 +15,7 @@
    line under the hero says which of the two is on screen, because a delayed
    figure presented as live is the mistake this app exists not to make. */
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
@@ -130,31 +130,52 @@ export function InvestScreen() {
   const [countText, setCountText] = useState('6');
   const [unit, setUnit] = useState<PerfCustom['unit']>('m');
   const from = perfWindowStart(range, data.today, custom);
-  const series = seriesWindow(performanceSeries(data), from);
   /* The real thing when the feed gave it: one point per trading day from the
      exchange's own closes, and today at five-minute granularity for the 1D
      window — a daily series holds only two prints for a day, which draws as a
      straight line rather than a day's trading. The reconstructed curve is the
      fallback, and it is the only curve the web build can draw: Yahoo sends no
      CORS header, so a browser cannot read the history even though the phone
-     can. */
-  const closes = range === '1D' ? app.intraday : range === '1W' ? app.week : app.history;
-  const market = closes
-    ? historyValueSeries(
-        countedHoldings(data).map((h) => ({
-          symbol: h.symbol,
-          qty: h.qty,
-          price: h.price,
-          currency: h.currency,
-        })),
-        closes,
-        app.displayCurrency,
-        data.rates,
-        ymd(data.today),
-      )
-    : null;
+     can.
+
+     Memoised on the data and not on the window: tapping a range chip re-filters
+     a series that has not changed, rather than revaluing thirteen holdings over
+     two hundred and fifty days for every tap. */
+  // Ask for the granularity this window needs, once per window per session.
+  useEffect(() => {
+    app.loadHistorySpan(range);
+  }, [range]);
+  const closes =
+    range === '1D'
+      ? app.intraday
+      : range === '1W'
+        ? app.week
+        : range === '1M'
+          ? app.month
+          : range === '3M'
+            ? app.quarter
+            : app.history;
+  const market = useMemo(
+    () =>
+      closes
+        ? historyValueSeries(
+            countedHoldings(data).map((h) => ({
+              symbol: h.symbol,
+              qty: h.qty,
+              price: h.price,
+              currency: h.currency,
+            })),
+            closes,
+            app.displayCurrency,
+            data.rates,
+            ymd(data.today),
+          )
+        : null,
+    [closes, data, app.displayCurrency],
+  );
+  const rebuilt = useMemo(() => seriesWindow(performanceSeries(data), from), [data, from]);
   const live = market && market.length > 1 ? market.filter((pt) => !from || pt.date >= from) : null;
-  const points = live && live.length > 1 ? live : series;
+  const points = live && live.length > 1 ? live : rebuilt;
   const curve = points.map((pt) => pt.value);
   const customLabel = `${custom.count}${custom.unit.toUpperCase()}`;
 
@@ -177,26 +198,26 @@ export function InvestScreen() {
     };
   });
 
-  /* Both figures follow the range chips, so a week never sits beside a day: the
-     window's change in money, and the same window as a percentage. `MAX` is the
-     exception and says so — its money figure is the gain since the first
-     recorded trade and its percentage is the return on what was paid in, which
-     is the only pair that means anything across the whole history. */
+  /* Two pairs, and both are always on the card. The first answers "what did this
+     window do" — the window's change in money and in percent, labelled with the
+     window — and it moves when the chips do. The second answers "how am I doing
+     overall" — the gain since the first recorded trade and the return on what
+     was paid in — and it does not move, because those two figures have nothing
+     to do with which window is being drawn. Dropping the second pair on every
+     window but MAX left the card unable to answer the question it exists for. */
   const windowLabel = range === 'CUSTOM' ? customLabel : range === '1D' ? 'LAST 24H' : range;
   const firstValue = points.length ? points[0].value : 0;
   const lastValue = points.length ? points[points.length - 1].value : 0;
-  const sinceStart = range === 'MAX';
-  const delta = sinceStart ? value - cost : lastValue - firstValue;
-  const deltaPct = sinceStart
-    ? cost > 0
-      ? ((value - cost) / cost) * 100
-      : 0
-    : firstValue > 0
-      ? ((lastValue - firstValue) / firstValue) * 100
-      : 0;
+  const winDelta = lastValue - firstValue;
+  const winPct = firstValue > 0 ? (winDelta / firstValue) * 100 : 0;
+  const totalGain = value - cost;
+  const returnPct = cost > 0 ? (totalGain / cost) * 100 : 0;
+  const hasPoints = points.length > 1;
   const cells: [string, string, number][] = [
-    [sinceStart ? 'TOTAL GAIN' : windowLabel, points.length > 1 ? heroStr(delta, app.displayCurrency) : '—', delta],
-    [sinceStart ? 'RATE OF RETURN' : `${windowLabel} %`, `${deltaPct.toFixed(1)}%`, deltaPct],
+    [windowLabel, hasPoints ? heroStr(winDelta, app.displayCurrency) : '—', winDelta],
+    [`${windowLabel} %`, hasPoints ? `${winPct.toFixed(1)}%` : '—', winPct],
+    ['TOTAL GAIN', heroStr(totalGain, app.displayCurrency), totalGain],
+    ['RATE OF RETURN', `${returnPct.toFixed(1)}%`, returnPct],
   ];
 
   return (
@@ -208,7 +229,7 @@ export function InvestScreen() {
         <Figure text={heroStr(value, app.displayCurrency)} style={[s.pvValue, { color: p.text }]} />
         <View style={s.pvRow}>
           {cells.map(([label, cell, tone]) => (
-            <View key={label} style={s.pvCell}>
+            <View key={label} style={s.pvCell2}>
               <Text style={[s.pvCellLabel, { color: p.text2 }]}>{label}</Text>
               <View style={s.pvCellValueRow}>
                 <Text style={[s.pvArrow, { color: tone >= 0 ? p.pos : p.neg }]}>
@@ -267,7 +288,7 @@ export function InvestScreen() {
             {/* One line, the value. The cost rule under it was drawn in grey and
                 read as a stray mark on the short windows, where the two series
                 sit on top of each other. */}
-            <Sparkline points={curve} height={160} color={p.accent} />
+            <Sparkline points={curve} height={160} color={p.accent} animate={false} />
             {/* Seven windows, spread across the card's foot: the same shape a
                 trading app uses, and the row reads as one control rather than a
                 set of buttons — only the chosen one is filled. */}
@@ -617,7 +638,8 @@ const s = StyleSheet.create({
   rangeGear: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   pvLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.6, marginBottom: 2 },
   pvValue: { fontSize: type.hero, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  pvRow: { flexDirection: 'row', gap: 26, marginTop: 12 },
+  pvRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 26, rowGap: 12, marginTop: 12 },
+  pvCell2: { minWidth: '38%' },
   pvCellValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   pvArrow: { fontSize: type.label, fontFamily: font.bold },
   pvCell: { gap: 2 },
