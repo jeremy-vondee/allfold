@@ -14,9 +14,24 @@ import { yahooSymbol, type QuoteTarget } from './yahooQuotes.ts';
 
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart';
 
-/** A year of daily closes: enough for every window the chart offers, and one
-    request per holding however many windows the user tries. */
-const RANGE = '1y';
+/** What one request asks for. Daily closes cover every window but the shortest:
+    a day has two prints in a daily series, so 1D is asked for separately, at
+    five-minute granularity, and 1W reads comfortably from the daily series. */
+export interface HistorySpan {
+  range: string;
+  interval: string;
+}
+
+/** A year of daily closes: every window the chart offers, one request per
+    holding however many windows the user tries. */
+export const DAILY_SPAN: HistorySpan = { range: '1y', interval: '1d' };
+/** Today, minute by minute, for the 1D window. Short-lived, so it is cached for
+    minutes rather than hours. */
+export const INTRADAY_SPAN: HistorySpan = { range: '1d', interval: '5m' };
+/** The last five sessions at half-hour granularity, for the 1W window. A daily
+    series holds five prints for a week, which reads as five joined dots; this
+    reads as a week of trading. */
+export const WEEK_SPAN: HistorySpan = { range: '5d', interval: '30m' };
 
 /** The most symbols one refresh will ask about. A portfolio is a handful; this
     is the ceiling that stops a mistyped import fanning out. */
@@ -26,6 +41,7 @@ const MAX_SYMBOLS = 24;
     an exchange suffix). */
 export async function fetchHistory(
   targets: QuoteTarget[],
+  span: HistorySpan = DAILY_SPAN,
   fetchImpl: typeof fetch = fetch,
   onSymbolFailure: (symbol: string, error: unknown) => void = () => {},
 ): Promise<Record<string, DailyClose[]>> {
@@ -44,7 +60,7 @@ export async function fetchHistory(
     const ticker = yahooSymbol(t.symbol, t.exchange);
     if (!ticker) continue;
     try {
-      const res = await fetchImpl(`${YAHOO}/${encodeURIComponent(ticker)}?interval=1d&range=${RANGE}`, {
+      const res = await fetchImpl(`${YAHOO}/${encodeURIComponent(ticker)}?interval=${span.interval}&range=${span.range}`, {
         headers: { accept: 'application/json' },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

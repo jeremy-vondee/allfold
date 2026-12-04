@@ -606,9 +606,12 @@ From `app/`, with `EXPO_TOKEN` set:
   **The shape is the owner's, copied from a trading app.** `ACCOUNT VALUE` and its figure,
   then two figures — `LAST 24H` (the feed's own day change) and `RATE OF RETURN`
   (gain over the cost basis) — each with a `↗`/`↘` arrow, then the view toggle,
-  then the curve, then the range row along the card's foot. The figures do **not**
-  follow the range: a headline whose meaning changes as you browse the chart is
-  one you cannot trust. The range row is `1D 1W 1M 3M YTD 1Y MAX` plus the custom
+  then the curve, then the range row along the card's foot. **Both figures follow
+  the range** — the window's change in money and in percent, labelled with the
+  window (`LAST 24H` for 1D) — because the owner reads them as "what did this
+  window do". `MAX` is the one exception and says so: `TOTAL GAIN` and
+  `RATE OF RETURN`, which are the only pair that means anything across the whole
+  history. The range row is `1D 1W 1M 3M YTD 1Y MAX` plus the custom
   gear, spread edge to edge, and only the chosen window is filled (`surface3`).
   `YTD` is a calendar window (1 January), not a day count. The curve is **one
   colour** (`Sparkline`'s `color`, the accent): a price series has one colour and
@@ -2212,7 +2215,12 @@ Consequences built to:
   `historyValueSeries`) turns Yahoo's per-symbol chart body into a portfolio
   value per trading day, and `logic/historyFetch.ts` asks for a year of closes per
   holding — cached six hours under `allfold.quotes.history`, because a close is
-  final once printed. It runs on the phone only: Yahoo sends no CORS header, so a
+  final once printed. **Three spans, because a window's shape needs its own
+  granularity**: `1y/1d` for everything from 1M up, `5d/30m` for 1W, `1d/5m` for
+  1D (a daily series holds two prints for a day, which draws as one straight
+  line). Each is cached under its own key with its own TTL — six hours, thirty
+  minutes, five minutes — and a point keeps its **time**, not just its date, or
+  the intraday bars collapse into a single dot. It runs on the phone only: Yahoo sends no CORS header, so a
   browser cannot read it, and `AppState` skips the fetch on web rather than log
   thirteen failures a launch. Two rules make the line honest: a holding with no
   series is **flat at its own price** (a hand-entered fund has no market to quote

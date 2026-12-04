@@ -22,17 +22,17 @@ test('a chart body becomes dated closes, in the major unit', () => {
   // as pounds would make the holding a hundred times too big.
   const pence = parseChartHistory(chart('GBp', [at('2026-11-03'), at('2026-11-04')], [10845, 11000]));
   assert.deepEqual(pence, [
-    { date: '2026-11-03', close: 108.45 },
-    { date: '2026-11-04', close: 110 },
+    { date: '2026-11-03T00:00', close: 108.45 },
+    { date: '2026-11-04T00:00', close: 110 },
   ]);
 
   const dollars = parseChartHistory(chart('USD', [at('2026-11-03')], [12.5]));
-  assert.deepEqual(dollars, [{ date: '2026-11-03', close: 12.5 }]);
+  assert.deepEqual(dollars, [{ date: '2026-11-03T00:00', close: 12.5 }]);
 });
 
 test('a day with no print is a gap, not a crash to zero', () => {
   const series = parseChartHistory(chart('USD', [at('2026-11-03'), at('2026-11-04')], [10, null]));
-  assert.deepEqual(series, [{ date: '2026-11-03', close: 10 }]);
+  assert.deepEqual(series, [{ date: '2026-11-03T00:00', close: 10 }]);
 });
 
 test('an empty or malformed body is an empty series, never a throw', () => {
@@ -83,7 +83,7 @@ test('quoted holdings move with the close, and a later series is back-filled', (
   // 4 Nov: AAPL 2 × $12 = $24 → £19.20; FUND at its own close.
   assert.deepEqual(points[1], { date: '2026-11-04', value: 19.2 + 55 });
   // Today, carried forward from the last close.
-  assert.deepEqual(points[2], { date: '2026-11-05', value: 19.2 + 55 });
+  assert.deepEqual(points[2], { date: '2026-11-05T23:59', value: 19.2 + 55 });
 });
 
 test('no series anywhere means no curve, so the caller keeps its own', () => {

@@ -22,9 +22,11 @@ import { conv } from './money.ts';
 import type { CurrencyCode } from '../types.ts';
 import type { Rates } from './rates.ts';
 
-/** One day's close, in the instrument's own currency. */
+/** One print, in the instrument's own currency. */
 export interface DailyClose {
-  /** ISO date, YYYY-MM-DD. */
+  /** ISO `YYYY-MM-DDTHH:MM`, UTC. The time is kept because the 1D window asks
+      for five-minute bars, and a date alone would collapse a whole day into one
+      point — the day would draw as a single dot. */
   date: string;
   close: number;
 }
@@ -70,10 +72,11 @@ export function parseChartHistory(json: unknown): DailyClose[] {
   for (let i = 0; i < stamps.length; i += 1) {
     const close = closes[i];
     if (typeof close !== 'number' || !Number.isFinite(close)) continue;
-    const date = new Date(stamps[i] * 1000).toISOString().slice(0, 10);
+    const date = new Date(stamps[i] * 1000).toISOString().slice(0, 16);
     out.push({ date, close: close / divisor });
   }
-  // Sorted and de-duplicated: the last print for a day wins, which is the close.
+  // Sorted and de-duplicated by print: the last of two bars sharing a timestamp
+  // wins, which is the close.
   out.sort((a, b) => a.date.localeCompare(b.date));
   const deduped: DailyClose[] = [];
   for (const p of out) {
@@ -110,7 +113,9 @@ export function historyValueSeries(
   const dates = new Set<string>();
   for (const h of holdings) for (const p of closes[h.symbol] ?? []) dates.add(p.date);
   if (dates.size === 0) return [];
-  dates.add(today);
+  // End of day, so today's bars sort before it and the final point is the
+  // carried-forward value rather than something in the middle of the day.
+  dates.add(`${today}T23:59`);
 
   const ordered = [...dates].sort();
   return ordered.map((date) => {

@@ -131,11 +131,15 @@ export function InvestScreen() {
   const [unit, setUnit] = useState<PerfCustom['unit']>('m');
   const from = perfWindowStart(range, data.today, custom);
   const series = seriesWindow(performanceSeries(data), from);
-  /* The real thing when the feed gave it: one point per trading day, from the
-     exchange's own closes. The reconstructed curve is the fallback, and it is
-     the only curve the web build can draw — Yahoo sends no CORS header, so a
-     browser cannot read the history even though the phone can. */
-  const market = app.history
+  /* The real thing when the feed gave it: one point per trading day from the
+     exchange's own closes, and today at five-minute granularity for the 1D
+     window — a daily series holds only two prints for a day, which draws as a
+     straight line rather than a day's trading. The reconstructed curve is the
+     fallback, and it is the only curve the web build can draw: Yahoo sends no
+     CORS header, so a browser cannot read the history even though the phone
+     can. */
+  const closes = range === '1D' ? app.intraday : range === '1W' ? app.week : app.history;
+  const market = closes
     ? historyValueSeries(
         countedHoldings(data).map((h) => ({
           symbol: h.symbol,
@@ -143,14 +147,15 @@ export function InvestScreen() {
           price: h.price,
           currency: h.currency,
         })),
-        app.history,
+        closes,
         app.displayCurrency,
         data.rates,
         ymd(data.today),
       )
     : null;
   const live = market && market.length > 1 ? market.filter((pt) => !from || pt.date >= from) : null;
-  const curve = live && live.length > 1 ? live.map((pt) => pt.value) : series.map((pt) => pt.value);
+  const points = live && live.length > 1 ? live : series;
+  const curve = points.map((pt) => pt.value);
   const customLabel = `${custom.count}${custom.unit.toUpperCase()}`;
 
 
@@ -172,15 +177,26 @@ export function InvestScreen() {
     };
   });
 
-  /* The card's two figures are the ones that answer "how is it doing": the move
-     since the previous close, and the return on everything paid in. The chart
-     below is the window, and the range chips choose that — the figures stay put,
-     because a headline that changes meaning as you browse the chart is a
-     headline you cannot trust. */
-  const returnPct = cost > 0 ? ((value - cost) / cost) * 100 : 0;
+  /* Both figures follow the range chips, so a week never sits beside a day: the
+     window's change in money, and the same window as a percentage. `MAX` is the
+     exception and says so — its money figure is the gain since the first
+     recorded trade and its percentage is the return on what was paid in, which
+     is the only pair that means anything across the whole history. */
+  const windowLabel = range === 'CUSTOM' ? customLabel : range === '1D' ? 'LAST 24H' : range;
+  const firstValue = points.length ? points[0].value : 0;
+  const lastValue = points.length ? points[points.length - 1].value : 0;
+  const sinceStart = range === 'MAX';
+  const delta = sinceStart ? value - cost : lastValue - firstValue;
+  const deltaPct = sinceStart
+    ? cost > 0
+      ? ((value - cost) / cost) * 100
+      : 0
+    : firstValue > 0
+      ? ((lastValue - firstValue) / firstValue) * 100
+      : 0;
   const cells: [string, string, number][] = [
-    ['LAST 24H', hasDay ? heroStr(day ?? 0, app.displayCurrency) : '—', day ?? 0],
-    ['RATE OF RETURN', `${returnPct.toFixed(1)}%`, returnPct],
+    [sinceStart ? 'TOTAL GAIN' : windowLabel, points.length > 1 ? heroStr(delta, app.displayCurrency) : '—', delta],
+    [sinceStart ? 'RATE OF RETURN' : `${windowLabel} %`, `${deltaPct.toFixed(1)}%`, deltaPct],
   ];
 
   return (

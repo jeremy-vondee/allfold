@@ -16,7 +16,7 @@ import type { CurrencyCode } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
 import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic/diagnostics';
-import { fetchHistory } from '../logic/historyFetch';
+import { DAILY_SPAN, INTRADAY_SPAN, WEEK_SPAN, fetchHistory, type HistorySpan } from '../logic/historyFetch';
 import type { DailyClose } from '../logic/history';
 import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import { ratesCache } from '../logic/ratesRuntime';
@@ -173,6 +173,11 @@ interface AppState {
       until the first fetch lands, and null for good on the web build, where the
       feed has no CORS header and the chart keeps its reconstructed curve. */
   history: Record<string, DailyClose[]> | null;
+  /** The same, for today at five-minute granularity — the only way the 1D window
+      has a shape, since a daily series holds two prints for a day. */
+  intraday: Record<string, DailyClose[]> | null;
+  /** The last five sessions at half-hour granularity, for the 1W window. */
+  week: Record<string, DailyClose[]> | null;
   loadingQuotes: boolean;
   quotesError: string | null;
   refreshQuotes: () => void;
@@ -638,10 +643,16 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      figure falls back to the price stored on the holding. */
   const [quotes, setQuotes] = useState<Quotes | null>(null);
   const [history, setHistory] = useState<Record<string, DailyClose[]> | null>(null);
+  const [intraday, setIntraday] = useState<Record<string, DailyClose[]> | null>(null);
+  const [week, setWeek] = useState<Record<string, DailyClose[]> | null>(null);
   /** Daily closes live in their own key: they are a cache of the feed, not part
       of the ledger, and a stale copy costs one refetch rather than a restore. */
   const HISTORY_KEY = 'allfold.quotes.history';
   const HISTORY_TTL_MS = 6 * 60 * 60 * 1000;
+  const INTRADAY_KEY = 'allfold.quotes.intraday';
+  const INTRADAY_TTL_MS = 5 * 60 * 1000;
+  const WEEK_KEY = 'allfold.quotes.week';
+  const WEEK_TTL_MS = 30 * 60 * 1000;
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [quotesError, setQuotesError] = useState<string | null>(null);
   const [quoteNonce, setQuoteNonce] = useState(0);
@@ -756,40 +767,46 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     };
   }, [quotesEnabled, settings.quoteKey, settings.marketFeed, symbolKey, quoteNonce]);
 
-  /* A year of daily closes, cached for half a day. One request per holding, so
-     it is fetched on the same triggers as the quotes but kept far longer: a
-     close is final once the exchange has printed it, and re-asking every five
-     minutes would spend the feed's patience for a figure that cannot change. */
+  /* The chart's own data: a year of daily closes, and today at five-minute
+     granularity. Cached separately because they age at different rates — a
+     close is final once the exchange has printed it, a five-minute bar is stale
+     in five minutes. Device only: Yahoo sends no CORS header, so a browser
+     cannot read either and would only log thirteen failures a launch. */
   useEffect(() => {
-    if (!quotesEnabled || heldTargets.length === 0) {
+    if (!quotesEnabled || heldTargets.length === 0 || Platform.OS === 'web') {
       setHistory(null);
-      return;
-    }
-    // Yahoo sends no CORS header, so a browser cannot read the history at all.
-    // Asking anyway would cost thirteen failed requests and thirteen log lines
-    // on every launch, for an answer that is known in advance.
-    if (Platform.OS === 'web') {
-      setHistory(null);
-      return;
-    }
-    const cached = readJson<{ at: number; bySymbol: Record<string, DailyClose[]> }>(kv, HISTORY_KEY, {
-      at: 0,
-      bySymbol: {},
-    });
-    if (Date.now() - cached.at < HISTORY_TTL_MS && Object.keys(cached.bySymbol).length > 0) {
-      setHistory(cached.bySymbol);
+      setIntraday(null);
+      setWeek(null);
       return;
     }
     let cancelled = false;
-    fetchHistory(heldTargets, undefined, (s: string, e: unknown) =>
-      logDiagnostic('history', `${s}: ${technicalDetail(e)}`),
-    )
-      .then((bySymbol) => {
-        if (cancelled || Object.keys(bySymbol).length === 0) return;
-        setHistory(bySymbol);
-        writeJson(kv, HISTORY_KEY, { at: Date.now(), bySymbol });
-      })
-      .catch((e: unknown) => logDiagnostic('history', technicalDetail(e)));
+    const load = (
+      key: string,
+      ttl: number,
+      span: HistorySpan,
+      apply: (bySymbol: Record<string, DailyClose[]>) => void,
+    ) => {
+      const cached = readJson<{ at: number; bySymbol: Record<string, DailyClose[]> }>(kv, key, {
+        at: 0,
+        bySymbol: {},
+      });
+      if (Date.now() - cached.at < ttl && Object.keys(cached.bySymbol).length > 0) {
+        apply(cached.bySymbol);
+        return;
+      }
+      fetchHistory(heldTargets, span, undefined, (sym: string, e: unknown) =>
+        logDiagnostic('history', `${sym}: ${technicalDetail(e)}`),
+      )
+        .then((bySymbol) => {
+          if (cancelled || Object.keys(bySymbol).length === 0) return;
+          apply(bySymbol);
+          writeJson(kv, key, { at: Date.now(), bySymbol });
+        })
+        .catch((e: unknown) => logDiagnostic('history', technicalDetail(e)));
+    };
+    load(HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
+    load(INTRADAY_KEY, INTRADAY_TTL_MS, INTRADAY_SPAN, setIntraday);
+    load(WEEK_KEY, WEEK_TTL_MS, WEEK_SPAN, setWeek);
     return () => {
       cancelled = true;
     };
@@ -1482,6 +1499,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     quotes,
     history,
+    intraday,
+    week,
     loadingQuotes,
     quotesError,
     refreshQuotes: () => setQuoteNonce((n) => n + 1),
