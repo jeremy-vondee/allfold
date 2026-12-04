@@ -140,8 +140,11 @@ export function InvestScreen() {
   useEffect(() => {
     app.loadHistorySpan(range);
   }, [range]);
+  /* The fine series when it has arrived, the daily one otherwise: a window whose
+     bars are still loading (or whose fetch failed) must draw the market's shape,
+     not the trade-only staircase it falls back to with no closes at all. */
   const closes =
-    range === '1D'
+    (range === '1D'
       ? app.intraday
       : range === '1W'
         ? app.week
@@ -149,7 +152,26 @@ export function InvestScreen() {
           ? app.month
           : range === '3M'
             ? app.quarter
-            : app.history;
+            : null) ?? app.history;
+  /* Units held on each date a trade moved them, per ticker. Without this the
+     curve prices *today's* position back through the whole window, so a
+     portfolio built by buying over a year reads flat instead of climbing — the
+     shape of the account, not the shape of the market. */
+  const tradeUnits = useMemo(() => {
+    const map: Record<string, { date: string; qty: number }[]> = {};
+    for (const h of countedHoldings(data)) {
+      const trades = (data.trades ?? [])
+        .filter((t) => t.holdingId === h.id)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (trades.length === 0) continue;
+      let held = 0;
+      map[h.symbol] = trades.map((t) => {
+        held += t.side === 'Sell' ? -t.qty : t.qty;
+        return { date: t.date, qty: held };
+      });
+    }
+    return map;
+  }, [data]);
   const market = useMemo(
     () =>
       closes
@@ -159,6 +181,7 @@ export function InvestScreen() {
               qty: h.qty,
               price: h.price,
               currency: h.currency,
+              units: tradeUnits[h.symbol],
             })),
             closes,
             app.displayCurrency,
@@ -166,7 +189,7 @@ export function InvestScreen() {
             ymd(data.today),
           )
         : null,
-    [closes, data, app.displayCurrency],
+    [closes, data, app.displayCurrency, tradeUnits],
   );
   const rebuilt = useMemo(() => seriesWindow(performanceSeries(data), from), [data, from]);
   const live = market && market.length > 1 ? market.filter((pt) => !from || pt.date >= from) : null;
@@ -192,36 +215,16 @@ export function InvestScreen() {
     };
   });
 
-  /* Two pairs, and both are always on the card. The first answers "what did this
-     window do" — the window's change in money and in percent, labelled with the
-     window — and it moves when the chips do. The second answers "how am I doing
-     overall" — the gain since the first recorded trade and the return on what
-     was paid in — and it does not move, because those two figures have nothing
-     to do with which window is being drawn. Dropping the second pair on every
-     window but MAX left the card unable to answer the question it exists for. */
-  const windowLabel = range === '1D' ? 'LAST 24H' : range;
-  const firstValue = points.length ? points[0].value : 0;
-  const lastValue = points.length ? points[points.length - 1].value : 0;
-  const winDelta = lastValue - firstValue;
-  const winPct = firstValue > 0 ? (winDelta / firstValue) * 100 : 0;
+  /* Two figures, and they are the totals: the gain since the first recorded
+     trade and the return on what was paid in. The window chips change the
+     *chart*, not the headline — a figure whose meaning changes as you browse the
+     curve is one you cannot compare against the number you saw a moment ago. */
   const totalGain = value - cost;
   const returnPct = cost > 0 ? (totalGain / cost) * 100 : 0;
-  const hasPoints = points.length > 1;
-  /* MAX is the whole history, so its window pair would only restate the totals —
-     and "change since the first recorded trade" reads as +6135%, which is true
-     and useless. On MAX the totals stand alone. */
-  const totals: [string, string, number][] = [
+  const cells: [string, string, number][] = [
     ['TOTAL GAIN', heroStr(totalGain, app.displayCurrency), totalGain],
     ['RATE OF RETURN', `${returnPct.toFixed(1)}%`, returnPct],
   ];
-  const cells: [string, string, number][] =
-    range === 'MAX'
-      ? totals
-      : [
-          [windowLabel, hasPoints ? heroStr(winDelta, app.displayCurrency) : '—', winDelta],
-          [`${windowLabel} %`, hasPoints ? `${winPct.toFixed(1)}%` : '—', winPct],
-          ...totals,
-        ];
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>

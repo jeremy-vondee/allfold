@@ -606,17 +606,14 @@ From `app/`, with `EXPO_TOKEN` set:
   **The shape is the owner's, copied from a trading app.** `ACCOUNT VALUE` and its figure,
   then two figures — `LAST 24H` (the feed's own day change) and `RATE OF RETURN`
   (gain over the cost basis) — each with a `↗`/`↘` arrow, then the view toggle,
-  then the curve, then the range row along the card's foot. **Two pairs of
-  figures, both always present.** The first follows the range — the window's
-  change in money and in percent, labelled with the window (`LAST 24H` for 1D) —
-  and the second does not: `TOTAL GAIN` (value − cost) and `RATE OF RETURN` (that
-  gain over the cost basis). The owner asked for both: the window pair answers
-  "what did this window do", the totals answer "how am I doing", and dropping the
-  totals on every window but MAX left the card unable to answer the second. On
-  `MAX` the totals stand alone — the window pair there is the whole history, so it
-  restates them and reads as +6135%, true and useless. **There is no custom
-  period on this card**: the owner had the gear and its sheet removed, so the
-  seven chips are the only windows it offers. The range row is `1D 1W 1M 3M YTD 1Y MAX` plus the custom
+  then the curve, then the range row along the card's foot. **Two figures, and
+  they are the totals**: `TOTAL GAIN` (value − cost) and `RATE OF RETURN` (that
+  gain over the cost basis). The chips change the *chart*, not the headline — the
+  owner had the window pair (`1W` / `1W %`) removed twice before it stuck, because
+  a headline whose meaning changes as you browse the curve cannot be compared
+  with the number you read a moment ago. **There is no custom period on this
+  card**: the gear and its sheet are gone, so the seven chips are the only
+  windows it offers. The range row is `1D 1W 1M 3M YTD 1Y MAX` plus the custom
   gear, spread edge to edge, and only the chosen window is filled (`surface3`).
   `YTD` is a calendar window (1 January), not a day count. The curve is **one
   colour** (`Sparkline`'s `color`, the accent): a price series has one colour and
@@ -2232,10 +2229,13 @@ Consequences built to:
   browser cannot read it, and `AppState` skips the fetch on web rather than log
   thirteen failures a launch. Two rules make the line honest: a holding with no
   series is **flat at its own price** (a hand-entered fund has no market to quote
-  it), and a series that starts after the window is **back-filled from its first
-  close** rather than reading as a cliff to zero. Pence still divide by 100 here —
-  the same rule as the quote parser, or a London holding is a hundred times too
-  big.
+  it), a series that starts after the window is **back-filled from its first
+  close** rather than reading as a cliff to zero, and a holding is priced at the
+  **units held on that date** (`HistoryHolding.units`, built from the trades) —
+  pricing today's position back through the window made a portfolio built by
+  buying over a year read flat instead of climbing. Pence still divide by 100
+  here — the same rule as the quote parser, or a London holding is a hundred
+  times too big.
 - **The performance curve is reconstructed, never invented.** The free feed
   returns a price *now*, never a series, so there is no price history to plot.
   `performanceSeries` in `finance.ts` rebuilds one from what the app did record:

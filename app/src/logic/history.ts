@@ -44,6 +44,24 @@ export interface HistoryHolding {
   qty: number;
   price: number;
   currency: CurrencyCode;
+  /** Units held on each date the position changed, oldest first. Absent for a
+      holding the app has no trades for — it is then drawn at its full size
+      throughout, which is the only thing that can be said about it. */
+  units?: { date: string; qty: number }[];
+}
+
+/** Units held on `date`: the last recorded quantity at or before it, or none at
+    all before the first — a position bought last week must not be drawn at full
+    size across the year before it existed. */
+function unitsOn(holding: HistoryHolding, date: string): number {
+  const steps = holding.units;
+  if (!steps || steps.length === 0) return holding.qty;
+  let held = 0;
+  for (const step of steps) {
+    if (step.date <= date) held = step.qty;
+    else break;
+  }
+  return held;
 }
 
 /** Read Yahoo's chart body into dated closes, in the instrument's major unit.
@@ -121,10 +139,11 @@ export function historyValueSeries(
   return ordered.map((date) => {
     let value = 0;
     for (const h of holdings) {
-      if (!Number.isFinite(h.qty) || h.qty === 0) continue;
+      const held = unitsOn(h, date);
+      if (!Number.isFinite(held) || held === 0) continue;
       const series = closes[h.symbol];
       const price = series && series.length ? (closeOn(series, date) ?? h.price) : h.price;
-      value += conv(h.qty * price, h.currency, display, rates.gbpPerUnit);
+      value += conv(held * price, h.currency, display, rates.gbpPerUnit);
     }
     return { date, value };
   });

@@ -89,3 +89,30 @@ test('quoted holdings move with the close, and a later series is back-filled', (
 test('no series anywhere means no curve, so the caller keeps its own', () => {
   assert.deepEqual(historyValueSeries([{ symbol: 'X', qty: 1, price: 1, currency: 'GBP' }], {}, 'GBP', { gbpPerUnit: { GBP: 1 } }, '2026-11-05'), []);
 });
+
+test('a position counts only from the day it was bought', () => {
+  const rates = { gbpPerUnit: { GBP: 1 } };
+  const points = historyValueSeries(
+    [
+      {
+        symbol: 'VOD',
+        qty: 2,
+        price: 10,
+        currency: 'GBP',
+        units: [{ date: '2026-11-04', qty: 2 }],
+      },
+    ],
+    {
+      VOD: [
+        { date: '2026-11-03T00:00', close: 10 },
+        { date: '2026-11-04T00:00', close: 11 },
+      ],
+    },
+    'GBP',
+    rates,
+    '2026-11-05',
+  );
+  // Nothing held before the buy, so the line starts at the trade rather than
+  // pricing today's two units back through the day before it existed.
+  assert.deepEqual(points.map((p) => p.value), [0, 22, 22]);
+});
