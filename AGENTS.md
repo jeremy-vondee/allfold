@@ -586,7 +586,7 @@ From `app/`, with `EXPO_TOKEN` set:
   "was it already hidden / did the flip own it" checks: every such check was a
   way to get stuck, which is exactly how the feature read as broken. The phone
   passes through both thresholds while being turned, so `flipAllowed` ignores the
-  opposite direction for `FLIP_COOLDOWN_MS` (800ms) — without it the figures hid,
+  opposite direction for `FLIP_COOLDOWN_MS` (350ms) — without it the figures hid,
   showed and hid again inside a second.
 - **Flip to hide defaults on.** It is a product decision, not a preference to
   discover, so `readBool(kv, K.flipHide, true)`. A device with no motion sensor
@@ -600,6 +600,15 @@ From `app/`, with `EXPO_TOKEN` set:
   short windows, where the two series sit on top of each other. `DELAY_NOTE`
   ("free feeds are delayed") therefore appears in Settings, not here; do not
   reintroduce a "live" claim on this card to fill the space.
+
+  **The two figures follow the range chips, and there is no headline total.**
+  The card opens on the window's change in money and in percent, labelled with
+  the window (`1W`, `1W %`; `Today` for 1D; the custom label when set), and both
+  move together so a week never sits beside a day. 1D reads the feed's own
+  day change; every other window reads the reconstructed series, because a feed
+  that returns one price now has no intraday history. The portfolio total and
+  the cost basis were removed from this card on the owner's instruction — do not
+  put them back as a convenience.
 - **An OTA update is something the user can ask for.** Settings › THIS BUILD ›
   *Check for updates* (`ui/updates.native.ts`) checks, downloads and restarts.
   The default policy applies an update on the *next* launch, which is invisible —

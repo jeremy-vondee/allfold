@@ -32,7 +32,7 @@ import { useNav } from '../state/nav';
 import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, holdingsByKind, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
-  portfolioCost, seriesWindow, type PerfCustom, type PerfRange,
+  seriesWindow, type PerfCustom, type PerfRange,
   portfolioDayChange, portfolioDayChangePct, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
@@ -54,9 +54,6 @@ export function InvestScreen() {
   const [view, setView] = useState<'Performance' | 'Allocation'>('Performance');
 
   const value = portfolioValue(data);
-  const cost = portfolioCost(data);
-  const pl = value - cost;
-  const up = pl >= 0;
   const day = portfolioDayChange(data);
   const dayPct = portfolioDayChangePct(data);
 
@@ -152,25 +149,39 @@ export function InvestScreen() {
     };
   });
 
+  /* The two figures follow the range chips. "Today" is the market's move since
+     the previous close, which the feed gives directly; every other window is the
+     change in the reconstructed value across that window, because a feed that
+     returns only a price now has no intraday history to ask for. Both figures
+     move together, so a week never sits beside a day. */
+  const rangeLabel = range === 'CUSTOM' ? customLabel : range === '1D' ? 'Today' : range;
+  const first = series[0];
+  const last = series[series.length - 1];
+  const winDelta = first && last ? last.value - first.value : 0;
+  const winPct = first && first.value ? (winDelta / first.value) * 100 : 0;
+  const useDay = range === '1D' && hasDay;
+  const delta = useDay ? (day ?? 0) : winDelta;
+  const deltaPct = useDay ? (dayPct ?? 0) : winPct;
+
   const cells: [string, string, 'pos' | 'neg' | undefined][] = [
-    hasDay
-      ? ['Today', `${(day ?? 0) >= 0 ? '+' : ''}${heroStr(day ?? 0, app.displayCurrency)}`, (day ?? 0) >= 0 ? 'pos' : 'neg']
-      : ['Total P/L', `${up ? '+' : ''}${heroStr(pl, app.displayCurrency)}`, up ? 'pos' : 'neg'],
-    hasDay
-      ? ['Today %', `${(dayPct ?? 0) >= 0 ? '+' : ''}${(dayPct ?? 0).toFixed(2)}%`, (dayPct ?? 0) >= 0 ? 'pos' : 'neg']
-      : ['Return', `${pctChange(value, cost) >= 0 ? '+' : ''}${pctChange(value, cost).toFixed(1)}%`, up ? 'pos' : 'neg'],
-    ['Cost', heroStr(cost, app.displayCurrency), undefined],
+    [
+      rangeLabel,
+      `${delta >= 0 ? '+' : ''}${heroStr(delta, app.displayCurrency)}`,
+      delta >= 0 ? 'pos' : 'neg',
+    ],
+    [
+      `${rangeLabel} %`,
+      `${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(2)}%`,
+      deltaPct >= 0 ? 'pos' : 'neg',
+    ],
   ];
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
-      {/* One card, not two. The portfolio value, the move and the curve that
-          explains it are one reading of one thing, so they share a surface: two
-          stacked panels cost the holdings list half a screen and made the figure
-          and its own chart look like unrelated cards. */}
+      {/* One card: the window's move, the toggle, the curve, the range chips.
+          No headline total and no cost — the owner removed both, and the two
+          figures that remain are the ones that answer "how has it gone". */}
       <Card>
-        <Text style={[s.pvLabel, { color: p.text3 }]}>PORTFOLIO VALUE</Text>
-        <Figure text={heroStr(value, app.displayCurrency)} style={[s.pvValue, { color: p.text }]} />
         <View style={s.pvRow}>
           {cells.map(([label, cell, tone]) => (
             <View key={label} style={s.pvCell}>
@@ -565,8 +576,6 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pvLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.6, marginBottom: 2 },
-  pvValue: { fontSize: type.hero, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   pvRow: { flexDirection: 'row', gap: 18, marginTop: 10 },
   pvCell: { gap: 2 },
   pvCellLabel: { fontSize: type.tiny },
