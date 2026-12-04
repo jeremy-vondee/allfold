@@ -267,6 +267,11 @@ function SparklineView({
     animate,
   );
 
+  // Nothing to draw: a series of fewer than two points has no shape. Returning
+  // early after the hooks (never before) keeps the hook order stable and stops
+  // the path arithmetic below reading `vp[-1]` and taking the screen with it.
+  if (points.length < 2) return null;
+
   return (
     <MaybeHidden>
       <Animated.View style={{ opacity: fade, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 6] }) }] }}>

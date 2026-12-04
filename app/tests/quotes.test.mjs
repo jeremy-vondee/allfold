@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 
 import {
   dayChange, dayChangePct, DELAY_NOTE, fetchQuotes, isQuoteStale, kindFor, parseQuoteResponse,
-  parseSearchResponse, priceOf, quoteAgeLabel, QUOTES_LIVE_TTL_MS, QUOTES_TTL_MS, quotesLive, wantsRefresh,
+  parseSearchResponse, priceOf, quoteAgeLabel, sameQuotes, QUOTES_LIVE_TTL_MS, QUOTES_TTL_MS, quotesLive, wantsRefresh,
 } from '../src/logic/quotes.ts';
 
 /** A trimmed copy of the provider's real quote response for AAPL. Numbers arrive
@@ -248,4 +248,20 @@ test('a Yahoo batch is refreshed on every tick, a delayed one only when it ages 
   assert.equal(wantsRefresh(at(QUOTES_TTL_MS + 1, 'twelvedata'), now), true);
   // The poll interval is the live TTL, so the two cannot drift apart.
   assert.equal(QUOTES_LIVE_TTL_MS, 1000);
+});
+
+test('a poll that returns the same prices is not a new batch', () => {
+  const q = (price, at) => ({
+    bySymbol: { AAPL: { symbol: 'AAPL', name: 'Apple', price, currency: 'USD', at, source: 'yahoo' } },
+    fetchedAt: 1,
+    source: 'yahoo',
+  });
+  assert.equal(sameQuotes(q(10, 100), q(10, 100)), true);
+  // A moved price, a moved timestamp with the same price (a re-quote), or a
+  // dropped symbol all count as a change — and the batch timestamp alone does
+  // not, because it differs on every poll.
+  assert.equal(sameQuotes(q(10, 100), q(11, 100)), false);
+  assert.equal(sameQuotes(q(10, 100), q(10, 200)), false);
+  assert.equal(sameQuotes(q(10, 100), null), false);
+  assert.equal(sameQuotes(null, null), true);
 });

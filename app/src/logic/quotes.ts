@@ -61,6 +61,32 @@ export interface Quotes {
   source: string;
 }
 
+/** Whether two batches carry the same figures.
+
+    The Yahoo feed is polled every second, and a poll that returns the same price
+    is the common case. Storing that answer as a new object would rebuild the
+    whole dataset (`withContext` derives from it) and re-render every screen once
+    a second for a number that did not change — the app visibly busy while
+    nothing moves. So a batch is compared, and an unchanged one is dropped.
+
+    The batch timestamp is deliberately not compared: it always differs, and it is
+    not a figure. */
+export function sameQuotes(a: Quotes | null, b: Quotes | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.source !== b.source) return false;
+  const ka = Object.keys(a.bySymbol);
+  const kb = Object.keys(b.bySymbol);
+  if (ka.length !== kb.length) return false;
+  for (const key of ka) {
+    const x = a.bySymbol[key];
+    const y = b.bySymbol[key];
+    if (!y) return false;
+    if (x.price !== y.price || x.at !== y.at || x.currency !== y.currency || x.name !== y.name) return false;
+  }
+  return true;
+}
+
 /** How long a quote is treated as current before it wants refreshing.
 
     Short, unlike the rate TTL, because this is genuinely intraday: a minute is

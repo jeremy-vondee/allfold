@@ -21,7 +21,7 @@ import { useEffect, useState } from 'react';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, Card, Chip, Divider, Row, SectionHead } from '../ui/components';
-import { Button, ListPicker, Notice, TextField } from '../ui/forms';
+import { Button, ListPicker, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useSecureStore, useSecurity } from '../state/Security';
 import { WIPE_AFTER_ATTEMPTS } from '../logic/attempts';
@@ -606,6 +606,7 @@ function DiagnosticsCard() {
   const [saved, setSaved] = useState(false);
   const [cleared, setCleared] = useState(false);
   const [needsWeb, setNeedsWeb] = useState(false);
+  const [showing, setShowing] = useState(false);
 
   const save = () => {
     setSaved(false);
@@ -639,12 +640,30 @@ function DiagnosticsCard() {
       {cleared ? <Notice tone="good" message="Log cleared." /> : null}
       <View style={s.confirmRow}>
         <View style={{ flex: 1 }}>
+          <Button label="Show log" variant="ghost" onPress={() => setShowing(true)} disabled={count === 0} />
+        </View>
+        <View style={{ flex: 1 }}>
           <Button label="Save log" variant="ghost" onPress={save} disabled={count === 0} />
         </View>
         <View style={{ flex: 1 }}>
           <Button label="Clear log" variant="ghost" onPress={clear} disabled={count === 0} />
         </View>
       </View>
+      {/* The log on the phone, where there is no downloads folder to save into:
+          a failing feed is diagnosed by reading it, not by exporting it. */}
+      {showing ? (
+        <Sheet
+          title="Problem log"
+          subtitle="Technical detail only — no amounts, no personal detail."
+          onClose={() => setShowing(false)}
+        >
+          <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled">
+            <Text selectable style={{ color: p.text2, fontSize: 12, lineHeight: 18 }}>
+              {diagnosticText() || 'Nothing recorded.'}
+            </Text>
+          </ScrollView>
+        </Sheet>
+      ) : null}
     </Card>
   );
 }

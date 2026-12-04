@@ -1128,6 +1128,24 @@ These have all bitten. Each cost real debugging time.
   take the day from `data.today`; a default that is right for the fixture and
   wrong for the user is worse than no default.
 
+- **A poll that changes no figure must change no state.** Yahoo is polled once a
+  second, and `setQuotes(newBatch)` with a freshly-built object rebuilt `data`
+  (which `withContext` derives from quotes) and re-rendered every screen once a
+  second for numbers that had not moved — the app was visibly busy while nothing
+  was happening. `sameQuotes` (`logic/quotes.ts`) compares the batches and an
+  unchanged one is dropped; the batch timestamp is deliberately not compared,
+  because it differs on every poll and is not a figure. `loadingQuotes` is a
+  first-load flag too, not a poll flag: flipping it each second is the same bug
+  with a smaller footprint. Measured after: 54ms of script across four idle
+  seconds on the Invest tab.
+- **A chart must never be handed fewer than two points.** `Sparkline` indexes
+  `vp[vp.length - 1]` to close its fill, so an empty series threw inside render
+  and the card vanished; it now returns `null` first (after the hooks, never
+  before). The Invest screen picks its series best-first — the window's own bars,
+  then the daily closes, then the curve rebuilt from trades — and only accepts one
+  with a shape, so a window whose bars have not arrived draws the daily market
+  rather than nothing.
+
 ### Figures and privacy
 
 - **Every displayed amount goes through `figure(v, cur, room)`** — never `fmt()` or

@@ -30,7 +30,7 @@ import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } fro
 import { ratesCache } from '../logic/ratesRuntime';
 import {
   DEFAULT_MARKET_PROXY, feedConfigured, fetchMarketQuotes, isQuoteStale, MARKET_FEEDS,
-  quoteAgeLabel, wantsRefresh, QUOTES_POLL_MS, type MarketFeed, type Quotes,
+  quoteAgeLabel, sameQuotes, wantsRefresh, QUOTES_POLL_MS, type MarketFeed, type Quotes,
 } from '../logic/quotes';
 import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/dividends';
 import type { FinanceData } from '../logic/finance';
@@ -754,7 +754,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       return;
     }
     let cancelled = false;
-    setLoadingQuotes(true);
+    // A background poll must not light the loading state: with a second's
+    // cadence that alone re-rendered every screen once a second while nothing
+    // was loading at all. It is a first-load flag, not a poll flag.
+    const first = quotesRef.current === null;
+    if (first) setLoadingQuotes(true);
     quotesBusy.current = true;
     quotesAskedAt.current = Date.now();
     fetchMarketQuotes(
@@ -767,7 +771,12 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       .then((q) => {
         quotesFailed.current = 0;
         if (cancelled) return;
-        setQuotes(q);
+        // Same figures as the batch on screen: keep the object we have, so the
+        // dataset does not change identity and nothing re-renders.
+        if (!sameQuotes(quotesRef.current, q)) {
+          quotesRef.current = q;
+          setQuotes(q);
+        }
         setQuotesError(null);
       })
       .catch((e: unknown) => {
@@ -780,7 +789,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       })
       .finally(() => {
         quotesBusy.current = false;
-        if (!cancelled) setLoadingQuotes(false);
+        if (!cancelled && first) setLoadingQuotes(false);
         quotesSettled.current?.();
         quotesSettled.current = null;
       });

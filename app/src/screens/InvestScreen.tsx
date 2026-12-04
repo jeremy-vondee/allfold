@@ -35,7 +35,7 @@ import {
   portfolioCost, portfolioDayChange, portfolioValue, walletHasPie,
 } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
-import { historyValueSeries, samplePoints } from '../logic/history';
+import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { holdingLabel } from '../logic/instrumentFields';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { DEFAULT_MARKET_PROXY } from '../logic/quotes';
@@ -172,34 +172,42 @@ export function InvestScreen() {
     }
     return map;
   }, [data]);
-  const market = useMemo(
-    () =>
-      closes
-        ? historyValueSeries(
-            countedHoldings(data).map((h) => ({
-              symbol: h.symbol,
-              qty: h.qty,
-              price: h.price,
-              currency: h.currency,
-              units: tradeUnits[h.symbol],
-            })),
-            closes,
-            app.displayCurrency,
-            data.rates,
-            ymd(data.today),
-          )
-        : null,
-    [closes, data, app.displayCurrency, tradeUnits],
+  const valueSeries = (closesMap: Record<string, DailyClose[]> | null) =>
+    closesMap
+      ? historyValueSeries(
+          countedHoldings(data).map((h) => ({
+            symbol: h.symbol,
+            qty: h.qty,
+            price: h.price,
+            currency: h.currency,
+            units: tradeUnits[h.symbol],
+          })),
+          closesMap,
+          app.displayCurrency,
+          data.rates,
+          ymd(data.today),
+        )
+      : null;
+  const marketFine = useMemo(() => valueSeries(closes), [closes, data, app.displayCurrency, tradeUnits]);
+  const marketDaily = useMemo(
+    () => valueSeries(app.history),
+    [app.history, data, app.displayCurrency, tradeUnits],
   );
   const rebuilt = useMemo(() => seriesWindow(performanceSeries(data), from), [data, from]);
-  const live = useMemo(
-    () => (market && market.length > 1 ? market.filter((pt) => !from || pt.date >= from) : null),
-    [market, from],
-  );
-  const points = useMemo(
-    () => samplePoints(live && live.length > 1 ? live : rebuilt, 140),
-    [live, rebuilt],
-  );
+  /* Which series the chart draws, best first: the window's own bars, then the
+     daily closes, then the curve rebuilt from trades. Each is only used if it has
+     a shape — two points or more — so a window whose bars have not arrived (or
+     whose fetch failed, or whose first bar is after the window) draws the daily
+     market rather than an empty box. */
+  const inWindow = (pts: ReturnType<typeof historyValueSeries> | null) =>
+    pts && pts.length > 1 ? pts.filter((pt) => !from || pt.date >= from) : null;
+  const live = useMemo(() => {
+    for (const candidate of [inWindow(marketFine), inWindow(marketDaily), rebuilt]) {
+      if (candidate && candidate.length > 1) return candidate;
+    }
+    return rebuilt;
+  }, [marketFine, marketDaily, rebuilt, from]);
+  const points = useMemo(() => samplePoints(live, 140), [live]);
   const curve = useMemo(() => points.map((pt) => pt.value), [points]);
 
 
