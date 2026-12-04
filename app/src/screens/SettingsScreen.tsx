@@ -156,7 +156,7 @@ export function SettingsScreen() {
             app.settings.flipHide
               ? app.flipSensorMissing
                 ? 'This device reports no motion sensor, so a flip cannot be detected. Use the eye in the top bar.'
-                : 'On. A flip now hides your figures, and says how to show them again.'
+                : 'On. Each flip hides or shows your figures — flip again to bring them back.'
               : undefined
           }
         />

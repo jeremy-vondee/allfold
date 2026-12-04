@@ -28,13 +28,13 @@ export function FlipSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="Figures hidden" subtitle="You turned the phone face down." onClose={onClose}>
       <View style={s.body}>
         <Text style={[s.para, { color: p.text2 }]}>
-          <Text style={{ color: p.text }}>Flip to hide</Text> blurs every amount while the phone
-          lies face down, so nobody reading over your shoulder sees what you have. Nothing has
+          <Text style={{ color: p.text }}>Flip to hide</Text> blurs every amount when you turn the
+          phone face down, so nobody reading over your shoulder sees what you have. Nothing has
           changed — the figures are only covered.
         </Text>
         <Text style={[s.para, { color: p.text2 }]}>
-          Turn the phone back over and they come back. You can also show them with the eye at the
-          top right of any screen, or the button below.
+          Flip it face down again and they come back — one flip hides, the next shows. You can
+          also show them with the eye at the top right of any screen, or the button below.
         </Text>
         <Text style={[s.para, { color: p.text3 }]}>
           Settings › PRIVACY turns the flip off.

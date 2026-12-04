@@ -499,6 +499,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      again later still works. Without it the flip worked exactly once: after a
      manual hide, every later flip found the figures already hidden and did
      nothing. */
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
   const hiddenByFlipRef = useRef(false);
   /* The sensor module or the hardware itself can be missing — a build without
      expo-sensors, a tablet with no accelerometer. Saying so is the difference
@@ -951,23 +953,17 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
          the phone back over never showed the figures again. A flip is a direct
          instruction from the user's hands — face down hides, face up shows —
          and the cost of obeying it when it was not needed is nothing. */
+      /* One gesture, one toggle. Each time the phone arrives face down the
+         figures flip: hidden, shown, hidden. Turning the phone over does
+         nothing by itself — it is what lets the next flip be seen — so the
+         gesture the user repeats is the same one every time, and a flip can
+         never leave the state and the gesture disagreeing. */
       onFaceDown: () => {
-        setHidden(true);
-        setFlipNotice(true);
-      },
-      /* Turned back over: whatever the flip hid comes back, and the sheet says
-         so rather than sitting there describing a state that no longer holds.
-         This holds after the explanation has been dismissed too — a flip the
-         user made should be undone by the opposite flip, or the gesture works
-         once and then leaves them hunting for the eye. Only a hide the user made
-         themselves survives turning the phone over. */
-      onFaceUp: () => {
-        hiddenByFlipRef.current = false;
-        setHidden(false);
-        // The explanation goes with the hide. Leaving a sheet up saying "showing
-        // again" covers the very figures it is announcing, and the dimmed
-        // backdrop behind it reads as still hidden.
-        setFlipNotice(false);
+        const next = !hiddenRef.current;
+        hiddenRef.current = next;
+        hiddenByFlipRef.current = next;
+        setHidden(next);
+        setFlipNotice(next);
       },
     });
   }, [settings.flipHide]);

@@ -17,11 +17,9 @@ import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained, flipAllowed } fr
 
 export function watchFlip({
   onFaceDown,
-  onFaceUp,
   onUnavailable,
 }: {
   onFaceDown: () => void;
-  onFaceUp: () => void;
   /** Called when there is no sensor to watch, so the app can say so rather than
       leave a setting that silently does nothing. */
   onUnavailable?: () => void;
@@ -58,12 +56,12 @@ export function watchFlip({
           lastChange = now;
           logDiagnostic('flip', 'face down');
           onFaceDown();
-        } else if (faceUpSustained(readings) && facing !== 'up' && flipAllowed(now, lastChange)) {
+        } else if (faceUpSustained(readings) && facing !== 'up') {
+          // Face up only re-arms the latch: the gesture is the flip *down*,
+          // and each one toggles. Turning the phone over is not a second
+          // gesture, it is what lets the next flip be seen.
           readings.length = 0;
           facing = 'up';
-          lastChange = now;
-          logDiagnostic('flip', 'face up');
-          onFaceUp();
         }
       });
       stop = () => sub.remove();

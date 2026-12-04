@@ -19,11 +19,9 @@ import { FACE_DOWN_SAMPLES, faceDownSustained, faceUpSustained, flipAllowed } fr
 
 export function watchFlip({
   onFaceDown,
-  onFaceUp,
   onUnavailable,
 }: {
   onFaceDown: () => void;
-  onFaceUp: () => void;
   /** Called when the browser has no motion sensor to read. */
   onUnavailable?: () => void;
 }): () => void {
@@ -46,11 +44,10 @@ export function watchFlip({
       facing = 'down';
       lastChange = now;
       onFaceDown();
-    } else if (faceUpSustained(readings) && facing !== 'up' && flipAllowed(now, lastChange)) {
+    } else if (faceUpSustained(readings) && facing !== 'up') {
+      // Re-arms the latch only; the gesture is the flip down, and each toggles.
       readings.length = 0;
       facing = 'up';
-      lastChange = now;
-      onFaceUp();
     }
   };
 

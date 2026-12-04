@@ -581,13 +581,15 @@ From `app/`, with `EXPO_TOKEN` set:
   (`toldAfterScheduling`), and nothing is removed from that set when the reminder
   leaves the plan — it leaves *because it fired*, and un-telling it there is what
   produced two identical banners a minute apart.
-- **A flip is obeyed unconditionally, and the opposite direction waits.** `onFaceDown`
-  hides and raises the sheet, `onFaceUp` shows and dismisses it, with no
-  "was it already hidden / did the flip own it" checks: every such check was a
-  way to get stuck, which is exactly how the feature read as broken. The phone
-  passes through both thresholds while being turned, so `flipAllowed` ignores the
-  opposite direction for `FLIP_COOLDOWN_MS` (350ms) — without it the figures hid,
-  showed and hid again inside a second.
+- **The gesture is the flip *down*, and each one toggles.** Arriving face down
+  hides, arriving face down again shows. Turning the phone over does nothing by
+  itself — it only re-arms the latch — because the user repeats one gesture and
+  the state must never disagree with it. `onFaceDown` therefore toggles from
+  `hiddenRef`, with no "was it already hidden / did the flip own it" checks:
+  every such check was a way to get stuck, which is exactly how the feature read
+  as broken. `flipAllowed` ignores a second flip for `FLIP_COOLDOWN_MS` (350ms),
+  because the phone crosses the threshold twice while being turned and without
+  it the figures hid, showed and hid again inside a second.
 - **Flip to hide defaults on.** It is a product decision, not a preference to
   discover, so `readBool(kv, K.flipHide, true)`. A device with no motion sensor
   says so in Settings (`flipSensorMissing`) rather than leaving a switch that
