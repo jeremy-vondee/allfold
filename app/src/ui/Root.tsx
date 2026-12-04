@@ -12,7 +12,7 @@
 
    Figures blur themselves, not the frame — see ui/components.tsx. */
 
-import React, { memo } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
@@ -173,11 +173,28 @@ export function Root() {
   // they are `Modal`s drawn over the frame, so the screen below them is simply the
   // top layer here.
   const nonModal = stack.filter((r) => !isModalRoute(r.name));
+  /* A tab is mounted the first time it is visited and then kept, hidden, the
+     way a pushed screen is kept under the next one. Unmounting it on a tab tap
+     rebuilt the whole screen on return — the Invest card's curve included, which
+     meant a measured layout, a rebuilt path and a fresh mount every time the tab
+     was opened, and that is what read as a re-render between tabs. */
+  const [visitedTabs, setVisitedTabs] = useState<Tab[]>(() => [tab]);
+  useEffect(() => {
+    setVisitedTabs((seen) => (seen.includes(tab) ? seen : [...seen, tab]));
+  }, [tab]);
   const layers = [
-    { key: `tab:${tab}`, node: tabBody(tab) },
-    ...nonModal.map((r, i) => ({ key: `${i}:${r.name}:${r.id}`, node: renderPushed(r) })),
+    ...visitedTabs.map((t) => ({
+      key: `tab:${t}`,
+      node: tabBody(t),
+      visible: t === tab && nonModal.length === 0,
+    })),
+    ...nonModal.map((r, i) => ({
+      key: `${i}:${r.name}:${r.id}`,
+      node: renderPushed(r),
+      visible: i === nonModal.length - 1,
+    })),
   ];
-  const topKey = layers[layers.length - 1].key;
+  const topKey = nonModal.length > 0 ? layers[layers.length - 1].key : `tab:${tab}`;
 
   // A pushed screen is titled after what it shows; a tab after the tab. An
   // editor is a sheet, so it carries its own title and needs none here.
@@ -224,8 +241,8 @@ export function Root() {
               behind the sheet. Every layer stays mounted underneath; the fade
               plays over the change of top and never unmounts what is below. */}
           <ScreenFade trigger={topKey}>
-            {layers.map(({ key, node }) => (
-              <View key={key} style={key === topKey ? s.layer : s.layerHidden}>
+            {layers.map(({ key, node, visible }) => (
+              <View key={key} style={visible ? s.layer : s.layerHidden}>
                 {node}
               </View>
             ))}

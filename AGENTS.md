@@ -1138,6 +1138,21 @@ These have all bitten. Each cost real debugging time.
   first-load flag too, not a poll flag: flipping it each second is the same bug
   with a smaller footprint. Measured after: 54ms of script across four idle
   seconds on the Invest tab.
+- **The two figures belong to the chip, and they measure profit, not the
+  account.** The pair under ACCOUNT VALUE is the span's own gain and return —
+  `LAST 24H` / `LAST 1W` / `YEAR TO DATE` / `ALL TIME` beside `RATE OF RETURN` —
+  so browsing the curve moves them. The gain is `(value - cost)` now less
+  `(value - cost)` at the span's first point, because a deposit raises the value
+  and is not a profit; the return divides by the money at work when the span began
+  plus anything paid in since. `HistoryPoint` therefore carries `cost`, built from
+  each trade's own cash (`qty × price + fee`) as a running total, and the day is
+  measured against the feed's previous close rather than against the newest
+  recorded observation. Measured: ALL TIME £9,647.94 / 24.5%, LAST 24H −£430.14 /
+  −0.9%, YEAR TO DATE £9,578.22 / 24.3%.
+- **A tab is mounted once and then kept, hidden, like a pushed screen.** Unmounting
+  it on a tab tap rebuilt the whole screen on return — the Invest card's curve
+  included, which meant a fresh mount, a measured layout and a rebuilt path every
+  time the tab was opened, and that is what read as a re-render between tabs.
 - **A chart must never be handed fewer than two points.** `Sparkline` indexes
   `vp[vp.length - 1]` to close its fill, so an empty series threw inside render
   and the card vanished; it now returns `null` first (after the hooks, never

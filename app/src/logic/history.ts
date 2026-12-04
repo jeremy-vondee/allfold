@@ -35,6 +35,10 @@ export interface DailyClose {
 export interface HistoryPoint {
   date: string;
   value: number;
+  /** Cash invested as at this date, in the display currency. `value - cost` is
+      the gain, and a window's return is measured against `cost`, so a deposit
+      does not read as profit. */
+  cost: number;
 }
 
 /** The holding fields the series needs — not the whole `Holding`, so a test can
@@ -47,7 +51,7 @@ export interface HistoryHolding {
   /** Units held on each date the position changed, oldest first. Absent for a
       holding the app has no trades for — it is then drawn at its full size
       throughout, which is the only thing that can be said about it. */
-  units?: { date: string; qty: number }[];
+  units?: { date: string; qty: number; paid?: number }[];
 }
 
 /** Units held on `date`: the last recorded quantity at or before it, or none at
@@ -62,6 +66,23 @@ function unitsOn(holding: HistoryHolding, date: string): number {
     else break;
   }
   return held;
+}
+
+/** Cash invested in the holding as at `date`, in the instrument's own currency.
+
+    A position's value moves for two reasons — the market and money paid in — and
+    only the first is a gain. Carrying the running total alongside each point is
+    what lets the card report a window's *return* rather than the change in the
+    account, which counts every deposit as profit. */
+function paidOn(holding: HistoryHolding, date: string): number {
+  const steps = holding.units;
+  if (!steps || steps.length === 0) return holding.qty * holding.price;
+  let paid = 0;
+  for (const step of steps) {
+    if (step.date <= date) paid = step.paid ?? paid;
+    else break;
+  }
+  return paid;
 }
 
 /** Read Yahoo's chart body into dated closes, in the instrument's major unit.
@@ -133,10 +154,12 @@ export function historyValueSeries(
   const out: HistoryPoint[] = [];
   for (const date of ordered) {
     let value = 0;
+    let cost = 0;
     for (let k = 0; k < holdings.length; k++) {
       const h = holdings[k];
       const held = unitsOn(h, date);
       if (!Number.isFinite(held) || held === 0) continue;
+      cost += conv(paidOn(h, date), h.currency, display, rates.gbpPerUnit);
       const series = closes[h.symbol];
       let price = h.price;
       if (series && series.length > 0) {
@@ -146,7 +169,7 @@ export function historyValueSeries(
       }
       value += conv(held * price, h.currency, display, rates.gbpPerUnit);
     }
-    out.push({ date, value });
+    out.push({ date, value, cost });
   }
   return out;
 }

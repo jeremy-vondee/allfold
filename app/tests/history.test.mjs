@@ -80,11 +80,14 @@ test('quoted holdings move with the close, and a later series is back-filled', (
 
   // 3 Nov: AAPL 2 × $10 = $20 → £16 at 0.8. FUND's series starts a day later, so
   // it is back-filled from its first close (£55) rather than reading as nothing.
-  assert.deepEqual(points[0], { date: '2026-11-03', value: 16 + 55 });
+  // Cost is what was paid: 2 x $100 → £160, plus £50. It does not move with the
+  // close — that is the point of carrying it.
+  const cost = 2 * 100 * 0.8 + 50;
+  assert.deepEqual(points[0], { date: '2026-11-03', value: 16 + 55, cost });
   // 4 Nov: AAPL 2 × $12 = $24 → £19.20; FUND at its own close.
-  assert.deepEqual(points[1], { date: '2026-11-04', value: 19.2 + 55 });
+  assert.deepEqual(points[1], { date: '2026-11-04', value: 19.2 + 55, cost });
   // Today, carried forward from the last close.
-  assert.deepEqual(points[2], { date: '2026-11-05T23:59', value: 19.2 + 55 });
+  assert.deepEqual(points[2], { date: '2026-11-05T23:59', value: 19.2 + 55, cost });
 });
 
 test('no series anywhere means no curve, so the caller keeps its own', () => {

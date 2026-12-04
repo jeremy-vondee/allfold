@@ -158,16 +158,24 @@ export function InvestScreen() {
      portfolio built by buying over a year reads flat instead of climbing — the
      shape of the account, not the shape of the market. */
   const tradeUnits = useMemo(() => {
-    const map: Record<string, { date: string; qty: number }[]> = {};
+    const map: Record<string, { date: string; qty: number; paid: number }[]> = {};
     for (const h of countedHoldings(data)) {
       const trades = (data.trades ?? [])
         .filter((t) => t.holdingId === h.id)
         .sort((a, b) => a.date.localeCompare(b.date));
       if (trades.length === 0) continue;
       let held = 0;
+      let paid = 0;
       map[h.symbol] = trades.map((t) => {
-        held += t.side === 'Sell' ? -t.qty : t.qty;
-        return { date: t.date, qty: held };
+        const cash = t.qty * t.price + (t.fee ?? 0);
+        if (t.side === 'Sell') {
+          held -= t.qty;
+          paid -= cash;
+        } else {
+          held += t.qty;
+          paid += cash;
+        }
+        return { date: t.date, qty: held, paid };
       });
     }
     return map;
@@ -229,15 +237,44 @@ export function InvestScreen() {
     };
   });
 
-  /* Two figures, and they are the totals: the gain since the first recorded
-     trade and the return on what was paid in. The window chips change the
-     *chart*, not the headline — a figure whose meaning changes as you browse the
-     curve is one you cannot compare against the number you saw a moment ago. */
-  const totalGain = value - cost;
-  const returnPct = cost > 0 ? (totalGain / cost) * 100 : 0;
+  /* Two figures, and they belong to the window on the chip.
+
+     The gain is how far the portfolio moved across the span the curve covers —
+     the end value less the value at the span's first point — and the return is
+     that move over the money at work when the span began. So 1W reports the week
+     and MAX reports everything, and the two figures always describe the line
+     drawn directly beneath them. The cost basis is deliberately not the base: a
+     buy raises the value without being a gain, and the first point already
+     carries every contribution made before it. */
+  const firstPoint = points.length > 0 ? points[0] : null;
+  /* Gain is the change in *profit*, not in the account: a deposit raises the
+     value and is not a gain, so each point carries the cash invested as at its
+     date and the gain is `(value - cost)` now less `(value - cost)` then. The
+     return divides by the money at work when the span began plus anything paid
+     in since — a 3M window with a big buy mid-span is not a 900% return. */
+  const startValue = firstPoint ? firstPoint.value : value;
+  const startCost = firstPoint ? firstPoint.cost : cost;
+  const dayGain = typeof day === 'number' ? day : value - cost;
+  const gainThen = startValue - startCost;
+  const windowGain = range === '1D' ? dayGain : value - cost - gainThen;
+  const base = range === '1D' ? value - dayGain : startValue + Math.max(0, cost - startCost);
+  const returnPct = base > 0 ? (windowGain / base) * 100 : 0;
+  /* The first label names the span the figures cover, the second is always the
+     return on it — the pair a trading app puts under the value. */
+  const SPAN_LABELS: Partial<Record<PerfRange, string>> = {
+    '1D': 'LAST 24H',
+    '1W': 'LAST 1W',
+    '1M': 'LAST 1M',
+    '3M': 'LAST 3M',
+    YTD: 'YEAR TO DATE',
+    '1Y': 'LAST 1Y',
+    MAX: 'ALL TIME',
+  };
+  const gainLabel = SPAN_LABELS[range] ?? 'GAIN';
+  const returnLabel = 'RATE OF RETURN';
   const cells: [string, string, number][] = [
-    ['TOTAL GAIN', heroStr(totalGain, app.displayCurrency), totalGain],
-    ['RATE OF RETURN', `${returnPct.toFixed(1)}%`, returnPct],
+    [gainLabel, heroStr(windowGain, app.displayCurrency), windowGain],
+    [returnLabel, `${returnPct.toFixed(1)}%`, returnPct],
   ];
 
   return (
