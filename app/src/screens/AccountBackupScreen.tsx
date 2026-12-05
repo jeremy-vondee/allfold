@@ -18,7 +18,7 @@ import { Text } from '../ui/Text';
 import { DangerRow, ReadOnlyRow, SettingsPage } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
-import { font, type } from '../ui/theme';
+import { type } from '../ui/theme';
 
 export function AccountBackupScreen() {
   const app = useApp();
@@ -42,19 +42,6 @@ export function AccountBackupScreen() {
 
   return (
     <SettingsPage>
-      <Card>
-        <Text style={[s.title, { color: p.text }]}>Your name</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>
-          Written at the top of an invoice you save as a PDF to send on. Optional — leave it
-          blank and the invoice still carries everything the person who owes you needs.
-        </Text>
-        <TextField
-          value={app.settings.issuerName}
-          onChangeText={(v) => app.setSetting('issuerName', v)}
-          placeholder="e.g. Your name or business"
-        />
-      </Card>
-
       <SectionHead title="BACKUP" />
       <Card>
         <ReadOnlyRow
@@ -157,8 +144,6 @@ export function AccountBackupScreen() {
 }
 
 const s = StyleSheet.create({
-  title: { fontSize: 14, fontFamily: font.bold },
-  sub: { fontSize: type.label, marginTop: 2, marginBottom: 8 },
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   row: { marginTop: 8 },
 });

@@ -155,8 +155,18 @@ export function SettingsScreen() {
           onPress={() => nav.push({ name: 'securitySettings', id: '' })}
         />
         <ReadOnlyRow
+          title="Short numbers"
+          sub={app.settings.shortNumbers ? 'On — 24.5m rather than 24,479,442.31' : 'Off — every figure written in full'}
+          onPress={() => nav.push({ name: 'shortNumbers', id: '' })}
+          last
+        />
+      </Card>
+
+      <SectionHead title="ACCOUNT" />
+      <Card>
+        <ReadOnlyRow
           title="Account"
-          sub="Your name, your Drive backup, and importing or clearing data"
+          sub="Your Drive backup, importing and clearing data"
           onPress={() => nav.push({ name: 'accountBackup', id: '' })}
           last
         />

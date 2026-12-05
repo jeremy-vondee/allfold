@@ -46,6 +46,7 @@ import {
 } from '../screens/Editors';
 import { CategoryEditor } from '../screens/CategoryEditor';
 import { ThemeScreen } from '../screens/ThemeScreen';
+import { ShortNumbersScreen } from '../screens/ShortNumbersScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { LanguagesScreen } from '../screens/LanguagesScreen';
 import { SecuritySettingsScreen } from '../screens/SecuritySettingsScreen';
@@ -99,10 +100,11 @@ const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
   backup: { title: 'Export & backup', sub: 'Save everything to a file, or restore one' },
   security: { title: 'Passphrase', sub: 'Encrypt your ledger on this device' },
   theme: { title: 'Theme', sub: 'Light, dark or your device' },
+  shortNumbers: { title: 'Short numbers', sub: 'How large amounts are written' },
   notifications: { title: 'Notifications', sub: 'What Allfold tells you about' },
   languages: { title: 'Language', sub: 'The language Allfold is read in' },
   securitySettings: { title: 'Security', sub: 'Lock, passphrase and wipe' },
-  accountBackup: { title: 'Account', sub: 'Your name, backup and data' },
+  accountBackup: { title: 'Account', sub: 'Backup and data' },
   editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
   editAccount: { title: 'Account', sub: 'Where the money sits' },
   editHolding: { title: 'Holding', sub: 'A position in an instrument' },
@@ -397,6 +399,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <SecurityScreen />;
     case 'theme':
       return <ThemeScreen />;
+    case 'shortNumbers':
+      return <ShortNumbersScreen />;
     case 'notifications':
       return <NotificationsScreen />;
     case 'languages':

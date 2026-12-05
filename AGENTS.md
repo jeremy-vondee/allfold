@@ -608,11 +608,14 @@ From `app/`, with `EXPO_TOKEN` set:
   controls live on the pushed pages (`screens/ThemeScreen.tsx`,
   `NotificationsScreen.tsx`, `LanguagesScreen.tsx`,
   `SecuritySettingsScreen.tsx`, `AccountBackupScreen.tsx`, routes of the same
-  names). **Account is one page, not three:** your name (the invoice issuer
-  line), the Google sign-in and Drive backup, then Data (import, export, sync)
-  and Start over (clear, reset) beneath it. There is no separate Data page and no
-  "Your details" section — the name is a detail of your account, which is where
-  a user looks for it. The
+  names), plus **Short numbers**, which is its own page and not part of Theme: it
+  changes how a figure is written, not how the app looks. **Account has its own
+  section and card** on the index, not a row inside PREFERENCES, and the page is
+  one: the Google sign-in and Drive backup, then Data (import, export, sync) and
+  Start over (clear, reset) beneath it. There is no separate Data page, no "Your
+  details" section and no name field — the owner asked for each of those to go.
+  `issuerName` still exists in the store and is still read by the invoice PDF, so
+  a backup that carries one prints it; nothing in the UI writes it. The
   owner's words for the notifications row are the description: "Configure
   notifications you want to receive". The three shared shapes a settings page is
   made of — `ToggleRow`, `ReadOnlyRow`, `DangerRow` — live in

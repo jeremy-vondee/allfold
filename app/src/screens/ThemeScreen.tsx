@@ -1,14 +1,13 @@
-/* Allfold — the theme, and how figures are written.
+/* Allfold — light, dark or the device's own choice.
 
-   Both are appearance choices and both were in Settings' first card, which made
-   the index start with a control rather than a list. The theme follows the
-   device until the user says otherwise, and that choice is what is stored. */
+   The theme follows the device until the user says otherwise, and that choice is
+   what is stored. Short numbers is a separate page: it changes how a figure is
+   written, not how the app looks. */
 
 import { View } from 'react-native';
 import { Card, Chip } from '../ui/components';
-import { useApp } from '../state/AppState';
 import { Text } from '../ui/Text';
-import { SettingsPage, ToggleRow, settingsRowStyles as s } from '../ui/settingsRows';
+import { SettingsPage, settingsRowStyles as s } from '../ui/settingsRows';
 import { useTheme } from '../ui/ThemeProvider';
 import { type ThemeName } from '../ui/theme';
 
@@ -19,7 +18,6 @@ const THEMES: { id: ThemeName; label: string }[] = [
 ];
 
 export function ThemeScreen() {
-  const app = useApp();
   const { palette: p, name, setTheme, resolved } = useTheme();
 
   return (
@@ -34,14 +32,6 @@ export function ThemeScreen() {
             <Chip key={t.id} label={t.label} on={name === t.id} onPress={() => setTheme(t.id)} />
           ))}
         </View>
-
-        <ToggleRow
-          title="Short numbers"
-          sub="Write large amounts as 24.5m rather than 24,479,442.31"
-          value={app.settings.shortNumbers}
-          onChange={(v) => app.setSetting('shortNumbers', v)}
-          last
-        />
       </Card>
     </SettingsPage>
   );
