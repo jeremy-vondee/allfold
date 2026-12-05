@@ -21,7 +21,7 @@ import { useState } from 'react';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { themeModeKey } from '../logic/i18n';
+import { languageName, themeModeKey, type Lang } from '../logic/i18n';
 import { Avatar, Card, Row, SectionHead } from '../ui/components';
 import { Button, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
@@ -145,7 +145,7 @@ export function SettingsScreen() {
         />
         <ReadOnlyRow
           title={t('settings.language')}
-          sub={t('settings.languageSub')}
+          sub={languageName(app.settings.language, app.settings.language as Lang)}
           icon="globe"
           onPress={() => nav.push({ name: 'languages', id: '' })}
         />

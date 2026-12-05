@@ -602,8 +602,12 @@ From `app/`, with `EXPO_TOKEN` set:
   flip does nothing on a device with no motion sensor — that is the note, not a
   second control.
 - **Text goes through `t()`, never a literal a user reads.** `logic/i18n.ts` holds
-  the catalogue (English, French, Spanish), `ui/useT.ts` reads the stored
-  `settings.language` and re-renders when it changes. A key is a sentence, not a
+  one catalogue per language — English, French, Spanish, German, Italian,
+  Portuguese, Dutch, Japanese — and `ui/useT.ts` reads the stored
+  `settings.language`, so a switch re-renders at once. **A language's name is
+  written in the language the app is speaking** (`languageName(ui, code)`), so a
+  Dutch user reads "Frans, Duits, Spaans"; the page marks the one in use with a
+  tick and says nothing else about the rest. A key is a sentence, not a
   word, so a language can reorder it; placeholders are `{name}`. `translate`
   falls back to English, and `tests/i18n.test.mjs` fails on a missing key, a
   blank one, or a translation that is a copy of English beyond the handful of

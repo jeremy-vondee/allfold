@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CATALOGUE_KEYS, LANGUAGES, translate } from '../src/logic/i18n.ts';
+import { CATALOGUE_KEYS, LANGUAGES, languageName, translate } from '../src/logic/i18n.ts';
 
 test('every language defines every key', () => {
   // A missing key falls back to English at runtime, which means a gap would ship
@@ -42,13 +42,30 @@ test('placeholders are filled and unknown ones are left alone', () => {
 });
 
 test('an unknown language falls back to English rather than a blank screen', () => {
-  assert.equal(translate('de', 'tab.settings'), 'Settings');
+  assert.equal(translate('xx', 'tab.settings'), 'Settings');
 });
 
-test('only English, French and Spanish are offered, and all three are ready', () => {
+test('eight languages are offered, and every one is ready', () => {
   assert.deepEqual(
     LANGUAGES.map((l) => l.code),
-    ['en', 'fr', 'es'],
+    ['en', 'fr', 'es', 'de', 'it', 'pt', 'nl', 'ja'],
   );
   for (const lang of LANGUAGES) assert.equal(lang.ready, true);
+});
+
+test('a language is named in the language the app is speaking', () => {
+  // The list is read by someone who already uses the app in one language, so the
+  // names follow that language: a Dutch user looking for French reads "Frans".
+  assert.equal(languageName('nl', 'fr'), 'Frans');
+  assert.equal(languageName('nl', 'en'), 'Engels');
+  assert.equal(languageName('en', 'nl'), 'Dutch');
+  assert.equal(languageName('fr', 'de'), 'Allemand');
+  assert.equal(languageName('ja', 'en'), '英語');
+  // Every language names every other one, with no fallback to a code.
+  for (const ui of LANGUAGES) {
+    for (const row of LANGUAGES) {
+      const name = languageName(ui.code, row.code);
+      assert.ok(name && name !== row.code, `${ui.code} cannot name ${row.code}`);
+    }
+  }
 });
