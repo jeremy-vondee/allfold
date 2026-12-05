@@ -13,7 +13,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { DIVIDEND_TYPES, QUOTED_TYPES, SECTOR_TYPES, hasSector, hasSymbol, holdingLabel, holdingSubtitle, instrumentFields, isQuotedType, typeTitleCase, paysDividends, unitNoun } from '../src/logic/instrumentFields.ts';
+import { DIVIDEND_TYPES, QUOTED_TYPES, SECTOR_TYPES, hasSector, hasSymbol, holdingLabel, holdingSubtitle, instrumentFields, isQuotedType, paysDividends, typeLabel, typeTitleCase, unitNoun } from '../src/logic/instrumentFields.ts';
+import { setAmbientLanguage } from '../src/logic/i18n.ts';
 
 const TYPES = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Commodity', 'Fixed deposit', 'Treasury bill'];
 
@@ -192,8 +193,23 @@ test('a venue the app does not record is shown as it was stored, or not at all',
   assert.equal(holdingSubtitle({ type: 'Stock', symbol: 'SAP', exchange: 'XETRA', currency: 'EUR' }), 'SAP · XETR');
 });
 
+test('a type name follows the chosen language, in every place it is drawn', () => {
+  // A donut slice, a picker row and a subtitle all read `typeLabel`, so one seam
+  // switches the word everywhere. The English label is the fallback.
+  assert.equal(typeLabel('Stock'), 'Stock');
+  setAmbientLanguage('nl');
+  assert.equal(typeLabel('Stock'), 'Aandeel');
+  assert.equal(typeLabel('Commodity'), 'Grondstof');
+  assert.equal(holdingSubtitle({ type: 'Fund', symbol: 'HSBC-G', currency: 'GBP' }), 'FONDS · GBP');
+  setAmbientLanguage('ja');
+  assert.equal(typeLabel('Treasury bill'), '短期国債');
+  // A cash slice is not a type, so it is passed through untouched.
+  assert.equal(typeLabel('Cash'), 'Cash');
+  setAmbientLanguage('en');
+});
+
 test('an instrument that is not quoted keeps its type and currency', () => {
-  assert.equal(holdingSubtitle({ type: 'Fund', symbol: 'HSBC-G', currency: 'GBP' }), 'FUND · GBP');
+  assert.equal(holdingSubtitle({ type: 'Fund', symbol: 'HSBC-G', currency: 'GBP' }), 'MUTUAL FUND · GBP');
   assert.equal(holdingSubtitle({ type: 'Fixed deposit', symbol: '', currency: 'GBP' }), 'FIXED DEPOSIT · GBP');
   assert.equal(holdingSubtitle({ type: 'Treasury bill', symbol: '', currency: 'NGN' }), 'TREASURY BILL · NGN');
 });

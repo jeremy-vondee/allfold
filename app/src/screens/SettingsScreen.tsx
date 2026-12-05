@@ -92,7 +92,7 @@ export function SettingsScreen() {
         <Pressable
           onPress={() => nav.push({ name: 'currency', id: '__primary__' })}
           accessibilityRole="button"
-          accessibilityLabel={`Primary currency: ${app.primaryCurrency}. Change it.`}
+          accessibilityLabel={t('st.primaryCurrency', { cur: app.primaryCurrency })}
           style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border }]}
         >
           <Text style={{ fontSize: 20 }}>{primaryInfo?.flag ?? '🏳️'}</Text>
@@ -117,7 +117,7 @@ export function SettingsScreen() {
           onPress={() => nav.push({ name: 'categories', id: '' })}
           avatar={<Avatar label="🏷️" />}
           title={t('settings.categoriesRow')}
-          subtitle={`${data.categories.filter((c) => !c.parentId && !c.deleted).length} categories · ${data.categories.filter((c) => c.parentId && !c.deleted).length} subcategor${data.categories.filter((c) => c.parentId && !c.deleted).length === 1 ? 'y' : 'ies'}`}
+          subtitle={t('st.categoriesLine', { n: data.categories.filter((c) => !c.parentId && !c.deleted).length, t: data.categories.filter((c) => c.parentId && !c.deleted).length })}
           right={<Text style={[s.statValue, { color: p.text3 }]}>›</Text>}
         />
       </Card>
@@ -237,45 +237,40 @@ export function SettingsScreen() {
           {t('settings.livePricesSub')}
         </Text>
 
-        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Prices from</Text>
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>{t('st.pricesFrom')}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
-          Yahoo first, and anything it cannot price — a ticker it does not know, or the proxy
-          being down — is asked of Twelve Data instead. There is nothing to choose: a feed that
-          is switched to one that cannot answer is a portfolio with no prices.
+          {t('st.pricesFromBody')}
         </Text>
 
-        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Where the prices come from</Text>
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>{t('st.pricesWhere')}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
-          Yahoo, through Allfold's own proxy — built in, nothing to set up. It covers
-          NASDAQ, the LSE and XETR, and it is the exchange's own last trade.
+          {t('st.pricesWhereBody')}
         </Text>
 
-        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Twelve Data API key (backup)</Text>
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>{t('st.apiKey')}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
-          A free key from twelvedata.com, used for anything Yahoo cannot price and for the
-          dividend calendar. Stored on this device only and sent only to Twelve Data — the
-          app has no server, so it cannot hide one for you.
+          {t('st.apiKeyBody')}
         </Text>
         <TextField
           value={app.settings.quoteKey}
           onChangeText={(v) => app.setSetting('quoteKey', v)}
-          placeholder="paste your key"
+          placeholder={t('st.pasteKey')}
           autoCapitalize="none"
         />
 
         <View style={[s.statRow, { marginTop: 12 }]}>
           <View style={s.statMeta}>
-            <Text style={[s.title, { color: p.text }]}>Status</Text>
+            <Text style={[s.title, { color: p.text }]}>{t('st.status')}</Text>
             <Text style={[s.sub, { color: p.text2 }]}>
               {app.quotesError
                 ? app.quotesError
                 : !app.quotesEnabled
-                  ? 'No feed yet — prices are the ones you entered'
+                  ? t('st.noFeed')
                   : app.loadingQuotes
-                    ? 'Fetching…'
+                    ? t('st.fetching')
                     : app.quotesAreStale
-                      ? `Last fetched ${app.quotesAge}`
-                      : `Up to date · ${app.quotesAge}`}
+                      ? t('st.lastFetched', { age: app.quotesAge })
+                      : t('st.upToDate', { age: app.quotesAge })}
             </Text>
           </View>
           <Text style={[s.statValue, { color: app.quotesError ? p.neg : app.quotesAreStale ? p.warn : p.pos }]}>
@@ -284,13 +279,11 @@ export function SettingsScreen() {
         </View>
 
         {app.quotesEnabled ? (
-          <Button label="Refresh prices" variant="ghost" onPress={app.refreshQuotes} />
+          <Button label={t('st.refreshPrices')} variant="ghost" onPress={app.refreshQuotes} />
         ) : null}
 
         <Text style={[s.note, { color: p.text3 }]}>
-          {DELAY_NOTE} The delay varies by exchange, which is why this screen says "live
-          prices", never "live". Yahoo is tried first and Twelve Data fills in whatever it
-          cannot price; both sit behind one swappable module.
+          {DELAY_NOTE} {t('st.delayBody')}
         </Text>
       </Card>
 
@@ -317,8 +310,8 @@ export function SettingsScreen() {
 
       <Text style={[s.footer, { color: p.text3 }]}>
         {app.seeded
-          ? `Allfold · sample data · ${data.holdings.length} holdings · ${data.accounts.length} accounts`
-          : `Allfold · ${data.holdings.length} holdings · ${data.accounts.length} accounts`}
+          ? t('st.footerSample', { h: data.holdings.length, a: data.accounts.length })
+          : t('st.footer', { h: data.holdings.length, a: data.accounts.length })}
       </Text>
     </ScrollView>
   );
@@ -352,6 +345,7 @@ function FxFeeField({ value, onChange }: { value: number; onChange: (rate: numbe
     is lost. It holds no money and no personal detail, which is what makes it
     safe to save and send on. */
 function DiagnosticsCard() {
+  const t = useT();
   const { palette: p } = useTheme();
   const [count, setCount] = useState(() => diagnosticEntries().length);
   const [saved, setSaved] = useState(false);
@@ -378,39 +372,39 @@ function DiagnosticsCard() {
     <Card>
       <View style={s.statRow}>
         <View style={s.statMeta}>
-          <Text style={[s.title, { color: p.text }]}>Problem log</Text>
+          <Text style={[s.title, { color: p.text }]}>{t('st.problemLog')}</Text>
           <Text style={[s.sub, { color: p.text2 }]}>
             {count === 0
-              ? 'Nothing recorded. Technical detail appears here when something fails.'
-              : `${count} ${count === 1 ? 'entry' : 'entries'}. No amounts or personal detail.`}
+              ? t('st.nothingRecordedYet')
+              : t(count === 1 ? 'st.entriesOne' : 'st.entriesMany', { n: count })}
           </Text>
         </View>
       </View>
-      {saved ? <Notice tone="good" message="Saved to your downloads." /> : null}
-      {needsWeb ? <Notice message="Saving a file needs the web build." /> : null}
-      {cleared ? <Notice tone="good" message="Log cleared." /> : null}
+      {saved ? <Notice tone="good" message={t('st.savedDownloads')} /> : null}
+      {needsWeb ? <Notice message={t('st.needsWeb')} /> : null}
+      {cleared ? <Notice tone="good" message={t('st.logCleared')} /> : null}
       <View style={s.confirmRow}>
         <View style={{ flex: 1 }}>
-          <Button label="Show log" variant="ghost" onPress={() => setShowing(true)} disabled={count === 0} />
+          <Button label={t('st.showLog')} variant="ghost" onPress={() => setShowing(true)} disabled={count === 0} />
         </View>
         <View style={{ flex: 1 }}>
-          <Button label="Save log" variant="ghost" onPress={save} disabled={count === 0} />
+          <Button label={t('st.saveLog')} variant="ghost" onPress={save} disabled={count === 0} />
         </View>
         <View style={{ flex: 1 }}>
-          <Button label="Clear log" variant="ghost" onPress={clear} disabled={count === 0} />
+          <Button label={t('st.clearLog')} variant="ghost" onPress={clear} disabled={count === 0} />
         </View>
       </View>
       {/* The log on the phone, where there is no downloads folder to save into:
           a failing feed is diagnosed by reading it, not by exporting it. */}
       {showing ? (
         <Sheet
-          title="Problem log"
-          subtitle="Technical detail only — no amounts, no personal detail."
+          title={t('st.problemLog')}
+          subtitle={t('st.problemLogSub')}
           onClose={() => setShowing(false)}
         >
           <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled">
             <Text selectable style={{ color: p.text2, fontSize: 12, lineHeight: 18 }}>
-              {diagnosticText() || 'Nothing recorded.'}
+              {diagnosticText() || t('st.nothingRecorded')}
             </Text>
           </ScrollView>
         </Sheet>

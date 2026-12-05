@@ -18,6 +18,7 @@
      with nothing real to put in it. */
 
 import type { HoldingType } from '../types.ts';
+import { tAmbient, type Key } from './i18n.ts';
 import { venueLabel } from './exchanges.ts';
 import { isIncomeType } from './interest.ts';
 import { isTermType } from './term.ts';
@@ -37,10 +38,25 @@ export const TYPE_LABELS: Record<HoldingType, string> = {
   'Treasury bill': 'Treasury bill',
 };
 
+/** The catalogue key each type name is read through. The English label above is
+    the fallback, so a key that has not landed yet still shows a real word. */
+const TYPE_KEYS: Record<HoldingType, Key> = {
+  Stock: 'type.stock',
+  ETF: 'type.etf',
+  Fund: 'type.fund',
+  'Money market': 'type.moneyMarket',
+  Crypto: 'type.crypto',
+  Commodity: 'type.commodity',
+  'Fixed deposit': 'type.fixedDeposit',
+  'Treasury bill': 'type.treasuryBill',
+};
+
 /** The label for a type, or the string itself when it is not one (a cash slice,
-    for instance). */
+    for instance). Translated, so a Dutch user reads "Aandeel" where the model
+    says "Stock". */
 export function typeLabel(type: HoldingType | string): string {
-  return TYPE_LABELS[type as HoldingType] ?? type;
+  const key = TYPE_KEYS[type as HoldingType];
+  return key ? tAmbient(key) : type;
 }
 
 /** The types with an industry sector to record: the equity instruments. A share
@@ -181,5 +197,6 @@ export function holdingSubtitle(h: {
 }): string {
   const venue = venueLabel(h.exchange);
   if (hasSymbol(h.type)) return venue ? `${h.symbol} · ${venue}` : h.symbol;
-  return venue ? `${h.type.toUpperCase()} · ${venue} · ${h.currency}` : `${h.type.toUpperCase()} · ${h.currency}`;
+  const name = typeLabel(h.type).toUpperCase();
+  return venue ? `${name} · ${venue} · ${h.currency}` : `${name} · ${h.currency}`;
 }

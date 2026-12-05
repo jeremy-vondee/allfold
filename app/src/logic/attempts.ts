@@ -28,9 +28,11 @@ export function shouldWipe(failures: number, wipeEnabled: boolean): boolean {
 /** What the lock screen says under the field, so a user is warned before the
     last guess rather than after it. `null` means say nothing — the setting is
     off, or no guess has failed yet. */
+import { tAmbient } from './i18n.ts';
+
 export function attemptsWarning(failures: number, wipeEnabled: boolean): string | null {
   if (!wipeEnabled || failures <= 0) return null;
   const left = WIPE_AFTER_ATTEMPTS - failures;
-  if (left <= 0) return 'That was the last attempt. The ledger has been erased.';
-  return `${left} ${left === 1 ? 'attempt' : 'attempts'} left before the ledger is erased.`;
+  if (left <= 0) return tAmbient('lw.lastAttempt');
+  return tAmbient(left === 1 ? 'lw.attemptLeft' : 'lw.attemptsLeft', { n: left });
 }

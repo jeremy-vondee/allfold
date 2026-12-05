@@ -37,6 +37,7 @@ import { useNav } from '../state/nav';
 
 import { CATEGORY_ICONS } from '../data/icons';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Button, DeleteButton, Field, IconPicker, Notice, Sheet, TextField } from '../ui/forms';
 import { Row, Avatar } from '../ui/components';
 import { Text } from '../ui/Text';
@@ -45,6 +46,7 @@ import { type } from '../ui/theme';
 const TINTS = ['#2f6bff', '#12a150', '#7b5cff', '#00c805', '#f5a524', '#ff6b9d', '#00b8d9', '#e5484d'];
 
 export function CategoryEditor({ id, parentId }: { id?: string; parentId?: string }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -69,11 +71,11 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
 
   const title = existing
     ? isDeleted
-      ? 'Deleted category'
-      : 'Edit category'
+      ? t('ce.deletedTitle')
+      : t('ce.editTitle')
     : fixedParent
-      ? 'Add subcategory'
-      : 'Add category';
+      ? t('ce.addSub')
+      : t('ce.addCat');
 
   const save = () => {
     const result = existing
@@ -135,8 +137,8 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
           “{existing.name} (deleted)” rather than being moved to a category you did not choose.
         </Text>
         {error ? <Notice message={error} /> : null}
-        <Button label="Restore category" onPress={restore} />
-        <DeleteButton label="Remove for good" onConfirm={purge} />
+        <Button label={t('ce.restore')} onPress={restore} />
+        <DeleteButton label={t('ce.removeForGood')} onConfirm={purge} />
         <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
       </Sheet>
     );
@@ -149,7 +151,7 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
       subtitle={
         fixedParent
           ? `A subcategory under ${fixedParent.emoji} ${fixedParent.name}.`
-          : 'Categories group transactions, and budgets are set against them.'
+          : t('ce.categoriesHint')
       }
     >
       <Field label="Name" error={errorFor(error, 'name')}>
@@ -179,7 +181,7 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
       </Field>
 
       {existing ? (
-        <Field label="Subcategories">
+        <Field label={t('ce.subcategories')}>
           {children.length === 0 ? (
             <Text style={[s.hint, { color: p.text2 }]}>
               None yet. Add one to label this category more finely — for example Coffee under
@@ -194,14 +196,14 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
                   onPress={() => nav.push({ name: 'editCategory', id: k.id })}
                   avatar={<Avatar label={k.emoji} size={32} />}
                   title={k.name}
-                  subtitle="Tap to edit or delete"
+                  subtitle={t('ce.tapToEdit')}
                   right={<Text style={[s.hint, { color: p.text3 }]}>›</Text>}
                 />
               ))}
             </View>
           )}
           <Button
-            label="Add subcategory"
+            label={t('ce.addSub')}
             variant="ghost"
             onPress={() => nav.push({ name: 'editCategory', id: `new:${existing.id}` })}
           />
@@ -211,12 +213,12 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
       {error ? <Notice message={error} /> : null}
 
       <Button
-        label={existing ? 'Save changes' : fixedParent ? 'Add subcategory' : 'Add category'}
+        label={existing ? t('ce.saveChanges') : fixedParent ? t('ce.addSub') : t('ce.addCat')}
         onPress={save}
       />
       {existing ? (
         <DeleteButton
-          label={existing.parentId ? 'Delete subcategory' : 'Delete category'}
+          label={existing.parentId ? t('ce.deleteSub') : t('ce.deleteCat')}
           onConfirm={remove}
         />
       ) : null}

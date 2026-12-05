@@ -46,7 +46,7 @@ export function GoalScreen({ id }: { id: string }) {
   if (!goal) {
     return (
       <View style={[s.wrap, { backgroundColor: p.bg }]}>
-        <Text style={{ color: p.text2 }}>That goal no longer exists.</Text>
+        <Text style={{ color: p.text2 }}>{t('gl.missing')}</Text>
       </View>
     );
   }
@@ -94,7 +94,7 @@ export function GoalScreen({ id }: { id: string }) {
         <Figure
           text={
             progress.reached
-              ? 'Goal reached'
+              ? t('gl.reached')
               : `${fmt(progress.minPerMonth, goal.currency)} a month`
           }
           style={[s.monthly, { color: p.text }]}
@@ -108,7 +108,7 @@ export function GoalScreen({ id }: { id: string }) {
         </Text>
       </Card>
 
-      <SectionHead title="TOP-UPS" action="Add" onAction={() => setAdding(true)} />
+      <SectionHead title={t('gl.topUps')} action={t('gl.add')} onAction={() => setAdding(true)} />
       <Card>
         {contributions.length === 0 ? (
           <Text style={{ color: p.text2, fontSize: type.label }}>
@@ -124,7 +124,7 @@ export function GoalScreen({ id }: { id: string }) {
                 last={i === contributions.length - 1}
                 avatar={undefined}
                 title={c.date}
-                subtitle={i === 0 ? 'Most recent' : undefined}
+                subtitle={i === 0 ? t('gl.mostRecent') : undefined}
                 amount={
                   <Figure
                     text={`+${figure(c.amount, goal.currency, ROW_ROOM)}`}
@@ -145,7 +145,7 @@ export function GoalScreen({ id }: { id: string }) {
             )}
           />
         )}
-        <Button label="Add a top-up" variant="ghost" onPress={() => setAdding(true)} />
+        <Button label={t('gl.addTopUp')} variant="ghost" onPress={() => setAdding(true)} />
       </Card>
 
       {adding ? <ContributionSheet goalId={goal.id} currency={goal.currency} onClose={() => setAdding(false)} /> : null}
@@ -169,7 +169,7 @@ function ContributionSheet({ goalId, currency, onClose }: { goalId: string; curr
 
   const save = () => {
     if (!valid) {
-      setError('Enter an amount greater than zero.');
+      setError(t('gl.errAmount'));
       return;
     }
     const result = app.addGoalContribution({ goalId, amount: parsed, date });
@@ -181,7 +181,7 @@ function ContributionSheet({ goalId, currency, onClose }: { goalId: string; curr
   };
 
   return (
-    <Sheet onClose={onClose} title="Add to goal" subtitle={`Money put in, in ${currency}.`}>
+    <Sheet onClose={onClose} title={t('gl.addToGoal')} subtitle={t('gl.moneyIn', { cur: currency })}>
       <Field label={`Amount · ${currency}`}>
         <TextField value={amount} onChangeText={setAmount} money={currency} placeholder="0.00" autoFocus />
       </Field>
@@ -193,8 +193,8 @@ function ContributionSheet({ goalId, currency, onClose }: { goalId: string; curr
         always matches what you see here.
       </Text>
       {error ? <Notice message={error} /> : null}
-      <Button label="Add" onPress={save} disabled={!valid} />
-      <Button label="Cancel" variant="ghost" onPress={onClose} />
+      <Button label={t('gl.add')} onPress={save} disabled={!valid} />
+      <Button label={t('gl.cancel')} variant="ghost" onPress={onClose} />
     </Sheet>
   );
 }

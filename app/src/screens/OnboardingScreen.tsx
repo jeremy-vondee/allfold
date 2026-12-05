@@ -40,6 +40,7 @@ import { Text, TextInput } from '../ui/Text';
 
 export function OnboardingScreen() {
   const app = useApp();
+  const t = useT();
   const { palette: p } = useTheme();
   // The device draws over the bottom edge — home indicator, gesture pill,
   // three-button bar — so the pinned footer rises by that inset, as the tab bar
@@ -107,7 +108,7 @@ export function OnboardingScreen() {
                 resizeMode="contain"
                 accessibilityLabel="Allfold"
               />
-              <Text style={[s.h1, { color: p.text }]}>Welcome to Allfold</Text>
+              <Text style={[s.h1, { color: p.text }]}>{t('o.welcome')}</Text>
               <Text style={[s.lede, { color: p.text2 }]}>
                 Tap one currency to make it your primary — the one you think in. Tap
                 any others you keep. Each is its own ledger; amounts are never mixed
@@ -127,16 +128,16 @@ export function OnboardingScreen() {
                   {' — '}
                   {currencyInfo(suggestion)?.name ?? suggestion}
                 </Text>
-                <Text style={[s.suggestHint, { color: p.text2 }]}>Suggested for your region</Text>
+                <Text style={[s.suggestHint, { color: p.text2 }]}>{t('o.suggested')}</Text>
               </Pressable>
             ) : null}
 
-            <Search value={q} onChange={setQ} placeholder="Search currencies…" />
+            <Search value={q} onChange={setQ} placeholder={t('o.searchCurrencies')} />
 
             {/* Above the grid, not below it. Below, it sat past 166 tiles — six
                 screens down, which is the same as not asking at all. A preference
                 has to be seen to be answered. */}
-            <Text style={[s.section, { color: p.text }]}>Shorten large amounts?</Text>
+            <Text style={[s.section, { color: p.text }]}>{t('o.shorten')}</Text>
             <View style={s.seg}>
               {[
                 { on: false, label: 'Full', sample: '£24,479,442.31' },
@@ -162,7 +163,7 @@ export function OnboardingScreen() {
               })}
             </View>
 
-            <Text style={[s.section, { color: p.text }]}>Your currencies</Text>
+            <Text style={[s.section, { color: p.text }]}>{t('o.yourCurrencies')}</Text>
 
             {/* A grid rather than a list: this is a one-time choice from a long set,
                 and flags are easier to scan than 166 rows of text. */}
@@ -202,7 +203,7 @@ export function OnboardingScreen() {
                     </Text>
                     {isPrimary ? (
                       <View style={[s.badge, { backgroundColor: p.accent }]}>
-                        <Text style={[s.badgeText, { color: p.accentInk }]}>Primary</Text>
+                        <Text style={[s.badgeText, { color: p.accentInk }]}>{t('o.primary')}</Text>
                       </View>
                     ) : on ? (
                       <View style={[s.tick, { backgroundColor: p.accent }]}>
@@ -226,27 +227,27 @@ export function OnboardingScreen() {
         {step === 2 ? (
           <>
             <Back onPress={() => setStep(1)} />
-            <Text style={[s.h2, { color: p.text }]}>Where is your money now?</Text>
+            <Text style={[s.h2, { color: p.text }]}>{t('o.whereMoney')}</Text>
             <Text style={[s.sub, { color: p.text2 }]}>
               This decides what Allfold shows you first. You can do the others later.
             </Text>
 
             <Door
               icon="📥"
-              title="Import a bank file"
-              sub="Years of history in one go. The currency and the accounts are read from the file."
+              title={t('o.importTitle')}
+              sub={t('o.importSub')}
               onPress={() => finish('import')}
             />
             <Door
               icon="✏️"
-              title="Tell it myself"
-              sub="A wallet and an account in your primary currency. About thirty seconds."
+              title={t('o.tellTitle')}
+              sub={t('o.tellSub')}
               onPress={() => setStep(3)}
             />
             <Door
               icon="👀"
-              title="Look around first"
-              sub="A demo ledger you can clear in one tap. Not your money."
+              title={t('o.lookTitle')}
+              sub={t('o.lookSub')}
               onPress={() => finish('sample')}
             />
 
@@ -260,7 +261,7 @@ export function OnboardingScreen() {
         {step === 3 ? (
           <>
             <Back onPress={() => setStep(2)} />
-            <Text style={[s.h2, { color: p.text }]}>Your first wallet</Text>
+            <Text style={[s.h2, { color: p.text }]}>{t('o.firstWallet')}</Text>
             <Text style={[s.sub, { color: p.text2 }]}>
               Pick the one you spend from. It fills in a name, an icon, a colour and an
               account type — all editable afterwards.
@@ -294,11 +295,11 @@ export function OnboardingScreen() {
               })}
             </View>
 
-            <Text style={[s.section, { color: p.text, marginTop: 18 }]}>Account name</Text>
+            <Text style={[s.section, { color: p.text, marginTop: 18 }]}>{t('o.accountName')}</Text>
             <TextField
               value={accountName}
               onChangeText={setAccountName}
-              placeholder="Monzo, Barclays, Cash…"
+              placeholder={t('o.accountPlaceholder')}
             />
             <Text style={[s.foot, { color: p.text3 }]}>
               A balance is not asked for: your import or your first transactions fill it.
@@ -319,27 +320,27 @@ export function OnboardingScreen() {
             label={
               picked
                 ? `Continue with ${chosenCount} ${chosenCount === 1 ? 'currency' : 'currencies'}`
-                : 'Pick a primary currency to start'
+                : t('o.pickCurrency')
             }
             onPress={() => setStep(2)}
             disabled={!picked}
-            hint="Every figure needs a currency to be shown in."
+            hint={t('o.currencyHint')}
           />
         ) : null}
 
         {step === 2 ? (
-          <Button label="Skip for now" variant="ghost" onPress={() => finish('skip')} />
+          <Button label={t('o.skip')} variant="ghost" onPress={() => finish('skip')} />
         ) : null}
 
         {step === 3 ? (
           <>
             <Button
-              label="Create it"
+              label={t('o.create')}
               onPress={() => template && finish('wallet', template)}
               disabled={!template}
-              hint="Pick a wallet above."
+              hint={t('o.pickWallet')}
             />
-            <Button label="I’ll do this later" variant="ghost" onPress={() => finish('skip')} />
+            <Button label={t('o.later')} variant="ghost" onPress={() => finish('skip')} />
           </>
         ) : null}
       </View>

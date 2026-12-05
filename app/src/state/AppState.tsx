@@ -15,6 +15,7 @@ import { AppState as NativeAppState, Platform } from 'react-native';
 import type { CurrencyCode } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
+import { setAmbientLanguage } from '../logic/i18n';
 import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import {
   DAILY_SPAN,
@@ -576,6 +577,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // reading "£31,435.95" until an unrelated re-render picked the setting up.
   // Setting it here is idempotent, so a re-render costs nothing.
   setDefaultShortNumbers(settings.shortNumbers);
+  // Text built in logic (a type name, a notice, the wipe warning) reads the
+  // chosen language through this, the way figures read "Short numbers".
+  setAmbientLanguage(settings.language);
 
   // The platform's rate cache: Cache Storage on web (shared with the service
   // worker), SQLite on a device. Either way a rate fetched in a previous session

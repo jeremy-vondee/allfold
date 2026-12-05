@@ -65,7 +65,7 @@ export function GoalEditor({ id }: { id?: string }) {
 
   const save = () => {
     if (!valid) {
-      setError('Give the goal a name, a target greater than zero, and a target date.');
+      setError(t('ge.errFull'));
       return;
     }
     const fields = {
@@ -99,10 +99,10 @@ export function GoalEditor({ id }: { id?: string }) {
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? 'Edit goal' : 'Add goal'}
-      subtitle="An amount to save by a date. The app works out what to put in each month."
+      title={existing ? t('ge.editGoal') : t('ge.addGoal')}
+      subtitle={t('ge.subtitle')}
     >
-      <Field label="Name" error={errorFor(error, 'name')}>
+      <Field label={t('ge.name')} error={errorFor(error, 'name')}>
         <TextField
           value={name}
           onChangeText={setName}
@@ -116,7 +116,7 @@ export function GoalEditor({ id }: { id?: string }) {
         <IconPicker value={emoji} onChange={setEmoji} suggested={GOAL_ICONS} />
       </Field>
 
-      <Field label="Target amount" error={errorFor(error, 'amount')}>
+      <Field label={t('ge.targetAmount')} error={errorFor(error, 'amount')}>
         <TextField
           value={target}
           onChangeText={setTarget}
@@ -126,18 +126,18 @@ export function GoalEditor({ id }: { id?: string }) {
         />
       </Field>
 
-      <Field label="Currency">
+      <Field label={t('ge.currency')}>
         <ListPicker
           options={currencyOptions()}
           value={currency}
           onChange={(v) => setCurrency(v as CurrencyCode)}
-          placeholder="Pick a currency"
-          searchPlaceholder="Search currencies"
+          placeholder={t('ge.pickCurrency')}
+          searchPlaceholder={t('ge.searchCurrencies')}
           accessibilityLabel={t('e.currency')}
         />
       </Field>
 
-      <Field label="Target date" error={errorFor(error, 'date')}>
+      <Field label={t('ge.targetDate')} error={errorFor(error, 'date')}>
         <DateField
           value={due}
           onChange={setDue}
@@ -147,8 +147,8 @@ export function GoalEditor({ id }: { id?: string }) {
         />
       </Field>
 
-      <Field label="Note (optional)">
-        <TextField value={note} onChangeText={setNote} placeholder="What is this for?" />
+      <Field label={t('ge.note')}>
+        <TextField value={note} onChangeText={setNote} placeholder={t('ge.notePlaceholder')} />
       </Field>
 
       {preview !== null ? (
@@ -162,21 +162,21 @@ export function GoalEditor({ id }: { id?: string }) {
       {error ? <Notice message={error} /> : null}
 
       <Button
-        label={existing ? 'Save changes' : 'Add goal'}
+        label={existing ? t('ge.saveChanges') : t('ge.addGoal')}
         onPress={save}
         disabled={!valid}
         hint={
           valid
             ? undefined
             : !name.trim()
-              ? 'Give the goal a name.'
+              ? t('ge.errName')
               : !validTarget
-                ? 'Enter a target amount greater than zero.'
-                : 'Pick a target date.'
+                ? t('ge.errAmount2')
+                : t('ge.errDate')
         }
       />
-      {existing ? <DeleteButton label="Delete goal" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+      {existing ? <DeleteButton label={t('ge.deleteGoal')} onConfirm={remove} /> : null}
+      <Button label={t('gl.cancel')} variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
 }

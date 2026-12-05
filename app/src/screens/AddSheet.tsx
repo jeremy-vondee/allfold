@@ -16,7 +16,8 @@ import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Chip, Figure, Row, SaveErrorBanner } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
-import { TYPE_ICONS, TYPE_LABELS, HOLDING_TYPES } from './Editors';
+import { TYPE_ICONS, HOLDING_TYPES } from './Editors';
+import { typeLabel, typeTitleCase } from '../logic/instrumentFields';
 import { InvoiceForm } from './InvoiceEditor';
 import { Button, capitalise, CategoryField, ListPicker, Sheet, TextField, currencyChoiceOptions } from '../ui/forms';
 import { useApp } from '../state/AppState';
@@ -768,7 +769,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
       <ListPicker
         options={HOLDING_TYPES.map((k) => ({
           value: k,
-          label: TYPE_LABELS[k],
+          label: typeLabel(k),
           lead: TYPE_ICONS[k],
         }))}
         value={chosenType}
@@ -785,7 +786,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
         <Row
           onPress={() => onOffMarket(chosenType as HoldingType)}
           avatar={<Text style={{ fontSize: 22 }}>{TYPE_ICONS[chosenType as HoldingType]}</Text>}
-          title={`Add a ${TYPE_LABELS[chosenType as HoldingType].toLowerCase()}`}
+          title={t('x.addType', { type: typeTitleCase(typeLabel(chosenType as HoldingType)) })}
           subtitle={t('s.notQuoted')}
           amount={<Text style={{ color: p.text3, fontSize: type.label }}>add</Text>}
         />
@@ -811,8 +812,8 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
             {results.length === 0 ? (
               <Text style={[s.sub, { color: p.text2, paddingVertical: 16 }]}>
                 {needle
-                  ? `Nothing in the catalogue matches "${q}".`
-                  : `No ${TYPE_LABELS[chosenType as HoldingType].toLowerCase()} in the catalogue.`}
+                  ? t('s.noMatch', { q })
+                  : t('s.noneOfType', { type: typeTitleCase(typeLabel(chosenType as HoldingType)) })}
               </Text>
             ) : (
               results.map((i, idx) => (
@@ -826,7 +827,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
                   }}
                   avatar={<TickerBadge symbol={i.symbol} exchange={i.exchange} />}
                   title={i.symbol}
-                  subtitle={`${i.name} · ${TYPE_LABELS[i.type]} · ${i.currency}`}
+                  subtitle={`${i.name} · ${typeLabel(i.type)} · ${i.currency}`}
                   amount={
                     heldBy.has(i.symbol) ? (
                       <Text style={{ color: p.pos, fontSize: type.label, fontFamily: font.bold }}>held</Text>

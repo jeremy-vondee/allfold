@@ -31,6 +31,7 @@ import { missedMonth, savedFor } from './goals.ts';
 import type { Dividend } from './dividends.ts';
 import { termIsDue } from './mature.ts';
 import { noticeRoute } from './noticeRoute.ts';
+import { tAmbient } from './i18n.ts';
 import { termInterest } from './term.ts';
 
 /** The share of a budget at which the bar turns amber, matching the Budgets
@@ -122,12 +123,14 @@ export interface NotifySettings {
   leadTime: LeadTime;
 }
 
+const t = tAmbient;
+
 /** How a payment's date reads relative to now, for the notice's title. */
 function describeDue(next: string, now: Date): string {
   const days = daysUntil(next, now);
-  if (days <= 0) return 'is due today';
-  if (days === 1) return 'is due tomorrow';
-  return `is due in ${days} days`;
+  if (days <= 0) return t('n.dueToday');
+  if (days === 1) return t('n.dueTomorrow');
+  return t('n.dueInDays', { n: days });
 }
 
 /** The same relation for an ex-dividend date. A sibling of `describeDue` rather
@@ -135,9 +138,9 @@ function describeDue(next: string, now: Date): string {
     wording of a notice belongs here, not retyped in a screen. */
 function describeExDividend(exDate: string, now: Date): string {
   const days = daysUntil(exDate, now);
-  if (days <= 0) return 'today';
-  if (days === 1) return 'tomorrow';
-  return `in ${days} days`;
+  if (days <= 0) return t('n.exToday');
+  if (days === 1) return t('n.exTomorrow');
+  return t('n.exInDays', { n: days });
 }
 
 /** One holding's dividend, as the dividend rules need it: the event, the
@@ -177,9 +180,9 @@ export function dueDividend(input: DividendNotifyInput, now: Date): Notice | und
   return {
     type: 'dividend',
     key: `dividend:${input.holdingId}:${dividend.exDate}:${state}`,
-    title: `${input.name} goes ex-dividend ${describeExDividend(dividend.exDate, now)}`,
+    title: t('n.exDividendTitle', { name: input.name, when: describeExDividend(dividend.exDate, now) }),
     route: noticeRoute('holding', input.holdingId),
-    body: `${fmt(dividend.amount, dividend.currency)} a share`,
+    body: t('n.perShare', { amount: fmt(dividend.amount, dividend.currency) }),
   };
 }
 
@@ -206,9 +209,9 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
     out.push({
       type: 'goal',
       key: `goal:${goal.id}:missed:${missed}`,
-      title: `You have not added to ${goal.name} yet`,
+      title: t('n.goalNotFunded', { name: goal.name }),
       route: noticeRoute('goal', goal.id),
-      body: `${fmt(goal.target, goal.currency)} target — put something in to stay on track.`,
+      body: t('n.goalTargetBody', { target: fmt(goal.target, goal.currency) }),
     });
   }
 
@@ -220,9 +223,9 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
     out.push({
       type: 'goal',
       key: `goal:${goal.id}:due:${goal.due}`,
-      title: `${goal.name} is due`,
+      title: t('n.goalDue', { name: goal.name }),
       route: noticeRoute('goal', goal.id),
-      body: `${fmt(left, goal.currency)} still to save of ${fmt(goal.target, goal.currency)}.`,
+      body: t('n.goalLeft', { left: fmt(left, goal.currency), target: fmt(goal.target, goal.currency) }),
     });
   }
   return out;
@@ -292,7 +295,7 @@ export function scheduledFor(
         type: 'planned',
         key: `planned:${p.id}:${p.next}`,
         at,
-        title: `${p.payee} is due ${shortDate(p.next)}`,
+        title: t('n.plannedDueTitle', { payee: p.payee, when: shortDate(p.next) }),
         route: noticeRoute('planned', p.id),
         body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
       });
@@ -306,9 +309,9 @@ export function scheduledFor(
         type: 'maturity',
         key: `maturity:${h.id}:${term.maturity}`,
         at,
-        title: `${h.name} matures ${shortDate(term.maturity)}`,
+        title: t('n.maturesOn', { name: h.name, when: shortDate(term.maturity) }),
         route: noticeRoute('holding', h.id),
-        body: `${fmt(term.faceValue, h.currency)} coming back to your account`,
+        body: t('n.maturityBody', { amount: fmt(term.faceValue, h.currency) }),
       });
     }
   }
@@ -324,9 +327,9 @@ export function scheduledFor(
       type: 'dividend',
       key: `dividend:${input.holdingId}:${dividend.exDate}:upcoming`,
       at,
-      title: `${input.name} goes ex-dividend ${shortDate(dividend.exDate)}`,
+      title: t('n.exDividendTitle', { name: input.name, when: shortDate(dividend.exDate) }),
       route: noticeRoute('holding', input.holdingId),
-      body: `${fmt(dividend.amount, dividend.currency)} a share`,
+      body: t('n.perShare', { amount: fmt(dividend.amount, dividend.currency) }),
     });
   }
 
@@ -361,12 +364,12 @@ export function noticesFor(
       out.push({
         type: 'budget',
         key: `budget:${b.id}:${state}`,
-        title: state === 'red' ? `${name} is over budget` : `${name} is nearing its limit`,
+        title: state === 'red' ? t('n.overBudget', { name }) : t('n.nearingLimit', { name }),
         route: noticeRoute('budget', b.id),
         body:
           state === 'red'
-            ? `${fmt(b.spent, cur)} spent of ${fmt(b.limit, cur)} — ${fmt(b.spent - b.limit, cur)} over (${pct}% used).`
-            : `${fmt(b.spent, cur)} spent of ${fmt(b.limit, cur)} — ${fmt(b.limit - b.spent, cur)} left (${pct}% used).`,
+            ? t('n.budgetRed', { spent: fmt(b.spent, cur), limit: fmt(b.limit, cur), over: fmt(b.spent - b.limit, cur), pct })
+            : t('n.budgetAmber', { spent: fmt(b.spent, cur), limit: fmt(b.limit, cur), left: fmt(b.limit - b.spent, cur), pct }),
       });
     }
   }
@@ -376,7 +379,7 @@ export function noticesFor(
       out.push({
         type: 'planned',
         key: `planned:${p.id}:${p.next}`,
-        title: `${p.payee} ${describeDue(p.next, now)}`,
+        title: t('n.plannedDue', { payee: p.payee, when: describeDue(p.next, now) }),
         route: noticeRoute('planned', p.id),
         body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
       });
@@ -394,9 +397,9 @@ export function noticesFor(
       out.push({
         type: 'maturity',
         key: `maturity:${h.id}:${h.term.maturity}`,
-        title: `${h.name} has matured`,
+        title: t('n.matured', { name: h.name }),
         route: noticeRoute('holding', h.id),
-        body: `${fmt(h.term.faceValue, h.currency)} ready · ${gain >= 0 ? '+' : ''}${fmt(gain, h.currency)} interest`,
+        body: t('n.maturedBody', { amount: fmt(h.term.faceValue, h.currency), interest: `${gain >= 0 ? '+' : ''}${fmt(gain, h.currency)}` }),
       });
     }
   }

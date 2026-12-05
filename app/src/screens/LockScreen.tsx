@@ -45,16 +45,16 @@ export function LockScreen() {
       }}
     >
       <Card style={{ width: '100%', maxWidth: 420 }}>
-        <Text style={{ fontSize: 22, fontWeight: '700', color: p.text }}>Allfold is locked</Text>
+        <Text style={{ fontSize: 22, fontWeight: '700', color: p.text }}>{t('l.locked')}</Text>
         <Text style={{ marginTop: 6, fontSize: 14, color: p.text2 }}>
-          Enter your passphrase to open your ledger.
+          {t('l.lockedSub')}
         </Text>
 
         <View style={{ marginTop: 18 }}>
           <TextInput
             value={passphrase}
             onChangeText={setPassphrase}
-            placeholder="Passphrase"
+            placeholder={t('l.passphrase')}
             placeholderTextColor={p.text3}
             secureTextEntry
             autoCapitalize="none"
@@ -89,7 +89,7 @@ export function LockScreen() {
         ) : null}
 
         <View style={{ marginTop: 16 }}>
-          <Button label={busy ? 'Unlocking…' : 'Unlock'} onPress={submit} disabled={!canSubmit} />
+          <Button label={busy ? t('l.unlocking') : t('l.unlock')} onPress={submit} disabled={!canSubmit} />
         </View>
       </Card>
     </View>

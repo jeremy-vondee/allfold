@@ -28,6 +28,7 @@ import { StyleSheet } from 'react-native';
 
 import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Avatar, CappedList, Card, Row, SectionHead, Tag } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { useApp } from '../state/AppState';
@@ -38,6 +39,7 @@ import { subtreeSizes } from '../data/categories';
 import type { Category } from '../types';
 
 export function CategoriesScreen() {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -95,7 +97,7 @@ export function CategoriesScreen() {
       </Text>
 
       <SectionHead
-        title="CATEGORIES"
+        title={t('cg.title')}
         action="+ Add category"
         onAction={() => nav.push({ name: 'editCategory', id: 'new' })}
       />
@@ -120,7 +122,7 @@ export function CategoriesScreen() {
 
       {deleted.length > 0 ? (
         <>
-          <SectionHead title="DELETED" />
+          <SectionHead title={t('cg.deletedSection')} />
           <Text style={[s.lede, { color: p.text2 }]}>
             These labels are gone from every picker, but the transactions filed under them still
             name them. Tap one to bring it back or remove it for good.
@@ -136,7 +138,7 @@ export function CategoriesScreen() {
                   onPress={() => nav.push({ name: 'editCategory', id: c.id })}
                   avatar={<Avatar label={c.emoji} />}
                   title={c.name}
-                  titlePill={<Tag label="Deleted" />}
+                  titlePill={<Tag label={t('cg.deletedTag')} />}
                   subtitle={`${countFor(c.id)} transactions`}
                   right={<Text style={[s.chevron, { color: p.text3 }]}>›</Text>}
                 />

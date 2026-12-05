@@ -31,7 +31,7 @@ import {
 } from '../logic/term';
 import { accruedInterest, dailyInterest, recordRateChange, type InterestPlan } from '../logic/interest';
 import { QUOTED_TYPES, hasSector, hasSymbol, holdingLabel, instrumentFields, typeTitleCase, unitNoun } from '../logic/instrumentFields';
-import { TYPE_LABELS } from '../logic/instrumentFields';
+import { TYPE_LABELS, typeLabel } from '../logic/instrumentFields';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { errorFor } from '../logic/fieldError';
@@ -117,7 +117,7 @@ function TypePicker({ value, onChange, types = HOLDING_TYPES }: {
     <ListPicker
       options={types.map((k) => ({
         value: k,
-        label: TYPE_LABELS[k],
+        label: typeLabel(k),
         lead: TYPE_ICONS[k],
       }))}
       value={value}
@@ -1206,7 +1206,7 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
               key={`${i.symbol}:${i.exchange}`}
               onPress={() => useSuggestion(i)}
               title={`${i.symbol} · ${i.name}`}
-              subtitle={`${TYPE_LABELS[i.type]} · ${i.currency} · ${i.exchange}`}
+              subtitle={`${typeLabel(i.type)} · ${i.currency} · ${i.exchange}`}
               accessibilityLabel={`Use ${i.symbol}, ${i.name}`}
             />
           ))}
@@ -1484,7 +1484,7 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? t('x.editHolding') : titleType ? t('x.addType', { type: typeTitleCase(TYPE_LABELS[titleType]) }) : t('e.addHolding')}
+      title={existing ? t('x.editHolding') : titleType ? t('x.addType', { type: typeTitleCase(typeLabel(titleType)) }) : t('e.addHolding')}
       subtitle={
         termMode
           ? 'What went in, what comes out, and the dates between. Its value accrues rather than being quoted.'
@@ -2042,7 +2042,7 @@ export function TradeEditor({
             key={`${i.symbol}:${i.exchange}`}
             onPress={() => useSuggestion(i)}
             title={`${i.symbol} · ${i.name}`}
-            subtitle={`${TYPE_LABELS[i.type]} · ${i.currency} · ${i.exchange}`}
+            subtitle={`${typeLabel(i.type)} · ${i.currency} · ${i.exchange}`}
             accessibilityLabel={`Use ${i.symbol}, ${i.name}`}
           />
         ))}
