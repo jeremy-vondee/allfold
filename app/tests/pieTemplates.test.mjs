@@ -66,7 +66,7 @@ test('every template slice is a Stock, because a pie is a stock mix', () => {
   // the two rules have to agree, or "copy this pie" fails on the copy.
   for (const t of PIE_TEMPLATES) {
     for (const s of t.slices) {
-      assert.equal(s.kind, 'Stock', `${t.name}/${s.symbol} is a ${s.kind}, not a Stock`);
+      assert.equal(s.type, 'Stock', `${t.name}/${s.symbol} is a ${s.type}, not a Stock`);
     }
   }
 });

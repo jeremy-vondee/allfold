@@ -13,8 +13,8 @@ import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { categoryById, categoryName, countedHoldings, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, splitClosedHoldings, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
-import { KIND_LABELS, holdingLabel } from '../logic/instrumentFields';
-import { KIND_ICONS } from './Editors';
+import { TYPE_LABELS, holdingLabel } from '../logic/instrumentFields';
+import { TYPE_ICONS } from './Editors';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -128,9 +128,9 @@ export function AccountScreen({ id }: { id: string }) {
                       key={h.id}
                       last={false}
                       onPress={() => nav.push({ name: 'holding', id: h.id })}
-                      avatar={<Avatar label={KIND_ICONS[h.kind]} />}
+                      avatar={<Avatar label={TYPE_ICONS[h.type]} />}
                       title={holdingLabel(h) === h.name ? h.name : `${holdingLabel(h)} · ${h.name}`}
-                      subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${KIND_LABELS[h.kind]}`}
+                      subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${TYPE_LABELS[h.type]}`}
                       amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
                       amountSub={
                         <MaybeHidden><Text style={{ fontSize: 12, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>

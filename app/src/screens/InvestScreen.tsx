@@ -24,14 +24,14 @@ import { useT } from '../ui/useT';
 import { Avatar, CappedList, Card, Chip, Empty, Figure, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
-import { Donut, Legend, PortfolioCurve, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
+import { Donut, Legend, PortfolioCurve, TYPE_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { logoUrl } from '../logic/logos';
 import { termListRows } from '../logic/mature';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
-  allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
-  holdingValue, holdingsByKind, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
+  allocationByType, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
+  holdingValue, holdingsByType, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
   countedHoldings, seriesWindow, ymd, type PerfRange,
   portfolioCost, portfolioDayChange, portfolioValue, walletHasPie, PERF_RANGES } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
@@ -59,11 +59,11 @@ export function InvestScreen() {
   const day = portfolioDayChange(data);
 
   // The list, grouped by what each holding is. The order is by value, so the
-  // largest exposure leads, and every holding lands in the group for its kind.
+  // largest exposure leads, and every holding lands in the group for its type.
   // A chain of renewed terms is one product, so it is one row: the term the
   // money is in now. Listing every term in the chain said the user held three
   // deposits when they held one that had been renewed twice.
-  const groups = holdingsByKind({ ...data, holdings: termListRows(data.holdings) });
+  const groups = holdingsByType({ ...data, holdings: termListRows(data.holdings) });
 
   // A holding needs an investment account, and an account needs a wallet. On a
   // fresh install there are none of either, so a plain "Add a holding" button
@@ -86,13 +86,13 @@ export function InvestScreen() {
         ? 'A holding needs an investment account to sit in. Add one, then add holdings to it.'
         : 'Add a stock, ETF, fund or coin to start tracking it.';
 
-  // The allocation pie. By kind it answers "what am I exposed to", by sector
+  // The allocation pie. By type it answers "what am I exposed to", by sector
   // "which industries" — the Trading 212 split. Grouping by individual holding
   // was a third option and is gone: with a handful of positions the pie and the
   // holdings list below it say the same thing twice, so the ring is left to
   // answer a question the list cannot.
   const allocation =
-    group === 'Type' ? allocationByKind(data, KIND_COLORS)
+    group === 'Type' ? allocationByType(data, TYPE_COLORS)
       : allocationBySector(data, SECTOR_COLORS);
   const parts: Part[] = allocation.map((a) => ({ name: a.name, value: a.value, color: a.color }));
 
@@ -476,7 +476,7 @@ export function InvestScreen() {
         </Card>
       ) : (
         groups.map((g) => (
-          <View key={g.kind} style={s.group}>
+          <View key={g.type} style={s.group}>
             <SectionHead
               title={g.label.toUpperCase()}
               level={3}

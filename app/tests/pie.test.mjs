@@ -9,7 +9,7 @@ import {
 } from '../src/logic/pie.ts';
 
 const holding = (over = {}) => ({
-  id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'AAA', name: 'Alpha',
+  id: 'h1', accountId: 'a1', type: 'Stock', symbol: 'AAA', name: 'Alpha',
   qty: 10, avg: 10, price: 10, currency: 'GBP', ...over,
 });
 

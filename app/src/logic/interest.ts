@@ -26,17 +26,17 @@
    record, so the app posts any date that has fallen due and has no entry yet, and
    stays correct even if it was closed for a while. */
 
-import type { AutoPostFrequency, Holding, HoldingKind, RateChange, RateType, Trade } from '../types.ts';
+import type { AutoPostFrequency, Holding, HoldingType, RateChange, RateType, Trade } from '../types.ts';
 import { addDays, parseYmd, ymd } from './finance.ts';
 
-/** The kinds that earn a yield rather than only moving with a quote: a fund and a
+/** The types that earn a yield rather than only moving with a quote: a fund and a
     money-market line. A stock is bought for growth and has no rate to record, so
-    the rate fields are offered for these kinds and not for the rest. */
-export const INCOME_KINDS: readonly HoldingKind[] = ['Fund', 'Money market'];
+    the rate fields are offered for these types and not for the rest. */
+export const INCOME_TYPES: readonly HoldingType[] = ['Fund', 'Money market'];
 
-/** True when a kind is bought to earn income, so the editor offers a rate. */
-export function isIncomeKind(kind: HoldingKind): boolean {
-  return INCOME_KINDS.includes(kind);
+/** True when a type is bought to earn income, so the editor offers a rate. */
+export function isIncomeType(type: HoldingType): boolean {
+  return INCOME_TYPES.includes(type);
 }
 
 /** What the interest arithmetic needs, from either a fixed-term holding (a
@@ -265,7 +265,7 @@ export function dailyInterest(plan: InterestPlan, asOf?: string): number {
 
 /** The money at work on `date` once the interest left invested is counted: the
     cost basis plus everything the plan has earned up to that day. For a simple
-    plan this is the basis itself, so the two kinds of plan share one reader.
+    plan this is the basis itself, so the two types of plan share one reader.
 
     Measured as cost × (1 + r)^(days/365) between each change of rate or basis, so
     it steps with a top-up and a rate change exactly as `interestOverSpan` does —
@@ -352,7 +352,7 @@ export function planForHolding(h: Holding, fallbackStart: string, trades: Trade[
       autoPost: h.term.autoPost,
     };
   }
-  if (isIncomeKind(h.kind) && h.autoPost) {
+  if (isIncomeType(h.type) && h.autoPost) {
     return incomePlan(h, fallbackStart, trades);
   }
   return undefined;
@@ -362,14 +362,14 @@ export function planForHolding(h: Holding, fallbackStart: string, trades: Trade[
     posted to the account. The holding screen reads this so a fund with a rate but
     posting turned off still shows what it has earned — the editor promises it
     "still earns on paper", and a promise with no figure behind it is the
-    calculation that "isn't showing". Undefined for a kind that is not an income
+    calculation that "isn't showing". Undefined for a type that is not an income
     holding, or one with no rate to accrue.
 
     `trades` is the holding's own history, so the money at work follows what was
     actually paid in and a later deposit earns only from its own date. Sorted
     oldest-first here, because the store keeps trades newest-first. */
 export function incomePlan(h: Holding, fallbackStart: string, trades: Trade[] = []): InterestPlan | undefined {
-  if (!isIncomeKind(h.kind) || h.rate === undefined) return undefined;
+  if (!isIncomeType(h.type) || h.rate === undefined) return undefined;
   const own = trades.filter((t) => t.holdingId === h.id);
   return {
     principal: h.qty * h.avg,

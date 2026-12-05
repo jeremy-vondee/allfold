@@ -23,13 +23,13 @@ import { INVOICE_DETAIL_FIELDS } from '../types.ts';
 
 /** How a field is entered. `date` fields use the day picker; `multiline` ones
     grow, for an address or a set of payment terms. */
-export type InvoiceDetailKind = 'text' | 'date' | 'multiline';
+export type InvoiceDetailType = 'text' | 'date' | 'multiline';
 
 export interface InvoiceDetailSpec {
   key: InvoiceDetailKey;
   /** The label shown in the editor and printed on the PDF. */
   label: string;
-  kind: InvoiceDetailKind;
+  type: InvoiceDetailType;
   /** A hint for the field's placeholder. */
   placeholder?: string;
   /** Set when the value is a whole multi-line block (an address, terms), so the
@@ -47,42 +47,42 @@ export const INVOICE_DETAIL_GROUPS: readonly InvoiceDetailGroup[] = [
   {
     title: 'Your business',
     fields: [
-      { key: 'business', label: 'Business or trading name', kind: 'text', placeholder: 'e.g. Allfold Studio' },
-      { key: 'soleTrader', label: 'Your full name, if a sole trader', kind: 'text', placeholder: 'e.g. Jeremy Vondee' },
-      { key: 'businessAddress', label: 'Business address', kind: 'multiline', block: true, placeholder: 'Street, city, postcode' },
-      { key: 'businessContact', label: 'Email and/or phone', kind: 'text', placeholder: 'e.g. hello@allfold.app' },
-      { key: 'companyNo', label: 'Company registration number', kind: 'text', placeholder: 'If a limited company' },
-      { key: 'vatNo', label: 'VAT registration number', kind: 'text', placeholder: 'If VAT-registered' },
-      { key: 'bank', label: 'Bank account name, number, sort code', kind: 'multiline', block: true, placeholder: 'e.g. Allfold Studio · 12345678 · 00-00-00' },
-      { key: 'payMethod', label: 'Preferred payment method or link', kind: 'text', placeholder: 'e.g. Bank transfer or a payment link' },
+      { key: 'business', label: 'Business or trading name', type: 'text', placeholder: 'e.g. Allfold Studio' },
+      { key: 'soleTrader', label: 'Your full name, if a sole trader', type: 'text', placeholder: 'e.g. Jeremy Vondee' },
+      { key: 'businessAddress', label: 'Business address', type: 'multiline', block: true, placeholder: 'Street, city, postcode' },
+      { key: 'businessContact', label: 'Email and/or phone', type: 'text', placeholder: 'e.g. hello@allfold.app' },
+      { key: 'companyNo', label: 'Company registration number', type: 'text', placeholder: 'If a limited company' },
+      { key: 'vatNo', label: 'VAT registration number', type: 'text', placeholder: 'If VAT-registered' },
+      { key: 'bank', label: 'Bank account name, number, sort code', type: 'multiline', block: true, placeholder: 'e.g. Allfold Studio · 12345678 · 00-00-00' },
+      { key: 'payMethod', label: 'Preferred payment method or link', type: 'text', placeholder: 'e.g. Bank transfer or a payment link' },
     ],
   },
   {
     title: 'Customer',
     fields: [
-      { key: 'contact', label: 'Contact person', kind: 'text', placeholder: 'If different from the name above' },
-      { key: 'email', label: 'Customer email', kind: 'text', placeholder: 'e.g. accounts@acme.co' },
-      { key: 'phone', label: 'Customer phone', kind: 'text', placeholder: 'Optional' },
-      { key: 'address', label: 'Customer billing address', kind: 'multiline', block: true, placeholder: 'Street, city, postcode' },
-      { key: 'customerVat', label: 'Customer VAT number', kind: 'text', placeholder: 'If applicable' },
-      { key: 'po', label: 'Purchase order (PO) number', kind: 'text', placeholder: 'If the customer uses one' },
-      { key: 'reference', label: 'Customer or job reference', kind: 'text', placeholder: 'Optional' },
+      { key: 'contact', label: 'Contact person', type: 'text', placeholder: 'If different from the name above' },
+      { key: 'email', label: 'Customer email', type: 'text', placeholder: 'e.g. accounts@acme.co' },
+      { key: 'phone', label: 'Customer phone', type: 'text', placeholder: 'Optional' },
+      { key: 'address', label: 'Customer billing address', type: 'multiline', block: true, placeholder: 'Street, city, postcode' },
+      { key: 'customerVat', label: 'Customer VAT number', type: 'text', placeholder: 'If applicable' },
+      { key: 'po', label: 'Purchase order (PO) number', type: 'text', placeholder: 'If the customer uses one' },
+      { key: 'reference', label: 'Customer or job reference', type: 'text', placeholder: 'Optional' },
     ],
   },
   {
     title: 'Invoice details',
     fields: [
-      { key: 'number', label: 'Invoice number', kind: 'text', placeholder: 'e.g. INV-0042' },
-      { key: 'issued', label: 'Issue date', kind: 'date' },
-      { key: 'supply', label: 'Supply date', kind: 'date' },
-      { key: 'terms', label: 'Payment terms', kind: 'text', placeholder: 'e.g. Payment due within 30 days' },
-      { key: 'lateTerms', label: 'Late-payment terms', kind: 'multiline', placeholder: 'Optional' },
+      { key: 'number', label: 'Invoice number', type: 'text', placeholder: 'e.g. INV-0042' },
+      { key: 'issued', label: 'Issue date', type: 'date' },
+      { key: 'supply', label: 'Supply date', type: 'date' },
+      { key: 'terms', label: 'Payment terms', type: 'text', placeholder: 'e.g. Payment due within 30 days' },
+      { key: 'lateTerms', label: 'Late-payment terms', type: 'multiline', placeholder: 'Optional' },
     ],
   },
   {
     title: 'Payment',
     fields: [
-      { key: 'payment', label: 'Payment reference', kind: 'text', placeholder: 'The reference to quote when paying' },
+      { key: 'payment', label: 'Payment reference', type: 'text', placeholder: 'The reference to quote when paying' },
     ],
   },
 ];

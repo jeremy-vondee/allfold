@@ -54,7 +54,7 @@ export function SecuritySettingsScreen() {
         <Divider />
         {/* Encryption and the passphrase are two different promises, and saying
             "off" beside a ledger that *is* sealed with a keystore key would be
-            the same kind of lie as calling a daily rate "live". */}
+            the same type of lie as calling a daily rate "live". */}
         <ReadOnlyRow
           title={t('security.encrypted')}
           sub={

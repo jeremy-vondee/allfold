@@ -31,8 +31,8 @@ export const CHART_COLORS = [
   '#2f6bff', '#12a150', '#7b5cff', '#f5a524', '#e5484d', '#00b8d9',
 ];
 
-/** Colours by instrument kind, matching the prototype's allocationByKind. */
-export const KIND_COLORS: Record<string, string> = {
+/** Colours by instrument type, matching the prototype's allocationByType. */
+export const TYPE_COLORS: Record<string, string> = {
   Stock: '#2f6bff',
   ETF: '#00c805',
   Fund: '#7b5cff',
@@ -44,7 +44,7 @@ export const KIND_COLORS: Record<string, string> = {
 };
 
 /** Colours by sector, for the sector view of the allocation pie. Kept distinct
-    from the kind colours so a slice means the same thing whichever grouping is
+    from the type colours so a slice means the same thing whichever grouping is
     on screen, and the same sector keeps its colour across reruns. Anything the
     map does not name (a sector the catalogue adds later, or Unclassified) falls
     back to the neutral grey in `allocationBySector`. */

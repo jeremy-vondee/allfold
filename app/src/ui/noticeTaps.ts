@@ -59,18 +59,18 @@ export function useNoticeTaps(): void {
         return;
       }
       const n = navRef.current;
-      const tab: Tab = target.kind === 'holding' ? 'invest' : 'budgets';
+      const tab: Tab = target.type === 'holding' ? 'invest' : 'budgets';
       const screen: Route =
-        target.kind === 'holding'
+        target.type === 'holding'
           ? { name: 'holding', id: target.id }
-          : target.kind === 'budget'
+          : target.type === 'budget'
             ? { name: 'editBudget', id: target.id }
-            : target.kind === 'planned'
+            : target.type === 'planned'
               ? { name: 'editPlanned', id: target.id }
               : { name: 'editGoal', id: target.id };
       n.setTab(tab);
       n.push(screen);
-      logDiagnostic('notice-tap', `opened ${target.kind}:${target.id}`);
+      logDiagnostic('notice-tap', `opened ${target.type}:${target.id}`);
     };
 
     listeners.add(open);

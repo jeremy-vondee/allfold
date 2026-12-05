@@ -1,7 +1,7 @@
 /* Allfold — store tests.
 
    The store is where money becomes integers and where a corrupt blob must not
-   take the app down. Both are the kind of rule that is easy to break by accident
+   take the app down. Both are the type of rule that is easy to break by accident
    and expensive to notice later, so they are pinned here.
 
    Run with: npm test */
@@ -343,7 +343,7 @@ test('a fixed-term holding round-trips its terms through minor units', () => {
 test('an income holding round-trips its rate and schedule', () => {
   const seed = seedData();
   const income = {
-    id: 'h_income', accountId: seed.accounts[0].id, kind: 'Money market', symbol: 'MM',
+    id: 'h_income', accountId: seed.accounts[0].id, type: 'Money market', symbol: 'MM',
     name: 'Money Market', qty: 100, avg: 1, price: 1.02, currency: 'GBP',
     rate: 4.5, rateType: 'AER', rateStart: '2026-02-01', autoPost: 'monthly',
     rateChanges: [
@@ -675,7 +675,7 @@ test('an old stored holding with neither dividend field loads unchanged', () => 
     wallets: [{ id: 'w1', name: 'W', emoji: '👛', tint: '#000' }],
     accounts: [{ id: 'a1', walletId: 'w1', name: 'Invest', emoji: '📈', type: 'Investment', currency: 'GBP', balanceMinor: 0 }],
     holdings: [
-      { id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 1000, avgMinor: 12000, priceMinor: 13000, currency: 'GBP' },
+      { id: 'h1', accountId: 'a1', type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 1000, avgMinor: 12000, priceMinor: 13000, currency: 'GBP' },
     ],
     transactions: [], transfers: [], trades: [], budgets: [], planned: [], invoices: [],
   };
@@ -805,4 +805,69 @@ test('a ledger the user emptied on purpose is not reported as lost', () => {
   const loaded = loadData(kv);
   assert.equal(loaded.seeded, false);
   assert.equal(loaded.lost, false, 'an intentionally empty ledger is not damage');
+});
+
+/* ---------------- a ledger written before the rename ---------------- */
+
+test('a holding saved with the old key still loads, with its type', () => {
+  // The field was renamed from `kind` to `type`. A blob on a phone was written
+  // with the old key, so reading only the new one would load that ledger with no
+  // positions at all — the money would simply vanish from Invest.
+  const stored = toStored(demoData());
+  const legacy = {
+    ...stored,
+    holdings: stored.holdings.map((h) => {
+      const { type, ...rest } = h;
+      return { ...rest, kind: type };
+    }),
+  };
+  const parsed = parseStored(JSON.parse(JSON.stringify(legacy)));
+  assert.ok(parsed, 'the legacy blob parses');
+  assert.equal(parsed.holdings.length, stored.holdings.length, 'every holding survives');
+  const data = fromStored(parsed);
+  assert.ok(data.holdings.every((h) => typeof h.type === 'string' && h.type.length > 0));
+  assert.deepEqual(data.holdings.map((h) => h.type), demoData().holdings.map((h) => h.type));
+});
+
+test('a real save drops the demo stamp, so an untouched sample can be refreshed', () => {
+  const kv = memoryStore();
+  loadData(kv);
+  const written = JSON.parse(kv.get(DATA_KEY));
+  assert.equal(typeof written.demo, 'number', 'the seed is stamped');
+
+  // Any real save rewrites the blob from `toStored`, which carries no stamp.
+  saveData(kv, demoData());
+  assert.equal(JSON.parse(kv.get(DATA_KEY)).demo, undefined);
+});
+
+test('an untouched sample from an older build is replaced by the current one', () => {
+  const kv = memoryStore();
+  const stored = toStored(demoData());
+  // An older demo: the stamp is present, so nothing the user typed is in here.
+  kv.set(DATA_KEY, JSON.stringify({ ...stored, demo: 1 }));
+  const { data, seeded } = loadData(kv);
+  assert.equal(seeded, true, 'it is still the sample, and the banner says so');
+  assert.ok(data.holdings.some((h) => h.type === 'Commodity'), 'the new demo reaches the phone');
+  assert.equal(JSON.parse(kv.get(DATA_KEY)).demo, 2, 'and is stamped as current');
+});
+
+test('a ledger without the stamp is never replaced, however old', () => {
+  const kv = memoryStore();
+  const own = { ...demoData(), holdings: [] };
+  kv.set(DATA_KEY, JSON.stringify(toStored(own)));
+  const { data, seeded } = loadData(kv);
+  assert.equal(seeded, false, 'the user’s own ledger, not the sample');
+  assert.equal(data.holdings.length, 0, 'an empty investment list is left empty');
+});
+
+test('the demo carries a commodity, with the trade that opened it', () => {
+  // The seed is what a first install (and a refreshed sample) shows, so the new
+  // type has to be in it — not only in a fixture.
+  const d = demoData();
+  const commodities = d.holdings.filter((h) => h.type === 'Commodity');
+  assert.ok(commodities.length >= 2, 'more than one, in more than one currency');
+  assert.deepEqual([...new Set(commodities.map((h) => h.currency))].sort(), ['GBP', 'USD']);
+  for (const h of commodities) {
+    assert.ok(d.trades.some((t) => t.holdingId === h.id), `${h.symbol} has its opening trade`);
+  }
 });

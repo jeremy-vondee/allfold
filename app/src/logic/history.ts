@@ -42,7 +42,7 @@ export interface HistoryPoint {
 }
 
 /** The holding fields the series needs — not the whole `Holding`, so a test can
-    build one without an account, a kind or a pie weight. */
+    build one without an account, a type or a pie weight. */
 export interface HistoryHolding {
   symbol: string;
   qty: number;

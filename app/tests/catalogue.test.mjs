@@ -11,10 +11,10 @@ import assert from 'node:assert/strict';
 import { suggestInstruments } from '../src/logic/catalogue.ts';
 
 const CAT = [
-  { symbol: 'AAPL', name: 'Apple Inc.', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
-  { symbol: 'AMZN', name: 'Amazon.com Inc.', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ' },
-  { symbol: 'VUSA', name: 'Vanguard S&P 500 UCITS ETF', kind: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
-  { symbol: 'VOD', name: 'Vodafone Group plc', kind: 'Stock', currency: 'GBP', exchange: 'LSE' },
+  { symbol: 'AAPL', name: 'Apple Inc.', type: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
+  { symbol: 'AMZN', name: 'Amazon.com Inc.', type: 'Stock', currency: 'USD', exchange: 'NASDAQ' },
+  { symbol: 'VUSA', name: 'Vanguard S&P 500 UCITS ETF', type: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
+  { symbol: 'VOD', name: 'Vodafone Group plc', type: 'Stock', currency: 'GBP', exchange: 'LSE' },
 ];
 
 test('a blank query suggests nothing', () => {

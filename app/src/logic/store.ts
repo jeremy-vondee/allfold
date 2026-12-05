@@ -23,7 +23,7 @@
    `loadData` produces the domain shape, `saveData` consumes it. */
 
 import type {
-  Account, AccountType, Budget, Category, Goal, GoalContribution, Holding, HoldingKind, Invoice, InvoiceDetails,
+  Account, AccountType, Budget, Category, Goal, GoalContribution, Holding, HoldingType, Invoice, InvoiceDetails,
   InvoiceDirection, Planned, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
@@ -69,7 +69,7 @@ interface StoredAccount {
 interface StoredHolding {
   id: string;
   accountId: string;
-  kind: HoldingKind;
+  type: HoldingType;
   symbol: string;
   name: string;
   qty: number;
@@ -87,10 +87,10 @@ interface StoredHolding {
       even split, so a blob written before pies existed loads unchanged. */
   targetWeight?: number;
   /** Optional: the terms of a fixed deposit or treasury bill. Absent on every
-      other kind, so a blob written before these existed loads unchanged. */
+      other type, so a blob written before these existed loads unchanged. */
   term?: StoredTerm;
   /** Optional: the annual rate a fund or money-market line pays, in percent.
-      Absent on everything that is not an income kind. */
+      Absent on everything that is not an income type. */
   rate?: number;
   /** How that rate is quoted — AER, gross, and so on. A plain string so a blob
       written before rate types existed loads unchanged. */
@@ -255,6 +255,12 @@ interface StoredGoalContribution {
 
 export interface StoredData {
   version: 1;
+  /** The revision of the *sample* ledger this blob holds. Written only when the
+      seed is, and dropped by every real save (`toStored` never writes it), so its
+      presence means "nothing the user typed is in here". `loadData` uses it to
+      hand an untouched demo the current one; a ledger without it is never
+      touched, however old. */
+  demo?: number;
   /** Which catalogue the categories were seeded from. A blob written before
       this field existed is treated as version 0 and topped up on load, so a
       release that adds categories reaches an existing install instead of
@@ -313,7 +319,7 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const ACCOUNT_TYPES: readonly AccountType[] = [
   'Bank', 'Cash', 'Credit card', 'Savings', 'Investment', 'Crypto', 'Loan', 'Asset', 'Other',
 ];
-const HOLDING_KINDS: readonly HoldingKind[] = [
+const HOLDING_TYPES: readonly HoldingType[] = [
   'Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Commodity', 'Fixed deposit', 'Treasury bill',
 ];
 
@@ -359,7 +365,7 @@ const okDividendReminder = (v: unknown): boolean => {
 const okHolding = (v: unknown): boolean => {
   const h = v as StoredHolding;
   return (
-    !!h && isStr(h.id) && isStr(h.accountId) && HOLDING_KINDS.includes(h.kind) &&
+    !!h && isStr(h.id) && isStr(h.accountId) && HOLDING_TYPES.includes(h.type) &&
     isStr(h.symbol) && isNum(h.qty) && isNum(h.avgMinor) && isNum(h.priceMinor) &&
     isKnownCurrency(h.currency) &&
     (h.term === undefined || okTerm(h.term)) &&
@@ -483,6 +489,16 @@ const okTransfer = (v: unknown): boolean => {
     ledger and round-trips as one. Treating the two the same meant a user who
     deleted everything got the demo data back on the next load, because an empty
     ledger was indistinguishable from a broken one. */
+/** A holding saved before the field was renamed from `kind` to `type` carries
+    the old key. Read it, so a ledger written by an older build keeps its
+    positions instead of loading as an investment-free wallet. */
+const withType = (v: unknown): unknown => {
+  const h = v as { type?: unknown; kind?: unknown };
+  return h && typeof h === 'object' && h.type === undefined && typeof h.kind === 'string'
+    ? { ...h, type: h.kind }
+    : v;
+};
+
 export function parseStored(raw: unknown): StoredData | null {
   if (!raw || typeof raw !== 'object') return null;
   const d = raw as StoredData;
@@ -508,9 +524,13 @@ export function parseStored(raw: unknown): StoredData | null {
     // read as version 0 on every load, so the top-up would run forever and a
     // deleted category would come back each time.
     ...(typeof d.catalogueVersion === 'number' ? { catalogueVersion: d.catalogueVersion } : {}),
+    ...(typeof d.demo === 'number' ? { demo: d.demo } : {}),
     wallets,
     accounts: keep<StoredAccount>(d.accounts, okAccount),
-    holdings: keep<StoredHolding>(d.holdings, okHolding),
+    holdings: keep<StoredHolding>(
+      Array.isArray(d.holdings) ? d.holdings.map(withType) : d.holdings,
+      okHolding,
+    ),
     categories: keep<Category>(d.categories, (c) => {
       const x = c as Category;
       // `parentId` is optional, but when present it must be a string: a
@@ -663,7 +683,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       ...(a.excluded ? { excluded: true } : {}),
     })),
     holdings: data.holdings.map((h) => ({
-      id: h.id, accountId: h.accountId, kind: h.kind, symbol: h.symbol, name: h.name,
+      id: h.id, accountId: h.accountId, type: h.type, symbol: h.symbol, name: h.name,
       qty: h.qty, avgMinor: toMinor(h.avg, h.currency), priceMinor: toMinor(h.price, h.currency),
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
@@ -822,7 +842,7 @@ export function fromStored(s: StoredData): LoadedData {
     accounts,
     categories: s.categories,
     holdings: s.holdings.map((h) => ({
-      id: h.id, accountId: h.accountId, kind: h.kind, symbol: h.symbol, name: h.name,
+      id: h.id, accountId: h.accountId, type: h.type, symbol: h.symbol, name: h.name,
       qty: h.qty, avg: fromMinor(h.avgMinor, h.currency), price: fromMinor(h.priceMinor, h.currency),
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
@@ -995,6 +1015,12 @@ export function starterData(): LoadedData {
   };
 }
 
+/** The revision of the sample ledger. Bump it whenever `seedData()` changes, so
+    a phone still showing the untouched demo gets the new one rather than a
+    snapshot of an older demo. It can never replace real records: only a blob
+    written by the seed carries the stamp, and the first real save drops it. */
+export const DEMO_VERSION = 2;
+
 /** Load the dataset, and say where it came from.
 
     `seeded` means the sample data is on screen and has not been replaced. It is
@@ -1010,6 +1036,17 @@ export function loadData(
   // the user can reach on purpose, and re-seeding it would make their deletions
   // come back. Only a blob that is absent or unreadable seeds.
   if (parsed) {
+    // An untouched sample from an older build is replaced by the current one, so
+    // a new demo (a new commodity, a new example) reaches a phone that has only ever
+    // looked at the sample. The stamp is what makes that safe: a ledger the user
+    // has edited was written without it.
+    if (typeof parsed.demo === 'number' && parsed.demo < DEMO_VERSION) {
+      const fresh = seedData();
+      const migrated = singleCurrencyWallets(fresh.wallets, fresh.accounts, fallback);
+      const data = { ...fresh, wallets: migrated.wallets, accounts: migrated.accounts };
+      writeJson(store, DATA_KEY, { ...toStored(data), demo: DEMO_VERSION });
+      return { data, seeded: true, lost: false };
+    }
     const data = fromStored(parsed);
     // A blob written before wallets were single-currency is migrated in memory.
     // It is not written back here: loadData is called on every render pass that
@@ -1033,7 +1070,7 @@ export function loadData(
   const data = seedData();
   // Write the seed back, so the first run is persisted and the next load is a
   // real read. A failed write is not fatal — the session works from memory.
-  writeJson(store, DATA_KEY, toStored(data));
+  writeJson(store, DATA_KEY, { ...toStored(data), demo: DEMO_VERSION });
   // A blob that was *there* and would not parse means the user's ledger was lost
   // and the seed is standing in for it. That is different from a first run, and
   // the screen has to say so rather than quietly showing invented balances.

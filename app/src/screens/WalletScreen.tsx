@@ -20,13 +20,13 @@ import { AmountText } from './WalletsScreen';
 import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { accountValues, walletAllocationByKind, walletHasPie, walletValue, walletValueByCurrency } from '../logic/finance';
+import { accountValues, walletAllocationByType, walletHasPie, walletValue, walletValueByCurrency } from '../logic/finance';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
-/** Instrument-kind colours for a wallet's investment pie, matching the Invest
-    screen so a kind is the same colour wherever it appears. */
-const INVEST_KIND_COLORS: Record<string, string> = {
+/** Instrument-type colours for a wallet's investment pie, matching the Invest
+    screen so a type is the same colour wherever it appears. */
+const INVEST_TYPE_COLORS: Record<string, string> = {
   Stock: '#2f6bff', ETF: '#00c805', 'Mutual fund': '#7b5cff',
   'Money market': '#00b8d9', Crypto: '#f5a524', Bond: '#e5484d',
 };
@@ -64,7 +64,7 @@ export function WalletScreen({ id }: { id: string }) {
 
   // The donut, and the figure above it, must describe the same money — and that
   // money is `walletValue`, the same figure the Wallets tab shows for this
-  // wallet. An investment wallet's slices are its holdings by instrument kind
+  // wallet. An investment wallet's slices are its holdings by instrument type
   // (with a slice for any uninvested cash). A plain wallet's slices are its
   // accounts, but each is what the account is *worth* — cash plus holdings — not
   // its balance: a plain wallet may still hold an Investment account, and a
@@ -76,9 +76,9 @@ export function WalletScreen({ id }: { id: string }) {
   // currency — a different number of a different currency than the hero, in a
   // wallet that declares exactly one.
   const parts: Part[] = wallet.investment
-    ? walletAllocationByKind(data, id).map((a) => ({
+    ? walletAllocationByType(data, id).map((a) => ({
         ...a,
-        color: INVEST_KIND_COLORS[a.name] ?? (a.name === 'Cash' ? '#12a150' : '#98a2b3'),
+        color: INVEST_TYPE_COLORS[a.name] ?? (a.name === 'Cash' ? '#12a150' : '#98a2b3'),
       }))
     : list.filter((a) => !a.excluded).map((a, i) => ({
         name: a.name,

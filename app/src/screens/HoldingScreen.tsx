@@ -42,7 +42,7 @@ import {
   termLengthDays,
   type RolloverBasis,
 } from '../logic/mature';
-import { accruedInterest, dailyInterest, incomePlan, isIncomeKind, ytdInterest } from '../logic/interest';
+import { accruedInterest, dailyInterest, incomePlan, isIncomeType, ytdInterest } from '../logic/interest';
 import { holdingLabel, paysDividends, unitNoun } from '../logic/instrumentFields';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
@@ -76,7 +76,7 @@ export function HoldingScreen({ id }: { id: string }) {
   // happen, which is exactly the "the calculation for daily isn't showing"
   // complaint. Measured from the same plan the poster uses, so the two agree —
   // including the holding's trades, so money added later earns only from its date.
-  const plan = isIncomeKind(h.kind)
+  const plan = isIncomeType(h.type)
     ? incomePlan(h, `${data.today.getFullYear()}-01-01`, data.trades ?? [])
     : undefined;
   const accrued = plan ? accruedInterest(plan, ymd(data.today)) : 0;
@@ -312,12 +312,12 @@ export function HoldingScreen({ id }: { id: string }) {
           />
         ) : null}
         <Stat title="Average price paid" value={figure(h.avg, h.currency, ROW_ROOM)} />
-        <Stat title={unitNoun(h.kind)} value={String(h.qty)} />
+        <Stat title={unitNoun(h.type)} value={String(h.qty)} />
         <Stat title="Total cost" value={figure(cost, h.currency, ROW_ROOM)} />
         {/* The yield the saver was quoted, labelled with how it is quoted — AER,
             APY, gross and the rest — so the figure is not read as a different
-            kind of rate than the one the statement gave. */}
-        {isIncomeKind(h.kind) && h.rate !== undefined ? (
+            type of rate than the one the statement gave. */}
+        {isIncomeType(h.type) && h.rate !== undefined ? (
           <Stat title="Annual rate" sub={h.rateType ?? 'AER'} value={`${h.rate.toFixed(2)}%`} />
         ) : null}
         {/* What the quoted rate has actually earned since 1 January, the frame a
@@ -371,9 +371,9 @@ export function HoldingScreen({ id }: { id: string }) {
           plainly when it has none. The reminder is per event: a lead time on
           this card's own picker, not the one global setting planned payments
           use, because a dividend the user cares about and one they do not are
-          different events. Gated on `paysDividends`, not `kind === 'Stock'` — a
+          different events. Gated on `paysDividends`, not `type === 'Stock'` — a
           distributing ETF pays one too. */}
-      {paysDividends(h.kind) ? (
+      {paysDividends(h.type) ? (
         <>
           <SectionHead title="UPCOMING EVENTS" />
           <DividendCard holding={h} />
@@ -391,7 +391,7 @@ export function HoldingScreen({ id }: { id: string }) {
         {/* A fund or money-market line can carry a yield and a posting schedule,
             and this is the only screen that position appears on. Without this
             door the rate could be set once and never corrected. */}
-        {isIncomeKind(h.kind) ? (
+        {isIncomeType(h.type) ? (
           <View style={[s.actions, { marginTop: 12 }]}>
             <Button label="Edit income" variant="ghost" style={s.actionBtn} onPress={() => nav.push({ name: 'editHolding', id: h.id })} />
           </View>
@@ -495,7 +495,7 @@ export function HoldingScreen({ id }: { id: string }) {
 
 /** A fixed deposit or treasury bill, opened.
 
-    A different screen from a quoted position, because it is a different kind of
+    A different screen from a quoted position, because it is a different type of
     thing. There is no break-even price — nothing is bought or sold after the
     start — and no day change. What matters is what went in, what it is worth
     today as the interest accrues, and when it matures. */
@@ -521,7 +521,7 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <Text style={[s.label, { color: p.text2 }]}>
-          {holding.kind.toUpperCase()} · {holding.currency}
+          {holding.type.toUpperCase()} · {holding.currency}
         </Text>
         <Figure text={figure(value, holding.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
         <Text style={[s.pctline, { color: p.text2 }]}>

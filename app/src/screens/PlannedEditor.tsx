@@ -38,7 +38,7 @@ export function PlannedEditor({ id }: { id?: string }) {
   // case needs no change.
   const [payee, setPayee] = useState(existing?.payee ?? '');
   const [amount, setAmount] = useState(existing ? String(Math.abs(existing.amount)) : '');
-  const [kind, setKind] = useState<'Expense' | 'Income'>(
+  const [type, setType] = useState<'Expense' | 'Income'>(
     existing && existing.amount > 0 ? 'Income' : 'Expense',
   );
   const [currency, setCurrency] = useState<CurrencyCode>(existing?.currency ?? app.primaryCurrency);
@@ -49,7 +49,7 @@ export function PlannedEditor({ id }: { id?: string }) {
 
   const parsed = Math.abs(Number.parseFloat(amount.replace(/[^0-9.]/g, '')));
   const valid = Number.isFinite(parsed) && parsed > 0 && payee.trim().length > 0;
-  const signed = kind === 'Expense' ? -parsed : parsed;
+  const signed = type === 'Expense' ? -parsed : parsed;
 
   const save = () => {
     if (!valid) {
@@ -89,8 +89,8 @@ export function PlannedEditor({ id }: { id?: string }) {
             { value: 'Expense', label: 'Expense' },
             { value: 'Income', label: 'Income' },
           ]}
-          value={kind}
-          onChange={setKind}
+          value={type}
+          onChange={setType}
         />
       </Field>
 
@@ -98,7 +98,7 @@ export function PlannedEditor({ id }: { id?: string }) {
         <TextField
           value={payee}
           onChangeText={setPayee}
-          placeholder={kind === 'Expense' ? 'e.g. Rent' : 'e.g. Salary'}
+          placeholder={type === 'Expense' ? 'e.g. Rent' : 'e.g. Salary'}
           autoFocus={!existing}
           invalid={Boolean(errorFor(error, 'name'))}
         />
@@ -149,7 +149,7 @@ export function PlannedEditor({ id }: { id?: string }) {
       </Field>
 
       <Text style={[s.hint, { color: p.text2 }]}>
-        {kind === 'Expense'
+        {type === 'Expense'
           ? 'Recorded as money leaving, so the forecast subtracts it.'
           : 'Recorded as money arriving, so the forecast adds it.'}
       </Text>

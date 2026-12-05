@@ -89,13 +89,14 @@ export function Hero({ children, style }: { children: React.ReactNode; style?: V
 export function HeroAmount({
   text,
   size = type.hero,
-  kind,
+  tone,
 }: {
   text: string;
   size?: number;
-  kind?: 'pos' | 'neg';
+  /** The figure's meaning, not the typography scale: a gain or a loss. */
+  tone?: 'pos' | 'neg';
 }) {
-  const color = kind === 'pos' ? HERO_POS : kind === 'neg' ? HERO_NEG : HERO_INK;
+  const color = tone === 'pos' ? HERO_POS : tone === 'neg' ? HERO_NEG : HERO_INK;
   // A hero amount is always a figure, so it hides itself rather than making
   // every caller remember to.
   return <Figure text={text} style={[s.heroBig, { fontSize: size, color }]} />;
@@ -109,10 +110,10 @@ export function HeroLabel({ children, small }: { children: React.ReactNode; smal
 export function HeroRow({ cells }: { cells: [string, string, 'pos' | 'neg' | undefined][] }) {
   return (
     <View style={s.heroRow}>
-      {cells.map(([label, value, kind], i) => (
+      {cells.map(([label, value, tone], i) => (
         <View key={i} style={s.heroCell}>
           <Text style={s.heroCellLabel}>{label}</Text>
-          <HeroAmount text={value} size={type.body} kind={kind} />
+          <HeroAmount text={value} size={type.body} tone={tone} />
         </View>
       ))}
     </View>

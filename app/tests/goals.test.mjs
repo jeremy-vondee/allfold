@@ -214,7 +214,7 @@ test('a missed month raises one notice, keyed to that month', () => {
     { budgetAlerts: false, plannedAlerts: false, goalAlerts: true, leadTime: '1 day before' },
     TODAY,
   );
-  const goalNotice = notices.find((n) => n.kind === 'goal');
+  const goalNotice = notices.find((n) => n.type === 'goal');
   assert.ok(goalNotice, 'a goal notice is raised');
   assert.equal(goalNotice.key, 'goal:g1:missed:2026-10');
 });
@@ -248,7 +248,7 @@ test('goal alerts are silent when the user has switched them off', () => {
     { budgetAlerts: false, plannedAlerts: false, goalAlerts: false, leadTime: '1 day before' },
     TODAY,
   );
-  assert.equal(notices.filter((n) => n.kind === 'goal').length, 0);
+  assert.equal(notices.filter((n) => n.type === 'goal').length, 0);
 });
 
 /* ---------------- mutations ---------------- */

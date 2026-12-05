@@ -76,7 +76,7 @@ function CreatePie({ onClose }: { onClose: () => void }) {
       note: template.note,
       currency,
       slices: template.slices.map((s) => ({
-        kind: s.kind,
+        type: s.type,
         symbol: s.symbol,
         name: s.name,
         currency: s.currency,

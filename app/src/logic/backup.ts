@@ -38,7 +38,14 @@ import {
 } from './vault.ts';
 
 /** The envelope's marker, so a random JSON file is not mistaken for a backup. */
-export const BACKUP_KIND = 'allfold-backup';
+export const BACKUP_TYPE = 'allfold-backup';
+
+/** The envelope's discriminator, from a file that may predate the rename of the
+    key from `kind` to `type`. Every backup already on a user's disk carries the
+    old key, so reading only the new one would refuse every one of them. */
+function envelopeType(env: { type?: unknown; kind?: unknown }): unknown {
+  return env.type ?? env.kind;
+}
 
 /** A plain backup: JSON, unencrypted. */
 export const BACKUP_FORMAT = 1;
@@ -59,7 +66,7 @@ export const MAX_BACKUP_CHARS = 64 * 1024 * 1024;
 
 export interface BackupEnvelope {
   app: 'Allfold';
-  kind: typeof BACKUP_KIND;
+  type: typeof BACKUP_TYPE;
   format: number;
   /** When the file was written, ISO-8601. Informational — the data carries its
       own dates, and nothing reads this to decide anything. */
@@ -72,7 +79,7 @@ export interface BackupEnvelope {
     key itself. */
 export interface EncryptedBackupEnvelope {
   app: 'Allfold';
-  kind: typeof BACKUP_KIND;
+  type: typeof BACKUP_TYPE;
   format: typeof BACKUP_FORMAT_ENCRYPTED;
   savedAt: string;
   vault: VaultRecord;
@@ -118,7 +125,7 @@ export function backupCounts(data: BackupSource): BackupCounts {
 export function buildBackup(data: BackupSource, savedAt: Date = new Date()): string {
   const envelope: BackupEnvelope = {
     app: 'Allfold',
-    kind: BACKUP_KIND,
+    type: BACKUP_TYPE,
     format: BACKUP_FORMAT,
     savedAt: savedAt.toISOString(),
     data: toStored(data),
@@ -150,8 +157,8 @@ export function readBackup(text: string): ReadBackupResult {
   if (!raw || typeof raw !== 'object') {
     return { ok: false, error: 'That file is not an Allfold backup.' };
   }
-  const env = raw as Partial<BackupEnvelope>;
-  if (env.kind !== BACKUP_KIND) {
+  const env = raw as Partial<BackupEnvelope> & { kind?: unknown };
+  if (envelopeType(env) !== BACKUP_TYPE) {
     return { ok: false, error: 'That file is not an Allfold backup. To import transactions from another app, use Import.' };
   }
   if (env.format !== BACKUP_FORMAT) {
@@ -203,7 +210,7 @@ export async function buildEncryptedBackup(
   const sealed = await encrypt(dataKey, new TextEncoder().encode(plain), backupAad(at));
   const envelope: EncryptedBackupEnvelope = {
     app: 'Allfold',
-    kind: BACKUP_KIND,
+    type: BACKUP_TYPE,
     format: BACKUP_FORMAT_ENCRYPTED,
     savedAt: at,
     vault,
@@ -217,32 +224,32 @@ export async function buildEncryptedBackup(
     Restore has to know whether to prompt for a passphrase, so this reads only the
     envelope and never decrypts. A file that is not a backup at all is reported as
     such here rather than after a 2-second key derivation. */
-export type BackupKind =
-  | { kind: 'plain'; savedAt: string }
-  | { kind: 'encrypted'; savedAt: string }
-  | { kind: 'invalid'; error: string };
+export type BackupType =
+  | { type: 'plain'; savedAt: string }
+  | { type: 'encrypted'; savedAt: string }
+  | { type: 'invalid'; error: string };
 
-export function inspectBackup(text: string): BackupKind {
+export function inspectBackup(text: string): BackupType {
   if (text.length > MAX_BACKUP_CHARS) {
-    return { kind: 'invalid', error: 'That file is too large to be an Allfold backup.' };
+    return { type: 'invalid', error: 'That file is too large to be an Allfold backup.' };
   }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return { kind: 'invalid', error: 'That file is not readable as JSON.' };
+    return { type: 'invalid', error: 'That file is not readable as JSON.' };
   }
   if (!raw || typeof raw !== 'object') {
-    return { kind: 'invalid', error: 'That file is not an Allfold backup.' };
+    return { type: 'invalid', error: 'That file is not an Allfold backup.' };
   }
-  const env = raw as Partial<EncryptedBackupEnvelope>;
-  if (env.kind !== BACKUP_KIND) {
-    return { kind: 'invalid', error: 'That file is not an Allfold backup. To import transactions from another app, use Import.' };
+  const env = raw as Partial<EncryptedBackupEnvelope> & { kind?: unknown };
+  if (envelopeType(env) !== BACKUP_TYPE) {
+    return { type: 'invalid', error: 'That file is not an Allfold backup. To import transactions from another app, use Import.' };
   }
   const savedAt = typeof env.savedAt === 'string' ? env.savedAt : '';
-  if (env.format === BACKUP_FORMAT_ENCRYPTED) return { kind: 'encrypted', savedAt };
-  if (env.format === BACKUP_FORMAT) return { kind: 'plain', savedAt };
-  return { kind: 'invalid', error: 'That backup was written by a different version of Allfold, which this build cannot read.' };
+  if (env.format === BACKUP_FORMAT_ENCRYPTED) return { type: 'encrypted', savedAt };
+  if (env.format === BACKUP_FORMAT) return { type: 'plain', savedAt };
+  return { type: 'invalid', error: 'That backup was written by a different version of Allfold, which this build cannot read.' };
 }
 
 /** Read an encrypted backup. Async because the key derivation is.
@@ -256,9 +263,9 @@ export async function readEncryptedBackup(
   text: string,
   passphrase: string,
 ): Promise<ReadBackupResult> {
-  const kind = inspectBackup(text);
-  if (kind.kind === 'invalid') return { ok: false, error: kind.error };
-  if (kind.kind === 'plain') {
+  const type = inspectBackup(text);
+  if (type.type === 'invalid') return { ok: false, error: type.error };
+  if (type.type === 'plain') {
     return { ok: false, error: 'That backup is not encrypted, so it needs no passphrase.' };
   }
   const env = JSON.parse(text) as EncryptedBackupEnvelope;
@@ -275,9 +282,9 @@ export async function readEncryptedBackup(
 
   let plain: string;
   try {
-    // `kind.savedAt` is the inspected string, so a non-string `savedAt` cannot
+    // `type.savedAt` is the inspected string, so a non-string `savedAt` cannot
     // reach the AAD as `"undefined"` and quietly change what is authenticated.
-    const bytes = await decrypt(dataKey, fromBase64(env.ciphertext), backupAad(kind.savedAt));
+    const bytes = await decrypt(dataKey, fromBase64(env.ciphertext), backupAad(type.savedAt));
     plain = new TextDecoder().decode(bytes);
   } catch {
     // The key was right but the bytes were altered — or the file is damaged.

@@ -25,7 +25,7 @@
 
 import type { Term } from '../types.ts';
 import { daysBetween } from './term.ts';
-import { kindTitleCase } from './instrumentFields.ts';
+import { typeTitleCase } from './instrumentFields.ts';
 
 /** Which money a rollover carries into the new term.
 
@@ -133,12 +133,12 @@ export function addDaysIso(iso: string, days: number): string {
 
     "Day" stays singular however large the count: it is a compound modifier
     ("a 91 day fixed deposit"), the same shape as "a five year plan", and
-    "91 days fixed deposit" reads as two facts rather than one name. The kind is
+    "91 days fixed deposit" reads as two facts rather than one name. The type is
     lower-cased inside the name and left alone when it is an acronym, so a
     treasury bill reads naturally and an abbreviation is not mangled. */
-export function termDaysName(kind: string, days: number): string {
+export function termDaysName(type: string, days: number): string {
   const n = Math.max(1, Math.round(days));
-  return `${n} day ${kindTitleCase(kind)}`;
+  return `${n} day ${typeTitleCase(type)}`;
 }
 
 /** The length of a term in days, or undefined when its dates cannot say. Used

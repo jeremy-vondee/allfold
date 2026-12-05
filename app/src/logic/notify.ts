@@ -6,7 +6,7 @@
    announced — is the caller's job, in `ui/notify.ts`. Splitting it this way lets
    the rules be tested without a browser, the same split the import logic uses.
 
-   Three kinds of notice:
+   Three types of notice:
 
      - a budget that has turned **amber** (near its limit) or **red** (past it),
      - an **upcoming planned payment**, once it falls inside the user's lead time,
@@ -102,10 +102,10 @@ export function duePlanned(data: FinanceData, lead: LeadTime, now: Date): Planne
     and body are what the user reads. */
 export interface Notice {
   key: string;
-  kind: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity';
+  type: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity';
   title: string;
   body: string;
-  /** Where tapping it should land, as `kind:id` — see `noticeRoute.ts`. Carried
+  /** Where tapping it should land, as `type:id` — see `noticeRoute.ts`. Carried
       on the notice rather than derived from the title, which names a category
       two budgets can share. */
   route: string;
@@ -175,7 +175,7 @@ export function dueDividend(input: DividendNotifyInput, now: Date): Notice | und
   if (nowMs < at - leadMs(reminder.lead) || nowMs >= at + MS_PER_DAY) return undefined;
   const state = nowMs < at ? 'upcoming' : 'today';
   return {
-    kind: 'dividend',
+    type: 'dividend',
     key: `dividend:${input.holdingId}:${dividend.exDate}:${state}`,
     title: `${input.name} goes ex-dividend ${describeExDividend(dividend.exDate, now)}`,
     route: noticeRoute('holding', input.holdingId),
@@ -204,7 +204,7 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
   const missed = missedMonth(goal, contributions, now);
   if (missed) {
     out.push({
-      kind: 'goal',
+      type: 'goal',
       key: `goal:${goal.id}:missed:${missed}`,
       title: `You have not added to ${goal.name} yet`,
       route: noticeRoute('goal', goal.id),
@@ -218,7 +218,7 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
   if (daysUntil(goal.due, now) <= 0) {
     const left = goal.target - savedFor(contributions, goal.id);
     out.push({
-      kind: 'goal',
+      type: 'goal',
       key: `goal:${goal.id}:due:${goal.due}`,
       title: `${goal.name} is due`,
       route: noticeRoute('goal', goal.id),
@@ -248,7 +248,7 @@ function shortDate(date: string): string {
     The web copy cannot use it — a browser has no scheduler without a server — so
     there it is simply not called.
 
-    Only the dated kinds are here: a planned payment, a term's maturity and a
+    Only the dated types are here: a planned payment, a term's maturity and a
     dividend's ex-date. A budget turning amber and a month going unfunded are
     facts the app *observes*, not dates, so there is nothing to schedule and they
     keep arriving while the app is open.
@@ -289,7 +289,7 @@ export function scheduledFor(
       const at = parseYmd(p.next).getTime() - leadMs(settings.leadTime);
       if (at <= nowMs) continue;
       out.push({
-        kind: 'planned',
+        type: 'planned',
         key: `planned:${p.id}:${p.next}`,
         at,
         title: `${p.payee} is due ${shortDate(p.next)}`,
@@ -303,7 +303,7 @@ export function scheduledFor(
       const at = parseYmd(term.maturity).getTime() - leadMs(settings.leadTime);
       if (at <= nowMs) continue;
       out.push({
-        kind: 'maturity',
+        type: 'maturity',
         key: `maturity:${h.id}:${term.maturity}`,
         at,
         title: `${h.name} matures ${shortDate(term.maturity)}`,
@@ -321,7 +321,7 @@ export function scheduledFor(
     const at = parseYmd(dividend.exDate).getTime() - leadMs(reminder.lead);
     if (at <= nowMs) continue;
     out.push({
-      kind: 'dividend',
+      type: 'dividend',
       key: `dividend:${input.holdingId}:${dividend.exDate}:upcoming`,
       at,
       title: `${input.name} goes ex-dividend ${shortDate(dividend.exDate)}`,
@@ -359,7 +359,7 @@ export function noticesFor(
       // spent, against what, the money left or over, and the share used. The
       // amount alone was a figure with no scale beside it.
       out.push({
-        kind: 'budget',
+        type: 'budget',
         key: `budget:${b.id}:${state}`,
         title: state === 'red' ? `${name} is over budget` : `${name} is nearing its limit`,
         route: noticeRoute('budget', b.id),
@@ -374,7 +374,7 @@ export function noticesFor(
   if (settings.plannedAlerts) {
     for (const p of duePlanned(data, settings.leadTime, now)) {
       out.push({
-        kind: 'planned',
+        type: 'planned',
         key: `planned:${p.id}:${p.next}`,
         title: `${p.payee} ${describeDue(p.next, now)}`,
         route: noticeRoute('planned', p.id),
@@ -392,7 +392,7 @@ export function noticesFor(
       if (!h.term || !termIsDue(h.term, ymd(now))) continue;
       const gain = termInterest(h.term);
       out.push({
-        kind: 'maturity',
+        type: 'maturity',
         key: `maturity:${h.id}:${h.term.maturity}`,
         title: `${h.name} has matured`,
         route: noticeRoute('holding', h.id),

@@ -153,13 +153,13 @@ export function BackupScreen() {
       // Only the envelope is read here, so an encrypted file is recognised before
       // asking for a passphrase, and a file that is not a backup is refused
       // without a pointless 2-second derivation first.
-      const kind = inspectBackup(text);
-      if (kind.kind === 'invalid') {
-        setError(kind.error);
+      const type = inspectBackup(text);
+      if (type.type === 'invalid') {
+        setError(type.error);
         return;
       }
-      if (kind.kind === 'encrypted') {
-        setLocked({ name, text, savedAt: kind.savedAt });
+      if (type.type === 'encrypted') {
+        setLocked({ name, text, savedAt: type.savedAt });
         return;
       }
       const result = readBackup(text);

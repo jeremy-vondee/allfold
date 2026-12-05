@@ -21,7 +21,7 @@ import {
   accountValue,
   accountValues,
   activeCurrencies,
-  allocationByKind,
+  allocationByType,
   allocationBySector,
   categoryById,
   chosenCurrencies,
@@ -36,7 +36,7 @@ import {
   holdingPrice,
   holdingValue,
   holdingValueInDisplay,
-  holdingsByKind,
+  holdingsByType,
   holdingsOf,
   investPrerequisite,
   invoiceDirection,
@@ -63,7 +63,7 @@ import {
   totalsByCurrency,
   transferDestination,
   txInRange,
-  walletAllocationByKind,
+  walletAllocationByType,
   walletHasPie,
   walletTotal,
   walletValue,
@@ -240,8 +240,8 @@ test('an investment wallet\'s slices sum to the same money its hero shows', () =
   // The wallet now holds a second currency (a USD account beside the GBP one),
   // so the cash side is converted per account — a balance is a fact of its own
   // currency and cannot be added to another at par. That is the same conversion
-  // `walletAllocationByKind` and `walletTotal` do, so the arcs still close.
-  const parts = walletAllocationByKind(data, 'w_invest');
+  // `walletAllocationByType` and `walletTotal` do, so the arcs still close.
+  const parts = walletAllocationByType(data, 'w_invest');
   const sliceSum = parts.reduce((s, pt) => s + pt.value, 0);
   const wallet = data.wallets.find((w) => w.id === 'w_invest');
   const cash = data.accounts
@@ -273,7 +273,7 @@ test('an investment wallet may hold accounts in more than one currency', () => {
 });
 
 test('an investment wallet shows only its own holdings, not the whole portfolio', () => {
-  const parts = walletAllocationByKind(data, 'w_invest');
+  const parts = walletAllocationByType(data, 'w_invest');
   const sum = parts.reduce((s, pt) => s + pt.value, 0);
   assert.notEqual(sum, portfolioValue(data), 'the wallet pie is not the app-wide portfolio');
 });
@@ -284,7 +284,7 @@ test('a pie\'s slices are the wallet\'s stocks and nothing else', () => {
   // The rule the feature rests on: the target mix is a mix of *equities*.
   // An ETF or a crypto position in the same wallet is an investment, but it is
   // not a slice — a target weight on it would say something the user did not
-  // mean. The wallet's own donut still counts every kind; that chart answers a
+  // mean. The wallet's own donut still counts every type; that chart answers a
   // different question ("what is this wallet made of").
   const slices = pieSlicesForWallet(data, 'w_invest');
   const stocks = stockHoldingsForWallet(data, 'w_invest');
@@ -294,23 +294,23 @@ test('a pie\'s slices are the wallet\'s stocks and nothing else', () => {
     stocks.map((h) => h.id).sort(),
     'the slices are exactly the stocks, in some order',
   );
-  assert.ok(stocks.every((h) => h.kind === 'Stock'));
+  assert.ok(stocks.every((h) => h.type === 'Stock'));
 });
 
 test('a pie ignores a wallet\'s ETFs, funds, money market and crypto', () => {
   const sliceIds = new Set(pieSlicesForWallet(data, 'w_invest').map((sl) => sl.holdingId));
   const nonStock = data.holdings.filter(
-    (h) => h.kind !== 'Stock' && data.accounts.some((a) => a.id === h.accountId && a.walletId === 'w_invest'),
+    (h) => h.type !== 'Stock' && data.accounts.some((a) => a.id === h.accountId && a.walletId === 'w_invest'),
   );
   assert.ok(nonStock.length > 0, 'the demo needs non-stock investments in the pie wallet');
   for (const h of nonStock) {
-    assert.ok(!sliceIds.has(h.id), `${h.symbol} (${h.kind}) must not be a slice`);
+    assert.ok(!sliceIds.has(h.id), `${h.symbol} (${h.type}) must not be a slice`);
   }
 });
 
 test('the pie\'s slice values sum to the stocks\' value, not the wallet\'s', () => {
   // The pie is the equities. Its total is the equities' value, and the wallet's
-  // own total is larger than that by the other kinds it holds — the two figures
+  // own total is larger than that by the other types it holds — the two figures
   // describe different money and must not be conflated.
   const slices = pieSlicesForWallet(data, 'w_invest');
   const sliceSum = slices.reduce((s, sl) => s + sl.value, 0);
@@ -446,7 +446,7 @@ test('a plain wallet holding an investment account is worth cash plus holdings',
     ],
     holdings: [
       ...base.holdings,
-      { id: 'h_test', accountId: 'a_isa', symbol: 'VUSA', name: 'VUSA', kind: 'Stock', currency: 'GBP', qty: 10, avg: 80, price: 90 },
+      { id: 'h_test', accountId: 'a_isa', symbol: 'VUSA', name: 'VUSA', type: 'Stock', currency: 'GBP', qty: 10, avg: 80, price: 90 },
     ],
   };
   const value = walletValue(withAcct, wallet);
@@ -531,7 +531,7 @@ test('the demo holds investments in more than one currency', () => {
   const currencies = new Set(held.map((h) => h.currency));
   assert.ok(currencies.size >= 2, `the investment wallet holds only ${[...currencies].join(', ')}`);
   assert.ok(
-    held.some((h) => h.kind !== 'Stock'),
+    held.some((h) => h.type !== 'Stock'),
     'and it holds something other than stocks, in the wallet beside the pie',
   );
 });
@@ -630,8 +630,8 @@ test('the allocation pie converts every slice into the display currency', () => 
   // display currency set to USD the pie must change, because the USD holding is
   // no longer converted.
   const colors = { Stock: '#1', ETF: '#2', Fund: '#3', 'Money market': '#4', Crypto: '#5' };
-  const inGbp = allocationByKind({ ...data, displayCurrency: 'GBP' }, colors);
-  const inUsd = allocationByKind({ ...data, displayCurrency: 'USD' }, colors);
+  const inGbp = allocationByType({ ...data, displayCurrency: 'GBP' }, colors);
+  const inUsd = allocationByType({ ...data, displayCurrency: 'USD' }, colors);
   const total = (rows) => rows.reduce((s, r) => s + r.value, 0);
   assert.ok(total(inGbp) > 0);
   assert.notEqual(total(inGbp), total(inUsd));
@@ -639,11 +639,11 @@ test('the allocation pie converts every slice into the display currency', () => 
   assert.ok(Math.abs(total(inGbp) - portfolioValue({ ...data, displayCurrency: 'GBP' })) < 1e-6);
 });
 
-test('allocation by kind groups and sorts largest first', () => {
+test('allocation by type groups and sorts largest first', () => {
   const colors = { Stock: '#1', ETF: '#2', Fund: '#3', 'Money market': '#4', Crypto: '#5' };
-  const rows = allocationByKind(data, colors);
+  const rows = allocationByType(data, colors);
   const names = rows.map((r) => r.name);
-  assert.equal(new Set(names).size, names.length, 'each kind once');
+  assert.equal(new Set(names).size, names.length, 'each type once');
   for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].value >= rows[i].value);
   // Every holding is represented: the slice values sum to the portfolio.
   assert.ok(Math.abs(rows.reduce((s, r) => s + r.value, 0) - portfolioValue(data)) < 1e-6);
@@ -671,7 +671,7 @@ test('a holding with no sector lands under Unclassified, not dropped', () => {
   const withUnclassified = {
     ...data,
     holdings: [...data.holdings, {
-      id: 'h_manual', accountId: 'a_stocks', kind: 'Stock', symbol: 'PRIVATE',
+      id: 'h_manual', accountId: 'a_stocks', type: 'Stock', symbol: 'PRIVATE',
       name: 'Unlisted Co', qty: 10, avg: 100, price: 100, currency: 'GBP',
     }],
   };
@@ -1060,7 +1060,7 @@ test('performanceSeries values a holding with no trades at its current position 
   // A hand-entered holding has no recorded history. It is not dropped and it is
   // not given a fake shape: it is counted at its current value on every point.
   const handEntered = {
-    id: 'h_hand', accountId: data.accounts[0].id, kind: 'Stock', symbol: 'FOO',
+    id: 'h_hand', accountId: data.accounts[0].id, type: 'Stock', symbol: 'FOO',
     name: 'Hand entered', qty: 10, avg: 5, price: 8, currency: 'GBP',
   };
   const series = performanceSeries({ ...data, holdings: [...data.holdings, handEntered] }, [handEntered]);
@@ -1081,7 +1081,7 @@ test('a top-up does not rewrite the cost of the points before it', () => {
   // point — a purchase that had earned nothing would suddenly show a loss. The
   // past must stay fixed when money is added later.
   const fund = {
-    id: 'h_top', accountId: data.accounts[0].id, kind: 'Fund', symbol: 'TOP',
+    id: 'h_top', accountId: data.accounts[0].id, type: 'Fund', symbol: 'TOP',
     name: 'Topped fund', qty: 10, avg: 100, price: 110, currency: 'GBP',
   };
   const opening = {
@@ -1131,7 +1131,7 @@ test('a withdrawal lowers the cost from its own day, leaving earlier points alon
     qty: 8, price: 120, currency: 'GBP', fee: 0, fxRate: 1, cash: 960,
   };
   const fund = {
-    id: 'h_sell', accountId: data.accounts[0].id, kind: 'Fund', symbol: 'SEL',
+    id: 'h_sell', accountId: data.accounts[0].id, type: 'Fund', symbol: 'SEL',
     name: 'Part-sold fund', qty: 12, avg: 150, price: 120, currency: 'GBP',
   };
   const d = { ...data, holdings: [...data.holdings, fund], trades: [sold, secondBuy, opening, ...(data.trades ?? [])] };
@@ -1150,7 +1150,7 @@ test('a hand-added holding keeps its whole position before a later trade', () =>
   // trades do not explain is held from the start; the months before a top-up must
   // not show a position the user never had as empty.
   const fund = {
-    id: 'h_hand2', accountId: data.accounts[0].id, kind: 'Fund', symbol: 'HAN',
+    id: 'h_hand2', accountId: data.accounts[0].id, type: 'Fund', symbol: 'HAN',
     name: 'Hand then topped', qty: 15, avg: 100, price: 100, currency: 'GBP',
   };
   const topUp = {
@@ -1170,17 +1170,17 @@ function toppedHolding(d, id) {
 }
 
 
-/* ---------------- holdings grouped by kind ---------------- */
+/* ---------------- holdings grouped by type ---------------- */
 
-test('holdingsByKind groups by kind, largest group first, with no empty group', () => {
-  const groups = holdingsByKind(data);
+test('holdingsByType groups by type, largest group first, with no empty group', () => {
+  const groups = holdingsByType(data);
   // Every holding appears exactly once, so nothing is dropped or double-counted.
   const total = groups.reduce((n, g) => n + g.holdings.length, 0);
   assert.equal(total, data.holdings.length);
-  // Each group's holdings are all of the group's kind.
+  // Each group's holdings are all of the group's type.
   for (const g of groups) {
     assert.ok(g.holdings.length > 0, 'no empty group is listed');
-    assert.ok(g.holdings.every((h) => h.kind === g.kind), 'a group holds one kind only');
+    assert.ok(g.holdings.every((h) => h.type === g.type), 'a group holds one type only');
   }
   // Sorted by value, biggest first.
   const values = groups.map((g) => g.value);
@@ -1188,20 +1188,20 @@ test('holdingsByKind groups by kind, largest group first, with no empty group', 
   // The group's value is the sum of its holdings' display value.
   for (const g of groups) {
     const sum = g.holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0);
-    assert.ok(Math.abs(g.value - sum) < 1e-6, `${g.kind} total matches its rows`);
+    assert.ok(Math.abs(g.value - sum) < 1e-6, `${g.type} total matches its rows`);
   }
 });
 
 test('a fund is named "Mutual fund" in the donut and the list heading', () => {
-  // One map names a kind, so the picker and the chart cannot disagree — the
+  // One map names a type, so the picker and the chart cannot disagree — the
   // donut used to say "Fund" while the picker said "Mutual fund".
   const withFund = {
     ...data,
-    holdings: [{ id: 'h_f', accountId: data.accounts[0].id, kind: 'Fund', symbol: 'F', name: 'Fund', qty: 1, avg: 100, price: 100, currency: data.accounts[0].currency }],
+    holdings: [{ id: 'h_f', accountId: data.accounts[0].id, type: 'Fund', symbol: 'F', name: 'Fund', qty: 1, avg: 100, price: 100, currency: data.accounts[0].currency }],
   };
-  const slice = allocationByKind(withFund, {}).find((a) => a.name === 'Mutual fund');
+  const slice = allocationByType(withFund, {}).find((a) => a.name === 'Mutual fund');
   assert.ok(slice, 'the donut slice is named Mutual fund');
-  const group = holdingsByKind(withFund).find((g) => g.kind === 'Fund');
+  const group = holdingsByType(withFund).find((g) => g.type === 'Fund');
   assert.equal(group?.label, 'Mutual fund');
 });
 
@@ -1209,31 +1209,31 @@ test('excluding a holding does not move its group', () => {
   // The toggle used to change the figure the list was sorted by, so a group
   // jumped out from under the finger that tapped the row inside it. The order
   // reads every holding; only the heading figure reads the counted set.
-  const before = holdingsByKind(data).map((g) => g.kind);
-  const biggest = holdingsByKind(data)[0];
+  const before = holdingsByType(data).map((g) => g.type);
+  const biggest = holdingsByType(data)[0];
   const victim = biggest.holdings[0];
-  const after = holdingsByKind({
+  const after = holdingsByType({
     ...data,
     holdings: data.holdings.map((h) => (h.id === victim.id ? { ...h, excluded: true } : h)),
-  }).map((g) => g.kind);
+  }).map((g) => g.type);
   assert.deepEqual(after, before, 'the group order is unchanged by excluding a row');
 
   // And the heading figure does drop, so the count still tells the truth.
-  const counted = holdingsByKind({
+  const counted = holdingsByType({
     ...data,
     holdings: data.holdings.map((h) => (h.id === victim.id ? { ...h, excluded: true } : h)),
-  }).find((g) => g.kind === biggest.kind);
+  }).find((g) => g.type === biggest.type);
   assert.ok(counted.value < biggest.value, 'the counted total falls');
 });
 
-test('a kind with one holding is still its own group', () => {
+test('a type with one holding is still its own group', () => {
   const single = {
-    id: 'h_crypto', accountId: data.accounts[0].id, kind: 'Crypto', symbol: 'BTC',
+    id: 'h_crypto', accountId: data.accounts[0].id, type: 'Crypto', symbol: 'BTC',
     name: 'Bitcoin', qty: 1, avg: 100, price: 120, currency: 'GBP',
   };
-  const groups = holdingsByKind({ ...data, holdings: [single] });
+  const groups = holdingsByType({ ...data, holdings: [single] });
   assert.equal(groups.length, 1);
-  assert.equal(groups[0].kind, 'Crypto');
+  assert.equal(groups[0].type, 'Crypto');
   assert.equal(groups[0].holdings.length, 1);
 });
 
@@ -1351,10 +1351,10 @@ test('each direction is soonest-due first, overdue not separated out', () => {
 /* ------------------- closed terms are history, not positions ------------------- */
 
 test('an account splits its holdings into live and closed terms', () => {
-  const live = { id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'A', name: 'A', qty: 1, avg: 1, price: 1, currency: 'GBP' };
-  const redeemed = { ...live, id: 'h2', kind: 'Fixed deposit', term: { principal: 1, faceValue: 1, start: '2025-01-01', maturity: '2026-01-01', redeemed: '2026-01-01' } };
-  const rolled = { ...live, id: 'h3', kind: 'Fixed deposit', term: { principal: 1, faceValue: 1, start: '2025-01-01', maturity: '2026-01-01', rolledInto: 'h4' } };
-  const running = { ...live, id: 'h4', kind: 'Fixed deposit', term: { principal: 1, faceValue: 1, start: '2026-01-01', maturity: '2027-01-01' } };
+  const live = { id: 'h1', accountId: 'a1', type: 'Stock', symbol: 'A', name: 'A', qty: 1, avg: 1, price: 1, currency: 'GBP' };
+  const redeemed = { ...live, id: 'h2', type: 'Fixed deposit', term: { principal: 1, faceValue: 1, start: '2025-01-01', maturity: '2026-01-01', redeemed: '2026-01-01' } };
+  const rolled = { ...live, id: 'h3', type: 'Fixed deposit', term: { principal: 1, faceValue: 1, start: '2025-01-01', maturity: '2026-01-01', rolledInto: 'h4' } };
+  const running = { ...live, id: 'h4', type: 'Fixed deposit', term: { principal: 1, faceValue: 1, start: '2026-01-01', maturity: '2027-01-01' } };
 
   const { live: l, closed: c } = splitClosedHoldings([live, redeemed, rolled, running]);
   assert.deepEqual(l.map((h) => h.id), ['h1', 'h4'], 'a running term and a share are live');
@@ -1362,7 +1362,7 @@ test('an account splits its holdings into live and closed terms', () => {
 });
 
 test('a holding that is not a term is never closed', () => {
-  const share = { id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'A', name: 'A', qty: 1, avg: 1, price: 1, currency: 'GBP' };
+  const share = { id: 'h1', accountId: 'a1', type: 'Stock', symbol: 'A', name: 'A', qty: 1, avg: 1, price: 1, currency: 'GBP' };
   assert.deepEqual(splitClosedHoldings([share]).closed, [], 'a share has no term and cannot be closed');
 });
 

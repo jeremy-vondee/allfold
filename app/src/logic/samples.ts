@@ -16,7 +16,7 @@
 
    Nothing here is in the user's ledger. A sample is a file to look at — the user
    downloads it and imports it if they want, exactly like a file from their bank.
-   The backup sample is the one exception in kind: it is this app's *own* file, so
+   The backup sample is the one exception in type: it is this app's *own* file, so
    restoring it replaces the ledger, and the screen says so.
 
    Pure and DOM-free. The screen turns a sample into a download; the tests turn

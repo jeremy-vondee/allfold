@@ -89,7 +89,7 @@ export function transferFromAmount(
     exception to the rule that money.ts reads no ambient state.
 
     The rule exists so that *rates* are never read from a global — a stale rate
-    is a silently wrong number. This is different in kind: it is a display
+    is a silently wrong number. This is different in type: it is a display
     preference, it is the same value everywhere on screen, and the alternative is
     threading a boolean through roughly fifty call sites and every prop between
     them, which is how the setting ends up missed on one screen and not another.

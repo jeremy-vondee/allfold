@@ -19,16 +19,16 @@
    as an annual rate on the principal, and a treasury bill's yield is a discount
    rate. Compounding daily would invent a difference the product does not have. */
 
-import type { HoldingKind, Term } from '../types.ts';
+import type { HoldingType, Term } from '../types.ts';
 
-/** The kinds whose value accrues from terms rather than a quote. One list, so
-    storage, the mutation layer and the editor cannot disagree about which kinds
+/** The types whose value accrues from terms rather than a quote. One list, so
+    storage, the mutation layer and the editor cannot disagree about which types
     carry a `term`. */
-export const TERM_KINDS: readonly HoldingKind[] = ['Fixed deposit', 'Treasury bill'];
+export const TERM_TYPES: readonly HoldingType[] = ['Fixed deposit', 'Treasury bill'];
 
-/** True when a kind is a fixed-term investment rather than a quoted instrument. */
-export function isTermKind(kind: HoldingKind): boolean {
-  return TERM_KINDS.includes(kind);
+/** True when a type is a fixed-term investment rather than a quoted instrument. */
+export function isTermType(type: HoldingType): boolean {
+  return TERM_TYPES.includes(type);
 }
 
 const DAY_MS = 86_400_000;

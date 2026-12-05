@@ -501,7 +501,7 @@ export function FieldGroup({
     Free-text fields capitalise their first letter by default. The keyboard's own
     `autoCapitalize` does nothing in the web build, and a name or a payee typed
     in lower case looks wrong everywhere it is shown afterwards, so the letter is
-    raised here rather than left to the platform. Two kinds of field opt out: a
+    raised here rather than left to the platform. Two types of field opt out: a
     numeric one has no letters to raise, and one that passes `autoCapitalize`
     itself (a `YYYY-MM-DD` date, a `VUSA` symbol search) has said what it wants.
     Only the *first* letter is touched — the rest of the string is left exactly
@@ -544,7 +544,7 @@ export function TextField({
   // test was `caps ? ... : ...`, and `'none'` is a truthy string — so asking a
   // field NOT to capitalise still ran `capitalise` over it. That silently
   // altered every passphrase typed into one (the backup and the ledger lock
-  // both pass "none"), which is the worst kind of bug: the user's secret is
+  // both pass "none"), which is the worst type of bug: the user's secret is
   // changed without a word, and a field that does not match it fails to unlock.
   const caps = autoCapitalize ?? (keyboardType ? undefined : 'words');
   // Where the caret is, for a money field: the edit is computed against it, and

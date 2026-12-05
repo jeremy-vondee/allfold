@@ -27,7 +27,7 @@ import { useNav, type Tab } from '../state/nav';
 import { useSecureStore } from '../state/Security';
 import { autoUpdateOnLaunch } from './updates';
 import { useApp } from '../state/AppState';
-import type { AccountType, CurrencyCode, HoldingKind } from '../types';
+import type { AccountType, CurrencyCode, HoldingType } from '../types';
 import { WalletsScreen } from '../screens/WalletsScreen';
 import { InvestScreen } from '../screens/InvestScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
@@ -66,23 +66,23 @@ import { GoalScreen } from '../screens/GoalScreen';
     pre-fill (the wallet a new account goes in, the account a holding goes in).
     A third colon-separated part carries a currency, for an editor opened from a
     currency ledger rather than from a parent record: `new::GBP` is "a new thing
-    with no parent, in GBP". A fourth carries a kind, used by the Invest empty
+    with no parent, in GBP". A fourth carries a type, used by the Invest empty
     state to open a new account already typed as Investment: `new:::Investment`.
     A fifth carries a symbol, used by the add sheet's instrument picker to open
     the holding editor with that instrument already chosen: `new::::AAPL`.
     A sixth carries the off-market flag, `off`, used by the add sheet's "not
     listed" door to open the holding editor straight into the hand-entry fields
-    with the kind already set: `new:::::off`. */
-function editorTarget(id: string): { existing?: string; parent?: string; currency?: string; kind?: string; symbol?: string; offMarket?: boolean } {
+    with the type already set: `new:::::off`. */
+function editorTarget(id: string): { existing?: string; parent?: string; currency?: string; type?: string; symbol?: string; offMarket?: boolean } {
   if (id.startsWith('new:')) {
-    // Positional: `new:<parent>:<currency>:<kind>:<symbol>:<off>`. Every slot is
+    // Positional: `new:<parent>:<currency>:<type>:<symbol>:<off>`. Every slot is
     // optional and empty slots are empty strings, so a caller that needs only
     // the symbol still has to fill the ones before it.
-    const [, parent, currency, kind, symbol, off] = id.split(':');
+    const [, parent, currency, type, symbol, off] = id.split(':');
     return {
       parent: parent || undefined,
       currency: currency || undefined,
-      kind: kind || undefined,
+      type: type || undefined,
       symbol: symbol || undefined,
       offMarket: off === 'off' ? true : undefined,
     };
@@ -335,19 +335,19 @@ function renderModal(
 
 /** The editor sheets, each built from its route. */
 function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
-  const { existing, parent, currency, kind, symbol, offMarket } = editorTarget(route.id);
+  const { existing, parent, currency, type, symbol, offMarket } = editorTarget(route.id);
   switch (route.name) {
     case 'editWallet':
-      return <WalletEditor id={existing} kind={kind} currency={currency} />;
+      return <WalletEditor id={existing} type={type} currency={currency} />;
     case 'editAccount':
-      return <AccountEditor id={existing} walletId={parent} currency={currency} type={kind as AccountType | undefined} />;
+      return <AccountEditor id={existing} walletId={parent} currency={currency} type={type as AccountType | undefined} />;
     case 'editHolding':
       return (
         <HoldingEditor
           id={existing}
           accountId={parent}
           symbol={symbol}
-          kind={kind as HoldingKind | undefined}
+          type={type as HoldingType | undefined}
           offMarket={offMarket}
         />
       );
@@ -362,7 +362,7 @@ function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return existing ? (
         <TradeEditor tradeId={existing} />
       ) : (
-        <TradeEditor accountId={parent} holdingId={currency} side={kind as 'Buy' | 'Sell' | undefined} />
+        <TradeEditor accountId={parent} holdingId={currency} side={type as 'Buy' | 'Sell' | undefined} />
       );
     case 'editCategory':
       return <CategoryEditor id={existing} parentId={parent} />;

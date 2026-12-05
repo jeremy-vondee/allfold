@@ -174,7 +174,7 @@ export interface RebalanceMove {
 
     Deliberately a *suggestion*: this computes the trades and hands them to the
     screen, and nothing here touches the dataset. Rebalancing automatically is
-    the kind of feature where a bug spends real money, so the app shows the
+    the type of feature where a bug spends real money, so the app shows the
     moves and lets the user record them — the same way it shows a rate rather
     than acting on one.
 

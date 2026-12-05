@@ -1303,9 +1303,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         const text = new TextDecoder().decode(await downloadBackup({ token, id: file.id }));
         // Inspect before any passphrase work, exactly as the file path does: a
         // file that is not a backup is refused without a 2-second derivation.
-        const kind = inspectBackup(text);
-        if (kind.kind === 'invalid') return { ok: false, error: kind.error };
-        const read = kind.kind === 'encrypted'
+        const type = inspectBackup(text);
+        if (type.type === 'invalid') return { ok: false, error: type.error };
+        const read = type.type === 'encrypted'
           ? await readEncryptedBackup(text, passphrase)
           : readBackup(text);
         if (!read.ok) return { ok: false, error: read.error };

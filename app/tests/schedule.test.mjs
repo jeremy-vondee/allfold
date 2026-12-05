@@ -34,7 +34,7 @@ const payment = (next, over = {}) =>
   ({ id: 'p1', payee: 'Rent', amount: -1250, currency: 'GBP', cat: 'c_bills', next, freq: 'Monthly', ...over });
 
 const termHolding = (term, over = {}) => ({
-  id: 'h_dep', accountId: 'a1', kind: 'Fixed deposit', symbol: 'DEP', name: 'One year deposit',
+  id: 'h_dep', accountId: 'a1', type: 'Fixed deposit', symbol: 'DEP', name: 'One year deposit',
   qty: 1, avg: 10000, price: 10450, currency: 'GBP', term, ...over,
 });
 
@@ -43,7 +43,7 @@ const NOW = new Date(2026, 10, 6, 9, 0);
 test('a payment beyond its lead time is scheduled for the moment its lead starts', () => {
   const d = data({ planned: [payment('2026-11-20')] });
   const [n] = scheduledFor(d, settings(), NOW);
-  assert.equal(n.kind, 'planned');
+  assert.equal(n.type, 'planned');
   assert.equal(n.at, new Date(2026, 10, 19).getTime(), 'one day before, at midnight');
   assert.match(n.title, /Rent is due 20 Nov/, 'the date travels in the text, not "in 14 days"');
   assert.equal(n.key, 'planned:p1:2026-11-20');
@@ -75,7 +75,7 @@ test('turning planned reminders off schedules nothing', () => {
 test('a term that is still running gets a maturity reminder, a closed one does not', () => {
   const running = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2026-01-01', maturity: '2027-01-01' })] });
   const [n] = scheduledFor(running, settings(), NOW);
-  assert.equal(n.kind, 'maturity');
+  assert.equal(n.type, 'maturity');
   assert.equal(n.at, new Date(2026, 11, 31).getTime());
   assert.match(n.title, /matures 1 Jan/);
 
@@ -101,7 +101,7 @@ test('a dividend reminder is scheduled only for the event it was set for', () =>
   const input = (reminder) => [{ holdingId: 'h1', name: 'Vodafone', dividend, reminder }];
 
   const [n] = scheduledFor(data(), settings(), NOW, input({ exDate: '2026-11-20', lead: '1 week before' }));
-  assert.equal(n.kind, 'dividend');
+  assert.equal(n.type, 'dividend');
   assert.equal(n.at, new Date(2026, 10, 13).getTime());
   assert.equal(n.key, 'dividend:h1:2026-11-20:upcoming');
 

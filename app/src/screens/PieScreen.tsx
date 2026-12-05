@@ -15,7 +15,7 @@
 
    The rebalance list is **advisory**. Nothing on this screen trades; it computes
    the buys and sells and the user records them. Auto-executing trades is the
-   kind of feature where a bug spends real money, so the app shows the moves and
+   type of feature where a bug spends real money, so the app shows the moves and
    lets a person make them — the same way it shows a rate rather than acting on
    one. See `rebalanceMoves` in logic/pie.ts.
 

@@ -115,7 +115,7 @@ test('an amber budget produces one notice, naming the category', () => {
   const d = data({ budgets: [{ id: 'b1', cat: 'c_food', limit: 200, spent: 180 }], categories: [cat('c_food', 'Food')] });
   const n = noticesFor(d, settings(), new Date(2026, 10, 6));
   assert.equal(n.length, 1);
-  assert.equal(n[0].kind, 'budget');
+  assert.equal(n[0].type, 'budget');
   assert.equal(n[0].title, 'Food is nearing its limit');
 });
 
@@ -165,7 +165,7 @@ test('a budget that does not move keeps the same key, so it is announced once', 
   assert.equal(a[0].key, b[0].key);
 });
 
-test('the switches turn each kind off', () => {
+test('the switches turn each type off', () => {
   const d = data({
     budgets: [{ id: 'b1', cat: 'c_food', limit: 200, spent: 230 }],
     categories: [cat('c_food', 'Food')],
@@ -226,7 +226,7 @@ test('a reminder opens inside its lead window and closes once the day is past', 
   // A day before the ex-date, inside the window.
   const notice = dueDividend(input, new Date(2026, 10, 11, 9, 0));
   assert.ok(notice);
-  assert.equal(notice.kind, 'dividend');
+  assert.equal(notice.type, 'dividend');
   // Before the window opens, and after the ex-date's day has passed, silent.
   assert.equal(dueDividend(input, new Date(2026, 10, 9, 9, 0)), undefined);
   assert.equal(dueDividend(input, new Date(2026, 10, 13, 9, 0)), undefined);
@@ -262,7 +262,7 @@ test('noticesFor keeps its old behaviour for a three-argument call', () => {
   const d = data({ budgets: [{ id: 'b1', cat: 'c_food', limit: 200, spent: 230 }], categories: [cat('c_food', 'Food')] });
   const n = noticesFor(d, settings(), new Date(2026, 10, 6));
   assert.equal(n.length, 1);
-  assert.equal(n[0].kind, 'budget');
+  assert.equal(n[0].type, 'budget');
 });
 
 test('noticesFor includes a dividend notice when given the inputs', () => {
@@ -274,7 +274,7 @@ test('noticesFor includes a dividend notice when given the inputs', () => {
   }];
   const n = noticesFor(d, settings(), new Date(2026, 10, 11, 9, 0), inputs);
   assert.equal(n.length, 1);
-  assert.equal(n[0].kind, 'dividend');
+  assert.equal(n[0].type, 'dividend');
   // A dividend reminder carries its own lead, so the global planned switch and
   // lead time do not govern it.
   assert.equal(n[0].key, 'dividend:h1:2026-11-12:upcoming');
@@ -289,7 +289,7 @@ test('noticesFor announces nothing for a dividend the user did not set a reminde
 /* ------------------------- fixed-term maturity ------------------------- */
 
 const termHolding = (term) => ({
-  id: 'h_dep', accountId: 'a1', kind: 'Fixed deposit', symbol: 'DEP', name: 'One year deposit',
+  id: 'h_dep', accountId: 'a1', type: 'Fixed deposit', symbol: 'DEP', name: 'One year deposit',
   qty: 1, avg: 10000, price: 10450, currency: 'GBP', term,
 });
 
@@ -300,7 +300,7 @@ test('a matured term raises a notice, an unredeemed running one does not', () =>
   const due = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2025-10-01', maturity: '2026-10-01' })] });
   const n = noticesFor(due, settings(), new Date(2026, 10, 6));
   assert.equal(n.length, 1);
-  assert.equal(n[0].kind, 'maturity');
+  assert.equal(n[0].type, 'maturity');
   assert.match(n[0].title, /has matured/);
   assert.match(n[0].body, /\+.*450/, 'the notice names the interest, which is the gain');
 });
@@ -327,7 +327,7 @@ test('the maturity notice honours the planned-alerts switch', () => {
 test('a reminder handed to the OS counts as told, so it is not posted twice', () => {
   // The duplicate this prevents: `syncScheduled` gives a payment to the OS a day
   // early; the OS fires it; the payment is then due, so `deliver` posts it again.
-  const plan = [{ kind: 'planned', key: 'planned:p1:2026-11-07', at: 0, title: 't', body: 'b', route: 'planned:p1' }];
+  const plan = [{ type: 'planned', key: 'planned:p1:2026-11-07', at: 0, title: 't', body: 'b', route: 'planned:p1' }];
   const told = toldAfterScheduling(['budget:b1:amber'], plan);
   assert.ok(told.has('budget:b1:amber'), 'what was already told is kept');
   assert.ok(told.has('planned:p1:2026-11-07'), 'the plan counts as told');

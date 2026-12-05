@@ -16,7 +16,7 @@ import { catalogueCategories, categoryId } from './categories.ts';
 import { seedRates } from '../logic/rates.ts';
 import type { Rates } from '../logic/rates.ts';
 import { DEMO_TODAY, ymd } from '../logic/finance.ts';
-import { isIncomeKind, interestForPeriod, planForHolding, postingsDue } from '../logic/interest.ts';
+import { isIncomeType, interestForPeriod, planForHolding, postingsDue } from '../logic/interest.ts';
 import { fromMinor, toMinor } from '../logic/money.ts';
 
 /* ---- Wallets: each holds one currency and shows one exact total ---- */
@@ -71,7 +71,7 @@ const ACCOUNTS_BASE: Account[] = [
    funded pie with real drift to look at rather than a flat even split. They sum
    to 100, which is what a pie requires.
 
-   The **other kinds are in other currencies**. An ETF in EUR and a fund in USD
+   The **other types are in other currencies**. An ETF in EUR and a fund in USD
    sit in the same wallet as the stocks: the wallet's reporting currency is GBP,
    but the *instruments* inside it need not be, which is exactly the case a
    conversion in the pie arithmetic has to get right. BTC and ETH are crypto in
@@ -91,10 +91,10 @@ const ACCOUNTS_BASE: Account[] = [
    that follows the trades both have something real to show. See their trades
    below. ---- */
 export const HOLDINGS: Holding[] = [
-  { id: 'h1', accountId: 'a_stocks', kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
-  { id: 'h2', accountId: 'a_stocks', kind: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
-  { id: 'h3', accountId: 'a_stocks', kind: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500 (Dist)', qty: 40, avg: 62.15, price: 78.3, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
-  { id: 'h4', accountId: 'a_stocks', kind: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', qty: 25, avg: 88.4, price: 96.1, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
+  { id: 'h1', accountId: 'a_stocks', type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
+  { id: 'h2', accountId: 'a_stocks', type: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
+  { id: 'h3', accountId: 'a_stocks', type: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500 (Dist)', qty: 40, avg: 62.15, price: 78.3, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
+  { id: 'h4', accountId: 'a_stocks', type: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', qty: 25, avg: 88.4, price: 96.1, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
   // Two income holdings with a *changing* position and a *changing* rate, so the
   // demo shows what a deposit, a withdrawal and a rate move each do to the
   // arithmetic — over two years, not one quarter. HSBC-G was opened and then
@@ -115,22 +115,22 @@ export const HOLDINGS: Holding[] = [
   // `autoPost: 'monthly'` makes each post its interest to the account on the
   // anniversary of its opening. The postings are generated below, so opening the
   // demo shows a populated "Interest posted" section rather than an empty one.
-  { id: 'h5', accountId: 'a_stocks', kind: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.90, price: 2.04, currency: 'GBP', rate: 3.4, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 3.1 }, { from: '2026-01-01', rate: 3.4 }], autoPost: 'monthly' },
-  { id: 'h6', accountId: 'a_stocks', kind: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', exchange: 'LSE', rate: 4.75, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 5.1 }, { from: '2025-08-06', rate: 4.75 }], autoPost: 'monthly' },
-  { id: 'h7', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.0125, avg: 38200, price: 51400, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
-  { id: 'h8', accountId: 'a_coinbase', kind: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.35, avg: 2100, price: 2480, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
-  { id: 'h9', accountId: 'a_stocks', kind: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 5, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary', exchange: 'NASDAQ', targetWeight: 15 },
-  { id: 'h10', accountId: 'a_stocks', kind: 'Stock', symbol: 'BP', name: 'BP plc', qty: 200, avg: 5.42, price: 4.18, currency: 'GBP', sector: 'Energy', exchange: 'LSE', targetWeight: 15 },
-  { id: 'h11', accountId: 'a_stocks', kind: 'Stock', symbol: 'HSBA', name: 'HSBC Holdings plc', qty: 700, avg: 6.80, price: 7.20, currency: 'GBP', sector: 'Financials', exchange: 'LSE', targetWeight: 10 },
+  { id: 'h5', accountId: 'a_stocks', type: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.90, price: 2.04, currency: 'GBP', rate: 3.4, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 3.1 }, { from: '2026-01-01', rate: 3.4 }], autoPost: 'monthly' },
+  { id: 'h6', accountId: 'a_stocks', type: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', exchange: 'LSE', rate: 4.75, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 5.1 }, { from: '2025-08-06', rate: 4.75 }], autoPost: 'monthly' },
+  { id: 'h7', accountId: 'a_coinbase', type: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.0125, avg: 38200, price: 51400, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
+  { id: 'h8', accountId: 'a_coinbase', type: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.35, avg: 2100, price: 2480, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
+  { id: 'h9', accountId: 'a_stocks', type: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 5, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary', exchange: 'NASDAQ', targetWeight: 15 },
+  { id: 'h10', accountId: 'a_stocks', type: 'Stock', symbol: 'BP', name: 'BP plc', qty: 200, avg: 5.42, price: 4.18, currency: 'GBP', sector: 'Energy', exchange: 'LSE', targetWeight: 15 },
+  { id: 'h11', accountId: 'a_stocks', type: 'Stock', symbol: 'HSBA', name: 'HSBC Holdings plc', qty: 700, avg: 6.80, price: 7.20, currency: 'GBP', sector: 'Financials', exchange: 'LSE', targetWeight: 10 },
     // Hand-entered, and deliberately unquoted: a workplace plan has no public
   // ticker, so this is the holding that shows the chart's fallback — its own
   // trade and today's price, with no feed series behind it.
-  { id: 'h12', accountId: 'a_stocks', kind: 'Fund', symbol: 'VFIAX-401K', name: 'Vanguard 500 Index Fund (workplace plan)', qty: 8, avg: 470.0, price: 512.4, currency: 'USD', sector: 'Diversified' },
+  { id: 'h12', accountId: 'a_stocks', type: 'Fund', symbol: 'VFIAX-401K', name: 'Vanguard 500 Index Fund (workplace plan)', qty: 8, avg: 470.0, price: 512.4, currency: 'USD', sector: 'Diversified' },
   // A stock held in the wallet's *other* currency, in the second account. It is
   // a slice of the same pie as the sterling stocks, converted into the pie's
   // reporting currency for the weights — which is the case the multi-currency
   // carve-out exists for: one investment wallet, one pie, two currencies inside.
-  { id: 'h13', accountId: 'a_us', kind: 'Stock', symbol: 'NVDA', name: 'NVIDIA Corporation', qty: 3, avg: 480.0, price: 620.0, currency: 'USD', sector: 'Technology', targetWeight: 20 },
+  { id: 'h13', accountId: 'a_us', type: 'Stock', symbol: 'NVDA', name: 'NVIDIA Corporation', qty: 3, avg: 480.0, price: 620.0, currency: 'USD', sector: 'Technology', targetWeight: 20 },
   // Two fixed-term investments, and in two currencies, so the demo shows the
   // whole of the fixed-term model: a sterling fixed deposit sold by its rate,
   // and a dollar treasury bill sold by its discount. Both sit in the investment
@@ -144,9 +144,9 @@ export const HOLDINGS: Holding[] = [
   // "Maturing Fixed Deposit" below named a *state* rather than a product. The
   // two deposits are also different lengths now (273 and 365 days) so the list
   // does not show two identically-named rows.
-  { id: 'h14', accountId: 'a_stocks', kind: 'Fixed deposit', symbol: 'FD-273', name: '273 day Fixed deposit', qty: 1, avg: 10000, price: 10336.58, currency: 'GBP',
+  { id: 'h14', accountId: 'a_stocks', type: 'Fixed deposit', symbol: 'FD-273', name: '273 day Fixed deposit', qty: 1, avg: 10000, price: 10336.58, currency: 'GBP',
     term: { principal: 10000, faceValue: 10336.58, start: '2026-03-01', maturity: '2026-11-29', rate: 4.5 } },
-  { id: 'h15', accountId: 'a_us', kind: 'Treasury bill', symbol: 'T-BILL-182', name: '182 day Treasury bill', qty: 1, avg: 4900, price: 4900, currency: 'USD',
+  { id: 'h15', accountId: 'a_us', type: 'Treasury bill', symbol: 'T-BILL-182', name: '182 day Treasury bill', qty: 1, avg: 4900, price: 4900, currency: 'USD',
     term: { principal: 4900, faceValue: 5000, start: '2026-08-01', maturity: '2027-02-01' } },
   // A third term, and the only one that has **matured**, so a fresh install
   // shows the redemption card without the user having to wait a year to see it.
@@ -154,15 +154,15 @@ export const HOLDINGS: Holding[] = [
   // a real user is in when they open the app to the notification. Left
   // unredeemed on purpose: the demo must not pre-empt the decision the feature
   // exists to ask for.
-  { id: 'h16', accountId: 'a_stocks', kind: 'Fixed deposit', symbol: 'FD-365', name: '365 day Fixed deposit', qty: 1, avg: 5000, price: 5000, currency: 'GBP',
+  { id: 'h16', accountId: 'a_stocks', type: 'Fixed deposit', symbol: 'FD-365', name: '365 day Fixed deposit', qty: 1, avg: 5000, price: 5000, currency: 'GBP',
     term: { principal: 5000, faceValue: 5212.5, start: '2025-10-30', maturity: '2026-10-30', rate: 4.25 } },
-  // Commodities, one in each of the wallet's currencies, so the kind is in the
+  // Commodities, one in each of the wallet's currencies, so the type is in the
   // seed rather than only in a test fixture: a metal and a barrel, neither of
   // which is an equity (no sector), a dividend payer (none) or a pie slice (a
   // pie is a stock mix). Gold is held in the sterling account and the oil in the
   // dollar one, so the multi-currency conversion has a commodity to convert.
-  { id: 'h17', accountId: 'a_stocks', kind: 'Commodity', symbol: 'GOLD', name: 'Gold (per oz)', qty: 2, avg: 1490, price: 1620, currency: 'GBP', exchange: 'Commodity' },
-  { id: 'h18', accountId: 'a_us', kind: 'Commodity', symbol: 'WTI', name: 'Brent Crude Oil', qty: 10, avg: 68, price: 74, currency: 'USD', exchange: 'Commodity' },
+  { id: 'h17', accountId: 'a_stocks', type: 'Commodity', symbol: 'GOLD', name: 'Gold (per oz)', qty: 2, avg: 1490, price: 1620, currency: 'GBP', exchange: 'Commodity' },
+  { id: 'h18', accountId: 'a_us', type: 'Commodity', symbol: 'WTI', name: 'Brent Crude Oil', qty: 10, avg: 68, price: 74, currency: 'USD', exchange: 'Commodity' },
 ];
 
 /* ---- Searchable instrument catalogue.
@@ -171,36 +171,36 @@ export const HOLDINGS: Holding[] = [
    list that gets replaced by a provider query — the screen around it does not
    need to change. ---- */
 export const INSTRUMENTS: Instrument[] = [
-  { symbol: 'AAPL', name: 'Apple Inc.', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
-  { symbol: 'MSFT', name: 'Microsoft Corporation', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
-  { symbol: 'NVDA', name: 'NVIDIA Corporation', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
-  { symbol: 'AMZN', name: 'Amazon.com Inc.', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Consumer discretionary' },
-  { symbol: 'GOOGL', name: 'Alphabet Inc. Class A', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Communication services' },
-  { symbol: 'META', name: 'Meta Platforms Inc.', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Communication services' },
-  { symbol: 'TSLA', name: 'Tesla Inc.', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Consumer discretionary' },
-  { symbol: 'VOD', name: 'Vodafone Group plc', kind: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Communication services' },
-  { symbol: 'SHEL', name: 'Shell plc', kind: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Energy' },
-  { symbol: 'AZN', name: 'AstraZeneca plc', kind: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Health care' },
-  { symbol: 'HSBA', name: 'HSBC Holdings plc', kind: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Financials' },
-  { symbol: 'LLOY', name: 'Lloyds Banking Group plc', kind: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Financials' },
-  { symbol: 'BP', name: 'BP plc', kind: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Energy' },
-  { symbol: 'ASML', name: 'ASML Holding N.V.', kind: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
-  { symbol: 'SAP', name: 'SAP SE', kind: 'Stock', currency: 'EUR', exchange: 'XETR', sector: 'Technology' },
-  { symbol: 'VUSA', name: 'Vanguard S&P 500 UCITS ETF', kind: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
-  { symbol: 'VWRL', name: 'Vanguard FTSE All-World', kind: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
-  { symbol: 'VUAG', name: 'Vanguard S&P 500 Acc', kind: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
-  { symbol: 'EQQQ', name: 'Invesco EQQQ Nasdaq-100', kind: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Technology' },
-  { symbol: 'IUSA', name: 'iShares Core S&P 500', kind: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
-  { symbol: 'CSH2', name: 'Lyxor Smart Cash (Money Mkt)', kind: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Money market' },
-  { symbol: 'ERNS', name: 'iShares £ Ultrashort Bond', kind: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Money market' },
-  { symbol: 'BTC', name: 'Bitcoin', kind: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
-  { symbol: 'ETH', name: 'Ethereum', kind: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
-  { symbol: 'SOL', name: 'Solana', kind: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
+  { symbol: 'AAPL', name: 'Apple Inc.', type: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
+  { symbol: 'MSFT', name: 'Microsoft Corporation', type: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
+  { symbol: 'NVDA', name: 'NVIDIA Corporation', type: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
+  { symbol: 'AMZN', name: 'Amazon.com Inc.', type: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Consumer discretionary' },
+  { symbol: 'GOOGL', name: 'Alphabet Inc. Class A', type: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Communication services' },
+  { symbol: 'META', name: 'Meta Platforms Inc.', type: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Communication services' },
+  { symbol: 'TSLA', name: 'Tesla Inc.', type: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Consumer discretionary' },
+  { symbol: 'VOD', name: 'Vodafone Group plc', type: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Communication services' },
+  { symbol: 'SHEL', name: 'Shell plc', type: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Energy' },
+  { symbol: 'AZN', name: 'AstraZeneca plc', type: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Health care' },
+  { symbol: 'HSBA', name: 'HSBC Holdings plc', type: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Financials' },
+  { symbol: 'LLOY', name: 'Lloyds Banking Group plc', type: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Financials' },
+  { symbol: 'BP', name: 'BP plc', type: 'Stock', currency: 'GBP', exchange: 'LSE', sector: 'Energy' },
+  { symbol: 'ASML', name: 'ASML Holding N.V.', type: 'Stock', currency: 'USD', exchange: 'NASDAQ', sector: 'Technology' },
+  { symbol: 'SAP', name: 'SAP SE', type: 'Stock', currency: 'EUR', exchange: 'XETR', sector: 'Technology' },
+  { symbol: 'VUSA', name: 'Vanguard S&P 500 UCITS ETF', type: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
+  { symbol: 'VWRL', name: 'Vanguard FTSE All-World', type: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
+  { symbol: 'VUAG', name: 'Vanguard S&P 500 Acc', type: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
+  { symbol: 'EQQQ', name: 'Invesco EQQQ Nasdaq-100', type: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Technology' },
+  { symbol: 'IUSA', name: 'iShares Core S&P 500', type: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Diversified' },
+  { symbol: 'CSH2', name: 'Lyxor Smart Cash (Money Mkt)', type: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Money market' },
+  { symbol: 'ERNS', name: 'iShares £ Ultrashort Bond', type: 'ETF', currency: 'GBP', exchange: 'LSE', sector: 'Money market' },
+  { symbol: 'BTC', name: 'Bitcoin', type: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
+  { symbol: 'ETH', name: 'Ethereum', type: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
+  { symbol: 'SOL', name: 'Solana', type: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
   // No sector: a commodity has no industry, and its "sector" would only restate
-  // its kind — the same rule that keeps Crypto out of the sector view.
-  { symbol: 'GOLD', name: 'Gold (spot, per oz)', kind: 'Commodity', currency: 'USD', exchange: 'Commodity' },
-  { symbol: 'WTI', name: 'WTI Crude Oil', kind: 'Commodity', currency: 'USD', exchange: 'Commodity' },
-  { symbol: 'SILVER', name: 'Silver (spot, per oz)', kind: 'Commodity', currency: 'USD', exchange: 'Commodity' },
+  // its type — the same rule that keeps Crypto out of the sector view.
+  { symbol: 'GOLD', name: 'Gold (spot, per oz)', type: 'Commodity', currency: 'USD', exchange: 'Commodity' },
+  { symbol: 'WTI', name: 'WTI Crude Oil', type: 'Commodity', currency: 'USD', exchange: 'Commodity' },
+  { symbol: 'SILVER', name: 'Silver (spot, per oz)', type: 'Commodity', currency: 'USD', exchange: 'Commodity' },
 ];
 
 /* The full category catalogue, so the demo opens on the same labels a fresh
@@ -400,7 +400,7 @@ function buildInterestPostings(): Transaction[] {
   const fallbackStart = `${DEMO_TODAY.getFullYear()}-01-01`;
   const out: Transaction[] = [];
   for (const h of HOLDINGS) {
-    if (!isIncomeKind(h.kind)) continue;
+    if (!isIncomeType(h.type)) continue;
     const plan = planForHolding(h, fallbackStart, TRADES);
     if (!plan) continue;
     const currency = ACCOUNTS_BASE.find((a) => a.id === h.accountId)?.currency ?? h.currency;

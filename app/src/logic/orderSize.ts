@@ -11,7 +11,7 @@
    quantity and the amount follows. Correcting the price moves the other side of
    whatever is fixed, never the fixed figure itself. A field that cannot be
    derived is left exactly as typed — never blanked, because blanking a figure
-   the user entered to "help" them is the kind of thing that loses data.
+   the user entered to "help" them is the type of thing that loses data.
 
    The fee is here rather than in a screen because it is money. The rate is the
    user's own — set in Settings, pre-filled in the trade form from that setting —

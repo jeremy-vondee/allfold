@@ -20,7 +20,7 @@
    half-applied. */
 
 import type {
-  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Goal, GoalContribution, Holding, HoldingKind,
+  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Goal, GoalContribution, Holding, HoldingType,
   Invoice, InvoiceDetails, InvoiceDirection,
   Planned,
   RateType,
@@ -34,7 +34,7 @@ import { fromMinor, toMinor } from './money.ts';
 import { replayTrades, tradesOldestFirst, unitsBeforeTrade, positionOpening } from './finance.ts';
 import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
-import { TERM_KINDS, faceValueFromRate, isTermKind, termRate } from './term.ts';
+import { TERM_TYPES, faceValueFromRate, isTermType, termRate } from './term.ts';
 import {
   hasMatured,
   redeemSplit,
@@ -46,7 +46,7 @@ import {
 } from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
 import { hasSymbol } from './instrumentFields.ts';
-import { interestForPeriod, isIncomeKind, planForHolding, postingsDue, recordRateChange } from './interest.ts';
+import { interestForPeriod, isIncomeType, planForHolding, postingsDue, recordRateChange } from './interest.ts';
 import type { LoadedData } from './store.ts';
 
 /** The result of a mutation: the new dataset, or the reason nothing changed.
@@ -76,7 +76,7 @@ function applyExcluded<T extends { excluded?: boolean }>(row: T, patch: boolean 
   return next;
 }
 
-/** A fresh id. Prefixed by kind so a stray id in a log says what it names. */
+/** A fresh id. Prefixed by type so a stray id in a log says what it names. */
 function newId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -832,7 +832,7 @@ export function deleteAccount(d: LoadedData, id: string): Result {
 
 export interface HoldingInput {
   accountId: string;
-  kind: HoldingKind;
+  type: HoldingType;
   symbol: string;
   name: string;
   qty: number;
@@ -848,11 +848,11 @@ export interface HoldingInput {
   /** The share of its pie this holding is meant to be, in percent. Optional, and
       absent means an even split — see logic/pie.ts. */
   targetWeight?: number;
-  /** The terms of a fixed deposit or treasury bill. Required for those kinds,
+  /** The terms of a fixed deposit or treasury bill. Required for those types,
       ignored for the rest: a quoted instrument has no principal or maturity. */
   term?: Term;
   /** The annual rate a fund or money-market line pays, in percent. Optional, and
-      only kept for an income kind. */
+      only kept for an income type. */
   rate?: number;
   /** How that rate is quoted — AER, gross, and so on. */
   rateType?: RateType;
@@ -871,12 +871,12 @@ export interface HoldingInput {
   dividendReminder?: DividendReminder | null;
 }
 
-/** A fixed-term kind must carry terms that make sense: a principal above zero, a
+/** A fixed-term type must carry terms that make sense: a principal above zero, a
     face value that is not less than the principal (a term does not lose money),
     and a maturity after the start. Returns a message, or null when the terms are
     usable. */
-function checkTerm(kind: HoldingKind, term: Term | undefined): string | null {
-  if (!TERM_KINDS.includes(kind)) return null;
+function checkTerm(type: HoldingType, term: Term | undefined): string | null {
+  if (!TERM_TYPES.includes(type)) return null;
   if (!term) return 'Enter the deposit terms.';
   if (!isNum(term.principal) || term.principal <= 0) return 'Enter a principal greater than zero.';
   if (!isNum(term.faceValue) || term.faceValue < term.principal) {
@@ -898,7 +898,7 @@ function checkTerm(kind: HoldingKind, term: Term | undefined): string | null {
 
 /** An income rate must make sense when given: a rate of zero or more, a known
     rate type, a readable start date, and a known posting frequency. Returns a
-    message, or null. Only called for the kinds that carry a rate. */
+    message, or null. Only called for the types that carry a rate. */
 function checkIncome(rate?: number, rateType?: RateType, rateStart?: string, autoPost?: AutoPostFrequency): string | null {
   if (rate !== undefined && (!isNum(rate) || rate < 0)) return 'Enter a rate of zero or more.';
   if (rateType !== undefined && !RATE_TYPES.includes(rateType)) return 'That is not a rate type Allfold recognises.';
@@ -937,7 +937,7 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   // **mutual fund** are not tickered — the deposit is named and the fund is
   // entered by the amount put in — so with no symbol given, the name becomes one,
   // since the rest of the app keys a holding on its symbol.
-  const symbol = input.symbol.trim() || (hasSymbol(input.kind) ? '' : input.name.trim());
+  const symbol = input.symbol.trim() || (hasSymbol(input.type) ? '' : input.name.trim());
   if (!isText(symbol)) return fail('Pick an instrument first.');
   if (!isNum(input.qty) || input.qty <= 0) return fail('Enter a quantity greater than zero.');
   if (!isNum(input.avg) || input.avg < 0) return fail('Enter a valid average price.');
@@ -946,9 +946,9 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   if (input.targetWeight !== undefined && (!isNum(input.targetWeight) || input.targetWeight < 0)) {
     return fail('A target weight must be zero or more.');
   }
-  const termError = checkTerm(input.kind, input.term);
+  const termError = checkTerm(input.type, input.term);
   if (termError) return fail(termError);
-  const incomeError = isIncomeKind(input.kind)
+  const incomeError = isIncomeType(input.type)
     ? checkIncome(input.rate, input.rateType, input.rateStart, input.autoPost)
     : null;
   if (incomeError) return fail(incomeError);
@@ -958,7 +958,7 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   const holding: Holding = {
     id: newId('h'),
     accountId: input.accountId,
-    kind: input.kind,
+    type: input.type,
     symbol: symbol.toUpperCase(),
     name: input.name.trim() || symbol.toUpperCase(),
     qty: input.qty,
@@ -969,12 +969,12 @@ export function addHolding(d: LoadedData, input: HoldingInput): Result {
   if (isText(input.sector)) holding.sector = input.sector.trim();
   if (isText(input.exchange)) holding.exchange = input.exchange.trim();
   if (input.targetWeight !== undefined) holding.targetWeight = input.targetWeight;
-  // Only a fixed-term kind carries terms. A quoted instrument that arrives with
+  // Only a fixed-term type carries terms. A quoted instrument that arrives with
   // a stray `term` would otherwise accrue, which would be wrong for a share.
-  if (isTermKind(input.kind) && input.term) holding.term = input.term;
-  // Only an income kind carries a rate: a stock has no yield to record, and
+  if (isTermType(input.type) && input.term) holding.term = input.term;
+  // Only an income type carries a rate: a stock has no yield to record, and
   // storing one would show a figure the user never entered.
-  if (isIncomeKind(input.kind)) {
+  if (isIncomeType(input.type)) {
     if (input.rate !== undefined) holding.rate = input.rate;
     if (input.rateType !== undefined) holding.rateType = input.rateType;
     if (isText(input.rateStart)) holding.rateStart = input.rateStart;
@@ -1039,11 +1039,11 @@ export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch, op
   }
   if (patch.avg !== undefined && (!isNum(patch.avg) || patch.avg < 0)) return fail('Enter a valid average price.');
   if (patch.price !== undefined && (!isNum(patch.price) || patch.price < 0)) return fail('Enter a valid price.');
-  if (patch.term !== undefined && isTermKind(target.kind)) {
-    const termError = checkTerm(target.kind, patch.term);
+  if (patch.term !== undefined && isTermType(target.type)) {
+    const termError = checkTerm(target.type, patch.term);
     if (termError) return fail(termError);
   }
-  const income = isIncomeKind(target.kind);
+  const income = isIncomeType(target.type);
   const incomeError = income
     ? checkIncome(
         patch.rate ?? undefined,
@@ -1055,7 +1055,7 @@ export function updateHolding(d: LoadedData, id: string, patch: HoldingPatch, op
   if (incomeError) return fail(incomeError);
   const dividendError = checkDividend(patch.dividendPayDate, patch.dividendReminder);
   if (dividendError) return fail(dividendError);
-  const setTerm = patch.term !== undefined && isTermKind(target.kind);
+  const setTerm = patch.term !== undefined && isTermType(target.type);
   // A `null` patch clears the field; `undefined` leaves it as it was. Applied
   // field by field so a screen can change the rate without touching the rest.
   // A rate change is folded into the schedule dated to `asOf`, so it applies from
@@ -1208,7 +1208,7 @@ export function postDueInterest(d: LoadedData, holdingId: string, asOf: string, 
 
 /** One slice of a pie being created: the instrument, and its target share. */
 export interface PieSliceInput {
-  kind: HoldingKind;
+  type: HoldingType;
   symbol: string;
   name: string;
   currency: CurrencyCode;
@@ -1254,7 +1254,7 @@ export function createPie(d: LoadedData, input: PieInput): Result {
   if (input.slices.length === 0) return fail('A pie needs at least one holding.');
   for (const s of input.slices) {
     if (!isText(s.symbol)) return fail('Every slice needs an instrument.');
-    if (s.kind !== 'Stock') {
+    if (s.type !== 'Stock') {
       return fail('A pie is a stock mix — every slice has to be a Stock. ETFs, funds, money market and crypto live in the wallet beside the pie.');
     }
     if (!isKnownCurrency(s.currency)) return fail('That is not a currency Allfold recognises.');
@@ -1293,7 +1293,7 @@ export function createPie(d: LoadedData, input: PieInput): Result {
     const h: Holding = {
       id: newId('h'),
       accountId: account.id,
-      kind: s.kind,
+      type: s.type,
       symbol: s.symbol.trim().toUpperCase(),
       name: s.name.trim() || s.symbol.trim().toUpperCase(),
       qty: 0,
@@ -1335,7 +1335,7 @@ export function setPieTargets(d: LoadedData, weights: Record<string, number>): R
   // A pie is a stock mix, so a weight can only land on a Stock. Weighing an ETF
   // and then not seeing it in the pie would be a silent no-op, which is worse
   // than a refusal that says why.
-  const notStock = ids.filter((id) => d.holdings.find((h) => h.id === id)?.kind !== 'Stock');
+  const notStock = ids.filter((id) => d.holdings.find((h) => h.id === id)?.type !== 'Stock');
   if (notStock.length > 0) {
     return fail('Only Stock holdings can be weighted — a pie is a stock mix. ETFs, funds, money market and crypto sit beside the pie.');
   }
@@ -1365,7 +1365,7 @@ export interface TradeInput {
   holdingId?: string;
   /** The instrument to open a position in. Ignored when `holdingId` is set. */
   instrument?: {
-    kind: HoldingKind;
+    type: HoldingType;
     symbol: string;
     name: string;
     currency: CurrencyCode;
@@ -1431,7 +1431,7 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
 
   // A holding belongs to the account it was bought in; selling it through
   // another account would move cash from one ledger against a position in
-  // another, which is the kind of mismatch the app refuses elsewhere.
+  // another, which is the type of mismatch the app refuses elsewhere.
   if (existing && existing.accountId !== input.accountId) {
     return fail('That holding belongs to a different account.');
   }
@@ -1474,7 +1474,7 @@ export function recordTrade(d: LoadedData, input: TradeInput): Result {
         {
           id: holdingId,
           accountId: account.id,
-          kind: instrument!.kind,
+          type: instrument!.type,
           symbol: instrument!.symbol.trim().toUpperCase(),
           name: instrument!.name.trim() || instrument!.symbol.trim().toUpperCase(),
           qty: input.qty,
@@ -2428,7 +2428,7 @@ export function rolloverTermInto(
   const next: Holding = {
     ...holding,
     id: newId('h'),
-    name: nextDays > 0 ? termDaysName(holding.kind, nextDays) : holding.name,
+    name: nextDays > 0 ? termDaysName(holding.type, nextDays) : holding.name,
     term: {
       principal: roll.principal,
       faceValue: faceValueFromRate(roll.principal, carriedRate, roll.start, roll.maturity),

@@ -60,7 +60,7 @@ export function WalletsScreen() {
 
   // Every wallet is listed, including the investment ones. An investment wallet
   // used to be hidden here and shown only as a "pie" on the Invest tab, which
-  // made it look like a different kind of thing rather than what it is: a wallet
+  // made it look like a different type of thing rather than what it is: a wallet
   // that holds investments. It appears in its own currency's ledger either way,
   // because a wallet's currency is what decides its ledger.
   const wallets = data.wallets;

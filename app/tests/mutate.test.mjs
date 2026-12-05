@@ -63,7 +63,7 @@ function fixture() {
     { id: 't_2', accountId: 'a_gbp', date: '2026-01-05', amount: -4.5, cat: 'c_food', payee: 'Bakery' },
   ];
   const holdings = [
-    { id: 'h_1', accountId: 'a_inv', kind: 'Stock', symbol: 'AAPL', name: 'Apple', qty: 2, avg: 100, price: 120, currency: 'GBP' },
+    { id: 'h_1', accountId: 'a_inv', type: 'Stock', symbol: 'AAPL', name: 'Apple', qty: 2, avg: 100, price: 120, currency: 'GBP' },
   ];
   return { wallets, accounts, categories, transactions, holdings, transfers: [], trades: [], budgets: [], planned: [], invoices: [] };
 }
@@ -412,20 +412,20 @@ test('an account cannot be moved into a wallet in another currency', () => {
 
 test('adding a holding puts it in the account', () => {
   const d = fixture();
-  const next = ok(addHolding(d, { accountId: 'a_inv', kind: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500', qty: 3, avg: 60, price: 72, currency: 'GBP' })).data;
+  const next = ok(addHolding(d, { accountId: 'a_inv', type: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500', qty: 3, avg: 60, price: 72, currency: 'GBP' })).data;
   assert.equal(next.holdings.length, 2);
   assert.equal(next.holdings.find((h) => h.symbol === 'VUSA').qty, 3);
 });
 
 test('a holding with a zero or negative quantity is refused', () => {
   const d = fixture();
-  assert.equal(addHolding(d, { accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 0, avg: 1, price: 1, currency: 'GBP' }).ok, false);
+  assert.equal(addHolding(d, { accountId: 'a_inv', type: 'Stock', symbol: 'X', name: 'X', qty: 0, avg: 1, price: 1, currency: 'GBP' }).ok, false);
 });
 
 test('a holding in a non-investment account is refused', () => {
   const d = fixture();
   // a_gbp is a Bank account; a position belongs in an Investment account.
-  assert.equal(addHolding(d, { accountId: 'a_gbp', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP' }).ok, false);
+  assert.equal(addHolding(d, { accountId: 'a_gbp', type: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP' }).ok, false);
 });
 
 test('updating a holding changes the price without touching the quantity', () => {
@@ -464,7 +464,7 @@ test('a buy of a new instrument opens a position', () => {
   const d = fixture();
   const next = ok(recordTrade(d, {
     accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 3, price: 50,
-    instrument: { kind: 'ETF', symbol: 'vusa', name: 'Vanguard S&P 500', currency: 'GBP' },
+    instrument: { type: 'ETF', symbol: 'vusa', name: 'Vanguard S&P 500', currency: 'GBP' },
   })).data;
   assert.equal(next.holdings.length, 2);
   const opened = next.holdings.find((h) => h.symbol === 'VUSA');
@@ -504,7 +504,7 @@ test('the FX conversion fee is charged on top of the commission and recorded apa
   const next = ok(recordTrade(d, {
     accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 2, price: 100,
     fee: 1.5, fxFee: 0.24, fxRate: 0.8,
-    instrument: { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'USD' },
+    instrument: { type: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'USD' },
   })).data;
   assert.equal(next.trades[0].cash, -161.74, 'converted cost plus both charges');
   assert.equal(next.trades[0].fee, 1.5, 'commission recorded on its own');
@@ -551,7 +551,7 @@ test('a trade in a non-investment account is refused', () => {
   const d = fixture();
   const r = recordTrade(d, {
     accountId: 'a_gbp', date: '2026-02-01', side: 'Buy', qty: 1, price: 10,
-    instrument: { kind: 'Stock', symbol: 'X', name: 'X', currency: 'GBP' },
+    instrument: { type: 'Stock', symbol: 'X', name: 'X', currency: 'GBP' },
   });
   assert.equal(r.ok, false);
   assert.match(r.error, /investment account/i);
@@ -559,8 +559,8 @@ test('a trade in a non-investment account is refused', () => {
 
 test('a trade with no quantity or price is refused', () => {
   const d = fixture();
-  assert.equal(recordTrade(d, { accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 0, price: 10, instrument: { kind: 'Stock', symbol: 'X', name: 'X', currency: 'GBP' } }).ok, false);
-  assert.equal(recordTrade(d, { accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 1, price: -1, instrument: { kind: 'Stock', symbol: 'X', name: 'X', currency: 'GBP' } }).ok, false);
+  assert.equal(recordTrade(d, { accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 0, price: 10, instrument: { type: 'Stock', symbol: 'X', name: 'X', currency: 'GBP' } }).ok, false);
+  assert.equal(recordTrade(d, { accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 1, price: -1, instrument: { type: 'Stock', symbol: 'X', name: 'X', currency: 'GBP' } }).ok, false);
 });
 
 test('a cross-currency buy takes cash in the account currency', () => {
@@ -570,7 +570,7 @@ test('a cross-currency buy takes cash in the account currency', () => {
   const next = ok(recordTrade(d, {
     accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 10, price: 20,
     fxRate: SEED_GBP_PER_UNIT.USD,
-    instrument: { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'USD' },
+    instrument: { type: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'USD' },
   })).data;
   assert.equal(bal(next, 'a_inv'), -148);
   const h = next.holdings.find((x) => x.symbol === 'MSFT');
@@ -680,7 +680,7 @@ test('an edit that clears the FX fee removes the field', () => {
   const traded = ok(recordTrade(d, {
     accountId: 'a_inv', date: '2026-02-01', side: 'Buy', qty: 2, price: 100,
     fxFee: 0.24, fxRate: 0.8,
-    instrument: { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'USD' },
+    instrument: { type: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'USD' },
   })).data;
   const id = traded.trades[0].id;
   const next = ok(editTrade(traded, id, { fxFee: null })).data;
@@ -1361,8 +1361,8 @@ test('creating a pie makes the wallet, the account and the slices together', () 
     name: 'Dividend income',
     currency: 'GBP',
     slices: [
-      { kind: 'Stock', symbol: 'SHEL', name: 'Shell plc', currency: 'GBP', sector: 'Energy', targetWeight: 70 },
-      { kind: 'Stock', symbol: 'BP', name: 'BP plc', currency: 'GBP', sector: 'Energy', targetWeight: 30 },
+      { type: 'Stock', symbol: 'SHEL', name: 'Shell plc', currency: 'GBP', sector: 'Energy', targetWeight: 70 },
+      { type: 'Stock', symbol: 'BP', name: 'BP plc', currency: 'GBP', sector: 'Energy', targetWeight: 30 },
     ],
   })).data;
 
@@ -1390,8 +1390,8 @@ test('a pie refuses an ETF slice, because a pie is a stock mix', () => {
     name: 'Global tracker',
     currency: 'GBP',
     slices: [
-      { kind: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', currency: 'GBP', targetWeight: 70 },
-      { kind: 'Stock', symbol: 'SHEL', name: 'Shell plc', currency: 'GBP', targetWeight: 30 },
+      { type: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', currency: 'GBP', targetWeight: 70 },
+      { type: 'Stock', symbol: 'SHEL', name: 'Shell plc', currency: 'GBP', targetWeight: 30 },
     ],
   });
   assert.equal(r.ok, false);
@@ -1403,8 +1403,8 @@ test('a pie is created unfunded, so no money is invented', () => {
     name: 'Tech growth',
     currency: 'GBP',
     slices: [
-      { kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', currency: 'USD', targetWeight: 50 },
-      { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'USD', targetWeight: 50 },
+      { type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', currency: 'USD', targetWeight: 50 },
+      { type: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'USD', targetWeight: 50 },
     ],
   })).data;
 
@@ -1424,8 +1424,8 @@ test('a pie whose weights do not sum to 100 is refused, and names the sum', () =
     name: 'Lopsided',
     currency: 'GBP',
     slices: [
-      { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'GBP', targetWeight: 70 },
-      { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'GBP', targetWeight: 40 },
+      { type: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'GBP', targetWeight: 70 },
+      { type: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'GBP', targetWeight: 40 },
     ],
   });
   assert.equal(r.ok, false);
@@ -1438,8 +1438,8 @@ test('a refused pie leaves nothing behind — not even the wallet', () => {
     name: 'Lopsided',
     currency: 'GBP',
     slices: [
-      { kind: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'GBP', targetWeight: 70 },
-      { kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'GBP', targetWeight: 40 },
+      { type: 'Stock', symbol: 'AAPL', name: 'Apple', currency: 'GBP', targetWeight: 70 },
+      { type: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'GBP', targetWeight: 40 },
     ],
   });
   assert.equal(r.ok, false);
@@ -1457,9 +1457,9 @@ test('a three-way split that only misses by float noise is accepted', () => {
     name: 'Thirds',
     currency: 'GBP',
     slices: [
-      { kind: 'Stock', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 33.33 },
-      { kind: 'Stock', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 33.33 },
-      { kind: 'Stock', symbol: 'CCC', name: 'C', currency: 'GBP', targetWeight: 33.34 },
+      { type: 'Stock', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 33.33 },
+      { type: 'Stock', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 33.33 },
+      { type: 'Stock', symbol: 'CCC', name: 'C', currency: 'GBP', targetWeight: 33.34 },
     ],
   });
   assert.equal(r.ok, true, r.ok ? '' : r.error);
@@ -1470,8 +1470,8 @@ test('setting a pie\'s targets rewrites the weights it names and leaves the rest
     name: 'Mix',
     currency: 'GBP',
     slices: [
-      { kind: 'Stock', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 50 },
-      { kind: 'Stock', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 50 },
+      { type: 'Stock', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 50 },
+      { type: 'Stock', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 50 },
     ],
   })).data;
   const wallet = d.wallets.find((w) => w.name === 'Mix');
@@ -1492,15 +1492,15 @@ test('weighting a non-stock holding is refused, rather than silently ignored', (
     name: 'Mix',
     currency: 'GBP',
     slices: [
-      { kind: 'Stock', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 50 },
-      { kind: 'Stock', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 50 },
+      { type: 'Stock', symbol: 'AAA', name: 'A', currency: 'GBP', targetWeight: 50 },
+      { type: 'Stock', symbol: 'BBB', name: 'B', currency: 'GBP', targetWeight: 50 },
     ],
   })).data;
   const withEtf = {
     ...d,
     holdings: [
       ...d.holdings,
-      { id: 'h_etf', accountId: d.accounts.find((a) => a.walletId === d.wallets.find((w) => w.name === 'Mix').id).id, kind: 'ETF', symbol: 'VUSA', name: 'S&P 500', qty: 1, avg: 70, price: 78, currency: 'GBP' },
+      { id: 'h_etf', accountId: d.accounts.find((a) => a.walletId === d.wallets.find((w) => w.name === 'Mix').id).id, type: 'ETF', symbol: 'VUSA', name: 'S&P 500', qty: 1, avg: 70, price: 78, currency: 'GBP' },
     ],
   };
   const r = setPieTargets(withEtf, { h_etf: 100 });
@@ -1529,7 +1529,7 @@ test('a negative target weight is refused', () => {
 test('a holding can be added by hand with a sector and a target weight', () => {
   const d = ok(addHolding(fixture(), {
     accountId: 'a_inv',
-    kind: 'Fund',
+    type: 'Fund',
     symbol: 'myfund',
     name: 'My Money Market Fund',
     qty: 10,
@@ -1548,7 +1548,7 @@ test('a holding can be added by hand with a sector and a target weight', () => {
 
 test('a hand-entered holding with no sector and no target weight stays minimal', () => {
   const d = ok(addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Fund', symbol: 'PLAIN', name: 'Plain Fund',
+    accountId: 'a_inv', type: 'Fund', symbol: 'PLAIN', name: 'Plain Fund',
     qty: 1, avg: 1, price: 1, currency: 'GBP',
   })).data;
   const h = d.holdings.find((x) => x.symbol === 'PLAIN');
@@ -1562,7 +1562,7 @@ const term = { principal: 1000, faceValue: 1050, start: '2026-01-01', maturity: 
 
 test('a fixed deposit is added with its terms', () => {
   const d = ok(addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'One-year deposit',
+    accountId: 'a_inv', type: 'Fixed deposit', symbol: 'FD', name: 'One-year deposit',
     qty: 1, avg: 1000, price: 1000, currency: 'GBP', term,
   })).data;
   const h = d.holdings.find((x) => x.symbol === 'FD');
@@ -1570,9 +1570,9 @@ test('a fixed deposit is added with its terms', () => {
   assert.deepEqual(h.term, term);
 });
 
-test('a fixed-term kind with no terms is refused', () => {
+test('a fixed-term type with no terms is refused', () => {
   const r = addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Treasury bill', symbol: 'TB', name: 'Bill',
+    accountId: 'a_inv', type: 'Treasury bill', symbol: 'TB', name: 'Bill',
     qty: 1, avg: 1000, price: 1000, currency: 'GBP',
   });
   assert.equal(r.ok, false);
@@ -1584,7 +1584,7 @@ test('a fixed-term holding with a blank symbol takes its name as the symbol', ()
   // stored symbol is what the rest of the app keys on, so it falls back to the
   // name rather than being left empty.
   const d = ok(addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Fixed deposit', symbol: '   ', name: '90-day Bill',
+    accountId: 'a_inv', type: 'Fixed deposit', symbol: '   ', name: '90-day Bill',
     qty: 1, avg: 1000, price: 1000, currency: 'GBP', term,
   })).data;
   const h = d.holdings.find((x) => x.name === '90-day Bill');
@@ -1597,7 +1597,7 @@ test('a fund with a blank symbol takes its name as the symbol', () => {
   // not ask for one. The stored symbol is what the rest of the app keys on, so it
   // falls back to the name rather than being left empty.
   const d = ok(addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Fund', symbol: '', name: 'HSBC Global Strategy',
+    accountId: 'a_inv', type: 'Fund', symbol: '', name: 'HSBC Global Strategy',
     qty: 1, avg: 500, price: 500, currency: 'GBP', rate: 5,
   })).data;
   const h = d.holdings.find((x) => x.name === 'HSBC Global Strategy');
@@ -1609,13 +1609,13 @@ test('a stock with a blank symbol is still refused', () => {
   // A stock is found by its ticker, so a blank one is not a holding — the name
   // does not stand in for it, as it does for a fund or a deposit.
   assert.equal(addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Stock', symbol: '', name: 'Apple', qty: 1, avg: 10, price: 12, currency: 'GBP',
+    accountId: 'a_inv', type: 'Stock', symbol: '', name: 'Apple', qty: 1, avg: 10, price: 12, currency: 'GBP',
   }).ok, false);
 });
 
 test('a face value below the principal is refused', () => {
   const r = addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
+    accountId: 'a_inv', type: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
     qty: 1, avg: 1000, price: 1000, currency: 'GBP',
     term: { ...term, faceValue: 900 },
   });
@@ -1625,7 +1625,7 @@ test('a face value below the principal is refused', () => {
 
 test('a maturity before the start is refused', () => {
   const r = addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
+    accountId: 'a_inv', type: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
     qty: 1, avg: 1000, price: 1000, currency: 'GBP',
     term: { ...term, maturity: '2025-01-01' },
   });
@@ -1633,9 +1633,9 @@ test('a maturity before the start is refused', () => {
   assert.match(r.error, /maturity/i);
 });
 
-test('a non-term kind ignores a stray term rather than carrying it', () => {
+test('a non-term type ignores a stray term rather than carrying it', () => {
   const d = ok(addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Stock', symbol: 'AAPL2', name: 'Apple again',
+    accountId: 'a_inv', type: 'Stock', symbol: 'AAPL2', name: 'Apple again',
     qty: 1, avg: 100, price: 100, currency: 'GBP', term,
   })).data;
   const h = d.holdings.find((x) => x.symbol === 'AAPL2');
@@ -1644,7 +1644,7 @@ test('a non-term kind ignores a stray term rather than carrying it', () => {
 
 test('a term can be edited on an existing fixed-term holding', () => {
   const d = ok(addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
+    accountId: 'a_inv', type: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
     qty: 1, avg: 1000, price: 1000, currency: 'GBP', term,
   })).data;
   const h = d.holdings.find((x) => x.symbol === 'FD');
@@ -1656,7 +1656,7 @@ test('a term can be edited on an existing fixed-term holding', () => {
 
 test('editing a holding to invalid terms is refused', () => {
   const d = ok(addHolding(fixture(), {
-    accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
+    accountId: 'a_inv', type: 'Fixed deposit', symbol: 'FD', name: 'Deposit',
     qty: 1, avg: 1000, price: 1000, currency: 'GBP', term,
   })).data;
   const h = d.holdings.find((x) => x.symbol === 'FD');
@@ -1744,7 +1744,7 @@ function withDeposit() {
   d.holdings = [
     ...d.holdings,
     {
-      id: 'h_dep', accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'DEP', name: '1-year Deposit',
+      id: 'h_dep', accountId: 'a_inv', type: 'Fixed deposit', symbol: 'DEP', name: '1-year Deposit',
       qty: 1, avg: 1200, price: 1200, currency: 'GBP',
       term: { principal: 1200, faceValue: 1260, start: '2026-01-01', maturity: '2027-01-01', rate: 5, autoPost: 'monthly' },
     },
@@ -1795,7 +1795,7 @@ test('a fund posts interest from its invested cost', () => {
   d.holdings = [
     ...d.holdings,
     {
-      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      id: 'h_fund', accountId: 'a_inv', type: 'Fund', symbol: 'FUND', name: 'Income Fund',
       qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
       rateStart: '2026-01-01', autoPost: 'monthly',
     },
@@ -1814,7 +1814,7 @@ test('switching a fund from daily to monthly replaces its daily entries', () => 
   d.holdings = [
     ...d.holdings,
     {
-      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      id: 'h_fund', accountId: 'a_inv', type: 'Fund', symbol: 'FUND', name: 'Income Fund',
       qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
       rateStart: '2026-01-01', autoPost: 'daily',
     },
@@ -1849,7 +1849,7 @@ test('a top-up does not restate the postings made before it', () => {
   d.holdings = [
     ...d.holdings,
     {
-      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      id: 'h_fund', accountId: 'a_inv', type: 'Fund', symbol: 'FUND', name: 'Income Fund',
       qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 5, rateType: 'AER',
       rateStart: '2026-01-01', autoPost: 'monthly',
     },
@@ -1887,7 +1887,7 @@ test('changing a fund\'s rate leaves the postings already made alone', () => {
   d.holdings = [
     ...d.holdings,
     {
-      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      id: 'h_fund', accountId: 'a_inv', type: 'Fund', symbol: 'FUND', name: 'Income Fund',
       qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
       rateStart: '2026-01-01', autoPost: 'monthly',
     },
@@ -1916,7 +1916,7 @@ test('a rate change is recorded as a dated schedule on the holding', () => {
   d.holdings = [
     ...d.holdings,
     {
-      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      id: 'h_fund', accountId: 'a_inv', type: 'Fund', symbol: 'FUND', name: 'Income Fund',
       qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
       rateStart: '2026-01-01', autoPost: 'monthly',
     },
@@ -1937,7 +1937,7 @@ test('a rate change on the day income began replaces the rate rather than dating
   d.holdings = [
     ...d.holdings,
     {
-      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      id: 'h_fund', accountId: 'a_inv', type: 'Fund', symbol: 'FUND', name: 'Income Fund',
       qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
       rateStart: '2026-02-01', autoPost: 'monthly',
     },
@@ -1953,7 +1953,7 @@ test('correcting a rate twice in a day leaves one change, not two', () => {
   d.holdings = [
     ...d.holdings,
     {
-      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      id: 'h_fund', accountId: 'a_inv', type: 'Fund', symbol: 'FUND', name: 'Income Fund',
       qty: 100, avg: 10, price: 10, currency: 'GBP', rate: 6, rateType: 'AER',
       rateStart: '2026-01-01', autoPost: 'monthly',
     },
@@ -1973,7 +1973,7 @@ test('a fund with no rate posts nothing', () => {
   d.holdings = [
     ...d.holdings,
     {
-      id: 'h_fund', accountId: 'a_inv', kind: 'Fund', symbol: 'FUND', name: 'Income Fund',
+      id: 'h_fund', accountId: 'a_inv', type: 'Fund', symbol: 'FUND', name: 'Income Fund',
       qty: 100, avg: 10, price: 10, currency: 'GBP', rateStart: '2026-01-01', autoPost: 'monthly',
     },
   ];
@@ -1982,10 +1982,10 @@ test('a fund with no rate posts nothing', () => {
   assert.equal(r.data, d);
 });
 
-test('addHolding keeps a rate only on an income kind', () => {
+test('addHolding keeps a rate only on an income type', () => {
   const d = fixture();
   const income = ok(addHolding(d, {
-    accountId: 'a_inv', kind: 'Money market', symbol: 'MM', name: 'Money Market',
+    accountId: 'a_inv', type: 'Money market', symbol: 'MM', name: 'Money Market',
     qty: 100, avg: 1, price: 1, currency: 'GBP', rate: 4.5, rateType: 'AER', autoPost: 'monthly',
   })).data;
   const added = income.holdings[income.holdings.length - 1];
@@ -1994,7 +1994,7 @@ test('addHolding keeps a rate only on an income kind', () => {
   assert.equal(added.autoPost, 'monthly');
   // A stock with the same fields arrives with none of them stored.
   const stock = ok(addHolding(d, {
-    accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP',
+    accountId: 'a_inv', type: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP',
     rate: 4.5, rateType: 'AER', autoPost: 'monthly',
   })).data;
   const s = stock.holdings[stock.holdings.length - 1];
@@ -2004,7 +2004,7 @@ test('addHolding keeps a rate only on an income kind', () => {
 
 test('updateHolding sets a fund rate and clears it with null', () => {
   const d = fixture();
-  d.holdings = [{ ...d.holdings[0], kind: 'Fund' }];
+  d.holdings = [{ ...d.holdings[0], type: 'Fund' }];
   const set = ok(updateHolding(d, 'h_1', { rate: 3, rateType: 'Gross', autoPost: 'yearly' })).data;
   assert.equal(set.holdings[0].rate, 3);
   assert.equal(set.holdings[0].rateType, 'Gross');
@@ -2021,7 +2021,7 @@ test('updateHolding sets a fund rate and clears it with null', () => {
 test('a holding can be added with a recorded payment date and a reminder', () => {
   const d = fixture();
   const input = {
-    accountId: 'a_inv', kind: 'Stock', symbol: 'MSFT', name: 'Microsoft', qty: 1, avg: 1, price: 1, currency: 'GBP',
+    accountId: 'a_inv', type: 'Stock', symbol: 'MSFT', name: 'Microsoft', qty: 1, avg: 1, price: 1, currency: 'GBP',
     dividendPayDate: '2026-12-05',
     dividendReminder: { exDate: '2026-11-12', lead: '1 day before' },
   };
@@ -2032,14 +2032,14 @@ test('a holding can be added with a recorded payment date and a reminder', () =>
 
 test('a holding added without dividend fields carries neither key', () => {
   const d = fixture();
-  const h = ok(addHolding(d, { accountId: 'a_inv', kind: 'ETF', symbol: 'VUSA', name: 'V', qty: 1, avg: 1, price: 1, currency: 'GBP' })).data.holdings.find((x) => x.symbol === 'VUSA');
+  const h = ok(addHolding(d, { accountId: 'a_inv', type: 'ETF', symbol: 'VUSA', name: 'V', qty: 1, avg: 1, price: 1, currency: 'GBP' })).data.holdings.find((x) => x.symbol === 'VUSA');
   assert.ok(!('dividendPayDate' in h));
   assert.ok(!('dividendReminder' in h));
 });
 
 test('an unreadable dividend payment date is refused by name', () => {
   const d = fixture();
-  const r = addHolding(d, { accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP', dividendPayDate: '5 Dec' });
+  const r = addHolding(d, { accountId: 'a_inv', type: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP', dividendPayDate: '5 Dec' });
   assert.equal(r.ok, false);
   assert.match(r.error, /payment date/);
 });
@@ -2047,7 +2047,7 @@ test('an unreadable dividend payment date is refused by name', () => {
 test('a reminder with an unknown lead time is refused', () => {
   const d = fixture();
   const r = addHolding(d, {
-    accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP',
+    accountId: 'a_inv', type: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP',
     dividendReminder: { exDate: '2026-11-12', lead: 'sometime' },
   });
   assert.equal(r.ok, false);
@@ -2057,7 +2057,7 @@ test('a reminder with an unknown lead time is refused', () => {
 test('a reminder with an unreadable ex-date is refused', () => {
   const d = fixture();
   const r = addHolding(d, {
-    accountId: 'a_inv', kind: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP',
+    accountId: 'a_inv', type: 'Stock', symbol: 'X', name: 'X', qty: 1, avg: 1, price: 1, currency: 'GBP',
     dividendReminder: { exDate: 'soon', lead: '1 day before' },
   });
   assert.equal(r.ok, false);
@@ -2098,7 +2098,7 @@ function termFixture() {
   const d = fixture();
   d.categories.push({ id: 'c_int', name: 'Interest', emoji: '💰', color: '#12a150' });
   d.holdings.push({
-    id: 'h_dep', accountId: 'a_inv', kind: 'Fixed deposit', symbol: 'DEP', name: 'One year deposit',
+    id: 'h_dep', accountId: 'a_inv', type: 'Fixed deposit', symbol: 'DEP', name: 'One year deposit',
     qty: 1, avg: 10000, price: 10450, currency: 'GBP',
     term: { principal: 10000, faceValue: 10450, start: '2025-10-01', maturity: '2026-10-01', rate: 4.5 },
   });

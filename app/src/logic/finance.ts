@@ -13,7 +13,7 @@ import type {
   Holding, Invoice, InvoiceDirection, LedgerTotals, PeriodRange, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { conv } from './money.ts';
-import { kindLabel } from './instrumentFields.ts';
+import { typeLabel } from './instrumentFields.ts';
 import type { Rates } from './rates.ts';
 import { dayChange, dayChangePct, priceOf, type Priced, type Quotes } from './quotes.ts';
 import { pieSlices, type Slice } from './pie.ts';
@@ -313,7 +313,7 @@ export interface AllocationSlice {
   color: string;
 }
 
-/** The holdings grouped by instrument kind, biggest group first.
+/** The holdings grouped by instrument type, biggest group first.
 
     The Invest tab lists holdings; grouping them by what they are turns a flat
     list into the shape of the portfolio — "most of my money is in stocks, a
@@ -322,14 +322,14 @@ export interface AllocationSlice {
     so a group heading and its slice agree) so a section can be read at a glance
     without adding the rows up by eye.
 
-    Only kinds the user actually holds appear, and the order is by the group's
+    Only types the user actually holds appear, and the order is by the group's
     full value, so the largest exposure leads and a group never moves when a row
     in it is excluded. A holding is never dropped: every one lands in the group
-    for its kind. */
+    for its type. */
 export interface HoldingGroup {
-  /** The stored kind — what the group *is*, for callers that compare. */
-  kind: string;
-  /** How that kind is named on screen ("Mutual fund", not "Fund"). */
+  /** The stored type — what the group *is*, for callers that compare. */
+  type: string;
+  /** How that type is named on screen ("Mutual fund", not "Fund"). */
   label: string;
   holdings: Holding[];
   /** The group's total, in the display currency — the counted holdings only, so
@@ -344,7 +344,7 @@ export interface HoldingGroup {
   sortValue: number;
 }
 
-export function holdingsByKind(data: FinanceData): HoldingGroup[] {
+export function holdingsByType(data: FinanceData): HoldingGroup[] {
   const acc = new Map<string, Holding[]>();
   // Every holding is listed, excluded ones included: a position the user took
   // out of the totals is still a position, and hiding it would leave no way to
@@ -352,14 +352,14 @@ export function holdingsByKind(data: FinanceData): HoldingGroup[] {
   // total is what the hero counts rather than a sum the hero contradicts.
   const counted = new Set(countedHoldings(data).map((h) => h.id));
   for (const h of data.holdings) {
-    const list = acc.get(h.kind);
+    const list = acc.get(h.type);
     if (list) list.push(h);
-    else acc.set(h.kind, [h]);
+    else acc.set(h.type, [h]);
   }
   return [...acc.entries()]
-    .map(([kind, holdings]) => ({
-      kind,
-      label: kindLabel(kind),
+    .map(([type, holdings]) => ({
+      type,
+      label: typeLabel(type),
       holdings,
       value: holdings.filter((h) => counted.has(h.id)).reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
       sortValue: holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
@@ -367,21 +367,21 @@ export function holdingsByKind(data: FinanceData): HoldingGroup[] {
     .sort((a, b) => b.sortValue - a.sortValue);
 }
 
-/** The allocation pie, grouped by instrument kind.
+/** The allocation pie, grouped by instrument type.
 
     Each holding is converted into the display currency before it is summed, so a
     pie can span stocks in dollars, ETFs in pounds and crypto together without
     adding unlike units. This was a real bug: the previous version multiplied by
     the GBP-per-unit rate without converting to the display currency, which is
     only correct when the display currency is GBP. */
-export function allocationByKind(data: FinanceData, colors: Record<string, string>): AllocationSlice[] {
+export function allocationByType(data: FinanceData, colors: Record<string, string>): AllocationSlice[] {
   const acc: Record<string, number> = {};
   for (const h of countedHoldings(data)) {
-    acc[h.kind] = (acc[h.kind] ?? 0) + holdingValueInDisplay(data, h);
+    acc[h.type] = (acc[h.type] ?? 0) + holdingValueInDisplay(data, h);
   }
   return Object.entries(acc)
     .sort((a, b) => b[1] - a[1])
-    .map(([kind, value]) => ({ name: kindLabel(kind), value, color: colors[kind] ?? '#98a2b3' }));
+    .map(([type, value]) => ({ name: typeLabel(type), value, color: colors[type] ?? '#98a2b3' }));
 }
 
 /** The name a holding with no sector falls under. A hand-entered instrument has
@@ -393,7 +393,7 @@ export const UNCLASSIFIED_SECTOR = 'Unclassified';
 /** The allocation pie, grouped by sector — the Trading 212 view.
 
     Answers "what industries am I exposed to", which is a different question from
-    "what do I own" (by holding) or "what instrument types" (by kind). Every
+    "what do I own" (by holding) or "what instrument types" (by type). Every
     holding contributes, so the slices sum to the portfolio value exactly as the
     other two groupings do; a holding without a sector is not lost, it lands in
     `UNCLASSIFIED_SECTOR`. */
@@ -408,7 +408,7 @@ export function allocationBySector(data: FinanceData, colors: Record<string, str
     .map(([name, value]) => ({ name, value, color: colors[name] ?? '#98a2b3' }));
 }
 
-/** One wallet's holdings split by instrument kind, valued in the wallet's own
+/** One wallet's holdings split by instrument type, valued in the wallet's own
     reporting currency, plus a slice for its uninvested cash.
 
     A wallet reports in one currency, so its slices must add up to its own total —
@@ -420,14 +420,14 @@ export function allocationBySector(data: FinanceData, colors: Record<string, str
     its own slice, so nothing the wallet total counts is missing from the pie.
 
     Returns slices largest-first; the caller maps the names to colours. */
-export function walletAllocationByKind(
+export function walletAllocationByType(
   data: FinanceData,
   walletId: string,
 ): AllocationSlice[] {
   const accounts = countedAccounts(data).filter((a) => a.walletId === walletId);
   const accountIds = new Set(accounts.map((a) => a.id));
   const reporting = data.wallets.find((w) => w.id === walletId)?.currency ?? data.displayCurrency;
-  const byKind: Record<string, number> = {};
+  const byType: Record<string, number> = {};
   for (const h of countedHoldings(data)) {
     if (!accountIds.has(h.accountId)) continue;
     const value = conv(
@@ -436,17 +436,17 @@ export function walletAllocationByKind(
       reporting,
       data.rates.gbpPerUnit,
     );
-    byKind[h.kind] = (byKind[h.kind] ?? 0) + value;
+    byType[h.type] = (byType[h.type] ?? 0) + value;
   }
   const cash = accounts.reduce(
     (sum, a) => sum + conv(a.balance, a.currency, reporting, data.rates.gbpPerUnit),
     0,
   );
-  if (cash !== 0) byKind.Cash = (byKind.Cash ?? 0) + cash;
-  return Object.entries(byKind)
+  if (cash !== 0) byType.Cash = (byType.Cash ?? 0) + cash;
+  return Object.entries(byType)
     .filter(([, value]) => value !== 0)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-    .map(([kind, value]) => ({ name: kindLabel(kind), value: Math.abs(value), color: '#98a2b3' }));
+    .map(([type, value]) => ({ name: typeLabel(type), value: Math.abs(value), color: '#98a2b3' }));
 }
 
 /** What a holding is worth now, in its own currency.
@@ -507,13 +507,13 @@ export function holdingValueInDisplay(data: FinanceData, h: Holding): number {
     then follows the market exactly as the rest of the app does, and a stored
     price can never be read as though it were live.
 
-    **Only Stock-kind holdings are slices.** A pie's target mix is a *stock*
+    **Only Stock-type holdings are slices.** A pie's target mix is a *stock*
     mix: "what share of my equities is each company meant to be". The other
-    kinds an investment wallet can hold — ETFs, funds, money market, crypto —
+    types an investment wallet can hold — ETFs, funds, money market, crypto —
     are investments but not equities, and a target weight on them would say
     something the user did not mean, so they sit in the wallet beside the pie
-    rather than inside it. The wallet's own donut (`walletAllocationByKind`)
-    still shows every kind, because that chart answers "what is this wallet made
+    rather than inside it. The wallet's own donut (`walletAllocationByType`)
+    still shows every type, because that chart answers "what is this wallet made
     of", which is a different question. */
 export function pieSlicesForWallet(data: FinanceData, walletId: string): Slice[] {
   return pieSlices(
@@ -524,7 +524,7 @@ export function pieSlicesForWallet(data: FinanceData, walletId: string): Slice[]
   );
 }
 
-/** The Stock-kind holdings of a wallet's accounts, in the order they are stored.
+/** The Stock-type holdings of a wallet's accounts, in the order they are stored.
 
     The single definition of "what a pie is made of", so the screen, the editor
     and the mutation layer cannot drift apart on it. */
@@ -534,7 +534,7 @@ export function stockHoldingsForWallet(data: FinanceData, walletId: string): Hol
       .filter((a) => a.walletId === walletId)
       .map((a) => a.id),
   );
-  return countedHoldings(data).filter((h) => accountIds.has(h.accountId) && h.kind === 'Stock');
+  return countedHoldings(data).filter((h) => accountIds.has(h.accountId) && h.type === 'Stock');
 }
 
 /** Whether an investment wallet is run as a pie.

@@ -287,7 +287,7 @@ export function InvoiceForm({
             <FieldGroup key={group.title} label={group.title}>
               {group.fields.map((f) => (
                 <Field key={f.key} label={f.label}>
-                  {f.kind === 'date' ? (
+                  {f.type === 'date' ? (
                     <DateField
                       value={details[f.key] ?? ''}
                       onChange={(v) => setDetail(f.key, v)}
@@ -299,7 +299,7 @@ export function InvoiceForm({
                       value={details[f.key] ?? ''}
                       onChangeText={(v) => setDetail(f.key, v)}
                       placeholder={f.placeholder}
-                      multiline={f.kind === 'multiline'}
+                      multiline={f.type === 'multiline'}
                     />
                   )}
                 </Field>

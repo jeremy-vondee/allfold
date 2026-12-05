@@ -939,7 +939,7 @@ export interface QifRecord {
 /** Read QIF text into its transaction records.
 
     QIF is line-oriented: a one-letter code begins each field, and a line that is
-    only `^` ends the record. Two kinds of header line are honoured rather than
+    only `^` ends the record. Two types of header line are honoured rather than
     parsed as data — `!Account` introduces a list of account definitions (name and
     type, no transaction) and `!Type:X` names the section that follows. Only the
     account sections that hold ledger transactions (Bank, Cash, CCard) are kept;

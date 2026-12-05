@@ -38,14 +38,14 @@ export interface SyncCursor {
 /** What the client should do next. Exactly one of these. */
 export type SyncAction =
   /** Nothing on the server is newer than what this device has. */
-  | { kind: 'up-to-date' }
+  | { type: 'up-to-date' }
   /** Server revisions to apply, oldest first. The client decrypts and stores
       the last one and moves `lastSeq` to its `seq`. */
-  | { kind: 'pull'; revisions: StoredRevision[] }
+  | { type: 'pull'; revisions: StoredRevision[] }
   /** Two devices changed from the same base and the server holds a revision
       this device has not seen. Under Option A the newer push wins, so the
       client applies the server's and its own unsent change is superseded. */
-  | { kind: 'pull-superseded'; revisions: StoredRevision[]; supersededBaseSeq: number };
+  | { type: 'pull-superseded'; revisions: StoredRevision[]; supersededBaseSeq: number };
 
 /** Whether a sequence number is usable as a cursor position.
 
@@ -84,7 +84,7 @@ export function planPull(
     .filter((r) => r.seq > cursor.lastSeq)
     .sort((a, b) => a.seq - b.seq);
 
-  if (fresh.length === 0) return { kind: 'up-to-date' };
+  if (fresh.length === 0) return { type: 'up-to-date' };
 
   // The device has an unsent change built on a revision the server has since
   // moved past. Under Option A the server wins; detecting it here (rather than
@@ -93,9 +93,9 @@ export function planPull(
     && local.baseSeq > 0
     && fresh.some((r) => r.baseSeq >= local.baseSeq);
   if (superseded) {
-    return { kind: 'pull-superseded', revisions: fresh, supersededBaseSeq: local.baseSeq };
+    return { type: 'pull-superseded', revisions: fresh, supersededBaseSeq: local.baseSeq };
   }
-  return { kind: 'pull', revisions: fresh };
+  return { type: 'pull', revisions: fresh };
 }
 
 /** Whether a local change should be pushed.
@@ -113,16 +113,16 @@ export function shouldPush(opts: {
 
 /** The result of pushing, as the server reports it. */
 export type PushOutcome =
-  | { kind: 'accepted'; seq: number }
+  | { type: 'accepted'; seq: number }
   /** The server refused because its head moved past our `baseSeq`. The caller
       must pull and re-apply before trying again. */
-  | { kind: 'conflict'; headSeq: number };
+  | { type: 'conflict'; headSeq: number };
 
 /** What to do after a refused push. Under Option A the server wins, so the
     client pulls, and only then may push again — on top of the revision it just
     took. */
 export function afterConflict(outcome: PushOutcome): 'pull-then-retry' | 'accepted' {
-  return outcome.kind === 'conflict' ? 'pull-then-retry' : 'accepted';
+  return outcome.type === 'conflict' ? 'pull-then-retry' : 'accepted';
 }
 
 /** A local dataset's sync state, as persisted beside the blob. Kept out of the

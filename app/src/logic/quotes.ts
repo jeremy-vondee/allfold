@@ -28,7 +28,7 @@
    say so. Calling a delayed figure "live" is the exact mistake rates.ts exists
    to prevent, and it is not repeated here. */
 
-import type { CurrencyCode, HoldingKind, Instrument } from '../types.ts';
+import type { CurrencyCode, HoldingType, Instrument } from '../types.ts';
 import { fetchYahooQuotes, type QuoteTarget } from './yahooQuotes.ts';
 import { venueOf } from './exchanges.ts';
 
@@ -315,12 +315,12 @@ interface TdSearch {
   message?: string;
 }
 
-/** Map the provider's instrument types onto the app's holding kinds.
+/** Map the provider's instrument types onto the app's holding types.
 
     Anything unrecognised becomes a Stock rather than being dropped: a user
     searching for a real instrument should find it, and a slightly wrong label
     is better than an empty list. */
-export function kindFor(instrumentType: string | undefined): HoldingKind {
+export function typeFor(instrumentType: string | undefined): HoldingType {
   // Punctuation is stripped first: the provider writes "Exchange-Traded Fund",
   // and a hyphen would otherwise slip past the "exchange traded" check and fall
   // through to Fund.
@@ -364,7 +364,7 @@ export function parseSearchResponse(json: unknown): Instrument[] {
     out.push({
       symbol,
       name,
-      kind: kindFor(row.instrument_type),
+      type: typeFor(row.instrument_type),
       currency: (row.currency || 'USD').toUpperCase(),
       exchange: venue,
     });

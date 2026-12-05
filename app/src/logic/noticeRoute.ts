@@ -9,21 +9,21 @@
    Pure and navigation-free on purpose — the shape of a route is a fact about
    the notice, and `ui/noticeTaps.ts` is what turns it into a pushed screen. */
 
-export type NoticeTargetKind = 'budget' | 'planned' | 'goal' | 'holding';
+export type NoticeTargetType = 'budget' | 'planned' | 'goal' | 'holding';
 
 export interface NoticeTarget {
-  kind: NoticeTargetKind;
+  type: NoticeTargetType;
   id: string;
 }
 
-const KINDS: readonly NoticeTargetKind[] = ['budget', 'planned', 'goal', 'holding'];
+const TYPES: readonly NoticeTargetType[] = ['budget', 'planned', 'goal', 'holding'];
 
 /** The route a notice carries. */
-export function noticeRoute(kind: NoticeTargetKind, id: string): string {
-  return `${kind}:${id}`;
+export function noticeRoute(type: NoticeTargetType, id: string): string {
+  return `${type}:${id}`;
 }
 
-/** Read one back. Anything malformed, or of a kind this build does not know,
+/** Read one back. Anything malformed, or of a type this build does not know,
     resolves to `undefined` — a notice from a newer version opens the app rather
     than a broken screen. An id may itself contain a colon, so only the first one
     splits. */
@@ -31,8 +31,8 @@ export function parseNoticeRoute(route: string | undefined | null): NoticeTarget
   if (!route) return undefined;
   const at = route.indexOf(':');
   if (at < 1) return undefined;
-  const kind = route.slice(0, at);
+  const type = route.slice(0, at);
   const id = route.slice(at + 1);
-  if (!id || !KINDS.includes(kind as NoticeTargetKind)) return undefined;
-  return { kind: kind as NoticeTargetKind, id };
+  if (!id || !TYPES.includes(type as NoticeTargetType)) return undefined;
+  return { type: type as NoticeTargetType, id };
 }

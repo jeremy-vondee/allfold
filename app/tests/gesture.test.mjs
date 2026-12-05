@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
       gesture system, which is what every production sheet uses.
 
    This reads the source because there is no renderer in this suite; it is the
-   same kind of check the a11y test makes. */
+   same type of check the a11y test makes. */
 test('the sheet drags by a gesture-handler pan, not by a responder or a pointer', () => {
   const src = readFileSync(new URL('../src/ui/forms.tsx', import.meta.url), 'utf8');
   const sheet = src.slice(src.indexOf('export function useSheetDrag'), src.indexOf('export function Sheet('));

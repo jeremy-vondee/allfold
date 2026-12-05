@@ -102,7 +102,7 @@ test('the frequency table is the plain count', () => {
 /* ---------------- the plan a holding earns ---------------- */
 
 test('a fund plan is measured from its invested cost, with no maturity', () => {
-  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 5, autoPost: 'monthly' };
+  const fund = { id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 5, autoPost: 'monthly' };
   const plan = planForHolding(fund, '2026-01-01');
   assert.ok(plan);
   assert.equal(plan.principal, 1000); // 100 units × £10 paid
@@ -111,7 +111,7 @@ test('a fund plan is measured from its invested cost, with no maturity', () => {
 });
 
 test('a fund with a start date uses it, and earns from it', () => {
-  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, autoPost: 'monthly', rateStart: '2026-03-15' };
+  const fund = { id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 6, autoPost: 'monthly', rateStart: '2026-03-15' };
   const plan = planForHolding(fund, '2026-01-01');
   assert.equal(plan.start, '2026-03-15');
   // Open-ended: postings run up to the as-of date, never past it.
@@ -119,17 +119,17 @@ test('a fund with a start date uses it, and earns from it', () => {
 });
 
 test('a fund with no auto-post earns nothing posted', () => {
-  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 5 };
+  const fund = { id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 5 };
   assert.equal(planForHolding(fund, '2026-01-01'), undefined);
 });
 
 test('a stock is never an income plan', () => {
-  const stock = { id: 'h1', kind: 'Stock', qty: 100, avg: 10, rate: 5, autoPost: 'monthly' };
+  const stock = { id: 'h1', type: 'Stock', qty: 100, avg: 10, rate: 5, autoPost: 'monthly' };
   assert.equal(planForHolding(stock, '2026-01-01'), undefined);
 });
 
 test('a fixed-term holding takes its plan from its terms', () => {
-  const dep = { id: 'h1', kind: 'Fixed deposit', qty: 1, avg: 1000, term: { ...base, autoPost: 'monthly' } };
+  const dep = { id: 'h1', type: 'Fixed deposit', qty: 1, avg: 1000, term: { ...base, autoPost: 'monthly' } };
   const plan = planForHolding(dep, '2026-01-01');
   assert.equal(plan.principal, 1200);
   assert.equal(plan.maturity, '2027-01-01');
@@ -209,7 +209,7 @@ test('accrued interest agrees with the sum of the daily postings', () => {
 test('an income plan is exposed even when posting is off', () => {
   // A fund with a rate but "post: No" still earns on paper, and the holding
   // screen has to show the figure — the plan is not gated on autoPost here.
-  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 5, rateStart: '2026-01-01' };
+  const fund = { id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 5, rateStart: '2026-01-01' };
   const plan = incomePlan(fund, '2026-01-01');
   assert.ok(plan);
   assert.equal(plan.principal, 1000);
@@ -217,9 +217,9 @@ test('an income plan is exposed even when posting is off', () => {
   // planForHolding still refuses it, because nothing is posted.
   assert.equal(planForHolding(fund, '2026-01-01'), undefined);
   // A fund with no rate earns nothing to show.
-  assert.equal(incomePlan({ id: 'h1', kind: 'Fund', qty: 100, avg: 10 }, '2026-01-01'), undefined);
+  assert.equal(incomePlan({ id: 'h1', type: 'Fund', qty: 100, avg: 10 }, '2026-01-01'), undefined);
   // A stock is never an income plan, rate or not.
-  assert.equal(incomePlan({ id: 'h1', kind: 'Stock', qty: 100, avg: 10, rate: 5 }, '2026-01-01'), undefined);
+  assert.equal(incomePlan({ id: 'h1', type: 'Stock', qty: 100, avg: 10, rate: 5 }, '2026-01-01'), undefined);
 });
 
 /* ---------------- money added later ---------------- */
@@ -381,7 +381,7 @@ test('the day figure reads the rate in force on the day asked', () => {
 });
 
 test('a rate change and a deposit can land in the same span', () => {
-  // The money at work and the rate both step, so a span is split at both kinds
+  // The money at work and the rate both step, so a span is split at both types
   // of date: 1 Jan -> 1 Apr on £1,000 at 5%, then 1 Apr -> 1 Jul on £1,500 at 8%.
   const plan = {
     principal: 1500, rate: 8, start: '2026-01-01', autoPost: 'monthly',
@@ -411,7 +411,7 @@ test('postings sum to the accrued figure across a rate change', () => {
 
 test('recording a rate change dates it and keeps the earlier rate', () => {
   const fund = {
-    id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01',
+    id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01',
   };
   const changed = recordRateChange(fund, 12, '2026-02-01');
   assert.equal(changed.rate, 12);
@@ -422,12 +422,12 @@ test('recording a rate change dates it and keeps the earlier rate', () => {
 });
 
 test('recording the same rate changes nothing', () => {
-  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
+  const fund = { id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
   assert.equal(recordRateChange(fund, 6, '2026-02-01'), fund);
 });
 
 test('a rate change on the day income began replaces the rate, with no schedule', () => {
-  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-02-01' };
+  const fund = { id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-02-01' };
   const changed = recordRateChange(fund, 9, '2026-02-01');
   assert.equal(changed.rate, 9);
   assert.equal(changed.rateChanges, undefined);
@@ -436,7 +436,7 @@ test('a rate change on the day income began replaces the rate, with no schedule'
 test('a rate corrected back to the one in force drops the change', () => {
   // Raise 6% to 12% in February, then correct it back to 6% the same day: the
   // schedule should read as though the rate never moved.
-  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
+  const fund = { id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
   const raised = recordRateChange(fund, 12, '2026-02-01');
   const back = recordRateChange(raised, 6, '2026-02-01');
   assert.equal(back.rate, 6);
@@ -444,7 +444,7 @@ test('a rate corrected back to the one in force drops the change', () => {
 });
 
 test('a second rate change appends to the schedule', () => {
-  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
+  const fund = { id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
   const first = recordRateChange(fund, 8, '2026-02-01');
   const second = recordRateChange(first, 5, '2026-05-01');
   assert.equal(second.rate, 5);
@@ -463,7 +463,7 @@ test('a second rate change appends to the schedule', () => {
 test('recording a rate with no day to hand replaces the rate outright', () => {
   // A caller with no asOf cannot date the change, so the rate applies to the
   // whole span — the behaviour a backfill or a test wants.
-  const fund = { id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
+  const fund = { id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 6, rateStart: '2026-01-01' };
   const changed = recordRateChange(fund, 9);
   assert.equal(changed.rate, 9);
   assert.equal(changed.rateChanges, undefined);
@@ -471,7 +471,7 @@ test('recording a rate with no day to hand replaces the rate outright', () => {
 
 test('incomePlan carries the rate schedule into the plan', () => {
   const fund = {
-    id: 'h1', kind: 'Fund', qty: 100, avg: 10, rate: 8, rateStart: '2026-01-01',
+    id: 'h1', type: 'Fund', qty: 100, avg: 10, rate: 8, rateStart: '2026-01-01',
     rateChanges: [{ from: '2026-01-01', rate: 5 }, { from: '2026-04-01', rate: 8 }],
   };
   const plan = incomePlan(fund, '2026-01-01');

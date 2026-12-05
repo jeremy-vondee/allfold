@@ -11,22 +11,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  TERM_KINDS, customTermDays, daysBetween, faceValueFromRate, isTermKind, pricePctFromFaceValue,
+  TERM_TYPES, customTermDays, daysBetween, faceValueFromRate, isTermType, pricePctFromFaceValue,
   rateFromFaceValue, termAccruedInterest, termAccruedValue, termInterest, termMatured,
   termPricePct, termRate,
 } from '../src/logic/term.ts';
 
 const deposit = { principal: 1000, faceValue: 1100, start: '2026-01-01', maturity: '2027-01-01' };
 
-/* ---------------- which kinds carry terms ---------------- */
+/* ---------------- which types carry terms ---------------- */
 
-test('only the fixed-term kinds carry terms', () => {
-  assert.ok(isTermKind('Fixed deposit'));
-  assert.ok(isTermKind('Treasury bill'));
+test('only the fixed-term types carry terms', () => {
+  assert.ok(isTermType('Fixed deposit'));
+  assert.ok(isTermType('Treasury bill'));
   for (const k of ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto']) {
-    assert.equal(isTermKind(k), false, `${k} must not be a term kind`);
+    assert.equal(isTermType(k), false, `${k} must not be a term type`);
   }
-  assert.deepEqual([...TERM_KINDS], ['Fixed deposit', 'Treasury bill']);
+  assert.deepEqual([...TERM_TYPES], ['Fixed deposit', 'Treasury bill']);
 });
 
 /* ---------------- the two figures ---------------- */

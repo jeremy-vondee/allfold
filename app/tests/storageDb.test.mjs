@@ -66,7 +66,7 @@ test('the table is created once, not on every read', () => {
   store.get('a');
   store.get('b');
   store.set('c', '1');
-  const schemaCalls = db.calls.filter(([kind, sql]) => kind === 'exec' && /CREATE TABLE/.test(sql));
+  const schemaCalls = db.calls.filter(([type, sql]) => type === 'exec' && /CREATE TABLE/.test(sql));
   assert.equal(schemaCalls.length, 1);
 });
 
@@ -129,6 +129,6 @@ test('remove deletes the row, and reading it afterwards gives null', () => {
 
   assert.equal(store.get('allfold.data.v1'), null, 'the row is gone, not blanked');
   assert.equal(db.rows.has('allfold.data.v1'), false);
-  const del = db.calls.filter(([kind, sql]) => kind === 'run' && /^DELETE FROM/.test(sql.trim()));
+  const del = db.calls.filter(([type, sql]) => type === 'run' && /^DELETE FROM/.test(sql.trim()));
   assert.equal(del.length, 1, 'one DELETE issued');
 });

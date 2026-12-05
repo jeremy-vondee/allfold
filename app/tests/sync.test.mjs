@@ -1,6 +1,6 @@
 /* Allfold — vault and sync-protocol tests.
 
-   Two things are pinned here, and they are different in kind.
+   Two things are pinned here, and they are different in type.
 
    The **vault** tests are behavioural: a passphrase round-trips, a wrong one
    fails, a tampered blob fails, and a re-wrapped passphrase keeps the data key
@@ -200,7 +200,7 @@ test('the cipher name is a constant a future build can rely on', () => {
 
 test('planPull reports up-to-date when the server has nothing newer', () => {
   const action = planPull({ lastSeq: 5 }, [], { baseSeq: 5, dirty: false });
-  assert.deepEqual(action, { kind: 'up-to-date' });
+  assert.deepEqual(action, { type: 'up-to-date' });
 });
 
 test('planPull returns fresh revisions oldest-first', () => {
@@ -210,7 +210,7 @@ test('planPull returns fresh revisions oldest-first', () => {
     { seq: 8, ciphertext: 'b', baseSeq: 7 },
   ];
   const action = planPull({ lastSeq: 6 }, revisions, { baseSeq: 6, dirty: false });
-  assert.equal(action.kind, 'pull');
+  assert.equal(action.type, 'pull');
   assert.deepEqual(action.revisions.map((r) => r.seq), [7, 8, 9]);
 });
 
@@ -221,7 +221,7 @@ test('planPull filters revisions the device already has, so the cursor only move
     { seq: 4, ciphertext: 'new', baseSeq: 3 },
   ];
   const action = planPull({ lastSeq: 3 }, revisions, { baseSeq: 3, dirty: false });
-  assert.equal(action.kind, 'pull');
+  assert.equal(action.type, 'pull');
   assert.deepEqual(action.revisions.map((r) => r.seq), [4]);
 });
 
@@ -229,14 +229,14 @@ test('planPull flags a superseded local change instead of silently dropping it',
   // The device edited on top of seq 5; the server has since moved to 6. Under
   // Option A the server wins — but the caller is told, so it can warn.
   const action = planPull({ lastSeq: 5 }, [{ seq: 6, ciphertext: 'x', baseSeq: 5 }], { baseSeq: 5, dirty: true });
-  assert.equal(action.kind, 'pull-superseded');
+  assert.equal(action.type, 'pull-superseded');
   assert.equal(action.supersededBaseSeq, 5);
 });
 
 test('planPull does not call a first sign-in a conflict', () => {
   // Nothing local yet: pulling the server's history is not a supersede.
   const action = planPull({ lastSeq: 0 }, [{ seq: 1, ciphertext: 'x', baseSeq: 0 }], { baseSeq: 0, dirty: true });
-  assert.equal(action.kind, 'pull');
+  assert.equal(action.type, 'pull');
 });
 
 test('shouldPush needs both a change and the user opting in', () => {
@@ -247,8 +247,8 @@ test('shouldPush needs both a change and the user opting in', () => {
 });
 
 test('a refused push means pull first, an accepted one does not', () => {
-  assert.equal(afterConflict({ kind: 'conflict', headSeq: 9 }), 'pull-then-retry');
-  assert.equal(afterConflict({ kind: 'accepted', seq: 9 }), 'accepted');
+  assert.equal(afterConflict({ type: 'conflict', headSeq: 9 }), 'pull-then-retry');
+  assert.equal(afterConflict({ type: 'accepted', seq: 9 }), 'accepted');
 });
 
 test('a corrupt sync state falls back to sync off', () => {
@@ -420,7 +420,7 @@ test('a revision carrying a non-integer seq is not applied', () => {
   const rev = (seq, baseSeq = 1) => ({ seq, baseSeq, ciphertext: 'AAAA' });
   for (const bad of [NaN, Infinity, -1, 1.5]) {
     const action = planPull({ lastSeq: 0 }, [rev(bad), rev(7)], { baseSeq: 0, dirty: false });
-    assert.equal(action.kind, 'pull', `seq ${bad}`);
+    assert.equal(action.type, 'pull', `seq ${bad}`);
     assert.deepEqual(action.revisions.map((r) => r.seq), [7], `seq ${bad} should be dropped`);
   }
 });

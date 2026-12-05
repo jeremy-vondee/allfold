@@ -17,10 +17,10 @@ import { noticeRoute, parseNoticeRoute } from '../src/logic/noticeRoute.ts';
 import { noticesFor } from '../src/logic/notify.ts';
 
 test('a route round-trips, and an id may contain a colon', () => {
-  for (const kind of ['budget', 'planned', 'goal', 'holding']) {
-    assert.deepEqual(parseNoticeRoute(noticeRoute(kind, 'x1')), { kind, id: 'x1' });
+  for (const type of ['budget', 'planned', 'goal', 'holding']) {
+    assert.deepEqual(parseNoticeRoute(noticeRoute(type, 'x1')), { type, id: 'x1' });
   }
-  assert.deepEqual(parseNoticeRoute('budget:a:b'), { kind: 'budget', id: 'a:b' });
+  assert.deepEqual(parseNoticeRoute('budget:a:b'), { type: 'budget', id: 'a:b' });
 });
 
 test('anything malformed resolves to nothing', () => {
@@ -42,7 +42,7 @@ const settings = { budgetAlerts: true, plannedAlerts: true, goalAlerts: true, le
 test('a budget notice points at that budget', () => {
   const d = data({ budgets: [{ id: 'b1', cat: 'c_food', limit: 100, spent: 130 }], categories: [cat('c_food', 'Food')] });
   const [n] = noticesFor(d, settings, new Date(2026, 10, 6));
-  assert.deepEqual(parseNoticeRoute(n.route), { kind: 'budget', id: 'b1' });
+  assert.deepEqual(parseNoticeRoute(n.route), { type: 'budget', id: 'b1' });
 });
 
 test('a planned payment notice points at that payment', () => {
@@ -50,7 +50,7 @@ test('a planned payment notice points at that payment', () => {
     planned: [{ id: 'p1', payee: 'Rent', amount: -1200, currency: 'GBP', next: '2026-11-06', freq: 'monthly', unused: false }],
   });
   const [n] = noticesFor(d, settings, new Date(2026, 10, 6));
-  assert.deepEqual(parseNoticeRoute(n.route), { kind: 'planned', id: 'p1' });
+  assert.deepEqual(parseNoticeRoute(n.route), { type: 'planned', id: 'p1' });
 });
 
 test('every notice the rules produce carries a route this build can open', () => {

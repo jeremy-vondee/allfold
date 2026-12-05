@@ -75,7 +75,7 @@ export type AccountType =
   | 'Asset'
   | 'Other';
 
-export type HoldingKind =
+export type HoldingType =
   | 'Stock'
   | 'ETF'
   | 'Fund'
@@ -176,7 +176,7 @@ export interface DividendReminder {
 export interface Holding {
   id: string;
   accountId: string;
-  kind: HoldingKind;
+  type: HoldingType;
   symbol: string;
   name: string;
   qty: number;
@@ -204,7 +204,7 @@ export interface Holding {
       a holding moved between pies carries no weight that no longer means
       anything. */
   targetWeight?: number;
-  /** Present only for a fixed-term kind (fixed deposit, treasury bill): the
+  /** Present only for a fixed-term type (fixed deposit, treasury bill): the
       principal, face value and dates. A fixed-term investment has no market
       price, so its value is accrued from these rather than quoted. Absent on
       everything else, so an existing holding loads unchanged. */
@@ -212,7 +212,7 @@ export interface Holding {
   /** The annual rate a fund or money-market line pays, in percent. Unlike a
       stock, an income holding is bought to earn a yield, and the figure the
       saver was quoted is worth keeping and showing. Absent on anything that is
-      not an income kind, and absent on a stock, so nothing is invented for a
+      not an income type, and absent on a stock, so nothing is invented for a
       position that has no rate. */
   rate?: number;
   /** How that rate is quoted — AER, APY, gross, and so on. The figure is a plain
@@ -300,7 +300,7 @@ export interface Trade {
 export interface Instrument {
   symbol: string;
   name: string;
-  kind: HoldingKind;
+  type: HoldingType;
   currency: CurrencyCode;
   exchange: string;
   /** The industry this instrument sits in, for the sector view of the pie. */

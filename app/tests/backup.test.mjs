@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  BACKUP_FORMAT, BACKUP_FORMAT_ENCRYPTED, BACKUP_KIND, backupCounts, backupFilename,
+  BACKUP_FORMAT, BACKUP_FORMAT_ENCRYPTED, BACKUP_TYPE, backupCounts, backupFilename,
   buildBackup, buildEncryptedBackup, inspectBackup, MAX_BACKUP_CHARS, readBackup, readEncryptedBackup,
 } from '../src/logic/backup.ts';
 import { MIN_PASSPHRASE_LENGTH } from '../src/logic/vault.ts';
@@ -34,7 +34,7 @@ test('a backup names the app and the format, and carries the saved date', () => 
   const text = buildBackup(demoData(), new Date('2026-11-08T12:00:00Z'));
   const env = JSON.parse(text);
   assert.equal(env.app, 'Allfold');
-  assert.equal(env.kind, BACKUP_KIND);
+  assert.equal(env.type, BACKUP_TYPE);
   assert.equal(env.format, BACKUP_FORMAT);
   assert.equal(env.savedAt, '2026-11-08T12:00:00.000Z');
   assert.ok(env.data, 'the envelope carries the dataset');
@@ -133,10 +133,10 @@ test('the file holds no plaintext of the ledger', async () => {
 test('the envelope says it is encrypted, and names its format', async () => {
   const text = await buildEncryptedBackup(demoData(), PASS, undefined, FAST);
   const k = inspectBackup(text);
-  assert.equal(k.kind, 'encrypted');
+  assert.equal(k.type, 'encrypted');
   const env = JSON.parse(text);
   assert.equal(env.format, BACKUP_FORMAT_ENCRYPTED);
-  assert.equal(env.kind, BACKUP_KIND);
+  assert.equal(env.type, BACKUP_TYPE);
   assert.equal(env.app, 'Allfold');
   // The vault travels in clear so the key can be derived from the passphrase.
   assert.ok(env.vault && env.vault.kdfParams && env.vault.wrappedKey);
@@ -173,7 +173,7 @@ test('a rewritten savedAt is refused, because it is bound to the tag', async () 
 
 test('a plain backup is still readable, and is not mistaken for an encrypted one', async () => {
   const plain = buildBackup(demoData());
-  assert.equal(inspectBackup(plain).kind, 'plain');
+  assert.equal(inspectBackup(plain).type, 'plain');
   const r = readBackup(plain);
   assert.equal(r.ok, true);
   // And asking for the encrypted reader on a plain file says so plainly.
@@ -192,13 +192,13 @@ test('a passphrase shorter than the floor is refused, not accepted silently', as
 });
 
 test('a file that is not a backup is named as such before any passphrase is asked for', () => {
-  assert.equal(inspectBackup('not json').kind, 'invalid');
-  assert.equal(inspectBackup('{"kind":"something-else"}').kind, 'invalid');
+  assert.equal(inspectBackup('not json').type, 'invalid');
+  assert.equal(inspectBackup('{"type":"something-else"}').type, 'invalid');
   const future = JSON.parse(buildBackup(demoData()));
   future.format = 99;
   const k = inspectBackup(JSON.stringify(future));
-  assert.equal(k.kind, 'invalid');
-  assert.match(k.kind === 'invalid' ? k.error : '', /different version/);
+  assert.equal(k.type, 'invalid');
+  assert.match(k.type === 'invalid' ? k.error : '', /different version/);
 });
 
 test('an oversized file is refused before it is parsed', () => {
@@ -209,9 +209,9 @@ test('an oversized file is refused before it is parsed', () => {
   const plain = readBackup(huge);
   assert.equal(plain.ok, false);
   assert.match(plain.ok ? '' : plain.error, /too large/i);
-  const kind = inspectBackup(huge);
-  assert.equal(kind.kind, 'invalid');
-  assert.match(kind.kind === 'invalid' ? kind.error : '', /too large/i);
+  const type = inspectBackup(huge);
+  assert.equal(type.type, 'invalid');
+  assert.match(type.type === 'invalid' ? type.error : '', /too large/i);
   // A file at the cap still goes through the ordinary checks, not the cap.
   const atCap = readBackup('y'.repeat(MAX_BACKUP_CHARS));
   assert.equal(atCap.ok, false);

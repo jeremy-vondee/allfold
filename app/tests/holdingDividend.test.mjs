@@ -165,7 +165,7 @@ test('a stored reminder fires for its own event and is silent for a moved one', 
     at,
   );
   assert.ok(forItsEvent, 'the reminder fires for the event it names');
-  assert.equal(forItsEvent.kind, 'dividend');
+  assert.equal(forItsEvent.type, 'dividend');
 
   // The event moved by three days. That new date is *inside* the old reminder's
   // lead window, so only the ex-date check keeps it silent — the window alone
@@ -186,7 +186,7 @@ test('an old holding blob loads unchanged and gains no dividend keys on save', (
     wallets: [{ id: 'w1', name: 'W', emoji: '👛', tint: '#000' }],
     accounts: [{ id: 'a1', walletId: 'w1', name: 'Invest', emoji: '📈', type: 'Investment', currency: 'GBP', balanceMinor: 0 }],
     holdings: [
-      { id: 'h1', accountId: 'a1', kind: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 1000, avgMinor: 12000, priceMinor: 13000, currency: 'GBP' },
+      { id: 'h1', accountId: 'a1', type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 1000, avgMinor: 12000, priceMinor: 13000, currency: 'GBP' },
     ],
     transactions: [], transfers: [], trades: [], budgets: [], planned: [], invoices: [],
   };

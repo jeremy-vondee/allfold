@@ -16,25 +16,25 @@ import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Chip, Figure, Row, SaveErrorBanner } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
-import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
+import { TYPE_ICONS, TYPE_LABELS, HOLDING_TYPES } from './Editors';
 import { InvoiceForm } from './InvoiceEditor';
 import { Button, capitalise, CategoryField, ListPicker, Sheet, TextField, currencyChoiceOptions } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM, transferFromAmount, transferToAmount } from '../logic/money';
-import { isTermKind } from '../logic/term';
+import { isTermType } from '../logic/term';
 import { fxBetween, investPrerequisite, transferDestination, ymd } from '../logic/finance';
 import { decimalsFor } from '../data/currencies';
 import { firstEntryFor } from '../logic/firstRun';
 import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
-import type { CurrencyCode, HoldingKind, Instrument } from '../types';
+import type { CurrencyCode, HoldingType, Instrument } from '../types';
 
 export type Mode = 'transaction' | 'transfer' | 'instrument' | 'invoice';
-/** The entry kind shown as one row of chips at the top of the sheet. Expense,
+/** The entry type shown as one row of chips at the top of the sheet. Expense,
     Income and Transfer are the same idea — a movement of money — so they sit
     together rather than being split across two tabs. */
-type Kind = 'Expense' | 'Income' | 'Transfer';
+type Type = 'Expense' | 'Income' | 'Transfer';
 
 /** The mode a route id names, for the sheet to open on. The id is `''` for the
     transaction form and the mode's own name otherwise, so a sheet pushed over
@@ -66,11 +66,11 @@ export function AddSheet({
   // *over* the sheet — the prerequisite account editor, the category manager —
   // and popped back reopens the sheet on the form the user left it on. Local
   // state would reset to the transaction form, because the sheet unmounts while
-  // the pushed screen is on top. The kind chip row keeps its own state: it never
+  // the pushed screen is on top. The type chip row keeps its own state: it never
   // pushes a screen, so nothing can lose it.
   const mode = initialMode;
   const setMode = (m: Mode) => nav.replace({ name: 'add', id: routeIdForMode(m) });
-  const [kind, setKind] = useState<Kind>('Expense');
+  const [type, setType] = useState<Type>('Expense');
 
   // Picking an instrument is the whole point of the sheet's Investment mode, so
   // it hands off to the real holding editor rather than being a catalogue you
@@ -90,23 +90,23 @@ export function AddSheet({
     if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
     if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
     onClose();
-    nav.push({ name: 'editHolding', id: `new:::${inst.kind}:${inst.symbol}` });
+    nav.push({ name: 'editHolding', id: `new:::${inst.type}:${inst.symbol}` });
   };
 
   // The catalogue is not the whole market. This is the door for anything it does
   // not carry — a private holding, a small fund, a bond the provider skips. It
   // opens the holding editor already in hand-entry, so the user types the thing
   // rather than hunting the catalogue for a near-match to rename. The optional
-  // kind seeds the form, so "Add a fixed deposit" lands on the term fields rather
+  // type seeds the form, so "Add a fixed deposit" lands on the term fields rather
   // than on a stock's sizing fields the user then has to change. Same
   // prerequisite handling as `pickInstrument`: the sheet stays put until the
   // editor it is handing off to can actually open.
-  const addOffMarket = (kind?: HoldingKind) => {
+  const addOffMarket = (type?: HoldingType) => {
     const needs = investPrerequisite(app.data);
     if (needs === 'wallet') return nav.push({ name: 'editWallet', id: 'new:::Investment' });
     if (needs === 'account') return nav.push({ name: 'editAccount', id: 'new:::Investment' });
     onClose();
-    nav.push({ name: 'editHolding', id: `new:::${kind ?? ''}::off` });
+    nav.push({ name: 'editHolding', id: `new:::${type ?? ''}::off` });
   };
 
   // A symbol already held is not a second position to create blindly — the same
@@ -120,19 +120,19 @@ export function AddSheet({
   // One row of three: picking Transfer moves the sheet into transfer mode, and
   // picking Expense or Income brings it back. The row is the entry point, so it
   // sits directly beside Expense and Income rather than behind a separate tab.
-  const pickKind = (k: Kind) => {
-    setKind(k);
+  const pickType = (k: Type) => {
+    setType(k);
     setMode(k === 'Transfer' ? 'transfer' : 'transaction');
   };
 
   // Leaving transfer mode returns the sheet to Expense, so the top row and the
-  // chip row below never disagree about which kind is selected.
+  // chip row below never disagree about which type is selected.
   const showTransaction = () => {
-    if (kind === 'Transfer') setKind('Expense');
+    if (type === 'Transfer') setType('Expense');
     setMode('transaction');
   };
 
-  // An invoice is not a kind of transaction — it is a debt, entered on its own
+  // An invoice is not a type of transaction — it is a debt, entered on its own
   // form with a direction, a due date and optional details. But it is a peer of
   // Transaction and Investment in the row because that is where a user looks for
   // "record something new", so it is a third mode of this sheet rather than a
@@ -157,13 +157,13 @@ export function AddSheet({
     >
       {mode === 'transaction' ? (
         <TransactionForm
-          kind={kind === 'Transfer' ? 'Expense' : kind}
-          onKind={pickKind}
+          type={type === 'Transfer' ? 'Expense' : type}
+          onType={pickType}
           onClose={onClose}
           first={routeId === 'first'}
         />
       ) : mode === 'transfer' ? (
-        <TransferForm kind={kind} onKind={pickKind} onClose={onClose} />
+        <TransferForm type={type} onType={pickType} onClose={onClose} />
       ) : mode === 'invoice' ? (
         <InvoiceForm onDone={onClose} />
       ) : (
@@ -175,13 +175,13 @@ export function AddSheet({
 
 function TransactionForm({
   onClose,
-  kind,
-  onKind,
+  type,
+  onType,
   first = false,
 }: {
   onClose: () => void;
-  kind: 'Expense' | 'Income';
-  onKind: (k: Kind) => void;
+  type: 'Expense' | 'Income';
+  onType: (k: Type) => void;
   /** The first-entry form: the same form, opened with an example in it. */
   first?: boolean;
 }) {
@@ -214,7 +214,7 @@ function TransactionForm({
 
   const parsed = Number.parseFloat(amount.replace(/[^0-9.]/g, ''));
   const valid = Number.isFinite(parsed) && parsed > 0;
-  const signed = kind === 'Expense' ? -parsed : parsed;
+  const signed = type === 'Expense' ? -parsed : parsed;
 
   // Every currency the user keeps, plus any an account already uses, so a ledger
   // currency is never un-reachable. The chosen one is always present.
@@ -242,7 +242,7 @@ function TransactionForm({
       date: ymd(data.today),
       amount: signed,
       cat,
-      payee: payee.trim() || (kind === 'Expense' ? 'Expense' : 'Income'),
+      payee: payee.trim() || (type === 'Expense' ? 'Expense' : 'Income'),
     });
     // Only clear the form and claim success when the entry was actually written.
     // A refusal — a validation refusal, or a save the device rejected — leaves the
@@ -271,9 +271,9 @@ function TransactionForm({
       <SaveErrorBanner />
 
       <View style={s.modeRow}>
-        <Chip label={t('s.expense')} on={kind === 'Expense'} onPress={() => onKind('Expense')} />
-        <Chip label={t('s.income')} on={kind === 'Income'} onPress={() => onKind('Income')} />
-        <Chip label={t('s.transfer')} on={false} onPress={() => onKind('Transfer')} />
+        <Chip label={t('s.expense')} on={type === 'Expense'} onPress={() => onType('Expense')} />
+        <Chip label={t('s.income')} on={type === 'Income'} onPress={() => onType('Income')} />
+        <Chip label={t('s.transfer')} on={false} onPress={() => onType('Transfer')} />
       </View>
 
       <Field label={t('s.amount')}>
@@ -326,7 +326,7 @@ function TransactionForm({
         <TextInput
           value={payee}
           onChangeText={(v) => setPayee(capitalise(v))}
-          placeholder={kind === 'Expense' ? t('q.payeeExpense') : t('q.payeeIncome')}
+          placeholder={type === 'Expense' ? t('q.payeeExpense') : t('q.payeeIncome')}
           placeholderTextColor={p.text3}
           style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
         />
@@ -364,12 +364,12 @@ function TransactionForm({
 
 function TransferForm({
   onClose,
-  kind,
-  onKind,
+  type,
+  onType,
 }: {
   onClose: () => void;
-  kind: 'Expense' | 'Income' | 'Transfer';
-  onKind: (k: 'Expense' | 'Income' | 'Transfer') => void;
+  type: 'Expense' | 'Income' | 'Transfer';
+  onType: (k: 'Expense' | 'Income' | 'Transfer') => void;
 }) {
   const t = useT();
   const app = useApp();
@@ -534,9 +534,9 @@ function TransferForm({
       </Text>
 
       <View style={s.modeRow}>
-        <Chip label={t('s.expense')} on={kind === 'Expense'} onPress={() => onKind('Expense')} />
-        <Chip label={t('s.income')} on={kind === 'Income'} onPress={() => onKind('Income')} />
-        <Chip label={t('s.transfer')} on={kind === 'Transfer'} onPress={() => onKind('Transfer')} />
+        <Chip label={t('s.expense')} on={type === 'Expense'} onPress={() => onType('Expense')} />
+        <Chip label={t('s.income')} on={type === 'Income'} onPress={() => onType('Income')} />
+        <Chip label={t('s.transfer')} on={type === 'Transfer'} onPress={() => onType('Transfer')} />
       </View>
 
       <Field label={t('s.from')}>
@@ -730,22 +730,22 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
   onClose: () => void;
   onPick: (i: Instrument) => void;
   onOpen: (holdingId: string) => void;
-  onOffMarket: (kind?: HoldingKind) => void;
+  onOffMarket: (type?: HoldingType) => void;
 }) {
   const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
   const [q, setQ] = useState('');
-  // No "All kinds" and no default dump of the whole catalogue: the kinds are
+  // No "All types" and no default dump of the whole catalogue: the types are
   // different shapes of thing (a share, a fund, a deposit) and the first real
-  // choice is which one is being added. Until a kind is picked the catalogue
+  // choice is which one is being added. Until a type is picked the catalogue
   // stays out of the way, so the list is never a wall of everything at once.
-  const [kind, setKind] = useState<string>('');
-  const term = isTermKind(kind as HoldingKind);
+  const [chosenType, setChosenType] = useState<string>('');
+  const term = isTermType(chosenType as HoldingType);
   const needle = q.trim().toLowerCase();
 
   const results = INSTRUMENTS.filter((i) => {
-    if (i.kind !== kind) return false;
+    if (i.type !== chosenType) return false;
     if (!needle) return true;
     return (
       i.symbol.toLowerCase().includes(needle) ||
@@ -766,13 +766,13 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
       </Text>
 
       <ListPicker
-        options={HOLDING_KINDS.map((k) => ({
+        options={HOLDING_TYPES.map((k) => ({
           value: k,
-          label: KIND_LABELS[k],
-          lead: KIND_ICONS[k],
+          label: TYPE_LABELS[k],
+          lead: TYPE_ICONS[k],
         }))}
-        value={kind}
-        onChange={setKind}
+        value={chosenType}
+        onChange={setChosenType}
         placeholder={t('s.chooseInvestment')}
         searchPlaceholder={t('q.searchInvestments')}
         accessibilityLabel={t('s.chooseInvestment')}
@@ -783,13 +783,13 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
         // it is named and its terms typed. Offer that straight away rather than
         // an empty search box.
         <Row
-          onPress={() => onOffMarket(kind as HoldingKind)}
-          avatar={<Text style={{ fontSize: 22 }}>{KIND_ICONS[kind as HoldingKind]}</Text>}
-          title={`Add a ${KIND_LABELS[kind as HoldingKind].toLowerCase()}`}
+          onPress={() => onOffMarket(chosenType as HoldingType)}
+          avatar={<Text style={{ fontSize: 22 }}>{TYPE_ICONS[chosenType as HoldingType]}</Text>}
+          title={`Add a ${TYPE_LABELS[chosenType as HoldingType].toLowerCase()}`}
           subtitle={t('s.notQuoted')}
           amount={<Text style={{ color: p.text3, fontSize: type.label }}>add</Text>}
         />
-      ) : kind ? (
+      ) : chosenType ? (
         <>
           <View style={[s.search, { backgroundColor: p.surface2, borderColor: p.border }]}>
             <Text style={{ color: p.text3 }}>🔍</Text>
@@ -812,7 +812,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
               <Text style={[s.sub, { color: p.text2, paddingVertical: 16 }]}>
                 {needle
                   ? `Nothing in the catalogue matches "${q}".`
-                  : `No ${KIND_LABELS[kind as HoldingKind].toLowerCase()} in the catalogue.`}
+                  : `No ${TYPE_LABELS[chosenType as HoldingType].toLowerCase()} in the catalogue.`}
               </Text>
             ) : (
               results.map((i, idx) => (
@@ -826,7 +826,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
                   }}
                   avatar={<TickerBadge symbol={i.symbol} exchange={i.exchange} />}
                   title={i.symbol}
-                  subtitle={`${i.name} · ${KIND_LABELS[i.kind]} · ${i.currency}`}
+                  subtitle={`${i.name} · ${TYPE_LABELS[i.type]} · ${i.currency}`}
                   amount={
                     heldBy.has(i.symbol) ? (
                       <Text style={{ color: p.pos, fontSize: type.label, fontFamily: font.bold }}>held</Text>
@@ -843,11 +843,11 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
 
       {/* The way out of the catalogue. The catalogue is a subset of the market,
           so even a good search can miss the exact thing held — this is always on
-          screen, carrying the chosen kind so the form opens in the right shape. */}
+          screen, carrying the chosen type so the form opens in the right shape. */}
       <Button
         label={t('s.notListed')}
         variant="ghost"
-        onPress={() => onOffMarket(kind ? (kind as HoldingKind) : undefined)}
+        onPress={() => onOffMarket(chosenType ? (chosenType as HoldingType) : undefined)}
       />
 
       <Button label={t('s.close')} variant="ghost" onPress={onClose} />

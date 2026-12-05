@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  dayChange, dayChangePct, DELAY_NOTE, fetchQuotes, isQuoteStale, kindFor, parseQuoteResponse,
+  dayChange, dayChangePct, DELAY_NOTE, fetchQuotes, isQuoteStale, typeFor, parseQuoteResponse,
   parseSearchResponse, priceOf, quoteAgeLabel, sameQuotes, QUOTES_LIVE_TTL_MS, QUOTES_TTL_MS, quotesLive, wantsRefresh,
 } from '../src/logic/quotes.ts';
 
@@ -101,13 +101,13 @@ test('the day change is undefined without a previous close, never a confident ze
   assert.equal(dayChangePct(p), undefined);
 });
 
-test('search maps the provider’s instrument types onto holding kinds', () => {
-  assert.equal(kindFor('Common Stock'), 'Stock');
-  assert.equal(kindFor('ETF'), 'ETF');
-  assert.equal(kindFor('Exchange-Traded Fund'), 'ETF');
-  assert.equal(kindFor('Mutual Fund'), 'Fund');
-  assert.equal(kindFor('Digital Currency'), 'Crypto');
-  assert.equal(kindFor(undefined), 'Stock');
+test('search maps the provider’s instrument types onto holding types', () => {
+  assert.equal(typeFor('Common Stock'), 'Stock');
+  assert.equal(typeFor('ETF'), 'ETF');
+  assert.equal(typeFor('Exchange-Traded Fund'), 'ETF');
+  assert.equal(typeFor('Mutual Fund'), 'Fund');
+  assert.equal(typeFor('Digital Currency'), 'Crypto');
+  assert.equal(typeFor(undefined), 'Stock');
 });
 
 test('search dedupes the same listing and drops venues the app does not price', () => {
@@ -116,7 +116,7 @@ test('search dedupes the same listing and drops venues the app does not price', 
   // three venues, and the two that remain are the ones that can be quoted.
   assert.equal(found.length, 2);
   assert.deepEqual(found.map((i) => i.symbol), ['AAPL', 'VUSA']);
-  assert.equal(found.find((i) => i.symbol === 'VUSA')?.kind, 'ETF');
+  assert.equal(found.find((i) => i.symbol === 'VUSA')?.type, 'ETF');
   assert.equal(found.find((i) => i.symbol === 'VUSA')?.currency, 'GBP');
 });
 

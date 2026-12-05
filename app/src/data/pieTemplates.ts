@@ -18,14 +18,14 @@
    not sum to 100 cannot be rebalanced — see `targetsBalanced` in logic/pie.ts.
    A test asserts it, so a hand-edited weight cannot quietly break the model. */
 
-import type { CurrencyCode, HoldingKind } from '../types.ts';
+import type { CurrencyCode, HoldingType } from '../types.ts';
 
 /** One slice of a ready-made pie: which instrument, and what share of the pie it
     is meant to be. No quantity — a template is a target, not a position. */
 export interface PieSliceTemplate {
   symbol: string;
   name: string;
-  kind: HoldingKind;
+  type: HoldingType;
   /** The industry, for the sector view. Absent where the catalogue has none. */
   sector?: string;
   /** The instrument's own currency, which may differ from the pie's. */
@@ -50,10 +50,10 @@ export const PIE_TEMPLATES: readonly PieTemplate[] = [
     tint: '#2f6bff',
     note: 'A spread of large names across the world',
     slices: [
-      { symbol: 'AAPL', name: 'Apple Inc.', kind: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
-      { symbol: 'MSFT', name: 'Microsoft Corporation', kind: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
-      { symbol: 'SHEL', name: 'Shell plc', kind: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 25 },
-      { symbol: 'ASML', name: 'ASML Holding N.V.', kind: 'Stock', sector: 'Technology', currency: 'EUR', targetWeight: 25 },
+      { symbol: 'AAPL', name: 'Apple Inc.', type: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
+      { symbol: 'MSFT', name: 'Microsoft Corporation', type: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
+      { symbol: 'SHEL', name: 'Shell plc', type: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 25 },
+      { symbol: 'ASML', name: 'ASML Holding N.V.', type: 'Stock', sector: 'Technology', currency: 'EUR', targetWeight: 25 },
     ],
   },
   {
@@ -62,10 +62,10 @@ export const PIE_TEMPLATES: readonly PieTemplate[] = [
     tint: '#7b5cff',
     note: 'Four large technology names, equal weight',
     slices: [
-      { symbol: 'AAPL', name: 'Apple Inc.', kind: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
-      { symbol: 'MSFT', name: 'Microsoft Corporation', kind: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
-      { symbol: 'NVDA', name: 'NVIDIA Corporation', kind: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
-      { symbol: 'ASML', name: 'ASML Holding N.V.', kind: 'Stock', sector: 'Technology', currency: 'EUR', targetWeight: 25 },
+      { symbol: 'AAPL', name: 'Apple Inc.', type: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
+      { symbol: 'MSFT', name: 'Microsoft Corporation', type: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
+      { symbol: 'NVDA', name: 'NVIDIA Corporation', type: 'Stock', sector: 'Technology', currency: 'USD', targetWeight: 25 },
+      { symbol: 'ASML', name: 'ASML Holding N.V.', type: 'Stock', sector: 'Technology', currency: 'EUR', targetWeight: 25 },
     ],
   },
   {
@@ -74,10 +74,10 @@ export const PIE_TEMPLATES: readonly PieTemplate[] = [
     tint: '#0b7a3c',
     note: 'Established UK payers',
     slices: [
-      { symbol: 'SHEL', name: 'Shell plc', kind: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 30 },
-      { symbol: 'HSBA', name: 'HSBC Holdings plc', kind: 'Stock', sector: 'Financials', currency: 'GBP', targetWeight: 30 },
-      { symbol: 'BP', name: 'BP plc', kind: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 20 },
-      { symbol: 'LLOY', name: 'Lloyds Banking Group plc', kind: 'Stock', sector: 'Financials', currency: 'GBP', targetWeight: 20 },
+      { symbol: 'SHEL', name: 'Shell plc', type: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 30 },
+      { symbol: 'HSBA', name: 'HSBC Holdings plc', type: 'Stock', sector: 'Financials', currency: 'GBP', targetWeight: 30 },
+      { symbol: 'BP', name: 'BP plc', type: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 20 },
+      { symbol: 'LLOY', name: 'Lloyds Banking Group plc', type: 'Stock', sector: 'Financials', currency: 'GBP', targetWeight: 20 },
     ],
   },
   {
@@ -86,10 +86,10 @@ export const PIE_TEMPLATES: readonly PieTemplate[] = [
     tint: '#00b8d9',
     note: 'Steady names across sectors, more weight to the defensive ones',
     slices: [
-      { symbol: 'AZN', name: 'AstraZeneca plc', kind: 'Stock', sector: 'Health care', currency: 'GBP', targetWeight: 30 },
-      { symbol: 'VOD', name: 'Vodafone Group plc', kind: 'Stock', sector: 'Communication services', currency: 'GBP', targetWeight: 20 },
-      { symbol: 'SHEL', name: 'Shell plc', kind: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 25 },
-      { symbol: 'HSBA', name: 'HSBC Holdings plc', kind: 'Stock', sector: 'Financials', currency: 'GBP', targetWeight: 25 },
+      { symbol: 'AZN', name: 'AstraZeneca plc', type: 'Stock', sector: 'Health care', currency: 'GBP', targetWeight: 30 },
+      { symbol: 'VOD', name: 'Vodafone Group plc', type: 'Stock', sector: 'Communication services', currency: 'GBP', targetWeight: 20 },
+      { symbol: 'SHEL', name: 'Shell plc', type: 'Stock', sector: 'Energy', currency: 'GBP', targetWeight: 25 },
+      { symbol: 'HSBA', name: 'HSBC Holdings plc', type: 'Stock', sector: 'Financials', currency: 'GBP', targetWeight: 25 },
     ],
   },
 ];
