@@ -601,6 +601,16 @@ From `app/`, with `EXPO_TOKEN` set:
   `flipSensorMissing` still exists, and still says on the switch itself why a
   flip does nothing on a device with no motion sensor — that is the note, not a
   second control.
+- **Text goes through `t()`, never a literal a user reads.** `logic/i18n.ts` holds
+  the catalogue (English, French, Spanish), `ui/useT.ts` reads the stored
+  `settings.language` and re-renders when it changes. A key is a sentence, not a
+  word, so a language can reorder it; placeholders are `{name}`. `translate`
+  falls back to English, and `tests/i18n.test.mjs` fails on a missing key, a
+  blank one, or a translation that is a copy of English beyond the handful of
+  words that genuinely coincide. The navigation, the app bar labels and the whole
+  Settings surface are translated; the rest of the screens still hold English
+  literals and move onto keys one screen at a time — a new screen should start
+  from `t()` rather than add to the backlog.
 - **The app bar carries a title and nothing under it.** Every screen used to
   have a second line ("Currencies, theme, security", "Each currency is its own
   ledger"); the owner removed them all, so `AppBar`/`Screen` take no `sub` and

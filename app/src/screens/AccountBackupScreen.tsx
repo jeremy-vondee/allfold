@@ -18,12 +18,14 @@ import { Text } from '../ui/Text';
 import { DangerRow, ReadOnlyRow, SettingsPage } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { type } from '../ui/theme';
 
 export function AccountBackupScreen() {
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [passphrase, setPassphrase] = useState('');
@@ -38,20 +40,20 @@ export function AccountBackupScreen() {
 
   const backedUp = app.backedUpAt
     ? new Date(app.backedUpAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-    : 'Never';
+    : t('account.never');
 
   return (
     <SettingsPage>
-      <SectionHead title="BACKUP" />
+      <SectionHead title={t('account.backup')} />
       <Card>
         <ReadOnlyRow
-          title="Signed in"
-          sub={app.signedIn ? app.accountEmail : 'No account — everything stays on this device'}
+          title={t('account.signedIn')}
+          sub={app.signedIn ? app.accountEmail : t('account.noAccount')}
           action="—"
         />
         <ReadOnlyRow
-          title="Drive backup"
-          sub={app.signedIn ? `Last backed up — ${backedUp}` : 'Sign in to keep a copy in your own Drive'}
+          title={t('account.drive')}
+          sub={app.signedIn ? t('account.lastBackedUp', { when: backedUp }) : t('account.signInToBackUp')}
           action="—"
           last={!app.signedIn}
         />
@@ -59,12 +61,10 @@ export function AccountBackupScreen() {
         {!app.signedIn ? (
           <>
             <Text style={[s.para, { color: p.text2 }]}>
-              Signing in gives Allfold one hidden folder in your Google Drive, and
-              nothing else. The backup is the same file Export writes; with a
-              passphrase it is sealed before it leaves the device.
+              {t('account.signInPara')}
             </Text>
             <Button
-              label={busy ? 'Signing in…' : 'Sign in with Google'}
+              label={busy ? t('account.signingIn') : t('account.signIn')}
               onPress={() => run(app.signIn, 'Signed in.')}
               disabled={busy}
             />
@@ -72,70 +72,79 @@ export function AccountBackupScreen() {
         ) : (
           <>
             <Text style={[s.para, { color: p.text2 }]}>
-              A passphrase seals the backup before it is uploaded, so Google holds
-              ciphertext it cannot read. Leave it blank for a plain file.
+              {t('account.sealPara')}
             </Text>
             <TextField
               value={passphrase}
               onChangeText={setPassphrase}
-              placeholder="Backup passphrase (optional)"
+              placeholder={t('account.passphrasePlaceholder')}
               autoCapitalize="none"
               secureTextEntry
             />
             <View style={s.row}>
               <Button
-                label={busy ? 'Working…' : 'Back up now'}
+                label={busy ? t('account.working') : t('account.backUpNow')}
                 onPress={() => run(() => app.backUpNow(passphrase), 'Backed up to your Drive.')}
                 disabled={busy}
               />
             </View>
             <View style={s.row}>
               <Button
-                label="Restore from Drive"
+                label={t('account.restore')}
                 variant="dangerOutline"
                 onPress={() => run(() => app.restoreFromDrive(passphrase), 'Restored from your Drive.')}
                 disabled={busy}
               />
             </View>
             <View style={s.row}>
-              <Button label="Sign out" variant="ghost" onPress={app.signOut} />
+              <Button label={t('account.signOut')} variant="ghost" onPress={app.signOut} />
             </View>
           </>
         )}
 
         {message ? <Notice message={message.text} tone={message.ok ? 'good' : 'bad'} /> : null}
-        <ReadOnlyRow title="Devices" sub="Sync arrives with accounts" action="Not built" last />
+        <ReadOnlyRow
+          title={t('account.devices')}
+          sub={t('account.devicesSub')}
+          action={t('common.notBuilt')}
+          last
+        />
       </Card>
 
-      <SectionHead title="DATA" />
+      <SectionHead title={t('account.data')} />
       <Card>
         <ReadOnlyRow
-          title="Import from another app"
-          sub="Wallet by BudgetBakers, Money Manager, CSV, QIF, OFX, Excel, JSON"
+          title={t('account.import')}
+          sub={t('account.importSub')}
           onPress={() => nav.push({ name: 'import', id: '' })}
         />
         <ReadOnlyRow
-          title="Export & backup"
-          sub="Save everything to a file, or restore one"
+          title={t('account.export')}
+          sub={t('account.exportSub')}
           onPress={() => nav.push({ name: 'backup', id: '' })}
         />
-        <ReadOnlyRow title="Sync" sub="Automatic · end-to-end encrypted" action="Not built" last />
+        <ReadOnlyRow
+          title={t('account.sync')}
+          sub={t('account.syncSub')}
+          action={t('common.notBuilt')}
+          last
+        />
       </Card>
 
-      <SectionHead title="START OVER" />
+      <SectionHead title={t('account.startOver')} />
       <Card>
         <DangerRow
-          title="Clear all data"
-          sub="Removes every wallet, account, holding and entry, leaving an empty app with just your primary currency. This cannot be undone."
-          confirmLabel="Yes, clear everything"
-          done="All data cleared"
+          title={t('account.clear')}
+          sub={t('account.clearSub')}
+          confirmLabel={t('account.clearConfirm')}
+          done={t('account.cleared')}
           onConfirm={app.startEmpty}
         />
         <DangerRow
-          title="Reset to demo data"
-          sub="Replaces everything on this device with the sample dataset. Your entries are lost, and there is no undo."
-          confirmLabel="Yes, replace with the sample"
-          done="Sample data restored"
+          title={t('account.reset')}
+          sub={t('account.resetSub')}
+          confirmLabel={t('account.resetConfirm')}
+          done={t('account.restored')}
           onConfirm={app.resetData}
         />
       </Card>

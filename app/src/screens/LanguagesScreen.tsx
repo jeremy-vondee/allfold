@@ -10,11 +10,13 @@ import { useApp } from '../state/AppState';
 import { Text } from '../ui/Text';
 import { SettingsPage, settingsRowStyles as s } from '../ui/settingsRows';
 import { useTheme } from '../ui/ThemeProvider';
-import { LANGUAGES } from '../data/languages';
+import { LANGUAGES } from '../logic/i18n';
+import { useT } from '../ui/useT';
 
 export function LanguagesScreen() {
   const app = useApp();
   const { palette: p } = useTheme();
+  const t = useT();
 
   return (
     <SettingsPage>
@@ -37,11 +39,11 @@ export function LanguagesScreen() {
               <View style={s.statMeta}>
                 <Text style={[s.title, { color: lang.ready ? p.text : p.text3 }]}>{lang.name}</Text>
                 <Text style={[s.sub, { color: p.text2 }]}>
-                  {lang.ready ? 'Written in full' : 'Not written yet'}
+                  {lang.ready ? t('lang.written') : t('lang.notWritten')}
                 </Text>
               </View>
               <Text style={[s.statValue, { color: on ? p.accent : p.text3 }]}>
-                {on ? 'In use' : lang.ready ? '' : '—'}
+                {on ? t('lang.inUse') : lang.ready ? '' : '—'}
               </Text>
             </Pressable>
           );

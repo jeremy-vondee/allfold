@@ -16,6 +16,8 @@ import React, { memo, useEffect, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
+import { useT } from './useT';
+import { type Key } from '../logic/i18n';
 import { Screen, TabBar } from './shell';
 import { ScreenFade } from './motion';
 import { SaveErrorBanner, Toast, WipedBanner } from './components';
@@ -88,45 +90,46 @@ function editorTarget(id: string): { existing?: string; parent?: string; currenc
 }
 
 /** Titles for the pushed screens, keyed by route name. */
-const PUSHED_TITLES: Record<string, string> = {
-  wallet: 'Wallet',
-  account: 'Account',
-  holding: 'Holding',
-  pie: 'Pie',
-  currency: 'Currency',
-  goal: 'Goal',
-  categories: 'Categories',
-  import: 'Import',
-  backup: 'Export & backup',
-  security: 'Passphrase',
-  theme: 'Theme',
-  shortNumbers: 'Shorten figures',
-  notifications: 'Notifications',
-  languages: 'Language',
-  securitySettings: 'Security',
-  accountBackup: 'Account',
-  editWallet: 'Wallet',
-  editAccount: 'Account',
-  editHolding: 'Holding',
-  editPie: 'Pie',
-  editTrade: 'Trade',
-  editCategory: 'Category',
-  editTransaction: 'Transaction',
-  editTransfer: 'Transfer',
+const PUSHED_TITLES: Record<string, Key> = {
+  wallet: 'title.wallet',
+  account: 'title.account',
+  holding: 'title.holding',
+  pie: 'title.pie',
+  currency: 'title.currency',
+  goal: 'title.goal',
+  categories: 'title.categories',
+  import: 'title.import',
+  backup: 'title.backup',
+  security: 'title.security',
+  theme: 'title.theme',
+  shortNumbers: 'title.shortNumbers',
+  notifications: 'title.notifications',
+  languages: 'title.languages',
+  securitySettings: 'title.securitySettings',
+  accountBackup: 'title.accountBackup',
+  editWallet: 'title.editWallet',
+  editAccount: 'title.editAccount',
+  editHolding: 'title.editHolding',
+  editPie: 'title.editPie',
+  editTrade: 'title.editTrade',
+  editCategory: 'title.editCategory',
+  editTransaction: 'title.editTransaction',
+  editTransfer: 'title.editTransfer',
 };
 
-const TAB_TITLES: Record<string, string> = {
-  wallets: 'Allfold',
-  invest: 'Invest',
-  budgets: 'Budgets',
-  insights: 'Insight',
-  settings: 'Settings',
+const TAB_TITLES: Record<string, Key> = {
+  wallets: 'tab.wallets',
+  invest: 'tab.invest',
+  budgets: 'tab.budgets',
+  insights: 'tab.insights',
+  settings: 'tab.settings',
 };
 
 export function Root() {
   // A notice tapped in the notification bar opens the thing it names.
   useNoticeTaps();
   const { palette: p } = useTheme();
+  const t = useT();
   const { tab, route, stack, push, back, setTab } = useNav();
   const app = useApp();
   const { onboarded } = app;
@@ -210,11 +213,11 @@ export function Root() {
 
   // A pushed screen is titled after what it shows; a tab after the tab. An
   // editor is a sheet, so it carries its own title and needs none here.
-  const title = pushed
+  const titleKey = pushed
     ? baseRoute!.name === 'currency' && baseRoute!.id === '__add__'
-      ? 'Add currency'
+      ? 'title.addCurrency'
       : baseRoute!.name === 'currency' && baseRoute!.id === '__primary__'
-        ? 'Primary currency'
+        ? 'title.primaryCurrency'
         : PUSHED_TITLES[baseRoute!.name]
     : TAB_TITLES[tab];
 
@@ -235,7 +238,7 @@ export function Root() {
       <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
         {/* Screen renders the app bar outside the hide-figures blur, so the eye
             stays tappable. See ui/shell.tsx. */}
-        <Screen title={title} back={pushed}>
+        <Screen title={t(titleKey)} back={pushed}>
           {/* A failed save is raised here, under the app bar (so the eye and Back
               stay tappable) and above the screen body, so it is seen whatever
               screen the change was made from. A sheet covers this frame, so the

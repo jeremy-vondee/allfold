@@ -14,8 +14,16 @@ import { useNav } from '../state/nav';
 import { Text } from '../ui/Text';
 import { ReadOnlyRow, SettingsPage, ToggleRow, settingsRowStyles as s } from '../ui/settingsRows';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 
-const AUTO_LOCK = ['Immediately', '30 sec', '1 min', '5 min', '15 min', 'Never'];
+const AUTO_LOCK = [
+  { value: 'Immediately', key: 'security.lock.immediately' },
+  { value: '30 sec', key: 'security.lock.30sec' },
+  { value: '1 min', key: 'security.lock.1min' },
+  { value: '5 min', key: 'security.lock.5min' },
+  { value: '15 min', key: 'security.lock.15min' },
+  { value: 'Never', key: 'security.lock.never' },
+] as const;
 
 export function SecuritySettingsScreen() {
   const app = useApp();
@@ -24,24 +32,23 @@ export function SecuritySettingsScreen() {
   const securityEnabled = security.enabled;
   const nav = useNav();
   const { palette: p } = useTheme();
+  const t = useT();
 
   return (
     <SettingsPage>
       <Card>
-        <Text style={[s.title, { color: p.text }]}>Auto-lock</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>Lock after a period of inactivity</Text>
+        <Text style={[s.title, { color: p.text }]}>{t('security.autoLock')}</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>{t('security.autoLockSub')}</Text>
         <ListPicker
-          options={AUTO_LOCK.map((v) => ({ value: v, label: v }))}
+          options={AUTO_LOCK.map((v) => ({ value: v.value, label: t(v.key) }))}
           value={app.settings.autoLock}
           onChange={(v) => app.setSetting('autoLock', v)}
           placeholder="Pick a time"
           searchPlaceholder="Search"
-          accessibilityLabel="Auto-lock"
+          accessibilityLabel={t('security.autoLock')}
         />
         <Text style={[s.note, { color: p.text3 }]}>
-          {securityEnabled
-            ? 'The app locks after this period, and whenever you leave it.'
-            : 'Saved for when a passphrase is set. A device key encrypts the ledger but cannot ask you for anything, so there is nothing to lock.'}
+          {securityEnabled ? t('security.autoLockOn') : t('security.autoLockOff')}
         </Text>
 
         <Divider />
@@ -49,53 +56,53 @@ export function SecuritySettingsScreen() {
             "off" beside a ledger that *is* sealed with a keystore key would be
             the same kind of lie as calling a daily rate "live". */}
         <ReadOnlyRow
-          title="Encrypted at rest"
+          title={t('security.encrypted')}
           sub={
-            secure.hasDeviceKey()
-              ? 'On — your ledger is sealed with a key in this device’s keystore'
-              : 'Not on the web — a browser has no keystore, so the ledger sits in its storage'
+            secure.hasDeviceKey() ? t('security.encryptedOn') : t('security.encryptedOff')
           }
-          action={secure.hasDeviceKey() ? 'On' : 'No'}
+          action={secure.hasDeviceKey() ? t('common.on') : t('common.off')}
         />
         <ReadOnlyRow
-          title="Passphrase"
+          title={t('security.passphrase')}
           sub={
-            securityEnabled
-              ? 'On — the app asks for it every time it opens'
-              : 'Off — the app opens without asking. A passphrase adds that'
+            securityEnabled ? t('security.passphraseOn') : t('security.passphraseOff')
           }
-          action={securityEnabled ? 'Change' : 'Set up'}
+          action={securityEnabled ? t('security.change') : t('security.setUp')}
           onPress={() => nav.push({ name: 'security', id: '' })}
         />
-        <ReadOnlyRow title="Unlock with biometrics" sub="Face ID / fingerprint, PIN fallback" action="Not built" />
+        <ReadOnlyRow
+          title={t('security.biometrics')}
+          sub={t('security.biometricsSub')}
+          action={t('common.notBuilt')}
+        />
         {/* Only meaningful with a passphrase set: with nothing sealed there is
             no ledger to erase, so the switch would do nothing. Shown disabled
             rather than hidden, so the setting is discoverable. */}
         {securityEnabled ? (
           <ToggleRow
-            title={`Wipe after ${WIPE_AFTER_ATTEMPTS} failed attempts`}
-            sub="Erase the ledger after that many wrong passphrases in a row. Off by default, and it cannot be undone."
+            title={t('security.wipe', { n: WIPE_AFTER_ATTEMPTS })}
+            sub={t('security.wipeSub')}
             value={security.wipeEnabled}
             onChange={(v) => security.setWipeEnabled(v)}
-            note={security.wipeEnabled ? `On. ${WIPE_AFTER_ATTEMPTS} wrong guesses in a row erases everything.` : undefined}
+            note={security.wipeEnabled ? t('security.wipeOn', { n: WIPE_AFTER_ATTEMPTS }) : undefined}
             last
           />
         ) : (
           <ReadOnlyRow
-            title={`Wipe after ${WIPE_AFTER_ATTEMPTS} failed attempts`}
-            sub="Set a passphrase first — with nothing encrypted there is nothing to erase."
-            action="Off"
+            title={t('security.wipe', { n: WIPE_AFTER_ATTEMPTS })}
+            sub={t('security.wipeNeedsPassphrase')}
+            action={t('common.off')}
             last
           />
         )}
       </Card>
 
-      <SectionHead title="WHAT IS NOT BUILT" />
+      <SectionHead title={t('security.notBuilt')} />
       <Card>
         <ReadOnlyRow
-          title="Biometrics and a PIN"
-          sub="Unlock with Face ID, a fingerprint or a PIN instead of typing the passphrase"
-          action="Not built"
+          title={t('security.biometricsPin')}
+          sub={t('security.biometricsPinSub')}
+          action={t('common.notBuilt')}
           last
         />
       </Card>

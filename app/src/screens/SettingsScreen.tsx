@@ -20,6 +20,8 @@ import { useState } from 'react';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
+import { themeModeKey } from '../logic/i18n';
 import { Avatar, Card, Row, SectionHead } from '../ui/components';
 import { Button, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
@@ -38,6 +40,7 @@ export function SettingsScreen() {
   const app = useApp();
   const nav = useNav();
   const { palette: p, name, resolved } = useTheme();
+  const t = useT();
   const { data } = app;
 
   const primaryInfo = currencyInfo(app.primaryCurrency);
@@ -66,15 +69,15 @@ export function SettingsScreen() {
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <SectionHead
-        title="CURRENCIES"
-        action="+ Add currency"
+        title={t('settings.currencies')}
+        action={t('settings.addCurrency')}
         onAction={() => nav.push({ name: 'currency', id: '__add__' })}
       />
       <Card>
         {/* One row, not a chip per currency: exactly one currency is the primary,
             and a row of chips makes it look like several can be. Tapping opens
             the picker. */}
-        <Text style={[s.title, { color: p.text }]}>Primary currency</Text>
+        <Text style={[s.title, { color: p.text }]}>{t('settings.primaryCurrency')}</Text>
         <Pressable
           onPress={() => nav.push({ name: 'currency', id: '__primary__' })}
           accessibilityRole="button"
@@ -93,8 +96,8 @@ export function SettingsScreen() {
       </Card>
 
       <SectionHead
-        title="CATEGORIES"
-        action="Manage"
+        title={t('settings.categories')}
+        action={t('common.manage')}
         onAction={() => nav.push({ name: 'categories', id: '' })}
       />
       <Card>
@@ -102,17 +105,17 @@ export function SettingsScreen() {
           last
           onPress={() => nav.push({ name: 'categories', id: '' })}
           avatar={<Avatar label="🏷️" />}
-          title="Categories & subcategories"
+          title={t('settings.categoriesRow')}
           subtitle={`${data.categories.filter((c) => !c.parentId && !c.deleted).length} categories · ${data.categories.filter((c) => c.parentId && !c.deleted).length} subcategor${data.categories.filter((c) => c.parentId && !c.deleted).length === 1 ? 'y' : 'ies'}`}
           right={<Text style={[s.statValue, { color: p.text3 }]}>›</Text>}
         />
       </Card>
 
-      <SectionHead title="PRIVACY" />
+      <SectionHead title={t('settings.privacy')} />
       <Card>
         <ToggleRow
-          title="Flip your device screen down to hide and reveal your figures"
-          sub="Works on a phone; a desktop browser has no motion sensor."
+          title={t('settings.flipTitle')}
+          sub={t('settings.flipSub')}
           value={app.settings.flipHide}
           onChange={(v) => app.setSetting('flipHide', v)}
           last
@@ -122,87 +125,89 @@ export function SettingsScreen() {
       {/* Settings is an index. Each of these opens a page of its own, so the
           controls — a switch, a passphrase, a wipe — are one tap away instead of
           stacked under the thing that explains them. */}
-      <SectionHead title="PREFERENCES" />
+      <SectionHead title={t('settings.preferences')} />
       <Card>
         <ReadOnlyRow
-          title="Theme"
-          sub={name === 'system' ? `Following your device · ${resolved}` : `Always ${name}`}
+          title={t('settings.theme')}
+          sub={
+            name === 'system'
+              ? t('settings.themeSystem', { mode: t(themeModeKey(resolved)) })
+              : t('settings.themeAlways', { mode: t(themeModeKey(name)) })
+          }
           icon="sun"
           onPress={() => nav.push({ name: 'theme', id: '' })}
         />
         <ReadOnlyRow
-          title="Notifications"
-          sub="Configure notifications you want to receive"
+          title={t('settings.notifications')}
+          sub={t('settings.notificationsSub')}
           icon="bell"
           onPress={() => nav.push({ name: 'notifications', id: '' })}
         />
         <ReadOnlyRow
-          title="Language"
-          sub="English — the only language written so far"
+          title={t('settings.language')}
+          sub={t('settings.languageSub')}
           icon="globe"
           onPress={() => nav.push({ name: 'languages', id: '' })}
         />
         <ReadOnlyRow
-          title="Security"
-          sub="Auto-lock, passphrase and the wipe"
+          title={t('settings.security')}
+          sub={t('settings.securitySub')}
           icon="lock"
           onPress={() => nav.push({ name: 'securitySettings', id: '' })}
         />
         <ReadOnlyRow
-          title="Shorten figures"
-          sub="Shorten the length of your figures"
+          title={t('settings.shorten')}
+          sub={t('settings.shortenSub')}
           icon="hash"
           onPress={() => nav.push({ name: 'shortNumbers', id: '' })}
           last
         />
       </Card>
 
-      <SectionHead title="ACCOUNT" />
+      <SectionHead title={t('settings.accountSection')} />
       <Card>
         <ReadOnlyRow
-          title="Account"
-          sub="Your Drive backup, importing and clearing data"
+          title={t('settings.account')}
+          sub={t('settings.accountSub')}
           icon="user"
           onPress={() => nav.push({ name: 'accountBackup', id: '' })}
           last
         />
       </Card>
 
-      <SectionHead title="DIAGNOSTICS" />
+      <SectionHead title={t('settings.diagnostics')} />
       <DiagnosticsCard />
 
 
-      <SectionHead title="RATES" />
+      <SectionHead title={t('settings.rates')} />
       <Card>
         <View style={s.statRow}>
           <View style={s.statMeta}>
-            <Text style={[s.title, { color: p.text }]}>Reference rate</Text>
+            <Text style={[s.title, { color: p.text }]}>{t('settings.referenceRate')}</Text>
             <Text style={[s.sub, { color: p.text2 }]}>
-              A daily reference feed, not a live trading rate
+              {t('settings.referenceRateSub')}
             </Text>
           </View>
           <Text style={[s.statValue, { color: app.ratesAreStale ? p.warn : p.text }]}>
             {app.ratesAge}
           </Text>
         </View>
-        <Button label="Refresh rates" variant="ghost" onPress={app.refreshRates} />
+        <Button label={t('settings.refreshRates')} variant="ghost" onPress={app.refreshRates} />
       </Card>
 
-      <SectionHead title="CURRENCY CONVERSION" />
+      <SectionHead title={t('settings.conversion')} />
       <Card>
-        <Text style={[s.title, { color: p.text }]}>Default FX fee</Text>
+        <Text style={[s.title, { color: p.text }]}>{t('settings.fxFee')}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
-          What your provider charges to convert currency, as a percentage of the converted
-          amount. It pre-fills the fee on a cross-currency trade, where you can still change
-          it for that trade alone.
+          {t('settings.fxFeeSub')}
         </Text>
         <View style={s.statRow}>
           <View style={s.statMeta}>
-            <Text style={[s.title, { color: p.text }]}>Rate</Text>
+            <Text style={[s.title, { color: p.text }]}>{t('settings.fxRate')}</Text>
             <Text style={[s.sub, { color: p.text2 }]}>
               {app.settings.fxFeeRate > 0
-                ? 'Your own rate'
-                : 'Not set yet — enter the rate your provider charges'}
+                ? t('settings.fxRateYours')
+                : t('settings.fxRateUnset')}
             </Text>
           </View>
           <View style={s.fxInput}>
@@ -214,12 +219,11 @@ export function SettingsScreen() {
         </View>
       </Card>
 
-      <SectionHead title="LIVE PRICES" />
+      <SectionHead title={t('settings.livePrices')} />
       <Card>
-        <Text style={[s.title, { color: p.text }]}>Market prices are always on</Text>
+        <Text style={[s.title, { color: p.text }]}>{t('settings.livePricesTitle')}</Text>
         <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
-          Allfold tracks the stocks, ETFs and crypto you hold. There is nothing to switch
-          on — it needs a price feed, and it sends your symbols to one.
+          {t('settings.livePricesSub')}
         </Text>
 
         <Text style={[s.title, { color: p.text, marginTop: 14 }]}>Prices from</Text>

@@ -10,26 +10,32 @@ import { Text } from '../ui/Text';
 import { SettingsPage, settingsRowStyles as s } from '../ui/settingsRows';
 import { useTheme } from '../ui/ThemeProvider';
 import { type ThemeName } from '../ui/theme';
+import { themeModeKey } from '../logic/i18n';
+import { useT } from '../ui/useT';
 
-const THEMES: { id: ThemeName; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'system', label: 'System' },
-];
+const THEMES: ThemeName[] = ['light', 'dark', 'system'];
 
 export function ThemeScreen() {
   const { palette: p, name, setTheme, resolved } = useTheme();
+  const t = useT();
 
   return (
     <SettingsPage>
       <Card>
-        <Text style={[s.title, { color: p.text }]}>Theme</Text>
+        <Text style={[s.title, { color: p.text }]}>{t('theme.title')}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
-          {name === 'system' ? `Following your device · ${resolved}` : `Always ${name}`}
+          {name === 'system'
+            ? t('theme.system', { mode: t(themeModeKey(resolved)) })
+            : t('theme.always', { mode: t(themeModeKey(name)) })}
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-          {THEMES.map((t) => (
-            <Chip key={t.id} label={t.label} on={name === t.id} onPress={() => setTheme(t.id)} />
+          {THEMES.map((id) => (
+            <Chip
+              key={id}
+              label={t(themeModeKey(id))}
+              on={name === id}
+              onPress={() => setTheme(id)}
+            />
           ))}
         </View>
       </Card>

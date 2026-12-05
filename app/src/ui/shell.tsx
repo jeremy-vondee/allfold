@@ -16,6 +16,8 @@ import { font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useNav, type Tab } from '../state/nav';
 import { Icon, type IconName } from './Icon';
+import { type Key } from '../logic/i18n';
+import { useT } from './useT';
 
 import { useApp } from '../state/AppState';
 import { Text } from './Text';
@@ -32,6 +34,7 @@ export function AppBar({
 }) {
   const { palette: p } = useTheme();
   const { hidden, toggleHidden } = useApp();
+  const t = useT();
   const nav = useNav();
   /* Android runs edge to edge, so the phone's status bar — clock, battery, and
      every app's notification icons — is drawn over this bar rather than above
@@ -46,7 +49,7 @@ export function AppBar({
       {back ? (
         <Pressable
           onPress={nav.back}
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           style={({ pressed }) => [
             s.iconbtn,
             { backgroundColor: pressed ? p.surfacePress : p.surface2, borderColor: p.border },
@@ -62,7 +65,7 @@ export function AppBar({
       </View>
       <Pressable
         onPress={toggleHidden}
-        accessibilityLabel={hidden ? 'Show figures' : 'Hide figures'}
+        accessibilityLabel={hidden ? t('common.showFigures') : t('common.hideFigures')}
         style={({ pressed }) => [
           s.iconbtn,
           { backgroundColor: pressed ? p.surfacePress : p.surface2, borderColor: p.border },
@@ -100,12 +103,12 @@ export function Screen({
   );
 }
 
-const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: 'wallets', label: 'Wallets', icon: 'wallet' },
-  { id: 'invest', label: 'Invest', icon: 'invest' },
-  { id: 'budgets', label: 'Budgets', icon: 'target' },
-  { id: 'insights', label: 'Insight', icon: 'insight' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
+const TABS: { id: Tab; label: Key; icon: IconName }[] = [
+  { id: 'wallets', label: 'tab.wallets', icon: 'wallet' },
+  { id: 'invest', label: 'tab.invest', icon: 'invest' },
+  { id: 'budgets', label: 'tab.budgets', icon: 'target' },
+  { id: 'insights', label: 'tab.insights', icon: 'insight' },
+  { id: 'settings', label: 'tab.settings', icon: 'settings' },
 ];
 
 /** The bottom bar: five tabs, and a floating add button raised above the right
@@ -121,6 +124,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
     selected. */
 export function TabBar({ onAdd }: { onAdd: () => void }) {
   const { palette: p } = useTheme();
+  const t = useT();
   const { tab, route, setTab } = useNav();
   /* Whatever the OS draws along the bottom edge — the iOS home indicator, the
      Android gesture pill, the Android three-button bar — sits *over* the app, so
@@ -129,24 +133,25 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
      keeps `metric.tabbar` and the inset is padding below it. */
   const bottom = useSafeAreaInsets().bottom;
 
-  const renderTab = (t: (typeof TABS)[number]) => {
-    const on = tab === t.id && !route;
+  const renderTab = (item: (typeof TABS)[number]) => {
+    const tabKey = item.label;
+    const on = tab === item.id && !route;
     return (
       <Pressable
-        key={t.id}
-        onPress={() => setTab(t.id)}
+        key={item.id}
+        onPress={() => setTab(item.id)}
         style={s.tab}
         accessibilityRole="tab"
         accessibilityState={{ selected: on }}
-        accessibilityLabel={t.label}
+        accessibilityLabel={t(tabKey)}
       >
         {/* An icon carries the active state in its colour; the label follows it.
             Both use `accent` when selected and `text3` when not, so a selected
             tab reads as one unit rather than an icon and a caption that happen
             to be near each other. */}
-        <Icon name={t.icon} size={23} color={on ? p.accent : p.text3} strokeWidth={on ? 2 : 1.7} />
+        <Icon name={item.icon} size={23} color={on ? p.accent : p.text3} strokeWidth={on ? 2 : 1.7} />
         <Text style={[s.tabLabel, { color: on ? p.accent : p.text3 }]} numberOfLines={1}>
-          {t.label}
+          {t(tabKey)}
         </Text>
       </Pressable>
     );
@@ -163,14 +168,14 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
         },
       ]}
       role="navigation"
-      accessibilityLabel="Main"
+      accessibilityLabel={t('common.main')}
     >
       <View style={[s.tabRow, { paddingBottom: bottom }]} accessibilityRole="tablist">
-        {TABS.map((t) => renderTab(t))}
+        {TABS.map((item) => renderTab(item))}
       </View>
       <Pressable
         onPress={onAdd}
-        accessibilityLabel="Add transaction"
+        accessibilityLabel={t('common.addTransaction')}
         accessibilityRole="button"
         style={({ pressed }) => [
           s.addCircle,

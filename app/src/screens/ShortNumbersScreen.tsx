@@ -8,15 +8,17 @@
 import { Card } from '../ui/components';
 import { useApp } from '../state/AppState';
 import { SettingsPage, ToggleRow } from '../ui/settingsRows';
+import { useT } from '../ui/useT';
 
 export function ShortNumbersScreen() {
   const app = useApp();
+  const t = useT();
   return (
     <SettingsPage>
       <Card>
         <ToggleRow
-          title="Shorten figures"
-          sub="Shorten the length of your figures: 24.5m rather than 24,479,442.31. Amounts under 10,000 stay exact."
+          title={t('short.title')}
+          sub={t('short.sub')}
           value={app.settings.shortNumbers}
           onChange={(v) => app.setSetting('shortNumbers', v)}
           last
