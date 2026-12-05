@@ -2369,8 +2369,10 @@ Consequences built to:
   as two years. A **dashed** cost line was also tried and rejected: the two series
   coincide for most of the span, so the dashes showed only at the right edge,
   where they read as a glitch. `HoldingScreen` uses the same function on one
-  holding and plots its value (no cost line); a holding with no trades has no
-  history, so it says so rather than drawing a shape. Never reintroduce a
+  holding, and draws it through the same component (`PortfolioCurve` in
+  `ui/charts.tsx`) at the same height and colour, so the hero and a holding
+  cannot become two different charts of the same thing. A holding with no trades
+  has no history, so it says so rather than drawing a shape. Never reintroduce a
   hardcoded "indicative" curve.
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
