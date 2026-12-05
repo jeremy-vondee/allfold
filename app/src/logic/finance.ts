@@ -20,6 +20,7 @@ import { pieSlices, type Slice } from './pie.ts';
 import { termAccruedValue } from './term.ts';
 import { hasMatured } from './mature.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
+import type { Snapshot } from './snapshots.ts';
 
 /** Everything the calculations need, passed in rather than imported.
 
@@ -731,6 +732,61 @@ export function performanceSeries(
     }
     return { date, value, cost };
   });
+}
+
+/** The app's own recorded value of a set of holdings, one point per day it
+    looked. This is the only past a hand-entered instrument has: no feed, no
+    closes, so the days the app wrote down are all the shape there is.
+
+    Values are stored in each holding's own currency, so they are converted here
+    with the rates in force now — the same rule the market series follows, and
+    the reason the record does not store a converted total. */
+export function snapshotSeries(
+  record: Snapshot[],
+  holdings: Holding[],
+  display: CurrencyCode,
+  rates: Rates,
+): PerformancePoint[] {
+  const out: PerformancePoint[] = [];
+  for (const snap of record) {
+    let value = 0;
+    let cost = 0;
+    let seen = false;
+    for (const h of holdings) {
+      const v = snap.values[h.id];
+      if (v === undefined) continue;
+      seen = true;
+      value += conv(v, h.currency, display, rates.gbpPerUnit);
+      cost += conv(snap.costs[h.id] ?? 0, h.currency, display, rates.gbpPerUnit);
+    }
+    if (seen) out.push({ date: snap.date, value, cost });
+  }
+  return out;
+}
+
+/** The chart's series for a set of holdings: what the app recorded where it
+    recorded something, and the curve rebuilt from trades everywhere else.
+
+    A union rather than a choice, on purpose. Choosing would let two days of
+    recording replace two years of trade history and shrink an all-time chart to
+    a dot; unioning keeps the long shape and adds a real point for every day the
+    app has looked since. Where both have a figure for the same day the recorded
+    one wins — it is what the position was worth, not what a trade price implies. */
+export function recordedSeries(
+  record: Snapshot[],
+  data: FinanceData,
+  holdings: Holding[] = countedHoldings(data),
+): PerformancePoint[] {
+  const rebuilt = performanceSeries(data, holdings);
+  if (record.length === 0) return rebuilt;
+  const observed = new Map(
+    snapshotSeries(record, holdings, data.displayCurrency, data.rates).map((pt) => [pt.date, pt]),
+  );
+  const traded = new Map(rebuilt.map((pt) => [pt.date, pt]));
+  const dates = [...new Set([...traded.keys(), ...observed.keys()])].sort();
+  return dates.map(
+    (date) => observed.get(date) ?? traded.get(date) ?? { date, value: 0, cost: 0 },
+  );
 }
 
 /** A performance window: one of the named spans, or a count the user typed. */

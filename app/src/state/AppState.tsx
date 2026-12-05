@@ -37,7 +37,15 @@ import {
 import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/dividends';
 import type { FinanceData } from '../logic/finance';
 import type { RolloverBasis } from '../logic/mature';
-import { chosenCurrencies, ymd } from '../logic/finance';
+import {
+  chosenCurrencies,
+  countedHoldings,
+  holdingCost,
+  holdingPrice,
+  holdingValue,
+  ymd,
+} from '../logic/finance';
+import { SNAPSHOTS_KEY, parseSnapshots, withSnapshot, type Snapshot } from '../logic/snapshots';
 import { noticesFor, scheduledFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import {
   canNotify, deliver, notificationPermission, refreshPermission, requestNotificationPermission,
@@ -180,6 +188,10 @@ interface AppState {
   ratesError: string | null;
   refreshRates: () => void;
 
+  /** What the app saw each holding worth, one row per day it was open — the
+      only past a hand-entered instrument has, and a real curve for everything
+      else when the feed goes quiet. See logic/snapshots.ts. */
+  snapshots: Snapshot[];
   /** The latest instrument quotes, or null when the feed is off or has not
       answered. Screens read this through the finance helpers rather than
       directly, so a stored price is never mistaken for a live one. */
@@ -673,6 +685,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      user's back. With the feed off, or no key, `quotes` stays null and every
      figure falls back to the price stored on the holding. */
   const [quotes, setQuotes] = useState<Quotes | null>(null);
+
+  /* What the app saw each holding worth, one row per day. Written from `data`
+     below, so it carries today's quotes when the feed is on and the stored
+     price when it is not — either way it is what the position was worth when
+     the user last looked, which is the whole point of recording it. */
+  const [snapshots, setSnapshots] = useState<Snapshot[]>(() =>
+    parseSnapshots(readJson(kv, SNAPSHOTS_KEY, [])),
+  );
   const [history, setHistory] = useState<Record<string, DailyClose[]> | null>(null);
   const [historyAll, setHistoryAll] = useState<Record<string, DailyClose[]> | null>(null);
   const [intraday, setIntraday] = useState<Record<string, DailyClose[]> | null>(null);
@@ -1015,6 +1035,30 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     () => withContext(loaded, displayCurrency, rates, new Date(), quotes),
     [loaded, displayCurrency, rates, quotes],
   );
+
+  /* Record today's row. A write only when a figure actually moved —
+     `withSnapshot` hands back the same array otherwise, so a re-render, a rate
+     refresh or an unchanged quote poll cost nothing. With the feed on that is
+     one small write per poll, which is the price of the day holding the *last*
+     sighting rather than the first: the value at 9am is not the day's close. */
+  const snapshotsRef = useRef(snapshots);
+  snapshotsRef.current = snapshots;
+  useEffect(() => {
+    const held = countedHoldings(data);
+    if (held.length === 0) return;
+    const values: Record<string, number> = {};
+    const costs: Record<string, number> = {};
+    for (const h of held) {
+      values[h.id] = holdingValue(h, holdingPrice(data, h).price);
+      costs[h.id] = holdingCost(h);
+    }
+    const next = withSnapshot(snapshotsRef.current, ymd(data.today), values, costs);
+    if (next === snapshotsRef.current) return;
+    snapshotsRef.current = next;
+    writeJson(kv, SNAPSHOTS_KEY, next);
+    setSnapshots(next);
+  }, [data, kv]);
+
 
   // Notifications. The rules are pure (logic/notify.ts); this is the browser
   // side that shows them and remembers what has gone out.
@@ -1368,6 +1412,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       const only = [primaryCurrency];
       setActive(only);
       kv.set(K.active, only.join(','));
+      /* The recorded values go with the records they describe. They are keyed by
+         holding id, so they would contribute nothing to a fresh ledger — but a
+         cleared app should not keep a trace of what it held, and the file would
+         otherwise sit in storage for ever. */
+      kv.remove(SNAPSHOTS_KEY);
+      snapshotsRef.current = [];
+      setSnapshots([]);
       setLoaded(data);
       setSeeded(false);
       setLostData(false);
@@ -1601,6 +1652,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     ratesAreStale: isStale(rates),
 
     quotes,
+    snapshots,
     history,
     historyAll,
     intraday,

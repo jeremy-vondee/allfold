@@ -25,7 +25,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { PortfolioCurve } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, perfWindowLabel, perfWindowStart, pickCurve, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, perfWindowLabel, perfWindowStart, pickCurve, recordedSeries, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
 import { holdingSubtitle } from '../logic/instrumentFields';
@@ -201,7 +201,11 @@ export function HoldingScreen({ id }: { id: string }) {
      position's page draws the market's shape whenever the account's does, and
      never a single point where the portfolio has a curve. */
   const windowed = pickCurve(
-    [marketSeries(bagFor(range)), marketSeries(app.history), performanceSeries(data, [h])],
+    [
+      marketSeries(bagFor(range)),
+      marketSeries(app.history),
+      recordedSeries(app.snapshots, data, [h]),
+    ],
     perfWindowStart(range, data.today),
   );
   /* Sampled like the portfolio's own card: a year of daily closes is 250 path

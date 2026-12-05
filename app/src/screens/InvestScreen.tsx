@@ -31,8 +31,8 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
   allocationByType, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
-  holdingValue, holdingsByType, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
-  countedHoldings, pickCurve, ymd, type PerfRange,
+  holdingValue, holdingsByType, investPrerequisite, pctChange, perfWindowStart, pieSlicesForWallet,
+  countedHoldings, pickCurve, recordedSeries, ymd, type PerfRange,
   portfolioCost, portfolioDayChange, portfolioValue, walletHasPie, PERF_RANGES } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
@@ -206,7 +206,7 @@ export function InvestScreen() {
     () => valueSeries(app.history),
     [app.history, data, app.displayCurrency, tradeUnits],
   );
-  const rebuilt = useMemo(() => performanceSeries(data), [data]);
+  const rebuilt = useMemo(() => recordedSeries(app.snapshots, data), [app.snapshots, data]);
   /* Which series the chart draws, best first: the window's own bars, then the
      daily closes, then the curve rebuilt from trades. `pickCurve` is the one
      rule, shared with a holding's own page, so the two cannot disagree about

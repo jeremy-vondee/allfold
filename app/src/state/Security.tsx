@@ -24,6 +24,7 @@ import { clearDiagnostics } from '../logic/diagnostics';
 import { DATA_KEY, startEmpty } from '../logic/store';
 import { defaultStore } from '../logic/storageRuntime';
 import { deviceKeyVault } from '../logic/deviceKeyRuntime';
+import { SNAPSHOTS_KEY } from '../logic/snapshots';
 import { readBool, type KeyValueStore } from '../logic/storage';
 
 /** The values that are sealed. The dataset is the only thing worth sealing today;
@@ -150,6 +151,10 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     // led here. An erase that left it behind would keep a trace of the ledger it
     // just destroyed.
     clearDiagnostics();
+    // The recorded values describe the ledger that has just been erased; they
+    // are per holding, so nothing could ever read them again, and a wipe that
+    // left them behind would keep a trace of what the app held.
+    inner.remove(SNAPSHOTS_KEY);
     setFailures(0);
     setEnabled(false);
     setStatus('unlocked');

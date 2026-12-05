@@ -2401,6 +2401,22 @@ Consequences built to:
   with `perfWindowLabel`. "Today" is the quote's own day move and is hidden while
   today *is* the window, so the same figure is never printed twice. A hard-coded
   "all time" line was what made the card look frozen while the chips moved.
+- **The app records what it saw, once a day — the only past a hand-entered
+  holding has.** A quoted instrument has a feed, so its chart can be drawn from
+  daily closes; a fund typed in by hand has nothing but its trades, which is why
+  its chart was a straight diagonal and read as broken. `logic/snapshots.ts`
+  writes each holding's value (and cost) once a day under
+  `allfold.snapshots.v1`, keyed by holding id and **in the holding's own
+  currency** — never a converted total, because a rate is not stored and baking
+  today's rate into yesterday's figure would rewrite the past every time the
+  market moved. `withSnapshot` returns the same array when nothing changed, so a
+  re-render costs no write; re-opening later rewrites that day's row, because the
+  day's *last* sighting is the truest one. The record is bounded
+  (`SNAPSHOTS_MAX`, 900 days) and cleared by a wipe and by Clear all data.
+  `recordedSeries` **unions** the recorded days with the curve rebuilt from
+  trades — choosing between them would let two days of recording replace two
+  years of history and shrink an all-time chart to a dot. Both chart screens use
+  it as their last fallback, under the market series.
 - **History goes through the quotes proxy, and the proxy needs redeploying.**
   Yahoo answers a phone with 429 often enough that `fetchHistory` failed for
   every symbol, and every chart fell back to the curve rebuilt from trades — a
