@@ -1328,15 +1328,19 @@ function Wheel<T extends number>({
     const settle = () => {
       resting.current = centre * h;
       scroll.setValue(centre * h);
+      follow(centre * h);
     };
     resting.current = target;
+    // The rows the drum is travelling to are mounted before it travels, so a
+    // flick never slides into rows that were never built.
+    follow(target);
     if (animate) {
       // A snappy spring, not a floaty one. At friction 9 / tension 120 the drum
       // glided to its row over about half a second, which read as the wheel
       // being played in slow motion — the finger had gone and the column was
       // still travelling. 30 / 500 settles in roughly a sixth of a second, which
       // is what a picker feels like when it is following the thumb.
-      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 30, tension: 500 }).start(
+      Animated.spring(scroll, { toValue: target, useNativeDriver: true, friction: 30, tension: 500 }).start(
         ({ finished }) => {
           if (finished) settle();
         },
@@ -1380,20 +1384,25 @@ function Wheel<T extends number>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, n, rowH]);
 
-  React.useEffect(() => {
-    const id = scroll.addListener(({ value }) => {
-      liveY.current = value;
-      const centre = Math.round(value / rowH);
-      const w = winRef.current;
-      if (centre < w.first + 2 || centre > w.last - 2) {
-        const next = windowFor(centre);
-        winRef.current = next;
-        setWin(next);
-      }
-    });
-    return () => scroll.removeListener(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scroll, rowH, half, looped.length]);
+  /** Follow the drum with the mount window.
+
+      This used to be `scroll.addListener`, which forced the animation onto the
+      JS driver: an `addListener` never fires for a native-driven value, so every
+      frame of every drag recomputed eleven rows' opacity and scale on the JS
+      thread. That is what "the wheels are slow" means on a mid-range Android.
+      The window only needs to know where the drum is, and the drag already knows
+      — it sets the value — so it is moved here and the animation is free to run
+      on the UI thread. */
+  const follow = (y: number) => {
+    liveY.current = y;
+    const centre = Math.round(y / rowH);
+    const w = winRef.current;
+    if (centre < w.first + 2 || centre > w.last - 2) {
+      const next = windowFor(centre);
+      winRef.current = next;
+      setWin(next);
+    }
+  };
 
   /* The drag is read from pointer events, not from the responder system.
 
@@ -1417,7 +1426,9 @@ function Wheel<T extends number>({
     const d = drag.current;
     if (!d) return;
     if (Math.abs(pageY - d.startY) > 4) dragged.current = true;
-    scroll.setValue(clampY(d.from - (pageY - d.startY) * live.current.rate));
+    const y = clampY(d.from - (pageY - d.startY) * live.current.rate);
+    scroll.setValue(y);
+    follow(y);
   };
   const endDrag = (pageY: number | null, vy: number) => {
     const d = drag.current;
@@ -1508,6 +1519,7 @@ function Wheel<T extends number>({
   React.useEffect(() => {
     scroll.setValue(index * rowH);
     resting.current = index * rowH;
+    follow(index * rowH);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [n, rowH]);
 

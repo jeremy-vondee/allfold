@@ -13,7 +13,8 @@
     "preview:serve": "python3 watch.py 12000",
     "preview:once": "python3 serve.py 12000",
     "preview:dev": "EXPO_NO_TYPESCRIPT_SETUP=1 expo start --web --port 12001",
-    "update": "npx --yes eas-cli@latest update --branch preview --auto"
+    "update": "npx --yes eas-cli@latest update --branch preview --auto",
+    "fit": "node scripts/fit-check.mjs"
   },
   "dependencies": {
     "@noble/ciphers": "^2.4.0",

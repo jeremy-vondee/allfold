@@ -150,7 +150,12 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
             tab reads as one unit rather than an icon and a caption that happen
             to be near each other. */}
         <Icon name={item.icon} size={23} color={on ? p.accent : p.text3} strokeWidth={on ? 2 : 1.7} />
-        <Text style={[s.tabLabel, { color: on ? p.accent : p.text3 }]} numberOfLines={1}>
+        {/* Two lines are allowed, not one. A tab label is translated, and
+            "Investimentos" is two pixels wider than its cell at 430px: one line
+            meant the longest word in a language was clipped or dotted off, which
+            reads as a broken label. The row has room for a second line at this
+            size, so the label wraps instead. */}
+        <Text style={[s.tabLabel, { color: on ? p.accent : p.text3 }]}>
           {t(tabKey)}
         </Text>
       </Pressable>
@@ -226,7 +231,7 @@ const s = StyleSheet.create({
   },
   tabRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 1 },
-  tabLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.1 },
+  tabLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.1, textAlign: 'center' },
   /* Floated fully clear of the bar, not straddling it, and lifted off it.
      `bottom: metric.tabbar + inset + 12` puts the circle's underside 12px above
      the bar's top edge (the app's usual gap), so it sits entirely in the content
