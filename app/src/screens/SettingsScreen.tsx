@@ -75,9 +75,6 @@ export function SettingsScreen() {
             and a row of chips makes it look like several can be. Tapping opens
             the picker. */}
         <Text style={[s.title, { color: p.text }]}>Primary currency</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>
-          The one you think in, and the one the Wallets screen leads with.
-        </Text>
         <Pressable
           onPress={() => nav.push({ name: 'currency', id: '__primary__' })}
           accessibilityRole="button"
@@ -114,17 +111,10 @@ export function SettingsScreen() {
       <SectionHead title="PRIVACY" />
       <Card>
         <ToggleRow
-          title="Flip to hide figures"
-          sub="Face the phone down and every amount blurs. Works on a phone; a desktop browser has no motion sensor."
+          title="Flip your device screen down to hide and reveal your figures"
+          sub="Works on a phone; a desktop browser has no motion sensor."
           value={app.settings.flipHide}
           onChange={(v) => app.setSetting('flipHide', v)}
-          note={
-            app.settings.flipHide
-              ? app.flipSensorMissing
-                ? 'This device reports no motion sensor, so a flip cannot be detected. Use the eye in the top bar.'
-                : 'On. Each flip hides or shows your figures — flip again to bring them back.'
-              : undefined
-          }
           last
         />
       </Card>
@@ -137,26 +127,31 @@ export function SettingsScreen() {
         <ReadOnlyRow
           title="Theme"
           sub={name === 'system' ? `Following your device · ${resolved}` : `Always ${name}`}
+          icon="sun"
           onPress={() => nav.push({ name: 'theme', id: '' })}
         />
         <ReadOnlyRow
           title="Notifications"
           sub="Configure notifications you want to receive"
+          icon="bell"
           onPress={() => nav.push({ name: 'notifications', id: '' })}
         />
         <ReadOnlyRow
           title="Language"
           sub="English — the only language written so far"
+          icon="globe"
           onPress={() => nav.push({ name: 'languages', id: '' })}
         />
         <ReadOnlyRow
           title="Security"
           sub="Auto-lock, passphrase and the wipe"
+          icon="lock"
           onPress={() => nav.push({ name: 'securitySettings', id: '' })}
         />
         <ReadOnlyRow
-          title="Short numbers"
-          sub={app.settings.shortNumbers ? 'On — 24.5m rather than 24,479,442.31' : 'Off — every figure written in full'}
+          title="Shorten figures"
+          sub="Shorten the length of your figures"
+          icon="hash"
           onPress={() => nav.push({ name: 'shortNumbers', id: '' })}
           last
         />
@@ -167,6 +162,7 @@ export function SettingsScreen() {
         <ReadOnlyRow
           title="Account"
           sub="Your Drive backup, importing and clearing data"
+          icon="user"
           onPress={() => nav.push({ name: 'accountBackup', id: '' })}
           last
         />

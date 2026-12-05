@@ -23,12 +23,10 @@ import { Text } from './Text';
 /** Title, optional back button, and the hide-figures eye. */
 export function AppBar({
   title,
-  sub,
   back,
   action,
 }: {
   title: string;
-  sub?: string;
   back?: boolean;
   action?: React.ReactNode;
 }) {
@@ -61,11 +59,6 @@ export function AppBar({
         <Text style={[s.appbarTitle, { color: p.text }]} numberOfLines={1}>
           {title}
         </Text>
-        {sub ? (
-          <Text style={[s.appbarSub, { color: p.text2 }]} numberOfLines={1}>
-            {sub}
-          </Text>
-        ) : null}
       </View>
       <Pressable
         onPress={toggleHidden}
@@ -90,20 +83,18 @@ export function AppBar({
     the bar stays tappable. */
 export function Screen({
   title,
-  sub,
   back,
   action,
   children,
 }: {
   title: string;
-  sub?: string;
   back?: boolean;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <View style={s.screenWrap}>
-      <AppBar title={title} sub={sub} back={back} action={action} />
+      <AppBar title={title} back={back} action={action} />
       <View style={s.screenBody}>{children}</View>
     </View>
   );
@@ -209,7 +200,6 @@ const s = StyleSheet.create({
   },
   appbarMain: { flex: 1, minWidth: 0 },
   appbarTitle: { fontSize: type.title, fontFamily: font.bold, letterSpacing: -0.4 },
-  appbarSub: { fontSize: type.label, marginTop: 2 },
   iconbtn: {
     // 44 is the minimum comfortable tap target; at 38 the eye was the one control
     // in the app under it.

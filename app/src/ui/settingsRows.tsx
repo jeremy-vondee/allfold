@@ -12,6 +12,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { font, metric, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { Button } from './forms';
+import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 import { useApp } from '../state/AppState';
 
@@ -64,11 +65,16 @@ export function ReadOnlyRow({
   action,
   last,
   onPress,
+  icon,
 }: {
   title: string;
   sub: string;
   action?: string;
   last?: boolean;
+  /** A line icon in a tile at the left, for a row that is a place rather than a
+      state. A state row has no tile: the icon would say "this opens" when it
+      does not. */
+  icon?: IconName;
   /** When set, the row is tappable and pushes to that screen. Used for the rows
       that open a page of their own rather than only reporting a state. */
   onPress?: () => void;
@@ -76,6 +82,11 @@ export function ReadOnlyRow({
   const { palette: p } = useTheme();
   const body = (
     <>
+      {icon ? (
+        <View style={[s.iconTile, { backgroundColor: p.surface3 }]}>
+          <Icon name={icon} size={19} color={p.text2} />
+        </View>
+      ) : null}
       <View style={s.statMeta}>
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
@@ -220,6 +231,7 @@ export const settingsRowStyles = StyleSheet.create({
   },
   statMeta: { flex: 1, minWidth: 0 },
   statValue: { fontSize: 14, fontFamily: font.bold },
+  iconTile: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   chevron: { fontSize: 18 },
   note: { fontSize: type.tiny, marginTop: 10 },
 });

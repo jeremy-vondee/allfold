@@ -88,39 +88,39 @@ function editorTarget(id: string): { existing?: string; parent?: string; currenc
 }
 
 /** Titles for the pushed screens, keyed by route name. */
-const PUSHED_TITLES: Record<string, { title: string; sub: string }> = {
-  wallet: { title: 'Wallet', sub: 'Accounts in this wallet' },
-  account: { title: 'Account', sub: 'Balance and activity' },
-  holding: { title: 'Holding', sub: 'Position and profit' },
-  pie: { title: 'Pie', sub: 'Target mix, drift and rebalance' },
-  currency: { title: 'Currency', sub: 'One currency, its own books' },
-  goal: { title: 'Goal', sub: 'Progress and top-ups' },
-  categories: { title: 'Categories', sub: 'Labels for transactions and budgets' },
-  import: { title: 'Import', sub: 'Bring in a CSV, QIF, OFX, Excel or JSON from another app' },
-  backup: { title: 'Export & backup', sub: 'Save everything to a file, or restore one' },
-  security: { title: 'Passphrase', sub: 'Encrypt your ledger on this device' },
-  theme: { title: 'Theme', sub: 'Light, dark or your device' },
-  shortNumbers: { title: 'Short numbers', sub: 'How large amounts are written' },
-  notifications: { title: 'Notifications', sub: 'What Allfold tells you about' },
-  languages: { title: 'Language', sub: 'The language Allfold is read in' },
-  securitySettings: { title: 'Security', sub: 'Lock, passphrase and wipe' },
-  accountBackup: { title: 'Account', sub: 'Backup and data' },
-  editWallet: { title: 'Wallet', sub: 'Name, icon and colour' },
-  editAccount: { title: 'Account', sub: 'Where the money sits' },
-  editHolding: { title: 'Holding', sub: 'A position in an instrument' },
-  editPie: { title: 'Pie', sub: 'Target weights' },
-  editTrade: { title: 'Trade', sub: 'A buy or a sell' },
-  editCategory: { title: 'Category', sub: 'Groups transactions' },
-  editTransaction: { title: 'Transaction', sub: 'One money movement' },
-  editTransfer: { title: 'Transfer', sub: 'Move money between accounts' },
+const PUSHED_TITLES: Record<string, string> = {
+  wallet: 'Wallet',
+  account: 'Account',
+  holding: 'Holding',
+  pie: 'Pie',
+  currency: 'Currency',
+  goal: 'Goal',
+  categories: 'Categories',
+  import: 'Import',
+  backup: 'Export & backup',
+  security: 'Passphrase',
+  theme: 'Theme',
+  shortNumbers: 'Shorten figures',
+  notifications: 'Notifications',
+  languages: 'Language',
+  securitySettings: 'Security',
+  accountBackup: 'Account',
+  editWallet: 'Wallet',
+  editAccount: 'Account',
+  editHolding: 'Holding',
+  editPie: 'Pie',
+  editTrade: 'Trade',
+  editCategory: 'Category',
+  editTransaction: 'Transaction',
+  editTransfer: 'Transfer',
 };
 
-const TAB_TITLES: Record<string, { title: string; sub: string }> = {
-  wallets: { title: 'Allfold', sub: 'Each currency is its own ledger' },
-  invest: { title: 'Invest', sub: 'Stocks, ETFs, funds and coins' },
-  budgets: { title: 'Budgets', sub: 'What you planned, what you spent' },
-  insights: { title: 'Insight', sub: 'Where the money went' },
-  settings: { title: 'Settings', sub: 'Currencies, theme, security' },
+const TAB_TITLES: Record<string, string> = {
+  wallets: 'Allfold',
+  invest: 'Invest',
+  budgets: 'Budgets',
+  insights: 'Insight',
+  settings: 'Settings',
 };
 
 export function Root() {
@@ -210,11 +210,11 @@ export function Root() {
 
   // A pushed screen is titled after what it shows; a tab after the tab. An
   // editor is a sheet, so it carries its own title and needs none here.
-  const meta = pushed
+  const title = pushed
     ? baseRoute!.name === 'currency' && baseRoute!.id === '__add__'
-      ? { title: 'Add currency', sub: 'Pick a currency to keep a ledger in' }
+      ? 'Add currency'
       : baseRoute!.name === 'currency' && baseRoute!.id === '__primary__'
-        ? { title: 'Primary currency', sub: 'The one you think in' }
+        ? 'Primary currency'
         : PUSHED_TITLES[baseRoute!.name]
     : TAB_TITLES[tab];
 
@@ -235,7 +235,7 @@ export function Root() {
       <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
         {/* Screen renders the app bar outside the hide-figures blur, so the eye
             stays tappable. See ui/shell.tsx. */}
-        <Screen title={meta.title} sub={meta.sub} back={pushed}>
+        <Screen title={title} back={pushed}>
           {/* A failed save is raised here, under the app bar (so the eye and Back
               stay tappable) and above the screen body, so it is seen whatever
               screen the change was made from. A sheet covers this frame, so the

@@ -34,7 +34,13 @@ export type IconName =
   | 'search'
   | 'close'
   | 'pencil'
-  | 'arrowRight';
+  | 'arrowRight'
+  | 'sun'
+  | 'bell'
+  | 'globe'
+  | 'lock'
+  | 'hash'
+  | 'user';
 
 /** The stroke width every icon is drawn at, so no caller has to think about it.
     Thin enough to read as a line icon, thick enough not to shimmer at 18px. */
@@ -147,6 +153,50 @@ export function Icon({
         <>
           <Path d="M6 6l12 12" {...common} strokeWidth={strokeWidth + 0.4} />
           <Path d="M18 6 6 18" {...common} strokeWidth={strokeWidth + 0.4} />
+        </>
+      ) : null}
+
+      {name === 'sun' ? (
+        <>
+          <Circle cx="12" cy="12" r="4.2" {...common} />
+          <Path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" {...common} />
+        </>
+      ) : null}
+
+      {name === 'bell' ? (
+        <>
+          <Path d="M6 9a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 13 6 9Z" {...common} />
+          <Path d="M10 18a2 2 0 0 0 4 0" {...common} />
+        </>
+      ) : null}
+
+      {name === 'globe' ? (
+        <>
+          <Circle cx="12" cy="12" r="8.5" {...common} />
+          <Path d="M3.5 12h17" {...common} />
+          <Path d="M12 3.5c2.4 2.3 3.7 5.3 3.7 8.5s-1.3 6.2-3.7 8.5c-2.4-2.3-3.7-5.3-3.7-8.5S9.6 5.8 12 3.5Z" {...common} />
+        </>
+      ) : null}
+
+      {name === 'lock' ? (
+        <>
+          <Rect x="4.5" y="10.5" width="15" height="10" rx="2.5" {...common} />
+          <Path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" {...common} />
+          <Circle cx="12" cy="15.5" r="1.1" fill={color} stroke="none" />
+        </>
+      ) : null}
+
+      {name === 'hash' ? (
+        <>
+          <Path d="M9.5 3.5 7.5 20.5M16.5 3.5l-2 17" {...common} />
+          <Path d="M3.5 9h17M3 15h17" {...common} />
+        </>
+      ) : null}
+
+      {name === 'user' ? (
+        <>
+          <Circle cx="12" cy="8.5" r="3.8" {...common} />
+          <Path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" {...common} />
         </>
       ) : null}
 

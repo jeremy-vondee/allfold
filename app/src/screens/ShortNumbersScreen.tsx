@@ -15,8 +15,8 @@ export function ShortNumbersScreen() {
     <SettingsPage>
       <Card>
         <ToggleRow
-          title="Short numbers"
-          sub="Write large amounts as 24.5m rather than 24,479,442.31. Amounts under 10,000 stay exact."
+          title="Shorten figures"
+          sub="Shorten the length of your figures: 24.5m rather than 24,479,442.31. Amounts under 10,000 stay exact."
           value={app.settings.shortNumbers}
           onChange={(v) => app.setSetting('shortNumbers', v)}
           last

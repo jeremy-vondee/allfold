@@ -601,6 +601,16 @@ From `app/`, with `EXPO_TOKEN` set:
   `flipSensorMissing` still exists, and still says on the switch itself why a
   flip does nothing on a device with no motion sensor — that is the note, not a
   second control.
+- **The app bar carries a title and nothing under it.** Every screen used to
+  have a second line ("Currencies, theme, security", "Each currency is its own
+  ledger"); the owner removed them all, so `AppBar`/`Screen` take no `sub` and
+  `TAB_TITLES`/`PUSHED_TITLES` map a route to a bare string. Do not reintroduce a
+  subtitle prop — a one-line explanation belongs in the body, where it can wrap.
+- **A settings row that opens a page carries a line icon in a tile.** `ReadOnlyRow`
+  takes `icon` (`ui/Icon.tsx`: `sun` theme, `bell` notifications, `globe`
+  language, `lock` security, `hash` shorten figures, `user` account). A row that
+  only reports a state has none, because a tile reads as "this opens". The icons
+  are drawn in the same 1.8px line style as the tab bar's, not emoji.
 - **Settings is an index, and each section is a page.** Theme, Notifications,
   Language, Security and Account are five rows with a title and one line saying
   what is behind them, and each ends in a `›` rather than the word "Open" — a
