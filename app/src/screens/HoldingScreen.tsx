@@ -21,7 +21,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Toggle, Avatar } from '../ui/components';
 import { Button, Choice, DateField, ListPicker, TextField } from '../ui/forms';
 import { PullToRefresh } from '../ui/PullToRefresh';
-import { Sparkline } from '../ui/charts';
+import { PortfolioCurve } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
@@ -153,7 +153,7 @@ export function HoldingScreen({ id }: { id: string }) {
         {hasCurve ? (
           <>
             <View style={{ marginTop: 10 }}>
-              <Sparkline points={curve} />
+              <PortfolioCurve points={curve} />
             </View>
             <Text style={[s.indicator, { color: p.text3 }]}>
               Rebuilt from the prices on your trades and today's price — the free feed returns no price history.

@@ -23,7 +23,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, CappedList, Card, Chip, Empty, Figure, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
-import { Donut, Legend, Sparkline, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
+import { Donut, Legend, PortfolioCurve, KIND_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { logoUrl } from '../logic/logos';
 import { termListRows } from '../logic/mature';
 import { useApp } from '../state/AppState';
@@ -345,7 +345,7 @@ export function InvestScreen() {
             {/* One line, the value. The cost rule under it was drawn in grey and
                 read as a stray mark on the short windows, where the two series
                 sit on top of each other. */}
-            <Sparkline points={curve} height={160} color={p.accent} animate={false} />
+            <PortfolioCurve points={curve} />
             {/* Seven windows, spread across the card's foot: the same shape a
                 trading app uses, and the row reads as one control rather than a
                 set of buttons — only the chosen one is filled. */}

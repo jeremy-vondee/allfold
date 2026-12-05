@@ -318,6 +318,29 @@ function SparklineView({
   );
 }
 
+/* ---------- the portfolio curve ---------- */
+
+/** The value of an investment over time, exactly as the Invest hero draws it: one
+    accent line, no green/red verdict colouring, no cost rule underneath (the two
+    series sit on top of each other on most windows and the rule read as a stray
+    mark). A holding's own card draws the same curve from the same
+    `performanceSeries` points, through this one function, so the hero and a
+    holding cannot drift into two different charts of the same thing. */
+export function PortfolioCurve({
+  points,
+  height = 160,
+  animate = false,
+}: {
+  points: number[];
+  height?: number;
+  /** Off by default: both callers are bars already on screen, and a re-reveal on
+      every window change would redraw rather than re-shape. */
+  animate?: boolean;
+}) {
+  const { palette: p } = useTheme();
+  return <Sparkline points={points} height={height} color={p.accent} animate={animate} />;
+}
+
 /* ---------- the cash-flow trend ---------- */
 
 export type TrendStyle = 'Curve' | 'Areas' | 'Bars' | 'Lines' | 'Stacked';
