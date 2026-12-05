@@ -735,6 +735,10 @@ export function performanceSeries(
 
 /** A performance window: one of the named spans, or a count the user typed. */
 export type PerfRange = '1D' | '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'MAX' | 'CUSTOM';
+
+/** The windows the chart offers, in order. One list, so the portfolio and a
+    single holding cannot offer different ones. `CUSTOM` is entered elsewhere. */
+export const PERF_RANGES: PerfRange[] = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'MAX'];
 export interface PerfCustom {
   count: number;
   unit: 'd' | 'w' | 'm' | 'y';

@@ -188,20 +188,14 @@ export function samplePoints<T>(points: T[], max: number): T[] {
   return out;
 }
 
-/** One holding's value on each date the feed covers, in the display currency.
 
-    The holding page draws this, so a position and the portfolio above it are the
-    same arithmetic: the hero passes every counted holding to
-    `historyValueSeries`, this passes one. Empty when the feed gave no closes —
-    the caller then falls back to the curve rebuilt from trades, which is all the
-    web build can draw. */
-export function holdingCurve(
-  holding: HistoryHolding,
-  closes: Record<string, DailyClose[]> | null,
-  display: CurrencyCode,
-  rates: Rates,
-  today: string,
-): number[] {
-  if (!closes) return [];
-  return historyValueSeries([holding], closes, display, rates, today).map((pt) => pt.value);
+/** The curve a holding's own page draws.
+
+    The feed's series when it has a shape, and the line rebuilt from the trades
+    otherwise — an unquoted instrument has no market to chart, and its own trade
+    history is the only true thing to draw. Empty only when neither has two
+    points, which is the one case the card says "no recorded history" instead of
+    drawing a dot. */
+export function curveFor<T>(market: T[], rebuilt: T[]): T[] {
+  return market.length > 1 ? market : rebuilt;
 }

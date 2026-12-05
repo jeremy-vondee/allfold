@@ -32,16 +32,13 @@ import {
   allocationByKind, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, holdingsByKind, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
   countedHoldings, seriesWindow, ymd, type PerfRange,
-  portfolioCost, portfolioDayChange, portfolioValue, walletHasPie,
-} from '../logic/finance';
+  portfolioCost, portfolioDayChange, portfolioValue, walletHasPie, PERF_RANGES } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { holdingLabel } from '../logic/instrumentFields';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { DEFAULT_MARKET_PROXY } from '../logic/quotes';
 import { Text } from '../ui/Text';
-
-const RANGES: PerfRange[] = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'MAX'];
 
 export function InvestScreen() {
   const app = useApp();
@@ -350,7 +347,7 @@ export function InvestScreen() {
                 trading app uses, and the row reads as one control rather than a
                 set of buttons — only the chosen one is filled. */}
             <View style={s.rangeRow}>
-              {RANGES.map((r) => (
+              {PERF_RANGES.map((r) => (
                 <Pressable
                   key={r}
                   onPress={() => setRange(r)}

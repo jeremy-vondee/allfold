@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  samplePoints, historyValueSeries, holdingCurve, parseChartHistory } from '../src/logic/history.ts';
+  samplePoints, historyValueSeries, curveFor, parseChartHistory } from '../src/logic/history.ts';
 
 const chart = (currency, stamps, closes) => ({
   chart: {
@@ -138,7 +138,7 @@ test('one holding on its own page draws the same series the portfolio does', () 
     { date: '2026-11-05', close: 15 },
   ] };
   const holding = { symbol: 'AAPL', qty: 3, price: 12, currency: 'GBP' };
-  const alone = holdingCurve(holding, closes, 'GBP', rates, '2026-11-05');
+  const alone = historyValueSeries([holding], closes, 'GBP', rates, '2026-11-05').map((p) => p.value);
   const inPortfolio = historyValueSeries([holding], closes, 'GBP', rates, '2026-11-05').map((p) => p.value);
   // Not a flat line: the shape is the market's, not a reconstruction from trades.
   // The final point is today, carried at the last close.
@@ -149,6 +149,14 @@ test('one holding on its own page draws the same series the portfolio does', () 
 test('no feed series gives no curve, so the screen keeps what it recorded', () => {
   const rates = { gbpPerUnit: { GBP: 1 } };
   const holding = { symbol: 'MANUAL', qty: 1, price: 10, currency: 'GBP' };
-  assert.deepEqual(holdingCurve(holding, null, 'GBP', rates, '2026-11-05'), []);
-  assert.deepEqual(holdingCurve(holding, {}, 'GBP', rates, '2026-11-05'), []);
+  assert.deepEqual(historyValueSeries([holding], {}, 'GBP', rates, '2026-11-05'), []);
+});
+
+test('an unquoted holding draws its own trades, and only an empty one has no curve', () => {
+  // No feed series, two recorded prices: the trade line is the chart.
+  assert.deepEqual(curveFor([], [470 * 8, 512.4 * 8]), [3760, 4099.2]);
+  // One point is not a line, so the card is told there is nothing to draw.
+  assert.equal(curveFor([], [3760]).length, 1);
+  // The feed wins whenever it has a shape, however short the trade line is.
+  assert.deepEqual(curveFor([1, 2, 3], [9]), [1, 2, 3]);
 });

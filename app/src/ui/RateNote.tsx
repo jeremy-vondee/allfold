@@ -19,7 +19,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { font } from './theme';
 import { useTheme } from './ThemeProvider';
 import { Text } from './Text';
-import { useT } from './useT';
 
 export function RateNote({
   age,
@@ -31,18 +30,19 @@ export function RateNote({
   onRetry?: () => void;
 }) {
   const { palette: p } = useTheme();
-  const t = useT();
   const estimated = age === 'offline estimate';
   const color = estimated || stale ? p.warn : p.text3;
 
   return (
     <View style={s.wrap}>
       <Text style={[s.text, { color }]} numberOfLines={3}>
-        {estimated ? t('rate.offline') : t('rate.fresh', { age })}
+        {estimated
+          ? 'Rates: offline estimate — not current. Tap retry.'
+          : `Reference rates, updated hourly (${age}). Not an intraday rate.`}
       </Text>
       {estimated && onRetry ? (
         <Pressable onPress={onRetry} hitSlop={8}>
-          <Text style={[s.retry, { color: p.accent }]}>{t('rate.retry')}</Text>
+          <Text style={[s.retry, { color: p.accent }]}>Retry</Text>
         </Pressable>
       ) : null}
     </View>

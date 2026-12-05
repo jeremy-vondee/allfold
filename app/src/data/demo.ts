@@ -122,7 +122,10 @@ export const HOLDINGS: Holding[] = [
   { id: 'h9', accountId: 'a_stocks', kind: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 5, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary', exchange: 'NASDAQ', targetWeight: 15 },
   { id: 'h10', accountId: 'a_stocks', kind: 'Stock', symbol: 'BP', name: 'BP plc', qty: 200, avg: 5.42, price: 4.18, currency: 'GBP', sector: 'Energy', exchange: 'LSE', targetWeight: 15 },
   { id: 'h11', accountId: 'a_stocks', kind: 'Stock', symbol: 'HSBA', name: 'HSBC Holdings plc', qty: 700, avg: 6.80, price: 7.20, currency: 'GBP', sector: 'Financials', exchange: 'LSE', targetWeight: 10 },
-  { id: 'h12', accountId: 'a_stocks', kind: 'Fund', symbol: 'VFIAX', name: 'Vanguard 500 Index Fund', qty: 8, avg: 470.0, price: 512.4, currency: 'USD', sector: 'Diversified' },
+    // Hand-entered, and deliberately unquoted: a workplace plan has no public
+  // ticker, so this is the holding that shows the chart's fallback — its own
+  // trade and today's price, with no feed series behind it.
+  { id: 'h12', accountId: 'a_stocks', kind: 'Fund', symbol: 'VFIAX-401K', name: 'Vanguard 500 Index Fund (workplace plan)', qty: 8, avg: 470.0, price: 512.4, currency: 'USD', sector: 'Diversified' },
   // A stock held in the wallet's *other* currency, in the second account. It is
   // a slice of the same pie as the sterling stocks, converted into the pie's
   // reporting currency for the weights — which is the case the multi-currency

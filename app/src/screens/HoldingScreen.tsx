@@ -13,8 +13,8 @@
    The direction flips with the position: a losing holding says what the price
    must rise by, a winning one says how far it can fall before it is a loss. */
 
-import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -25,8 +25,8 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { PortfolioCurve } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
-import { holdingCurve } from '../logic/history';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, perfWindowStart, seriesWindow, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
+import { curveFor, historyValueSeries } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
 import { holdingSubtitle } from '../logic/instrumentFields';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
@@ -157,15 +157,33 @@ export function HoldingScreen({ id }: { id: string }) {
         });
       })()
     : undefined;
-  const market = holdingCurve(
-    { symbol: h.symbol, qty: h.qty, price: h.price, currency: h.currency, units },
-    app.history,
+  /* The same windows the portfolio offers, over this one position: the daily
+     closes for the long spans and the finer bars for the short ones, filtered to
+     the window the user picked. Both screens read one list (PERF_RANGES) and one
+     windowing rule (seriesWindow), so they cannot drift. */
+  const [range, setRange] = useState<PerfRange>('MAX');
+  useEffect(() => {
+    app.loadHistorySpan(range);
+  }, [range]);
+  const closes =
+    (range === '1D'
+      ? app.intraday
+      : range === '1W'
+        ? app.week
+        : range === '1M'
+          ? app.month
+          : range === '3M'
+            ? app.quarter
+            : null) ?? app.history;
+  const market = historyValueSeries(
+    [{ symbol: h.symbol, qty: h.qty, price: h.price, currency: h.currency, units }],
+    closes ?? {},
     app.displayCurrency,
     data.rates,
     ymd(data.today),
   );
-  const series = performanceSeries(data, [h]);
-  const curve = market.length > 1 ? market : series.map((pt) => pt.value);
+  const points = curveFor(market, performanceSeries(data, [h]));
+  const curve = seriesWindow(points, perfWindowStart(range, data.today)).map((pt) => pt.value);
   const hasCurve = curve.length >= 2;
 
   return (
@@ -185,6 +203,27 @@ export function HoldingScreen({ id }: { id: string }) {
           <>
             <View style={{ marginTop: 10 }}>
               <PortfolioCurve points={curve} />
+            </View>
+            <View style={s.rangeRow}>
+              {PERF_RANGES.map((r) => (
+                <Pressable
+                  key={r}
+                  onPress={() => setRange(r)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Range ${r}`}
+                  accessibilityState={{ selected: range === r }}
+                  style={[s.rangeChip, range === r && { backgroundColor: p.surface3 }]}
+                >
+                  <Text
+                    style={[
+                      s.rangeText,
+                      { color: range === r ? p.text : p.text2, fontFamily: range === r ? font.bold : font.medium },
+                    ]}
+                  >
+                    {r}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
 
           </>
@@ -1042,6 +1081,9 @@ const s = StyleSheet.create({
   // below the stat it belongs to, and the reminder switch's own row.
   dividendNote: { fontSize: type.label, lineHeight: 19 },
   dividendControl: { paddingTop: 8 },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
+  rangeChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
+  rangeText: { fontSize: type.label },
   dividendRow: {
     flexDirection: 'row',
     alignItems: 'center',
