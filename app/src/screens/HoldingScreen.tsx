@@ -161,7 +161,7 @@ export function HoldingScreen({ id }: { id: string }) {
      closes for the long spans and the finer bars for the short ones, filtered to
      the window the user picked. Both screens read one list (PERF_RANGES) and one
      windowing rule (seriesWindow), so they cannot drift. */
-  const [range, setRange] = useState<PerfRange>('MAX');
+  const [range, setRange] = useState<PerfRange>('1D');
   useEffect(() => {
     app.loadHistorySpan(range);
   }, [range]);
