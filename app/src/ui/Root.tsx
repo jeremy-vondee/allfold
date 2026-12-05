@@ -24,6 +24,8 @@ import { SaveErrorBanner, Toast, WipedBanner } from './components';
 import { FlipSheet } from './FlipSheet';
 import { useNoticeTaps } from './noticeTaps';
 import { useNav, type Tab } from '../state/nav';
+import { useSecureStore } from '../state/Security';
+import { autoUpdateOnLaunch } from '../logic/updatesRuntime';
 import { useApp } from '../state/AppState';
 import type { AccountType, CurrencyCode, HoldingKind } from '../types';
 import { WalletsScreen } from '../screens/WalletsScreen';
@@ -133,6 +135,16 @@ export function Root() {
   const { tab, route, stack, push, back, setTab } = useNav();
   const app = useApp();
   const { onboarded } = app;
+  const store = useSecureStore();
+
+  /* A published update arrives on the launch *after* the one that downloaded it,
+     so publishing and then opening the app twice in a row can land inside that
+     gap and look as though nothing shipped. This fetches it and restarts into it
+     on a single launch. A no-op off the device; it never blocks the first paint
+     and it cannot loop (see `autoUpdateOnLaunch`). */
+  React.useEffect(() => {
+    void autoUpdateOnLaunch(store.store);
+  }, [store]);
 
   /* The phone's own Back button walks the app's own history, and only then
      leaves it. Without this, Back closed the app from anywhere — a wallet, an
