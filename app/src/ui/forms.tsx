@@ -1148,6 +1148,7 @@ export function DateField({
               items={yearItems}
               selected={year}
               onSelect={pickYear}
+              loop={false}
               flex={1}
               rowH={rowH}
               rows={rows}
@@ -1281,6 +1282,7 @@ function Wheel<T extends number>({
   rowH = WHEEL_ROW,
   rows = 5,
   isAllowed,
+  loop,
   dragRate = WHEEL_DRAG,
 }: {
   items: { value: T; text: string }[];
@@ -1297,6 +1299,9 @@ function Wheel<T extends number>({
       chosen, so a `minDate`/`maxDate` bounds the answer without emptying the
       wheel. */
   isAllowed?: (v: T) => boolean;
+  /** Whether the column wraps end-to-start. True for days and months, which are
+      cycles; false for a range such as the year column. */
+  loop?: boolean;
   /** How far the drum turns per pixel of finger. A wheel inside a card that is
       already on screen has less room to be walked, so it turns faster. */
   dragRate?: number;
@@ -1318,7 +1323,12 @@ function Wheel<T extends number>({
      in the window at once. A year column bounded to a couple of years is three
      rows of "2026 2025 2026" otherwise — the copies are meant to be a memory of
      the calendar, not a repeat of it. */
-  const loops = n >= rows * 2;
+  /* A column loops only when its items are a cycle. Days and months are — 31 is
+     followed by 1, December by January — and a drum that stopped dead at the end
+     would feel broken. Years are a *range*, not a cycle: with 31 of them the loop
+     put 2056 directly under 2026, so a small downward drag from this year landed
+     three decades away. The year column passes `loop={false}`. */
+  const loops = loop !== false && n >= rows * 2;
   const looped = React.useMemo(
     () => (loops ? [...items, ...items, ...items] : items),
     [loops, items],
@@ -1345,6 +1355,8 @@ function Wheel<T extends number>({
       forbids is not committed — the column still rests on it, so the wheel does
       not fight the finger, but the date does not change. */
   const rest = (y: number, animate: boolean) => {
+    // A queued move would drag the drum off the row it is about to land on.
+    cancelMove();
     const {
       rowH: h,
       items: list,
@@ -1464,6 +1476,7 @@ function Wheel<T extends number>({
   const lastY = useRef<number | null>(null);
 
   const beginDrag = (pageY: number) => {
+    cancelMove();
     dragged.current = false;
     drag.current = { startY: pageY, from: liveY.current };
     scroll.stopAnimation();
@@ -1474,6 +1487,29 @@ function Wheel<T extends number>({
     winRef.current = next;
     setWin(next);
   };
+  /* A touch stream is not a frame stream.
+
+     Android can deliver well over a hundred move events a second, and each one
+     used to cross to JS and set the drum's value — a burst of bridge calls that
+     land in whatever order the queues drain, which is the jitter a finger feels.
+     The latest position is kept and applied once per frame instead: the drum
+     still follows the finger exactly (a frame is all a screen can show), and the
+     work per frame is bounded however fast the events arrive. */
+  const pendingY = useRef<number | null>(null);
+  const frame = useRef<number | null>(null);
+  const flushMove = () => {
+    frame.current = null;
+    const y = pendingY.current;
+    pendingY.current = null;
+    if (y === null) return;
+    scroll.setValue(y);
+    follow(y);
+  };
+  const cancelMove = () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+    pendingY.current = null;
+  };
   const moveDrag = (pageY: number) => {
     lastY.current = pageY;
     const d = drag.current;
@@ -1482,8 +1518,8 @@ function Wheel<T extends number>({
     const y = clampY(d.from - (pageY - d.startY) * live.current.rate);
     // Sub-pixel moves are invisible on a drum and still cost a frame of work.
     if (Math.abs(y - liveY.current) < 0.5) return;
-    scroll.setValue(y);
-    follow(y);
+    pendingY.current = y;
+    if (frame.current === null) frame.current = requestAnimationFrame(flushMove);
   };
   const endDrag = (pageY: number | null, vy: number) => {
     const d = drag.current;
