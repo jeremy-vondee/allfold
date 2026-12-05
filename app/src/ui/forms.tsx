@@ -36,6 +36,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, metric, motion, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
+import { useT } from './useT';
 import { Text, TextInput } from './Text';
 import { Chip, CappedList } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
@@ -644,13 +645,14 @@ export function CategoryField({
   categories,
   value,
   onChange,
-  label = 'Category',
+  label,
 }: {
   categories: readonly Category[];
   value: string;
   onChange: (id: string) => void;
   label?: string;
 }) {
+  const t = useT();
   const options = categoryOptions(categories);
 
   // A transaction may still name a category the user has since deleted. It is
@@ -660,11 +662,11 @@ export function CategoryField({
   const current = categories.find((c) => c.id === value);
   const shown =
     current && current.deleted && !options.some((o) => o.value === value)
-      ? [{ value, label: current.name, lead: current.emoji, hint: 'Deleted' }, ...options]
+      ? [{ value, label: current.name, lead: current.emoji, hint: t('cat.deleted') }, ...options]
       : options;
 
   return (
-    <Field label={label} action={<ManageCategoriesLink />}>
+    <Field label={label ?? t('x.category')} action={<ManageCategoriesLink />}>
       <ListPicker
         options={shown}
         value={value}

@@ -33,6 +33,7 @@ import { accruedInterest, dailyInterest, recordRateChange, type InterestPlan } f
 import { QUOTED_KINDS, hasSector, hasSymbol, holdingLabel, instrumentFields, kindTitleCase, unitNoun } from '../logic/instrumentFields';
 import { KIND_LABELS } from '../logic/instrumentFields';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { errorFor } from '../logic/fieldError';
 import {
   Button, CategoryField, Choice, DateField, DeleteButton, Field, FieldGroup, IconPicker, ListPicker, Notice, Sheet,
@@ -110,6 +111,7 @@ function KindPicker({ value, onChange, kinds = HOLDING_KINDS }: {
       offers only the quoted kinds; the holding form offers all seven. */
   kinds?: readonly HoldingKind[];
 }) {
+  const t = useT();
   return (
     <ListPicker
       options={kinds.map((k) => ({
@@ -119,7 +121,7 @@ function KindPicker({ value, onChange, kinds = HOLDING_KINDS }: {
       }))}
       value={value}
       onChange={(v) => onChange(v as HoldingKind)}
-      placeholder="Pick a type"
+      placeholder={t('e.pickType')}
       searchPlaceholder="Search types"
       accessibilityLabel="Instrument type"
     />
@@ -141,6 +143,7 @@ export function AccountEditor({
   /** Opened from the Invest empty state: pre-select the account type. */
   type?: AccountType;
 }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -222,38 +225,38 @@ export function AccountEditor({
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? 'Edit account' : 'Add account'}
+      title={existing ? t('x.editAccount') : t('x.addAccount')}
       subtitle={
         existing
           ? 'The balance is what you say it is; transactions move it from here.'
           : 'A place money actually sits. Its balance is in one currency.'
       }
     >
-      <Field label="Name" error={errorFor(error, 'name')}>
+      <Field label={t('e.name')} error={errorFor(error, 'name')}>
         <TextField
           value={name}
           onChangeText={setName}
-          placeholder="e.g. Monzo Current"
+          placeholder={t('e.nameAccountPh')}
           autoFocus={!existing}
           invalid={Boolean(errorFor(error, 'name'))}
         />
       </Field>
 
-      <Field label="Icon">
+      <Field label={t('e.icon')}>
         <IconPicker value={emoji} onChange={setEmoji} suggested={ACCOUNT_ICONS} />
       </Field>
 
-      <Field label="Type">
+      <Field label={t('e.type')}>
         <ListPicker
           options={ACCOUNT_TYPES.map((t) => ({ value: t, label: t }))}
           value={accType}
           onChange={(v) => setAccType(v as AccountType)}
-          placeholder="Pick a type"
+          placeholder={t('e.pickType')}
           accessibilityLabel="Account type"
         />
       </Field>
 
-      <Field label="Currency">
+      <Field label={t('e.currency')}>
         {existing ? (
           <Text style={[s.locked, { color: p.text2 }]}>
             {`${existing.currency} — fixed. Changing it would re-read the same number as a different amount of money. Add a new account for another currency.`}
@@ -268,14 +271,14 @@ export function AccountEditor({
               // a wallet of the old currency can no longer receive this account.
               setWallet(app.data.wallets.find((w) => w.currency === c)?.id ?? '');
             }}
-            placeholder="Pick a currency"
+            placeholder={t('e.pickCurrency')}
             searchPlaceholder="Search currencies"
             accessibilityLabel="Currency"
           />
         )}
       </Field>
 
-      <Field label="Wallet">
+      <Field label={t('e.wallet')}>
         <ListPicker
           options={[
             ...(existing || walletsForCurrency.length
@@ -295,7 +298,7 @@ export function AccountEditor({
             const next = app.data.wallets.find((w) => w.id === v);
             if (next && !next.investment) setCurrency(next.currency);
           }}
-          placeholder="Pick a wallet"
+          placeholder={t('e.pickWallet')}
           accessibilityLabel="Wallet"
         />
         {!existing && !wallet ? (
@@ -305,7 +308,7 @@ export function AccountEditor({
         ) : null}
       </Field>
 
-      <Field label={existing ? 'Balance' : 'Starting balance'} error={errorFor(error, 'balance')}>
+      <Field label={existing ? t('x.balance') : t('x.startBalance')} error={errorFor(error, 'balance')}>
         <TextField
           value={balance}
           onChangeText={setBalance}
@@ -315,7 +318,7 @@ export function AccountEditor({
         />
       </Field>
 
-      <Field label="Include in totals">
+      <Field label={t('e.includeTotals')}>
         <View style={s.toggleRow}>
           <Text style={[s.toggleHint, { color: p.text2 }]}>
             {excluded ? 'Left out of totals — still listed.' : 'Counted in totals.'}
@@ -326,9 +329,9 @@ export function AccountEditor({
 
       {error ? <Notice message={error} /> : null}
 
-      <Button label={existing ? 'Save changes' : 'Add account'} onPress={save} />
-      {existing ? <DeleteButton label="Delete account" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+      <Button label={existing ? t('x.saveChanges') : t('x.addAccount')} onPress={save} />
+      {existing ? <DeleteButton label={t('e.deleteAccount')} onConfirm={remove} /> : null}
+      <Button label={t('e.cancel')} variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
 }
@@ -336,6 +339,7 @@ export function AccountEditor({
 /* ---------------- wallet ---------------- */
 
 export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: string; kind?: string; currency?: string }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -381,14 +385,14 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? 'Edit wallet' : 'Add wallet'}
-      subtitle="A wallet groups accounts of one currency, and shows their exact total."
+      title={existing ? t('x.editWallet') : t('x.addWallet')}
+      subtitle={t('e.walletSub')}
     >
-      <Field label="Name" error={errorFor(error, 'name')}>
+      <Field label={t('e.name')} error={errorFor(error, 'name')}>
         <TextField
           value={name}
           onChangeText={setName}
-          placeholder="e.g. Travel"
+          placeholder={t('e.nameWalletPh')}
           autoFocus={!existing}
           invalid={Boolean(errorFor(error, 'name'))}
         />
@@ -402,7 +406,7 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
           works this way. Only offered on a new wallet, and only for names not
           already taken. */}
       {!existing ? (
-        <Field label="Start from">
+        <Field label={t('e.startFrom')}>
           <ListPicker
             options={remainingTemplates(app.data.wallets.map((w) => w.name)).map((t) => ({
               value: t.name,
@@ -420,18 +424,18 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
               setNote(t.note);
               setInvestment(!!t.investment);
             }}
-            placeholder="Choose a template"
+            placeholder={t('e.chooseTemplate')}
             searchPlaceholder="Search templates"
             accessibilityLabel="Start from a wallet template"
           />
         </Field>
       ) : null}
 
-      <Field label="Icon">
+      <Field label={t('e.icon')}>
         <IconPicker value={emoji} onChange={setEmoji} suggested={WALLET_ICONS} />
       </Field>
 
-      <Field label="Colour">
+      <Field label={t('e.colour')}>
         <View style={s.swatches}>
           {WALLET_TINTS.map((c) => (
             <View
@@ -444,19 +448,19 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
             />
           ))}
         </View>
-        <Text style={[s.locked, { color: p.text2 }]}>Tap a colour.</Text>
+        <Text style={[s.locked, { color: p.text2 }]}>{t('e.tapColour')}</Text>
       </Field>
 
-      <Field label="Note">
-        <TextField value={note} onChangeText={setNote} placeholder="optional" />
+      <Field label={t('e.note')}>
+        <TextField value={note} onChangeText={setNote} placeholder={t('e.optional')} />
       </Field>
 
-      <Field label="Currency">
+      <Field label={t('e.currency')}>
         <ListPicker
           options={currencyOptions()}
           value={currency || app.primaryCurrency}
           onChange={(v) => setCurrency(v as CurrencyCode)}
-          placeholder="Pick a currency"
+          placeholder={t('e.pickCurrency')}
           searchPlaceholder="Search currencies"
           accessibilityLabel="Wallet currency"
         />
@@ -465,7 +469,7 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
         </Text>
       </Field>
 
-      <Field label="Type">
+      <Field label={t('e.type')}>
         <Choice
           options={[
             { value: 'no', label: 'Everyday' },
@@ -481,9 +485,9 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
 
       {error ? <Notice message={error} /> : null}
 
-      <Button label={existing ? 'Save changes' : 'Add wallet'} onPress={save} />
-      {existing ? <DeleteButton label="Delete wallet" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+      <Button label={existing ? t('x.saveChanges') : t('x.addWallet')} onPress={save} />
+      {existing ? <DeleteButton label={t('e.deleteWallet')} onConfirm={remove} /> : null}
+      <Button label={t('e.cancel')} variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
 }
@@ -501,6 +505,7 @@ export function TransactionEditor({
       currency are offered, so a transaction can never be moved across ledgers. */
   currency?: CurrencyCode;
 }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -568,10 +573,10 @@ export function TransactionEditor({
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? 'Edit transaction' : 'Add transaction'}
-      subtitle="The account balance moves by the difference when you save."
+      title={existing ? t('x.editTransaction') : t('x.addTransaction')}
+      subtitle={t('e.txSub')}
     >
-      <Field label="Type">
+      <Field label={t('e.type')}>
         <Choice
           options={[
             { value: 'Expense', label: 'Expense' },
@@ -582,7 +587,7 @@ export function TransactionEditor({
         />
       </Field>
 
-      <Field label="Amount" error={errorFor(error, 'amount')}>
+      <Field label={t('e.amount')} error={errorFor(error, 'amount')}>
         <TextField
           value={amount}
           onChangeText={setAmount}
@@ -598,7 +603,7 @@ export function TransactionEditor({
           options={accountChoices}
           value={accId}
           onChange={setAccId}
-          placeholder="Pick an account"
+          placeholder={t('e.pickAccount')}
           searchPlaceholder="Search accounts"
           accessibilityLabel="Account"
           invalid={Boolean(errorFor(error, 'account'))}
@@ -614,11 +619,11 @@ export function TransactionEditor({
 
       <CategoryField categories={app.data.categories} value={cat} onChange={setCat} />
 
-      <Field label="Payee">
+      <Field label={t('e.payee')}>
         <TextField value={payee} onChangeText={setPayee} placeholder={kind === 'Expense' ? 'e.g. Tesco' : 'e.g. Salary'} />
       </Field>
 
-      <Field label="Date">
+      <Field label={t('e.date')}>
         <DateField
           value={date}
           onChange={setDate}
@@ -630,13 +635,13 @@ export function TransactionEditor({
       {error ? <Notice message={error} /> : null}
 
       <Button
-        label={existing ? 'Save changes' : 'Add transaction'}
+        label={existing ? t('x.saveChanges') : t('x.addTransaction')}
         onPress={save}
         disabled={!valid}
         hint={valid ? undefined : 'Enter an amount greater than zero.'}
       />
-      {existing ? <DeleteButton label="Delete transaction" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+      {existing ? <DeleteButton label={t('e.deleteTx')} onConfirm={remove} /> : null}
+      <Button label={t('e.cancel')} variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
 }
@@ -657,6 +662,7 @@ export function TransferEditor({
   /** The account the money leaves, when adding from inside an account. */
   fromAccountId?: string;
 }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -800,11 +806,11 @@ export function TransferEditor({
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? 'Edit transfer' : 'Add transfer'}
-      subtitle="Both balances move together. Nothing leaves the app."
+      title={existing ? t('x.editTransfer') : t('x.addTransfer')}
+      subtitle={t('e.transferSub')}
     >
       {existing ? (
-        <Field label="From → To">
+        <Field label={t('e.fromTo')}>
           <Text style={[s.locked, { color: p.text2 }]}>
             {fromAccount?.name ?? '—'} → {toAccount?.name ?? '—'}. Delete and record it again to
             move a transfer to different accounts.
@@ -812,7 +818,7 @@ export function TransferEditor({
         </Field>
       ) : (
         <>
-          <Field label="From">
+          <Field label={t('e.from')}>
             <ListPicker
               options={accountChoices}
               value={from}
@@ -838,7 +844,7 @@ export function TransferEditor({
                   setToWallet(next?.walletId ?? '');
                 }
               }}
-              placeholder="Pick an account"
+              placeholder={t('e.pickAccount')}
               searchPlaceholder="Search accounts"
               accessibilityLabel="From account"
             />
@@ -848,19 +854,19 @@ export function TransferEditor({
               the user keeps, not only one that already has a wallet — otherwise a
               currency with no wallet yet is invisible and the money has nowhere
               to go. */}
-          <Field label="To currency">
+          <Field label={t('e.toCurrency')}>
             <ListPicker
               options={currencyChoiceOptions(destCurrencyChoices)}
               value={destCurrency}
               onChange={chooseDestCurrency}
-              placeholder="Pick a currency"
+              placeholder={t('e.pickCurrency')}
               searchPlaceholder="Search currencies"
               accessibilityLabel="Destination currency"
             />
           </Field>
 
           {dest.wallets.length ? (
-            <Field label="To wallet">
+            <Field label={t('e.toWallet')}>
               <ListPicker
                 options={walletChoices}
                 value={toWallet}
@@ -871,13 +877,13 @@ export function TransferEditor({
                   // step never sits on a stale account from the previous wallet.
                   setTo(app.data.accounts.find((a) => a.walletId === v && a.currency === destCurrency && a.id !== from)?.id ?? '');
                 }}
-                placeholder="Pick a wallet"
+                placeholder={t('e.pickWallet')}
                 accessibilityLabel="Destination wallet"
               />
             </Field>
           ) : null}
 
-          <Field label="To account">
+          <Field label={t('e.toAccount')}>
             <ListPicker
               options={toAccountChoices}
               value={to}
@@ -885,7 +891,7 @@ export function TransferEditor({
                 setTo(v);
                 setArrivesTouched(false);
               }}
-              placeholder="Pick an account"
+              placeholder={t('e.pickAccount')}
               searchPlaceholder="Search accounts"
               accessibilityLabel="Destination account"
             />
@@ -943,7 +949,7 @@ export function TransferEditor({
         </Field>
       ) : null}
 
-      <Field label="Date" error={errorFor(error, 'date')}>
+      <Field label={t('e.date')} error={errorFor(error, 'date')}>
         <DateField
           value={date}
           onChange={setDate}
@@ -953,14 +959,14 @@ export function TransferEditor({
         />
       </Field>
 
-      <Field label="Note">
-        <TextField value={note} onChangeText={setNote} placeholder="optional" />
+      <Field label={t('e.note')}>
+        <TextField value={note} onChangeText={setNote} placeholder={t('e.optional')} />
       </Field>
 
       {error ? <Notice message={error} /> : null}
 
       <Button
-        label={existing ? 'Save changes' : 'Add transfer'}
+        label={existing ? t('x.saveChanges') : t('x.addTransfer')}
         onPress={save}
         disabled={!valid}
         hint={
@@ -971,8 +977,8 @@ export function TransferEditor({
               : 'Enter an amount greater than zero.'
         }
       />
-      {existing ? <DeleteButton label="Delete transfer" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+      {existing ? <DeleteButton label={t('e.deleteTransfer')} onConfirm={remove} /> : null}
+      <Button label={t('e.cancel')} variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
 }
@@ -990,6 +996,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
       the catalogue search, because the caller has said the thing is not listed. */
   offMarket?: boolean;
 }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -1191,7 +1198,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   // listed, so there is no catalogue to match it against.
   const catalogueMatches =
     !termMode && manualSuggestions.length > 0 ? (
-      <Field label="Matches in the catalogue">
+      <Field label={t('e.matches')}>
         <ScrollView style={{ maxHeight: 220 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
           {manualSuggestions.map((i) => (
             <Row
@@ -1458,12 +1465,12 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
 
   if (investAccounts.length === 0) {
     return (
-      <Sheet onClose={() => nav.back()} title="Add holding">
+      <Sheet onClose={() => nav.back()} title={t('e.addHolding')}>
         <Text style={[s.locked, { color: p.text2 }]}>
           You need an investment account first. Add one, or set an account's type to
           Investment.
         </Text>
-        <Button label="Close" variant="ghost" onPress={() => nav.back()} />
+        <Button label={t('e.close')} variant="ghost" onPress={() => nav.back()} />
       </Sheet>
     );
   }
@@ -1476,7 +1483,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
   return (
     <Sheet
       onClose={() => nav.back()}
-      title={existing ? 'Edit holding' : titleKind ? `Add ${kindTitleCase(KIND_LABELS[titleKind])}` : 'Add holding'}
+      title={existing ? t('x.editHolding') : titleKind ? t('x.addKind', { kind: kindTitleCase(KIND_LABELS[titleKind]) }) : t('e.addHolding')}
       subtitle={
         termMode
           ? 'What went in, what comes out, and the dates between. Its value accrues rather than being quoted.'
@@ -1484,8 +1491,8 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
       }
     >
       {existing ? (
-        <FieldGroup label="The instrument">
-          <Field label="Instrument">
+        <FieldGroup label={t('e.theInstrument')}>
+          <Field label={t('e.instrument')}>
             <Text style={[s.locked, { color: p.text2 }]}>
               {holdingLabel(existing)}
               {holdingLabel(existing) !== existing.name ? ` · ${existing.name}` : ''} ({existing.kind}, {existing.currency})
@@ -1498,13 +1505,13 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               on screen; the hand-entry fields only appear when the user asks for
               them, so the common case is not buried under five more inputs. */}
           {!manual ? (
-            <FieldGroup label="Find it">
-              <Field label="Search">
-                <TextField value={q} onChangeText={setQ} placeholder="Symbol or name" autoCapitalize="characters" autoFocus />
+            <FieldGroup label={t('e.findIt')}>
+              <Field label={t('e.search')}>
+                <TextField value={q} onChangeText={setQ} placeholder={t('e.symbolOrName')} autoCapitalize="characters" autoFocus />
               </Field>
               {/* The search only offers the three venues the app prices; saying
                   so here is what stops "no results" reading as "broken". */}
-              <Text style={[s.locked, { color: p.text3 }]}>NASDAQ, LSE and XETR. Anything else, enter by hand.</Text>
+              <Text style={[s.locked, { color: p.text3 }]}>{t('e.markets')}</Text>
               {results.length > 0 ? (
                 <Field label={searching ? 'Results · searching the market…' : 'Results'}>
                   <ListPicker
@@ -1514,7 +1521,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                     }))}
                     value={pick ? `${pick.symbol}:${pick.exchange}` : ''}
                     onChange={(key) => setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null)}
-                    placeholder="Pick a result"
+                    placeholder={t('e.pickResult')}
                     searchPlaceholder="Search results"
                     accessibilityLabel="Search results"
                   />
@@ -1523,7 +1530,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                 <Text style={[s.locked, { color: p.text2 }]}>Nothing matches "{q}".</Text>
               ) : null}
               {picked ? (
-                <Field label="Selected">
+                <Field label={t('e.selected')}>
                   <Text style={[s.locked, { color: p.text2 }]}>
                     {picked.symbol} · {picked.name} ({picked.kind}, {picked.currency}, {picked.exchange})
                   </Text>
@@ -1534,17 +1541,17 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   button is wanted, and asking the user to notice a link elsewhere
                   would mean they never find it. */}
               {needle && results.length === 0 ? (
-                <Button label="Enter it by hand" onPress={() => setManual(true)} />
+                <Button label={t('e.enterByHand')} onPress={() => setManual(true)} />
               ) : null}
             </FieldGroup>
           ) : (
-            <FieldGroup label="The instrument">
+            <FieldGroup label={t('e.theInstrument')}>
               {/* The kind comes first when entering by hand, because it decides
                   the shape of everything below: pick a fixed deposit and the
                   quantity and price give way to a principal, a rate and dates.
                   Buried under the name it read as a stock form with an odd field
                   in it, which is exactly the confusion this order removes. */}
-              <Field label="Type">
+              <Field label={t('e.type')}>
                 <KindPicker value={mKind} onChange={setMKind} />
               </Field>
               {/* A fixed-term investment is named and a mutual fund is entered by
@@ -1553,8 +1560,8 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   The mutation falls back to the name when the symbol is blank, so
                   the holding still has the identifier the app keys on. */}
               {fields.symbol ? (
-                <Field label="Symbol">
-                  <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
+                <Field label={t('e.symbol')}>
+                  <TextField value={mSymbol} onChangeText={setMSymbol} placeholder={t('e.symbolPh')} autoCapitalize="characters" autoFocus />
                 </Field>
               ) : null}
               {/* The catalogue autocomplete sits directly under the field being
@@ -1562,7 +1569,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   Its own bounded scroll keeps a long list from pushing the rest
                   of the form down. */}
               {fields.symbol ? catalogueMatches : null}
-              <Field label="Name">
+              <Field label={t('e.name')}>
                 <TextField
                   value={mName}
                   onChangeText={setMName}
@@ -1573,12 +1580,12 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               {/* A fund is entered by its name, so its matches follow the Name
                   field instead of the Symbol one it does not have. */}
               {!fields.symbol ? catalogueMatches : null}
-              <Field label="Priced in">
+              <Field label={t('e.pricedIn')}>
                 <ListPicker
                   options={currencyOptions()}
                   value={mCurrency}
                   onChange={setMCurrency}
-                  placeholder="Pick a currency"
+                  placeholder={t('e.pickCurrency')}
                   searchPlaceholder="Search currencies"
                   accessibilityLabel="Instrument currency"
                 />
@@ -1589,22 +1596,22 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   the pie at all, so the field is not offered for them — a field
                   with nothing real to put in it just reads as the stock form. */}
               {fields.sector ? (
-                <Field label="Sector">
-                  <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
+                <Field label={t('e.sector')}>
+                  <TextField value={mSector} onChangeText={setMSector} placeholder={t('e.sectorPh')} />
                 </Field>
               ) : null}
               {!termMode ? (
-                <Button label="Search instead" variant="ghost" onPress={() => setManual(false)} />
+                <Button label={t('e.searchInstead')} variant="ghost" onPress={() => setManual(false)} />
               ) : null}
             </FieldGroup>
           )}
-          <FieldGroup label="Where it lives">
-            <Field label="Account">
+          <FieldGroup label={t('e.whereItLives')}>
+            <Field label={t('e.account')}>
               <ListPicker
                 options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name}`, hint: a.currency }))}
                 value={accId}
                 onChange={setAccId}
-                placeholder="Pick an account"
+                placeholder={t('e.pickAccount')}
                 searchPlaceholder="Search accounts"
                 accessibilityLabel="Account"
               />
@@ -1613,7 +1620,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
         </>
       )}
       {termMode ? (
-        <FieldGroup label="The terms">
+        <FieldGroup label={t('e.theTerms')}>
           {/* A fixed-term investment has no quantity and no market price. What it
               has is what went in, what comes out, and the dates between. The
               form takes its shape from the kind: a fixed deposit is sold by its
@@ -1624,25 +1631,25 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               value={tPrincipal}
               onChangeText={setTPrincipal}
               money={termCurrency}
-              placeholder="e.g. 10000"
+              placeholder={t('e.facePh')}
               invalid={Boolean(errorFor(error, 'principal'))}
             />
           </Field>
-          <Field label="Start date" error={errorFor(error, 'date')}>
+          <Field label={t('e.startDate')} error={errorFor(error, 'date')}>
             <DateField
               value={tStart}
               onChange={onTermStart}
-              placeholder="Pick the start date"
+              placeholder={t('e.pickStart')}
               accessibilityLabel="Start date"
               maxDate={ymd(app.data.today)}
               invalid={Boolean(errorFor(error, 'date'))}
             />
           </Field>
-          <Field label="Maturity date" error={errorFor(error, 'date')}>
+          <Field label={t('e.maturity')} error={errorFor(error, 'date')}>
             <DateField
               value={tMaturity}
               onChange={onTermMaturity}
-              placeholder="Pick the maturity date"
+              placeholder={t('e.pickMaturity')}
               accessibilityLabel="Maturity date"
               maxYear={new Date().getFullYear() + 30}
               minDate={tStart || undefined}
@@ -1650,21 +1657,21 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
             />
           </Field>
           {bill ? (
-            <Field label="Purchase price % of face · optional">
+            <Field label={t('e.pricePct')}>
               <TextField
                 value={tPrice}
                 onChangeText={onTermTerms}
                 keyboardType="decimal-pad"
-                placeholder="e.g. 98 — or leave blank and enter the face value"
+                placeholder={t('e.pricePctPh')}
               />
             </Field>
           ) : (
-            <Field label="Annual rate % · optional">
+            <Field label={t('e.ratePct')}>
               <TextField
                 value={tRate}
                 onChangeText={onTermTerms}
                 keyboardType="decimal-pad"
-                placeholder="e.g. 4.5 — or leave blank and enter the face value"
+                placeholder={t('e.ratePctPh')}
               />
             </Field>
           )}
@@ -1683,7 +1690,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               : 'Type either the rate or the face value — the other follows.'}
           </Text>
           {!bill ? (
-            <Field label="Rate type">
+            <Field label={t('e.rateType')}>
               <Choice
                 options={RATE_TYPES.map((t) => ({ value: t, label: t }))}
                 value={tRateType}
@@ -1691,7 +1698,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               />
             </Field>
           ) : null}
-          <Field label="Post interest automatically">
+          <Field label={t('e.autoPost')}>
             <Choice
               options={[
                 { value: 'off', label: 'No' },
@@ -1708,7 +1715,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           </Text>
           {builtTerm && Number.isFinite(termNowValue) ? (
             <View style={[s.termBox, { backgroundColor: p.surface2, borderColor: p.border }]}>
-              <Text style={[s.locked, { color: p.text2 }]}>Worth today (accrued)</Text>
+              <Text style={[s.locked, { color: p.text2 }]}>{t('e.worthToday')}</Text>
               <Text style={[s.termBig, { color: p.text }]}>
                 {figure(termNowValue, termCurrency, ROW_ROOM)}
               </Text>
@@ -1721,7 +1728,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           ) : null}
         </FieldGroup>
       ) : (
-        <FieldGroup label="The position">
+        <FieldGroup label={t('e.thePosition')}>
           {/* The amount is the one figure people think in ("I invested £500"),
               so it is always asked for. Beside it, a unit-priced instrument asks
               for the quantity and the prices that size it — fill in either the
@@ -1737,22 +1744,22 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               value={amount}
               onChangeText={onAmount}
               money={picked?.currency ?? app.primaryCurrency}
-              placeholder="e.g. 500"
+              placeholder={t('e.investedPh')}
             />
           </Field>
 
           {fields.units ? (
             <>
               <Field label={unitNoun(activeKind)}>
-                <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder="e.g. 10" />
+                <TextField value={qty} onChangeText={onQty} keyboardType="decimal-pad" placeholder={t('e.qtyPh')} />
               </Field>
 
-              <Field label="Average price paid">
-                <TextField value={avg} onChangeText={onAvg} keyboardType="decimal-pad" placeholder="e.g. 12.50" />
+              <Field label={t('e.avgPrice')}>
+                <TextField value={avg} onChangeText={onAvg} keyboardType="decimal-pad" placeholder={t('e.avgPh')} />
               </Field>
 
-              <Field label="Current price">
-                <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder="e.g. 14.00" />
+              <Field label={t('e.currentPrice')}>
+                <TextField value={price} onChangeText={onPrice} keyboardType="decimal-pad" placeholder={t('e.currentPh')} />
               </Field>
             </>
           ) : null}
@@ -1760,36 +1767,36 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
       )}
 
       {incomeMode ? (
-        <FieldGroup label="The income">
+        <FieldGroup label={t('e.theIncome')}>
           {/* A fund or a money-market line is held for its yield, not only for a
               price that may move. The rate the saver was quoted is worth keeping
               and labelling, and the schedule says when its interest lands in the
               account — the same machinery a fixed deposit uses. */}
-          <Field label="Annual rate % · optional">
+          <Field label={t('e.ratePct')}>
             <TextField
               value={incRate}
               onChangeText={setIncRate}
               keyboardType="decimal-pad"
-              placeholder="e.g. 4.5"
+              placeholder={t('e.ratePh')}
             />
           </Field>
-          <Field label="Rate type">
+          <Field label={t('e.rateType')}>
             <Choice
               options={RATE_TYPES.map((t) => ({ value: t, label: t }))}
               value={incRateType}
               onChange={setIncRateType}
             />
           </Field>
-          <Field label="Income started">
+          <Field label={t('e.incomeStarted')}>
             <DateField
               value={incStart}
               onChange={setIncStart}
-              placeholder="Pick the date income began"
+              placeholder={t('e.pickIncomeStart')}
               accessibilityLabel="Income start date"
               maxDate={ymd(app.data.today)}
             />
           </Field>
-          <Field label="Post interest automatically">
+          <Field label={t('e.autoPost')}>
             <Choice
               options={AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] }))}
               value={incAutoPost}
@@ -1807,7 +1814,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               here as well as on the holding screen. */}
           {incPlan ? (
             <View style={[s.termBox, { backgroundColor: p.surface2, borderColor: p.border }]}>
-              <Text style={[s.locked, { color: p.text2 }]}>Earns a day</Text>
+              <Text style={[s.locked, { color: p.text2 }]}>{t('e.earnsDay')}</Text>
               <Text style={[s.termBig, { color: p.text }]}>
                 {figure(dailyInterest(incPlan, ymd(app.data.today)), termCurrency, ROW_ROOM)}
               </Text>
@@ -1820,7 +1827,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
         </FieldGroup>
       ) : null}
 
-      <Field label="Include in totals">
+      <Field label={t('e.includeTotals')}>
         <View style={s.toggleRow}>
           <Text style={[s.toggleHint, { color: p.text2 }]}>
             {excluded ? 'Left out of totals — still listed.' : 'Counted in totals.'}
@@ -1832,12 +1839,12 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
       {error ? <Notice message={error} /> : null}
 
       <Button
-        label={existing ? 'Save changes' : 'Add holding'}
+        label={existing ? t('x.saveChanges') : t('x.saveHolding')}
         onPress={save}
         disabled={!existing && !picked}
       />
-      {existing ? <DeleteButton label="Delete holding" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+      {existing ? <DeleteButton label={t('e.deleteHolding')} onConfirm={remove} /> : null}
+      <Button label={t('e.cancel')} variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
 }
@@ -1875,6 +1882,7 @@ export function TradeEditor({
       fixed — the trade keeps its place in history — and only the figures move. */
   tradeId?: string;
 }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -2026,7 +2034,7 @@ export function TradeEditor({
   // its own bounded scroll so a long list does not push the rest of the form
   // down.
   const catalogueMatches = manualSuggestions.length > 0 ? (
-    <Field label="Matches in the catalogue">
+    <Field label={t('e.matches')}>
       <ScrollView style={{ maxHeight: 220 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
         {manualSuggestions.map((i) => (
           <Row
@@ -2278,12 +2286,12 @@ export function TradeEditor({
 
   if (investAccounts.length === 0) {
     return (
-      <Sheet onClose={() => nav.back()} title="Record a trade">
+      <Sheet onClose={() => nav.back()} title={t('e.recordTrade')}>
         <Text style={[s.locked, { color: p.text2 }]}>
           You need an investment account first. Add one, or set an account's type to
           Investment.
         </Text>
-        <Button label="Close" variant="ghost" onPress={() => nav.back()} />
+        <Button label={t('e.close')} variant="ghost" onPress={() => nav.back()} />
       </Sheet>
     );
   }
@@ -2298,7 +2306,7 @@ export function TradeEditor({
           : 'A buy adds to a position and takes cash; a sell reduces it and returns cash.'
       }
     >
-      <Field label="Side">
+      <Field label={t('e.side')}>
         <Choice
           options={[{ value: 'Buy', label: 'Buy' }, { value: 'Sell', label: 'Sell' }]}
           value={side}
@@ -2310,13 +2318,13 @@ export function TradeEditor({
       </Field>
 
       {editing ? (
-        <Field label="Position">
+        <Field label={t('e.position')}>
           <Text style={[s.locked, { color: p.text2 }]}>
             {tradeHolding ? `${tradeHolding.symbol} · ${tradeHolding.name}` : '—'}
           </Text>
         </Field>
       ) : (
-      <Field label="Account">
+      <Field label={t('e.account')}>
         <ListPicker
           options={investAccounts.map((a) => ({ value: a.id, label: `${a.emoji} ${a.name} (${a.currency})` }))}
           value={accId}
@@ -2326,7 +2334,7 @@ export function TradeEditor({
             setPick(null);
             setError(null);
           }}
-          placeholder="Pick an account"
+          placeholder={t('e.pickAccount')}
           searchPlaceholder="Search accounts"
           accessibilityLabel="Account"
         />
@@ -2336,7 +2344,7 @@ export function TradeEditor({
       {!editing ? (side === 'Buy' ? (
         <>
           {positions.length > 0 ? (
-            <Field label="Add to a position you hold">
+            <Field label={t('e.addToPosition')}>
               <ListPicker
                 options={[
                   { value: '', label: 'Something new' },
@@ -2347,7 +2355,7 @@ export function TradeEditor({
                   setHeldId(v);
                   setError(null);
                 }}
-                placeholder="Something new"
+                placeholder={t('e.somethingNew')}
                 searchPlaceholder="Search positions"
                 accessibilityLabel="Position to add to"
               />
@@ -2361,25 +2369,25 @@ export function TradeEditor({
                   instrument real; a mutual fund is entered by its amount, so it
                   is named rather than tickered and the Symbol field is left out. */}
               {hasSymbol(mKind) ? (
-                <Field label="Symbol">
-                  <TextField value={mSymbol} onChangeText={setMSymbol} placeholder="e.g. VUSA" autoCapitalize="characters" autoFocus />
+                <Field label={t('e.symbol')}>
+                  <TextField value={mSymbol} onChangeText={setMSymbol} placeholder={t('e.symbolPh')} autoCapitalize="characters" autoFocus />
                 </Field>
               ) : null}
               {/* The catalogue autocomplete, as on the holding form: a match for
                   what is being typed, one tap to fill the whole instrument. */}
               {catalogueMatches}
-              <Field label="Name">
-                <TextField value={mName} onChangeText={setMName} placeholder="e.g. Vanguard S&P 500" autoFocus={!hasSymbol(mKind)} />
+              <Field label={t('e.name')}>
+                <TextField value={mName} onChangeText={setMName} placeholder={t('e.namePh')} autoFocus={!hasSymbol(mKind)} />
               </Field>
-              <Field label="Type">
+              <Field label={t('e.type')}>
                 <KindPicker value={mKind} onChange={setMKind} kinds={QUOTED_KINDS} />
               </Field>
-              <Field label="Priced in">
+              <Field label={t('e.pricedIn')}>
                 <ListPicker
                   options={currencyOptions()}
                   value={mCurrency}
                   onChange={setMCurrency}
-                  placeholder="Pick a currency"
+                  placeholder={t('e.pickCurrency')}
                   searchPlaceholder="Search currencies"
                   accessibilityLabel="Instrument currency"
                 />
@@ -2389,19 +2397,19 @@ export function TradeEditor({
                   for them — a field with nothing real to put in it reads as the
                   stock form the hand-entry is meant to leave behind. */}
               {hasSector(mKind) ? (
-                <Field label="Sector">
-                  <TextField value={mSector} onChangeText={setMSector} placeholder="Optional — e.g. Technology" />
+                <Field label={t('e.sector')}>
+                  <TextField value={mSector} onChangeText={setMSector} placeholder={t('e.sectorPh')} />
                 </Field>
               ) : null}
-              <Button label="Search the catalogue instead" variant="ghost" onPress={() => setManual(false)} />
+              <Button label={t('e.searchCatalogue')} variant="ghost" onPress={() => setManual(false)} />
             </>
           ) : (
             <>
-              <Field label="Instrument">
+              <Field label={t('e.instrument')}>
                 <TextField
                   value={q}
                   onChangeText={setQ}
-                  placeholder="Search symbol or name"
+                  placeholder={t('e.searchSymbolName')}
                   autoCapitalize="characters"
                 />
               </Field>
@@ -2417,7 +2425,7 @@ export function TradeEditor({
                       setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null);
                       setError(null);
                     }}
-                    placeholder="Pick a result"
+                    placeholder={t('e.pickResult')}
                     searchPlaceholder="Search results"
                     accessibilityLabel="Search results"
                   />
@@ -2426,7 +2434,7 @@ export function TradeEditor({
                 <Text style={[s.locked, { color: p.text2 }]}>Nothing matches "{q}".</Text>
               ) : null}
               {pick ? (
-                <Field label="Selected">
+                <Field label={t('e.selected')}>
                   <Text style={[s.locked, { color: p.text2 }]}>
                     {pick.symbol} · {pick.name} ({pick.kind}, {pick.currency})
                   </Text>
@@ -2440,13 +2448,13 @@ export function TradeEditor({
                   empty result would hide the door in exactly the case that needs
                   it. */}
               {needle && !pick ? (
-                <Button label="Enter it by hand" onPress={() => setManual(true)} />
+                <Button label={t('e.enterByHand')} onPress={() => setManual(true)} />
               ) : null}
             </>
           )}
         </>
       ) : (
-        <Field label="Position">
+        <Field label={t('e.position')}>
           {positions.length === 0 ? (
             <Text style={[s.locked, { color: p.text2 }]}>
               This account holds nothing to sell yet.
@@ -2462,7 +2470,7 @@ export function TradeEditor({
                 setHeldId(v);
                 setError(null);
               }}
-              placeholder="Pick a position"
+              placeholder={t('e.pickPosition')}
               searchPlaceholder="Search positions"
               accessibilityLabel="Position to sell"
             />
@@ -2470,7 +2478,7 @@ export function TradeEditor({
         </Field>
       )) : null}
 
-      <Field label="Date">
+      <Field label={t('e.date')}>
         <DateField
           value={date}
           onChange={setDate}
@@ -2487,7 +2495,7 @@ export function TradeEditor({
           value={amount}
           onChangeText={onAmount}
           money={account?.currency ?? app.primaryCurrency}
-          placeholder="e.g. 500"
+          placeholder={t('e.investedPh')}
           invalid={Boolean(errorFor(error, 'amount'))}
         />
       </Field>
@@ -2497,7 +2505,7 @@ export function TradeEditor({
           value={qty}
           onChangeText={onQty}
           keyboardType="decimal-pad"
-          placeholder="e.g. 10"
+          placeholder={t('e.qtyPh')}
           invalid={Boolean(errorFor(error, 'quantity'))}
         />
       </Field>
@@ -2523,13 +2531,13 @@ export function TradeEditor({
           value={fee}
           onChangeText={setFee}
           money={account?.currency ?? app.primaryCurrency}
-          placeholder="optional"
+          placeholder={t('e.optional')}
           invalid={Boolean(errorFor(error, 'fee'))}
         />
       </Field>
 
-      <Field label="Note">
-        <TextField value={note} onChangeText={setNote} placeholder="optional" />
+      <Field label={t('e.note')}>
+        <TextField value={note} onChangeText={setNote} placeholder={t('e.optional')} />
       </Field>
 
       {/* A converted trade says so, and at what rate, before it is saved. The
@@ -2553,7 +2561,7 @@ export function TradeEditor({
             </Text>
           ) : null}
           <View style={[s.fxRow, { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: p.border }]}>
-            <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>Your FX fee</Text>
+            <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>{t('e.fxFee')}</Text>
             <View style={s.fxInput}>
               <TextField
                 value={fxFeePct}
@@ -2583,7 +2591,7 @@ export function TradeEditor({
       ) : null}
 
       <View style={[s.preview, { backgroundColor: p.surface2, borderColor: p.border }]}>
-        <Text style={[s.locked, { color: p.text2 }]}>Cash impact</Text>
+        <Text style={[s.locked, { color: p.text2 }]}>{t('e.cashImpact')}</Text>
         <Text style={[s.cashBig, { color: cash < 0 ? p.neg : p.pos }]}>
           {account && Number.isFinite(qv) && Number.isFinite(pv)
             ? `${cash < 0 ? '−' : '+'}${figure(Math.abs(cash), account.currency, ROW_ROOM)}`
@@ -2593,13 +2601,13 @@ export function TradeEditor({
 
       {error ? <Notice message={error} /> : null}
 
-      {editing ? <DeleteButton label="Delete trade" onConfirm={remove} /> : null}
+      {editing ? <DeleteButton label={t('e.deleteTrade')} onConfirm={remove} /> : null}
       <Button
-        label={editing ? 'Save trade' : side === 'Buy' ? 'Record buy' : 'Record sell'}
+        label={editing ? t('x.saveTrade') : side === 'Buy' ? t('x.recordBuy') : t('x.recordSell')}
         onPress={save}
         disabled={!valid}
       />
-      <Button label="Cancel" variant="ghost" onPress={() => nav.back()} />
+      <Button label={t('e.cancel')} variant="ghost" onPress={() => nav.back()} />
     </Sheet>
   );
 }

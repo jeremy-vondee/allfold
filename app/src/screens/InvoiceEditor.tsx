@@ -21,6 +21,7 @@ import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Button, Choice, DateField, DeleteButton, Field, FieldGroup, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { type } from '../ui/theme';
@@ -70,6 +71,7 @@ export function InvoiceForm({
       Optional: the add sheet has no subtitle of its own. */
   onDirection?: (d: InvoiceDirection) => void;
 }) {
+  const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
   const existing = id ? invoicesOf(app.data).find((x) => x.id === id) : undefined;
@@ -149,7 +151,7 @@ export function InvoiceForm({
 
   const save = () => {
     if (!valid) {
-      setError('Enter a name, an amount greater than zero, and a due date.');
+      setError(t('v.needFields'));
       return;
     }
     const fields = { payee, amount: parsed, currency, direction, due, note, details: cleanInvoiceDetails(details) };
@@ -194,7 +196,7 @@ export function InvoiceForm({
           decides what every label below says and which list the invoice lands
           in. The amount stays positive either way; this is the only thing that
           says which way the money moves. */}
-      <Field label="Direction">
+      <Field label={t('v.direction')}>
         <ListPicker
           options={DIRECTION_OPTIONS}
           value={direction}
@@ -203,7 +205,7 @@ export function InvoiceForm({
             setDirection(d);
             onDirection?.(d);
           }}
-          placeholder="Money in or money out"
+          placeholder={t('v.moneyInOut')}
           searchPlaceholder="Search"
           accessibilityLabel="Invoice direction"
         />
@@ -229,22 +231,22 @@ export function InvoiceForm({
         />
       </Field>
 
-      <Field label="Currency">
+      <Field label={t('v.currency')}>
         <ListPicker
           options={currencyOptions()}
           value={currency}
           onChange={(v) => setCurrency(v as CurrencyCode)}
-          placeholder="Pick a currency"
+          placeholder={t('v.pickCurrency')}
           searchPlaceholder="Search currencies"
           accessibilityLabel="Currency"
         />
       </Field>
 
-      <Field label="Due" error={errorFor(error, 'date')}>
+      <Field label={t('v.due')} error={errorFor(error, 'date')}>
         <DateField
           value={due}
           onChange={setDue}
-          placeholder="Pick a due date"
+          placeholder={t('v.pickDue')}
           accessibilityLabel="Due date"
           invalid={Boolean(errorFor(error, 'date'))}
         />
@@ -272,8 +274,8 @@ export function InvoiceForm({
         </Field>
       ) : null}
 
-      <Field label="Note (optional)">
-        <TextField value={note} onChangeText={setNote} placeholder="e.g. November retainer" />
+      <Field label={t('v.noteOptional')}>
+        <TextField value={note} onChangeText={setNote} placeholder={t('v.notePh')} />
       </Field>
 
       {/* More details — hidden until asked for. A simple invoice stays a name, an
@@ -289,7 +291,7 @@ export function InvoiceForm({
                     <DateField
                       value={details[f.key] ?? ''}
                       onChange={(v) => setDetail(f.key, v)}
-                      placeholder="Pick a date"
+                      placeholder={t('v.pickDate')}
                       accessibilityLabel={f.label}
                     />
                   ) : (
@@ -304,10 +306,10 @@ export function InvoiceForm({
               ))}
             </FieldGroup>
           ))}
-          <Button label="Hide details" variant="ghost" onPress={() => setShowDetails(false)} />
+          <Button label={t('v.hideDetails')} variant="ghost" onPress={() => setShowDetails(false)} />
         </>
       ) : (
-        <Button label="Add more details" variant="ghost" onPress={() => setShowDetails(true)} />
+        <Button label={t('v.addDetails')} variant="ghost" onPress={() => setShowDetails(true)} />
       )}
 
       <Text style={[s.hint, { color: p.text2 }]}>
@@ -336,10 +338,10 @@ export function InvoiceForm({
                 : 'Pick a due date.'
         }
       />
-      <Button label="Save as PDF" variant="ghost" onPress={savePdf} disabled={!valid} />
-      <Button label="Save as CSV" variant="ghost" onPress={saveCsv} disabled={!valid} />
-      {existing ? <DeleteButton label="Delete invoice" onConfirm={remove} /> : null}
-      <Button label="Cancel" variant="ghost" onPress={onDone} />
+      <Button label={t('v.savePdf')} variant="ghost" onPress={savePdf} disabled={!valid} />
+      <Button label={t('v.saveCsv')} variant="ghost" onPress={saveCsv} disabled={!valid} />
+      {existing ? <DeleteButton label={t('v.delete')} onConfirm={remove} /> : null}
+      <Button label={t('e.cancel')} variant="ghost" onPress={onDone} />
     </>
   );
 }

@@ -13,6 +13,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Chip, Figure, Row, SaveErrorBanner } from '../ui/components';
 import { TickerBadge } from './InvestScreen';
 import { KIND_ICONS, KIND_LABELS, HOLDING_KINDS } from './Editors';
@@ -23,7 +24,7 @@ import { INSTRUMENTS } from '../data/demo';
 import { figure, ROW_ROOM, transferFromAmount, transferToAmount } from '../logic/money';
 import { isTermKind } from '../logic/term';
 import { fxBetween, investPrerequisite, transferDestination, ymd } from '../logic/finance';
-import { articleFor, decimalsFor } from '../data/currencies';
+import { decimalsFor } from '../data/currencies';
 import { firstEntryFor } from '../logic/firstRun';
 import { Text, TextInput } from '../ui/Text';
 import { useNav } from '../state/nav';
@@ -58,6 +59,7 @@ export function AddSheet({
       with an example filled in — see `logic/firstRun.ts`. */
   routeId?: string;
 }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   // The mode is held on the route, not in local state, so that a screen pushed
@@ -147,9 +149,9 @@ export function AddSheet({
       onClose={onClose}
       header={
         <View style={s.modeRow}>
-          <Chip label="Transaction" on={mode === 'transaction' || mode === 'transfer'} onPress={showTransaction} />
-          <Chip label="Investment" on={mode === 'instrument'} onPress={() => setMode('instrument')} />
-          <Chip label="Invoice" on={mode === 'invoice'} onPress={showInvoice} />
+          <Chip label={t('s.transaction')} on={mode === 'transaction' || mode === 'transfer'} onPress={showTransaction} />
+          <Chip label={t('s.investment')} on={mode === 'instrument'} onPress={() => setMode('instrument')} />
+          <Chip label={t('s.invoice')} on={mode === 'invoice'} onPress={showInvoice} />
         </View>
       }
     >
@@ -183,6 +185,7 @@ function TransactionForm({
   /** The first-entry form: the same form, opened with an example in it. */
   first?: boolean;
 }) {
+  const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
   const { data } = app;
@@ -254,12 +257,12 @@ function TransactionForm({
   return (
     <>
       <Text style={[s.h3, { color: p.text }]}>
-        {first ? 'Log your first transaction' : 'Add transaction'}
+        {first ? t('x.logFirst') : t('x.addTransaction')}
       </Text>
       <Text style={[s.sub, { color: p.text2 }]}>
         {first
           ? 'This is a real entry, not a demo — it appears on Wallets straight away. Everything below can be changed; nothing is saved until you press Save.'
-          : 'Saved to this device. The account balance moves with it.'}
+          : t('x.savedHere')}
       </Text>
 
       {/* The sheet covers the frame, so the frame's save-failure banner is hidden
@@ -268,16 +271,16 @@ function TransactionForm({
       <SaveErrorBanner />
 
       <View style={s.modeRow}>
-        <Chip label="Expense" on={kind === 'Expense'} onPress={() => onKind('Expense')} />
-        <Chip label="Income" on={kind === 'Income'} onPress={() => onKind('Income')} />
-        <Chip label="Transfer" on={false} onPress={() => onKind('Transfer')} />
+        <Chip label={t('s.expense')} on={kind === 'Expense'} onPress={() => onKind('Expense')} />
+        <Chip label={t('s.income')} on={kind === 'Income'} onPress={() => onKind('Income')} />
+        <Chip label={t('s.transfer')} on={false} onPress={() => onKind('Transfer')} />
       </View>
 
-      <Field label="Amount">
+      <Field label={t('s.amount')}>
         <TextField value={amount} onChangeText={setAmount} placeholder="0.00" money={currency} />
       </Field>
 
-      <Field label="Currency">
+      <Field label={t('s.currency')}>
         <ListPicker
           options={currencyChoiceOptions(currencyChoices)}
           value={currency}
@@ -287,31 +290,29 @@ function TransactionForm({
             // stay on an account of the previous one.
             setAccountId(null);
           }}
-          placeholder="Pick a currency"
+          placeholder={t('s.pickCurrency')}
           searchPlaceholder="Search currencies"
           accessibilityLabel="Currency"
         />
       </Field>
 
-      <Field label="Account">
+      <Field label={t('s.account')}>
         <ListPicker
           options={accounts.map((a) => ({ value: a.id, label: a.name, lead: a.emoji, hint: a.currency }))}
           value={chosen?.id ?? ''}
           onChange={(v) => setAccountId(v)}
-          placeholder="Pick an account"
+          placeholder={t('s.pickAccount')}
           searchPlaceholder="Search accounts"
           accessibilityLabel="Account"
         />
         {accounts.length === 0 ? (
           <>
             <Text style={[s.sub, { color: p.text2 }]}>
-              {data.accounts.length === 0
-                ? `No accounts yet. Add one in Wallets first, then come back to record a transaction against it.`
-                : `You have no ${currency} account yet. Add one and the entry lands there.`}
+              {data.accounts.length === 0 ? t('s.noAccounts') : t('s.noCurAccount', { cur: currency })}
             </Text>
             {data.accounts.length > 0 ? (
               <Button
-                label={`Add ${articleFor(currency)} ${currency} account`}
+                label={t('s.addAccount', { cur: currency })}
                 onPress={addAccountHere}
               />
             ) : null}
@@ -321,7 +322,7 @@ function TransactionForm({
 
       <CategoryField categories={data.categories} value={cat} onChange={setCat} />
 
-      <Field label="Payee">
+      <Field label={t('s.payee')}>
         <TextInput
           value={payee}
           onChangeText={(v) => setPayee(capitalise(v))}
@@ -332,7 +333,7 @@ function TransactionForm({
       </Field>
 
       <View style={[s.preview, { backgroundColor: p.surface2, borderColor: p.border }]}>
-        <Text style={[s.sub, { color: p.text2 }]}>Will be recorded as</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>{t('s.willRecord')}</Text>
         <Figure text={valid ? figure(signed, cur, ROW_ROOM) : '—'}
           style={{
             fontSize: 22,
@@ -345,18 +346,18 @@ function TransactionForm({
       </View>
 
       <Button
-        label={saved ? 'Saved — add another' : 'Save transaction'}
+        label={saved ? t('x.savedAddAnother') : t('x.saveTransaction')}
         onPress={save}
         disabled={!canSave}
         hint={
           canSave
             ? undefined
             : chosen === null
-              ? `Add an ${cur} account to record this in.`
-              : 'Enter an amount greater than zero.'
+              ? t('s.addCurToRecord', { cur })
+              : t('s.enterAmount')
         }
       />
-      <Button label="Close" variant="ghost" onPress={onClose} />
+      <Button label={t('s.close')} variant="ghost" onPress={onClose} />
     </>
   );
 }
@@ -370,6 +371,7 @@ function TransferForm({
   kind: 'Expense' | 'Income' | 'Transfer';
   onKind: (k: 'Expense' | 'Income' | 'Transfer') => void;
 }) {
+  const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
   const { data } = app;
@@ -526,18 +528,18 @@ function TransferForm({
 
   return (
     <>
-      <Text style={[s.h3, { color: p.text }]}>Add transfer</Text>
+      <Text style={[s.h3, { color: p.text }]}>{t('s.addTransfer')}</Text>
       <Text style={[s.sub, { color: p.text2 }]}>
         Money moved between your own accounts. Both balances move together.
       </Text>
 
       <View style={s.modeRow}>
-        <Chip label="Expense" on={kind === 'Expense'} onPress={() => onKind('Expense')} />
-        <Chip label="Income" on={kind === 'Income'} onPress={() => onKind('Income')} />
-        <Chip label="Transfer" on={kind === 'Transfer'} onPress={() => onKind('Transfer')} />
+        <Chip label={t('s.expense')} on={kind === 'Expense'} onPress={() => onKind('Expense')} />
+        <Chip label={t('s.income')} on={kind === 'Income'} onPress={() => onKind('Income')} />
+        <Chip label={t('s.transfer')} on={kind === 'Transfer'} onPress={() => onKind('Transfer')} />
       </View>
 
-      <Field label="From">
+      <Field label={t('s.from')}>
         {data.accounts.length === 0 ? (
           <Text style={[s.sub, { color: p.text2 }]}>
             A transfer moves money between two accounts, and there are none yet.
@@ -571,7 +573,7 @@ function TransferForm({
                 setTo(next?.id ?? '');
               }
             }}
-            placeholder="Pick an account"
+            placeholder={t('s.pickAccount')}
             searchPlaceholder="Search accounts"
             accessibilityLabel="From account"
           />
@@ -581,12 +583,12 @@ function TransferForm({
       {/* The currency first. A transfer can land in any currency the user keeps,
           not only one that already has a wallet — otherwise a currency with no
           wallet yet is invisible and the money has nowhere to go. */}
-      <Field label="To currency">
+      <Field label={t('s.toCurrency')}>
         <ListPicker
           options={destCurrencyChoices.map((c) => ({ value: c, label: c }))}
           value={destCurrency}
           onChange={(c) => chooseDestCurrency(c)}
-          placeholder="Pick a currency"
+          placeholder={t('s.pickCurrency')}
           searchPlaceholder="Search currencies"
           accessibilityLabel="To currency"
         />
@@ -595,7 +597,7 @@ function TransferForm({
       {/* Only wallets in the chosen currency. A wallet holds exactly one, so a
           GBP wallet is never offered as the destination of an AED transfer. */}
       {destCurrencyHasWallet ? (
-        <Field label="To wallet">
+        <Field label={t('s.toWallet')}>
           <ListPicker
             options={walletChoices.map((w) => ({ value: w.id, label: w.name, lead: w.emoji, hint: currenciesIn(w.id) }))}
             value={toWallet}
@@ -604,21 +606,21 @@ function TransferForm({
               setArrivesTouched(false);
               setTo(data.accounts.find((a) => a.walletId === id && a.currency === destCurrency && a.id !== from)?.id ?? '');
             }}
-            placeholder="Pick a wallet"
+            placeholder={t('s.pickWallet')}
             searchPlaceholder="Search wallets"
             accessibilityLabel="To wallet"
           />
         </Field>
       ) : null}
 
-      <Field label="To account">
+      <Field label={t('s.toAccount')}>
         {toAccountChoices.length === 0 ? (
           <Text style={[s.sub, { color: p.text2 }]}>
             {data.accounts.length === 0
-              ? 'Add an account to send money to.'
+              ? t('s.addToAccount')
               : !destCurrencyHasWallet
-                ? `You have no ${destCurrency} wallet yet.`
-                : `That wallet has no other ${destCurrency} account to receive the money.`}
+                ? t('s.noDestWallet', { cur: destCurrency })
+                : t('s.destNoAccount', { cur: destCurrency })}
           </Text>
         ) : (
           <ListPicker
@@ -628,7 +630,7 @@ function TransferForm({
               setTo(id);
               setArrivesTouched(false);
             }}
-            placeholder="Pick an account"
+            placeholder={t('s.pickAccount')}
             searchPlaceholder="Search accounts"
             accessibilityLabel="To account"
           />
@@ -642,13 +644,13 @@ function TransferForm({
       {!toAccountChoices.length && data.accounts.length > 0 && (askCreate || !destCurrencyHasWallet) ? (
         <>
           <Button
-            label={`Add ${articleFor(destCurrency)} ${destCurrency} account`}
+            label={t('s.addAccount', { cur: destCurrency })}
             onPress={openNewAccount}
           />
           <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
             {destCurrencyHasWallet
-              ? `Add an account in your ${destCurrency} wallet to send this money there.`
-              : `You have no ${destCurrency} wallet yet. Saving the account creates one for it. Your ${fromAccount?.currency ?? ''} money stays where it is.`}
+              ? t('s.destWalletHint', { cur: destCurrency })
+              : t('s.destWalletCreates', { cur: destCurrency, from: fromAccount?.currency ?? '' })}
           </Text>
         </>
       ) : null}
@@ -704,7 +706,7 @@ function TransferForm({
       ) : null}
 
       <Button
-        label={saved ? 'Saved — add another' : 'Save transfer'}
+        label={saved ? t('x.savedAddAnother') : t('x.saveTransfer')}
         onPress={save}
         disabled={!canSave}
         hint={
@@ -719,7 +721,7 @@ function TransferForm({
                   : 'Enter an amount greater than zero.'
         }
       />
-      <Button label="Close" variant="ghost" onPress={onClose} />
+      <Button label={t('s.close')} variant="ghost" onPress={onClose} />
     </>
   );
 }
@@ -730,6 +732,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
   onOpen: (holdingId: string) => void;
   onOffMarket: (kind?: HoldingKind) => void;
 }) {
+  const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
   const [q, setQ] = useState('');
@@ -756,7 +759,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
 
   return (
     <>
-      <Text style={[s.h3, { color: p.text }]}>Add investment</Text>
+      <Text style={[s.h3, { color: p.text }]}>{t('s.addInvestment')}</Text>
       <Text style={[s.sub, { color: p.text2 }]}>
         Choose what you are investing in, then find it. A local catalogue, not a
         live market search.
@@ -770,7 +773,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
         }))}
         value={kind}
         onChange={setKind}
-        placeholder="Choose investment"
+        placeholder={t('s.chooseInvestment')}
         searchPlaceholder="Search investments"
         accessibilityLabel="Choose investment"
       />
@@ -783,7 +786,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
           onPress={() => onOffMarket(kind as HoldingKind)}
           avatar={<Text style={{ fontSize: 22 }}>{KIND_ICONS[kind as HoldingKind]}</Text>}
           title={`Add a ${KIND_LABELS[kind as HoldingKind].toLowerCase()}`}
-          subtitle="Not quoted — name it and enter the terms"
+          subtitle={t('s.notQuoted')}
           amount={<Text style={{ color: p.text3, fontSize: type.label }}>add</Text>}
         />
       ) : kind ? (
@@ -793,7 +796,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
             <TextInput
               value={q}
               onChangeText={setQ}
-              placeholder="Search symbol or name"
+              placeholder={t('s.searchSymbol')}
               placeholderTextColor={p.text3}
               autoCapitalize="characters"
               style={[s.searchInput, { color: p.text }]}
@@ -842,12 +845,12 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
           so even a good search can miss the exact thing held — this is always on
           screen, carrying the chosen kind so the form opens in the right shape. */}
       <Button
-        label="Not listed? Add it by hand"
+        label={t('s.notListed')}
         variant="ghost"
         onPress={() => onOffMarket(kind ? (kind as HoldingKind) : undefined)}
       />
 
-      <Button label="Close" variant="ghost" onPress={onClose} />
+      <Button label={t('s.close')} variant="ghost" onPress={onClose} />
     </>
   );
 }
