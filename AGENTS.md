@@ -3228,7 +3228,11 @@ measuring themselves against cannot be one they are failing to meet.
 - **The history is a pushed screen**, `BudgetPausesScreen` (route `budgetPauses`),
   not an inline section: the Budgets tab already stacks seven capped lists, and a
   section opening inside a row would push the planned payments and the invoices
-  down for something read occasionally.
+  down for something read occasionally. It is the hero and the list and nothing
+  else — the paragraph explaining what pausing does was removed, and the way back
+  is the app bar's own arrow. Its content needs `paddingHorizontal: metric.pad`
+  like every other screen: without it the cards run edge to edge, which is what a
+  missing inset looks like on a pushed screen.
 - **A paused row still shows its figures**, dimmed, with "paused" where "left"
   would be: the limit and the spend are facts, and hiding them would make a paused
   budget look like one that had been deleted.
@@ -3237,14 +3241,22 @@ measuring themselves against cannot be one they are failing to meet.
   something in it. A seed with nothing paused leaves the history screen
   unreachable except by pausing first.
 
-### The new-rate box: the instruction above it, the consequence below
+### The new-rate box: one light line above it, and the figure in it
 
 `THE NEW RATE` was a heading; it is now the line `Enter a new rate or use the old
-rate` in the card's quiet help voice, sitting **above** the field, because that is
-the question the field asks and a heading only named it. The placeholder then
-carries just the figure (`4.50`), and the line below carries the one fact neither
-of them can: `Applies to the new term only.` The rule to keep: an instruction
-belongs above the control, a consequence below it, and neither repeats the other.
+rate`, sitting **above** the field, because that is the question the field asks
+and a heading only named it. The placeholder then carries just the figure
+(`4.50`). There is nothing below the field: a second line saying the new rate is
+forward-only was tried and removed, because it restated what "new term" already
+means and made one input carry three paragraphs of copy.
+
+Both notes in that block — the `Renews for 273 days, from … to …` summary and the
+instruction — use `s.noteLine`: the app's lightest face (`Satoshi_400Regular`) at
+the help-line size. They are notes under a control, so they sit beneath the chips
+and the field rather than competing with them; `pctline` is the bold voice, and
+it is for a figure that matters, not for a sentence. Do not reach for `pctline`
+because a line is important — the weight is a hierarchy, not an emphasis knob.
+
 `TextField` takes an optional `accessibilityLabel` for exactly this shape — a
 field whose label is its own line of text rather than a `Field` — without it a
 screen reader reads the placeholder, which is an example value and not a name.

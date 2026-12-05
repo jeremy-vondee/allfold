@@ -837,7 +837,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
                   setDays(v === 'custom' ? CUSTOM : Number(v));
                 }}
               />
-              <Text style={[s.pctline, s.tightLine, { color: p.text3 }]}>
+              <Text style={[s.noteLine, { color: p.text3 }]}>
                 {days === CUSTOM
                   ? 'Pick the day the new term matures.'
                   : `Renews for ${rolloverChoiceLabel(days ?? oldLength)}, from ${start} to ${addDaysIso(start, days ?? oldLength)}.`}
@@ -870,7 +870,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
                   rest of the card's help uses, and it names both halves of the
                   choice in one line — type a new rate, or leave it and keep the
                   old one. The box then only has to show what the old rate is. */}
-              <Text style={[s.pctline, { color: p.text3 }]}>
+              <Text style={[s.noteLine, { color: p.text3 }]}>
                 Enter a new rate or use the old rate
               </Text>
               <TextField
@@ -880,11 +880,6 @@ function MaturityCard({ holding }: { holding: Holding }) {
                 placeholder={`${(termRate(term) ?? 0).toFixed(2)}`}
                 accessibilityLabel="New rate, or leave it blank to keep the old one"
               />
-              {/* The one thing the instruction above cannot carry: a new rate is
-                  forward-only. */}
-              <Text style={[s.pctline, s.tightLine, { color: p.text3 }]}>
-                Applies to the new term only.
-              </Text>
             </View>
           ) : null}
           {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}
@@ -1064,6 +1059,11 @@ const s = StyleSheet.create({
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
   pctline: { fontSize: type.small, fontFamily: font.bold, marginTop: 5 },
+  /* A note under a control — the summary of the new term, and the line above
+     the rate box. Both are the lightest face the app ships at the help lines'
+     size, so they sit beneath the chips and the field rather than competing
+     with them; `pctline` is the bold voice used for a figure that matters. */
+  noteLine: { fontSize: type.small, fontFamily: font.regular, marginTop: 8 },
   /* The roll-over form stacks four labelled blocks — what rolls, the new term,
      its rate — and each block is a label, a control and a line of help. The gap
      is the space *between* blocks; `tightLine` pulls a help line back up under

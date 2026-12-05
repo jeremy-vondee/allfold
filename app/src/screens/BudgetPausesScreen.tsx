@@ -18,14 +18,12 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Card, Figure, Hero, HeroAmount, HeroLabel, Row } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { useApp } from '../state/AppState';
-import { useNav } from '../state/nav';
 import { categoryById, categoryName, ymd } from '../logic/finance';
 import { pauseSpans, prettyDay } from '../logic/budgetPause';
 import { Text } from '../ui/Text';
 
 export function BudgetPausesScreen({ id }: { id: string }) {
   const app = useApp();
-  const nav = useNav();
   const { palette: p } = useTheme();
   const { data } = app;
 
@@ -86,33 +84,16 @@ export function BudgetPausesScreen({ id }: { id: string }) {
         )}
       </Card>
 
-      <Card>
-        <Text style={[s.note, { color: p.text2 }]}>
-          A paused budget keeps its limit and its spend, but it stops counting towards the
-          totals on the Budgets tab and stops raising amber and red notices — a cap you have
-          stepped away from is not one you are failing to meet. Resume it from the row on the
-          Budgets tab.
-        </Text>
-        <Text
-          onPress={() => nav.back()}
-          accessibilityRole="button"
-          style={[s.back, { color: p.accent }]}
-        >
-          Back to budgets
-        </Text>
-      </Card>
     </PullToRefresh>
   );
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingBottom: metric.pad * 3 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: metric.pad * 3 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: metric.pad },
   heroLine: { marginTop: 6 },
   /* On the accent hero the muted grey loses its contrast, so the note takes the
      hero's own ink at a step down rather than the palette's secondary text. */
   heroNote: { fontSize: type.label, fontFamily: font.medium, textAlign: 'center', opacity: 0.85 },
-  note: { fontSize: type.label, lineHeight: 19 },
-  back: { fontSize: type.label, fontFamily: font.bold, marginTop: 14 },
 });
