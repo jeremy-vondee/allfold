@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  samplePoints, historyValueSeries, parseChartHistory } from '../src/logic/history.ts';
+  samplePoints, historyValueSeries, holdingCurve, parseChartHistory } from '../src/logic/history.ts';
 
 const chart = (currency, stamps, closes) => ({
   chart: {
@@ -128,4 +128,27 @@ test('sampling keeps the ends and the count', () => {
   assert.equal(out[0], 0);
   assert.equal(out[out.length - 1], 449);
   assert.deepEqual(samplePoints([1, 2, 3], 140), [1, 2, 3]);
+});
+
+test('one holding on its own page draws the same series the portfolio does', () => {
+  const rates = { gbpPerUnit: { GBP: 1 } };
+  const closes = { AAPL: [
+    { date: '2026-11-03', close: 10 },
+    { date: '2026-11-04', close: 20 },
+    { date: '2026-11-05', close: 15 },
+  ] };
+  const holding = { symbol: 'AAPL', qty: 3, price: 12, currency: 'GBP' };
+  const alone = holdingCurve(holding, closes, 'GBP', rates, '2026-11-05');
+  const inPortfolio = historyValueSeries([holding], closes, 'GBP', rates, '2026-11-05').map((p) => p.value);
+  // Not a flat line: the shape is the market's, not a reconstruction from trades.
+  // The final point is today, carried at the last close.
+  assert.deepEqual(alone, [30, 60, 45, 45]);
+  assert.deepEqual(alone, inPortfolio);
+});
+
+test('no feed series gives no curve, so the screen keeps what it recorded', () => {
+  const rates = { gbpPerUnit: { GBP: 1 } };
+  const holding = { symbol: 'MANUAL', qty: 1, price: 10, currency: 'GBP' };
+  assert.deepEqual(holdingCurve(holding, null, 'GBP', rates, '2026-11-05'), []);
+  assert.deepEqual(holdingCurve(holding, {}, 'GBP', rates, '2026-11-05'), []);
 });

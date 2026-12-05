@@ -187,3 +187,21 @@ export function samplePoints<T>(points: T[], max: number): T[] {
   for (let i = 0; i < max; i += 1) out.push(points[Math.round(i * step)]);
   return out;
 }
+
+/** One holding's value on each date the feed covers, in the display currency.
+
+    The holding page draws this, so a position and the portfolio above it are the
+    same arithmetic: the hero passes every counted holding to
+    `historyValueSeries`, this passes one. Empty when the feed gave no closes —
+    the caller then falls back to the curve rebuilt from trades, which is all the
+    web build can draw. */
+export function holdingCurve(
+  holding: HistoryHolding,
+  closes: Record<string, DailyClose[]> | null,
+  display: CurrencyCode,
+  rates: Rates,
+  today: string,
+): number[] {
+  if (!closes) return [];
+  return historyValueSeries([holding], closes, display, rates, today).map((pt) => pt.value);
+}

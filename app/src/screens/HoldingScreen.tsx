@@ -18,6 +18,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Toggle, Avatar } from '../ui/components';
 import { Button, Choice, DateField, ListPicker, TextField } from '../ui/forms';
 import { PullToRefresh } from '../ui/PullToRefresh';
@@ -25,6 +26,7 @@ import { PortfolioCurve } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, ymd } from '../logic/finance';
+import { holdingCurve } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
 import { holdingSubtitle } from '../logic/instrumentFields';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
@@ -48,6 +50,7 @@ import type { Holding, Term } from '../types';
 
 export function HoldingScreen({ id }: { id: string }) {
   const app = useApp();
+  const t = useT();
   const { palette: p } = useTheme();
   const nav = useNav();
   const { data } = app;
@@ -129,12 +132,40 @@ export function HoldingScreen({ id }: { id: string }) {
     .filter((t) => t.auto !== undefined && t.auto.startsWith(`${h.id}:`))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 
-  // This holding's value over time, rebuilt from its own trades (each carries
-  // the price at its date) and today's price. A holding with no trades has no
-  // recorded history, so the curve is a single point and the card says so rather
-  // than drawing an invented shape. See performanceSeries in logic/finance.
+  /* This holding's value over time. The market's own closes first — the same
+     daily series the Invest hero draws, filtered to this one position — and the
+     curve rebuilt from the trades only when the feed gave nothing (a hand-entered
+     instrument, or the web build, where Yahoo's history is unreadable). Both come
+     from one place, so the two screens cannot disagree about the past. */
+  const tradeSteps = (data.trades ?? [])
+    .filter((tr) => tr.holdingId === h.id)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const units = tradeSteps.length
+    ? (() => {
+        let held = 0;
+        let paid = 0;
+        return tradeSteps.map((tr) => {
+          const cash = tr.qty * tr.price + (tr.fee ?? 0);
+          if (tr.side === 'Sell') {
+            held -= tr.qty;
+            paid -= cash;
+          } else {
+            held += tr.qty;
+            paid += cash;
+          }
+          return { date: tr.date, qty: held, paid };
+        });
+      })()
+    : undefined;
+  const market = holdingCurve(
+    { symbol: h.symbol, qty: h.qty, price: h.price, currency: h.currency, units },
+    app.history,
+    app.displayCurrency,
+    data.rates,
+    ymd(data.today),
+  );
   const series = performanceSeries(data, [h]);
-  const curve = series.map((pt) => pt.value);
+  const curve = market.length > 1 ? market : series.map((pt) => pt.value);
   const hasCurve = curve.length >= 2;
 
   return (
@@ -155,13 +186,11 @@ export function HoldingScreen({ id }: { id: string }) {
             <View style={{ marginTop: 10 }}>
               <PortfolioCurve points={curve} />
             </View>
-            <Text style={[s.indicator, { color: p.text3 }]}>
-              Rebuilt from the prices on your trades and today's price — the free feed returns no price history.
-            </Text>
+
           </>
         ) : (
           <Text style={[s.indicator, { color: p.text3, marginTop: 10 }]}>
-            No recorded history yet — record a trade and the value over time is rebuilt here.
+            {t('holding.noHistory')}
           </Text>
         )}
       </Card>
