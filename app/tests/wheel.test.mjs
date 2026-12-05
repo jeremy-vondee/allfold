@@ -192,10 +192,13 @@ test('the drum shows five rows, and three when compact', () => {
   assert.match(formsSource, /half \* rowH/, 'and the strip is offset by half its height so the ends reach the line');
 });
 
-test('rows fade and shrink away from the centre line', () => {
+test('rows fade from the centre line, and nothing else is animated per row', () => {
   assert.match(formsSource, /scroll\.interpolate\(/, 'the fade follows the wheel offset');
   assert.match(formsSource, /outputRange: \[0\.18, 1, 0\.18\]/, 'the neighbours are faint, the centre solid');
-  assert.match(formsSource, /outputRange: \[0\.88, 1, 0\.88\]/, 'and shrink as they leave the line');
+  // One animated property per row. A second interpolation per row — the old
+  // 0.88 scale — doubled the nodes every frame of a drag had to update, and on
+  // the JS driver that is what "the wheel is slow" was made of.
+  assert.doesNotMatch(formsSource, /outputRange: \[0\.88, 1, 0\.88\]/, 'no per-row scale to pay for');
 });
 
 test('the wheel owns its gesture, because a nested scroller could not be turned', () => {

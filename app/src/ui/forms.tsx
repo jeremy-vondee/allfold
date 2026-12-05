@@ -1177,7 +1177,7 @@ export function DateField({
 const WHEEL_WINDOW_PAD = 3;
 /** The window while a finger is down: wide enough that a flick never uncovers a
     row that was not built, because the window cannot be moved mid-gesture. */
-const WHEEL_DRAG_PAD = 8;
+const WHEEL_DRAG_PAD = 4;
 
 /** One wheel: a column of numbers that reports the row resting under the centre
     line.
@@ -1243,21 +1243,19 @@ const WheelRow = React.memo(function WheelRow({
       }),
     [scroll, index, rowH],
   );
-  const scale = React.useMemo(
-    () =>
-      scroll.interpolate({
-        inputRange: [(index - 1) * rowH, index * rowH, (index + 1) * rowH],
-        outputRange: [0.88, 1, 0.88],
-        extrapolate: 'clamp',
-      }),
-    [scroll, index, rowH],
-  );
   const opacity = React.useMemo(
     () => (allowed ? fade : Animated.multiply(fade, 0.35)),
     [fade, allowed],
   );
+  /* One animated property per row, not two.
+
+     A scale interpolation used to ride alongside the fade, so every row on the
+     drum drove two native nodes from one value. On the JS driver that is the
+     per-frame cost of a drag — three columns of rows, doubled — and it is what
+     "the wheel is slow" is made of. The fade alone reads as depth; the shrink
+     was a 12% change nobody can name but every frame pays for. */
   return (
-    <Animated.View style={{ height: rowH, opacity, transform: [{ scale }] }}>
+    <Animated.View style={{ height: rowH, opacity }}>
       <Pressable
         onPress={() => onPress(index)}
         disabled={!allowed}

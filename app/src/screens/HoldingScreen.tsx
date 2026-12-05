@@ -728,6 +728,14 @@ function MaturityCard({ holding }: { holding: Holding }) {
   // predate the term it replaces. Both are floors on the same picker.
   const today = ymd(app.data.today);
   const oldLength = termLengthDays(term) ?? 365;
+  /* A rollover starts the day the old term matured.
+
+     It used to start on a date the user picked — "the day it happened" — which
+     put two date pickers on one term, a start and an end, with nothing saying
+     which was which. The day the old term matured is the only start the app has
+     evidence for, and it is the day the money was free to renew, so the user
+     chooses one date: the day the new term matures. */
+  const start = term.maturity;
 
   const run = () => {
     const typed = rate.trim();
@@ -745,13 +753,13 @@ function MaturityCard({ holding }: { holding: Holding }) {
     // paths cannot produce different terms from the same intent. The arithmetic
     // is `customTermDays`, so a date that makes no forward term is refused here
     // and in the mutation rather than clamped to a 1-day term.
-    const chosenDays = days === CUSTOM ? customTermDays(date, customMaturity) : days ?? undefined;
+    const chosenDays = days === CUSTOM ? customTermDays(start, customMaturity) : days ?? undefined;
     if (days === CUSTOM && chosenDays === undefined) {
       setError('Pick a date after the day it happened.');
       return;
     }
     const r = ask === 'roll'
-      ? app.rolloverTermInto(holding.id, date, basis, newRate, chosenDays)
+      ? app.rolloverTermInto(holding.id, start, basis, newRate, chosenDays)
       : app.redeemTerm(holding.id, date);
     if (!r.ok) setError(r.error);
     else setAsk(null);
@@ -774,24 +782,22 @@ function MaturityCard({ holding }: { holding: Holding }) {
         </View>
       ) : (
         <>
-          <Text style={[s.label, { color: p.text3 }]}>THE DAY IT HAPPENED</Text>
-          <DateField
-            value={date}
-            onChange={(v) => {
-              setDate(v);
-              setError(null);
-              // Moving the rollover day can strand a maturity already picked for
-              // the new term. Clearing it makes the field say "pick one" again,
-              // rather than showing a date the save will now refuse.
-              if (days === CUSTOM && customTermDays(v, customMaturity) === undefined) {
-                setCustomMaturity('');
-              }
-            }}
-            maxDate={today}
-            minDate={term.maturity}
-            accessibilityLabel={t('a.redeemDate')}
-            compact
-          />
+          {ask === 'redeem' ? (
+            <>
+              <Text style={[s.label, { color: p.text3 }]}>THE DAY THE MONEY CAME BACK</Text>
+              <DateField
+                value={date}
+                onChange={(v) => {
+                  setDate(v);
+                  setError(null);
+                }}
+                maxDate={today}
+                minDate={term.maturity}
+                accessibilityLabel={t('a.redeemDate')}
+                compact
+              />
+            </>
+          ) : null}
           {ask === 'roll' ? (
             <>
               <Text style={[s.label, { color: p.text3 }]}>WHAT ROLLS OVER</Text>
@@ -832,14 +838,14 @@ function MaturityCard({ holding }: { holding: Holding }) {
               <Text style={[s.pctline, { color: p.text3 }]}>
                 {days === CUSTOM
                   ? 'Pick the day the new term matures.'
-                  : `Renews for ${rolloverChoiceLabel(days ?? oldLength)}, maturing ${addDaysIso(date, days ?? oldLength)}.`}
+                  : `Renews for ${rolloverChoiceLabel(days ?? oldLength)}, from ${start} to ${addDaysIso(start, days ?? oldLength)}.`}
               </Text>
               {days === CUSTOM ? (
                 <>
                   <DateField
                     value={customMaturity}
                     onChange={setCustomMaturity}
-                    minDate={addDaysIso(date, 1)}
+                    minDate={addDaysIso(start, 1)}
                     /* The new term runs into the future, so the year column
                        must reach past today. Without this the span topped out
                        at the current year and next year could not be picked.
