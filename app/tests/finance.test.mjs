@@ -16,7 +16,10 @@ import {
   DEMO_TODAY,
   UNCLASSIFIED_SECTOR,
   accountById,
+  PERF_RANGES,
+  perfWindowLabel,
   perfWindowStart,
+  windowGainOf,
   seriesWindow,
   accountValue,
   accountValues,
@@ -1386,6 +1389,39 @@ test('perfWindowStart takes a custom count, clamped', () => {
   assert.equal(perfWindowStart('CUSTOM', today, { count: -5, unit: 'd' }), '2026-11-14');
   // MAX still means everything, whatever a leftover custom count says.
   assert.equal(perfWindowStart('MAX', today, { count: 3, unit: 'd' }), null);
+});
+
+test('every window names itself, so a figure can say which span it covers', () => {
+  const today = new Date(2026, 10, 15);
+  assert.deepEqual(
+    PERF_RANGES.map((r) => perfWindowLabel(r)),
+    ['today', 'last 7 days', 'last 30 days', 'last 3 months', 'this year', 'last 12 months', 'all time'],
+  );
+  // A custom window says its own count rather than borrowing a name.
+  assert.equal(perfWindowLabel('CUSTOM', { count: 4, unit: 'd' }), 'last 4d');
+  void today;
+});
+
+test('a window figure is the gain now minus the gain at the open', () => {
+  // The window opened already in profit: only the move since counts.
+  const openedUp = [
+    { date: '2026-06-01', value: 200, cost: 100 },
+    { date: '2026-11-15', value: 300, cost: 100 },
+  ];
+  assert.deepEqual(windowGainOf(openedUp, 200), { gain: 100, pct: 50 });
+
+  // A top-up inside the window is money put in, not growth: the cost rises
+  // with the value, so the gain is unchanged.
+  const toppedUp = [
+    { date: '2026-06-01', value: 100, cost: 100 },
+    { date: '2026-11-15', value: 300, cost: 200 },
+  ];
+  assert.deepEqual(windowGainOf(toppedUp, 100), { gain: 100, pct: 100 });
+
+  // No series at all: the whole gain is the window's, and no percentage is
+  // invented from a base of nothing.
+  assert.deepEqual(windowGainOf([], 250), { gain: 250, pct: 0 });
+  assert.deepEqual(windowGainOf([{ date: '2026-11-15', value: 0, cost: 0 }], 10), { gain: 10, pct: 0 });
 });
 
 test('seriesWindow keeps the day before the window as its first point', () => {

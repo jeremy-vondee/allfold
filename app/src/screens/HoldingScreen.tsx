@@ -25,8 +25,8 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { PortfolioCurve } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, perfWindowStart, seriesWindow, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
-import { curveFor, historyValueSeries } from '../logic/history';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, perfWindowLabel, perfWindowStart, seriesWindow, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
+import { curveFor, historyValueSeries, samplePoints } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
 import { holdingSubtitle } from '../logic/instrumentFields';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
@@ -165,6 +165,10 @@ export function HoldingScreen({ id }: { id: string }) {
   useEffect(() => {
     app.loadHistorySpan(range);
   }, [range]);
+  /* The granularity this window needs, and the bag that holds it. All time is
+     its own series — a year of daily closes draws the same line for MAX as for
+     1Y, which is why the two chips looked like they did nothing — and every
+     window falls back to the daily bag while its own bars are on their way. */
   const closes =
     (range === '1D'
       ? app.intraday
@@ -174,7 +178,9 @@ export function HoldingScreen({ id }: { id: string }) {
           ? app.month
           : range === '3M'
             ? app.quarter
-            : null) ?? app.history;
+            : range === 'MAX'
+              ? app.historyAll
+              : null) ?? app.history;
   const market = historyValueSeries(
     [{ symbol: h.symbol, qty: h.qty, price: h.price, currency: h.currency, units }],
     closes ?? {},
@@ -183,18 +189,35 @@ export function HoldingScreen({ id }: { id: string }) {
     ymd(data.today),
   );
   const points = curveFor(market, performanceSeries(data, [h]));
-  const curve = seriesWindow(points, perfWindowStart(range, data.today)).map((pt) => pt.value);
+  const windowed = seriesWindow(points, perfWindowStart(range, data.today));
+  /* Sampled like the portfolio's own card: a year of daily closes is 250 path
+     segments and an all-time weekly series is several hundred, which is more
+     than a phone-width chart can show and every one of them is rebuilt on each
+     render. */
+  const curve = samplePoints(windowed, 140).map((pt) => pt.value);
   const hasCurve = curve.length >= 2;
+
+  /* The change over the window the chips select, so the figure under the hero
+     moves when the frame does. Today is the exception: the quote's own day move
+     is the honest figure, because a daily series holds only two prints for a
+     day. */
+  const win = windowGainOf(windowed, gain);
+  const useDay = range === '1D' && day !== undefined;
+  const windowGain = useDay ? day : win.gain;
+  const windowPct = useDay ? (dayPct ?? 0) : win.pct;
+  const windowUp = windowGain >= 0;
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <Text style={[s.label, { color: p.text2 }]}>{holdingSubtitle(h)}</Text>
                   <Figure text={figure(value, h.currency, ROW_ROOM)} style={[s.big, { color: up ? p.pos : p.neg }]} numberOfLines={1} adjustsFontSizeToFit />
-        <MaybeHidden><Text style={[s.pctline, { color: up ? p.pos : p.neg }]}>
-          {up ? '▲' : '▼'} {figure(Math.abs(gain), h.currency, ROW_ROOM)} ({((value / cost - 1) * 100).toFixed(2)}%) all time
+        <MaybeHidden><Text style={[s.pctline, { color: windowUp ? p.pos : p.neg }]}>
+          {windowUp ? '▲' : '▼'} {figure(Math.abs(windowGain), h.currency, ROW_ROOM)} ({windowPct >= 0 ? '+' : ''}{windowPct.toFixed(2)}%) {perfWindowLabel(range)}
         </Text></MaybeHidden>
-        {day !== undefined && dayPct !== undefined ? (
+        {/* Today's move, as its own line — but not while today *is* the window,
+            which would print the same figure twice. */}
+        {range !== '1D' && day !== undefined && dayPct !== undefined ? (
           <MaybeHidden><Text style={[s.pctline, { color: day >= 0 ? p.pos : p.neg, marginTop: 2 }]}>
             {day >= 0 ? '▲' : '▼'} {figure(Math.abs(day), h.currency, ROW_ROOM)} ({dayPct >= 0 ? '+' : ''}{dayPct.toFixed(2)}%) today
           </Text></MaybeHidden>

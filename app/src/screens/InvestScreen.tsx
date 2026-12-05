@@ -151,7 +151,9 @@ export function InvestScreen() {
           ? app.month
           : range === '3M'
             ? app.quarter
-            : null) ?? app.history;
+            : range === 'MAX'
+              ? app.historyAll
+              : null) ?? app.history;
   /* Units held on each date a trade moved them, per ticker. Without this the
      curve prices *today's* position back through the whole window, so a
      portfolio built by buying over a year reads flat instead of climbing — the

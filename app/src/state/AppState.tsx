@@ -18,6 +18,7 @@ import { setDefaultShortNumbers } from '../logic/money';
 import { setAmbientLanguage } from '../logic/i18n';
 import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import {
+  ALL_SPAN,
   DAILY_SPAN,
   INTRADAY_SPAN,
   MONTH_SPAN,
@@ -187,6 +188,8 @@ interface AppState {
       until the first fetch lands, and null for good on the web build, where the
       feed has no CORS header and the chart keeps its reconstructed curve. */
   history: Record<string, DailyClose[]> | null;
+  /** All-time weekly closes, for the MAX window. Null until it is asked for. */
+  historyAll: Record<string, DailyClose[]> | null;
   /** The same, for today at five-minute granularity — the only way the 1D window
       has a shape, since a daily series holds two prints for a day. */
   intraday: Record<string, DailyClose[]> | null;
@@ -671,6 +674,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      figure falls back to the price stored on the holding. */
   const [quotes, setQuotes] = useState<Quotes | null>(null);
   const [history, setHistory] = useState<Record<string, DailyClose[]> | null>(null);
+  const [historyAll, setHistoryAll] = useState<Record<string, DailyClose[]> | null>(null);
   const [intraday, setIntraday] = useState<Record<string, DailyClose[]> | null>(null);
   const [week, setWeek] = useState<Record<string, DailyClose[]> | null>(null);
   const [month, setMonth] = useState<Record<string, DailyClose[]> | null>(null);
@@ -687,6 +691,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const MONTH_TTL_MS = 60 * 60 * 1000;
   const QUARTER_KEY = 'allfold.quotes.quarter';
   const QUARTER_TTL_MS = 2 * 60 * 60 * 1000;
+  /* All-time weekly closes. A week's close changes once a week, so the copy is
+     kept for half a day; it is only asked for when the MAX window is opened. */
+  const ALL_KEY = 'allfold.quotes.historyAll';
+  const ALL_TTL_MS = 12 * 60 * 60 * 1000;
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [quotesError, setQuotesError] = useState<string | null>(null);
   const [quoteNonce, setQuoteNonce] = useState(0);
@@ -829,10 +837,15 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         at: 0,
         bySymbol: {},
       });
-      if (Date.now() - cached.at < ttl && Object.keys(cached.bySymbol).length > 0) {
-        apply(cached.bySymbol);
-        return;
-      }
+      /* A stale copy is applied *and* refreshed rather than ignored. A close is
+         final once the exchange has printed it, so the stale bars are still
+         true; the refresh only fills the days since. Ignoring it meant a chip
+         tap that needed no new data still waited on a dozen requests before the
+         chart moved — the "it lags for a while" the long windows were reported
+         with. */
+      const haveCached = Object.keys(cached.bySymbol).length > 0;
+      if (haveCached) apply(cached.bySymbol);
+      if (haveCached && Date.now() - cached.at < ttl) return;
       fetchHistory(heldTargets, span, undefined, (sym: string, e: unknown) =>
         logDiagnostic('history', `${sym}: ${technicalDetail(e)}`),
       )
@@ -865,6 +878,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       else if (range === '1W') loadSpan(range, WEEK_KEY, WEEK_TTL_MS, WEEK_SPAN, setWeek);
       else if (range === '1M') loadSpan(range, MONTH_KEY, MONTH_TTL_MS, MONTH_SPAN, setMonth);
       else if (range === '3M') loadSpan(range, QUARTER_KEY, QUARTER_TTL_MS, QUARTER_SPAN, setQuarter);
+      /* All time is its own series, not the daily one: a year of closes draws
+         the same line for MAX as for 1Y, which is what made the two chips look
+         like they did nothing. */
+      else if (range === 'MAX') loadSpan(range, ALL_KEY, ALL_TTL_MS, ALL_SPAN, setHistoryAll);
       else loadSpan(range, HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -874,6 +891,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   useEffect(() => {
     if (!quotesEnabled || heldTargets.length === 0 || Platform.OS === 'web') {
       setHistory(null);
+      setHistoryAll(null);
       setIntraday(null);
       setWeek(null);
       setMonth(null);
@@ -881,9 +899,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       spanAsked.current.clear();
       return;
     }
+    // The symbol set has changed (a holding was added or removed), so every
+    // window is asked for again: the cached bars apply at once and the fetch
+    // only fills in the symbols the last sweep did not know about.
+    spanAsked.current.clear();
     // The daily series is the one every window falls back to, so it is the one
-    // fetched at launch.
-    loadSpan('MAX', HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
+    // fetched at launch. All time is fetched when its chip is first tapped.
+    loadSpan('daily', HISTORY_KEY, HISTORY_TTL_MS, DAILY_SPAN, setHistory);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quotesEnabled, symbolKey]);
 
@@ -1580,6 +1602,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     quotes,
     history,
+    historyAll,
     intraday,
     week,
     month,

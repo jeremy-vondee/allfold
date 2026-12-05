@@ -2374,6 +2374,36 @@ Consequences built to:
   cannot become two different charts of the same thing. A holding with no trades
   has no history, so it says so rather than drawing a shape. Never reintroduce a
   hardcoded "indicative" curve.
+- **Each window has its own series, and "all time" is not a year.** Every long
+  window (YTD, 1Y, MAX) used to read the same year of daily closes, so MAX drew
+  exactly the 1Y line and the chips after 3M looked broken. MAX now asks for
+  `ALL_SPAN` (`range=max`, `interval=1wk`) into its own bag
+  (`app.historyAll`, its own cache key, 12h) and is fetched when the chip is
+  first tapped; YTD and 1Y keep the 1y daily bag. Weekly, because decades fit in
+  a few hundred points and a phone-width chart cannot show more. Both chart
+  screens read the same mapping — `tests/history.test.mjs` scans them, because a
+  screen that forgets it silently falls back to the daily bag and the chip looks
+  dead again.
+- **A cached bag is applied even when it is stale, then refreshed.** A close is
+  final once the exchange has printed it, so yesterday's bars are still true and
+  the fetch only fills the days since. Ignoring a stale copy meant a chip tap
+  that needed no new data waited on a dozen requests before the chart moved —
+  reported as "it lags for a while" on the long windows.
+- **A window opens on the last print at or before its boundary**, which is
+  `seriesWindow`'s "keep the day before" rule. The comparison is a plain string
+  one, and a close's own date carries a time (`2026-11-03T14:30`) while a
+  boundary does not (`2026-11-03`) — so the boundary sorts *before* that day's
+  print and the window correctly opens on the previous one. Do not "fix" that by
+  stripping the time: it is what makes every window open on its own day.
+- **The figure under a holding's hero follows the window.** It reads
+  `windowGainOf` (the gain now minus the gain at the window's open — subtracting
+  the *gain*, so a top-up is money put in rather than growth) and names its span
+  with `perfWindowLabel`. "Today" is the quote's own day move and is hidden while
+  today *is* the window, so the same figure is never printed twice. A hard-coded
+  "all time" line was what made the card look frozen while the chips moved.
+- **The holding curve is sampled to 140 points, like the portfolio's.** It drew
+  every point: a year of daily closes is 250 path segments and an all-time
+  weekly series several hundred, all rebuilt on each render.
 - **The provider sits behind a seam**, like `logic/rates.ts`. Screens read a
   `Quote` the same way they read a `Rate`; the fetch and the fallback live in one
   module, so swapping providers touches one file. `Holding.price` stays the

@@ -1,8 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 import {
   samplePoints, historyValueSeries, curveFor, parseChartHistory } from '../src/logic/history.ts';
+import { ALL_SPAN, DAILY_SPAN } from '../src/logic/historyFetch.ts';
+import { seriesWindow } from '../src/logic/finance.ts';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const readSrc = (rel) => readFileSync(join(here, '..', 'src', rel), 'utf8');
 
 const chart = (currency, stamps, closes) => ({
   chart: {
@@ -159,4 +167,77 @@ test('an unquoted holding draws its own trades, and only an empty one has no cur
   assert.equal(curveFor([], [3760]).length, 1);
   // The feed wins whenever it has a shape, however short the trade line is.
   assert.deepEqual(curveFor([1, 2, 3], [9]), [1, 2, 3]);
+});
+
+
+/* ---------------- the all-time window ----------------
+
+   A year of daily closes was asked for every window, so the MAX chip drew the
+   same line as 1Y — the two chips looked like they did nothing. All time is now
+   its own, longer series, and both chart screens have to read it for MAX or the
+   chip silently falls back to the daily one. */
+
+test('all time is its own series, longer than the daily one', () => {
+  assert.notEqual(ALL_SPAN.range, DAILY_SPAN.range, 'MAX must not be the 1Y series');
+  assert.equal(ALL_SPAN.range, 'max');
+  // Weekly, so decades fit in a few hundred points — a phone-width chart cannot
+  // show more, and every point is a path segment rebuilt on each render.
+  assert.equal(ALL_SPAN.interval, '1wk');
+});
+
+test('the store and both chart screens read the all-time bag for MAX', () => {
+  const store = readSrc('state/AppState.tsx');
+  assert.match(
+    store,
+    /range === 'MAX'\) loadSpan\(range, ALL_KEY, ALL_TTL_MS, ALL_SPAN, setHistoryAll\)/,
+    'MAX must be fetched with ALL_SPAN into its own bag',
+  );
+  for (const file of ['screens/HoldingScreen.tsx', 'screens/InvestScreen.tsx']) {
+    assert.match(
+      readSrc(file),
+      /range === 'MAX'\s*\n?\s*\? app\.historyAll/,
+      `${file} must draw the all-time bag for MAX`,
+    );
+  }
+});
+
+/* ---------------- the frames must draw different lines ----------------
+
+   The complaint was that the chips after 3M drew the same picture as the ones
+   before it, and that the all-time and today views never changed. Two causes:
+   every long window read the same year of daily closes, and a close's own date
+   carries a time (`2026-11-03T14:30`) while a window boundary does not
+   (`2026-11-03`) — so a boundary comparison that treats them as equal collapses
+   every window onto the first print. */
+
+test('with market closes, every window opens on its own day', () => {
+  const closes = {
+    VUSA: [
+      { date: '2025-01-02T14:30', close: 50 },
+      { date: '2026-01-02T14:30', close: 60 },
+      { date: '2026-08-03T14:30', close: 70 },
+      { date: '2026-11-02T14:30', close: 80 },
+      { date: '2026-11-27T14:30', close: 90 },
+    ],
+  };
+  const rates = { gbpPerUnit: { GBP: 1 } };
+  const holdings = [{ symbol: 'VUSA', qty: 10, price: 90, currency: 'GBP' }];
+  const series = historyValueSeries(holdings, closes, 'GBP', rates, '2026-11-29');
+
+  // A window opens on the last print at or before its boundary — the value the
+  // position held on that day, not the first print after it.
+  const open = (from) => seriesWindow(series, from)[0].value;
+  assert.equal(open('2026-11-22'), 800, 'a week back, at the 2 Nov close');
+  assert.equal(open('2026-08-31'), 700, 'three months back, at the 3 Aug close');
+  assert.equal(open('2026-01-03'), 600, 'this year, at the 2 Jan close');
+  assert.equal(open(null), 500, 'all time, at the first print');
+
+  // And the whole window differs, not only its opening value: the line the
+  // chart draws is not the same picture four times.
+  const ends = (from) => {
+    const w = seriesWindow(series, from);
+    return [w[0].value, w[w.length - 1].value];
+  };
+  assert.deepEqual(ends('2026-11-22'), [800, 900]);
+  assert.deepEqual(ends(null), [500, 900]);
 });

@@ -774,6 +774,47 @@ export function perfWindowStart(
   return ymd(from);
 }
 
+/** What a window's figure should say: the gain now minus the gain the position
+    already had on the day the window opened.
+
+    Subtracting the *gain* rather than the value is what makes a top-up inside
+    the window read as money put in rather than as growth — the same rule the
+    portfolio's own card follows. The percentage is against the value at the
+    open, so a window that opens at nothing cannot divide by zero. */
+export function windowGainOf(
+  series: PerformancePoint[],
+  gainNow: number,
+): { gain: number; pct: number } {
+  if (series.length === 0) return { gain: gainNow, pct: 0 };
+  const first = series[0];
+  const gain = gainNow - (first.value - first.cost);
+  return { gain, pct: first.value > 0 ? (gain / first.value) * 100 : 0 };
+}
+
+/** The words a window goes by when a figure has to name its own span — "▲ £120
+    (3.42%) last 3 months". One list, so the holding card and the portfolio
+    cannot call the same window two different things. */
+export function perfWindowLabel(range: PerfRange, custom?: PerfCustom): string {
+  switch (range) {
+    case '1D':
+      return 'today';
+    case '1W':
+      return 'last 7 days';
+    case '1M':
+      return 'last 30 days';
+    case '3M':
+      return 'last 3 months';
+    case 'YTD':
+      return 'this year';
+    case '1Y':
+      return 'last 12 months';
+    case 'MAX':
+      return 'all time';
+    default:
+      return custom ? `last ${custom.count}${custom.unit}` : 'the window';
+  }
+}
+
 function customSpan(custom?: PerfCustom): number {
   if (!custom) return 365;
   const n = Number.isFinite(custom.count) ? Math.max(1, Math.min(10_000, Math.floor(custom.count))) : 1;

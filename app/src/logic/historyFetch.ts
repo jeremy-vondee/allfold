@@ -25,9 +25,14 @@ export interface HistorySpan {
   interval: string;
 }
 
-/** A year of daily closes: every window the chart offers, one request per
-    holding however many windows the user tries. */
+/** A year of daily closes: the short windows, and YTD and 1Y, one request per
+    holding however many of them the user tries. */
 export const DAILY_SPAN: HistorySpan = { range: '1y', interval: '1d' };
+/** All of it, weekly. The daily series stops at a year, so a MAX window drawn
+    from it is the same picture as 1Y — two chips that look broken because they
+    draw the same line. Weekly bars reach back decades in a few hundred points,
+    which is all a phone-width chart can show anyway. */
+export const ALL_SPAN: HistorySpan = { range: 'max', interval: '1wk' };
 /** Today, minute by minute, for the 1D window. Short-lived, so it is cached for
     minutes rather than hours. */
 export const INTRADAY_SPAN: HistorySpan = { range: '1d', interval: '5m' };
