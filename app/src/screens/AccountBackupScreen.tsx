@@ -16,7 +16,6 @@ import { Button, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { Text } from '../ui/Text';
 import { DangerRow, ReadOnlyRow, SettingsPage } from '../ui/settingsRows';
-import { checkForUpdate, runningBuild } from '../logic/updatesRuntime';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
@@ -30,8 +29,6 @@ export function AccountBackupScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [passphrase, setPassphrase] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [updateNote, setUpdateNote] = useState<string | null>(null);
 
   const run = async (op: () => Promise<{ ok: boolean; error?: string }>, done: string) => {
     setBusy(true);
@@ -39,33 +36,6 @@ export function AccountBackupScreen() {
     const result = await op();
     setBusy(false);
     setMessage(result.ok ? { ok: true, text: done } : { ok: false, text: result.error ?? 'That did not work.' });
-  };
-
-  // What is actually running. A build that cannot take updates, or a browser,
-  // says so — this row exists so "I published it and I cannot see it" is answered
-  // on the phone rather than guessed at: an update published for one app version
-  // is invisible to a phone on another.
-  const build = runningBuild();
-  const buildLine = build === null
-    ? t('update.web')
-    : build.embedded
-      ? t('update.embedded')
-      : `${(build.id ?? '').slice(0, 8)}${build.created ? ` · ${build.created.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`;
-
-  const runCheck = async () => {
-    setChecking(true);
-    setUpdateNote(null);
-    const result = await checkForUpdate();
-    setChecking(false);
-    setUpdateNote(
-      result === 'applied'
-        ? t('update.applied')
-        : result === 'current'
-          ? t('update.current')
-          : result === 'unsupported'
-            ? t('update.unsupported')
-            : t('update.failed'),
-    );
   };
 
   const backedUp = app.backedUpAt
@@ -177,26 +147,6 @@ export function AccountBackupScreen() {
           done={t('account.restored')}
           onConfirm={app.resetData}
         />
-      </Card>
-
-      <SectionHead title={t('update.section')} />
-      <Card>
-        <ReadOnlyRow
-          title={t('update.running')}
-          sub={buildLine}
-          action="—"
-          last={build === null}
-        />
-        {build === null ? null : (
-          <View style={s.row}>
-            <Button label={t('update.check')} onPress={runCheck} disabled={checking} />
-          </View>
-        )}
-        {updateNote ? (
-          <View style={s.row}>
-            <Notice message={updateNote} tone={updateNote === t('update.failed') ? 'bad' : 'good'} />
-          </View>
-        ) : null}
       </Card>
     </SettingsPage>
   );

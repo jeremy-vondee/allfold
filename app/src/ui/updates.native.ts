@@ -9,7 +9,17 @@
    Loaded lazily, like every other native module here: a build without
    expo-updates must still open. */
 
+import { readNumber, type KeyValueStore } from '../logic/storage';
+
 export type UpdateResult = 'none' | 'downloaded' | 'unsupported';
+
+/** What is running, as data rather than a sentence, so a screen can lay it out
+    and translate it. `null` when this build cannot take updates at all. */
+export interface RunningUpdate {
+  id: string | null;
+  created: Date | null;
+  embedded: boolean;
+}
 
 type UpdatesModule = typeof import('expo-updates');
 
@@ -59,5 +69,56 @@ export function runningUpdate(): string {
     return id ? `update ${id.slice(0, 8)}` : 'built-in bundle';
   } catch {
     return 'built-in bundle';
+  }
+}
+
+/** The update the app is running, for the Settings row. */
+export function runningUpdateDetail(): RunningUpdate | null {
+  try {
+    const U = require('expo-updates') as {
+      isEnabled?: boolean;
+      updateId?: string | null;
+      createdAt?: Date | null;
+      isEmbeddedLaunch?: boolean;
+    };
+    if (!U.isEnabled) return null;
+    return { id: U.updateId ?? null, created: U.createdAt ?? null, embedded: U.isEmbeddedLaunch ?? true };
+  } catch {
+    return null;
+  }
+}
+
+/** When the launch check last fetched an update. Written *before* the reload, so
+    a bundle that fails to start cannot be fetched into a restart loop. */
+const ATTEMPT_KEY = 'allfold.updateAttempt';
+/** Long enough that a relaunch during the same minute does not re-fetch what is
+    already downloaded, short enough that a genuinely stuck phone recovers. */
+const ATTEMPT_GAP_MS = 5 * 60_000;
+
+/** Fetch and apply a newer bundle as the app opens.
+ *
+ * The default policy already asks on launch, but it *loads the cached bundle
+ * first* and downloads in the background — so a freshly published update needs
+ * one launch to download and a second to appear. Publishing and then opening the
+ * app twice in a row lands inside that window and looks exactly like "the changes
+ * never arrived". This closes it: if a newer bundle is waiting, the app fetches
+ * it and restarts into it on the same launch.
+ *
+ * Best-effort throughout. A phone with no network, a check that fails, an update
+ * that will not fetch — none of them may delay or block opening the app, and a
+ * bundle that fails to start is not retried into a loop (the timestamp is written
+ * before the reload, and expo-updates itself rolls a bad update back). */
+export async function autoUpdateOnLaunch(store: KeyValueStore): Promise<void> {
+  const U = await load();
+  if (!U) return;
+  if (Date.now() - readNumber(store, ATTEMPT_KEY, 0) < ATTEMPT_GAP_MS) return;
+  try {
+    const check = await U.checkForUpdateAsync();
+    if (!check.isAvailable) return;
+    store.set(ATTEMPT_KEY, String(Date.now()));
+    await U.fetchUpdateAsync();
+    await U.reloadAsync();
+  } catch {
+    // Silent on purpose: this runs behind the app the user is already using.
   }
 }

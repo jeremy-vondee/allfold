@@ -25,7 +25,7 @@ import { FlipSheet } from './FlipSheet';
 import { useNoticeTaps } from './noticeTaps';
 import { useNav, type Tab } from '../state/nav';
 import { useSecureStore } from '../state/Security';
-import { autoUpdateOnLaunch } from '../logic/updatesRuntime';
+import { autoUpdateOnLaunch } from './updates';
 import { useApp } from '../state/AppState';
 import type { AccountType, CurrencyCode, HoldingKind } from '../types';
 import { WalletsScreen } from '../screens/WalletsScreen';

@@ -28,7 +28,7 @@ import { useApp } from '../state/AppState';
 import { ReadOnlyRow, ToggleRow } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
-import { applyUpdate, checkForUpdate, runningUpdate } from '../ui/updates';
+import { applyUpdate, checkForUpdate, runningUpdateDetail } from '../ui/updates';
 import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
 import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
@@ -52,19 +52,30 @@ export function SettingsScreen() {
     setUpdateNote(null);
     const result = await checkForUpdate();
     if (result === 'downloaded') {
-      setUpdateNote('Update downloaded — restarting…');
+      setUpdateNote(t('update.applied'));
       await applyUpdate();
       return;
     }
     setUpdateNote(
       result === 'none'
-        ? 'You are on the newest version.'
+        ? t('update.current')
         : Platform.OS === 'web'
-          ? 'The web build reloads from the server — nothing to fetch.'
-          : 'This build cannot check for updates. Reinstall the file you were sent.',
+          ? t('update.web')
+          : t('update.unsupported'),
     );
     setUpdateBusy(false);
   };
+
+  /* What is actually running: the update's id and the day it was published, or
+     the bundle baked into the build. This is the answer to "I published it and I
+     cannot see it" — a published update is offered only to a phone on the same
+     app version, and nothing on screen used to say which bundle was running. */
+  const running = runningUpdateDetail();
+  const runningLine = running === null
+    ? t('update.web')
+    : running.embedded
+      ? t('update.embedded')
+      : `${(running.id ?? '').slice(0, 8)}${running.created ? ` · ${running.created.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`;
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
@@ -283,20 +294,20 @@ export function SettingsScreen() {
         </Text>
       </Card>
 
-      <SectionHead title="THIS BUILD" />
+      <SectionHead title={t('update.section')} />
       <Card>
         <ReadOnlyRow
-          title="Version"
-          sub="If this is not the number you were told to look for, this is an older copy — reopen the link, or reinstall the file."
+          title={t('update.version')}
+          sub={t('update.versionSub')}
           action={APP_VERSION}
         />
         {/* A JS change can reach an installed copy without a new install. The
             default policy applies one on the *next* launch, which is invisible —
             so the app can be asked to look now and restart into it. */}
         <ReadOnlyRow
-          title="Check for updates"
-          sub={updateNote ?? `Running ${runningUpdate()}.`}
-          action={updateBusy ? 'Checking…' : 'Check'}
+          title={t('update.running')}
+          sub={updateNote ?? runningLine}
+          action={updateBusy ? '…' : t('update.check')}
           onPress={updateBusy ? undefined : checkNow}
           last
         />
