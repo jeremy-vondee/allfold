@@ -63,6 +63,59 @@ export function wheelDateAllowed(
   return true;
 }
 
+/** `day` pulled back into the allowed span, inside the month being shown.
+
+    A date picker bounded to a month — the rollover day on a maturity card is
+    bounded by the term's maturity at one end and today at the other — can be
+    turned from 30 October to November with a 29 November cap. Refusing that
+    turn, which is what the screen did, leaves the wheel visibly moving while the
+    field does not change, and no gesture gets the user to the 29th: the month
+    column is the only way there. So the day is clamped into the span instead,
+    exactly as `clampWheelDay` clamps it into the month.
+
+    A month that lies entirely outside the span has no day to land on; the day is
+    then only clamped to the month's length, and the caller's `wheelDateAllowed`
+    check still refuses it. */
+export function clampDayToSpan(
+  year: number,
+  monthIndex: number,
+  day: number,
+  minDate?: string,
+  maxDate?: string,
+): number {
+  const d = clampWheelDay(year, monthIndex, day);
+  const iso = (n: number) =>
+    `${String(year).padStart(4, '0')}-${String(monthIndex + 1).padStart(2, '0')}-${String(n).padStart(2, '0')}`;
+  const valid = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const first = iso(1);
+  const last = iso(daysInMonth(year, monthIndex));
+  if (valid(minDate) && last < minDate!) return d;
+  if (valid(maxDate) && first > maxDate!) return d;
+  let out = d;
+  if (valid(minDate) && iso(out) < minDate!) out = Number(minDate!.slice(8, 10));
+  if (valid(maxDate) && iso(out) > maxDate!) out = Number(maxDate!.slice(8, 10));
+  return out;
+}
+
+/** Whether a month holds at least one day inside the span. The month column is
+    bounded the same way the day column is — a month with no allowed day is drawn
+    dim and cannot be chosen — so a picker bounded to a single month does not
+    offer eleven dead ones that turn and then do nothing. */
+export function monthInSpan(
+  year: number,
+  monthIndex: number,
+  minDate?: string,
+  maxDate?: string,
+): boolean {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const first = `${year}-${pad(monthIndex + 1)}-01`;
+  const last = `${year}-${pad(monthIndex + 1)}-${pad(daysInMonth(year, monthIndex))}`;
+  const valid = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (valid(minDate) && last < minDate!) return false;
+  if (valid(maxDate) && first > maxDate!) return false;
+  return true;
+}
+
 /** Which rows of a column are worth building.
 
     A drum mounts only the rows near the band: the three-copy column a date

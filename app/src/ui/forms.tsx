@@ -46,7 +46,9 @@ import { amountDisplay, amountEdit, amountEditing } from '../logic/amountInput';
 import { revealElement, useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
 import {
+  clampDayToSpan,
   clampWheelDay,
+  monthInSpan,
   wheelDateAllowed,
   wheelDays,
   wheelSnapIndex,
@@ -1019,6 +1021,12 @@ export function DateField({
       drawn dim and a tap or a settle on it commits nothing. */
   const dayAllowed = (d: number) => wheelDateAllowed(year, month, d, minDate, maxDate);
 
+  /** A month is choosable only if it holds a day inside the span. On a picker
+      bounded to one month — a rollover day between a term's maturity and today —
+      the other eleven used to turn and commit nothing, which is the wheel
+      feeling broken rather than the date being restricted. */
+  const monthAllowed = (m: number) => monthInSpan(year, m, minDate, maxDate);
+
   /** Write the three wheel positions out as the field's value. Every wheel turn
       commits, so the date shown in the field is always the one under the centre
       line — there is no separate "confirm" step that could be missed. */
@@ -1041,13 +1049,18 @@ export function DateField({
   // the field's own `minDate` forbids, so the refused value was written anyway
   // and the day grid was left dimmed around a date that had already landed.
   const pickYear = (y: number) => {
-    const d = clampWheelDay(y, month, day);
+    const d = clampDayToSpan(y, month, day, minDate, maxDate);
     setYear(y);
     setDay(d);
     if (wheelDateAllowed(y, month, d, minDate, maxDate)) emit(y, month, d);
   };
   const pickMonth = (m: number) => {
-    const d = clampWheelDay(year, m, day);
+    /* Clamped into the span, and checked against the month being turned *to*.
+       This used to pass the month being turned *from*, so turning 30 October to
+       November with a 29 November cap validated 30 October — allowed — and wrote
+       30 November, a date the field's own `maxDate` forbids. The save then
+       refused a date the wheel had just offered. */
+    const d = clampDayToSpan(year, m, day, minDate, maxDate);
     setMonth(m);
     setDay(d);
     if (wheelDateAllowed(year, m, d, minDate, maxDate)) emit(year, m, d);
@@ -1112,6 +1125,7 @@ export function DateField({
               items={MONTH_ITEMS}
               selected={month}
               onSelect={pickMonth}
+              isAllowed={monthAllowed}
               flex={1.5}
               rowH={rowH}
               rows={rows}

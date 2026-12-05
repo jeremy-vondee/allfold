@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { clampWheelDay, wheelDateAllowed, wheelDays, wheelIndex, wheelSnapIndex, wheelWindow, wheelYearSpan, wheelYears } from '../src/logic/wheel.ts';
+import {
+  clampDayToSpan,
+  clampWheelDay,
+  monthInSpan,
+  wheelDateAllowed,
+  wheelDays,
+  wheelIndex,
+  wheelSnapIndex,
+  wheelWindow,
+  wheelYearSpan,
+  wheelYears,
+} from '../src/logic/wheel.ts';
 
 test('a month offers exactly the days it holds', () => {
   assert.equal(wheelDays(2026, 0).length, 31, 'January has 31');
@@ -243,4 +254,31 @@ test('a wheel turn keeps its window under the drum as it travels', () => {
     if (centre < win.first + 2 || centre > win.last - 2) win = wheelWindow(centre, 171, 2, 3);
     assert.ok(win.first <= centre && centre <= win.last, `centre ${centre} fell outside ${win.first}..${win.last}`);
   }
+});
+
+test('turning the month lands on a day inside the span, not on a refusal', () => {
+  // The rollover day on a maturity card: the term matured 30 October and today
+  // is 29 November, so the span is one month wide. Turning the month column from
+  // October to November used to keep day 30, which is outside the span, so the
+  // turn committed nothing — and no gesture could reach the 29th.
+  assert.equal(clampDayToSpan(2026, 10, 30, '2026-10-30', '2026-11-29'), 29);
+  // A month wholly inside the span is left alone.
+  assert.equal(clampDayToSpan(2026, 9, 15, '2026-01-01', '2026-12-31'), 15);
+  // A day before the floor is pulled up to the floor.
+  assert.equal(clampDayToSpan(2026, 9, 15, '2026-10-30', '2026-11-29'), 30);
+  // A month wholly outside the span has no day to land on: the day is only
+  // clamped to the month's length, and `wheelDateAllowed` still refuses it.
+  assert.equal(clampDayToSpan(2026, 11, 31, '2026-10-30', '2026-11-29'), 31);
+  assert.equal(wheelDateAllowed(2026, 11, 31, '2026-10-30', '2026-11-29'), false);
+  // The short-month rule still holds: 31 January turned to February is the 28th.
+  assert.equal(clampDayToSpan(2026, 1, 31), 28);
+});
+
+test('a month with no allowed day is not offered', () => {
+  assert.equal(monthInSpan(2026, 9, '2026-10-30', '2026-11-29'), true);
+  assert.equal(monthInSpan(2026, 10, '2026-10-30', '2026-11-29'), true);
+  assert.equal(monthInSpan(2026, 8, '2026-10-30', '2026-11-29'), false);
+  assert.equal(monthInSpan(2026, 11, '2026-10-30', '2026-11-29'), false);
+  // No span at all leaves every month choosable.
+  assert.equal(monthInSpan(2026, 0), true);
 });
