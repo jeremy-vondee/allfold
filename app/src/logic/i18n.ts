@@ -312,6 +312,15 @@ const en = {
   'account.resetConfirm': 'Yes, replace with the sample',
   'account.restored': 'Sample data restored',
   'account.never': 'Never',
+  'update.section': 'UPDATE',
+  'update.running': 'Running build',
+  'update.embedded': 'The bundle that shipped with the app — no update applied yet',
+  'update.web': 'The browser always loads the latest build',
+  'update.check': 'Check for updates',
+  'update.current': 'Already on the latest',
+  'update.applied': 'Update installed — the app restarts',
+  'update.unsupported': 'This build cannot take updates',
+  'update.failed': 'Could not check for updates',
 };
 
 export type Key = keyof typeof en;
@@ -483,6 +492,15 @@ const fr: Record<Key, string> = {
   'account.resetConfirm': 'Oui, remplacer par l’exemple',
   'account.restored': 'Données d’exemple restaurées',
   'account.never': 'Jamais',
+  'update.section': 'MISE À JOUR',
+  'update.running': 'Version en cours',
+  'update.embedded': 'La version livrée avec l app — aucune mise à jour appliquée',
+  'update.web': 'Le navigateur charge toujours la dernière version',
+  'update.check': 'Rechercher une mise à jour',
+  'update.current': 'Déjà à jour',
+  'update.applied': 'Mise à jour installée — l app redémarre',
+  'update.unsupported': 'Cette version ne peut pas recevoir de mise à jour',
+  'update.failed': 'Impossible de vérifier les mises à jour',
 };
 
 const es: Record<Key, string> = {
@@ -652,6 +670,15 @@ const es: Record<Key, string> = {
   'account.resetConfirm': 'Sí, reemplazar por el ejemplo',
   'account.restored': 'Datos de ejemplo restaurados',
   'account.never': 'Nunca',
+  'update.section': 'ACTUALIZACIÓN',
+  'update.running': 'Versión en uso',
+  'update.embedded': 'La versión incluida con la app — sin actualización aplicada',
+  'update.web': 'El navegador siempre carga la última versión',
+  'update.check': 'Buscar actualizaciones',
+  'update.current': 'Ya está al día',
+  'update.applied': 'Actualización instalada — la app se reinicia',
+  'update.unsupported': 'Esta versión no admite actualizaciones',
+  'update.failed': 'No se pudieron comprobar las actualizaciones',
 };
 
 const de: Record<Key, string> = {
@@ -824,6 +851,15 @@ const de: Record<Key, string> = {
   'account.resetConfirm': 'Ja, durch die Beispieldaten ersetzen',
   'account.restored': 'Beispieldaten wiederhergestellt',
   'account.never': 'Nie',
+  'update.section': 'AKTUALISIERUNG',
+  'update.running': 'Laufende Version',
+  'update.embedded': 'Die mit der App gelieferte Version — noch keine Aktualisierung',
+  'update.web': 'Der Browser lädt immer die neueste Version',
+  'update.check': 'Nach Aktualisierung suchen',
+  'update.current': 'Schon aktuell',
+  'update.applied': 'Aktualisierung installiert — die App startet neu',
+  'update.unsupported': 'Diese Version kann keine Aktualisierungen laden',
+  'update.failed': 'Aktualisierung konnte nicht geprüft werden',
 };
 
 const it: Record<Key, string> = {
@@ -998,6 +1034,15 @@ const it: Record<Key, string> = {
   'account.resetConfirm': 'Sì, sostituisci con l esempio',
   'account.restored': 'Dati di esempio ripristinati',
   'account.never': 'Mai',
+  'update.section': 'AGGIORNAMENTO',
+  'update.running': 'Versione in uso',
+  'update.embedded': 'La versione fornita con l app — nessun aggiornamento applicato',
+  'update.web': 'Il browser carica sempre la versione più recente',
+  'update.check': 'Cerca aggiornamenti',
+  'update.current': 'Già aggiornata',
+  'update.applied': 'Aggiornamento installato — l app si riavvia',
+  'update.unsupported': 'Questa versione non può ricevere aggiornamenti',
+  'update.failed': 'Impossibile verificare gli aggiornamenti',
 };
 
 const pt: Record<Key, string> = {
@@ -1170,6 +1215,15 @@ const pt: Record<Key, string> = {
   'account.resetConfirm': 'Sim, substituir pelo exemplo',
   'account.restored': 'Dados de exemplo repostos',
   'account.never': 'Nunca',
+  'update.section': 'ATUALIZAÇÃO',
+  'update.running': 'Versão em uso',
+  'update.embedded': 'A versão incluída na app — sem atualização aplicada',
+  'update.web': 'O navegador carrega sempre a versão mais recente',
+  'update.check': 'Procurar atualizações',
+  'update.current': 'Já está atualizada',
+  'update.applied': 'Atualização instalada — a app reinicia',
+  'update.unsupported': 'Esta versão não recebe atualizações',
+  'update.failed': 'Não foi possível verificar atualizações',
 };
 
 const nl: Record<Key, string> = {
@@ -1343,6 +1397,15 @@ const nl: Record<Key, string> = {
   'account.resetConfirm': 'Ja, vervangen door het voorbeeld',
   'account.restored': 'Voorbeeldgegevens teruggezet',
   'account.never': 'Nooit',
+  'update.section': 'UPDATE',
+  'update.running': 'Lopende versie',
+  'update.embedded': 'De versie die met de app meekwam — nog geen update toegepast',
+  'update.web': 'De browser laadt altijd de nieuwste versie',
+  'update.check': 'Zoek naar updates',
+  'update.current': 'Al up-to-date',
+  'update.applied': 'Update geïnstalleerd — de app start opnieuw',
+  'update.unsupported': 'Deze versie kan geen updates ontvangen',
+  'update.failed': 'Kon niet op updates controleren',
 };
 
 const ja: Record<Key, string> = {
@@ -1510,6 +1573,15 @@ const ja: Record<Key, string> = {
   'account.resetConfirm': 'はい、サンプルに置き換える',
   'account.restored': 'サンプルデータを戻しました',
   'account.never': 'なし',
+  'update.section': 'アップデート',
+  'update.running': '実行中のバージョン',
+  'update.embedded': 'アプリに同梱された版 — 更新はまだ適用されていません',
+  'update.web': 'ブラウザは常に最新のビルドを読み込みます',
+  'update.check': '更新を確認',
+  'update.current': 'すでに最新です',
+  'update.applied': '更新をインストールしました — アプリを再起動します',
+  'update.unsupported': 'この版は更新を受け取れません',
+  'update.failed': '更新を確認できませんでした',
 };
 
 const CATALOGUES: Record<Lang, Record<Key, string>> = { en, fr, es, de, it, pt, nl, ja };
