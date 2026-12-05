@@ -873,9 +873,12 @@ function MaturityCard({ holding }: { holding: Holding }) {
                 keyboardType="decimal-pad"
                 placeholder={`${(termRate(term) ?? 0).toFixed(2)} — keep the old rate`}
               />
+              {/* One sentence, and it is the one the placeholder cannot carry.
+                  "4.50 — keep the old rate" already says what happens if the box
+                  is left empty, so the help line does not repeat it; what a
+                  saver cannot see is that the new rate is forward-only. */}
               <Text style={[s.pctline, s.tightLine, { color: p.text3 }]}>
-                Leave it blank to renew at {(termRate(term) ?? 0).toFixed(2)}%. A new rate applies
-                to the new term only — what this one earned stays as it is.
+                Applies to the new term only.
               </Text>
             </View>
           ) : null}
