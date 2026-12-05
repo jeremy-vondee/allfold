@@ -1418,8 +1418,12 @@ test('a window figure is the gain now minus the gain at the open', () => {
   ];
   assert.deepEqual(windowGainOf(toppedUp, 100), { gain: 100, pct: 100 });
 
-  // No series at all: the whole gain is the window's, and no percentage is
-  // invented from a base of nothing.
+  // One point says nothing about a window, so the lifetime figure stands in —
+  // measured against what the position cost, which is what the card used to
+  // show before the windows existed.
+  assert.deepEqual(windowGainOf([{ date: '2026-11-15', value: 500, cost: 250 }], 250), { gain: 250, pct: 100 });
+  // Nothing at all: the whole gain, and no percentage invented from a base of
+  // nothing.
   assert.deepEqual(windowGainOf([], 250), { gain: 250, pct: 0 });
   assert.deepEqual(windowGainOf([{ date: '2026-11-15', value: 0, cost: 0 }], 10), { gain: 10, pct: 0 });
 });

@@ -200,7 +200,7 @@ test('a type name follows the chosen language, in every place it is drawn', () =
   setAmbientLanguage('nl');
   assert.equal(typeLabel('Stock'), 'Aandeel');
   assert.equal(typeLabel('Commodity'), 'Grondstof');
-  assert.equal(holdingSubtitle({ type: 'Fund', symbol: 'HSBC-G', currency: 'GBP' }), 'FONDS · GBP');
+  assert.equal(holdingSubtitle({ type: 'Fixed deposit', symbol: '', currency: 'GBP' }), 'DEPOSITO · GBP');
   setAmbientLanguage('ja');
   assert.equal(typeLabel('Treasury bill'), '短期国債');
   // A cash slice is not a type, so it is passed through untouched.
@@ -208,8 +208,19 @@ test('a type name follows the chosen language, in every place it is drawn', () =
   setAmbientLanguage('en');
 });
 
-test('an instrument that is not quoted keeps its type and currency', () => {
-  assert.equal(holdingSubtitle({ type: 'Fund', symbol: 'HSBC-G', currency: 'GBP' }), 'MUTUAL FUND · GBP');
+test('a term keeps its type and currency', () => {
   assert.equal(holdingSubtitle({ type: 'Fixed deposit', symbol: '', currency: 'GBP' }), 'FIXED DEPOSIT · GBP');
   assert.equal(holdingSubtitle({ type: 'Treasury bill', symbol: '', currency: 'NGN' }), 'TREASURY BILL · NGN');
+});
+
+test('a fund reads as the symbol the user gave it, or its name', () => {
+  // A fund is named rather than tickered, so its type was all this line said —
+  // and one fund looked like another. The symbol identifies it when there is one.
+  assert.equal(holdingSubtitle({ type: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global', currency: 'GBP' }), 'HSBC-G · GBP');
+  // No symbol: the name it was entered under stands in.
+  assert.equal(holdingSubtitle({ type: 'Fund', symbol: '', name: 'HSBC Global', currency: 'GBP' }), 'HSBC Global · GBP');
+  // A hand-entered fund stores its name as the symbol, which reads the same way.
+  assert.equal(holdingSubtitle({ type: 'Fund', symbol: 'HSBC Global', name: 'HSBC Global', currency: 'GBP' }), 'HSBC Global · GBP');
+  // Nothing at all still says what it is rather than printing an empty line.
+  assert.equal(holdingSubtitle({ type: 'Fund', symbol: '', currency: 'GBP' }), 'MUTUAL FUND · GBP');
 });

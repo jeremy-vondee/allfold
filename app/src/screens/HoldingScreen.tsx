@@ -25,8 +25,8 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { PortfolioCurve } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, perfWindowLabel, perfWindowStart, seriesWindow, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
-import { curveFor, historyValueSeries, samplePoints } from '../logic/history';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, performanceSeries, perfWindowLabel, perfWindowStart, pickCurve, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
+import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
 import { holdingSubtitle } from '../logic/instrumentFields';
 import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
@@ -162,34 +162,48 @@ export function HoldingScreen({ id }: { id: string }) {
      the window the user picked. Both screens read one list (PERF_RANGES) and one
      windowing rule (seriesWindow), so they cannot drift. */
   const [range, setRange] = useState<PerfRange>('1D');
-  useEffect(() => {
-    app.loadHistorySpan(range);
-  }, [range]);
   /* The granularity this window needs, and the bag that holds it. All time is
      its own series — a year of daily closes draws the same line for MAX as for
      1Y, which is why the two chips looked like they did nothing — and every
      window falls back to the daily bag while its own bars are on their way. */
-  const closes =
-    (range === '1D'
+  const bagFor = (r: PerfRange) =>
+    r === '1D'
       ? app.intraday
-      : range === '1W'
+      : r === '1W'
         ? app.week
-        : range === '1M'
+        : r === '1M'
           ? app.month
-          : range === '3M'
+          : r === '3M'
             ? app.quarter
-            : range === 'MAX'
+            : r === 'MAX'
               ? app.historyAll
-              : null) ?? app.history;
-  const market = historyValueSeries(
-    [{ symbol: h.symbol, qty: h.qty, price: h.price, currency: h.currency, units }],
-    closes ?? {},
-    app.displayCurrency,
-    data.rates,
-    ymd(data.today),
+              : app.history;
+  /* Ask only for a window whose bars are not already in hand. The tap itself is
+     then a state change and nothing else — a chip whose data has arrived answers
+     at once, instead of starting a storage read and a refetch behind the
+     highlight. */
+  useEffect(() => {
+    if (!bagFor(range)) app.loadHistorySpan(range);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [range]);
+  const marketSeries = (bag: Record<string, DailyClose[]> | null) =>
+    bag
+      ? historyValueSeries(
+          [{ symbol: h.symbol, qty: h.qty, price: h.price, currency: h.currency, units }],
+          bag,
+          app.displayCurrency,
+          data.rates,
+          ymd(data.today),
+        )
+      : null;
+  /* The same chain the portfolio's card uses, in the same order — the window's
+     own bars, the daily closes, then the curve rebuilt from trades — so a
+     position's page draws the market's shape whenever the account's does, and
+     never a single point where the portfolio has a curve. */
+  const windowed = pickCurve(
+    [marketSeries(bagFor(range)), marketSeries(app.history), performanceSeries(data, [h])],
+    perfWindowStart(range, data.today),
   );
-  const points = curveFor(market, performanceSeries(data, [h]));
-  const windowed = seriesWindow(points, perfWindowStart(range, data.today));
   /* Sampled like the portfolio's own card: a year of daily closes is 250 path
      segments and an all-time weekly series is several hundred, which is more
      than a phone-width chart can show and every one of them is rebuilt on each
@@ -206,6 +220,10 @@ export function HoldingScreen({ id }: { id: string }) {
   const windowGain = useDay ? day : win.gain;
   const windowPct = useDay ? (dayPct ?? 0) : win.pct;
   const windowUp = windowGain >= 0;
+  /* With no recorded history every window holds the same single point, so the
+     figure is the lifetime one whatever chip is lit — and it says so rather than
+     claiming a span it cannot measure. */
+  const windowLabel = windowed.length < 2 ? 'all time' : perfWindowLabel(range);
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -213,48 +231,44 @@ export function HoldingScreen({ id }: { id: string }) {
         <Text style={[s.label, { color: p.text2 }]}>{holdingSubtitle(h)}</Text>
                   <Figure text={figure(value, h.currency, ROW_ROOM)} style={[s.big, { color: up ? p.pos : p.neg }]} numberOfLines={1} adjustsFontSizeToFit />
         <MaybeHidden><Text style={[s.pctline, { color: windowUp ? p.pos : p.neg }]}>
-          {windowUp ? '▲' : '▼'} {figure(Math.abs(windowGain), h.currency, ROW_ROOM)} ({windowPct >= 0 ? '+' : ''}{windowPct.toFixed(2)}%) {perfWindowLabel(range)}
+          {windowUp ? '▲' : '▼'} {figure(Math.abs(windowGain), h.currency, ROW_ROOM)} ({windowPct >= 0 ? '+' : ''}{windowPct.toFixed(2)}%) {windowLabel}
         </Text></MaybeHidden>
-        {/* Today's move, as its own line — but not while today *is* the window,
-            which would print the same figure twice. */}
-        {range !== '1D' && day !== undefined && dayPct !== undefined ? (
-          <MaybeHidden><Text style={[s.pctline, { color: day >= 0 ? p.pos : p.neg, marginTop: 2 }]}>
-            {day >= 0 ? '▲' : '▼'} {figure(Math.abs(day), h.currency, ROW_ROOM)} ({dayPct >= 0 ? '+' : ''}{dayPct.toFixed(2)}%) today
-          </Text></MaybeHidden>
-        ) : null}
         {hasCurve ? (
-          <>
-            <View style={{ marginTop: 10 }}>
-              <PortfolioCurve points={curve} />
-            </View>
-            <View style={s.rangeRow}>
-              {PERF_RANGES.map((r) => (
-                <Pressable
-                  key={r}
-                  onPress={() => setRange(r)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Range ${r}`}
-                  accessibilityState={{ selected: range === r }}
-                  style={[s.rangeChip, range === r && { backgroundColor: p.surface3 }]}
-                >
-                  <Text
-                    style={[
-                      s.rangeText,
-                      { color: range === r ? p.text : p.text2, fontFamily: range === r ? font.bold : font.medium },
-                    ]}
-                  >
-                    {r}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-          </>
+          <View style={{ marginTop: 10 }}>
+            <PortfolioCurve points={curve} />
+          </View>
         ) : (
           <Text style={[s.indicator, { color: p.text3, marginTop: 10 }]}>
             {t('holding.noHistory')}
           </Text>
         )}
+        {/* The windows are always here, whatever the chosen one can draw. They
+            used to live inside the "this window has a curve" branch, so a window
+            with no bars yet — the usual case for a window whose fetch has not
+            landed — unmounted the chips that had just been tapped: the control
+            deleted itself under the finger, which reads as a tap that did
+            nothing. */}
+        <View style={s.rangeRow}>
+          {PERF_RANGES.map((r) => (
+            <Pressable
+              key={r}
+              onPress={() => setRange(r)}
+              accessibilityRole="button"
+              accessibilityLabel={`Range ${r}`}
+              accessibilityState={{ selected: range === r }}
+              style={[s.rangeChip, range === r && { backgroundColor: p.surface3 }]}
+            >
+              <Text
+                style={[
+                  s.rangeText,
+                  { color: range === r ? p.text : p.text2, fontFamily: range === r ? font.bold : font.medium },
+                ]}
+              >
+                {r}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       </Card>
 
       <Card>

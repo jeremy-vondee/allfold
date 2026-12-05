@@ -2401,6 +2401,43 @@ Consequences built to:
   with `perfWindowLabel`. "Today" is the quote's own day move and is hidden while
   today *is* the window, so the same figure is never printed twice. A hard-coded
   "all time" line was what made the card look frozen while the chips moved.
+- **History goes through the quotes proxy, and the proxy needs redeploying.**
+  Yahoo answers a phone with 429 often enough that `fetchHistory` failed for
+  every symbol, and every chart fell back to the curve rebuilt from trades — a
+  straight line for a position bought once, which is what "the ETF graph is
+  flat" was. The worker now serves `/history?symbols=…&interval=…&range=…` in one
+  request for the whole portfolio (cached 6h daily, 5 min intraday), and the app
+  asks it first, falling back to Yahoo directly. **The answer carries
+  `service: 'allfold-yahoo-history'` and the app refuses an answer without it** —
+  an older worker answers that path with *prices*, and trusting the status code
+  would parse one day of quotes as a year of closes. So: `npx wrangler deploy`
+  from `app/workers/yahoo-quotes/` is part of shipping a history change.
+- **Both chart screens choose their series with `pickCurve`.** The window's own
+  bars, then the daily closes, then the curve rebuilt from trades — each
+  windowed *before* it is judged, so a series with two hundred points overall
+  that holds one inside a narrow window does not win and draw a dot. The holding
+  page used `curveFor` on the unwindowed series, so it could show "no recorded
+  history" while the portfolio beside it had a curve. One function, two callers.
+- **The window chips never unmount.** They used to live inside the "this window
+  has a curve" branch, so a window whose bars had not arrived unmounted the chips
+  that had just been tapped — the control deleted itself under the finger, which
+  reads as a tap that did nothing. The row is always drawn; only the chart above
+  it is conditional.
+- **A tap asks for nothing it already has.** The effect calls
+  `loadHistorySpan(range)` only when that window's bag is empty, so a chip whose
+  data is in hand is a state change and nothing else — no storage read, no
+  refetch behind the highlight.
+- **A holding's card shows one change line, not two.** The line names the window
+  (`windowGainOf` + `perfWindowLabel`); the separate "today" line was removed
+  because on every frame but 1D it sat under a window figure saying something the
+  window did not. When the window holds a single point (no trades and no market
+  series) the figure falls back to the lifetime gain and says "all time", rather
+  than reporting 0.00% against a position that is plainly in profit.
+- **A fund's subtitle is its symbol, or its name — never its type.** A fund is
+  quoted but *named*, not tickered, so `holdingSubtitle` used to print "MUTUAL
+  FUND · GBP" and one fund looked like another. It now shows the symbol the user
+  gave (`HSBC-G · GBP`), or the name it was entered under when there is none. A
+  term keeps its type: "273-day Fixed Deposit" is the product.
 - **The holding curve is sampled to 140 points, like the portfolio's.** It drew
   every point: a year of daily closes is 250 path segments and an all-time
   weekly series several hundred, all rebuilt on each render.

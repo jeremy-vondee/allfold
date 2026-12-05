@@ -65,11 +65,11 @@ function json(body, env, status = 200) {
 }
 
 /** One symbol, one attempt, with a timeout. */
-async function once(symbol) {
+async function once(symbol, interval = '1d', range = '1d') {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const url = `${YAHOO}/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
+    const url = `${YAHOO}/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`;
     return await fetch(url, {
       headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
       signal: controller.signal,
@@ -87,11 +87,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Fetch one symbol's chart body, retrying once on a rate limit or a server
     error. Returns `{ ok: true, body }` or `{ ok: false, error }`; it never
     throws, because one bad ticker must not lose the other twelve. */
-async function fetchSymbol(symbol) {
+async function fetchSymbol(symbol, interval = '1d', range = '1d') {
   let lastStatus = 0;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const res = await once(symbol);
+      const res = await once(symbol, interval, range);
       lastStatus = res.status;
       if (res.ok) return { ok: true, body: await res.json() };
       // 429 and 5xx are worth one more try; 404 is Yahoo's "no such symbol" and
@@ -107,6 +107,92 @@ async function fetchSymbol(symbol) {
     if (attempt === 0) await sleep(400);
   }
   return { ok: false, error: `HTTP ${lastStatus || 'error'}` };
+}
+
+/** How long one history answer is reused.
+
+    A close is final once the exchange has printed it, so a daily series is worth
+    keeping for hours and a five-minute bar for minutes. Getting this the wrong
+    way round is what makes a chart look frozen (a long cache on intraday bars)
+    or cost a hundred upstream requests an hour (a short one on a year of
+    closes). */
+const HISTORY_TTL_DAILY = 6 * 60 * 60;
+const HISTORY_TTL_INTRADAY = 5 * 60;
+/** Yahoo's own limits on the pair. Anything else is a caller's mistake, and
+    passing it through would earn a 400 from Yahoo with no explanation. */
+const ALLOWED_INTERVAL = /^(1m|2m|5m|15m|30m|60m|90m|1h|1d|5d|1wk|1mo|3mo)$/;
+const ALLOWED_RANGE = /^(1d|5d|1mo|3mo|6mo|1y|2y|5y|10y|ytd|max)$/;
+
+/** A chart series per symbol, for the app's performance charts.
+
+    Same shape as the price answer — `results` keyed by the ticker asked for —
+    plus a `service` marker. The marker is load-bearing: a worker deployed
+    before this path existed answers `/history` with *prices* (it only looks at
+    `symbols`), and a caller that trusted the status code would parse one day of
+    quotes as a year of closes. The app checks the marker and falls back to
+    asking Yahoo directly, so an old worker is slow rather than wrong. */
+async function history(url, env, ctx) {
+  const interval = (url.searchParams.get('interval') || '1d').toLowerCase();
+  const range = (url.searchParams.get('range') || '1y').toLowerCase();
+  if (!ALLOWED_INTERVAL.test(interval)) return json({ error: 'bad interval' }, env, 400);
+  if (!ALLOWED_RANGE.test(range)) return json({ error: 'bad range' }, env, 400);
+
+  const asked = (url.searchParams.get('symbols') || '')
+    .split(',')
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+  if (asked.length === 0) return json({ error: 'symbols are required' }, env, 400);
+  if (asked.length > MAX_SYMBOLS) {
+    return json({ error: `at most ${MAX_SYMBOLS} symbols per request` }, env, 400);
+  }
+  const bad = asked.filter((s) => !ALLOWED.test(s));
+  if (bad.length > 0) return json({ error: `bad symbol: ${bad[0]}` }, env, 400);
+
+  const symbols = [...new Set(asked)];
+  const ttl = range === '1d' || range === '5d' ? HISTORY_TTL_INTRADAY : HISTORY_TTL_DAILY;
+  const key = new Request(
+    `${url.origin}/history?symbols=${[...symbols].sort().join(',')}&interval=${interval}&range=${range}`,
+    { method: 'GET' },
+  );
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) {
+    const body = await hit.text();
+    return new Response(body, {
+      headers: { ...corsHeaders(env), 'content-type': 'application/json; charset=utf-8', 'x-cache': 'hit' },
+    });
+  }
+
+  const settled = await Promise.all(
+    symbols.map(async (symbol) => ({ symbol, ...(await fetchSymbol(symbol, interval, range)) })),
+  );
+  const results = {};
+  const errors = {};
+  for (const r of settled) {
+    if (r.ok) results[r.symbol] = r.body;
+    else errors[r.symbol] = r.error;
+  }
+
+  const payload = JSON.stringify({
+    service: 'allfold-yahoo-history',
+    results,
+    errors,
+    fetchedAt: Date.now(),
+  });
+  ctx.waitUntil(
+    cache.put(
+      key,
+      new Response(payload, {
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': `public, max-age=${ttl}`,
+        },
+      }),
+    ),
+  );
+  return new Response(payload, {
+    headers: { ...corsHeaders(env), 'content-type': 'application/json; charset=utf-8', 'x-cache': 'miss' },
+  });
 }
 
 /** One instrument's logo, or a 404 the app turns back into a monogram.
@@ -156,6 +242,7 @@ export default {
     if (request.method !== 'GET') return json({ error: 'GET only' }, env, 405);
     if (url.pathname === '/health') return json({ ok: true, service: 'allfold-yahoo-quotes' }, env);
     if (url.pathname === '/logo') return logo(url, env, ctx);
+    if (url.pathname === '/history') return history(url, env, ctx);
 
     const asked = (url.searchParams.get('symbols') || '')
       .split(',')
@@ -172,6 +259,7 @@ export default {
           service: 'allfold-yahoo-quotes',
           usage: {
             prices: '?symbols=AAPL,VOD.L,SAP.DE',
+            history: '/history?symbols=AAPL&interval=1d&range=1y',
             logo: '/logo?symbol=AAPL',
             health: '/health',
           },

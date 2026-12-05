@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 
 import {
   samplePoints, historyValueSeries, curveFor, parseChartHistory } from '../src/logic/history.ts';
-import { ALL_SPAN, DAILY_SPAN } from '../src/logic/historyFetch.ts';
+import { ALL_SPAN, DAILY_SPAN, fetchHistory } from '../src/logic/historyFetch.ts';
 import { seriesWindow } from '../src/logic/finance.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -195,7 +195,7 @@ test('the store and both chart screens read the all-time bag for MAX', () => {
   for (const file of ['screens/HoldingScreen.tsx', 'screens/InvestScreen.tsx']) {
     assert.match(
       readSrc(file),
-      /range === 'MAX'\s*\n?\s*\? app\.historyAll/,
+      /(?:r|range) === 'MAX'\s*\? app\.historyAll/,
       `${file} must draw the all-time bag for MAX`,
     );
   }
@@ -240,4 +240,60 @@ test('with market closes, every window opens on its own day', () => {
   };
   assert.deepEqual(ends('2026-11-22'), [800, 900]);
   assert.deepEqual(ends(null), [500, 900]);
+});
+
+/* ---------------- where the bars come from ----------------
+
+   Yahoo answers a phone with 429 often enough that every chart fell back to the
+   curve rebuilt from trades — a straight line for a position bought once. The
+   proxy the prices already use now serves history too, in one request for the
+   whole portfolio, with Yahoo direct as the fallback. */
+
+const chartBody = (symbol, day) => ({
+  chart: {
+    result: [
+      {
+        meta: { currency: 'GBP' },
+        timestamp: [at('2026-11-02'), at(day)],
+        indicators: { quote: [{ close: [100, 110] }] },
+      },
+    ],
+  },
+});
+
+test('history comes from the proxy in one request when it answers', async () => {
+  const calls = [];
+  const fake = async (url) => {
+    calls.push(String(url));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        service: 'allfold-yahoo-history',
+        results: { 'VUSA.L': chartBody('VUSA', '2026-11-03') },
+        errors: {},
+      }),
+    };
+  };
+  const bag = await fetchHistory([{ symbol: 'VUSA', exchange: 'LSE' }], DAILY_SPAN, fake);
+  assert.equal(calls.length, 1, 'one request for the whole portfolio');
+  assert.match(calls[0], /\/history\?symbols=VUSA\.L&interval=1d&range=1y/);
+  assert.deepEqual(Object.keys(bag), ['VUSA'], "keyed by the app's own ticker");
+  assert.equal(bag.VUSA.length, 2);
+});
+
+test('a worker without the history path is ignored, not misread', async () => {
+  const calls = [];
+  const fake = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes('/history')) {
+      // An older worker answers this path with *prices*: a 1-day chart, no marker.
+      return { ok: true, status: 200, json: async () => ({ results: { 'VUSA.L': chartBody('VUSA', '2026-11-03') } }) };
+    }
+    return { ok: true, status: 200, json: async () => chartBody('VUSA', '2026-11-03') };
+  };
+  const bag = await fetchHistory([{ symbol: 'VUSA', exchange: 'LSE' }], DAILY_SPAN, fake);
+  assert.equal(calls.length, 2, 'the proxy answer is discarded and Yahoo is asked directly');
+  assert.match(calls[1], /query1\.finance\.yahoo\.com\/v8\/finance\/chart\/VUSA\.L/);
+  assert.equal(bag.VUSA.length, 2);
 });

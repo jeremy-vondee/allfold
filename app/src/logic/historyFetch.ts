@@ -13,6 +13,7 @@
    that has not changed yet. */
 
 import { parseChartHistory, type DailyClose } from './history.ts';
+import { DEFAULT_MARKET_PROXY } from './quotes.ts';
 import { yahooSymbol, type QuoteTarget } from './yahooQuotes.ts';
 
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart';
@@ -53,6 +54,54 @@ const MAX_SYMBOLS = 24;
     enough that a window's bars land in about the time one request takes. */
 const CONCURRENCY = 5;
 
+/** The marker the proxy's history answer carries. A worker deployed before that
+    path existed answers `/history` with *prices* — it only looks at `symbols` —
+    so a caller trusting the status code would parse one day of quotes as a year
+    of closes. Anything without this marker is treated as no answer at all, and
+    the direct route below is used instead: an old worker is slow, never wrong. */
+const HISTORY_SERVICE = 'allfold-yahoo-history';
+
+/** One request for every symbol, through the project's proxy.
+
+    The phone's own IP is rate-limited by Yahoo (429, seen in the wild and from
+    every datacentre), and that is what left every chart drawing the curve
+    rebuilt from trades — a straight line for a position bought once. The proxy
+    the prices already use takes the same request and caches it. */
+async function fetchHistoryViaProxy(
+  wanted: QuoteTarget[],
+  span: HistorySpan,
+  fetchImpl: typeof fetch,
+): Promise<Record<string, DailyClose[]> | null> {
+  if (!DEFAULT_MARKET_PROXY) return null;
+  const tickers = wanted.map((t) => ({ app: t.symbol, yahoo: yahooSymbol(t.symbol, t.exchange) }));
+  const asked = tickers.map((t) => t.yahoo).filter((t): t is string => Boolean(t));
+  if (asked.length === 0) return null;
+  try {
+    const res = await fetchImpl(
+      `${DEFAULT_MARKET_PROXY}/history?symbols=${encodeURIComponent(asked.join(','))}` +
+        `&interval=${encodeURIComponent(span.interval)}&range=${encodeURIComponent(span.range)}`,
+      { headers: { accept: 'application/json' } },
+    );
+    if (!res.ok) return null;
+    const body = (await res.json()) as {
+      service?: string;
+      results?: Record<string, unknown>;
+    };
+    if (body?.service !== HISTORY_SERVICE || !body.results) return null;
+    const bySymbol: Record<string, DailyClose[]> = {};
+    for (const t of tickers) {
+      if (!t.yahoo) continue;
+      const chart = body.results[t.yahoo];
+      if (!chart) continue;
+      const series = parseChartHistory(chart);
+      if (series.length > 1) bySymbol[t.app] = series;
+    }
+    return bySymbol;
+  } catch {
+    return null;
+  }
+}
+
 /** Daily closes keyed by the app's own ticker (not the Yahoo one, which carries
     an exchange suffix). */
 export async function fetchHistory(
@@ -70,6 +119,11 @@ export async function fetchHistory(
     wanted.push({ symbol, exchange: t.exchange });
     if (wanted.length >= MAX_SYMBOLS) break;
   }
+
+  // The proxy first, in one request for the whole portfolio; Yahoo directly
+  // only when it cannot answer.
+  const proxied = await fetchHistoryViaProxy(wanted, span, fetchImpl);
+  if (proxied && Object.keys(proxied).length > 0) return proxied;
 
   const bySymbol: Record<string, DailyClose[]> = {};
   const queue = [...wanted];

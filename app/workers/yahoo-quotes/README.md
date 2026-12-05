@@ -4,6 +4,18 @@ A Cloudflare Worker that fetches Yahoo Finance's quote JSON and adds the CORS
 header a browser needs. Allfold calls it first and falls back to Twelve Data for
 anything it cannot price.
 
+It serves two things:
+
+- **Prices** — `?symbols=AAPL,VOD.L` (the app's live quotes).
+- **History** — `/history?symbols=VUSA.L&interval=1d&range=1y` (the performance
+  charts). Same shape as the price answer, plus `service:
+  'allfold-yahoo-history'`. **That marker is load-bearing**: a worker deployed
+  before this path existed answers `/history` with prices, so the app checks the
+  marker and falls back to asking Yahoo directly. A worker that has not been
+  redeployed since the history path was added is therefore slow, never wrong —
+  but a phone asking Yahoo directly gets 429s, which is what leaves every chart
+  on the curve rebuilt from trades (a straight line for a position bought once).
+
 It needs no API key and no account on Yahoo's side. The Cloudflare free tier
 (100,000 requests a day) covers a personal portfolio many times over: one request
 per price refresh, cached for ten seconds.

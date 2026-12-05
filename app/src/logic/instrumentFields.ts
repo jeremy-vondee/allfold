@@ -192,11 +192,21 @@ export function holdingLabel(h: { type: HoldingType; symbol: string; name: strin
 export function holdingSubtitle(h: {
   type: HoldingType;
   symbol: string;
+  name?: string;
   currency: string;
   exchange?: string;
 }): string {
   const venue = venueLabel(h.exchange);
   if (hasSymbol(h.type)) return venue ? `${h.symbol} · ${venue}` : h.symbol;
-  const name = typeLabel(h.type).toUpperCase();
-  return venue ? `${name} · ${venue} · ${h.currency}` : `${name} · ${h.currency}`;
+  /* A fund is quoted but *named* rather than tickered, so it has no ticker of
+     its own — and the type on this line told the user nothing the screen did not
+     already say, while leaving them unable to tell one fund from another. The
+     identifier they use is the symbol they gave it, or the name it was entered
+     under. A term keeps its type: "273-day Fixed Deposit" is the product. */
+  if (h.type === 'Fund') {
+    const id = h.symbol.trim() || (h.name ?? '').trim() || typeLabel(h.type).toUpperCase();
+    return venue ? `${id} · ${venue} · ${h.currency}` : `${id} · ${h.currency}`;
+  }
+  const label = typeLabel(h.type).toUpperCase();
+  return venue ? `${label} · ${venue} · ${h.currency}` : `${label} · ${h.currency}`;
 }

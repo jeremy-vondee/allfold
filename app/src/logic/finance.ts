@@ -785,7 +785,13 @@ export function windowGainOf(
   series: PerformancePoint[],
   gainNow: number,
 ): { gain: number; pct: number } {
-  if (series.length === 0) return { gain: gainNow, pct: 0 };
+  /* Fewer than two points says nothing about the window: a position with no
+     trades and no market series is known only as it stands today, so the only
+     figure the app has is the lifetime one, measured against what it cost. */
+  if (series.length < 2) {
+    const cost = series[0]?.cost ?? 0;
+    return { gain: gainNow, pct: cost > 0 ? (gainNow / cost) * 100 : 0 };
+  }
   const first = series[0];
   const gain = gainNow - (first.value - first.cost);
   return { gain, pct: first.value > 0 ? (gain / first.value) * 100 : 0 };
@@ -837,6 +843,30 @@ export function seriesWindow(
   const after = series.filter((pt) => pt.date > from);
   if (!before) return after;
   return [{ date: from, value: before.value, cost: before.cost }, ...after];
+}
+
+/** The curve a chart draws, from the series available to it.
+
+    The candidates are tried in order and the first one with a shape *inside the
+    window* wins: the window's own bars, then the daily closes, then the curve
+    rebuilt from trades. Windowing before choosing is the point — a series with
+    two hundred points overall can hold one inside a narrow window, and choosing
+    on the unwindowed length drew a single point and called it no chart at all.
+
+    One rule for both chart screens (the portfolio's and a single holding's), so
+    a position's page and the account it sits in cannot disagree about the past.
+    Empty only when nothing has two points, which is the one case the card says
+    "no recorded history" instead of drawing a dot. */
+export function pickCurve<T extends PerformancePoint>(
+  candidates: (T[] | null | undefined)[],
+  from: string | null,
+): T[] {
+  for (const c of candidates) {
+    if (!c || c.length === 0) continue;
+    const windowed = seriesWindow(c, from);
+    if (windowed.length > 1) return windowed as T[];
+  }
+  return [];
 }
 
 /** The units held on a date and what they cost, by average cost: a buy adds the

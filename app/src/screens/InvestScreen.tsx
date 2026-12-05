@@ -32,7 +32,7 @@ import { useNav } from '../state/nav';
 import {
   allocationByType, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, holdingsByType, investPrerequisite, pctChange, perfWindowStart, performanceSeries, pieSlicesForWallet,
-  countedHoldings, seriesWindow, ymd, type PerfRange,
+  countedHoldings, pickCurve, ymd, type PerfRange,
   portfolioCost, portfolioDayChange, portfolioValue, walletHasPie, PERF_RANGES } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
@@ -135,25 +135,29 @@ export function InvestScreen() {
      Memoised on the data and not on the window: tapping a range chip re-filters
      a series that has not changed, rather than revaluing thirteen holdings over
      two hundred and fifty days for every tap. */
-  // Ask for the granularity this window needs, once per window per session.
+  const bagFor = (r: PerfRange) =>
+    r === '1D'
+      ? app.intraday
+      : r === '1W'
+        ? app.week
+        : r === '1M'
+          ? app.month
+          : r === '3M'
+            ? app.quarter
+            : r === 'MAX'
+              ? app.historyAll
+              : app.history;
+  // Ask only for a window whose bars are not already in hand: a chip whose data
+  // has arrived answers at once rather than starting a storage read behind the
+  // highlight.
   useEffect(() => {
-    app.loadHistorySpan(range);
+    if (!bagFor(range)) app.loadHistorySpan(range);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [range]);
   /* The fine series when it has arrived, the daily one otherwise: a window whose
      bars are still loading (or whose fetch failed) must draw the market's shape,
      not the trade-only staircase it falls back to with no closes at all. */
-  const closes =
-    (range === '1D'
-      ? app.intraday
-      : range === '1W'
-        ? app.week
-        : range === '1M'
-          ? app.month
-          : range === '3M'
-            ? app.quarter
-            : range === 'MAX'
-              ? app.historyAll
-              : null) ?? app.history;
+  const closes = bagFor(range) ?? app.history;
   /* Units held on each date a trade moved them, per ticker. Without this the
      curve prices *today's* position back through the whole window, so a
      portfolio built by buying over a year reads flat instead of climbing — the
@@ -202,20 +206,15 @@ export function InvestScreen() {
     () => valueSeries(app.history),
     [app.history, data, app.displayCurrency, tradeUnits],
   );
-  const rebuilt = useMemo(() => seriesWindow(performanceSeries(data), from), [data, from]);
+  const rebuilt = useMemo(() => performanceSeries(data), [data]);
   /* Which series the chart draws, best first: the window's own bars, then the
-     daily closes, then the curve rebuilt from trades. Each is only used if it has
-     a shape — two points or more — so a window whose bars have not arrived (or
-     whose fetch failed, or whose first bar is after the window) draws the daily
-     market rather than an empty box. */
-  const inWindow = (pts: ReturnType<typeof historyValueSeries> | null) =>
-    pts && pts.length > 1 ? pts.filter((pt) => !from || pt.date >= from) : null;
-  const live = useMemo(() => {
-    for (const candidate of [inWindow(marketFine), inWindow(marketDaily), rebuilt]) {
-      if (candidate && candidate.length > 1) return candidate;
-    }
-    return rebuilt;
-  }, [marketFine, marketDaily, rebuilt, from]);
+     daily closes, then the curve rebuilt from trades. `pickCurve` is the one
+     rule, shared with a holding's own page, so the two cannot disagree about
+     what the past looked like — see `logic/finance.ts`. */
+  const live = useMemo(
+    () => pickCurve([marketFine, marketDaily, rebuilt], from),
+    [marketFine, marketDaily, rebuilt, from],
+  );
   const points = useMemo(() => samplePoints(live, 140), [live]);
   const curve = useMemo(() => points.map((pt) => pt.value), [points]);
 
@@ -340,21 +339,23 @@ export function InvestScreen() {
             <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />
             <Legend parts={parts} stacked />
           </View>
-        ) : curve.length < 2 ? (
-          <View style={s.perfWrap}>
-            <Text style={[s.note, { color: p.text3 }]}>
-              No recorded history yet. Add a holding with a trade and its value over time is rebuilt here.
-            </Text>
-          </View>
         ) : (
           <View style={s.perfWrap}>
-            {/* One line, the value. The cost rule under it was drawn in grey and
-                read as a stray mark on the short windows, where the two series
-                sit on top of each other. */}
-            <PortfolioCurve points={curve} />
+            {curve.length < 2 ? (
+              <Text style={[s.note, { color: p.text3, paddingVertical: 18 }]}>
+                No chart for this window yet. Its bars fill in when the feed answers.
+              </Text>
+            ) : (
+              /* One line, the value. The cost rule under it was drawn in grey and
+                 read as a stray mark on the short windows, where the two series
+                 sit on top of each other. */
+              <PortfolioCurve points={curve} />
+            )}
             {/* Seven windows, spread across the card's foot: the same shape a
                 trading app uses, and the row reads as one control rather than a
-                set of buttons — only the chosen one is filled. */}
+                set of buttons — only the chosen one is filled. They are outside
+                the "has a curve" branch on purpose: a window with no bars yet
+                must not unmount the chips that were just tapped. */}
             <View style={s.rangeRow}>
               {PERF_RANGES.map((r) => (
                 <Pressable
