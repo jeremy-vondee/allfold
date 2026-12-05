@@ -304,10 +304,12 @@ export function SettingsScreen() {
         {/* A JS change can reach an installed copy without a new install. The
             default policy applies one on the *next* launch, which is invisible —
             so the app can be asked to look now and restart into it. */}
+        {/* The title says what a tap does — the row is a button, and a chevron
+            under "Running build" would not say that. The sub-line carries what is
+            actually running. */}
         <ReadOnlyRow
-          title={t('update.running')}
-          sub={updateNote ?? runningLine}
-          action={updateBusy ? '…' : t('update.check')}
+          title={t('update.check')}
+          sub={updateNote ?? `${t('update.running')}: ${runningLine}`}
           onPress={updateBusy ? undefined : checkNow}
           last
         />
