@@ -444,7 +444,7 @@ export function InvestScreen() {
               ? t('i.searchHint')
               : 'Search the built-in list — turn on live prices for the whole market'
           }
-          accessibilityLabel="Find an investment"
+          accessibilityLabel={t('a.findInvestment')}
           amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>{t('i.search')}</Text>}
         />
         {data.holdings.length > 0 ? (

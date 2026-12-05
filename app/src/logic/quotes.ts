@@ -330,6 +330,7 @@ export function kindFor(instrumentType: string | undefined): HoldingKind {
   if (t.includes('etf') || t.includes('exchange traded')) return 'ETF';
   if (t.includes('money market')) return 'Money market';
   if (t.includes('crypto') || t.includes('digital')) return 'Crypto';
+  if (t.includes('commodit')) return 'Commodity';
   if (t.includes('bond')) return 'Money market';
   if (t.includes('fund') || t.includes('mutual')) return 'Fund';
   return 'Stock';

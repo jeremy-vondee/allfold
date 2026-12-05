@@ -207,7 +207,7 @@ export function InvoiceForm({
           }}
           placeholder={t('v.moneyInOut')}
           searchPlaceholder="Search"
-          accessibilityLabel="Invoice direction"
+          accessibilityLabel={t('a.invoiceDirection')}
         />
       </Field>
 
@@ -238,7 +238,7 @@ export function InvoiceForm({
           onChange={(v) => setCurrency(v as CurrencyCode)}
           placeholder={t('v.pickCurrency')}
           searchPlaceholder={t('q.searchCurrencies')}
-          accessibilityLabel="Currency"
+          accessibilityLabel={t('e.currency')}
         />
       </Field>
 
@@ -247,7 +247,7 @@ export function InvoiceForm({
           value={due}
           onChange={setDue}
           placeholder={t('v.pickDue')}
-          accessibilityLabel="Due date"
+          accessibilityLabel={t('a.dueDate')}
           invalid={Boolean(errorFor(error, 'date'))}
         />
       </Field>

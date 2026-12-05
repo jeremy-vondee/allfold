@@ -55,7 +55,7 @@ const WALLET_TINTS = ['#2f6bff', '#12a150', '#7b5cff', '#00c805', '#f5a524', '#f
     lands in a real slice rather than an "Other" bucket. The last two are
     fixed-term investments rather than quoted instruments — see logic/term.ts. */
 export const HOLDING_KINDS: readonly HoldingKind[] = [
-  'Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill',
+  'Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Commodity', 'Fixed deposit', 'Treasury bill',
 ];
 
 /** A money figure to 2dp, as a number. Used where a derived amount is put back
@@ -100,6 +100,7 @@ export const KIND_ICONS: Record<HoldingKind, string> = {
   Fund: '🏛️',
   'Money market': '💵',
   Crypto: '🪙',
+  Commodity: '🛢️',
   'Fixed deposit': '🏦',
   'Treasury bill': '🧾',
 };
@@ -123,7 +124,7 @@ function KindPicker({ value, onChange, kinds = HOLDING_KINDS }: {
       onChange={(v) => onChange(v as HoldingKind)}
       placeholder={t('e.pickType')}
       searchPlaceholder={t('q.searchTypes')}
-      accessibilityLabel="Instrument type"
+      accessibilityLabel={t('a.instrumentType')}
     />
   );
 }
@@ -252,7 +253,7 @@ export function AccountEditor({
           value={accType}
           onChange={(v) => setAccType(v as AccountType)}
           placeholder={t('e.pickType')}
-          accessibilityLabel="Account type"
+          accessibilityLabel={t('a.accountType')}
         />
       </Field>
 
@@ -273,7 +274,7 @@ export function AccountEditor({
             }}
             placeholder={t('e.pickCurrency')}
             searchPlaceholder={t('q.searchCurrencies')}
-            accessibilityLabel="Currency"
+            accessibilityLabel={t('e.currency')}
           />
         )}
       </Field>
@@ -299,7 +300,7 @@ export function AccountEditor({
             if (next && !next.investment) setCurrency(next.currency);
           }}
           placeholder={t('e.pickWallet')}
-          accessibilityLabel="Wallet"
+          accessibilityLabel={t('e.wallet')}
         />
         {!existing && !wallet ? (
           <Text style={[s.locked, { color: p.text2 }]}>
@@ -323,7 +324,7 @@ export function AccountEditor({
           <Text style={[s.toggleHint, { color: p.text2 }]}>
             {excluded ? 'Left out of totals — still listed.' : 'Counted in totals.'}
           </Text>
-          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Include in totals" />
+          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel={t('e.includeTotals')} />
         </View>
       </Field>
 
@@ -426,7 +427,7 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
             }}
             placeholder={t('e.chooseTemplate')}
             searchPlaceholder={t('q.searchTemplates')}
-            accessibilityLabel="Start from a wallet template"
+            accessibilityLabel={t('a.startFromTemplate')}
           />
         </Field>
       ) : null}
@@ -462,7 +463,7 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
           onChange={(v) => setCurrency(v as CurrencyCode)}
           placeholder={t('e.pickCurrency')}
           searchPlaceholder={t('q.searchCurrencies')}
-          accessibilityLabel="Wallet currency"
+          accessibilityLabel={t('a.walletCurrency')}
         />
         <Text style={[s.locked, { color: p.text2 }]}>
           {`This wallet holds ${currency || app.primaryCurrency} accounts only, and its total is an exact ${currency || app.primaryCurrency} sum.`}
@@ -605,7 +606,7 @@ export function TransactionEditor({
           onChange={setAccId}
           placeholder={t('e.pickAccount')}
           searchPlaceholder={t('q.searchAccounts')}
-          accessibilityLabel="Account"
+          accessibilityLabel={t('e.account')}
           invalid={Boolean(errorFor(error, 'account'))}
         />
         <Text style={[s.locked, { color: p.text2 }]}>
@@ -627,7 +628,7 @@ export function TransactionEditor({
         <DateField
           value={date}
           onChange={setDate}
-          accessibilityLabel="Date"
+          accessibilityLabel={t('e.date')}
           maxYear={app.data.today.getFullYear() + 1}
         />
       </Field>
@@ -846,7 +847,7 @@ export function TransferEditor({
               }}
               placeholder={t('e.pickAccount')}
               searchPlaceholder={t('q.searchAccounts')}
-              accessibilityLabel="From account"
+              accessibilityLabel={t('a.fromAccount')}
             />
           </Field>
 
@@ -861,7 +862,7 @@ export function TransferEditor({
               onChange={chooseDestCurrency}
               placeholder={t('e.pickCurrency')}
               searchPlaceholder={t('q.searchCurrencies')}
-              accessibilityLabel="Destination currency"
+              accessibilityLabel={t('a.destCurrency')}
             />
           </Field>
 
@@ -878,7 +879,7 @@ export function TransferEditor({
                   setTo(app.data.accounts.find((a) => a.walletId === v && a.currency === destCurrency && a.id !== from)?.id ?? '');
                 }}
                 placeholder={t('e.pickWallet')}
-                accessibilityLabel="Destination wallet"
+                accessibilityLabel={t('a.destWallet')}
               />
             </Field>
           ) : null}
@@ -893,7 +894,7 @@ export function TransferEditor({
               }}
               placeholder={t('e.pickAccount')}
               searchPlaceholder={t('q.searchAccounts')}
-              accessibilityLabel="Destination account"
+              accessibilityLabel={t('a.destAccount')}
             />
             {toAccountChoices.length === 0 ? (
               <Text style={[s.locked, { color: p.text2 }]}>
@@ -953,7 +954,7 @@ export function TransferEditor({
         <DateField
           value={date}
           onChange={setDate}
-          accessibilityLabel="Date"
+          accessibilityLabel={t('e.date')}
           maxYear={app.data.today.getFullYear() + 1}
           invalid={Boolean(errorFor(error, 'date'))}
         />
@@ -1523,7 +1524,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                     onChange={(key) => setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null)}
                     placeholder={t('e.pickResult')}
                     searchPlaceholder={t('q.searchResults')}
-                    accessibilityLabel="Search results"
+                    accessibilityLabel={t('q.searchResults')}
                   />
                 </Field>
               ) : needle ? (
@@ -1587,7 +1588,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   onChange={setMCurrency}
                   placeholder={t('e.pickCurrency')}
                   searchPlaceholder={t('q.searchCurrencies')}
-                  accessibilityLabel="Instrument currency"
+                  accessibilityLabel={t('a.instrumentCurrency')}
                 />
               </Field>
               {/* The Sector belongs to the instruments that have an industry to
@@ -1613,7 +1614,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                 onChange={setAccId}
                 placeholder={t('e.pickAccount')}
                 searchPlaceholder={t('q.searchAccounts')}
-                accessibilityLabel="Account"
+                accessibilityLabel={t('e.account')}
               />
             </Field>
           </FieldGroup>
@@ -1640,7 +1641,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               value={tStart}
               onChange={onTermStart}
               placeholder={t('e.pickStart')}
-              accessibilityLabel="Start date"
+              accessibilityLabel={t('e.startDate')}
               maxDate={ymd(app.data.today)}
               invalid={Boolean(errorFor(error, 'date'))}
             />
@@ -1650,7 +1651,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               value={tMaturity}
               onChange={onTermMaturity}
               placeholder={t('e.pickMaturity')}
-              accessibilityLabel="Maturity date"
+              accessibilityLabel={t('e.maturity')}
               maxYear={new Date().getFullYear() + 30}
               minDate={tStart || undefined}
               invalid={Boolean(errorFor(error, 'date'))}
@@ -1792,7 +1793,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
               value={incStart}
               onChange={setIncStart}
               placeholder={t('e.pickIncomeStart')}
-              accessibilityLabel="Income start date"
+              accessibilityLabel={t('a.incomeStart')}
               maxDate={ymd(app.data.today)}
             />
           </Field>
@@ -1832,7 +1833,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
           <Text style={[s.toggleHint, { color: p.text2 }]}>
             {excluded ? 'Left out of totals — still listed.' : 'Counted in totals.'}
           </Text>
-          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel="Include in totals" />
+          <Toggle on={!excluded} onPress={() => setExcluded((v) => !v)} accessibilityLabel={t('e.includeTotals')} />
         </View>
       </Field>
 
@@ -2336,7 +2337,7 @@ export function TradeEditor({
           }}
           placeholder={t('e.pickAccount')}
           searchPlaceholder={t('q.searchAccounts')}
-          accessibilityLabel="Account"
+          accessibilityLabel={t('e.account')}
         />
       </Field>
       )}
@@ -2357,7 +2358,7 @@ export function TradeEditor({
                 }}
                 placeholder={t('e.somethingNew')}
                 searchPlaceholder={t('q.searchPositions')}
-                accessibilityLabel="Position to add to"
+                accessibilityLabel={t('a.positionToAdd')}
               />
             </Field>
           ) : null}
@@ -2389,7 +2390,7 @@ export function TradeEditor({
                   onChange={setMCurrency}
                   placeholder={t('e.pickCurrency')}
                   searchPlaceholder={t('q.searchCurrencies')}
-                  accessibilityLabel="Instrument currency"
+                  accessibilityLabel={t('a.instrumentCurrency')}
                 />
               </Field>
               {/* Only an equity is filed under an industry sector. A coin and a
@@ -2427,7 +2428,7 @@ export function TradeEditor({
                     }}
                     placeholder={t('e.pickResult')}
                     searchPlaceholder={t('q.searchResults')}
-                    accessibilityLabel="Search results"
+                    accessibilityLabel={t('q.searchResults')}
                   />
                 </Field>
               ) : needle ? (
@@ -2472,7 +2473,7 @@ export function TradeEditor({
               }}
               placeholder={t('e.pickPosition')}
               searchPlaceholder={t('q.searchPositions')}
-              accessibilityLabel="Position to sell"
+              accessibilityLabel={t('a.positionToSell')}
             />
           )}
         </Field>
@@ -2482,7 +2483,7 @@ export function TradeEditor({
         <DateField
           value={date}
           onChange={setDate}
-          accessibilityLabel="Date"
+          accessibilityLabel={t('e.date')}
           maxYear={app.data.today.getFullYear() + 1}
         />
       </Field>

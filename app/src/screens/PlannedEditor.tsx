@@ -18,6 +18,7 @@ import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Button, CategoryField, Choice, DateField, DeleteButton, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
 import { Text } from '../ui/Text';
 import { type } from '../ui/theme';
@@ -27,6 +28,7 @@ import type { CurrencyCode } from '../types';
 const FREQUENCIES = ['Weekly', 'Fortnightly', 'Monthly', 'Quarterly', 'Yearly'] as const;
 
 export function PlannedEditor({ id }: { id?: string }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -119,7 +121,7 @@ export function PlannedEditor({ id }: { id?: string }) {
           onChange={(v) => setCurrency(v as CurrencyCode)}
           placeholder="Pick a currency"
           searchPlaceholder="Search currencies"
-          accessibilityLabel="Currency"
+          accessibilityLabel={t('e.currency')}
         />
       </Field>
 
@@ -129,7 +131,7 @@ export function PlannedEditor({ id }: { id?: string }) {
         <DateField
           value={next}
           onChange={setNext}
-          accessibilityLabel="Next due"
+          accessibilityLabel={t('a.nextDue')}
           maxYear={app.data.today.getFullYear() + 30}
           invalid={Boolean(errorFor(error, 'date'))}
         />
@@ -142,7 +144,7 @@ export function PlannedEditor({ id }: { id?: string }) {
           onChange={(v) => setFreq(v as typeof freq)}
           placeholder="Pick how often"
           searchPlaceholder="Search"
-          accessibilityLabel="Repeats"
+          accessibilityLabel={t('a.repeats')}
         />
       </Field>
 

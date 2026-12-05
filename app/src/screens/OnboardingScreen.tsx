@@ -29,6 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { currencyInfo, currencyPickerOrder, suggestedCurrency } from '../data/currencies';
 import { WALLET_TEMPLATES, type WalletTemplate } from '../data/walletTemplates';
 import { useApp } from '../state/AppState';
@@ -347,12 +348,13 @@ export function OnboardingScreen() {
 }
 
 function Back({ onPress }: { onPress: () => void }) {
+  const t = useT();
   const { palette: p } = useTheme();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Back"
+      accessibilityLabel={t('common.back')}
       style={s.back}
       hitSlop={10}
     >

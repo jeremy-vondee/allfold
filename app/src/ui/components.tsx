@@ -25,6 +25,7 @@ import {
 
 import { HERO_INK, HERO_NEG, HERO_POS, font, metric, tabular, type } from './theme';
 import { useTheme } from './ThemeProvider';
+import { useT } from './useT';
 import { useReducedMotion } from './a11y';
 import { useEasedFraction } from './motion';
 import { useApp } from '../state/AppState';
@@ -633,6 +634,7 @@ export function Toast() {
     that must stay. It is worded to say what happened and what to do next, since
     an empty app with no explanation reads as a bug. */
 export function WipedBanner() {
+  const t = useT();
   const { palette: p } = useTheme();
   const { wiped, dismissWiped } = useSecurity();
   if (!wiped) return null;
@@ -651,7 +653,7 @@ export function WipedBanner() {
       <Pressable
         onPress={dismissWiped}
         accessibilityRole="button"
-        accessibilityLabel="Dismiss"
+        accessibilityLabel={t('a.dismiss')}
         style={{ marginTop: 8, alignSelf: 'flex-start', paddingVertical: 4, paddingRight: 8 }}
       >
         <Text style={[s.saveTitle, { color: p.neg }]}>OK</Text>

@@ -314,7 +314,7 @@ const ACCOUNT_TYPES: readonly AccountType[] = [
   'Bank', 'Cash', 'Credit card', 'Savings', 'Investment', 'Crypto', 'Loan', 'Asset', 'Other',
 ];
 const HOLDING_KINDS: readonly HoldingKind[] = [
-  'Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill',
+  'Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Commodity', 'Fixed deposit', 'Treasury bill',
 ];
 
 const okTerm = (v: unknown): boolean => {

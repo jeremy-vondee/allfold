@@ -300,6 +300,7 @@ export function Sheet({
   header?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const t = useT();
   const { palette: p } = useTheme();
   const drag = useSheetDrag(onClose);
   const [hostHeight, setHostHeight] = useState(0);
@@ -347,7 +348,7 @@ export function Sheet({
           app's root does not reach it. */}
       <GestureHandlerRootView style={s.host}>
         <View style={s.host} onLayout={(e) => setHostHeight(e.nativeEvent.layout.height)}>
-        <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+        <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('s.close')} />
         <Animated.View
           ref={drag.surfaceRef}
           style={[
@@ -446,6 +447,7 @@ function FieldError({ message }: { message: string }) {
     where it is used. It pushes onto the stack, so the screen it was opened from
     — the add sheet, an editor — is still below it and Back returns to it. */
 export function ManageCategoriesLink() {
+  const t = useT();
   const { palette: p } = useTheme();
   const nav = useNav();
   return (
@@ -453,7 +455,7 @@ export function ManageCategoriesLink() {
       onPress={() => nav.push({ name: 'categories', id: '' })}
       hitSlop={10}
       accessibilityRole="button"
-      accessibilityLabel="Manage categories"
+      accessibilityLabel={t('a.manageCategories')}
     >
       <Text style={[s.fieldLink, { color: p.accent }]}>⚙︎</Text>
     </Pressable>
@@ -1573,6 +1575,7 @@ export function IconPicker({
   onChange: (v: string) => void;
   suggested?: readonly string[];
 }) {
+  const t = useT();
   const { palette: p } = useTheme();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -1592,7 +1595,7 @@ export function IconPicker({
       <Pressable
         onPress={() => setOpen((v) => !v)}
         accessibilityRole="button"
-        accessibilityLabel="Choose an icon"
+        accessibilityLabel={t('a.chooseIcon')}
         style={[s.pickerTrigger, { backgroundColor: p.surface2, borderColor: p.border }]}
       >
         <Text style={s.pickerValue}>{value}</Text>

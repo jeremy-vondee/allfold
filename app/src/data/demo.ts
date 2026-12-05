@@ -156,6 +156,13 @@ export const HOLDINGS: Holding[] = [
   // exists to ask for.
   { id: 'h16', accountId: 'a_stocks', kind: 'Fixed deposit', symbol: 'FD-365', name: '365 day Fixed deposit', qty: 1, avg: 5000, price: 5000, currency: 'GBP',
     term: { principal: 5000, faceValue: 5212.5, start: '2025-10-30', maturity: '2026-10-30', rate: 4.25 } },
+  // Commodities, one in each of the wallet's currencies, so the kind is in the
+  // seed rather than only in a test fixture: a metal and a barrel, neither of
+  // which is an equity (no sector), a dividend payer (none) or a pie slice (a
+  // pie is a stock mix). Gold is held in the sterling account and the oil in the
+  // dollar one, so the multi-currency conversion has a commodity to convert.
+  { id: 'h17', accountId: 'a_stocks', kind: 'Commodity', symbol: 'GOLD', name: 'Gold (per oz)', qty: 2, avg: 1490, price: 1620, currency: 'GBP', exchange: 'Commodity' },
+  { id: 'h18', accountId: 'a_us', kind: 'Commodity', symbol: 'WTI', name: 'Brent Crude Oil', qty: 10, avg: 68, price: 74, currency: 'USD', exchange: 'Commodity' },
 ];
 
 /* ---- Searchable instrument catalogue.
@@ -189,6 +196,11 @@ export const INSTRUMENTS: Instrument[] = [
   { symbol: 'BTC', name: 'Bitcoin', kind: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
   { symbol: 'ETH', name: 'Ethereum', kind: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
   { symbol: 'SOL', name: 'Solana', kind: 'Crypto', currency: 'GBP', exchange: 'Crypto', sector: 'Crypto' },
+  // No sector: a commodity has no industry, and its "sector" would only restate
+  // its kind — the same rule that keeps Crypto out of the sector view.
+  { symbol: 'GOLD', name: 'Gold (spot, per oz)', kind: 'Commodity', currency: 'USD', exchange: 'Commodity' },
+  { symbol: 'WTI', name: 'WTI Crude Oil', kind: 'Commodity', currency: 'USD', exchange: 'Commodity' },
+  { symbol: 'SILVER', name: 'Silver (spot, per oz)', kind: 'Commodity', currency: 'USD', exchange: 'Commodity' },
 ];
 
 /* The full category catalogue, so the demo opens on the same labels a fresh
@@ -364,6 +376,8 @@ export const TRADES: Trade[] = [
   // The USD leg's opening buy. Booked in the USD account, so it converts nothing:
   // the instrument is priced in dollars and the cash moves in dollars.
   { id: 'tr13', holdingId: 'h13', date: '2025-11-26', side: 'Buy', qty: 3, price: 480.0, currency: 'USD', fee: 1, fxRate: 1, cash: -1441, note: 'Opening position' },
+  { id: 'tr14', holdingId: 'h17', date: '2025-12-08', side: 'Buy', qty: 2, price: 1490, currency: 'GBP', fee: 0, fxRate: 1, cash: -2980, note: 'Opening position' },
+  { id: 'tr15', holdingId: 'h18', date: '2026-02-11', side: 'Buy', qty: 10, price: 68, currency: 'USD', fee: 0, fxRate: 1, cash: -680, note: 'Opening position' },
 ];
 
 /* ---- The interest the demo has already posted.

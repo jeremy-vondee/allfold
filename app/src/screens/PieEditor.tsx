@@ -24,6 +24,7 @@ import { Pressable, View } from 'react-native';
 
 import { font, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Button, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
 import { Avatar, Divider } from '../ui/components';
 import { errorFor } from '../logic/fieldError';
@@ -48,6 +49,7 @@ export function PieEditor({ id }: { id?: string }) {
 /* ---------------- create ---------------- */
 
 function CreatePie({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -155,7 +157,7 @@ function CreatePie({ onClose }: { onClose: () => void }) {
           onChange={setCurrency}
           placeholder="Pick a currency"
           searchPlaceholder="Search currencies"
-          accessibilityLabel="Pie currency"
+          accessibilityLabel={t('a.pieCurrency')}
         />
         <Text style={{ color: p.text2, fontSize: type.label, marginTop: 6 }}>
           {`A pie is an investment wallet, so it holds ${currency} accounts. The instruments inside may be in other currencies and are converted for the weights.`}

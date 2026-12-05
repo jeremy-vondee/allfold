@@ -114,7 +114,7 @@ export function WalletsScreen() {
             <Pressable
               onPress={app.startEmpty}
               accessibilityRole="button"
-              accessibilityLabel="Start fresh with an empty app"
+              accessibilityLabel={t('a.startFresh')}
               style={[s.demoBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
             >
               <Text style={[s.demoBtnText, { color: p.accentInk }]}>{t('w.startFresh')}</Text>
@@ -122,7 +122,7 @@ export function WalletsScreen() {
             <Pressable
               onPress={app.dismissDemo}
               accessibilityRole="button"
-              accessibilityLabel="Dismiss sample data notice"
+              accessibilityLabel={t('a.dismissNotice')}
               style={[s.demoBtn, { backgroundColor: 'transparent', borderColor: p.border }]}
             >
               <Text style={[s.demoBtnText, { color: p.text }]}>{t('w.keepIt')}</Text>
@@ -151,7 +151,7 @@ export function WalletsScreen() {
             <Pressable
               onPress={() => nav.push({ name: 'add', id: 'first' })}
               accessibilityRole="button"
-              accessibilityLabel="Log your first transaction"
+              accessibilityLabel={t('x.logFirst')}
               style={[s.firstBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
             >
               <Text style={[s.firstBtnText, { color: p.accentInk }]}>{t('w.logIt')}</Text>
@@ -159,7 +159,7 @@ export function WalletsScreen() {
             <Pressable
               onPress={app.dismissFirstEntry}
               accessibilityRole="button"
-              accessibilityLabel="Not now"
+              accessibilityLabel={t('a.notNow')}
               style={[s.firstBtn, { backgroundColor: 'transparent', borderColor: p.border }]}
             >
               <Text style={[s.firstBtnText, { color: p.text }]}>{t('w.notNow')}</Text>
@@ -182,7 +182,7 @@ export function WalletsScreen() {
             <Pressable
               onPress={() => nav.setTab('settings')}
               accessibilityRole="button"
-              accessibilityLabel="Set up the Google Drive backup"
+              accessibilityLabel={t('a.setupDrive')}
               style={[s.firstBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
             >
               <Text style={[s.firstBtnText, { color: p.accentInk }]}>{t('w.setItUp')}</Text>
@@ -190,7 +190,7 @@ export function WalletsScreen() {
             <Pressable
               onPress={app.dismissSignInNudge}
               accessibilityRole="button"
-              accessibilityLabel="Not now"
+              accessibilityLabel={t('a.notNow')}
               style={[s.firstBtn, { backgroundColor: 'transparent', borderColor: p.border }]}
             >
               <Text style={[s.firstBtnText, { color: p.text }]}>Not now</Text>

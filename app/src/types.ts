@@ -81,6 +81,7 @@ export type HoldingKind =
   | 'Fund'
   | 'Money market'
   | 'Crypto'
+  | 'Commodity'
   | 'Fixed deposit'
   | 'Treasury bill';
 

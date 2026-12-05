@@ -22,6 +22,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, HERO_INK, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, HeroRow, Progress, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button, DateField, Field, Notice, Sheet, TextField } from '../ui/forms';
@@ -34,6 +35,7 @@ import { goalContributionsOf, goalsOf, ymd } from '../logic/finance';
 import { Text } from '../ui/Text';
 
 export function GoalScreen({ id }: { id: string }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -64,7 +66,7 @@ export function GoalScreen({ id }: { id: string }) {
             onPress={() => nav.push({ name: 'editGoal', id: goal.id })}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel="Edit goal"
+            accessibilityLabel={t('a.editGoal')}
           >
             <Icon name="pencil" size={19} color={HERO_INK} />
           </Pressable>
@@ -155,6 +157,7 @@ export function GoalScreen({ id }: { id: string }) {
     the shared editors: it is one amount and one date, and it belongs to the goal
     it is opened from. */
 function ContributionSheet({ goalId, currency, onClose }: { goalId: string; currency: string; onClose: () => void }) {
+  const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
   const [amount, setAmount] = useState('');
@@ -183,7 +186,7 @@ function ContributionSheet({ goalId, currency, onClose }: { goalId: string; curr
         <TextField value={amount} onChangeText={setAmount} money={currency} placeholder="0.00" autoFocus />
       </Field>
       <Field label="Date">
-        <DateField value={date} onChange={setDate} accessibilityLabel="Top-up date" />
+        <DateField value={date} onChange={setDate} accessibilityLabel={t('a.topUpDate')} />
       </Field>
       <Text style={[s.sheetHint, { color: p.text2 }]}>
         Each top-up is a record of its own. The goal’s saved total is their sum, so it

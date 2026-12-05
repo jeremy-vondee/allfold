@@ -292,7 +292,7 @@ function TransactionForm({
           }}
           placeholder={t('s.pickCurrency')}
           searchPlaceholder={t('q.searchCurrencies')}
-          accessibilityLabel="Currency"
+          accessibilityLabel={t('e.currency')}
         />
       </Field>
 
@@ -303,7 +303,7 @@ function TransactionForm({
           onChange={(v) => setAccountId(v)}
           placeholder={t('s.pickAccount')}
           searchPlaceholder={t('q.searchAccounts')}
-          accessibilityLabel="Account"
+          accessibilityLabel={t('e.account')}
         />
         {accounts.length === 0 ? (
           <>
@@ -575,7 +575,7 @@ function TransferForm({
             }}
             placeholder={t('s.pickAccount')}
             searchPlaceholder={t('q.searchAccounts')}
-            accessibilityLabel="From account"
+            accessibilityLabel={t('a.fromAccount')}
           />
         )}
       </Field>
@@ -590,7 +590,7 @@ function TransferForm({
           onChange={(c) => chooseDestCurrency(c)}
           placeholder={t('s.pickCurrency')}
           searchPlaceholder={t('q.searchCurrencies')}
-          accessibilityLabel="To currency"
+          accessibilityLabel={t('a.destCurrency')}
         />
       </Field>
 
@@ -608,7 +608,7 @@ function TransferForm({
             }}
             placeholder={t('s.pickWallet')}
             searchPlaceholder={t('q.searchWallets')}
-            accessibilityLabel="To wallet"
+            accessibilityLabel={t('a.destWallet')}
           />
         </Field>
       ) : null}
@@ -632,7 +632,7 @@ function TransferForm({
             }}
             placeholder={t('s.pickAccount')}
             searchPlaceholder={t('q.searchAccounts')}
-            accessibilityLabel="To account"
+            accessibilityLabel={t('a.destAccount')}
           />
         )}
       </Field>
@@ -775,7 +775,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
         onChange={setKind}
         placeholder={t('s.chooseInvestment')}
         searchPlaceholder={t('q.searchInvestments')}
-        accessibilityLabel="Choose investment"
+        accessibilityLabel={t('s.chooseInvestment')}
       />
 
       {term ? (

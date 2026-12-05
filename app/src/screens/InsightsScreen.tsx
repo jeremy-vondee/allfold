@@ -484,7 +484,7 @@ export function InsightsScreen() {
               onChange={(v) => setInsightCurrency(v ? (v as CurrencyCode) : null)}
               placeholder={t('in.allCurrencies')}
               searchPlaceholder="Search currencies"
-              accessibilityLabel="Insight currency"
+              accessibilityLabel={t('a.insightCurrency')}
             />
           </View>
           <View style={s.filterCell}>
@@ -496,7 +496,7 @@ export function InsightsScreen() {
               value={period}
               onChange={(v) => setPeriod(v as PeriodName | 'Custom')}
               placeholder={t('in.thisMonth')}
-              accessibilityLabel="Period"
+              accessibilityLabel={t('a.period')}
             />
           </View>
         </View>
@@ -513,7 +513,7 @@ export function InsightsScreen() {
                 onChange={(v) => setScope(v as Scope)}
                 placeholder={t('in.allWallets')}
                 searchPlaceholder="Search wallets"
-                accessibilityLabel="Which wallet"
+                accessibilityLabel={t('a.whichWallet')}
               />
             </View>
           </View>
@@ -540,7 +540,7 @@ export function InsightsScreen() {
                 value={customUnit}
                 onChange={(v) => setCustomUnit(v as CustomUnit)}
                 placeholder={t('in.weeks')}
-                accessibilityLabel="Custom window unit"
+                accessibilityLabel={t('a.customUnit')}
               />
             </View>
           </View>
@@ -906,7 +906,7 @@ const SummaryPage = React.memo(function SummaryPage({
           value={compare}
           onChange={(v) => setCompare(v as CompareMode)}
           placeholder={t('in.previousPeriod')}
-          accessibilityLabel="Compare with"
+          accessibilityLabel={t('a.compareWith')}
         />
       </View>
       {compare === 'Past date' ? (
@@ -916,7 +916,7 @@ const SummaryPage = React.memo(function SummaryPage({
               value={pastDate}
               onChange={setPastDate}
               placeholder={t('in.pastDate')}
-              accessibilityLabel="Past date"
+              accessibilityLabel={t('c.pastDate')}
               maxDate={today}
             />
           </Field>
@@ -1085,7 +1085,7 @@ const CashflowPage = React.memo(function CashflowPage({
             value={trendStyle}
             onChange={(v) => setTrendStyle(v as TrendStyle)}
             placeholder={t('in.curve')}
-            accessibilityLabel="Trend style"
+            accessibilityLabel={t('a.trendStyle')}
           />
         </View>
         <TrendChart data={trend} compare={trendCompare} style={trendStyle} />

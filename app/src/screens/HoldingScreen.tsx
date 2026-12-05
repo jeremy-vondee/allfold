@@ -701,6 +701,7 @@ const CUSTOM = -1;
     one thing a maturity screen can get wrong in a way that silently misreports
     a year's earnings. */
 function MaturityCard({ holding }: { holding: Holding }) {
+  const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
   const term = holding.term!;
@@ -788,7 +789,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
             }}
             maxDate={today}
             minDate={term.maturity}
-            accessibilityLabel="The day the term was redeemed or rolled over"
+            accessibilityLabel={t('a.redeemDate')}
             compact
           />
           {ask === 'roll' ? (
@@ -846,7 +847,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
                        dividend card and `GoalEditor`, rather than a fresh clock
                        read. */
                     maxYear={app.data.today.getFullYear() + 30}
-                    accessibilityLabel="The new term's maturity date"
+                    accessibilityLabel={t('a.newMaturity')}
                     invalid={!customMaturity}
                     compact
                   />
@@ -904,6 +905,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
     lives. The reminder is per event — a lead time on this card's own picker, not
     the global `settings.notifyLead` the planned payments share. */
 function DividendCard({ holding }: { holding: Holding }) {
+  const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
   const { data } = app;
@@ -978,7 +980,7 @@ function DividendCard({ holding }: { holding: Holding }) {
           value={holding.dividendPayDate ?? ''}
           onChange={(v) => app.updateHolding(holding.id, { dividendPayDate: v })}
           placeholder="Add payment date"
-          accessibilityLabel="Dividend payment date"
+          accessibilityLabel={t('a.dividendDate')}
         />
       </View>
 
@@ -990,7 +992,7 @@ function DividendCard({ holding }: { holding: Holding }) {
         <Toggle
           on={on}
           onPress={() => setReminder(on ? null : { exDate: next.exDate, lead })}
-          accessibilityLabel="Remind me about this dividend"
+          accessibilityLabel={t('a.dividendRemind')}
         />
       </View>
       {on ? (
@@ -1001,7 +1003,7 @@ function DividendCard({ holding }: { holding: Holding }) {
             onChange={(v) => setReminder({ exDate: next.exDate, lead: v as LeadTime })}
             placeholder="How early to remind you"
             searchPlaceholder="Search lead times"
-            accessibilityLabel="How early to remind you about this dividend"
+            accessibilityLabel={t('a.dividendLead')}
           />
         </View>
       ) : null}

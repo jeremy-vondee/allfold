@@ -11,6 +11,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import {
   Avatar, CappedList, Card, Hero, HeroAmount, HeroLabel, MaybeHidden, Row, SectionHead, Toggle,
 } from '../ui/components';
@@ -31,6 +32,7 @@ const INVEST_KIND_COLORS: Record<string, string> = {
 };
 
 export function WalletScreen({ id }: { id: string }) {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -197,7 +199,7 @@ export function WalletScreen({ id }: { id: string }) {
             avatar={<Avatar label="⚖️" />}
             title="Open as a pie"
             subtitle="Target mix, drift and the moves to get back on target"
-            accessibilityLabel="Open as a pie"
+            accessibilityLabel={t('a.openAsPie')}
             right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
           />
         ) : null}

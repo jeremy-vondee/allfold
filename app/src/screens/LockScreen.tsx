@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Text, TextInput } from '../ui/Text';
 import { Card } from '../ui/components';
 import { Button } from '../ui/forms';
@@ -20,6 +21,7 @@ import { MIN_PASSPHRASE_LENGTH } from '../logic/vault';
 import { useSecurity } from '../state/Security';
 
 export function LockScreen() {
+  const t = useT();
   const { palette: p } = useTheme();
   const { unlock, error, busy, failures, wipeEnabled } = useSecurity();
   const [passphrase, setPassphrase] = useState('');
@@ -57,7 +59,7 @@ export function LockScreen() {
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
-            accessibilityLabel="Passphrase"
+            accessibilityLabel={t('a.passphrase')}
             onSubmitEditing={submit}
             style={{
               borderWidth: 1,

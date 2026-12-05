@@ -32,6 +32,7 @@ export const KIND_LABELS: Record<HoldingKind, string> = {
   Fund: 'Mutual fund',
   'Money market': 'Money market',
   Crypto: 'Crypto',
+  Commodity: 'Commodity',
   'Fixed deposit': 'Fixed deposit',
   'Treasury bill': 'Treasury bill',
 };
@@ -90,7 +91,7 @@ export function paysDividends(kind: HoldingKind): boolean {
 /** The quoted kinds, in the order the picker lists them. What a trade form
     offers, since a trade is a unit-price buy or sell. */
 export const QUOTED_KINDS: readonly HoldingKind[] = [
-  'Stock', 'ETF', 'Fund', 'Money market', 'Crypto',
+  'Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Commodity',
 ];
 
 /** The field groups the hand-entry form shows for a kind. */

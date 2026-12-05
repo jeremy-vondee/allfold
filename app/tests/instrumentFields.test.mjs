@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 
 import { DIVIDEND_KINDS, QUOTED_KINDS, SECTOR_KINDS, hasSector, hasSymbol, holdingLabel, holdingSubtitle, instrumentFields, isQuotedKind, kindTitleCase, paysDividends, unitNoun } from '../src/logic/instrumentFields.ts';
 
-const KINDS = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Fixed deposit', 'Treasury bill'];
+const KINDS = ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Commodity', 'Fixed deposit', 'Treasury bill'];
 
 test('a fixed-term investment is named and its terms typed, not tickered', () => {
   for (const kind of ['Fixed deposit', 'Treasury bill']) {
@@ -47,7 +47,7 @@ test('a mutual fund is named, not tickered — no Symbol field', () => {
   // asked for. The complement — every other quoted kind keeps its ticker.
   assert.equal(instrumentFields('Fund').symbol, false, 'a mutual fund has no Symbol field');
   assert.equal(hasSymbol('Fund'), false);
-  for (const kind of ['Stock', 'ETF', 'Money market', 'Crypto']) {
+  for (const kind of ['Stock', 'ETF', 'Money market', 'Crypto', 'Commodity']) {
     assert.equal(instrumentFields(kind).symbol, true, `${kind} still has a ticker`);
     assert.equal(hasSymbol(kind), true);
   }
@@ -86,13 +86,29 @@ test('a mutual fund is entered by amount alone, with no unit fields', () => {
 
   // Every other quoted kind keeps its unit fields: a share, an ETF, a
   // money-market line and a coin are all bought and sold by the unit.
-  for (const kind of ['Stock', 'ETF', 'Money market', 'Crypto']) {
+  for (const kind of ['Stock', 'ETF', 'Money market', 'Crypto', 'Commodity']) {
     assert.equal(instrumentFields(kind).units, true, `${kind} is sized by the unit`);
   }
   // A term kind has neither the unit fields nor the sizing group at all.
   for (const kind of ['Fixed deposit', 'Treasury bill']) {
     assert.equal(instrumentFields(kind).units, false, `${kind} has no unit fields`);
   }
+});
+
+test('a commodity is a quoted, unit-priced position with no sector and no dividend', () => {
+  // Gold and oil are bought by the unit and tickered, like a coin — but unlike a
+  // coin they are neither a pie slice (a pie is a stock mix) nor a dividend
+  // payer, and like a coin they have no industry to be filed under.
+  const f = instrumentFields('Commodity');
+  assert.equal(f.symbol, true, 'a commodity has a ticker');
+  assert.equal(f.units, true, 'and is sized by the unit');
+  assert.equal(f.position, true);
+  assert.equal(f.sector, false, 'a commodity has no industry sector');
+  assert.equal(f.income, false, 'and no stated rate');
+  assert.equal(f.terms, false);
+  assert.equal(paysDividends('Commodity'), false);
+  assert.equal(isQuotedKind('Commodity'), true, 'so a trade can be recorded against it');
+  assert.equal(unitNoun('Commodity'), 'Units');
 });
 
 test('only an equity is filed under an industry sector', () => {
@@ -135,7 +151,7 @@ test('a title names the kind, keeping an acronym upper-case', () => {
 });
 
 test('a trade is a unit-price buy or sell, so only quoted kinds are offered', () => {
-  assert.deepEqual([...QUOTED_KINDS], ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto']);
+  assert.deepEqual([...QUOTED_KINDS], ['Stock', 'ETF', 'Fund', 'Money market', 'Crypto', 'Commodity']);
   for (const kind of KINDS) {
     assert.equal(isQuotedKind(kind), !['Fixed deposit', 'Treasury bill'].includes(kind), kind);
   }
