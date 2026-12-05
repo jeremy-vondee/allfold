@@ -262,16 +262,14 @@ test('a length that is not one of the chips reads as a day count', () => {
   assert.equal(rolloverChoiceLabel(0), '1 day', 'a length is never zero days');
 });
 
-test('a term the length of a fixed chip does not get a second chip for itself', () => {
-  // The bug: a 365-day deposit offered "Same (1 year)" *and* "1 year" — two
-  // chips, one meaning. The term's own length leads the row only when it is not
-  // already there.
-  assert.deepEqual(rolloverChoices(365), [91, 182, 365]);
-  assert.deepEqual(rolloverChoices(91), [91, 182, 365]);
-  // An unusual length keeps its own chip, so "renew for the same span" is still
-  // reachable.
-  assert.deepEqual(rolloverChoices(45), [45, 91, 182, 365]);
-  assert.equal(new Set(rolloverChoices(45)).size, rolloverChoices(45).length, 'no duplicates');
+test('a rollover offers the same three lengths on every term', () => {
+  // A term's own length used to lead the row as a chip of its own, so a 273-day
+  // deposit read "273 days · 91 days · 182 days · 365 days" and the odd one out
+  // looked like a mistake. The row is fixed now; an unusual length is still the
+  // *default* (the screen says "this term's length" in the summary), just not a
+  // chip.
+  assert.deepEqual(rolloverChoices(), [91, 182, 365]);
+  assert.equal(new Set(rolloverChoices()).size, rolloverChoices().length, 'no duplicates');
 });
 
 /* ----------------------------------------------------------- term chains ---- */

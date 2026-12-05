@@ -799,8 +799,8 @@ function MaturityCard({ holding }: { holding: Holding }) {
             </>
           ) : null}
           {ask === 'roll' ? (
-            <>
-              <Text style={[s.label, { color: p.text3 }]}>WHAT ROLLS OVER</Text>
+            <View style={s.rolloverBody}>
+              <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>WHAT ROLLS OVER</Text>
               <Choice
                 options={[
                   { value: 'principal+interest', label: 'Everything' },
@@ -810,23 +810,25 @@ function MaturityCard({ holding }: { holding: Holding }) {
                 value={basis}
                 onChange={setBasis}
               />
-              {/* The chip names what rolls; this line says where the other half
-                  goes, because "Interest only" on its own does not tell a saver
-                  that their own money is coming back to the account. */}
-              <Text style={[s.pctline, { color: p.text3 }]}>
-                {basis === 'principal+interest'
-                  ? 'The whole balance renews, and the new term earns on all of it.'
-                  : basis === 'principal'
+              {/* Only the two part-renewals need a line: the chip names what
+                  rolls, and "Interest only" on its own does not tell a saver
+                  that their own money is coming back to the account.
+                  "Everything" rolls the whole balance, which the chip already
+                  says, so it gets no sentence under it. */}
+              {basis === 'principal+interest' ? null : (
+                <Text style={[s.pctline, s.tightLine, { color: p.text3 }]}>
+                  {basis === 'principal'
                     ? `The interest — ${figure(split.interest, holding.currency, ROW_ROOM)} — is paid to your account.`
                     : `Your ${figure(split.principal, holding.currency, ROW_ROOM)} comes back to your account, and only the interest renews.`}
-              </Text>
-              <Text style={[s.label, { color: p.text3 }]}>THE NEW TERM</Text>
+                </Text>
+              )}
+              <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>THE NEW TERM</Text>
               {/* "Same as this term" is a real chip, not the absence of a
                   choice: the ordinary renewal is a decision, and a row with
                   nothing selected read as a field the user had not reached. */}
               <Choice
                 options={[
-                  ...rolloverChoices(oldLength).map((d) => ({ value: String(d), label: rolloverChoiceLabel(d) })),
+                  ...rolloverChoices().map((d) => ({ value: String(d), label: rolloverChoiceLabel(d) })),
                   { value: 'custom', label: 'Another date' },
                 ]}
                 value={days === null ? String(oldLength) : days === CUSTOM ? 'custom' : String(days)}
@@ -835,10 +837,10 @@ function MaturityCard({ holding }: { holding: Holding }) {
                   setDays(v === 'custom' ? CUSTOM : Number(v));
                 }}
               />
-              <Text style={[s.pctline, { color: p.text3 }]}>
+              <Text style={[s.pctline, s.tightLine, { color: p.text3 }]}>
                 {days === CUSTOM
                   ? 'Pick the day the new term matures.'
-                  : `Renews for ${rolloverChoiceLabel(days ?? oldLength)}, from ${start} to ${addDaysIso(start, days ?? oldLength)}.`}
+                  : `Renews for ${rolloverChoiceLabel(days ?? oldLength)}${days === null && !rolloverChoices().includes(oldLength) ? " (this term's length)" : ''}, from ${start} to ${addDaysIso(start, days ?? oldLength)}.`}
               </Text>
               {days === CUSTOM ? (
                 <>
@@ -858,24 +860,24 @@ function MaturityCard({ holding }: { holding: Holding }) {
                     compact
                   />
                   {!customMaturity ? (
-                    <Text style={[s.pctline, { color: p.neg }]}>
+                    <Text style={[s.pctline, s.tightLine, { color: p.neg }]}>
                       Pick the day the new term matures.
                     </Text>
                   ) : null}
                 </>
               ) : null}
-              <Text style={[s.label, { color: p.text3 }]}>THE NEW RATE</Text>
+              <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>THE NEW RATE</Text>
               <TextField
                 value={rate}
                 onChangeText={setRate}
                 keyboardType="decimal-pad"
                 placeholder={`${(termRate(term) ?? 0).toFixed(2)} — keep the old rate`}
               />
-              <Text style={[s.pctline, { color: p.text3 }]}>
+              <Text style={[s.pctline, s.tightLine, { color: p.text3 }]}>
                 Leave it blank to renew at {(termRate(term) ?? 0).toFixed(2)}%. A new rate applies
                 to the new term only — what this one earned stays as it is.
               </Text>
-            </>
+            </View>
           ) : null}
           {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}
           <View style={s.confirmActions}>
@@ -1054,6 +1056,16 @@ const s = StyleSheet.create({
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
   pctline: { fontSize: type.small, fontFamily: font.bold, marginTop: 5 },
+  /* The roll-over form stacks four labelled blocks — what rolls, the new term,
+     its rate — and each block is a label, a control and a line of help. The gap
+     is the space *between* blocks; `tightLine` pulls a help line back up under
+     the control it explains, so the rhythm reads as blocks rather than as a list
+     of eight equal rows. */
+  rolloverBody: { gap: 18, marginTop: 14 },
+  /* A label sits 18 - 8 = 10px above its control, a help line 10px below it, and
+     a block 18px below the last line of the block before. */
+  blockLabel: { marginBottom: -8 },
+  tightLine: { marginTop: -8 },
   indicator: { fontSize: type.tiny, marginTop: 4 },
   bar: { height: 8, borderRadius: 99, overflow: 'hidden' },
   barFill: { height: 8, borderRadius: 99 },

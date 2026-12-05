@@ -2524,6 +2524,17 @@ Consequences built to:
   way out reads as the way out rather than as a second destructive action. It is
   also sized to its own label (`paddingHorizontal`) while the action beside it
   takes `flex: 1` — the cancel should never be the wider of the two.
+- **The centre band's position is arithmetic on `WHEEL_LABEL_H`, so the label's
+  height must be that constant.** The band's `top` is `floor(rows/2)*rowH +
+  WHEEL_LABEL_H - BAND_AIR`, and the label's height used to be left to the text —
+  a line box that rounds up, a different face, a translated word. Measured: band
+  22..54 against a row at 28..56, so the band sat 4px high and the bottom of the
+  row *above* showed inside the highlight, which read as the highlight marking the
+  wrong date. `s.wheelLabel` pins `height` and `lineHeight` to the constant, so the
+  band's centre lands on the row's centre (offset 0). `BAND_AIR` is 2, not 6: at 6
+  it was a fifth of a 28px compact row of neighbouring digits. The compact wheel
+  also turns at 2px per pixel of finger (`COMPACT_DRAG`), not 3 — 3 overshot the
+  row the finger aimed at.
 - **A date wheel inside a card takes `compact`, and every row measurement must
   come from that one number.** The maturity card is several blocks down a
   holding screen, so a full-height wheel there pushed the buttons that act on the
@@ -3117,13 +3128,17 @@ guard the closed holding and the cash it became would both count, and net worth
 would gain the face value out of nothing. Four tests fail if the guard is
 removed; do not "fix" a total by reading `data.holdings` directly.
 
-**The successor starts the day the user records the rollover, not the old
-maturity.** When the user acts at maturity the two are the same day. When they
-act weeks later the app cannot know whether the bank auto-renewed the deposit or
-the cash sat idle, and starting the term at the old maturity would credit
-interest for a span it has no evidence of. Starting at the rollover day also
-makes the invariant exact: at the moment of a rollover the new term is worth its
-principal, so net worth does not move.
+**The successor starts on the old term's maturity, and the user picks only its
+end.** A rollover used to start on a date the user chose ("the day it happened"),
+which put two date pickers on one term — a start and an end — with nothing on
+screen saying which was which. The day the old term matured is the day the money
+was free to renew and the only start the app has evidence for, so it is fixed and
+the form asks one question: the new term's maturity (a 91/182/365 chip, or
+Another date). The date picker that remains belongs to the cash-out path alone,
+where the day the money came back is a real fact, and is labelled "THE DAY THE
+MONEY CAME BACK". Consequence to keep in mind: a user who acts weeks after
+maturity now has the new term credited from the maturity date — the app assumes
+the money renewed on time rather than sitting idle.
 
 **A term with posting on has already paid some of its interest, so its value is
 net of that.** `autoPost` credits the interest to cash as it accrues. The term
@@ -3148,13 +3163,15 @@ books a year's interest in the month the user got round to it.
 the month and clamps 29 February to the 28th, so a 1 March deposit rolls to
 1 March and a leap-day deposit does not drift.
 
-**A rollover chip is a day count, and the term's own length is not repeated.**
+**A rollover chip is a day count, and the row is the same three on every term.**
 The lengths are days because the interest is worked out in days, so a chip that
 said "1 year" would name a different figure from the 365 the money is calculated
-on — and beside a 365-day term it read as a second product. `rolloverChoices`
-leads with the term's own length only when it is not already one of the fixed
-choices, so a 365-day deposit offers 91/182/365 once each rather than "Same
-(1 year)" plus "1 year".
+on. `rolloverChoices()` returns 91/182/365 and nothing else: a term of an unusual
+length (273 days) used to lead the row with a chip of its own, and the odd one out
+read as a mistake beside the rest. Such a term still *defaults* to its own
+length — the summary line says "Renews for 273 days (this term's length), from …
+to …" — so renewing for the same span is the do-nothing case rather than a chip,
+and no chip is highlighted until the user picks one.
 
 **Three bases, because a saver may want the gain and not the deposit.**
 `RolloverBasis` is `principal+interest` (all of it compounds), `principal` (the

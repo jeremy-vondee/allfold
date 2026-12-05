@@ -165,18 +165,16 @@ export function rolloverChoiceLabel(days: number): string {
   return `${n} ${n === 1 ? 'day' : 'days'}`;
 }
 
-/** The lengths a rollover offers for a term that is `oldLength` days long.
+/** The lengths a rollover offers: the three fixed ones, and nothing else.
 
-    The term's own length leads the row, because renewing for the same span is
-    the ordinary case — and it appears only when it is not already one of the
-    fixed choices. That dedupe is the point: a 365-day deposit used to show
-    "Same (1 year)" and "1 year" as two chips that meant one thing. A term of an
-    unusual length (45 days) keeps its own chip, so the row can hold more than
-    four — the four the user asked for are the ordinary case, not a cap. */
-export function rolloverChoices(oldLength: number): number[] {
-  const own = Math.max(1, Math.round(oldLength));
-  const fixed = ROLLOVER_CHOICES as readonly number[];
-  return fixed.includes(own) ? [...fixed] : [own, ...fixed];
+    A term of an unusual length (273 days) used to lead the row with a chip of
+    its own, so the row read "273 days · 91 days · 182 days · 365 days" and the
+    odd one looked like a mistake beside the rest. The row is now the same three
+    choices on every term. A term whose length is not among them still *defaults*
+    to its own length — the screen says so in the summary line — so renewing for
+    the same span stays the do-nothing case rather than a chip. */
+export function rolloverChoices(): number[] {
+  return [...ROLLOVER_CHOICES];
 }
 
 /** The term a rollover creates: same length, starting the day after the old one
