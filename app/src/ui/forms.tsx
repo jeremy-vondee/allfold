@@ -1010,16 +1010,28 @@ export function DateField({
   /* The three columns' items, kept identical between renders. A fresh array per
      render reaches `Wheel` as a new prop, which rebuilds the drum's row list and
      defeats the row memo — cheap on a desktop, felt on a phone. */
-  const dayItems = React.useMemo(
-    () => wheelDays(year, month).map((d) => ({ value: d, text: String(d) })),
-    [year, month],
-  );
-
   /** Whether a day can be committed: it must exist in the month *and* fall
-      inside `minDate`/`maxDate`. The column still shows every day the month
-      holds, so the neighbours give the wheel context, but an out-of-span row is
-      drawn dim and a tap or a settle on it commits nothing. */
+      inside `minDate`/`maxDate`. */
   const dayAllowed = (d: number) => wheelDateAllowed(year, month, d, minDate, maxDate);
+
+  /* The day column holds only the days the span allows.
+
+     It used to hold every day of the month, with the out-of-span ones drawn dim
+     and refused — "context", on the reasoning that a wheel should show its
+     neighbours. On a picker bounded to a few weeks that is most of the column,
+     and a drum that turns through rows which cannot be chosen and then snaps
+     back to the nearest one that can is not showing context, it is failing to
+     move: on the maturity card, two of October's thirty-one days are choosable,
+     so a four-row drag travelled and then jumped back three. Filtering the
+     column makes every row choosable, so the drum stops where the finger left
+     it — which is what snapping is supposed to do. An unbounded picker is
+     unaffected: every day passes the filter. */
+  const dayItems = React.useMemo(
+    () => wheelDays(year, month)
+      .filter((d) => wheelDateAllowed(year, month, d, minDate, maxDate))
+      .map((d) => ({ value: d, text: String(d) })),
+    [year, month, minDate, maxDate],
+  );
 
   /** A month is choosable only if it holds a day inside the span. On a picker
       bounded to one month — a rollover day between a term's maturity and today —
@@ -1155,8 +1167,17 @@ export function DateField({
 }
 
 /** How many rows beyond the visible drum are kept mounted, so a drag never
-    uncovers a row that has not been built yet. */
+    uncovers a row that has not been built yet.
+
+    Ten, not three: moving the window re-renders the drum, and at three a drag of
+    more than a few rows did that mid-gesture — a React commit inside a drag is
+    exactly the jitter a finger feels. Ten covers a whole flick, so the window
+    only moves when the drum is at rest. The rows are cheap (a `Text` each); a
+    re-render during the gesture is not. */
 const WHEEL_WINDOW_PAD = 3;
+/** The window while a finger is down: wide enough that a flick never uncovers a
+    row that was not built, because the window cannot be moved mid-gesture. */
+const WHEEL_DRAG_PAD = 8;
 
 /** One wheel: a column of numbers that reports the row resting under the centre
     line.
@@ -1342,6 +1363,10 @@ function Wheel<T extends number>({
     const settle = () => {
       resting.current = centre * h;
       scroll.setValue(centre * h);
+      pad.current = WHEEL_WINDOW_PAD;
+      const next = windowFor(Math.round((centre * h) / h), WHEEL_WINDOW_PAD);
+      winRef.current = next;
+      setWin(next);
       follow(centre * h);
     };
     resting.current = target;
@@ -1354,7 +1379,7 @@ function Wheel<T extends number>({
       // being played in slow motion — the finger had gone and the column was
       // still travelling. 30 / 500 settles in roughly a sixth of a second, which
       // is what a picker feels like when it is following the thumb.
-      Animated.spring(scroll, { toValue: target, useNativeDriver: true, friction: 30, tension: 500 }).start(
+      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 30, tension: 500 }).start(
         ({ finished }) => {
           if (finished) settle();
         },
@@ -1385,14 +1410,20 @@ function Wheel<T extends number>({
      keyed exactly as before. The window follows the scroll, re-computed only
      when the drum has moved a few rows past its edge — a handful of state
      updates across a whole drag, not one per frame. */
-  const windowFor = (centre: number) => wheelWindow(centre, looped.length, half, WHEEL_WINDOW_PAD);
-  const [win, setWin] = useState(() => windowFor(index));
+  const windowFor = (centre: number, pad: number) => wheelWindow(centre, looped.length, half, pad);
+  const [win, setWin] = useState(() => windowFor(index, WHEEL_WINDOW_PAD));
+  /* How far past the drum the window reaches. Small at rest, wide for the length
+     of a drag: a window that moves mid-gesture re-renders the drum under the
+     finger, and that commit is the jitter. So the window is set once when the
+     finger goes down — wide enough to cover any flick — and shrunk back when the
+     drum settles. Two renders per gesture, none inside it. */
+  const pad = useRef(WHEEL_WINDOW_PAD);
   const winRef = useRef(win);
   winRef.current = win;
   // A new value from outside (a month turn shortening the day column, a field
   // reopened on another date) moves the drum: the window goes with it.
   React.useEffect(() => {
-    const next = windowFor(index);
+    const next = windowFor(index, pad.current);
     winRef.current = next;
     setWin(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1409,10 +1440,12 @@ function Wheel<T extends number>({
       on the UI thread. */
   const follow = (y: number) => {
     liveY.current = y;
+    // Never while a finger is down: that re-render is the jitter.
+    if (drag.current) return;
     const centre = Math.round(y / rowH);
     const w = winRef.current;
     if (centre < w.first + 2 || centre > w.last - 2) {
-      const next = windowFor(centre);
+      const next = windowFor(centre, pad.current);
       winRef.current = next;
       setWin(next);
     }
@@ -1434,6 +1467,11 @@ function Wheel<T extends number>({
     drag.current = { startY: pageY, from: liveY.current };
     scroll.stopAnimation();
     nestedTouch = true;
+    // A window wide enough for any flick, set before the finger moves.
+    pad.current = WHEEL_DRAG_PAD;
+    const next = windowFor(Math.round(liveY.current / rowH), pad.current);
+    winRef.current = next;
+    setWin(next);
   };
   const moveDrag = (pageY: number) => {
     lastY.current = pageY;
@@ -1441,6 +1479,8 @@ function Wheel<T extends number>({
     if (!d) return;
     if (Math.abs(pageY - d.startY) > 4) dragged.current = true;
     const y = clampY(d.from - (pageY - d.startY) * live.current.rate);
+    // Sub-pixel moves are invisible on a drum and still cost a frame of work.
+    if (Math.abs(y - liveY.current) < 0.5) return;
     scroll.setValue(y);
     follow(y);
   };
@@ -1450,9 +1490,19 @@ function Wheel<T extends number>({
     nestedTouch = false;
     if (!d) return;
     const travel = pageY === null ? d.from : d.from - (pageY - d.startY) * live.current.rate;
-    // `vy` is pixels per second; project 120ms of it so a flick carries on the
-    // way a wheel should rather than stopping dead where the finger lifted.
-    rest(clampY(travel + vy * 0.12), true);
+    /* `vy` is pixels of *finger* per second, and the drum turns faster than the
+       finger on a compact wheel. Projecting it unscaled meant a flick carried a
+       third as far on the wheel inside a card as on the one in a sheet — the
+       same flick, a different distance — which reads as the snap landing short.
+       The projection is converted into drum pixels first. */
+    /* The sign is negative on purpose: `travel` grows as the finger moves *up*
+       (pageY falls), and `velocityY` is positive *downwards*. Adding the two
+       unscaled made a flick fight the drag it belonged to — flick up and the
+       drum settled one row *back* from where the finger stopped, which is the
+       snap landing on the wrong row. */
+    const rowPx = live.current.rowH;
+    const fling = Math.max(-5 * rowPx, Math.min(5 * rowPx, -vy * 0.12 * live.current.rate));
+    rest(clampY(travel + fling), true);
   };
 
   /* A drag must end even when the finger leaves the drum.
