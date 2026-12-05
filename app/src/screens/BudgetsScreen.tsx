@@ -9,7 +9,7 @@
    tapping a payment opens it — and both are added from here, so the two things a
    user plans live on one screen rather than being split across the app. */
 
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -21,6 +21,7 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { categoryById, categoryName, daysUntil, goalContributionsOf, goalsOf, invoicesOwed, invoicesPayable, invoicesSettled, invoicesSettledIn, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
 import { describeGoalDue, goalsWithProgress } from '../logic/goals';
+import { prettyDay } from '../logic/budgetPause';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
 
@@ -43,8 +44,11 @@ export function BudgetsScreen() {
   const { data } = app;
   const cur = app.displayCurrency;
 
+  // Paused budgets are not tracked, so they are not in the figures either: a
+  // cap the user has stepped away from must not make the screen's total look
+  // over when nothing is being spent against it.
   const totals = data.budgets.reduce(
-    (acc, b) => ({ limit: acc.limit + b.limit, spent: acc.spent + b.spent }),
+    (acc, b) => (b.pausedAt ? acc : { limit: acc.limit + b.limit, spent: acc.spent + b.spent }),
     { limit: 0, spent: 0 },
   );
   const remaining = totals.limit - totals.spent;
@@ -90,22 +94,64 @@ export function BudgetsScreen() {
           const c = categoryById(data, b.cat);
           const left = b.limit - b.spent;
           const over = b.spent > b.limit;
+          const paused = !!b.pausedAt;
           return (
-            <Card key={b.id} onPress={() => nav.push({ name: 'editBudget', id: b.cat })}>
-              <View style={s.rowTop}>
-                <Avatar label={c.emoji} />
-                <View style={s.meta}>
-                  <Text style={[s.title, { color: p.text }]}>{categoryName(data, b.cat)}</Text>
-                  <MaybeHidden><Text style={[s.sub, { color: p.text2 }]}>
-                    {figure(b.spent, cur, ROW_ROOM)} of {figure(b.limit, cur, ROW_ROOM)}
-                  </Text></MaybeHidden>
+            /* The card is a plain surface with a pressable body and a pressable
+               footer, never a pressable card containing pressable rows: a tap on
+               "Pause" would otherwise bubble to the card and open the editor at
+               the same time. */
+            <Card key={b.id}>
+              <Pressable
+                onPress={() => nav.push({ name: 'editBudget', id: b.cat })}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit the ${categoryName(data, b.cat)} budget`}
+              >
+                <View style={s.rowTop}>
+                  <Avatar label={c.emoji} />
+                  <View style={s.meta}>
+                    <Text style={[s.title, { color: paused ? p.text2 : p.text }]}>{categoryName(data, b.cat)}</Text>
+                    <MaybeHidden><Text style={[s.sub, { color: p.text2 }]}>
+                      {paused
+                        ? `Paused since ${prettyDay(b.pausedAt ?? '')}`
+                        : `${figure(b.spent, cur, ROW_ROOM)} of ${figure(b.limit, cur, ROW_ROOM)}`}
+                    </Text></MaybeHidden>
+                  </View>
+                  <View style={s.amt}>
+                    <Figure text={figure(left, cur, ROW_ROOM)} style={[s.amtValue, { color: paused ? p.text2 : over ? p.neg : p.text }]} numberOfLines={1} />
+                    <Text style={[s.amtSub, { color: p.text2 }]}>{paused ? 'paused' : over ? t('b.over') : t('b.left')}</Text>
+                  </View>
                 </View>
-                <View style={s.amt}>
-                  <Figure text={figure(left, cur, ROW_ROOM)} style={[s.amtValue, { color: over ? p.neg : p.text }]} numberOfLines={1} />
-                  <Text style={[s.amtSub, { color: p.text2 }]}>{over ? t('b.over') : t('b.left')}</Text>
-                </View>
+                <Progress
+                  value={b.limit > 0 ? b.spent / b.limit : 0}
+                  warnAt={0.85}
+                  color={paused ? p.text3 : undefined}
+                />
+              </Pressable>
+              <View style={[s.pauseRow, { borderTopColor: p.separator }]}>
+                <Pressable
+                  onPress={() => (paused ? app.resumeBudget(b.id) : app.pauseBudget(b.id))}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${paused ? 'Resume' : 'Pause'} the ${categoryName(data, b.cat)} budget`}
+                >
+                  <Text style={[s.pauseAction, { color: p.accent }]}>{paused ? 'Resume' : 'Pause'}</Text>
+                </Pressable>
+                {/* The history link is the point of pausing being a record
+                    rather than a switch: a paused budget shows where to read
+                    what happened, and a resumed one keeps it too. */}
+                {(b.pauses?.length ?? 0) > 0 ? (
+                  <Pressable
+                    onPress={() => nav.push({ name: 'budgetPauses', id: b.id })}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`See the pause history of the ${categoryName(data, b.cat)} budget`}
+                  >
+                    <Text style={[s.pauseAction, { color: p.text2 }]}>
+                      {paused ? 'Paused · see history' : 'Pause history'}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
-              <Progress value={b.spent / b.limit} warnAt={0.85} />
             </Card>
           );
         }}
@@ -416,6 +462,18 @@ const s = StyleSheet.create({
   meta: { flex: 1, minWidth: 0 },
   title: { fontSize: type.body, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
+  /* The footer strip: one hairline above it so the two actions read as the
+     card's own, and a row rather than a column so a short card stays short. */
+  pauseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: 12,
+    paddingTop: 10,
+  },
+  pauseAction: { fontSize: type.label, fontFamily: font.bold },
   amt: { alignItems: 'flex-end' },
   amtValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   amtSub: { fontSize: 12 },

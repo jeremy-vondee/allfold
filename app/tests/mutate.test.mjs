@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import {
   addAccount, addAccountWithWallet, addCategory, addHolding, addInvoice, addPlanned, addTransaction, addTransfer, addWallet,
   createPie, deleteAccount, deleteCategory, deleteHolding, deleteInvoice, deletePlanned, deleteTransaction, deleteTransfer, deleteWallet,
-  editInvoice, editPlanned, editTrade, deleteTrade, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, setBudget, setPieTargets, setTransferToAmount, settleInvoice, updateAccount,
+  editInvoice, editPlanned, editTrade, deleteTrade, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, pauseBudget, resumeBudget, setBudget, setPieTargets, setTransferToAmount, settleInvoice, updateAccount,
   updateCategory, updateHolding, updateWallet,
   postDueInterest,
   importTransactions,
@@ -1115,6 +1115,47 @@ test('setting a budget for a category adds it, then updates it', () => {
   const twice = ok(setBudget(once, 'c_food', 250)).data;
   assert.equal(twice.budgets.length, 1);
   assert.equal(twice.budgets[0].limit, 250);
+});
+
+test('pausing and resuming a budget records a span with both ends', () => {
+  const d = ok(setBudget(fixture(), 'c_food', 200)).data;
+  const id = d.budgets[0].id;
+
+  const paused = ok(pauseBudget(d, id, '2026-03-01')).data;
+  assert.equal(paused.budgets[0].pausedAt, '2026-03-01');
+  assert.deepEqual(paused.budgets[0].pauses, [{ from: '2026-03-01' }], 'an open span');
+
+  // A second pause while one is open would leave two open spans, and the resume
+  // would close only the last — the first would stay open for ever.
+  assert.equal(pauseBudget(paused, id, '2026-03-02').ok, false);
+
+  const resumed = ok(resumeBudget(paused, id, '2026-03-20')).data;
+  assert.deepEqual(resumed.budgets[0].pauses, [{ from: '2026-03-01', to: '2026-03-20' }]);
+  assert.equal('pausedAt' in resumed.budgets[0], false, 'the flag is removed, not set undefined');
+
+  // A resume with no pause behind it is a refusal, not a silent no-op.
+  assert.equal(resumeBudget(resumed, id, '2026-03-21').ok, false);
+});
+
+test('a resume earlier than its pause is pinned to the pause, never negative', () => {
+  const d = ok(setBudget(fixture(), 'c_food', 200)).data;
+  const id = d.budgets[0].id;
+  const paused = ok(pauseBudget(d, id, '2026-03-10')).data;
+  const out = ok(resumeBudget(paused, id, '2026-03-01')).data;
+  assert.deepEqual(out.budgets[0].pauses, [{ from: '2026-03-10', to: '2026-03-10' }]);
+});
+
+test('pausing survives a save and a load, and an unpaused budget writes no keys', () => {
+  const d = ok(setBudget(fixture(), 'c_food', 200)).data;
+  const id = d.budgets[0].id;
+  const paused = ok(pauseBudget(d, id, '2026-03-01')).data;
+  const again = fromStored(parseStored(toStored(paused)));
+  assert.equal(again.budgets[0].pausedAt, '2026-03-01');
+  assert.deepEqual(again.budgets[0].pauses, [{ from: '2026-03-01' }]);
+  // A budget that was never paused writes no pause keys at all, so a blob from
+  // before pausing existed round-trips byte for byte.
+  const plain = fromStored(parseStored(toStored(fixture())));
+  assert.equal('pauses' in (plain.budgets[0] ?? {}), false);
 });
 
 /* ---------------- planned payments ---------------- */

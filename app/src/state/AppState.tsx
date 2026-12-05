@@ -59,6 +59,7 @@ import {
   addPlanned as addPlannedOp,
   createPie as createPieOp,
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
+  pauseBudget as pauseBudgetOp, resumeBudget as resumeBudgetOp,
   deleteHolding as deleteHoldingOp, deleteInvoice as deleteInvoiceOp, deletePlanned as deletePlannedOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
   recordTrade as recordTradeOp,
   editTrade as editTradeOp, deleteTrade as deleteTradeOp,
@@ -329,6 +330,8 @@ interface AppState {
 
   setBudget: (cat: string, limit: number) => Result;
   deleteBudget: (cat: string) => Result;
+  pauseBudget: (id: string) => Result;
+  resumeBudget: (id: string) => Result;
 
   /** Planned payments: money expected to move, out or in, on a date. */
   addPlanned: (input: PlannedInput) => Result;
@@ -1403,6 +1406,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     setBudget: (cat, limit) => apply((d) => setBudgetOp(d, cat, limit)),
     deleteBudget: (cat) => apply((d) => deleteBudgetOp(d, cat)),
+    // The day comes from the dataset's own clock, like every other dated
+    // mutation, so the app never reads a second time source. `today` lives on
+    // `data`, not on the loaded ledger the mutation receives.
+    pauseBudget: (id) => apply((d) => pauseBudgetOp(d, id, ymd(data.today))),
+    resumeBudget: (id) => apply((d) => resumeBudgetOp(d, id, ymd(data.today))),
 
     addPlanned: (input) => apply((d) => addPlannedOp(d, input)),
     editPlanned: (id, patch) => apply((d) => editPlannedOp(d, id, patch)),

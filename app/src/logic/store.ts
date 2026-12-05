@@ -23,7 +23,8 @@
    `loadData` produces the domain shape, `saveData` consumes it. */
 
 import type {
-  Account, AccountType, Budget, Category, Goal, GoalContribution, Holding, HoldingType, Invoice, InvoiceDetails,
+  Account, AccountType, Budget, BudgetPause, Category, Goal, GoalContribution, Holding, HoldingType, Invoice,
+  InvoiceDetails,
   InvoiceDirection, Planned, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
@@ -202,6 +203,10 @@ interface StoredBudget {
   cat: string;
   limitMinor: number;
   spentMinor: number;
+  /** Absent on a budget that has never been paused, and on every blob written
+      before pausing existed — which reads as "running", exactly right. */
+  pausedAt?: string;
+  pauses?: BudgetPause[];
 }
 
 /** A planned payment as stored: minor units of its own currency. */
@@ -406,7 +411,13 @@ const okTransaction = (v: unknown): boolean => {
 
 const okBudget = (v: unknown): boolean => {
   const b = v as StoredBudget;
-  return !!b && isStr(b.id) && isStr(b.cat) && isNum(b.limitMinor) && isNum(b.spentMinor);
+  if (!(!!b && isStr(b.id) && isStr(b.cat) && isNum(b.limitMinor) && isNum(b.spentMinor))) return false;
+  if (b.pausedAt !== undefined && !isStr(b.pausedAt)) return false;
+  if (b.pauses !== undefined) {
+    if (!Array.isArray(b.pauses)) return false;
+    if (!b.pauses.every((x) => !!x && isStr(x.from) && (x.to === undefined || isStr(x.to)))) return false;
+  }
+  return true;
 };
 
 const okPlanned = (v: unknown): boolean => {
@@ -748,6 +759,8 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       }),
     budgets: data.budgets.map((b) => ({
       id: b.id, cat: b.cat, limitMinor: toMinor(b.limit), spentMinor: toMinor(b.spent),
+      ...(b.pausedAt !== undefined ? { pausedAt: b.pausedAt } : {}),
+      ...(b.pauses !== undefined && b.pauses.length > 0 ? { pauses: b.pauses } : {}),
     })),
     trades: (data.trades ?? []).map((t) => {
       // The cash and fee are in the account's currency, which is looked up from
@@ -911,6 +924,8 @@ export function fromStored(s: StoredData): LoadedData {
       }),
     budgets: s.budgets.map((b) => ({
       id: b.id, cat: b.cat, limit: fromMinor(b.limitMinor), spent: fromMinor(b.spentMinor),
+      ...(b.pausedAt !== undefined ? { pausedAt: b.pausedAt } : {}),
+      ...(b.pauses !== undefined && b.pauses.length > 0 ? { pauses: b.pauses } : {}),
     })),
     planned: s.planned.map((p) => {
       const out: Planned = {

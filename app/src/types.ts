@@ -375,11 +375,29 @@ export interface Transfer {
   note: string;
 }
 
+/** One stretch of a budget's life when it was not being tracked.
+
+    A pause is a fact with two ends, so it is stored as a span rather than as a
+    boolean: "paused" is `to` being absent, and the history is the list. A single
+    flag could say *that* a budget was paused but never *when*, which is the only
+    thing a user asks afterwards. */
+export interface BudgetPause {
+  /** The day it was paused, as YYYY-MM-DD. */
+  from: string;
+  /** The day it was resumed. Absent while the pause is still open. */
+  to?: string;
+}
+
 export interface Budget {
   id: string;
   cat: string;
   limit: number;
   spent: number;
+  /** The day it was paused, or absent while it is running. `pauses` holds the
+      same fact as spans, so the two can never be read apart. */
+  pausedAt?: string;
+  /** Every pause it has had, oldest first. The last one is open while paused. */
+  pauses?: BudgetPause[];
 }
 
 /** A savings goal: an amount to reach by a date.

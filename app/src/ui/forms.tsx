@@ -519,6 +519,7 @@ export function TextField({
   secureTextEntry,
   invalid,
   money,
+  accessibilityLabel,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -540,6 +541,10 @@ export function TextField({
   /** Draws the control in the error colour. The reason itself belongs to the
       `Field` around it, so the border and the sentence are set from one place. */
   invalid?: boolean;
+  /** The control's name, for a field whose label is drawn as its own line of
+      text rather than by a `Field` — without it a screen reader reads only the
+      placeholder, which is an example value, not a name. */
+  accessibilityLabel?: string;
 }) {
   const { palette: p } = useTheme();
   // Only 'words' (the default for a text field) is title-cased here. The old
@@ -580,6 +585,7 @@ export function TextField({
       autoFocus={autoFocus}
       multiline={multiline}
       numberOfLines={multiline ? 3 : undefined}
+      accessibilityLabel={accessibilityLabel}
       style={[
         s.input,
         { color: p.text, backgroundColor: p.surface2, borderColor: invalid ? p.neg : p.border },

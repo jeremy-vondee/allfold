@@ -3196,6 +3196,59 @@ matured term also raises a `maturity` notice (`logic/notify.ts`), riding the
 planned-payments switch; its key carries the maturity date, so it is announced
 once and not every day it waits.
 
+### A budget can be paused, and a pause is a span with two ends
+
+A paused budget is one the user has stepped away from: it keeps its limit, its
+spend and its history, but it is **not being tracked**, so it is out of the
+Budgets tab's totals and it raises no amber or red notice. A cap nobody is
+measuring themselves against cannot be one they are failing to meet.
+
+- **The record is spans, not a flag.** `Budget.pausedAt` is the day it was paused
+  (absent while running) and `Budget.pauses` is every span it has had, oldest
+  first — the last one open while paused. A boolean could say *that* a budget was
+  paused and never *when*, which is the only thing anyone asks afterwards.
+  `logic/budgetPause.ts` reads it (`pauseSpans`, `prettyDay`): an open span is
+  measured to today rather than left blank or read as zero, and the list comes
+  back newest-first because the recent pause is the one being asked about.
+- **`pauseBudget` / `resumeBudget` are the guards.** Pausing twice is refused (two
+  open spans would leave the first open for ever, because a resume closes only the
+  last), resuming what is not paused is refused, and a resume earlier than its
+  pause is pinned to the pause so a span can never be negative. Resuming *removes*
+  `pausedAt` rather than setting it `undefined` — the store writes only keys that
+  are present, and an `undefined` would fail the byte-for-byte round trip.
+- **The day comes from `ymd(data.today)` in `AppState`**, not from the mutation's
+  argument, exactly as every other dated mutation does; `today` lives on `data`,
+  not on the `LoadedData` the `apply` helper hands the mutation.
+- **The row is a plain `Card` with a pressable body and a pressable footer**, never
+  a pressable card containing pressable actions: on the web a tap on "Pause" would
+  bubble to the card and open the budget editor at the same time. The footer strip
+  carries `Pause`/`Resume` on the left and, once a budget has any history, the
+  link on the right — `Paused · see history` while paused, `Pause history` after
+  a resume, so the record stays reachable in both states.
+- **The history is a pushed screen**, `BudgetPausesScreen` (route `budgetPauses`),
+  not an inline section: the Budgets tab already stacks seven capped lists, and a
+  section opening inside a row would push the planned payments and the invoices
+  down for something read occasionally.
+- **A paused row still shows its figures**, dimmed, with "paused" where "left"
+  would be: the limit and the spend are facts, and hiding them would make a paused
+  budget look like one that had been deleted.
+- The demo ships **Shopping** paused, with one closed span behind it, so a fresh
+  install shows both halves — a paused row with its link, and a history that has
+  something in it. A seed with nothing paused leaves the history screen
+  unreachable except by pausing first.
+
+### The new-rate box: the instruction above it, the consequence below
+
+`THE NEW RATE` was a heading; it is now the line `Enter a new rate or use the old
+rate` in the card's quiet help voice, sitting **above** the field, because that is
+the question the field asks and a heading only named it. The placeholder then
+carries just the figure (`4.50`), and the line below carries the one fact neither
+of them can: `Applies to the new term only.` The rule to keep: an instruction
+belongs above the control, a consequence below it, and neither repeats the other.
+`TextField` takes an optional `accessibilityLabel` for exactly this shape — a
+field whose label is its own line of text rather than a `Field` — without it a
+screen reader reads the placeholder, which is an example value and not a name.
+
 ### Known gaps
 
 - **Notifications show in the app, and reach the system, on both platforms.**

@@ -866,17 +866,22 @@ function MaturityCard({ holding }: { holding: Holding }) {
                   ) : null}
                 </>
               ) : null}
-              <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>THE NEW RATE</Text>
+              {/* The instruction sits above the box, in the quiet voice the
+                  rest of the card's help uses, and it names both halves of the
+                  choice in one line — type a new rate, or leave it and keep the
+                  old one. The box then only has to show what the old rate is. */}
+              <Text style={[s.pctline, { color: p.text3 }]}>
+                Enter a new rate or use the old rate
+              </Text>
               <TextField
                 value={rate}
                 onChangeText={setRate}
                 keyboardType="decimal-pad"
-                placeholder={`${(termRate(term) ?? 0).toFixed(2)} — keep the old rate`}
+                placeholder={`${(termRate(term) ?? 0).toFixed(2)}`}
+                accessibilityLabel="New rate, or leave it blank to keep the old one"
               />
-              {/* One sentence, and it is the one the placeholder cannot carry.
-                  "4.50 — keep the old rate" already says what happens if the box
-                  is left empty, so the help line does not repeat it; what a
-                  saver cannot see is that the new rate is forward-only. */}
+              {/* The one thing the instruction above cannot carry: a new rate is
+                  forward-only. */}
               <Text style={[s.pctline, s.tightLine, { color: p.text3 }]}>
                 Applies to the new term only.
               </Text>

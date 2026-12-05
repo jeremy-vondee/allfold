@@ -1968,6 +1968,49 @@ export function deleteBudget(d: LoadedData, cat: string): Result {
   return done({ ...d, budgets: d.budgets.filter((b) => b.cat !== cat) });
 }
 
+/** Pause a budget, from `day`.
+
+    A paused budget is not being tracked: it keeps its limit and its history but
+    stops counting towards the screen's totals and stops raising amber and red
+    notices, because a cap the user has stepped away from is not one they are
+    failing to meet. The pause is recorded as a span with an open end, so the
+    day it started is a fact the history can show later. */
+export function pauseBudget(d: LoadedData, id: string, day: string): Result {
+  const b = d.budgets.find((x) => x.id === id);
+  if (!b) return fail('That budget no longer exists.');
+  if (b.pausedAt) return fail('That budget is already paused.');
+  if (!isText(day)) return fail('A date is needed.');
+  const pauses = [...(b.pauses ?? []), { from: day }];
+  return done({
+    ...d,
+    budgets: d.budgets.map((x) => (x.id === id ? { ...x, pausedAt: day, pauses } : x)),
+  });
+}
+
+/** Start tracking a paused budget again, from `day`.
+
+    The open span is closed rather than removed, so the history keeps both ends
+    of every pause. A resume can never precede the pause it closes — a clock that
+    moved back, or a day typed wrong, would otherwise make a negative span — so
+    an earlier day is pinned to the pause itself. */
+export function resumeBudget(d: LoadedData, id: string, day: string): Result {
+  const b = d.budgets.find((x) => x.id === id);
+  if (!b) return fail('That budget no longer exists.');
+  if (!b.pausedAt) return fail('That budget is not paused.');
+  if (!isText(day)) return fail('A date is needed.');
+  const end = day < b.pausedAt ? b.pausedAt : day;
+  const pauses = (b.pauses ?? []).map((p, i, all) => (i === all.length - 1 && !p.to ? { ...p, to: end } : p));
+  return done({
+    ...d,
+    budgets: d.budgets.map((x) => {
+      if (x.id !== id) return x;
+      const next: Budget = { ...x, pauses };
+      delete next.pausedAt;
+      return next;
+    }),
+  });
+}
+
 /* ---------------- planned payments ---------------- */
 
 export interface PlannedInput {

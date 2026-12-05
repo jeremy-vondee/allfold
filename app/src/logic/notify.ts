@@ -354,6 +354,9 @@ export function noticesFor(
 
   if (settings.budgetAlerts) {
     for (const b of data.budgets) {
+      // A paused budget is not being tracked, so it cannot be "over" — a cap the
+      // user stepped away from is not one they are failing to meet.
+      if (b.pausedAt) continue;
       const state = budgetState(b.spent, b.limit);
       if (state === 'ok') continue;
       const name = categoryName(data, b.cat);

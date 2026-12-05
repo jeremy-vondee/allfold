@@ -446,7 +446,15 @@ export const BUDGETS: Budget[] = [
   { id: 'b2', cat: 'c_food_dining', limit: 200, spent: 196.85 },
   { id: 'b3', cat: 'c_transport', limit: 150, spent: 64.1 },
   { id: 'b4', cat: 'c_subscriptions', limit: 45, spent: 52.98 },
-  { id: 'b5', cat: 'c_shopping', limit: 180, spent: 59.99 },
+  // Shopping is paused, with one pause already behind it, so a fresh install
+  // shows both halves of the feature: a paused row with its link, and a history
+  // that has something in it. A budget that was never paused has no link, so a
+  // seed without this would leave the history screen unreachable by accident.
+  {
+    id: 'b5', cat: 'c_shopping', limit: 180, spent: 59.99,
+    pausedAt: '2026-11-02',
+    pauses: [{ from: '2026-09-14', to: '2026-10-02' }, { from: '2026-11-02' }],
+  },
 ];
 
 export const PLANNED: Planned[] = [
