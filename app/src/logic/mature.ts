@@ -165,16 +165,20 @@ export function rolloverChoiceLabel(days: number): string {
   return `${n} ${n === 1 ? 'day' : 'days'}`;
 }
 
-/** The lengths a rollover offers: the three fixed ones, and nothing else.
+/** The lengths a rollover offers: the three fixed ones, plus the term's own
+    length when it is not one of them — in ascending order, so the row reads as
+    a scale rather than as three chips with an odd one stuck on the front.
 
-    A term of an unusual length (273 days) used to lead the row with a chip of
-    its own, so the row read "273 days · 91 days · 182 days · 365 days" and the
-    odd one looked like a mistake beside the rest. The row is now the same three
-    choices on every term. A term whose length is not among them still *defaults*
-    to its own length — the screen says so in the summary line — so renewing for
-    the same span stays the do-nothing case rather than a chip. */
-export function rolloverChoices(): number[] {
-  return [...ROLLOVER_CHOICES];
+    The term's own length belongs in the row: renewing for the same span is the
+    ordinary case, so it must be visible and selectable, not just a default the
+    user has to leave alone. It is the *only* thing here that depends on the
+    term being rolled over — the row never changes as the user taps, because
+    tapping picks the new term's length, not this one's. A 91-day term therefore
+    shows 91/182/365 with no extra chip (its own length already has one). */
+export function rolloverChoices(oldLength: number): number[] {
+  const own = Math.max(1, Math.round(oldLength));
+  const fixed: number[] = [...ROLLOVER_CHOICES];
+  return fixed.includes(own) ? fixed : [...fixed, own].sort((a, b) => a - b);
 }
 
 /** The term a rollover creates: same length, starting the day after the old one

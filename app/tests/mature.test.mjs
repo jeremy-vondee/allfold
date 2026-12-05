@@ -262,14 +262,17 @@ test('a length that is not one of the chips reads as a day count', () => {
   assert.equal(rolloverChoiceLabel(0), '1 day', 'a length is never zero days');
 });
 
-test('a rollover offers the same three lengths on every term', () => {
-  // A term's own length used to lead the row as a chip of its own, so a 273-day
-  // deposit read "273 days · 91 days · 182 days · 365 days" and the odd one out
-  // looked like a mistake. The row is fixed now; an unusual length is still the
-  // *default* (the screen says "this term's length" in the summary), just not a
-  // chip.
-  assert.deepEqual(rolloverChoices(), [91, 182, 365]);
-  assert.equal(new Set(rolloverChoices()).size, rolloverChoices().length, 'no duplicates');
+test('a rollover offers the three fixed lengths plus the term\'s own, in order', () => {
+  // A term's own length is a chip, because renewing for the same span is the
+  // ordinary case — but it sits in its sorted place, not stuck on the front.
+  // A 273-day deposit used to read "273 · 91 · 182 · 365", which looked like a
+  // mistake; it reads "91 · 182 · 273 · 365" now.
+  assert.deepEqual(rolloverChoices(273), [91, 182, 273, 365]);
+  assert.deepEqual(rolloverChoices(45), [45, 91, 182, 365]);
+  // A length that is already a chip does not get a second one.
+  assert.deepEqual(rolloverChoices(365), [91, 182, 365]);
+  assert.deepEqual(rolloverChoices(91), [91, 182, 365]);
+  assert.equal(new Set(rolloverChoices(273)).size, 4, 'no duplicates');
 });
 
 /* ----------------------------------------------------------- term chains ---- */

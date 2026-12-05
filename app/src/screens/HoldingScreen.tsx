@@ -828,7 +828,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
                   nothing selected read as a field the user had not reached. */}
               <Choice
                 options={[
-                  ...rolloverChoices().map((d) => ({ value: String(d), label: rolloverChoiceLabel(d) })),
+                  ...rolloverChoices(oldLength).map((d) => ({ value: String(d), label: rolloverChoiceLabel(d) })),
                   { value: 'custom', label: 'Another date' },
                 ]}
                 value={days === null ? String(oldLength) : days === CUSTOM ? 'custom' : String(days)}
@@ -840,7 +840,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
               <Text style={[s.pctline, s.tightLine, { color: p.text3 }]}>
                 {days === CUSTOM
                   ? 'Pick the day the new term matures.'
-                  : `Renews for ${rolloverChoiceLabel(days ?? oldLength)}${days === null && !rolloverChoices().includes(oldLength) ? " (this term's length)" : ''}, from ${start} to ${addDaysIso(start, days ?? oldLength)}.`}
+                  : `Renews for ${rolloverChoiceLabel(days ?? oldLength)}, from ${start} to ${addDaysIso(start, days ?? oldLength)}.`}
               </Text>
               {days === CUSTOM ? (
                 <>

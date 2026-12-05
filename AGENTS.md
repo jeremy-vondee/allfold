@@ -3163,15 +3163,15 @@ books a year's interest in the month the user got round to it.
 the month and clamps 29 February to the 28th, so a 1 March deposit rolls to
 1 March and a leap-day deposit does not drift.
 
-**A rollover chip is a day count, and the row is the same three on every term.**
-The lengths are days because the interest is worked out in days, so a chip that
-said "1 year" would name a different figure from the 365 the money is calculated
-on. `rolloverChoices()` returns 91/182/365 and nothing else: a term of an unusual
-length (273 days) used to lead the row with a chip of its own, and the odd one out
-read as a mistake beside the rest. Such a term still *defaults* to its own
-length — the summary line says "Renews for 273 days (this term's length), from …
-to …" — so renewing for the same span is the do-nothing case rather than a chip,
-and no chip is highlighted until the user picks one.
+**A rollover chip is a day count, and the term's own length sits in its sorted
+place.** The lengths are days because the interest is worked out in days, so a
+chip that said "1 year" would name a different figure from the 365 the money is
+calculated on. `rolloverChoices(oldLength)` returns 91/182/365 plus the term's own
+length when it is not one of them, **sorted ascending** — a 273-day deposit reads
+91 · 182 · 273 · 365, not 273 · 91 · 182 · 365 (the old row put the odd one on the
+front and it read as a mistake). A length that is already a chip gets no second
+one. The row depends only on the term being rolled over: tapping a chip picks the
+*new* term's length and never changes the row.
 
 **Three bases, because a saver may want the gain and not the deposit.**
 `RolloverBasis` is `principal+interest` (all of it compounds), `principal` (the
