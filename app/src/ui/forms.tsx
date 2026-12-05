@@ -671,8 +671,8 @@ export function CategoryField({
         options={shown}
         value={value}
         onChange={onChange}
-        placeholder="Pick a category"
-        searchPlaceholder="Search categories"
+        placeholder={t('q.pickCategory')}
+        searchPlaceholder={t('q.searchCategories')}
         accessibilityLabel={label}
       />
     </Field>

@@ -237,7 +237,7 @@ export function InvoiceForm({
           value={currency}
           onChange={(v) => setCurrency(v as CurrencyCode)}
           placeholder={t('v.pickCurrency')}
-          searchPlaceholder="Search currencies"
+          searchPlaceholder={t('q.searchCurrencies')}
           accessibilityLabel="Currency"
         />
       </Field>

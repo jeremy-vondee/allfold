@@ -291,7 +291,7 @@ function TransactionForm({
             setAccountId(null);
           }}
           placeholder={t('s.pickCurrency')}
-          searchPlaceholder="Search currencies"
+          searchPlaceholder={t('q.searchCurrencies')}
           accessibilityLabel="Currency"
         />
       </Field>
@@ -302,7 +302,7 @@ function TransactionForm({
           value={chosen?.id ?? ''}
           onChange={(v) => setAccountId(v)}
           placeholder={t('s.pickAccount')}
-          searchPlaceholder="Search accounts"
+          searchPlaceholder={t('q.searchAccounts')}
           accessibilityLabel="Account"
         />
         {accounts.length === 0 ? (
@@ -326,7 +326,7 @@ function TransactionForm({
         <TextInput
           value={payee}
           onChangeText={(v) => setPayee(capitalise(v))}
-          placeholder={kind === 'Expense' ? 'e.g. Tesco' : 'e.g. Salary'}
+          placeholder={kind === 'Expense' ? t('q.payeeExpense') : t('q.payeeIncome')}
           placeholderTextColor={p.text3}
           style={[s.input, { color: p.text, backgroundColor: p.surface2, borderColor: p.border }]}
         />
@@ -574,7 +574,7 @@ function TransferForm({
               }
             }}
             placeholder={t('s.pickAccount')}
-            searchPlaceholder="Search accounts"
+            searchPlaceholder={t('q.searchAccounts')}
             accessibilityLabel="From account"
           />
         )}
@@ -589,7 +589,7 @@ function TransferForm({
           value={destCurrency}
           onChange={(c) => chooseDestCurrency(c)}
           placeholder={t('s.pickCurrency')}
-          searchPlaceholder="Search currencies"
+          searchPlaceholder={t('q.searchCurrencies')}
           accessibilityLabel="To currency"
         />
       </Field>
@@ -607,7 +607,7 @@ function TransferForm({
               setTo(data.accounts.find((a) => a.walletId === id && a.currency === destCurrency && a.id !== from)?.id ?? '');
             }}
             placeholder={t('s.pickWallet')}
-            searchPlaceholder="Search wallets"
+            searchPlaceholder={t('q.searchWallets')}
             accessibilityLabel="To wallet"
           />
         </Field>
@@ -631,7 +631,7 @@ function TransferForm({
               setArrivesTouched(false);
             }}
             placeholder={t('s.pickAccount')}
-            searchPlaceholder="Search accounts"
+            searchPlaceholder={t('q.searchAccounts')}
             accessibilityLabel="To account"
           />
         )}
@@ -774,7 +774,7 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
         value={kind}
         onChange={setKind}
         placeholder={t('s.chooseInvestment')}
-        searchPlaceholder="Search investments"
+        searchPlaceholder={t('q.searchInvestments')}
         accessibilityLabel="Choose investment"
       />
 

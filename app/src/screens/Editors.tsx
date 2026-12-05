@@ -122,7 +122,7 @@ function KindPicker({ value, onChange, kinds = HOLDING_KINDS }: {
       value={value}
       onChange={(v) => onChange(v as HoldingKind)}
       placeholder={t('e.pickType')}
-      searchPlaceholder="Search types"
+      searchPlaceholder={t('q.searchTypes')}
       accessibilityLabel="Instrument type"
     />
   );
@@ -272,7 +272,7 @@ export function AccountEditor({
               setWallet(app.data.wallets.find((w) => w.currency === c)?.id ?? '');
             }}
             placeholder={t('e.pickCurrency')}
-            searchPlaceholder="Search currencies"
+            searchPlaceholder={t('q.searchCurrencies')}
             accessibilityLabel="Currency"
           />
         )}
@@ -425,7 +425,7 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
               setInvestment(!!t.investment);
             }}
             placeholder={t('e.chooseTemplate')}
-            searchPlaceholder="Search templates"
+            searchPlaceholder={t('q.searchTemplates')}
             accessibilityLabel="Start from a wallet template"
           />
         </Field>
@@ -461,7 +461,7 @@ export function WalletEditor({ id, kind, currency: currencyPrefill }: { id?: str
           value={currency || app.primaryCurrency}
           onChange={(v) => setCurrency(v as CurrencyCode)}
           placeholder={t('e.pickCurrency')}
-          searchPlaceholder="Search currencies"
+          searchPlaceholder={t('q.searchCurrencies')}
           accessibilityLabel="Wallet currency"
         />
         <Text style={[s.locked, { color: p.text2 }]}>
@@ -604,7 +604,7 @@ export function TransactionEditor({
           value={accId}
           onChange={setAccId}
           placeholder={t('e.pickAccount')}
-          searchPlaceholder="Search accounts"
+          searchPlaceholder={t('q.searchAccounts')}
           accessibilityLabel="Account"
           invalid={Boolean(errorFor(error, 'account'))}
         />
@@ -845,7 +845,7 @@ export function TransferEditor({
                 }
               }}
               placeholder={t('e.pickAccount')}
-              searchPlaceholder="Search accounts"
+              searchPlaceholder={t('q.searchAccounts')}
               accessibilityLabel="From account"
             />
           </Field>
@@ -860,7 +860,7 @@ export function TransferEditor({
               value={destCurrency}
               onChange={chooseDestCurrency}
               placeholder={t('e.pickCurrency')}
-              searchPlaceholder="Search currencies"
+              searchPlaceholder={t('q.searchCurrencies')}
               accessibilityLabel="Destination currency"
             />
           </Field>
@@ -892,7 +892,7 @@ export function TransferEditor({
                 setArrivesTouched(false);
               }}
               placeholder={t('e.pickAccount')}
-              searchPlaceholder="Search accounts"
+              searchPlaceholder={t('q.searchAccounts')}
               accessibilityLabel="Destination account"
             />
             {toAccountChoices.length === 0 ? (
@@ -1522,7 +1522,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                     value={pick ? `${pick.symbol}:${pick.exchange}` : ''}
                     onChange={(key) => setPick(results.find((i) => `${i.symbol}:${i.exchange}` === key) ?? null)}
                     placeholder={t('e.pickResult')}
-                    searchPlaceholder="Search results"
+                    searchPlaceholder={t('q.searchResults')}
                     accessibilityLabel="Search results"
                   />
                 </Field>
@@ -1586,7 +1586,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                   value={mCurrency}
                   onChange={setMCurrency}
                   placeholder={t('e.pickCurrency')}
-                  searchPlaceholder="Search currencies"
+                  searchPlaceholder={t('q.searchCurrencies')}
                   accessibilityLabel="Instrument currency"
                 />
               </Field>
@@ -1612,7 +1612,7 @@ export function HoldingEditor({ id, accountId, symbol, kind: kindPrefill, offMar
                 value={accId}
                 onChange={setAccId}
                 placeholder={t('e.pickAccount')}
-                searchPlaceholder="Search accounts"
+                searchPlaceholder={t('q.searchAccounts')}
                 accessibilityLabel="Account"
               />
             </Field>
@@ -2335,7 +2335,7 @@ export function TradeEditor({
             setError(null);
           }}
           placeholder={t('e.pickAccount')}
-          searchPlaceholder="Search accounts"
+          searchPlaceholder={t('q.searchAccounts')}
           accessibilityLabel="Account"
         />
       </Field>
@@ -2356,7 +2356,7 @@ export function TradeEditor({
                   setError(null);
                 }}
                 placeholder={t('e.somethingNew')}
-                searchPlaceholder="Search positions"
+                searchPlaceholder={t('q.searchPositions')}
                 accessibilityLabel="Position to add to"
               />
             </Field>
@@ -2388,7 +2388,7 @@ export function TradeEditor({
                   value={mCurrency}
                   onChange={setMCurrency}
                   placeholder={t('e.pickCurrency')}
-                  searchPlaceholder="Search currencies"
+                  searchPlaceholder={t('q.searchCurrencies')}
                   accessibilityLabel="Instrument currency"
                 />
               </Field>
@@ -2426,7 +2426,7 @@ export function TradeEditor({
                       setError(null);
                     }}
                     placeholder={t('e.pickResult')}
-                    searchPlaceholder="Search results"
+                    searchPlaceholder={t('q.searchResults')}
                     accessibilityLabel="Search results"
                   />
                 </Field>
@@ -2471,7 +2471,7 @@ export function TradeEditor({
                 setError(null);
               }}
               placeholder={t('e.pickPosition')}
-              searchPlaceholder="Search positions"
+              searchPlaceholder={t('q.searchPositions')}
               accessibilityLabel="Position to sell"
             />
           )}
