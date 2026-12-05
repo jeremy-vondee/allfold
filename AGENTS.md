@@ -1419,6 +1419,19 @@ These have all bitten. Each cost real debugging time.
   `npm run typecheck` names either in one line. If a branch was cut before a fix
   landed, re-check the file against `origin/main` before "fixing" it again.
 
+- **A tap on the Insight strip is not a drag, and the bar's touch flags must say
+  so.** `onTouchStart` on the strip wrapper sets `userDriving` and `selfDriven` so
+  a finger turning the titles is not fought by the pager's `follow` listener. A
+  tap fires that same touchstart and then never scrolls the strip, so the settle
+  timer that clears them never runs — the listener bailed for good and the tapped
+  title turned blue while the row stayed put (measured: scrollLeft 429 before and
+  after a tap on Assets, Assets blue, Summary still under the chip). The press
+  handler now clears both before `onSelect`. **A mouse click never reproduces
+  this**: `onTouchStart` does not fire, so the strip follows and the bug looks
+  absent — test it with `page.touchscreen.tap` on a title that is on screen, not
+  `.click()`, and not on an off-screen copy (its box has a negative x).
+  `tests/insightStrip.test.mjs` pins both halves: the tap clears the flags, the
+  listener keeps its own guard.
 - **A pager move must keep every slot it is using mounted — and a swipe is not a
   tap.** The Insight pager builds the active page and its two neighbours. Two
   separate bugs lived here, and fixing the first hid the second:

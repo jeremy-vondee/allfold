@@ -767,7 +767,20 @@ function PageStrip({
             return (
               <Pressable
                 key={`${copy}-${name}`}
-                onPress={() => onSelect(i)}
+                onPress={() => {
+                  // A tap is not a drag. `onTouchStart` on the bar sets both
+                  // touch flags so a finger turning the row is not fought by the
+                  // pager's follow listener — but a tap fires that same touchstart
+                  // and then never scrolls the strip, so the settle timer that
+                  // would clear them never runs. The follow listener then bailed
+                  // for good: the tapped title turned blue and the row never
+                  // moved under the chip. Measured: scrollLeft 429 before and
+                  // after a tap on Assets, with Assets blue and Summary still
+                  // under the highlight.
+                  userDriving.current = false;
+                  selfDriven.current = false;
+                  onSelect(i);
+                }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={name}

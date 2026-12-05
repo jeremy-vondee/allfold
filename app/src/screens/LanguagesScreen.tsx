@@ -1,9 +1,10 @@
 /* Allfold — the language the app speaks.
 
-   The list is written in the language the app is currently using, so a Dutch
-   user sees "Engels, Frans, Spaans, Duits" rather than a jumble of endonyms. The
-   language in use is marked with a tick, not a sentence: every row is a choice,
-   and only one of them is already chosen. */
+   Each row is titled with the language's own name, which never changes, and
+   carries the name in the language you are using underneath it — "English" with
+   "Engels" below once Dutch is chosen. Where the two are the same the second
+   line is left out, so an English reader sees "English" and nothing under it.
+   The language in use is marked with a tick rather than a sentence. */
 
 import { Pressable, View } from 'react-native';
 import { Card } from '../ui/components';
@@ -27,13 +28,15 @@ export function LanguagesScreen() {
         {LANGUAGES.map((lang, i) => {
           const on = current === lang.code;
           const last = i === LANGUAGES.length - 1;
+          const translated = languageName(current, lang.code);
+          const showTranslated = translated !== lang.name;
           return (
             <Pressable
               key={lang.code}
               disabled={!lang.ready}
               onPress={() => app.setSetting('language', lang.code)}
               accessibilityRole="button"
-              accessibilityLabel={languageName(current, lang.code)}
+              accessibilityLabel={showTranslated ? `${lang.name}, ${translated}` : lang.name}
               accessibilityState={{ selected: on }}
               style={[
                 s.statRow,
@@ -42,8 +45,11 @@ export function LanguagesScreen() {
             >
               <View style={s.statMeta}>
                 <Text style={[s.title, { color: lang.ready ? p.text : p.text3 }]}>
-                  {languageName(current, lang.code)}
+                  {lang.name}
                 </Text>
+                {showTranslated ? (
+                  <Text style={[s.sub, { color: p.text2 }]}>{translated}</Text>
+                ) : null}
                 {lang.ready ? null : (
                   <Text style={[s.sub, { color: p.text2 }]}>{t('lang.notWritten')}</Text>
                 )}
