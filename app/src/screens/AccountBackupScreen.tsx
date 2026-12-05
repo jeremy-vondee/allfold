@@ -35,7 +35,7 @@ export function AccountBackupScreen() {
     setMessage(null);
     const result = await op();
     setBusy(false);
-    setMessage(result.ok ? { ok: true, text: done } : { ok: false, text: result.error ?? 'That did not work.' });
+    setMessage(result.ok ? { ok: true, text: done } : { ok: false, text: result.error ?? t('bk.notWorked') });
   };
 
   const backedUp = app.backedUpAt
@@ -65,7 +65,7 @@ export function AccountBackupScreen() {
             </Text>
             <Button
               label={busy ? t('account.signingIn') : t('account.signIn')}
-              onPress={() => run(app.signIn, 'Signed in.')}
+              onPress={() => run(app.signIn, t('bk.signedIn'))}
               disabled={busy}
             />
           </>
@@ -84,7 +84,7 @@ export function AccountBackupScreen() {
             <View style={s.row}>
               <Button
                 label={busy ? t('account.working') : t('account.backUpNow')}
-                onPress={() => run(() => app.backUpNow(passphrase), 'Backed up to your Drive.')}
+                onPress={() => run(() => app.backUpNow(passphrase), t('bk.backedUp'))}
                 disabled={busy}
               />
             </View>
@@ -92,7 +92,7 @@ export function AccountBackupScreen() {
               <Button
                 label={t('account.restore')}
                 variant="dangerOutline"
-                onPress={() => run(() => app.restoreFromDrive(passphrase), 'Restored from your Drive.')}
+                onPress={() => run(() => app.restoreFromDrive(passphrase), t('bk.restored'))}
                 disabled={busy}
               />
             </View>

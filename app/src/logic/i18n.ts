@@ -809,6 +809,10 @@ const en = {
   'ge.errName': 'Give the goal a name.',
   'ge.errAmount2': 'Enter a target amount greater than zero.',
   'ge.errDate': 'Pick a target date.',
+  'bk.notWorked': 'That did not work.',
+  'bk.signedIn': 'Signed in.',
+  'bk.backedUp': 'Backed up to your Drive.',
+  'bk.restored': 'Restored from your Drive.',
 };
 
 export type Key = keyof typeof en;
@@ -1477,6 +1481,10 @@ const fr: Record<Key, string> = {
   'ge.errName': 'Donnez un nom à l’objectif.',
   'ge.errAmount2': 'Saisissez un montant cible supérieur à zéro.',
   'ge.errDate': 'Choisissez une date cible.',
+  'bk.notWorked': 'Cela n’a pas fonctionné.',
+  'bk.signedIn': 'Connecté.',
+  'bk.backedUp': 'Sauvegardé sur votre Drive.',
+  'bk.restored': 'Restauré depuis votre Drive.',
 };
 
 const es: Record<Key, string> = {
@@ -2143,6 +2151,10 @@ const es: Record<Key, string> = {
   'ge.errName': 'Ponle nombre al objetivo.',
   'ge.errAmount2': 'Introduce un importe objetivo mayor que cero.',
   'ge.errDate': 'Elige una fecha objetivo.',
+  'bk.notWorked': 'Eso no funcionó.',
+  'bk.signedIn': 'Sesión iniciada.',
+  'bk.backedUp': 'Copia guardada en tu Drive.',
+  'bk.restored': 'Restaurado desde tu Drive.',
 };
 
 const de: Record<Key, string> = {
@@ -2812,6 +2824,10 @@ const de: Record<Key, string> = {
   'ge.errName': 'Gib dem Ziel einen Namen.',
   'ge.errAmount2': 'Gib einen Zielbetrag größer als null ein.',
   'ge.errDate': 'Wähle ein Zieldatum.',
+  'bk.notWorked': 'Das hat nicht funktioniert.',
+  'bk.signedIn': 'Angemeldet.',
+  'bk.backedUp': 'In deiner Drive gesichert.',
+  'bk.restored': 'Aus deiner Drive wiederhergestellt.',
 };
 
 const it: Record<Key, string> = {
@@ -3483,6 +3499,10 @@ const it: Record<Key, string> = {
   'ge.errName': 'Dai un nome all’obiettivo.',
   'ge.errAmount2': 'Inserisci un importo obiettivo maggiore di zero.',
   'ge.errDate': 'Scegli una data obiettivo.',
+  'bk.notWorked': 'Non ha funzionato.',
+  'bk.signedIn': 'Accesso effettuato.',
+  'bk.backedUp': 'Backup sul tuo Drive.',
+  'bk.restored': 'Ripristinato dal tuo Drive.',
 };
 
 const pt: Record<Key, string> = {
@@ -4152,6 +4172,10 @@ const pt: Record<Key, string> = {
   'ge.errName': 'Dá um nome ao objetivo.',
   'ge.errAmount2': 'Introduz um valor objetivo maior que zero.',
   'ge.errDate': 'Escolhe uma data objetivo.',
+  'bk.notWorked': 'Isso não funcionou.',
+  'bk.signedIn': 'Sessão iniciada.',
+  'bk.backedUp': 'Guardado no teu Drive.',
+  'bk.restored': 'Restaurado do teu Drive.',
 };
 
 const nl: Record<Key, string> = {
@@ -4822,6 +4846,10 @@ const nl: Record<Key, string> = {
   'ge.errName': 'Geef het doel een naam.',
   'ge.errAmount2': 'Voer een doelbedrag groter dan nul in.',
   'ge.errDate': 'Kies een doeldatum.',
+  'bk.notWorked': 'Dat werkte niet.',
+  'bk.signedIn': 'Ingelogd.',
+  'bk.backedUp': 'Opgeslagen in je Drive.',
+  'bk.restored': 'Hersteld uit je Drive.',
 };
 
 const ja: Record<Key, string> = {
@@ -5486,6 +5514,10 @@ const ja: Record<Key, string> = {
   'ge.errName': '目標に名前を付けてください。',
   'ge.errAmount2': '0より大きい目標金額を入力してください。',
   'ge.errDate': '目標日を選んでください。',
+  'bk.notWorked': 'うまくいきませんでした。',
+  'bk.signedIn': 'サインインしました。',
+  'bk.backedUp': 'Driveにバックアップしました。',
+  'bk.restored': 'Driveから復元しました。',
 };
 
 const CATALOGUES: Record<Lang, Record<Key, string>> = { en, fr, es, de, it, pt, nl, ja };
