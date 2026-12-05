@@ -13,6 +13,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Avatar, Card, CappedList, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Pill, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { RateNote } from '../ui/RateNote';
@@ -30,6 +31,7 @@ import { Text } from '../ui/Text';
 export function WalletsScreen() {
   const app = useApp();
   const nav = useNav();
+  const t = useT();
   const { palette: p } = useTheme();
   const { data } = app;
 
@@ -77,13 +79,13 @@ export function WalletsScreen() {
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
-        <HeroLabel>{primary} · PRIMARY CURRENCY</HeroLabel>
+        <HeroLabel>{t('w.primaryLabel', { cur: primary })}</HeroLabel>
         <HeroAmount text={heroStr(primaryLedger?.balance ?? 0, primary)} />
         <HeroRow
           cells={[
-            ['In', figure(primaryLedger?.income ?? 0, primary, HERO_ROOM), 'pos'],
-            ['Out', `-${figure(primaryLedger?.expense ?? 0, primary, HERO_ROOM)}`, 'neg'],
-            ['Invested', heroStr(invested, primary), undefined],
+            [t('w.in'), figure(primaryLedger?.income ?? 0, primary, HERO_ROOM), 'pos'],
+            [t('w.out'), `-${figure(primaryLedger?.expense ?? 0, primary, HERO_ROOM)}`, 'neg'],
+            [t('w.invested'), heroStr(invested, primary), undefined],
           ]}
         />
       </Hero>
@@ -94,20 +96,18 @@ export function WalletsScreen() {
       {app.lostData ? (
         <View style={[s.demoBanner, { backgroundColor: p.surface2, borderColor: p.neg }]}>
           <View style={s.demoMeta}>
-            <Text style={[s.demoTitle, { color: p.neg }]}>Your saved data could not be read</Text>
+            <Text style={[s.demoTitle, { color: p.neg }]}>{t('w.lostTitle')}</Text>
             <Text style={[s.demoSub, { color: p.text2 }]}>
-              The ledger stored on this device was damaged, so the sample is showing
-              instead. Restore a backup to get your data back.
+              {t('w.lostSub')}
             </Text>
           </View>
         </View>
       ) : app.seeded && !app.demoDismissed ? (
         <View style={[s.demoBanner, { backgroundColor: p.accentSoft, borderColor: p.accent }]}>
           <View style={s.demoMeta}>
-            <Text style={[s.demoTitle, { color: p.text }]}>Sample data</Text>
+            <Text style={[s.demoTitle, { color: p.text }]}>{t('w.sampleTitle')}</Text>
             <Text style={[s.demoSub, { color: p.text2 }]}>
-              These wallets, balances and transactions are examples, not your
-              money. Start fresh to clear them.
+              {t('w.sampleSub')}
             </Text>
           </View>
           <View style={s.demoActions}>
@@ -117,7 +117,7 @@ export function WalletsScreen() {
               accessibilityLabel="Start fresh with an empty app"
               style={[s.demoBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
             >
-              <Text style={[s.demoBtnText, { color: p.accentInk }]}>Start fresh</Text>
+              <Text style={[s.demoBtnText, { color: p.accentInk }]}>{t('w.startFresh')}</Text>
             </Pressable>
             <Pressable
               onPress={app.dismissDemo}
@@ -125,7 +125,7 @@ export function WalletsScreen() {
               accessibilityLabel="Dismiss sample data notice"
               style={[s.demoBtn, { backgroundColor: 'transparent', borderColor: p.border }]}
             >
-              <Text style={[s.demoBtnText, { color: p.text }]}>Keep it</Text>
+              <Text style={[s.demoBtnText, { color: p.text }]}>{t('w.keepIt')}</Text>
             </Pressable>
           </View>
         </View>
@@ -143,10 +143,9 @@ export function WalletsScreen() {
       data.transactions.length === 0 &&
       !app.firstEntryDismissed ? (
         <Card>
-          <Text style={[s.firstTitle, { color: p.text }]}>Log your first transaction</Text>
+          <Text style={[s.firstTitle, { color: p.text }]}>{t('w.firstTitle')}</Text>
           <Text style={[s.firstSub, { color: p.text2 }]}>
-            One entry and the app is yours — it shows on this screen straight away.
-            The form opens with an example you can change.
+            {t('w.firstSub')}
           </Text>
           <View style={s.firstActions}>
             <Pressable
@@ -155,7 +154,7 @@ export function WalletsScreen() {
               accessibilityLabel="Log your first transaction"
               style={[s.firstBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
             >
-              <Text style={[s.firstBtnText, { color: p.accentInk }]}>Log it</Text>
+              <Text style={[s.firstBtnText, { color: p.accentInk }]}>{t('w.logIt')}</Text>
             </Pressable>
             <Pressable
               onPress={app.dismissFirstEntry}
@@ -163,7 +162,7 @@ export function WalletsScreen() {
               accessibilityLabel="Not now"
               style={[s.firstBtn, { backgroundColor: 'transparent', borderColor: p.border }]}
             >
-              <Text style={[s.firstBtnText, { color: p.text }]}>Not now</Text>
+              <Text style={[s.firstBtnText, { color: p.text }]}>{t('w.notNow')}</Text>
             </Pressable>
           </View>
         </Card>
@@ -175,11 +174,9 @@ export function WalletsScreen() {
           the home screen is the thing people learn to ignore. */}
       {data.transactions.length > 0 && !app.seeded && !app.signedIn && !app.signInNudgeDismissed ? (
         <Card>
-          <Text style={[s.firstTitle, { color: p.text }]}>Keep a copy off this phone</Text>
+          <Text style={[s.firstTitle, { color: p.text }]}>{t('w.backupTitle')}</Text>
           <Text style={[s.firstSub, { color: p.text2 }]}>
-            Sign in with Google and Allfold keeps a sealed backup in a hidden folder
-            in your own Drive. Nothing else is shared, and your ledger stays on this
-            device.
+            {t('w.backupSub')}
           </Text>
           <View style={s.firstActions}>
             <Pressable
@@ -188,7 +185,7 @@ export function WalletsScreen() {
               accessibilityLabel="Set up the Google Drive backup"
               style={[s.firstBtn, { backgroundColor: p.accent, borderColor: p.accent }]}
             >
-              <Text style={[s.firstBtnText, { color: p.accentInk }]}>Set it up</Text>
+              <Text style={[s.firstBtnText, { color: p.accentInk }]}>{t('w.setItUp')}</Text>
             </Pressable>
             <Pressable
               onPress={app.dismissSignInNudge}
@@ -212,17 +209,15 @@ export function WalletsScreen() {
 
       <Card>
         <View style={s.combinedHead}>
-          <Text style={[s.combinedTitle, { color: p.text }]}>COMBINED VIEW</Text>
+          <Text style={[s.combinedTitle, { color: p.text }]}>{t('w.combined')}</Text>
         </View>
         <Text style={[s.combinedNote, { color: p.text2 }]}>
-          Each currency keeps its own books. The per-currency figures are cash plus
-          the investments held in them; the single figure is only a converted estimate,
-          for a quick glance.
+          {t('w.combinedNote')}
         </Text>
 
         <Row
-          title="Estimated total"
-          subtitle={`converted · ${app.ratesAge}`}
+          title={t('w.estimated')}
+          subtitle={`${t('w.converted')} · ${app.ratesAge}`}
           amount={<AmountText text={figure(netWorth(data), app.displayCurrency, ROW_ROOM)} />}
         />
 
@@ -237,13 +232,13 @@ export function WalletsScreen() {
           <Row
             key={l.cur}
             onPress={() => nav.push({ name: 'currency', id: l.cur })}
-            accessibilityLabel={`${l.cur}, ${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
+            accessibilityLabel={`${l.cur}, ${l.accounts} ${l.accounts === 1 ? t('w.accountOne') : t('w.accountMany')}`}
             avatar={<Avatar label={currencyInfo(l.cur)?.flag ?? '🏳️'} />}
             title={l.cur}
             subtitle={
               l.invested > 0
-                ? `${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'} · ${figure(l.invested, l.cur, ROW_ROOM)} invested`
-                : `${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`
+                ? `${l.accounts} ${l.accounts === 1 ? t('w.accountOne') : t('w.accountMany')} · ${figure(l.invested, l.cur, ROW_ROOM)} ${t('w.investedSuffix')}`
+                : `${l.accounts} ${l.accounts === 1 ? t('w.accountOne') : t('w.accountMany')}`
             }
             amount={<AmountText text={figure(l.value, l.cur, ROW_ROOM)} />}
             amountSub={
@@ -263,17 +258,17 @@ export function WalletsScreen() {
       </Card>
 
       <SectionHead
-        title="YOUR CURRENCIES"
-        action="+ Add currency"
+        title={t('w.currencies')}
+        action={t('w.addCurrency')}
         onAction={() => nav.push({ name: 'currency', id: '__add__' })}
       />
 
       {myLedgers.length === 0 ? (
         <Card>
           <Empty
-            title="No currencies yet"
-            hint={`Add ${primary} to start, or add another currency to keep a second ledger.`}
-            action="Add a currency"
+            title={t('w.noCurrencies')}
+            hint={t('w.noCurrenciesHint', { cur: primary })}
+            action={t('w.addACurrency')}
             onAction={() => nav.push({ name: 'currency', id: '__add__' })}
           />
         </Card>
@@ -287,8 +282,8 @@ export function WalletsScreen() {
                 last
                 avatar={<Avatar label={info?.flag ?? '🏳️'} />}
                 title={l.cur}
-                titlePill={isPrimary ? <Pill label="Primary" /> : undefined}
-                subtitle={`${info?.name ?? l.cur} · ${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
+                titlePill={isPrimary ? <Pill label={t('w.primaryPill')} /> : undefined}
+                subtitle={`${info?.name ?? l.cur} · ${l.accounts} ${l.accounts === 1 ? t('w.accountOne') : t('w.accountMany')}`}
                 // The ledger's worth, not its cash: this row opens the currency
                 // screen, which leads with the same `value`. Showing the cash
                 // here made a tap change £21,479 into £52,708 for no visible
@@ -297,7 +292,7 @@ export function WalletsScreen() {
                 amountSub={
                   <MaybeHidden><Text style={[s.conv, { color: l.net >= 0 ? p.pos : p.neg }]}>
                     {l.net >= 0 ? '+' : '-'}
-                    {figure(Math.abs(l.net), l.cur, ROW_ROOM)} this month
+                    {figure(Math.abs(l.net), l.cur, ROW_ROOM)} {t('w.thisMonth')}
                   </Text></MaybeHidden>
                 }
                 right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
@@ -308,17 +303,17 @@ export function WalletsScreen() {
       )}
 
       <SectionHead
-        title="WALLETS"
-        action="+ New"
+        title={t('w.wallets')}
+        action={t('w.new')}
         onAction={() => nav.push({ name: 'editWallet', id: 'new' })}
       />
 
       {wallets.length === 0 ? (
         <Card>
           <Empty
-            title="No wallets yet"
-            hint="A wallet groups the accounts that belong together — day to day, savings, a trip. Each wallet holds one currency."
-            action="Create a wallet"
+            title={t('w.noWallets')}
+            hint={t('w.noWalletsHint')}
+            action={t('w.createWallet')}
             onAction={() => nav.push({ name: 'editWallet', id: 'new' })}
           />
         </Card>
@@ -342,10 +337,10 @@ export function WalletsScreen() {
             const currencies = held.length > 1 ? held.join(' · ') : w.currency;
             const subtitle =
               list.length === 0
-                ? `${w.currency} · no accounts yet`
+                ? `${w.currency} · ${t('w.noAccounts')}`
                 : w.investment
-                  ? `${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${currencies} · investments`
-                  : `${list.length} ${list.length === 1 ? 'account' : 'accounts'} · ${w.currency}`;
+                  ? `${list.length} ${list.length === 1 ? t('w.accountOne') : t('w.accountMany')} · ${currencies} · ${t('w.investments')}`
+                  : `${list.length} ${list.length === 1 ? t('w.accountOne') : t('w.accountMany')} · ${w.currency}`;
             return (
               <Card key={w.id} onPress={() => nav.push({ name: 'wallet', id: w.id })}>
                 <Row
