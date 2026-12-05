@@ -887,7 +887,15 @@ const WHEEL_LABEL_H = 20;
 /** How far the chosen row's band reaches above and below the row itself. The
     value sat hard against the two rules, which read as a field rather than as
     the row under a picker's line; the band now gives it room to breathe. */
-const BAND_AIR = 6;
+/* How far the band overhangs the row it marks, top and bottom.
+
+   It is air, not decoration: the band is taller than a row on purpose, so the
+   figure under it does not sit in a tight box. Six pixels is 18% of a full row
+   and 21% of a compact one, which is enough for the tops of the neighbouring
+   dates' digits to show *inside* the highlight — the band looked like it was
+   marking a row above the one it had chosen. Two pixels keeps the softness and
+   puts nothing but the chosen row in the band. */
+const BAND_AIR = 2;
 
 /** How far the drum turns per pixel of finger. 1:1 means a row costs 34px of
     drag, which felt slow on a phone — the column has to be walked rather than
@@ -917,9 +925,10 @@ function nearestAllowed<T>(
 }
 
 /** The compact wheel's rate. It is three rows tall inside a card several blocks
-    down a screen, so a finger has half the room a sheet wheel does and the same
-    speed felt like walking the column. */
-const COMPACT_DRAG = 3;
+    down a screen, so it needs to turn faster than a sheet wheel — but three was
+    too fast: 3px of drum per pixel of finger overshot the row the finger aimed
+    at. Two turns it briskly and still lands where the eye was. */
+const COMPACT_DRAG = 2;
 
 /** Month names for the middle wheel, short enough to sit in a narrow column. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -2034,7 +2043,20 @@ const s = StyleSheet.create({
   wheel: { height: WHEEL_ROW * 5 },
   wheelItem: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   wheelText: { fontSize: type.body },
-  wheelLabel: { fontSize: type.tiny, fontFamily: font.medium, textAlign: 'center', marginBottom: 8 },
+  /* The height is pinned to `WHEEL_LABEL_H`, not left to the text.
+
+     The band's position is worked out from that constant, so a label that is a
+     pixel or two taller than it — a different face, a translated word, a line
+     box that rounds up — slides the band off the row it marks. Measured before:
+     the band sat 4px high, with the top of the row above showing inside the
+     highlight, which read as the highlight marking the wrong date. */
+  wheelLabel: {
+    fontSize: type.tiny,
+    fontFamily: font.medium,
+    textAlign: 'center',
+    height: WHEEL_LABEL_H,
+    lineHeight: WHEEL_LABEL_H,
+  },
   wheelHint: { fontSize: type.label, lineHeight: 18, textAlign: 'center', marginTop: 10, marginBottom: 8 },
   emojiBtn: {
     minWidth: metric.tap,
