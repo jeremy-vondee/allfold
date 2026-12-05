@@ -1373,20 +1373,23 @@ function Wheel<T extends number>({
     // The rows the drum is travelling to are mounted before it travels, so a
     // flick never slides into rows that were never built.
     follow(target);
-    if (animate) {
-      // A snappy spring, not a floaty one. At friction 9 / tension 120 the drum
-      // glided to its row over about half a second, which read as the wheel
-      // being played in slow motion — the finger had gone and the column was
-      // still travelling. 30 / 500 settles in roughly a sixth of a second, which
-      // is what a picker feels like when it is following the thumb.
-      Animated.spring(scroll, { toValue: target, useNativeDriver: false, friction: 30, tension: 500 }).start(
-        ({ finished }) => {
-          if (finished) settle();
-        },
-      );
-    } else {
-      settle();
-    }
+    /* The drum lands, it does not glide.
+
+       There used to be an animation here — a spring, then a 150ms tween — and
+       every version of it was a way for the wheel to keep moving after the
+       finger had gone: a spring picks its own duration and overshoots, and a
+       tween still runs for as long as it says while the JS thread carries the
+       rest of the screen. On a phone that is the wheel "still scrolling" and the
+       app not answering taps until it stops. The drag itself follows the finger
+       exactly, so there is nothing to animate: on release the column is put on
+       the nearest row, a move of less than half a row in ordinary use. A tap
+       takes the same path — `animate` is kept in the signature only because both
+       callers pass it.
+       Do not reintroduce a JS-driven settle here: an animation that runs on the
+       JS thread is an animation that blocks the app. A glide would need the UI
+       thread, which means a new dependency. */
+    void animate;
+    settle();
     const item = list[i];
     if (item && (!allowed || allowed(item.value)) && item.value !== sel) pick(item.value);
   };
@@ -1500,8 +1503,16 @@ function Wheel<T extends number>({
        unscaled made a flick fight the drag it belonged to — flick up and the
        drum settled one row *back* from where the finger stopped, which is the
        snap landing on the wrong row. */
+    /* A flick carries at most two rows.
+
+       The projection is a *hint*, not a physics engine: 120ms of finger speed
+       through a drum that turns three times faster than the finger is enough to
+       throw the column several rows, and on a month column that is half a year
+       from a small movement of the thumb — which reads as the wheel running away
+       and takes a visible moment to stop. Two rows is what a flick means here:
+       "one or two more than the drag went". */
     const rowPx = live.current.rowH;
-    const fling = Math.max(-5 * rowPx, Math.min(5 * rowPx, -vy * 0.12 * live.current.rate));
+    const fling = Math.max(-2 * rowPx, Math.min(2 * rowPx, -vy * 0.06 * live.current.rate));
     rest(clampY(travel + fling), true);
   };
 
