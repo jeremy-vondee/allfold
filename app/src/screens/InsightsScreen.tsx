@@ -21,6 +21,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEve
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { useReducedMotion } from '../ui/a11y';
 import { Card, CappedList, Divider, Figure, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
@@ -52,6 +53,34 @@ const TOP_CATEGORIES = 8;
 const PAGES = ['Summary', 'Assets', 'Spending', 'Cashflow', 'Outlook', 'Balance'] as const;
 type PageName = (typeof PAGES)[number];
 
+/** The strip's words. The names stay identifiers — the pager compares them — so
+    only what is drawn goes through the catalogue. */
+const COMPARE_KEYS = {
+  'Previous period': 'c.previousPeriod',
+  'Previous year': 'c.previousYear',
+  'Past date': 'c.pastDate',
+} as const;
+
+const PERIOD_KEYS = {
+  'This month': 'p.thisMonth',
+  'Last month': 'p.lastMonth',
+  'Last 3 months': 'p.last3m',
+  'Last 6 months': 'p.last6m',
+  'Last 12 months': 'p.last12m',
+  'This year': 'p.thisYear',
+  'Last year': 'p.lastYear',
+  'All time': 'p.allTime',
+} as const;
+
+const PAGE_KEYS = {
+  Summary: 'in.page.summary',
+  Assets: 'in.page.assets',
+  Spending: 'in.page.spending',
+  Cashflow: 'in.page.cashflow',
+  Outlook: 'in.page.outlook',
+  Balance: 'in.page.balance',
+} as const;
+
 /** How long after the last scroll event the pager is treated as settled. Longer
     than react-native-web's own 100ms end-of-scroll timer, so the jump back to
     Summary lands after the browser has stopped moving the row, not during it. */
@@ -67,6 +96,7 @@ const SPACING = STRIP_SPACING;
 const TAP_FLIGHT_MS = 800;
 
 export function InsightsScreen() {
+  const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
   const { data } = app;
@@ -139,11 +169,11 @@ export function InsightsScreen() {
   const scopeName = useMemo(
     () =>
       scope === 'all'
-        ? 'All wallets'
+        ? t('in.allWallets')
         : scope.startsWith('w:')
-          ? data.wallets.find((w) => w.id === scope.slice(2))?.name ?? 'Wallet'
-          : data.accounts.find((a) => a.id === scope.slice(2))?.name ?? 'Account',
-    [scope, data],
+          ? data.wallets.find((w) => w.id === scope.slice(2))?.name ?? t('title.wallet')
+          : data.accounts.find((a) => a.id === scope.slice(2))?.name ?? t('title.account'),
+    [scope, data, t],
   );
 
   const monthCount = { 'Last 3 months': 3, 'Last 6 months': 6, 'Last 12 months': 12 }[period as string] ?? 6;
@@ -447,12 +477,12 @@ export function InsightsScreen() {
           <View style={s.filterCell}>
             <ListPicker
               options={[
-                { value: '', label: 'All currencies', lead: '🌐' },
+                { value: '', label: t('in.allCurrencies'), lead: '🌐' },
                 ...present.map((c) => ({ value: c, label: c, lead: currencyInfo(c)?.flag ?? '¤' })),
               ]}
               value={cur ?? ''}
               onChange={(v) => setInsightCurrency(v ? (v as CurrencyCode) : null)}
-              placeholder="All currencies"
+              placeholder={t('in.allCurrencies')}
               searchPlaceholder="Search currencies"
               accessibilityLabel="Insight currency"
             />
@@ -460,12 +490,12 @@ export function InsightsScreen() {
           <View style={s.filterCell}>
             <ListPicker
               options={[
-                ...PERIODS.map((pn) => ({ value: pn, label: pn })),
-                { value: 'Custom', label: 'Custom…' },
+                ...PERIODS.map((pn) => ({ value: pn, label: t(PERIOD_KEYS[pn]) })),
+                { value: 'Custom', label: t('p.custom') },
               ]}
               value={period}
               onChange={(v) => setPeriod(v as PeriodName | 'Custom')}
-              placeholder="This month"
+              placeholder={t('in.thisMonth')}
               accessibilityLabel="Period"
             />
           </View>
@@ -476,12 +506,12 @@ export function InsightsScreen() {
             <View style={s.filterCell}>
               <ListPicker
                 options={[
-                  { value: 'all', label: 'All wallets', lead: '🌐' },
+                  { value: 'all', label: t('in.allWallets'), lead: '🌐' },
                   ...data.wallets.map((w) => ({ value: `w:${w.id}`, label: w.name, lead: w.emoji })),
                 ]}
                 value={scope}
                 onChange={(v) => setScope(v as Scope)}
-                placeholder="All wallets"
+                placeholder={t('in.allWallets')}
                 searchPlaceholder="Search wallets"
                 accessibilityLabel="Which wallet"
               />
@@ -501,10 +531,15 @@ export function InsightsScreen() {
             </View>
             <View style={s.filterCell}>
               <ListPicker
-                options={CUSTOM_UNITS.map((u) => ({ value: u, label: `${u}${Number(customCount) === 1 ? '' : 's'}` }))}
+                options={CUSTOM_UNITS.map((u) => ({
+                  value: u,
+                  label: t(
+                    u === 'Day' ? 'in.customDays' : u === 'Week' ? 'in.customWeeks' : u === 'Month' ? 'in.customMonths' : 'in.customYears',
+                  ),
+                }))}
                 value={customUnit}
                 onChange={(v) => setCustomUnit(v as CustomUnit)}
-                placeholder="Weeks"
+                placeholder={t('in.weeks')}
                 accessibilityLabel="Custom window unit"
               />
             </View>
@@ -580,6 +615,7 @@ function PageStrip({
    *  this float position in slot space without committing a page. */
   follow: Animated.Value;
 }) {
+  const t = useT();
   const { palette: p } = useTheme();
   const P = pages.length;
   const strip = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -742,7 +778,7 @@ function PageStrip({
             style={[s.stripLabel, { fontFamily: font.bold }]}
             onLayout={(e) => onTitleLayout(name, e.nativeEvent.layout.width)}
           >
-            {name}
+            {t(PAGE_KEYS[name])}
           </Text>
         ))}
       </View>
@@ -783,11 +819,11 @@ function PageStrip({
                 }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
-                accessibilityLabel={name}
+                accessibilityLabel={t(PAGE_KEYS[name])}
                 style={[s.stripItem, { width: SPACING }]}
               >
                 <Text numberOfLines={1} style={[s.stripLabel, { color: on ? p.accent : p.text3, fontFamily: on ? font.bold : font.medium }]}>
-                  {name}
+                  {t(PAGE_KEYS[name])}
                 </Text>
               </Pressable>
             );
@@ -838,13 +874,14 @@ const SummaryPage = React.memo(function SummaryPage({
   today: string;
   rangeLabel: string;
 }) {
+  const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
   return (
     <>
       {perCurrency.length === 0 ? (
         <Card>
-          <Text style={[s.note, { color: p.text2 }]}>No transactions in this period for {scopeName}.</Text>
+          <Text style={[s.note, { color: p.text2 }]}>{t('in.noTx', { scope: scopeName })}</Text>
         </Card>
       ) : (
         perCurrency.map((c) => {
@@ -862,23 +899,23 @@ const SummaryPage = React.memo(function SummaryPage({
         })
       )}
 
-      <SectionHead title="COMPARE WITH" />
+      <SectionHead title={t('in.compareWith')} />
       <View style={s.fieldGap}>
         <ListPicker
-          options={COMPARE_MODES.map((cm) => ({ value: cm, label: cm }))}
+          options={COMPARE_MODES.map((cm) => ({ value: cm, label: t(COMPARE_KEYS[cm]) }))}
           value={compare}
           onChange={(v) => setCompare(v as CompareMode)}
-          placeholder="Previous period"
+          placeholder={t('in.previousPeriod')}
           accessibilityLabel="Compare with"
         />
       </View>
       {compare === 'Past date' ? (
         <Card>
-          <Field label="Compare against the window ending">
+          <Field label={t('in.compareEnding')}>
             <DateField
               value={pastDate}
               onChange={setPastDate}
-              placeholder="Pick a past date"
+              placeholder={t('in.pastDate')}
               accessibilityLabel="Past date"
               maxDate={today}
             />
@@ -898,6 +935,7 @@ const SummaryPage = React.memo(function SummaryPage({
     its own currency. The combined total is the display currency's converted
     estimate; the wallet rows are exact. */
 const AssetsPage = React.memo(function AssetsPage({ displayCurrency }: { displayCurrency: CurrencyCode }) {
+  const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
   const wallets = data.wallets.slice().sort((a, b) => walletValue(data, b) - walletValue(data, a));
@@ -905,17 +943,17 @@ const AssetsPage = React.memo(function AssetsPage({ displayCurrency }: { display
   return (
     <>
       <Card>
-        <Text style={[s.heroLabel, { color: p.text2 }]}>Net worth</Text>
+        <Text style={[s.heroLabel, { color: p.text2 }]}>{t('in.netWorth')}</Text>
         <Figure text={figure(total, displayCurrency, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
         <Text style={[s.note, { color: p.text3, marginTop: 4 }]}>
           Every account, converted into {displayCurrency} — an estimate, not a balance.
         </Text>
       </Card>
 
-      <SectionHead title="BY WALLET" />
+      <SectionHead title={t('in.byWallet')} />
       <Card>
         {wallets.length === 0 ? (
-          <Text style={[s.note, { color: p.text2 }]}>No wallets yet.</Text>
+          <Text style={[s.note, { color: p.text2 }]}>{t('in.noWallets')}</Text>
         ) : (
           wallets.map((w, i) => (
             <Row
@@ -951,10 +989,11 @@ const SpendingPage = React.memo(function SpendingPage({
 }) {
   const { palette: p } = useTheme();
   const { data } = useApp();
+  const t = useT();
   if (perCurrency.length === 0) {
     return (
       <Card>
-        <Text style={[s.note, { color: p.text2 }]}>Nothing spent in this period.</Text>
+        <Text style={[s.note, { color: p.text2 }]}>{t('in.nothingSpent')}</Text>
       </Card>
     );
   }
@@ -998,7 +1037,7 @@ const SpendingPage = React.memo(function SpendingPage({
         return (
           <Card key={c.currency}>
             <View style={s.cardHead}>
-              <Text style={[s.cardTitle, { color: p.text }]}>By category</Text>
+              <Text style={[s.cardTitle, { color: p.text }]}>{t('in.byCategory')}</Text>
               <Text style={[s.cardMeta, { color: p.text3 }]}>{c.currency}</Text>
             </View>
             <View style={s.donutWrap}>
@@ -1029,6 +1068,7 @@ const CashflowPage = React.memo(function CashflowPage({
   setTrendStyle: (v: TrendStyle) => void;
   txList: ReturnType<typeof txInRange>;
 }) {
+  const t = useT();
   const { palette: p } = useTheme();
   const nav = useNav();
   const { data } = useApp();
@@ -1036,7 +1076,7 @@ const CashflowPage = React.memo(function CashflowPage({
     <>
       <Card>
         <View style={s.cardHead}>
-          <Text style={[s.cardTitle, { color: p.text }]}>Money in and out</Text>
+          <Text style={[s.cardTitle, { color: p.text }]}>{t('in.moneyInOut')}</Text>
           <Text style={[s.cardMeta, { color: p.text3 }]}>{trendCur}</Text>
         </View>
         <View style={s.fieldGap}>
@@ -1044,7 +1084,7 @@ const CashflowPage = React.memo(function CashflowPage({
             options={TREND_STYLES.map((ts) => ({ value: ts, label: ts }))}
             value={trendStyle}
             onChange={(v) => setTrendStyle(v as TrendStyle)}
-            placeholder="Curve"
+            placeholder={t('in.curve')}
             accessibilityLabel="Trend style"
           />
         </View>
@@ -1056,10 +1096,10 @@ const CashflowPage = React.memo(function CashflowPage({
         </Text>
       </Card>
 
-      <SectionHead title="TRANSACTIONS" />
+      <SectionHead title={t('in.transactions')} />
       <Card>
         {txList.length === 0 ? (
-          <Text style={[s.note, { color: p.text2 }]}>Nothing in this period.</Text>
+          <Text style={[s.note, { color: p.text2 }]}>{t('in.nothingPeriod')}</Text>
         ) : (
           txList.map((t, i) => {
             const a = data.accounts.find((x) => x.id === t.accountId);
@@ -1101,6 +1141,7 @@ const OutlookPage = React.memo(function OutlookPage({
   later: ReturnType<typeof plannedLater>;
   cur: CurrencyCode | null;
 }) {
+  const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
   if (forecast.length === 0) {
@@ -1127,7 +1168,7 @@ const OutlookPage = React.memo(function OutlookPage({
                 <Text style={[s.cardMeta, { color: p.text3 }]}>{fc}</Text>
               </View>
               <Row
-                title="Upcoming"
+                title={t('in.upcoming')}
                 subtitle={`${rows.length} planned ${rows.length === 1 ? 'payment' : 'payments'}`}
                 amount={
                   <Figure text={signFmt(upcoming, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: upcoming < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
@@ -1135,7 +1176,7 @@ const OutlookPage = React.memo(function OutlookPage({
               />
               <Row
                 last
-                title="Projected balance"
+                title={t('in.projected')}
                 subtitle="after planned payments"
                 amount={
                   <Figure text={signFmt(projected, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: projected < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
@@ -1143,7 +1184,7 @@ const OutlookPage = React.memo(function OutlookPage({
               />
             </Card>
 
-            <SectionHead title="WHAT IS DUE" />
+            <SectionHead title={t('in.whatIsDue')} />
             <Card>
               <CappedList
                 items={rows}
@@ -1187,41 +1228,42 @@ const OutlookPage = React.memo(function OutlookPage({
 /** Balance — each ledger the user keeps, in its own currency: the cash, the
     investments, and the two together. Nothing is summed across currencies. */
 const BalancePage = React.memo(function BalancePage({ currencies, scope }: { currencies: CurrencyCode[]; scope: Scope }) {
+  const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
   const nav = useNav();
   if (currencies.length === 0) {
     return (
       <Card>
-        <Text style={[s.note, { color: p.text2 }]}>No ledgers yet.</Text>
+        <Text style={[s.note, { color: p.text2 }]}>{t('in.noLedgers')}</Text>
       </Card>
     );
   }
   return (
     <>
       {currencies.map((c) => {
-        const t = currencyTotals(data, c, data.today);
+        const tot = currencyTotals(data, c, data.today);
         return (
           <Card key={c} onPress={() => nav.push({ name: 'currency', id: c })}>
             <View style={s.cardHead}>
               <Text style={[s.cardTitle, { color: p.text }]}>{c}</Text>
-              <Text style={[s.cardMeta, { color: p.text3 }]}>{t.accounts} {t.accounts === 1 ? 'account' : 'accounts'}</Text>
+              <Text style={[s.cardMeta, { color: p.text3 }]}>{tot.accounts} {tot.accounts === 1 ? 'account' : 'accounts'}</Text>
             </View>
             <Row
-              title="Balance"
-              subtitle="cash across accounts"
-              amount={<Figure text={figure(t.balance, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
+              title={t('in.balance')}
+              subtitle={t('in.cashSub')}
+              amount={<Figure text={figure(tot.balance, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
             />
             <Row
-              title="Investments"
-              subtitle="holdings in this currency"
-              amount={<Figure text={figure(t.invested, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
+              title={t('in.investments')}
+              subtitle={t('in.holdingsSub')}
+              amount={<Figure text={figure(tot.invested, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
             />
             <Row
               last
-              title="Total"
-              subtitle="balance plus investments"
-              amount={<Figure text={figure(t.value, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
+              title={t('in.total')}
+              subtitle={t('in.totalSub')}
+              amount={<Figure text={figure(tot.value, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
             />
           </Card>
         );

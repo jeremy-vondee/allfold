@@ -20,6 +20,7 @@ import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Avatar, CappedList, Card, Chip, Empty, Figure, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
@@ -42,6 +43,7 @@ import { Text } from '../ui/Text';
 
 export function InvestScreen() {
   const app = useApp();
+  const t = useT();
   const nav = useNav();
   const { palette: p } = useTheme();
   const { data } = app;
@@ -120,7 +122,7 @@ export function InvestScreen() {
   // named spans and a custom count trim it from the left, keeping the value the
   // portfolio held on the day the window opened so the line does not begin with a
   // gap it never had.
-  const [range, setRange] = useState<PerfRange>('MAX');
+  const [range, setRange] = useState<PerfRange>('1D');
   const from = perfWindowStart(range, data.today);
   /* The real thing when the feed gave it: one point per trading day from the
      exchange's own closes, and today at five-minute granularity for the 1D
@@ -259,7 +261,7 @@ export function InvestScreen() {
   /* The first label names the span the figures cover, the second is always the
      return on it — the pair a trading app puts under the value. */
   const SPAN_LABELS: Partial<Record<PerfRange, string>> = {
-    '1D': 'LAST 24H',
+    '1D': t('i.last24h'),
     '1W': 'LAST 1W',
     '1M': 'LAST 1M',
     '3M': 'LAST 3M',
@@ -268,7 +270,7 @@ export function InvestScreen() {
     MAX: 'ALL TIME',
   };
   const gainLabel = SPAN_LABELS[range] ?? 'GAIN';
-  const returnLabel = 'RATE OF RETURN';
+  const returnLabel = t('i.rateOfReturn');
   const cells: [string, string, number][] = [
     [gainLabel, heroStr(windowGain, app.displayCurrency), windowGain],
     [returnLabel, `${returnPct.toFixed(1)}%`, returnPct],
@@ -279,7 +281,7 @@ export function InvestScreen() {
       {/* One card: the value, the two moves that explain it, the toggle, the
           curve, and the range chips along the foot. */}
       <Card>
-        <Text style={[s.pvLabel, { color: p.text2 }]}>ACCOUNT VALUE</Text>
+        <Text style={[s.pvLabel, { color: p.text2 }]}>{t('i.accountValue')}</Text>
         <Figure text={heroStr(value, app.displayCurrency)} style={[s.pvValue, { color: p.text }]} />
         <View style={s.pvRow}>
           {cells.map(([label, cell, tone]) => (
@@ -314,13 +316,18 @@ export function InvestScreen() {
         <View style={s.cardHead}>
           <View style={s.seg}>
             {(['Performance', 'Allocation'] as const).map((v) => (
-              <Chip key={v} label={v} on={view === v} onPress={() => setView(v)} />
+              <Chip
+                key={v}
+                label={v === 'Performance' ? t('i.performance') : t('i.allocation')}
+                on={view === v}
+                onPress={() => setView(v)}
+              />
             ))}
           </View>
         </View>
 
         {total === 0 ? (
-          <Empty title="Nothing to show yet" hint="Add a holding to see its performance and split." />
+          <Empty title={t('i.nothingYet')} hint={t('i.nothingYetHint')} />
         ) : view === 'Allocation' ? (
           <View style={s.donutWrap}>
             <View style={s.donutSeg}>
@@ -375,8 +382,8 @@ export function InvestScreen() {
       </Card>
 
       <SectionHead
-        title="PIES"
-        action="+ New pie"
+        title={t('i.pies')}
+        action={t('i.newPie')}
         onAction={() => nav.push({ name: 'editPie', id: 'new' })}
       />
 
@@ -388,9 +395,9 @@ export function InvestScreen() {
       <Card>
         {pieRows.length === 0 ? (
           <Empty
-            title="No pies yet"
-            hint="A pie is a group of stocks with a target mix. Copy a ready-made one, then change anything."
-            action="New pie"
+            title={t('i.noPies')}
+            hint={t('i.noPiesHint')}
+            action={t('i.newPie')}
             onAction={() => nav.push({ name: 'editPie', id: 'new' })}
           />
         ) : (
@@ -418,8 +425,8 @@ export function InvestScreen() {
       </Card>
 
       <SectionHead
-        title="ADD OR TRADE"
-        action="+ Add"
+        title={t('i.addOrTrade')}
+        action={t('i.addAction')}
         onAction={addHolding}
       />
 
@@ -431,28 +438,28 @@ export function InvestScreen() {
         <Row
           onPress={addHolding}
           avatar={<View style={[s.tradeIcon, { backgroundColor: p.accentSoft }]}><Text style={{ fontSize: 18 }}>🔍</Text></View>}
-          title="Find an investment"
+          title={t('i.findInvestment')}
           subtitle={
             app.quotesEnabled
-              ? 'Search the market by symbol or name'
+              ? t('i.searchHint')
               : 'Search the built-in list — turn on live prices for the whole market'
           }
           accessibilityLabel="Find an investment"
-          amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Search</Text>}
+          amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>{t('i.search')}</Text>}
         />
         {data.holdings.length > 0 ? (
           <Row
             last
             onPress={() => nav.push({ name: 'editTrade', id: 'new' })}
             avatar={<View style={[s.tradeIcon, { backgroundColor: p.accentSoft }]}><Text style={{ fontSize: 18 }}>↔️</Text></View>}
-            title="Record a trade"
-            subtitle="Buy or sell, and the account's cash moves with it"
-            amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Open</Text>}
+            title={t('i.recordTrade')}
+            subtitle={t('i.tradeHint')}
+            amount={<Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>{t('i.open')}</Text>}
           />
         ) : null}
       </Card>
 
-      <SectionHead title="BY HOLDING" action="+ Add" onAction={addHolding} />
+      <SectionHead title={t('i.byHolding')} action={t('i.addAction')} onAction={addHolding} />
 
       {/* The holdings, grouped by what each one is and separated into its own
           card, so the list reads as the shape of the portfolio rather than one
@@ -461,7 +468,7 @@ export function InvestScreen() {
       {total === 0 ? (
         <Card>
           <Empty
-            title="No holdings yet"
+            title={t('i.noHoldings')}
             hint={emptyHint}
             action={addLabel}
             onAction={addHolding}

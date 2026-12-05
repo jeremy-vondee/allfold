@@ -13,6 +13,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
+import { useT } from '../ui/useT';
 import { Avatar, CappedList, Card, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
@@ -35,6 +36,7 @@ const LIST_ROWS = 20;
 const SETTLED_ROWS = 10;
 
 export function BudgetsScreen() {
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -69,17 +71,17 @@ export function BudgetsScreen() {
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
-        <HeroLabel>BUDGETED THIS MONTH</HeroLabel>
+        <HeroLabel>{t('b.budgeted')}</HeroLabel>
         <HeroAmount text={figure(totals.spent, cur, HERO_ROOM)} />
         <HeroRow
           cells={[
-            ['Of', figure(totals.limit, cur, HERO_ROOM), undefined],
-            ['Remaining', figure(remaining, cur, HERO_ROOM), remaining >= 0 ? 'pos' : 'neg'],
+            [t('b.of'), figure(totals.limit, cur, HERO_ROOM), undefined],
+            [t('b.remaining'), figure(remaining, cur, HERO_ROOM), remaining >= 0 ? 'pos' : 'neg'],
           ]}
         />
       </Hero>
 
-      <SectionHead title="BUDGETS" action="Add" onAction={() => nav.push({ name: 'editBudget', id: 'new' })} />
+      <SectionHead title={t('b.budgets')} action={t('b.add')} onAction={() => nav.push({ name: 'editBudget', id: 'new' })} />
       <CappedList
         items={data.budgets}
         initial={LIST_ROWS}
@@ -100,7 +102,7 @@ export function BudgetsScreen() {
                 </View>
                 <View style={s.amt}>
                   <Figure text={figure(left, cur, ROW_ROOM)} style={[s.amtValue, { color: over ? p.neg : p.text }]} numberOfLines={1} />
-                  <Text style={[s.amtSub, { color: p.text2 }]}>{over ? 'over' : 'left'}</Text>
+                  <Text style={[s.amtSub, { color: p.text2 }]}>{over ? t('b.over') : t('b.left')}</Text>
                 </View>
               </View>
               <Progress value={b.spent / b.limit} warnAt={0.85} />
@@ -114,13 +116,13 @@ export function BudgetsScreen() {
           <Text style={{ color: p.text2, fontSize: type.label }}>
             No budgets yet. Set one to track a category against a limit.
           </Text>
-          <Button label="Add a budget" onPress={() => nav.push({ name: 'editBudget', id: 'new' })} />
+          <Button label={t('b.addBudget')} onPress={() => nav.push({ name: 'editBudget', id: 'new' })} />
         </Card>
       ) : null}
 
       <SectionHead
-        title="PLANNED PAYMENTS"
-        action="Add"
+        title={t('b.planned')}
+        action={t('b.add')}
         onAction={() => nav.push({ name: 'editPlanned', id: 'new' })}
       />
       <Card>
@@ -156,15 +158,15 @@ export function BudgetsScreen() {
           />
         )}
         <Button
-          label="Add a planned payment"
+          label={t('b.addPlanned')}
           variant="ghost"
           onPress={() => nav.push({ name: 'editPlanned', id: 'new' })}
         />
       </Card>
 
       <SectionHead
-        title="GOALS"
-        action="Add"
+        title={t('b.goals')}
+        action={t('b.add')}
         onAction={() => nav.push({ name: 'editGoal', id: 'new' })}
       />
       {/* A goal is an amount to reach by a date. Each row carries its own bar and
@@ -195,7 +197,7 @@ export function BudgetsScreen() {
               />
             )}
           />
-          <Button label="Add a goal" variant="ghost" onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
+          <Button label={t('b.addGoal')} variant="ghost" onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
         </Card>
       ) : (
         <Card>
@@ -203,13 +205,13 @@ export function BudgetsScreen() {
             No goals yet. Set an amount to save by a date and the app works out what to
             put in each month.
           </Text>
-          <Button label="Add a goal" onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
+          <Button label={t('b.addGoal')} onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
         </Card>
       )}
 
       <SectionHead
-        title="OWED TO YOU"
-        action="Add"
+        title={t('b.owed')}
+        action={t('b.add')}
         onAction={() => nav.push({ name: 'editInvoice', id: 'new' })}
       />
       {/* One total per currency, never one converted figure: what is owed in
@@ -274,7 +276,7 @@ export function BudgetsScreen() {
             />
             {settled.length > 0 ? (
               <Text style={[s.settledHead, { color: p.text2 }]}>
-                SETTLED
+                {t('b.settled')}
               </Text>
             ) : null}
             <CappedList
@@ -301,13 +303,13 @@ export function BudgetsScreen() {
           </>
         )}
         <Button
-          label="Add an invoice"
+          label={t('b.addInvoice')}
           variant="ghost"
           onPress={() => nav.push({ name: 'editInvoice', id: 'new' })}
         />
       </Card>
 
-      <SectionHead title="YOU OWE" />
+      <SectionHead title={t('b.youOwe')} />
       {/* The mirror of "owed to you": a one-off bill, in its own currencies and
           never netted against what you are owed. Kept as its own section so a
           bill you must pay is not buried under the debts coming to you. */}
@@ -371,7 +373,7 @@ export function BudgetsScreen() {
             />
             {payableSettled.length > 0 ? (
               <Text style={[s.settledHead, { color: p.text2 }]}>
-                SETTLED
+                {t('b.settled')}
               </Text>
             ) : null}
             <CappedList
@@ -398,7 +400,7 @@ export function BudgetsScreen() {
           </>
         )}
         <Button
-          label="Add a bill"
+          label={t('b.addBill')}
           variant="ghost"
           onPress={() => nav.push({ name: 'editInvoice', id: 'new' })}
         />
