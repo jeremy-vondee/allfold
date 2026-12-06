@@ -80,6 +80,36 @@ same machine. Anywhere else — a container, a remote shell — use an API token
 That token can deploy to your account, so treat it as a password: keep it in a
 secret store, not in a file in the repo.
 
+## Sign-in: two routes and two secrets
+
+The Google OAuth client is a **web** client, and Google refuses a token exchange
+from one without its secret — measured, not assumed: a bogus code posted to
+Google's token endpoint with this client id answers
+`invalid_request: client_secret is missing`. A secret cannot ship in an app
+bundle, so the exchange happens here:
+
+| Route | Job |
+|---|---|
+| `GET /oauth?code=…&state=…` | Google's answer lands here and is handed to `allfold://oauth` |
+| `POST /token` | exchanges the code for tokens, holding the secret |
+
+Both need values the repo does not carry:
+
+```sh
+npx wrangler secret put GOOGLE_CLIENT_ID        # the same id as app.json → extra.googleClientId
+npx wrangler secret put GOOGLE_CLIENT_SECRET    # Google Cloud Console → Credentials → the client
+npx wrangler deploy
+```
+
+Until they exist, `POST /token` answers `501` with "Sign-in is not configured on
+this server." — a sentence the app shows, rather than a session that looks signed
+in and fails on the first upload.
+
+`POST /token` is public and decides nothing it can be talked out of: the client
+id and secret are the worker's own, the code is bound to a PKCE verifier that
+never leaves the phone, and only `access_token`, `refresh_token` and `id_token`
+are handed back.
+
 ## Check it
 
 ```sh

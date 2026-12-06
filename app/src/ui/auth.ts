@@ -21,7 +21,10 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { Linking, Platform } from 'react-native';
 
-import { authorizeUrl, base64url, exchangeCode, GOOGLE_SCOPES, parseRedirect, refreshAccess, type Tokens } from '../logic/googleAuth';
+import {
+  authorizeUrl, base64url, exchangeCode, exchangeViaWorker, GOOGLE_SCOPES, parseRedirect,
+  refreshAccess, workerTokenUrl, type Tokens,
+} from '../logic/googleAuth';
 
 const TOKEN_KEY = 'allfold.google.tokens';
 
@@ -207,7 +210,14 @@ export async function signIn(): Promise<SignInOutcome> {
   }
 
   try {
-    const tokens: Tokens = await exchangeCode({ clientId, redirectUri, code, codeVerifier: verifier });
+    // A web OAuth client needs its secret at the token endpoint, and a secret
+    // cannot ship in a bundle — so the exchange goes through the worker that
+    // also answers the redirect. A build with no https redirect (a native
+    // client) exchanges directly, where no secret is needed.
+    const workerUrl = workerTokenUrl(redirectUri);
+    const tokens: Tokens = workerUrl
+      ? await exchangeViaWorker({ workerUrl, code, codeVerifier: verifier, redirectUri })
+      : await exchangeCode({ clientId, redirectUri, code, codeVerifier: verifier });
     await writeTokens(tokens);
     return { ok: true, email: tokens.email };
   } catch (err) {
