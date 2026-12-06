@@ -22,6 +22,7 @@
    is sealed. The list is a deliberate, small exception, not an oversight — the
    financial data is not in it. */
 
+import { logDiagnostic } from './diagnostics.ts';
 import type { KeyValueStore } from './storage.ts';
 import { formatDeviceKey, newDeviceKey, parseDeviceKey, type DeviceKeyVault } from './deviceKey.ts';
 import {
@@ -114,8 +115,10 @@ export interface SecureStore {
   rekey(): Promise<void>;
   /** Whether the data key is held, so sealed values can be read. */
   isLocked(): boolean;
-  /** Create a vault and unlock it. Throws on a passphrase below the floor. */
-  setup(passphrase: string): Promise<void>;
+  /** Create a vault and unlock it. Throws on a passphrase below the floor.
+      `overrides` is the cheap KDF parameter set the suite uses; the app never
+      passes it. */
+  setup(passphrase: string, overrides?: Partial<Omit<VaultRecord['kdfParams'], 'salt'>>): Promise<void>;
   /** Derive the key from the passphrase and decrypt the sealed values. */
   unlock(passphrase: string): Promise<void>;
   /** Drop the key and the plaintext. The stored values stay sealed. */
@@ -249,6 +252,44 @@ export function secureStore(
     }
   };
 
+  /** Move every sealed value from one key to another.
+
+      `sealPlaintext` only touches values that are still in the clear, which is
+      enough for a first run — but **not** enough when a key is already in force.
+      A phone that had been sealed by its keystore and then had a passphrase set
+      on it kept its ledger under the keystore key while the vault held the
+      passphrase key, so the next unlock decrypted with the wrong key and said
+      "This data is damaged". A key change has to re-encrypt, not skip. */
+  const resealAll = async (from: Uint8Array, to: Uint8Array) => {
+    for (const name of sealedKeys) {
+      const raw = inner.get(name);
+      if (raw === null) continue;
+      const value = isSealed(raw) ? await openValue(from, raw) : raw;
+      plain.set(name, value);
+      inner.set(name, await sealValue(to, value));
+    }
+  };
+
+  /** Re-seal the ledger from the keystore key, when that is what it is sealed
+      under. False when there is no keystore key or it does not fit.
+
+      This is the repair for a ledger an older build left under the keystore key
+      after a passphrase was set. It is only reached once the vault has opened,
+      so the passphrase is already proven; the keystore key is used once to move
+      the data under the vault key and is never consulted again. */
+  const adoptDeviceKey = async (key: Uint8Array): Promise<boolean> => {
+    if (!device) return false;
+    const existing = parseDeviceKey((await device.load()) ?? '');
+    if (!existing) return false;
+    try {
+      await resealAll(existing, key);
+    } catch {
+      return false;
+    }
+    logDiagnostic('store', 'the ledger was under the keystore key; moved it under the passphrase key');
+    return true;
+  };
+
   return {
     store,
     hasVault,
@@ -258,13 +299,18 @@ export function secureStore(
     isLocked: () => dataKey === null && (isSealing() || sealedKeys.some(sealedWithoutKey)),
     hasDeviceKey: () => device !== null,
     isSealing,
-    async setup(passphrase) {
-      const { vault, dataKey: key } = await createVault(passphrase);
+    async setup(passphrase: string, overrides?: Partial<Omit<VaultRecord['kdfParams'], 'salt'>>) {
+      const { vault, dataKey: key } = await createVault(passphrase, overrides);
       // Seal whatever is already stored, in the same step that creates the
       // vault. Deferring this to "the next save" would leave the ledger in the
       // clear while the user believes a passphrase now protects it — the worst
       // possible state, because it looks safe and is not.
-      await this.sealPlaintext(key);
+      // A key may already be in force — the keystore's, or a previous
+      // passphrase's — and everything sealed is under it. Re-encrypt rather than
+      // seal only the plain values, or the vault would hold a key nothing is
+      // sealed with.
+      if (dataKey) await resealAll(dataKey, key);
+      else await this.sealPlaintext(key);
       inner.set(VAULT_KEY, JSON.stringify(vault));
       dataKey = key;
     },
@@ -356,7 +402,14 @@ export function secureStore(
       const vault = readVault();
       if (!vault) throw new Error('No passphrase is set on this device yet.');
       const key = await unlockVault(vault, passphrase);
-      await loadSealed(key);
+      try {
+        await loadSealed(key);
+      } catch (error) {
+        // The vault opened, so the passphrase is right. If the ledger is still
+        // under the keystore key — the state an older build left behind — adopt
+        // it instead of declaring a recoverable ledger damaged.
+        if (!(await adoptDeviceKey(key))) throw error;
+      }
       dataKey = key;
     },
     lock() {

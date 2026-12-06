@@ -215,3 +215,67 @@ test('remove on a key with no vault passes through to the backend', async () => 
   s.store.remove(DATA);
   assert.equal(inner.get(DATA), null);
 });
+
+/* --------------------------------- the keystore key and a passphrase together -- */
+
+/** A keystore with one slot, standing in for the phone's. */
+function fakeDevice() {
+  let stored = null;
+  return {
+    load: async () => stored,
+    save: async (value) => { stored = value; },
+    erase: async () => { stored = null; },
+  };
+}
+
+const LEDGER = '{"version":1,"wallets":[{"name":"Monzo"}]}';
+
+test('a passphrase set over a keystore-sealed ledger still opens it', async () => {
+  // The phone's state when the passphrase was turned on: the ledger was already
+  // sealed under the keystore key, and `setup` sealed only *plain* values — so
+  // the ciphertext stayed under the old key while the vault held the new one,
+  // and the next unlock decrypted with the wrong key and said "This data is
+  // damaged". That is the report this pins.
+  const inner = memoryStore();
+  const s = secureStore(inner, [DATA], fakeDevice());
+  // The launch sequence: open the keystore key, or make one on the first run.
+  if (!(await s.openDevice())) await s.enableDevice();
+  s.store.set(DATA, LEDGER);
+  await s.flush();
+  const underDeviceKey = inner.get(DATA);
+  assert.ok(isSealed(underDeviceKey), 'sealed under the keystore key');
+
+  await s.setup(PASS, FAST);
+  await s.flush();
+  assert.notEqual(inner.get(DATA), underDeviceKey, 're-sealed under the passphrase key');
+
+  s.lock();
+  await s.unlock(PASS);
+  assert.equal(s.store.get(DATA), LEDGER);
+});
+
+test('a ledger an older build left under the keystore key is adopted, not called damaged', async () => {
+  // A phone that already has the bug: the vault exists, the ciphertext is still
+  // under the keystore key. The passphrase is proven by unwrapping the vault, so
+  // the keystore key is used once to move the ledger under it — otherwise a
+  // recoverable ledger reads as destroyed.
+  const inner = memoryStore();
+  const device = fakeDevice();
+  const s = secureStore(inner, [DATA], device);
+  if (!(await s.openDevice())) await s.enableDevice();
+  s.store.set(DATA, LEDGER);
+  await s.flush();
+  s.lock();
+
+  const { vault } = await createVault(PASS, FAST);
+  inner.set(VAULT_KEY, JSON.stringify(vault));
+
+  await s.unlock(PASS);
+  assert.equal(s.store.get(DATA), LEDGER);
+
+  // Fixed for good: with the keystore key gone the passphrase alone still opens it.
+  s.lock();
+  await device.erase();
+  await s.unlock(PASS);
+  assert.equal(s.store.get(DATA), LEDGER);
+});

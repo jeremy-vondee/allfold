@@ -1247,6 +1247,27 @@ These have all bitten. Each cost real debugging time.
   preview cannot show a missing Hermes global, so a green web build says nothing
   about the phone.
 
+### A passphrase over a keystore key must re-encrypt, not just seal the plaintext
+
+- **`setup` sealed only values still in the clear.** On a phone the ledger is
+  already sealed by the keystore key before a passphrase is set, so nothing was
+  re-sealed: the vault held the passphrase key while the ciphertext stayed under
+  the keystore key, and the next unlock decrypted with the wrong key and said
+  **"This data is damaged, so it cannot be opened."** A key change has to
+  re-encrypt every sealed value from the key in force (`resealAll`), not skip the
+  ones already sealed.
+- **`unlock` adopts a ledger an older build left under the keystore key** instead
+  of calling a recoverable ledger damaged. It is only reached after the vault
+  opened, so the passphrase is already proven; the keystore key is used once to
+  move the data under the vault key and never again. The repair is logged to
+  DIAGNOSTICS.
+- **The browser cannot show this.** It has no keystore, so `setup` there seals
+  plaintext and everything looks right — the bug only exists on a device, which
+  is why `tests/secureStore.test.mjs` runs the real store against a fake keystore
+  (`openDevice` → `enableDevice` is the launch sequence; `openDevice` alone only
+  opens an existing key and returns false on a first run). Both new cases fail
+  with the fix reverted.
+
 ### The lock screen has no app store above it
 
 - **The gate puts `LockScreen` outside `AppProvider` on purpose** — mounting the
