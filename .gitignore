@@ -19,6 +19,9 @@ node_modules
 jspm_packages/
 
 # --- builds ---
+# A preview APK served from `app/public/` for the phone. 80 MB of binary that no
+# source needs: it is downloaded to the workspace and copied into the build.
+*.apk
 dist/
 build/
 out/
