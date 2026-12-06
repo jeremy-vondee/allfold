@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Allfold — shared goals, the whole flow</title>
+<style>
+  @font-face{font-family:Satoshi;src:url('satoshi-500.woff2') format('woff2');font-weight:400 600}
+  @font-face{font-family:Satoshi;src:url('satoshi-700.woff2') format('woff2');font-weight:700 900}
+  :root{
+    --bg:#0b0e14; --surface:#141922; --surface2:#1b2130; --line:#252d3d;
+    --text:#e6e9ef; --text2:#98a2b3; --text3:#667085;
+    --blue:#5b8cff; --blue2:#2f6bff; --violet:#a78bfa; --violet2:#7b5bff;
+    --green:#3ddc97; --amber:#f5a524; --red:#f56a6a;
+    --pad:18px; --radius:16px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:15px/1.5 Satoshi,-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
+  header{max-width:1180px;margin:0 auto;padding:40px 20px 6px}
+  h1{margin:0;font-size:24px;letter-spacing:-.01em}
+  .sub{color:var(--text2);margin:8px 0 0;max-width:66ch}
+  .tag{display:inline-block;margin-top:14px;padding:4px 10px;border-radius:999px;
+       background:rgba(245,165,36,.12);color:var(--amber);font-size:12px;font-weight:700}
+  .tag a{color:inherit}
+  h2{font-size:17px;margin:34px 0 12px}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+
+  /* lanes */
+  .lanes{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
+  .lane{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+  .lane h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text2)}
+  .step{display:flex;gap:10px;padding:7px 0;font-size:12.5px;line-height:1.45;color:var(--text2)}
+  .step .n{flex:0 0 auto;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+           background:var(--surface2);color:var(--text2);font-size:10.5px;font-weight:700}
+  .step.you .n{background:rgba(47,107,255,.22);color:#9dbaff}
+  .step.ada .n{background:rgba(123,91,255,.22);color:#c3b1ff}
+  .step b{color:var(--text);font-weight:700}
+  .step.sys .n{background:rgba(61,220,151,.15);color:var(--green)}
+  .flowjoin{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(61,220,151,.07);
+            border:1px solid rgba(61,220,151,.25);font-size:12px;color:#a9e6c8}
+
+  /* frames */
+  .grid{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  .frame{width:320px;flex:0 0 auto}
+  .cap{font-size:12.5px;color:var(--text2);margin:0 0 8px;min-height:32px}
+  .cap b{color:var(--text);display:block;font-size:13.5px}
+  .phone{background:var(--bg);border:1px solid var(--line);border-radius:28px;overflow:hidden;
+         box-shadow:0 18px 44px rgba(0,0,0,.45)}
+  .bar{display:flex;align-items:center;gap:9px;padding:11px 16px;border-bottom:1px solid var(--line);
+       background:var(--surface);font-size:13px;color:var(--text2)}
+  .body{padding:16px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:14px}
+  .card + .card{margin-top:11px}
+  .row{display:flex;align-items:center;gap:9px}
+  .between{justify-content:space-between}
+  .title{font-size:16px;font-weight:700;letter-spacing:-.01em}
+  .muted{color:var(--text2);font-size:12.5px}
+  .tiny{color:var(--text3);font-size:11px}
+  .chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;
+        background:var(--surface2);color:var(--text2);font-size:11px;font-weight:700}
+  .chip.paused{background:rgba(245,165,36,.13);color:var(--amber)}
+  .chip.live{background:rgba(61,220,151,.12);color:var(--green)}
+  .chip.grey{background:var(--surface2);color:var(--text3)}
+  .av{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:10.5px;font-weight:700;flex:0 0 auto}
+  .av.you{background:var(--blue2);color:#fff}
+  .av.ada{background:var(--violet2);color:#fff}
+  .av.off{background:var(--surface2);color:var(--text3)}
+  .avatars{display:flex}
+  .avatars .av{border:2px solid var(--surface);margin-left:-7px}
+  .avatars .av:first-child{margin-left:0}
+  .big{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:8px 0 2px}
+  .big span{font-size:13.5px;color:var(--text3);font-weight:400;letter-spacing:0}
+  .track{display:flex;height:11px;border-radius:999px;overflow:hidden;background:var(--surface2);margin:11px 0 7px}
+  .seg{height:100%}
+  .seg.you{background:linear-gradient(90deg,var(--blue2),var(--blue))}
+  .seg.ada{background:linear-gradient(90deg,var(--violet2),var(--violet))}
+  .seg.ada.paused{background:repeating-linear-gradient(45deg,#4b4470,#4b4470 5px,#3a3557 5px,#3a3557 10px);opacity:.8}
+  .btn{display:block;width:100%;text-align:center;padding:12px;border-radius:13px;border:0;
+       font:inherit;font-weight:700;font-size:14px;background:var(--blue);color:#06122e;margin-top:11px}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .btn.sm{padding:9px;font-size:12.5px;margin-top:9px}
+  .btn.danger{background:transparent;border:1px solid rgba(245,106,106,.55);color:var(--red)}
+  .field{border:1px solid var(--line);background:var(--bg);border-radius:11px;padding:10px 12px;margin-top:9px}
+  .field .lbl{font-size:10.5px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em}
+  .field .val{font-size:14px;margin-top:2px}
+  .field .val.dim{color:var(--text3)}
+  .toggle{width:38px;height:22px;border-radius:999px;background:var(--blue2);position:relative;flex:0 0 auto}
+  .toggle:after{content:'';position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+  .toggle.off{background:var(--surface2)}
+  .toggle.off:after{right:auto;left:3px}
+  .linkbox{background:var(--bg);border:1px dashed var(--line);border-radius:11px;padding:10px 12px;
+           font-size:11.5px;color:var(--blue);word-break:break-all;margin-top:10px}
+  .note{display:flex;gap:9px;padding:11px 12px;border-radius:12px;font-size:12px;line-height:1.45;
+        background:rgba(91,140,255,.10);border:1px solid rgba(91,140,255,.28);color:#c9d6f5}
+  .note.warn{background:rgba(245,165,36,.08);border-color:rgba(245,165,36,.28);color:#f0d3a0}
+  .note.ok{background:rgba(61,220,151,.08);border-color:rgba(61,220,151,.28);color:#a9e6c8}
+  .person{display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px solid var(--line)}
+  .person:first-of-type{border-top:0}
+  .who{flex:1;min-width:0}
+  .who .n{font-size:13px;font-weight:700}
+  .who .s{font-size:11px;color:var(--text3)}
+  .amt{text-align:right;font-size:13px;font-weight:700}
+  .amt .p{display:block;font-size:10.5px;color:var(--text3);font-weight:400}
+  .sheet{border-radius:20px 20px 0 0;background:var(--surface);border-top:1px solid var(--line);padding:6px 14px 16px}
+  .grab{width:36px;height:4px;border-radius:999px;background:var(--line);margin:6px auto 12px}
+  .opt{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);font-size:13px}
+  .opt:first-of-type{border-top:0}
+  .opt .ic{width:26px;height:26px;border-radius:8px;background:var(--surface2);display:grid;place-items:center;font-size:12px}
+  .opt .tx{flex:1;min-width:0}
+  .opt .tx b{display:block;font-size:13px}
+  .opt .tx span{font-size:11px;color:var(--text3)}
+  .opt.red .tx b{color:var(--red)}
+  .goalrow{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+  .goalrow:first-of-type{border-top:0}
+  .goalrow .emoji{width:34px;height:34px;border-radius:11px;background:var(--surface2);display:grid;place-items:center;font-size:16px}
+  .goalrow .meta{flex:1;min-width:0}
+  .goalrow .meta .n{font-size:13.5px;font-weight:700}
+  .goalrow .meta .s{font-size:11px;color:var(--text3)}
+  .goalrow .fig{text-align:right;font-size:12.5px;font-weight:700}
+  .goalrow .fig span{display:block;font-size:10.5px;color:var(--text3);font-weight:400}
+  .kv{display:flex;justify-content:space-between;font-size:12px;color:var(--text2);padding:5px 0}
+  .kv b{color:var(--text)}
+  .req{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:14px}
+  .req h3{margin:0 0 8px;font-size:14px}
+  .req p,.req li{color:var(--text2);font-size:12.5px;line-height:1.55}
+  .req ul{margin:8px 0 0;padding-left:18px}
+  .req b{color:var(--text)}
+  .pick{margin-top:12px;display:grid;gap:8px}
+  .pickrow{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;
+           border:1px solid var(--line);background:var(--surface2);font-size:12.5px;color:var(--text2)}
+  .pickrow.chosen{border-color:rgba(61,220,151,.45);background:rgba(61,220,151,.07);color:#a9e6c8}
+  .pickrow b{color:var(--text)}
+  footer{max-width:1180px;margin:0 auto;padding:30px 20px 60px;color:var(--text3);font-size:12px}
+  a{color:var(--blue)}
+</style>
+
+<header>
+  <h1>Shared goals — the whole flow</h1>
+  <p class="sub">From the Goals list to a joined goal, a contribution, a pause, a resume and a
+  finish — drawn as both people would see it. The card itself is in
+  <a href="./">the first design</a>; the alternatives are in
+  <a href="variants.html">five more directions</a>.</p>
+  <span class="tag">PROPOSAL — NOT BUILT</span>
+</header>
+
+<div class="wrap">
+  <h2>1. Who does what</h2>
+  <p class="tiny" style="margin:-6px 0 10px">The numbers run in order across both lanes — you start it, she joins, then either of you can pause.</p>
+  <div class="lanes">
+    <div class="lane">
+      <h3>You — the person who starts it</h3>
+      <div class="step you"><span class="n">1</span><span>Goals → <b>New goal</b>, as today: name, icon, target, currency, date.</span></div>
+      <div class="step you"><span class="n">2</span><span>Turn on <b>Share this goal</b>. Saving creates the goal and an invite code.</span></div>
+      <div class="step you"><span class="n">3</span><span>The goal shows <b>Invite someone</b> with a link to send. It waits.</span></div>
+      <div class="step you"><span class="n">5</span><span>Once they join, the card splits by person and shows both totals.</span></div>
+      <div class="step you"><span class="n">7</span><span>Add money as often as you like; your row and your band grow.</span></div>
+      <div class="step you"><span class="n">9</span><span>Pause or resume <b>your side</b> whenever you want.</span></div>
+    </div>
+    <div class="lane">
+      <h3>Ada — the person invited</h3>
+      <div class="step ada"><span class="n">4</span><span>Opens the link. If she has no account, she signs in with Google first.</span></div>
+      <div class="step ada"><span class="n">5</span><span>Sees what the goal is, the target and the date, and taps <b>Join goal</b>.</span></div>
+      <div class="step ada"><span class="n">6</span><span>Joins at <b>£0</b>. Her joining does not move your figures or hers.</span></div>
+      <div class="step ada"><span class="n">8</span><span>Adds money to the same goal, and her row grows beside yours.</span></div>
+      <div class="step ada"><span class="n">10</span><span>Pauses. Your card says so. Your own saving carries on untouched.</span></div>
+      <div class="step ada"><span class="n">11</span><span>Resumes, or leaves — either way her money stays counted.</span></div>
+    </div>
+    <div class="flowjoin" style="grid-column:1 / -1">
+      <b>The one rule underneath all of it:</b> nothing either person does closes the goal, changes the
+      target, or removes money already counted. Pause is per person, and leaving keeps the total.
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <h2>2. The screens, in order</h2>
+</div>
+<div class="grid">
+
+  <!-- 1 -->
+  <div class="frame">
+    <p class="cap"><b>1 · Goals, where it starts</b>Today's list, with a shared goal marked.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Budgets</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row between" style="margin-bottom:4px">
+            <span class="title">Goals</span><span class="chip">+ New goal</span>
+          </div>
+          <div class="goalrow">
+            <span class="emoji">🏝️</span>
+            <div class="meta"><div class="n">Japan 2027</div><div class="s">Shared · 2 · £2,360 to go</div></div>
+            <div class="fig">£3,640<span>of £6,000</span></div>
+          </div>
+          <div class="goalrow">
+            <span class="emoji">🚗</span>
+            <div class="meta"><div class="n">New car</div><div class="s">£250 a month</div></div>
+            <div class="fig">£1,000<span>of £8,000</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2 -->
+  <div class="frame">
+    <p class="cap"><b>2 · The goal form, plus one row</b>The existing editor, with sharing at the foot.</p>
+    <div class="phone">
+      <div class="bar"><span>✕</span><span>New goal</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="field"><div class="lbl">Name</div><div class="val">Japan 2027</div></div>
+          <div class="field"><div class="lbl">Target amount</div><div class="val">6,000.00</div></div>
+          <div class="field"><div class="lbl">Currency</div><div class="val">GBP — British pound</div></div>
+          <div class="field"><div class="lbl">Target date</div><div class="val">Jun 2027</div></div>
+          <div class="row between" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+            <div class="who">
+              <div class="n" style="font-size:13px">Share this goal</div>
+              <div class="s">Save it, then send one link</div>
+            </div>
+            <span class="toggle"></span>
+          </div>
+          <div class="note" style="margin-top:12px">
+            <span>👥</span><span>Both of you can add money. Only you can change the target.</span>
+          </div>
+          <button class="btn">Add goal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 -->
+  <div class="frame">
+    <p class="cap"><b>3 · Waiting for someone</b>The inviter's card before anyone joins.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row between">
+            <span class="title">Japan 2027</span><span class="chip">Shared · 1</span>
+          </div>
+          <div class="big">£0 <span>of £6,000</span></div>
+          <div class="track"><div class="seg you" style="width:0%"></div></div>
+          <div class="tiny">Nobody has joined yet</div>
+
+          <div class="note" style="margin-top:12px">
+            <span>🔗</span>
+            <span>Send this link to whoever is saving with you. It only works for this goal.</span>
+          </div>
+          <div class="linkbox">allfold.app/join/7K3Q-2M9</div>
+          <button class="btn">Copy link</button>
+          <button class="btn ghost sm">Send it another way</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 -->
+  <div class="frame">
+    <p class="cap"><b>4 · What the link opens</b>Ada's side: what it is, and one button.</p>
+    <div class="phone">
+      <div class="bar"><span>✕</span><span>Invitation</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row" style="gap:10px">
+            <span class="av you">J</span>
+            <div class="who"><div class="n">Jeremy invited you</div><div class="s">to save toward a goal together</div></div>
+          </div>
+          <div class="big" style="margin-top:14px">Japan 2027</div>
+          <div class="muted">£6,000 by June 2027</div>
+          <div class="kv" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
+            <span>Jeremy has put in</span><b>£0 so far</b>
+          </div>
+          <div class="kv"><span>You would join at</span><b>£0</b></div>
+          <div class="note" style="margin-top:12px">
+            <span>🔒</span><span>You only see this goal and what each of you has added to it.</span>
+          </div>
+          <button class="btn">Join goal</button>
+          <button class="btn ghost sm">Not now</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5 -->
+  <div class="frame">
+    <p class="cap"><b>5 · Adding money</b>The contribution sheet, saying whose total it feeds.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body" style="padding-bottom:0">
+        <div class="card" style="opacity:.45">
+          <div class="row between"><span class="title">Japan 2027</span><span class="chip">Shared · 2</span></div>
+          <div class="big">£3,640 <span>of £6,000</span></div>
+        </div>
+      </div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="title" style="font-size:15px">Add to Japan 2027</div>
+        <p class="muted" style="margin:4px 0 0">This goes on your total, not Ada's.</p>
+        <div class="field"><div class="lbl">Amount</div><div class="val">180.00</div></div>
+        <div class="field"><div class="lbl">From</div><div class="val">🟣 Monzo · Everyday</div></div>
+        <div class="field"><div class="lbl">Date</div><div class="val">Today</div></div>
+        <div class="note" style="margin-top:12px"><span>👤</span>
+          <span>Your £2,140 becomes <b>£2,320</b>. The goal moves to <b>£3,820 of £6,000</b>.</span></div>
+        <button class="btn">Add £180</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6 -->
+  <div class="frame">
+    <p class="cap"><b>6 · Where pause lives</b>The goal's own menu — the only door to it.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span><span style="margin-left:auto">⋯</span></div>
+      <div class="body" style="padding-bottom:0">
+        <div class="card" style="opacity:.45">
+          <div class="row between"><span class="title">Japan 2027</span><span class="chip">Shared · 2</span></div>
+          <div class="big">£3,640 <span>of £6,000</span></div>
+        </div>
+      </div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="opt"><span class="ic">✏️</span><div class="tx"><b>Edit goal</b><span>Name, target and date — yours alone</span></div></div>
+        <div class="opt"><span class="ic">⏸</span><div class="tx"><b>Pause my side</b><span>Stop your part; the goal stays shared</span></div></div>
+        <div class="opt"><span class="ic">🔗</span><div class="tx"><b>Invite someone else</b><span>The goal can hold more than two</span></div></div>
+        <div class="opt red"><span class="ic">🚪</span><div class="tx"><b>Leave goal</b><span>Your £2,140 stays counted</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7 -->
+  <div class="frame">
+    <p class="cap"><b>7 · Ada paused; you carry on</b>The card from the first design, in place.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row between">
+            <span class="title">Japan 2027</span><span class="chip">Shared · 2</span>
+          </div>
+          <div class="big">£3,640 <span>of £6,000</span></div>
+          <div class="track">
+            <div class="seg you" style="width:35.7%"></div>
+            <div class="seg ada paused" style="width:25%"></div>
+          </div>
+          <div class="person">
+            <span class="av you">J</span>
+            <div class="who"><div class="n">You</div><div class="s">£180 a month</div></div>
+            <div class="amt">£2,140<span class="p">59% of the total</span></div>
+          </div>
+          <div class="person">
+            <span class="av ada off">A</span>
+            <div class="who"><div class="n" style="color:var(--text2)">Ada</div><div class="s">Paused 2 days ago · still counted</div></div>
+            <div class="amt">£1,500<span class="p">41% of the total</span></div>
+          </div>
+          <div class="note" style="margin-top:11px"><span>ℹ️</span>
+            <span>Ada stopped her own contributions. Your part is unchanged.</span></div>
+          <button class="btn">Add to this goal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8 -->
+  <div class="frame">
+    <p class="cap"><b>8 · Reached</b>What both people see when the target lands.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row between">
+            <span class="title">Japan 2027</span><span class="chip live">Reached</span>
+          </div>
+          <div class="big">£6,120 <span>of £6,000</span></div>
+          <div class="track">
+            <div class="seg you" style="width:59%"></div>
+            <div class="seg ada" style="width:41%"></div>
+          </div>
+          <div class="tiny">£120 over — nothing was taken back</div>
+          <div class="person">
+            <span class="av you">J</span>
+            <div class="who"><div class="n">You</div><div class="s">Finished</div></div>
+            <div class="amt">£3,620<span class="p">59% of the total</span></div>
+          </div>
+          <div class="person">
+            <span class="av ada">A</span>
+            <div class="who"><div class="n">Ada</div><div class="s">Resumed · finished</div></div>
+            <div class="amt">£2,500<span class="p">41% of the total</span></div>
+          </div>
+          <button class="btn ghost">Archive for both</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9 -->
+  <div class="frame">
+    <p class="cap"><b>9 · If someone leaves</b>The row stays, greyed, with the money still counted.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row between">
+            <span class="title">Japan 2027</span><span class="chip">Shared · 1</span>
+          </div>
+          <div class="big">£3,640 <span>of £6,000</span></div>
+          <div class="track">
+            <div class="seg you" style="width:35.7%"></div>
+            <div class="seg ada paused" style="width:25%"></div>
+          </div>
+          <div class="person">
+            <span class="av you">J</span>
+            <div class="who"><div class="n">You</div><div class="s">£180 a month</div></div>
+            <div class="amt">£2,140<span class="p">59% of the total</span></div>
+          </div>
+          <div class="person">
+            <span class="av off">A</span>
+            <div class="who"><div class="n" style="color:var(--text2)">Ada</div><div class="s">Left the goal · £1,500 stays counted</div></div>
+            <div class="amt" style="color:var(--text2)">£1,500<span class="p">41% of the total</span></div>
+          </div>
+          <div class="note warn" style="margin-top:11px"><span>⚠️</span>
+            <span>Nobody is saving on her side now. The goal is yours alone to finish.</span></div>
+          <button class="btn">Add to this goal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10 -->
+  <div class="frame">
+    <p class="cap"><b>10 · If nobody joins</b>The inviter's card, a week later.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row between">
+            <span class="title">Japan 2027</span><span class="chip grey">Shared · 1</span>
+          </div>
+          <div class="big">£180 <span>of £6,000</span></div>
+          <div class="track"><div class="seg you" style="width:3%"></div></div>
+          <div class="person">
+            <span class="av you">J</span>
+            <div class="who"><div class="n">You</div><div class="s">£180 a month</div></div>
+            <div class="amt">£180<span class="p">100% of the total</span></div>
+          </div>
+          <div class="note warn" style="margin-top:11px"><span>⏳</span>
+            <span>Nobody has joined yet. The link still works — send it again.</span></div>
+          <button class="btn">Copy link again</button>
+          <button class="btn ghost sm">Stop sharing · keep it just mine</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <h2>3. What this needs underneath — the honest part</h2>
+  <div class="req">
+    <p style="margin:0">Every other feature in the app runs on one device. A shared goal cannot:
+    two people's contributions have to <b>meet somewhere</b> before either card can show them.
+    That is a server, and it is the real cost of this feature — not the screens above.</p>
+    <div class="pick">
+      <div class="pickrow chosen"><span>✅</span><span><b>A Cloudflare Worker with KV storage</b> — the free
+      tier covers a two-person goal many times over. We already have a Worker and a deploy path for it.
+      The goal's figures live as one small record; each side writes its own contributions and reads the
+      other's. <b>Recommended.</b></span></div>
+      <div class="pickrow"><span>☁️</span><span><b>A shared Google Drive folder</b> — no new server, but both
+      people must be signed in and the folder shared between two Google accounts, which is fiddly and
+      breaks the "your own private folder" promise already made in Settings.</span></div>
+      <div class="pickrow"><span>✉️</span><span><b>Manual exchange</b> — each side types the other's total.
+      No server, no sync, and the figures are only as current as the last message. Honest, but it is a
+      spreadsheet with a nicer face.</span></div>
+    </div>
+    <p style="margin:14px 0 0"><b>What it changes in the app:</b> the goal gains participants and each
+    contribution gains an owner; the invite code is a row the Worker can read; and the "zero-knowledge"
+    promise has to be restated, because a shared goal is by definition known to two people.</p>
+  </div>
+
+  <div class="req">
+    <h3>Decisions this flow takes, which you can overrule</h3>
+    <ul>
+      <li><b>Invite by link, not by contacts.</b> A code needs no extra Google permission and works with
+      anyone — including someone who installs the app after you send it.</li>
+      <li><b>The person who creates the goal owns the target and the date.</b> Everyone can add money;
+      only the owner can move the finish line.</li>
+      <li><b>Joining requires being signed in.</b> A shared goal belongs to an account, not a device —
+      this is the first feature that genuinely needs the Google sign-in to work.</li>
+      <li><b>Pause and resume are one tap, no confirmation.</b> Both are safe: nothing moves, nothing is
+      deleted, and the other person sees the truth either way.</li>
+      <li><b>Leaving keeps your money counted.</b> Removing money that is already in the goal would make
+      the progress bar go backwards, which reads as a bug.</li>
+      <li><b>Any number of people.</b> Two is the common case, but nothing above assumes it.</li>
+    </ul>
+  </div>
+</div>
+
+<footer>
+  Wireframe only — no code in the app does this yet. Colours, spacing and type follow
+  <code>app/src/ui/theme.ts</code>; the figures are the demo's shape, not real data.
+</footer>
+</html>
