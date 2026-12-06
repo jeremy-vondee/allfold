@@ -32,8 +32,8 @@ export const PIN_MAX = 6;
     The record stores its own cost, so a PIN made at a different setting keeps
     verifying. */
 export const PIN_PARAMS: Omit<Argon2Params, 'salt'> = {
-  memoryKiB: 2048,
-  iterations: 2,
+  memoryKiB: 512,
+  iterations: 3,
   parallelism: 1,
   hashLength: 32,
 };

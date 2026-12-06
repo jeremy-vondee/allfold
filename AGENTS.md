@@ -97,25 +97,30 @@ says "today".
   record carries its own length — and the creation screen
   (`screens/PinScreen.tsx`) is choose → confirm, with the current PIN asked first
   when one already exists.
-- **The lock screen is the pad alone.** No button under the digits, because the
+- **The lock screen is the pad alone — no button under the digits**, because the
   pad submits itself. The way to the phone's own check is a **fingerprint key in
-  the pad's empty corner, revealed only after two wrong PINs** — an ordinary
-  unlock should not offer a second door, but a forgotten PIN must still have one.
-  The glyph is a line icon in `ui/Icon.tsx` (`fingerprint`), not an emoji, so it
-  matches the other controls.
+  the pad's empty corner, beside the 0**: the pad's bottom row is
+  fingerprint · 0 · backspace. It is always there, not revealed after a miss —
+  the owner asked for it in that corner and a forgotten PIN must never be a dead
+  end. The glyph is a line icon in `ui/Icon.tsx` (`fingerprint`), not an emoji.
 - **The PIN's derivation cost is its own, and it must stay cheap.** `PIN_PARAMS`
-  (2 MiB × 2) rather than `DEFAULT_PARAMS` (19 MiB × 2): the default measured
-  ~2.5 s on a desktop and several seconds on a phone, so Save looked frozen and
-  every unlock stalled on the last digit. At `PIN_PARAMS` the same round trip
-  measures ~0.3 s. The cost is defensible only because the PIN is a gate in front
-  of the keystore's key, not the key — do not raise it back "for security" without
-  solving the wait (a worker, or a native KDF). The record stores the cost it was
-  made at, so an older record still verifies, and `Security.unlockWithPin`
-  re-derives it at `PIN_PARAMS` after a successful unlock so it heals by itself.
-  The screen also paints its busy state before deriving, or the tap reads as
-  ignored for the whole derivation.
-- **Toasts draw in `Satoshi_400Regular`.** A toast is a passing note, not a
-  heading; bold made every confirmation shout.
+  (512 KiB × 3, ~80 ms) rather than `DEFAULT_PARAMS` (19 MiB × 2, ~2.5 s on a
+  desktop and several seconds on a phone, which made Save look frozen and every
+  unlock stall on the last digit). Measured round trip at `PIN_PARAMS`: ~150 ms.
+  Be honest about what this buys: the PIN is a **screen lock**, not a
+  cryptographic boundary — the ledger is sealed by a key in the device keystore,
+  which the PIN does not unlock, and the record sits in the app's private storage
+  that only a rooted or exploited device can read. A 4–6 digit code is
+  brute-forceable at *any* cost a phone can afford, so the cost is chosen to be a
+  speed bump that is never felt. Do not raise it "for security" without solving
+  the wait (a worker, or a native KDF). The record stores the cost it was made at,
+  so an older record still verifies, and `Security.unlockWithPin` re-derives it at
+  `PIN_PARAMS` after a successful unlock so it heals by itself. The screen also
+  paints its busy state before deriving, or the tap reads as ignored.
+- **Toasts and notices draw in `Satoshi_400Regular`.** A toast is a passing note,
+  not a heading; bold made every confirmation shout. The boxed `Notice` under a
+  form (`ui/forms.tsx`) is the same kind of message and is light too — the two
+  were bold together and are read as one family.
 - **Wipe after failed attempts:** dropped with the passphrase. There is no
   guessing to count when the OS holds the key.
 - **Flip to hide:** yes. Motion sensors, foreground only.

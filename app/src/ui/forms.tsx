@@ -2075,7 +2075,7 @@ const s = StyleSheet.create({
   emoji: { fontSize: 20 },
   emojiInput: { marginTop: 8 },
   notice: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 10, marginBottom: 10 },
-  noticeText: { fontSize: type.label, fontFamily: font.bold },
+  noticeText: { fontSize: type.label, fontFamily: font.regular },
   btn: {
     minHeight: metric.tap,
     borderRadius: metric.radiusSm,
