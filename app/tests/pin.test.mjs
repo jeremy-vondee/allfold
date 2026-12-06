@@ -94,9 +94,9 @@ test('the store keeps the verifier under its own key', () => {
 test('the pad submits on the last digit, and the lock screen can fall back', () => {
   const lock = source('src/screens/LockScreen.tsx');
   assert.match(lock, /next\.length < pinLength/);
-  // A forgotten PIN is not a lost ledger: turning biometrics on replaces the pad
-  // with the phone's own dialog (the switch is the choice between the two).
-  assert.match(lock, /if \(biometrics\) \{/);
+  // A forgotten PIN is not a lost ledger: with biometrics on, the pad carries the
+  // phone's own check in the cell beside the 0.
+  assert.match(lock, /onAlt=\{biometrics \?/);
   assert.match(lock, /lock\.useBiometrics/);
   // Every string the pad shows comes from the catalogue, not from logic.
   assert.match(source('src/screens/PinScreen.tsx'), /t\('pin\.tooShort'/);

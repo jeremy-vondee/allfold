@@ -10,6 +10,7 @@
 
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Icon } from './Icon';
 import { Text } from './Text';
 import { useTheme } from './ThemeProvider';
 import { font, metric, type } from './theme';
@@ -39,13 +40,19 @@ export function PinPad({
   onChange,
   max,
   disabled,
+  onAlt,
+  altLabel,
 }: {
   value: string;
   onChange: (next: string) => void;
   /** The most digits this field takes. */
   max: number;
   disabled?: boolean;
+  /** The second door, drawn in the empty cell beside the 0: the phone's own
+      check. Only the lock screen passes it, and only while biometrics are on. */
+  onAlt?: () => void;
   /** Its accessibility name. A glyph alone says nothing to a screen reader. */
+  altLabel?: string;
 }) {
   const { palette: p } = useTheme();
   const press = (key: string) => {
@@ -58,7 +65,21 @@ export function PinPad({
   return (
     <View style={s.pad}>
       {KEYS.map((key, i) =>
-        key === '' ? (
+        key === '' && onAlt ? (
+          <Pressable
+            key={`alt-${i}`}
+            onPress={onAlt}
+            disabled={disabled}
+            accessibilityRole="button"
+            accessibilityLabel={altLabel ?? 'Use biometrics'}
+            style={({ pressed }) => [
+              s.key,
+              { backgroundColor: pressed ? p.surfacePress : 'transparent', opacity: disabled ? 0.4 : 1 },
+            ]}
+          >
+            <Icon name="fingerprint" size={28} color={p.accent} />
+          </Pressable>
+        ) : key === '' ? (
           <View key={`gap-${i}`} style={s.gap} />
         ) : (
           <Pressable

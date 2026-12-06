@@ -39,6 +39,10 @@ export function PinScreen() {
   const t = useT();
 
   const existing = readPinRecord(app.settings.pin);
+  /* Changing a PIN keeps its length: the digits are already in the owner's head
+     and in their thumb, so a 4-digit PIN must not open on six empty slots. Only a
+     first PIN picks its own length. */
+  const keepLen = existing?.length ?? null;
   const say = (problem: PinProblem) =>
     problem === 'short'
       ? t('pin.tooShort', { min: PIN_MIN })
@@ -111,7 +115,7 @@ export function PinScreen() {
 
   const canContinue =
     step === 'current'
-      ? value.length >= PIN_MIN
+      ? value.length >= (keepLen ?? PIN_MIN)
       : step === 'choose'
         ? pinProblem(value) === null
         : value.length === chosen.length;
@@ -122,7 +126,9 @@ export function PinScreen() {
     step === 'current'
       ? t('pin.currentSub')
       : step === 'choose'
-        ? t('pin.chooseSub', { min: PIN_MIN, max: PIN_MAX })
+        ? keepLen
+          ? t('security.pinLen', { n: keepLen })
+          : t('pin.chooseSub', { min: PIN_MIN, max: PIN_MAX })
         : t('pin.confirmSub');
 
   return (
@@ -132,7 +138,10 @@ export function PinScreen() {
           {heading}
         </Text>
         <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
-        <PinDots filled={value.length} total={step === 'confirm' ? chosen.length : PIN_MAX} />
+        <PinDots
+          filled={value.length}
+          total={step === 'confirm' ? chosen.length : (keepLen ?? PIN_MAX)}
+        />
         {error ? (
           <Text style={[s.error, { color: p.neg }]} accessibilityRole="alert">
             {error}
@@ -144,7 +153,7 @@ export function PinScreen() {
             setError(null);
             setValue(v);
           }}
-          max={step === 'confirm' ? chosen.length : PIN_MAX}
+          max={step === 'confirm' ? chosen.length : (keepLen ?? PIN_MAX)}
           disabled={busy}
         />
         <Button
