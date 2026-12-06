@@ -105,6 +105,13 @@ test('biometrics can be turned off with no PIN, and then the app does not lock',
   // that could not be opened again.
   const security = source('src/state/Security.tsx');
   assert.match(security, /if \(!canLock\(\)\) return;/);
+  // The last door closing also turns auto-lock off: a period the app cannot
+  // honour would be a promise it silently breaks.
+  const state = source('src/state/AppState.tsx');
+  assert.match(state, /doorsAfter\(patch,/);
+  assert.match(state, /locksWith\(doors\) \? patch : \{ \.\.\.patch, autoLock: 'Off' as const \}/);
+  // And it is stored, not just held in state.
+  assert.match(state, /Object\.keys\(next\) as \(keyof Settings\)\[\]/);
 });
 
 test('changing a PIN keeps its length', () => {

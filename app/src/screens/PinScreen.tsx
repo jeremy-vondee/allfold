@@ -169,8 +169,12 @@ export function PinScreen() {
               label={t('pin.remove')}
               variant="ghost"
               onPress={() => {
-                app.setSettings({ pin: '', unlock: 'either' });
-                app.showToast(t('pin.removed'));
+                // Removing the PIN does not turn biometrics back on behind the
+                // user's back. With biometrics off too there is no door left, so
+                // the store turns auto-lock off and the toast says so.
+                const noDoor = app.settings.unlock === 'pin';
+                app.setSettings({ pin: '' });
+                app.showToast(noDoor ? t('security.noLock') : t('pin.removed'));
                 nav.back();
               }}
             />
