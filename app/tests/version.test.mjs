@@ -26,5 +26,5 @@ test('the Android version code only ever goes up', () => {
   assert.equal(typeof code, 'number');
   // Play refuses a re-used code, and an APK installs over another only when it
   // is higher, so a lower one is a build nobody can receive.
-  assert.ok(code >= 12, `versionCode ${code} is below the last shipped one`);
+  assert.ok(code >= 13, `versionCode ${code} is below the last shipped one`);
 });
