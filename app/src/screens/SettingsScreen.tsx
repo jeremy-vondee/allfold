@@ -234,7 +234,8 @@ export function SettingsScreen() {
             // With no PIN there is nothing left to open the app with, so it
             // simply does not lock — which is a choice, not an error. Say it,
             // because a switch that quietly stops the lock would look broken.
-            if (!on && !app.pinSet) app.showToast(t('security.noLock'));
+            if (on) app.showToast(t('security.lockOn'));
+            else if (!app.pinSet) app.showToast(t('security.noLock'));
           }}
           last
         />

@@ -99,11 +99,22 @@ test('biometrics can be turned off with no PIN, and then the app does not lock',
   const settings = source('src/screens/SettingsScreen.tsx');
   assert.doesNotMatch(settings, /name: 'pin', id: 'off'/);
   assert.match(settings, /app\.setSetting\('unlock', on \? 'biometric' : 'pin'\)/);
-  assert.match(settings, /if \(!on && !app\.pinSet\) app\.showToast\(t\('security\.noLock'\)\)/);
+  assert.match(settings, /if \(on\) app\.showToast\(t\('security\.lockOn'\)\)/);
+  assert.match(settings, /else if \(!app\.pinSet\) app\.showToast\(t\('security\.noLock'\)\)/);
   // And `lock()` refuses when no door is open, so nothing is drawn over an app
   // that could not be opened again.
   const security = source('src/state/Security.tsx');
   assert.match(security, /if \(!canLock\(\)\) return;/);
+});
+
+test('changing a PIN keeps its length', () => {
+  // A 4-digit PIN must not open on six empty slots: the dots, the pad's limit and
+  // the sub line all read the length of the PIN that already exists.
+  const pin = source('src/screens/PinScreen.tsx');
+  assert.match(pin, /const keepLen = existing\?\.length \?\? null;/);
+  assert.match(pin, /total=\{step === 'confirm' \? chosen\.length : \(keepLen \?\? PIN_MAX\)\}/);
+  assert.match(pin, /max=\{step === 'confirm' \? chosen\.length : \(keepLen \?\? PIN_MAX\)\}/);
+  assert.match(pin, /\? t\('security\.pinLen', \{ n: keepLen \}\)/);
 });
 
 test('the Settings PIN row names the PIN the user has', () => {
@@ -113,11 +124,12 @@ test('the Settings PIN row names the PIN the user has', () => {
   assert.match(settings, /t\('security\.pinLen', \{ n: readPinRecord\(app\.settings\.pin\)\?\.length \?\? 0 \}\)/);
 });
 
-test('with biometrics on, the lock screen draws nothing at all', () => {
-  // The system dialog is the whole lock screen. Anything Allfold draws behind it
-  // is a second prompt for a question the phone already asked.
+test('with biometrics on and no PIN, the lock screen draws nothing at all', () => {
+  // The system dialog is the whole lock screen when it is the only door. Anything
+  // Allfold draws behind it would be a second prompt for a question the phone
+  // already asked.
   const lock = source('src/screens/LockScreen.tsx');
-  assert.match(lock, /if \(biometrics\) \{\s*return \(\s*<Pressable/);
+  assert.match(lock, /if \(biometrics && pinLength === 0\) \{\s*return \(\s*<Pressable/);
   // Raised on appearing and on returning — never while the app is in the
   // background, where the dialog flashed across the phone's home screen.
   assert.match(lock, /AppState\.currentState !== 'active'/);
@@ -125,8 +137,19 @@ test('with biometrics on, the lock screen draws nothing at all', () => {
   // dropped the dialog and the screen sat blank until it was tapped.
   assert.match(lock, /setTimeout\(\(\) => void unlock\(\), 350\)/);
   assert.match(lock, /\}, \[biometrics, unlock\]\);/);
-  // The pad is the *other* door: with biometrics off, and only then.
+  // No card of its own: no second wording of the prompt.
   assert.doesNotMatch(lock, /lock\.bioScan|lock\.bioUse|lock\.usePin|lock\.bioOnly/);
+});
+
+test('with a PIN, the pad carries the fingerprint key while biometrics are on', () => {
+  const lock = source('src/screens/LockScreen.tsx');
+  assert.match(lock, /onAlt=\{biometrics \? \(\) => void unlock\(\) : undefined\}/);
+  const pad = source('src/ui/PinPad.tsx');
+  // Drawn in the empty cell beside the 0 — the cell that is a gap otherwise.
+  assert.match(pad, /key === '' && onAlt \?/);
+  assert.match(pad, /<Icon name="fingerprint"/);
+  // A glyph alone says nothing to a screen reader.
+  assert.match(pad, /accessibilityLabel=\{altLabel \?\? 'Use biometrics'\}/);
 });
 
 test('the blank screen is still a way to ask again', () => {

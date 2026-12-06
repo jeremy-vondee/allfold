@@ -69,7 +69,11 @@ export function LockScreen() {
     });
   };
 
-  if (biometrics) {
+  /* No PIN: the system dialog is the whole lock screen, and the blank surface is
+     only a way to ask again. With a PIN, the pad is drawn — and while biometrics
+     are on it carries the fingerprint key in the cell beside the 0, so the two
+     doors sit side by side instead of one hiding the other. */
+  if (biometrics && pinLength === 0) {
     return (
       <Pressable
         style={[s.page, { backgroundColor: p.bg }]}
@@ -98,7 +102,14 @@ export function LockScreen() {
           </Text>
         ) : null}
         <PinDots filled={pin.length} total={pinLength} />
-        <PinPad value={pin} max={pinLength} disabled={busy} onChange={type} />
+        <PinPad
+          value={pin}
+          max={pinLength}
+          disabled={busy}
+          onChange={type}
+          onAlt={biometrics ? () => void unlock() : undefined}
+          altLabel={t('lock.useBiometrics')}
+        />
       </View>
     </View>
   );

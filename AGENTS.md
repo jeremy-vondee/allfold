@@ -109,25 +109,27 @@ says "today".
   same sentence, because iOS refuses Face ID without it. The Android permission
   (`USE_BIOMETRIC`) comes from the library's own manifest. Anything drawn in the
   app is a *card in front of* that dialog, never a replacement for it.
-- **The switch chooses one door, and the lock screen draws only that door.**
-  - **Biometrics on → Allfold draws nothing.** A full-screen blank `Pressable`
+- **The lock screen draws the doors that exist, and nothing else.**
+  - **No PIN, biometrics on → nothing at all.** A full-screen blank `Pressable`
     raises the phone's own dialog (`BiometricPrompt` / LocalAuthentication) as the
     screen appears and again on a tap, and that is the whole lock screen: no mark,
-    no title, no card, no pad, no second wording. This was asked for twice and
-    then a third time in capitals, so do not add "a little" branding back —
-    anything drawn behind the system dialog is a second prompt for a question the
-    phone already asked. The blank screen still carries an
-    `accessibilityLabel` (`lock.useBiometrics`), because an unlabelled blank page
-    is a dead end for a screen reader.
-  - **Biometrics off → the pad, and only the pad** (mark, "Allfold is locked", the
-    digit count, dots, keys). The pad has **no** alternative key: with the switch
-    off there is nothing else to ask, and a key that leads nowhere is worse than
-    none. `PinPad`'s `onAlt`/`altLabel` props were removed with the card; do not
-    reintroduce a fingerprint glyph in the empty cell.
-  So the PIN and biometrics are **alternatives, not a pair** — the setting is one
-  switch, and whichever side it is on is the way in. A user who wants both keeps
-  the phone's own fallback (the OS dialog still accepts the device PIN when
-  `disableDeviceFallback` is left false).
+    no title, no card, no pad, no second wording. Anything drawn behind the system
+    dialog is a second prompt for a question the phone already asked. The blank
+    screen still carries an `accessibilityLabel` (`lock.useBiometrics`), because
+    an unlabelled blank page is a dead end for a screen reader.
+  - **A PIN exists → the pad** (mark, "Allfold is locked", the digit count, dots,
+    keys). While biometrics are also on, the empty cell beside the 0 carries the
+    **fingerprint key** (`PinPad`'s `onAlt` / `altLabel`, drawn from
+    `ui/Icon.tsx`), so the two doors are one tap apart: the dialog is raised on
+    appear, and the key raises it again. With biometrics off the cell stays empty
+    — there is nothing else to ask, and a key that leads nowhere is worse than
+    none.
+  - **No text button, ever.** The card with "Use biometrics" as a line of copy was
+    removed and must not come back; the glyph on the pad is the whole affordance.
+- **The switch says what it did, both ways.** Turning biometrics on toasts
+  `security.lockOn` ("the app locks when you leave it"); turning it off with no
+  PIN toasts `security.noLock` ("the app will not lock"). A switch that silently
+  changes whether the app locks at all reads as broken.
 - **The prompt is raised only while the app is in front of the user.** `lock()`
   runs on `background`/`inactive` — that is the whole point of auto-lock — so the
   lock screen mounts while the phone is showing its home page. Raising the dialog
