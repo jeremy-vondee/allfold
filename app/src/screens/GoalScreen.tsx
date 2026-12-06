@@ -89,23 +89,60 @@ export function GoalScreen({ id }: { id: string }) {
         </View>
         {/* A goal fills towards a good thing, so its bar takes the accent and the
             "reached" green — never the amber and red a budget bar warns with. */}
-        <Progress value={progress.fraction} color={progress.reached ? p.pos : p.accent} />
+        <Progress
+          value={progress.fraction}
+          color={progress.paused ? p.text3 : progress.reached ? p.pos : p.accent}
+        />
 
         <Figure
           text={
-            progress.reached
-              ? t('gl.reached')
-              : `${fmt(progress.minPerMonth, goal.currency)} a month`
+            progress.paused
+              ? 'Paused'
+              : progress.reached
+                ? t('gl.reached')
+                : `${fmt(progress.minPerMonth, goal.currency)} a month`
           }
-          style={[s.monthly, { color: p.text }]}
+          style={[s.monthly, { color: progress.paused ? p.text2 : p.text }]}
         />
         <Text style={[s.monthlyHint, { color: p.text2 }]}>
-          {progress.reached
-            ? `Saved ${figure(progress.saved, goal.currency, ROW_ROOM)} of ${figure(goal.target, goal.currency, ROW_ROOM)} — nothing more to add.`
-            : progress.monthsLeft > 0
-              ? `To reach ${figure(goal.target, goal.currency, ROW_ROOM)} by ${goal.due}, over ${progress.monthsLeft} ${progress.monthsLeft === 1 ? 'month' : 'months'}.`
-              : `The target date has passed with ${figure(progress.remaining, goal.currency, ROW_ROOM)} still to save.`}
+          {progress.paused
+            ? 'Everything saved stays where it is. Resume it below to start chasing it again.'
+            : progress.reached
+              ? `Saved ${figure(progress.saved, goal.currency, ROW_ROOM)} of ${figure(goal.target, goal.currency, ROW_ROOM)} — nothing more to add.`
+              : progress.monthsLeft > 0
+                ? `To reach ${figure(goal.target, goal.currency, ROW_ROOM)} by ${goal.due}, over ${progress.monthsLeft} ${progress.monthsLeft === 1 ? 'month' : 'months'}.`
+                : `The target date has passed with ${figure(progress.remaining, goal.currency, ROW_ROOM)} still to save.`}
         </Text>
+      </Card>
+
+      {/* Step away, or start again. The same footer a budget row carries, on the
+          screen the goal is opened on: a paused goal keeps every figure it had,
+          so the only thing that changes is the monthly ask and the reminders. */}
+      <Card>
+        <View style={s.pauseRow}>
+          <Pressable
+            onPress={() => (progress.paused ? app.resumeGoal(goal.id) : app.pauseGoal(goal.id))}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`${progress.paused ? 'Resume' : 'Pause'} the ${goal.name} goal`}
+          >
+            <Text style={[s.pauseAction, { color: p.accent }]}>
+              {progress.paused ? 'Resume this goal' : 'Pause this goal'}
+            </Text>
+          </Pressable>
+          {(goal.pauses?.length ?? 0) > 0 ? (
+            <Pressable
+              onPress={() => nav.push({ name: 'goalPauses', id: goal.id })}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`See the pause history of the ${goal.name} goal`}
+            >
+              <Text style={[s.pauseAction, { color: p.text2 }]}>
+                {progress.paused ? 'Paused · see history' : 'Pause history'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       </Card>
 
       <SectionHead title={t('gl.topUps')} action={t('gl.add')} onAction={() => setAdding(true)} />
@@ -210,4 +247,6 @@ const s = StyleSheet.create({
   monthly: { fontSize: type.heading, fontFamily: font.bold, marginTop: 14 },
   monthlyHint: { fontSize: type.label, marginTop: 4, lineHeight: 18 },
   sheetHint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
+  pauseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  pauseAction: { fontSize: type.label, fontFamily: font.bold },
 });

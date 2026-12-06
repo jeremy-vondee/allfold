@@ -199,9 +199,12 @@ export function dueDividend(input: DividendNotifyInput, now: Date): Notice | und
       (`goal:<id>:due:<date>`), so it fires once when the day arrives and never
       again for that date.
 
-    A goal already reached raises neither: there is nothing to nudge about. */
+    A goal already reached raises neither: there is nothing to nudge about, and
+    neither does a **paused** one — a target the user has stepped away from is
+    not one they are failing to meet, the same rule a paused budget follows. */
 export function goalNotices(goal: Goal, contributions: readonly GoalContribution[], now: Date): Notice[] {
   const out: Notice[] = [];
+  if (goal.pausedAt) return out;
   if (savedFor(contributions, goal.id) >= goal.target) return out;
 
   const missed = missedMonth(goal, contributions, now);

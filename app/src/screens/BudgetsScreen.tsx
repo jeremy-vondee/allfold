@@ -220,31 +220,78 @@ export function BudgetsScreen() {
           figures come from `goalProgress`, the one place a goal's numbers are
           worked out, so a row here and the goal's own screen cannot disagree. */}
       {goals.length > 0 ? (
-        <Card>
+        <>
           <CappedList
             items={goals}
             initial={LIST_ROWS}
             moreLabel="goal"
-            render={(gp, i) => (
-              <Row
-                key={gp.goal.id}
-                last={i === goals.length - 1}
-                onPress={() => nav.push({ name: 'goal', id: gp.goal.id })}
-                avatar={<Avatar label={gp.goal.emoji} />}
-                title={gp.goal.name}
-                subtitle={`${describeGoalDue(gp)} · ${gp.reached ? 'reached' : gp.monthsLeft > 0 ? `${figure(gp.minPerMonth, gp.goal.currency, ROW_ROOM)}/mo` : 'past due'}`}
-                amount={
-                  <Figure
-                    text={figure(gp.saved, gp.goal.currency, ROW_ROOM)}
-                    style={{ fontFamily: font.bold, fontSize: type.body, color: gp.reached ? p.pos : p.text }}
+            render={(gp) => (
+              /* A goal is a card with a pressable body and a pressable footer,
+                 the same shape a budget row takes, because it carries the same
+                 two things: open it, and step away from it. A paused goal keeps
+                 its bar and its figures — the money already in is a fact — and
+                 only loses the monthly figure it was asking for. */
+              <Card key={gp.goal.id}>
+                <Pressable
+                  onPress={() => nav.push({ name: 'goal', id: gp.goal.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open the ${gp.goal.name} goal`}
+                >
+                  <View style={s.rowTop}>
+                    <Avatar label={gp.goal.emoji} />
+                    <View style={s.meta}>
+                      <Text style={[s.title, { color: gp.paused ? p.text2 : p.text }]}>{gp.goal.name}</Text>
+                      <MaybeHidden>
+                        <Text style={[s.sub, { color: p.text2 }]}>
+                          {gp.paused
+                            ? describeGoalDue(gp)
+                            : `${describeGoalDue(gp)} · ${gp.reached ? 'reached' : gp.monthsLeft > 0 ? `${figure(gp.minPerMonth, gp.goal.currency, ROW_ROOM)}/mo` : 'past due'}`}
+                        </Text>
+                      </MaybeHidden>
+                    </View>
+                    <View style={s.amt}>
+                      <Figure
+                        text={figure(gp.saved, gp.goal.currency, ROW_ROOM)}
+                        style={[s.amtValue, { color: gp.paused ? p.text2 : gp.reached ? p.pos : p.text }]}
+                        numberOfLines={1}
+                      />
+                      <Text style={[s.amtSub, { color: p.text2 }]}>
+                        of {figure(gp.goal.target, gp.goal.currency, ROW_ROOM)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Progress
+                    value={gp.fraction}
+                    color={gp.paused ? p.text3 : gp.reached ? p.pos : p.accent}
                   />
-                }
-                amountSub={<Text style={{ color: p.text2, fontSize: type.tiny }}>of {figure(gp.goal.target, gp.goal.currency, ROW_ROOM)}</Text>}
-              />
+                </Pressable>
+                <View style={[s.pauseRow, { borderTopColor: p.separator }]}>
+                  <Pressable
+                    onPress={() => (gp.paused ? app.resumeGoal(gp.goal.id) : app.pauseGoal(gp.goal.id))}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${gp.paused ? 'Resume' : 'Pause'} the ${gp.goal.name} goal`}
+                  >
+                    <Text style={[s.pauseAction, { color: p.accent }]}>{gp.paused ? 'Resume' : 'Pause'}</Text>
+                  </Pressable>
+                  {(gp.goal.pauses?.length ?? 0) > 0 ? (
+                    <Pressable
+                      onPress={() => nav.push({ name: 'goalPauses', id: gp.goal.id })}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`See the pause history of the ${gp.goal.name} goal`}
+                    >
+                      <Text style={[s.pauseAction, { color: p.text2 }]}>
+                        {gp.paused ? 'Paused · see history' : 'Pause history'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </Card>
             )}
           />
           <Button label={t('b.addGoal')} variant="ghost" onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
-        </Card>
+        </>
       ) : (
         <Card>
           <Text style={{ color: p.text2, fontSize: type.label }}>

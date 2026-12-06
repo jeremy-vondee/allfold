@@ -63,6 +63,7 @@ import {
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
   addGoal as addGoalOp, addGoalContribution as addGoalContributionOp,
   deleteGoal as deleteGoalOp, deleteGoalContribution as deleteGoalContributionOp,
+  pauseGoal as pauseGoalOp, resumeGoal as resumeGoalOp,
   editGoal as editGoalOp,
   addInvoice as addInvoiceOp,
   addPlanned as addPlannedOp,
@@ -376,6 +377,11 @@ interface AppState {
   /** Add a top-up to a goal — the only thing that moves a goal's saved total. */
   addGoalContribution: (input: GoalContributionInput) => Result;
   deleteGoalContribution: (id: string) => Result;
+  /** Step away from a goal, or start chasing it again. A paused goal keeps its
+      target, its date and its top-ups; it simply stops asking for a monthly
+      amount and stops raising reminders. */
+  pauseGoal: (id: string) => Result;
+  resumeGoal: (id: string) => Result;
 
   /** Erase all stored data and reload the seed. Returns false when the erase was
       refused, so the caller does not claim data is gone when it is not. */
@@ -1502,6 +1508,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     deleteGoal: (id) => apply((d) => deleteGoalOp(d, id)),
     addGoalContribution: (input) => apply((d) => addGoalContributionOp(d, input)),
     deleteGoalContribution: (id) => apply((d) => deleteGoalContributionOp(d, id)),
+    pauseGoal: (id) => apply((d) => pauseGoalOp(d, id, ymd(data.today))),
+    resumeGoal: (id) => apply((d) => resumeGoalOp(d, id, ymd(data.today))),
 
     resetData: () => {
       if (!clearData(kv)) return false;

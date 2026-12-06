@@ -17,6 +17,7 @@
 
 import type { Goal, GoalContribution } from '../types.ts';
 import { daysUntil, parseYmd, ymd } from './finance.ts';
+import { prettyDay } from './budgetPause.ts';
 
 /** A goal with its derived figures, as a screen reads it. */
 export interface GoalProgress {
@@ -48,6 +49,9 @@ export interface GoalProgress {
   due: boolean;
   /** True when the date has gone by and the target was not reached. */
   overdue: boolean;
+  /** True while the user has stepped away from it. A paused goal keeps every
+      figure it had; what it stops doing is asking for a monthly amount. */
+  paused: boolean;
 }
 
 /** The contributions belonging to one goal, oldest first. */
@@ -134,6 +138,7 @@ export function goalProgress(
     addedThisMonth: addedInMonth(all, goal.id, today),
     due: daysLeft <= 0,
     overdue: daysLeft < 0 && !reached,
+    paused: !!goal.pausedAt,
   };
 }
 
@@ -146,8 +151,13 @@ export function goalsWithProgress(
   return goals.map((g) => goalProgress(g, contributions, today));
 }
 
-/** How a goal's due date reads in words, for a row's subtitle. */
+/** How a goal's due date reads in words, for a row's subtitle.
+
+    A paused goal says so instead: the date it is due has not changed, but it is
+    not being chased, and "Due in 4 days" on a goal the user deliberately stepped
+    away from reads as a nudge they already answered. */
 export function describeGoalDue(p: GoalProgress): string {
+  if (p.paused) return `Paused since ${prettyDay(p.goal.pausedAt ?? '')}`;
   if (p.reached) return 'Goal reached';
   if (p.daysLeft < 0) return 'Due date passed';
   if (p.daysLeft === 0) return 'Due today';

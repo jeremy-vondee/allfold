@@ -375,13 +375,14 @@ export interface Transfer {
   note: string;
 }
 
-/** One stretch of a budget's life when it was not being tracked.
+/** One stretch of a budget's or a goal's life when it was not being tracked.
 
     A pause is a fact with two ends, so it is stored as a span rather than as a
     boolean: "paused" is `to` being absent, and the history is the list. A single
     flag could say *that* a budget was paused but never *when*, which is the only
-    thing a user asks afterwards. */
-export interface BudgetPause {
+    thing a user asks afterwards. One shape for both, because the two read the
+    same way and the history screen is shared. */
+export interface Pause {
   /** The day it was paused, as YYYY-MM-DD. */
   from: string;
   /** The day it was resumed. Absent while the pause is still open. */
@@ -397,7 +398,7 @@ export interface Budget {
       same fact as spans, so the two can never be read apart. */
   pausedAt?: string;
   /** Every pause it has had, oldest first. The last one is open while paused. */
-  pauses?: BudgetPause[];
+  pauses?: Pause[];
 }
 
 /** A savings goal: an amount to reach by a date.
@@ -431,6 +432,14 @@ export interface Goal {
       missed a month it was never around for. */
   created: string;
   note?: string;
+  /** The day it was paused, or absent while it is being tracked. A paused goal
+      keeps its target, its date and every top-up — it is simply not being
+      chased, so it raises no "missed a month" reminder and asks for no monthly
+      figure. `pauses` holds the same fact as spans, so the two cannot be read
+      apart. */
+  pausedAt?: string;
+  /** Every pause it has had, oldest first. The last one is open while paused. */
+  pauses?: Pause[];
 }
 
 /** One amount put towards a goal, on a day. The record of what was added, and

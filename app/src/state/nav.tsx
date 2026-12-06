@@ -70,6 +70,7 @@ export type Route =
   /** One goal opened: its progress, its monthly figure and its top-ups. */
   | { name: 'goal'; id: string }
   | { name: 'budgetPauses'; id: string }
+  | { name: 'goalPauses'; id: string }
   /** A move between two accounts. `id` is the transfer, or `new:<accountId>`
       for one starting in that account. */
   | { name: 'editTransfer'; id: string }

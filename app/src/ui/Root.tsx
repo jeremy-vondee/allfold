@@ -60,7 +60,7 @@ import { PlannedEditor } from '../screens/PlannedEditor';
 import { InvoiceEditor } from '../screens/InvoiceEditor';
 import { GoalEditor } from '../screens/GoalEditor';
 import { GoalScreen } from '../screens/GoalScreen';
-import { BudgetPausesScreen } from '../screens/BudgetPausesScreen';
+import { BudgetPausesScreen, GoalPausesScreen } from '../screens/PauseHistoryScreen';
 
 /** Editors take a plain (name, id) route, so "new" is encoded in the id: an id
     beginning `new:` means create, and anything after the colon is the parent to
@@ -429,6 +429,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <GoalScreen id={route.id} />;
     case 'budgetPauses':
       return <BudgetPausesScreen id={route.id} />;
+    case 'goalPauses':
+      return <GoalPausesScreen id={route.id} />;
   }
 }
 

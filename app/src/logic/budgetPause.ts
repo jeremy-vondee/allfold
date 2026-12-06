@@ -1,4 +1,4 @@
-import type { Budget } from '../types.ts';
+import type { Pause } from '../types.ts';
 import { MONTHS } from './finance.ts';
 import { daysBetween } from './term.ts';
 
@@ -23,14 +23,14 @@ export function prettyDay(iso: string): string {
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }
 
-/** Every pause a budget has had, newest first.
+/** Every pause a budget or a goal has had, newest first.
 
     A pause with no `to` is the one running now, and its length is measured to
     `today` — the figure a user reading the history wants ("paused 4 days so
     far"), not a blank. Sorted newest-first because the recent pause is the one
     being asked about; the array is copied first so the dataset is never sorted
     in place. */
-export function pauseSpans(b: Budget, today: string): PauseSpan[] {
+export function pauseSpans(b: { pauses?: Pause[] }, today: string): PauseSpan[] {
   return [...(b.pauses ?? [])]
     .sort((x, y) => (x.from < y.from ? 1 : x.from > y.from ? -1 : 0))
     .map((p) => ({

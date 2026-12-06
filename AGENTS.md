@@ -3324,6 +3324,33 @@ measuring themselves against cannot be one they are failing to meet.
   something in it. A seed with nothing paused leaves the history screen
   unreachable except by pausing first.
 
+### A goal can be paused too, and it is the same record
+
+A paused goal is one the user has stopped chasing: it keeps its target, its date
+and every top-up, but it stops asking for a monthly figure and raises no
+"you missed a month" or "due" notice. The pause is the *same* shape as a budget's
+(`Pause` in `types.ts`, `Goal.pausedAt` + `Goal.pauses`), read by the same
+`pauseSpans`, and guarded by `pauseGoal` / `resumeGoal` in `mutate.ts` with the
+same three rules: no second pause while one is open, no resume of what is not
+paused, and a resume earlier than its pause pinned to the pause.
+
+- **The history screen is shared.** `screens/PauseHistoryScreen.tsx` exports
+  `BudgetPausesScreen` (route `budgetPauses`) and `GoalPausesScreen` (route
+  `goalPauses`) over one body, so a span reads the same for both. Do not fork a
+  second history screen.
+- **A goal is a card with a footer, like a budget row.** The goals list was one
+  `Card` of `Row`s; it is now one card per goal with a pressable body and a
+  pressable footer (`Pause`/`Resume` on the left, the history link on the right),
+  because a goal carries the same two actions a budget does. The pressable-inside-
+  pressable rule is the same: never a pressable card containing pressable actions.
+- **A paused goal still shows its bar and its figures**, dimmed, with the bar in
+  `text3`: what is saved is a fact, and hiding it would make a paused goal look
+  deleted. What changes is the monthly figure — `Paused` in its place on the goal
+  screen — and `describeGoalDue`, which says `Paused since 2 Nov 2026` instead of
+  counting down to a date nobody is aiming at.
+- **The store writes the pause keys only when present**, so a goal that was never
+  paused round-trips byte for byte, exactly as a budget does.
+
 ### The new-rate box: one light line above it, and the figure in it
 
 `THE NEW RATE` was a heading; it is now the line `Enter a new rate or use the old

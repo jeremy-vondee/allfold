@@ -553,7 +553,6 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
   const matured = termMatured(term, today);
   const rate = termRate(term);
   const ytd = ytdInterest(term, today);
-  const ytdFrom = term.start > `${data.today.getFullYear()}-01-01` ? term.start : `${data.today.getFullYear()}-01-01`;
   const days = daysBetween(term.start, term.maturity);
   const daysToGo = daysBetween(today, term.maturity);
   const progress = days && days > 0 ? Math.min(1, Math.max(0, (days - (daysToGo ?? 0)) / days)) : 0;
@@ -577,26 +576,30 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         </Text>
       </Card>
 
+      {/* The rows are the figures and nothing else. Each used to carry a grey
+          hint under its label ("what went in", "simple interest"), which turned a
+          table of seven numbers into fourteen lines of text and made the figures
+          the quiet half of the card. */}
       <Card>
-        <Stat title="Principal" sub="what went in" value={figure(term.principal, holding.currency, ROW_ROOM)} />
-        <Stat title="Face value at maturity" sub="principal plus interest" value={figure(term.faceValue, holding.currency, ROW_ROOM)} />
-        <Stat title="Total interest" sub="over the whole term" value={figure(interest, holding.currency, ROW_ROOM)} valueColor={p.pos} />
-        <Stat title="Accrued interest" sub={matured ? 'the term has matured' : 'earned so far'} value={figure(accrued, holding.currency, ROW_ROOM)} valueColor={p.pos} />
+        <Stat title="Principal" value={figure(term.principal, holding.currency, ROW_ROOM)} />
+        <Stat title="Face value at maturity" value={figure(term.faceValue, holding.currency, ROW_ROOM)} />
+        <Stat title="Total interest" value={figure(interest, holding.currency, ROW_ROOM)} valueColor={p.pos} />
+        <Stat title="Accrued interest" value={figure(accrued, holding.currency, ROW_ROOM)} valueColor={p.pos} />
         {rate !== undefined ? (
-          <Stat title="Annual rate" sub="simple interest" value={`${rate.toFixed(2)}%`} />
+          <Stat title="Annual rate" value={`${rate.toFixed(2)}%`} />
         ) : null}
         {/* What the rate has earned since 1 January (or the term's start, if
             later), capped at maturity — the same year frame the income screen
-            shows, so a rate is read with what it has paid this year beside it. */}
+            shows, so a rate is read with what it has paid this year beside it.
+            The window is named by the row's own title, since the hint that used
+            to carry the date is gone. */}
         <Stat
           title="Interest this year"
-          sub={`since ${ytdFrom}`}
           value={figure(ytd, holding.currency, ROW_ROOM)}
           valueColor={ytd > 0 ? p.pos : undefined}
         />
         <Stat
           title={matured ? 'Matured on' : 'Matures in'}
-          sub={matured ? 'the money is due' : term.maturity}
           value={matured ? term.maturity : daysToGo !== undefined ? `${daysToGo} days` : '—'}
         />
         {days !== undefined ? <Stat title="Term length" value={`${days} days`} /> : null}
@@ -810,14 +813,14 @@ function MaturityCard({ holding }: { holding: Holding }) {
     <Card>
       <Text style={[s.label, { color: p.text2 }]}>MATURED</Text>
       <Figure text={figure(split.total, holding.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} />
-      <Text style={[s.pctline, { color: p.text2 }]}>
+      <Text style={[s.splitLine, { color: p.text2 }]}>
         {figure(split.principal, holding.currency, ROW_ROOM)} back in your own money
         {' · '}
         {figure(split.interest, holding.currency, ROW_ROOM)} interest
       </Text>
 
       {ask === null ? (
-        <View style={s.actions}>
+        <View style={[s.actions, s.maturityActions]}>
           <Button label="Cash out" style={s.actionBtn} onPress={() => { setError(null); setAsk('redeem'); }} />
           <Button label="Roll over" variant="posOutline" style={s.actionBtn} onPress={() => { setError(null); setAsk('roll'); }} />
         </View>
@@ -1137,6 +1140,11 @@ const s = StyleSheet.create({
   statSub: { fontSize: type.label, marginTop: 2 },
   statValue: { fontSize: 14, fontFamily: font.bold, maxWidth: '52%', textAlign: 'right' },
   actions: { flexDirection: 'row', gap: 12 },
+  /* The split line is the card's explanation, not a figure of its own, so it
+     sits in the light face and the buttons keep a clear gap above them rather
+     than butting against it. */
+  splitLine: { fontSize: type.small, fontFamily: font.regular, marginTop: 6, lineHeight: 19 },
+  maturityActions: { marginTop: 18 },
   actionBtn: { flex: 1, marginTop: 0 },
   // The confirm row is the one that commits money, so it gets air above and
   // below rather than sitting flush against the fields and the card edge. The

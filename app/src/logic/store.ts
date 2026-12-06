@@ -23,7 +23,7 @@
    `loadData` produces the domain shape, `saveData` consumes it. */
 
 import type {
-  Account, AccountType, Budget, BudgetPause, Category, Goal, GoalContribution, Holding, HoldingType, Invoice,
+  Account, AccountType, Budget, Pause, Category, Goal, GoalContribution, Holding, HoldingType, Invoice,
   InvoiceDetails,
   InvoiceDirection, Planned, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
@@ -206,7 +206,7 @@ interface StoredBudget {
   /** Absent on a budget that has never been paused, and on every blob written
       before pausing existed — which reads as "running", exactly right. */
   pausedAt?: string;
-  pauses?: BudgetPause[];
+  pauses?: Pause[];
 }
 
 /** A planned payment as stored: minor units of its own currency. */
@@ -248,6 +248,10 @@ interface StoredGoal {
   due: string;
   created: string;
   note?: string;
+  /** Absent unless the goal is paused, so a goal that never was stores exactly
+      what it always did. */
+  pausedAt?: string;
+  pauses?: Pause[];
 }
 
 /** A contribution to a goal, as stored: minor units of the goal's currency. */
@@ -465,7 +469,11 @@ const okGoal = (v: unknown): boolean => {
     !!g && isStr(g.id) && isStr(g.name) && isStr(g.emoji) &&
     isNum(g.targetMinor) && isKnownCurrency(g.currency) &&
     isStr(g.due) && isStr(g.created) &&
-    (g.note === undefined || isStr(g.note))
+    (g.note === undefined || isStr(g.note)) &&
+    (g.pausedAt === undefined || isStr(g.pausedAt)) &&
+    (g.pauses === undefined ||
+      (Array.isArray(g.pauses) &&
+        g.pauses.every((x) => !!x && isStr(x.from) && (x.to === undefined || isStr(x.to)))))
   );
 };
 
@@ -821,6 +829,10 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       // A note is optional; written only when there is one, so a goal with no
       // note stores exactly what it always did.
       if (g.note && g.note.length > 0) s.note = g.note;
+      // The pause is written the same way a budget's is: the day, plus the spans
+      // when there are any, and nothing at all for a goal that was never paused.
+      if (g.pausedAt !== undefined) s.pausedAt = g.pausedAt;
+      if (g.pauses !== undefined && g.pauses.length > 0) s.pauses = g.pauses;
       return s;
     }),
     goalContributions: (data.goalContributions ?? [])
@@ -954,6 +966,8 @@ export function fromStored(s: StoredData): LoadedData {
         due: g.due, created: g.created,
       };
       if (g.note && g.note.length > 0) out.note = g.note;
+      if (g.pausedAt !== undefined) out.pausedAt = g.pausedAt;
+      if (g.pauses !== undefined && g.pauses.length > 0) out.pauses = g.pauses;
       return out;
     }),
     // A contribution to a goal that has gone is dropped, the same rule a trade

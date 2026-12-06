@@ -27,9 +27,11 @@ import {
 } from '../src/logic/goals.ts';
 import {
   addGoal, addGoalContribution, deleteGoal, deleteGoalContribution, editGoal,
+  pauseGoal, resumeGoal,
 } from '../src/logic/mutate.ts';
+import { pauseSpans } from '../src/logic/budgetPause.ts';
 import { noticesFor, goalNotices } from '../src/logic/notify.ts';
-import { toStored, fromStored } from '../src/logic/store.ts';
+import { toStored, fromStored, parseStored } from '../src/logic/store.ts';
 
 const TODAY = new Date(2026, 10, 6); // 2026-11-06
 
@@ -368,4 +370,63 @@ test('a goal with no note stores no note key', () => {
 test('an amount is stored in minor units and read back exact', () => {
   const stored = toStored(data({ goals: [goal()] }));
   assert.equal(stored.goals[0].targetMinor, 600000);
+});
+
+/* ---------------- pausing a goal ---------------- */
+
+const ok = (r) => {
+  assert.equal(r.ok, true, r.ok ? '' : r.error);
+  return r;
+};
+
+test('pausing and resuming a goal records a span with both ends', () => {
+  const d = ok(addGoal(data(), { name: 'Trip', emoji: '✈️', target: 900, currency: 'GBP', due: '2027-01-01', created: '2026-06-01' })).data;
+  const id = d.goals[0].id;
+
+  const paused = ok(pauseGoal(d, id, '2026-03-01')).data;
+  assert.equal(paused.goals[0].pausedAt, '2026-03-01');
+  assert.deepEqual(paused.goals[0].pauses, [{ from: '2026-03-01' }], 'an open span');
+
+  // A second pause while one is open would leave two open spans, and the resume
+  // would close only the last — the first would stay open for ever.
+  assert.equal(pauseGoal(paused, id, '2026-03-02').ok, false);
+
+  const resumed = ok(resumeGoal(paused, id, '2026-03-20')).data;
+  assert.deepEqual(resumed.goals[0].pauses, [{ from: '2026-03-01', to: '2026-03-20' }]);
+  assert.equal('pausedAt' in resumed.goals[0], false, 'the flag is removed, not set undefined');
+
+  assert.equal(resumeGoal(resumed, id, '2026-03-21').ok, false, 'a resume with no pause is a refusal');
+  assert.equal(pauseGoal(data(), 'nope', '2026-03-01').ok, false, 'and an unknown goal too');
+});
+
+test('a resume earlier than its pause is pinned to the pause, never negative', () => {
+  const d = ok(addGoal(data(), { name: 'Trip', emoji: '✈️', target: 900, currency: 'GBP', due: '2027-01-01', created: '2026-06-01' })).data;
+  const id = d.goals[0].id;
+  const paused = ok(pauseGoal(d, id, '2026-03-10')).data;
+  const out = ok(resumeGoal(paused, id, '2026-03-01')).data;
+  assert.deepEqual(out.goals[0].pauses, [{ from: '2026-03-10', to: '2026-03-10' }]);
+  assert.equal(pauseSpans(out.goals[0], '2026-11-06')[0].days, 0);
+});
+
+test('a paused goal asks for no monthly figure and raises no reminder', () => {
+  const g = goal({ pausedAt: '2026-11-02', pauses: [{ from: '2026-11-02' }] });
+  const p = goalProgress(g, [], TODAY);
+  assert.equal(p.paused, true);
+  assert.equal(describeGoalDue(p), 'Paused since 2 Nov 2026');
+  assert.equal(goalNotices(g, [], TODAY).length, 0, 'no missed-month and no due notice');
+
+  // Unpaused, the same goal does ask — so the silence is the pause, not the date.
+  assert.ok(goalNotices(goal(), [], TODAY).length > 0);
+});
+
+test('a goal pause survives a save and a load, and an unpaused goal writes no keys', () => {
+  const d = ok(addGoal(data(), { name: 'Trip', emoji: '✈️', target: 900, currency: 'GBP', due: '2027-01-01', created: '2026-06-01' })).data;
+  const id = d.goals[0].id;
+  const paused = ok(pauseGoal(d, id, '2026-03-01')).data;
+  const again = fromStored(parseStored(toStored(paused)));
+  assert.equal(again.goals[0].pausedAt, '2026-03-01');
+  assert.deepEqual(again.goals[0].pauses, [{ from: '2026-03-01' }]);
+  const plain = fromStored(parseStored(toStored(data({ goals: [goal()] }))));
+  assert.equal('pauses' in plain.goals[0], false);
+  assert.equal('pausedAt' in plain.goals[0], false);
 });

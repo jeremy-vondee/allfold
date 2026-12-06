@@ -2011,6 +2011,51 @@ export function resumeBudget(d: LoadedData, id: string, day: string): Result {
   });
 }
 
+/** Pause a goal, from `day`.
+
+    The mirror of `pauseBudget`: a paused goal is not being chased. It keeps its
+    target, its date and every top-up — the money already put in is a fact — but
+    it stops raising "you missed a month" and stops asking for a monthly figure,
+    because a target the user has stepped away from is not one they are failing
+    to meet. The pause is recorded as a span with an open end, so the day it
+    started is a fact the history can show later. */
+export function pauseGoal(d: LoadedData, id: string, day: string): Result {
+  const g = (d.goals ?? []).find((x) => x.id === id);
+  if (!g) return fail('That goal no longer exists.');
+  if (g.pausedAt) return fail('That goal is already paused.');
+  if (!isText(day)) return fail('A date is needed.');
+  const pauses = [...(g.pauses ?? []), { from: day }];
+  return done({
+    ...d,
+    goals: (d.goals ?? []).map((x) => (x.id === id ? { ...x, pausedAt: day, pauses } : x)),
+  });
+}
+
+/** Start chasing a paused goal again, from `day`.
+
+    The open span is closed rather than removed, so the history keeps both ends
+    of every pause. A resume can never precede the pause it closes, so an earlier
+    day is pinned to the pause itself — the same rule a budget's resume follows. */
+export function resumeGoal(d: LoadedData, id: string, day: string): Result {
+  const g = (d.goals ?? []).find((x) => x.id === id);
+  if (!g) return fail('That goal no longer exists.');
+  if (!g.pausedAt) return fail('That goal is not paused.');
+  if (!isText(day)) return fail('A date is needed.');
+  const end = day < g.pausedAt ? g.pausedAt : day;
+  const pauses = (g.pauses ?? []).map((p, i, all) =>
+    i === all.length - 1 && !p.to ? { ...p, to: end } : p,
+  );
+  return done({
+    ...d,
+    goals: (d.goals ?? []).map((x) => {
+      if (x.id !== id) return x;
+      const next: Goal = { ...x, pauses };
+      delete next.pausedAt;
+      return next;
+    }),
+  });
+}
+
 /* ---------------- planned payments ---------------- */
 
 export interface PlannedInput {
