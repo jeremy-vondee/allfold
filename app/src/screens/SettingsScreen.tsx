@@ -53,6 +53,7 @@ const LOCK_LABEL: Record<AutoLockChoice, Key> = {
 const UNLOCK_LABEL: Record<UnlockMethod, Key> = {
   either: 'security.unlockEither',
   biometric: 'security.unlockBiometric',
+  pin: 'security.unlockPin',
 };
 
 export function SettingsScreen() {
@@ -223,11 +224,31 @@ export function SettingsScreen() {
         <ListPicker
           options={UNLOCK_METHODS.map((v) => ({ value: v, label: t(UNLOCK_LABEL[v]) }))}
           value={app.settings.unlock}
-          onChange={(v) => app.setSetting('unlock', v)}
+          onChange={(v) => {
+            // A method pointing at a PIN that does not exist would be a switch
+            // that does nothing, so choosing it opens the screen that makes one;
+            // that screen saves the choice itself once the PIN is written.
+            if (v === 'pin' && !app.pinSet) {
+              nav.push({ name: 'pin', id: '' });
+              return;
+            }
+            app.setSetting('unlock', v);
+          }}
           placeholder={t('security.unlock')}
           searchPlaceholder={t('security.unlock')}
           accessibilityLabel={t('security.unlock')}
         />
+        {app.pinSet ? (
+          <View style={s.pinRow}>
+            <ReadOnlyRow
+              title={t('pin.change')}
+              sub={t('pin.changeSub')}
+              action={t('pin.changeAction')}
+              onPress={() => nav.push({ name: 'pin', id: '' })}
+              last
+            />
+          </View>
+        ) : null}
       </Card>
 
       <SectionHead title={t('settings.accountSection')} />
@@ -481,6 +502,7 @@ function DiagnosticsCard() {
    a button that silently does nothing is the thing to avoid. */
 const s = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 18 },
+  pinRow: { marginTop: 10 },
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   accountRow: { marginTop: 8 },
   screen: { flex: 1 },

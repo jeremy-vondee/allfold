@@ -9,7 +9,7 @@
    biometrics enrolled, and refusing it is what makes the prompt strictly
    biometric. */
 
-export const UNLOCK_METHODS = ['either', 'biometric'] as const;
+export const UNLOCK_METHODS = ['either', 'biometric', 'pin'] as const;
 
 export type UnlockMethod = (typeof UNLOCK_METHODS)[number];
 
@@ -22,10 +22,17 @@ export const UNLOCK_KEY = 'allfold.unlock.v1';
 export const DEFAULT_UNLOCK: UnlockMethod = 'either';
 
 export function readUnlockMethod(raw: string | null): UnlockMethod {
-  return raw === 'biometric' ? 'biometric' : DEFAULT_UNLOCK;
+  if (raw === 'biometric') return 'biometric';
+  if (raw === 'pin') return 'pin';
+  return DEFAULT_UNLOCK;
 }
 
 /** Whether the phone's PIN may stand in for a fingerprint or face. */
-export function allowsDevicePin(method: string): boolean {
+export function allowsDevicePin(method: string | null): boolean {
   return readUnlockMethod(method) === 'either';
+}
+
+/** Whether the app asks for its own PIN instead of the phone's credential. */
+export function wantsAppPin(method: string | null): boolean {
+  return readUnlockMethod(method) === 'pin';
 }

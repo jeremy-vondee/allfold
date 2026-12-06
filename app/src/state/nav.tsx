@@ -41,6 +41,8 @@ export type Route =
   | { name: 'shortNumbers'; id: string }
   | { name: 'notifications'; id: string }
   | { name: 'languages'; id: string }
+  /** Create or change the app's own PIN. Its id is unused. */
+  | { name: 'pin'; id: string }
   | { name: 'accountBackup'; id: string }
   /** Editors. `id` is the thing being edited, or a sentinel for "new": the
       editors read it, so the route stays a plain (name, id) pair. */

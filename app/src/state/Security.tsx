@@ -26,7 +26,8 @@ import { secureStore, type SecureStore } from '../logic/secureStore';
 import { defaultStore } from '../logic/storageRuntime';
 import { deviceKeyVault } from '../logic/deviceKeyRuntime';
 import type { KeyValueStore } from '../logic/storage';
-import { allowsDevicePin, readUnlockMethod, UNLOCK_KEY } from '../logic/unlock';
+import { readPinRecord, verifyPin, PIN_KEY } from '../logic/pin';
+import { allowsDevicePin, readUnlockMethod, UNLOCK_KEY, wantsAppPin } from '../logic/unlock';
 import { confirmDevice } from '../ui/biometrics';
 
 /** The values that are sealed. The dataset is the only stored record worth
@@ -54,6 +55,16 @@ export interface Security {
   unlockError: string | null;
   busy: boolean;
   unlock(): Promise<void>;
+  /** Which proof the lock screen asks for. `pin` only when the user chose the
+      app's own PIN *and* a verifier exists — a setting pointing at a PIN that
+      was never made must not lock the owner out. */
+  method: 'device' | 'pin';
+  /** Check the digits and open. Same contract as `unlock`: the ledger is read
+      only when the key is actually in hand. */
+  unlockWithPin(pin: string): Promise<boolean>;
+  /** How many digits the stored PIN has, so the pad submits on the last one.
+      Zero when there is no PIN. */
+  pinLength: number;
   lock(): void;
   /** Called on any interaction, so the idle period is idle time, not time since
       the app opened. */
@@ -153,6 +164,44 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     }
   }, [secure]);
 
+  const pinRecord = useMemo(
+    () => readPinRecord(inner.get(PIN_KEY)),
+    [inner, status, unlockError],
+  );
+  // A setting pointing at a PIN that was never made falls back to the phone:
+  // locking the owner out of their own ledger is worse than the weaker check.
+  const method: 'device' | 'pin' =
+    wantsAppPin(inner.get(UNLOCK_KEY)) && pinRecord ? 'pin' : 'device';
+
+  const unlockWithPin = useCallback(
+    async (pin: string) => {
+      if (!pinRecord) return false;
+      setBusy(true);
+      setUnlockError(null);
+      try {
+        if (!(await verifyPin(pinRecord, pin))) {
+          setUnlockError('That PIN is not right.');
+          return false;
+        }
+        const opened = await secure.openDevice();
+        if (!opened || !secure.isOpen()) {
+          logDiagnostic('security', 'unlock: the device key could not be opened (pin path)');
+          setUnlockError('Your data could not be opened on this device.');
+          return false;
+        }
+        setStatus('ready');
+        return true;
+      } catch (e) {
+        logDiagnostic('security', `pin unlock failed: ${technicalDetail(e)}`);
+        setUnlockError('Your data could not be opened.');
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [pinRecord, secure],
+  );
+
   /* Off is infinite, so the app neither locks on a timer nor on leaving — that
      is the default, and the user opts in by choosing a period. */
   const armed = () => Number.isFinite(lockAfterMs(inner.get(AUTO_LOCK_KEY) ?? ''));
@@ -201,10 +250,13 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       unlockError,
       busy,
       unlock,
+      method,
+      unlockWithPin,
+      pinLength: pinRecord?.length ?? 0,
       lock,
       bump,
     }),
-    [status, secure, error, unlockError, busy, unlock, lock, bump],
+    [status, secure, error, unlockError, busy, unlock, method, unlockWithPin, pinRecord, lock, bump],
   );
 
   return (

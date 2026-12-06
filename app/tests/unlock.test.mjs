@@ -19,6 +19,7 @@ import {
   readUnlockMethod,
   UNLOCK_KEY,
   UNLOCK_METHODS,
+  wantsAppPin,
 } from '../src/logic/unlock.ts';
 import { AUTO_LOCK_KEY } from '../src/logic/autoLock.ts';
 
@@ -40,7 +41,7 @@ test('biometrics-only is stored, read back, and drops the PIN', () => {
 test('an unknown value falls back rather than locking the owner out', () => {
   // A value written by a future build, or a hand-edited store: the app must
   // still open. Anything unrecognised is the permissive default.
-  for (const junk of ['pin', 'face', 'BIOMETRIC', ' ', 'null']) {
+  for (const junk of ['face', 'BIOMETRIC', ' ', 'null', 'device']) {
     assert.equal(readUnlockMethod(junk), DEFAULT_UNLOCK, junk);
     assert.equal(allowsDevicePin(junk), true, junk);
   }
@@ -48,15 +49,34 @@ test('an unknown value falls back rather than locking the owner out', () => {
 
 test('every method has a label the picker can show', () => {
   const i18n = source('src/logic/i18n.ts');
+  const key = {
+    either: 'security.unlockEither',
+    biometric: 'security.unlockBiometric',
+    pin: 'security.unlockPin',
+  };
   for (const m of UNLOCK_METHODS) {
-    const key = m === 'either' ? 'security.unlockEither' : 'security.unlockBiometric';
-    assert.ok(i18n.includes(`'${key}'`), `${key} is missing`);
+    assert.ok(i18n.includes(`'${key[m]}'`), `${key[m]} is missing`);
   }
+});
+
+test('the app PIN is a third method, and it does not mean the device PIN', () => {
+  assert.deepEqual([...UNLOCK_METHODS], ['either', 'biometric', 'pin']);
+  assert.equal(wantsAppPin('pin'), true);
+  assert.equal(wantsAppPin('either'), false);
+  // Choosing the app PIN must not quietly keep the phone's PIN available: the
+  // pad is the check, and the phone is a deliberate way out of it.
+  assert.equal(allowsDevicePin('pin'), false);
 });
 
 test('the two security keys are separate', () => {
   // Sharing a key would let the lock period be read as an unlock method.
   assert.notEqual(UNLOCK_KEY, AUTO_LOCK_KEY);
+});
+
+test('a PIN that was never made falls back to the phone', () => {
+  // The setting alone must not lock the owner out: the gate asks for the app PIN
+  // only when a verifier exists.
+  assert.match(source('src/state/Security.tsx'), /wantsAppPin\(inner\.get\(UNLOCK_KEY\)\) && pinRecord/);
 });
 
 test('the choice reaches the prompt, and the prompt acts on it', () => {

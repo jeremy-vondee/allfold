@@ -49,6 +49,7 @@ import {
 } from '../screens/Editors';
 import { CategoryEditor } from '../screens/CategoryEditor';
 import { ThemeScreen } from '../screens/ThemeScreen';
+import { PinScreen } from '../screens/PinScreen';
 import { ShortNumbersScreen } from '../screens/ShortNumbersScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { LanguagesScreen } from '../screens/LanguagesScreen';
@@ -105,6 +106,7 @@ const PUSHED_TITLES: Record<string, Key> = {
   shortNumbers: 'title.shortNumbers',
   notifications: 'title.notifications',
   languages: 'title.languages',
+  pin: 'title.pin',
   accountBackup: 'title.accountBackup',
   editWallet: 'title.editWallet',
   editAccount: 'title.editAccount',
@@ -431,6 +433,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <ThemeScreen />;
     case 'shortNumbers':
       return <ShortNumbersScreen />;
+    case 'pin':
+      return <PinScreen />;
     case 'notifications':
       return <NotificationsScreen />;
     case 'languages':
