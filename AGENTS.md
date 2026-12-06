@@ -92,11 +92,30 @@ says "today".
   sentence, so the screen translates it. Two rules that must hold: **a setting
   pointing at a PIN that was never written falls back to the phone** (locking the
   owner out of their own ledger is worse than the weaker check — `method` in
-  `Security.tsx` asks `wantsAppPin(...) && pinRecord`), and the lock screen always
-  offers **Use your phone instead**, because a forgotten PIN must not be a lost
-  ledger. The pad (`ui/PinPad.tsx`) submits on the last digit — the record carries
-  its own length — and the creation screen (`screens/PinScreen.tsx`) is choose →
-  confirm, with the current PIN asked first when one already exists.
+  `Security.tsx` asks `wantsAppPin(...) && pinRecord`), and a forgotten PIN is
+  never a lost ledger. The pad (`ui/PinPad.tsx`) submits on the last digit — the
+  record carries its own length — and the creation screen
+  (`screens/PinScreen.tsx`) is choose → confirm, with the current PIN asked first
+  when one already exists.
+- **The lock screen is the pad alone.** No button under the digits, because the
+  pad submits itself. The way to the phone's own check is a **fingerprint key in
+  the pad's empty corner, revealed only after two wrong PINs** — an ordinary
+  unlock should not offer a second door, but a forgotten PIN must still have one.
+  The glyph is a line icon in `ui/Icon.tsx` (`fingerprint`), not an emoji, so it
+  matches the other controls.
+- **The PIN's derivation cost is its own, and it must stay cheap.** `PIN_PARAMS`
+  (2 MiB × 2) rather than `DEFAULT_PARAMS` (19 MiB × 2): the default measured
+  ~2.5 s on a desktop and several seconds on a phone, so Save looked frozen and
+  every unlock stalled on the last digit. At `PIN_PARAMS` the same round trip
+  measures ~0.3 s. The cost is defensible only because the PIN is a gate in front
+  of the keystore's key, not the key — do not raise it back "for security" without
+  solving the wait (a worker, or a native KDF). The record stores the cost it was
+  made at, so an older record still verifies, and `Security.unlockWithPin`
+  re-derives it at `PIN_PARAMS` after a successful unlock so it heals by itself.
+  The screen also paints its busy state before deriving, or the tap reads as
+  ignored for the whole derivation.
+- **Toasts draw in `Satoshi_400Regular`.** A toast is a passing note, not a
+  heading; bold made every confirmation shout.
 - **Wipe after failed attempts:** dropped with the passphrase. There is no
   guessing to count when the OS holds the key.
 - **Flip to hide:** yes. Motion sensors, foreground only.
@@ -719,6 +738,12 @@ From `app/`, with `EXPO_TOKEN` set:
   The default policy applies an update on the *next* launch, which is invisible —
   `eas update --branch preview` publishes one, and the runtime version
   (`appVersion`) must match the installed APK or it will not be offered.
+- **Publishing from this workspace: stop the preview first.** `eas update`
+  exports into `app/dist/` and clears it first, while `npm run preview`'s watcher
+  writes the same directory — the publish then dies with `ENOTEMPTY: directory
+  not empty, rmdir '.../dist'`. Stop the watcher (`pkill -f scripts/preview.mjs`),
+  publish, then relaunch `setsid npm run preview`. `eas update` also needs
+  `--environment preview` whenever it runs `--non-interactive`.
 - **`Opening` draws no text.** The keystore beat before the store may read is a
   plain themed page; a sentence shown for two frames on a first launch reads as
   the app doing something slow when it is doing nothing. Only a *failure* speaks.
