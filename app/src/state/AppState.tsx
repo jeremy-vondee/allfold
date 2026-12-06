@@ -53,6 +53,7 @@ import {
 } from '../ui/notify';
 import { watchFlip } from '../ui/flip';
 import { AUTO_LOCK_KEY, readAutoLockChoice } from '../logic/autoLock';
+import { readUnlockMethod, UNLOCK_KEY } from '../logic/unlock';
 import { readBool, readChoice, readJson, readNumber, writeJson, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
@@ -130,6 +131,7 @@ const K = {
   language: 'allfold.language',
   flipHide: 'allfold.flipHide',
   autoLock: AUTO_LOCK_KEY,
+  unlock: UNLOCK_KEY,
   quoteKey: 'allfold.quoteKey',
   marketFeed: 'allfold.marketFeed',
   fxFeeRate: 'allfold.fxFeeRate',
@@ -156,6 +158,10 @@ export interface Settings {
   flipHide: boolean;
   /** How long the app may sit before it locks. Values are `logic/autoLock`. */
   autoLock: string;
+  /** What the unlock prompt accepts: the phone's fingerprint or face with its
+      PIN as backup (`either`), or biometrics alone. Values are
+      `logic/unlock`. */
+  unlock: string;
   /** The user's own market-data key. Kept locally and sent only to the
       provider it belongs to; see logic/quotes.ts for why the app cannot ship
       one. Price tracking itself is always on — there is no on/off toggle; this
@@ -592,6 +598,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     language: kv.get(K.language) ?? 'en',
     flipHide: readBool(kv, K.flipHide, true),
     autoLock: readAutoLockChoice(kv.get(K.autoLock)),
+    unlock: readUnlockMethod(kv.get(K.unlock)),
     quoteKey: kv.get(K.quoteKey) ?? '',
     marketFeed: readChoice(kv, K.marketFeed, MARKET_FEEDS, 'auto'),
     // Unset until the user gives a rate: nothing is assumed on their behalf.
@@ -1642,6 +1649,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         language: K.language,
         flipHide: K.flipHide,
         autoLock: K.autoLock,
+        unlock: K.unlock,
         quoteKey: K.quoteKey,
         marketFeed: K.marketFeed,
         fxFeeRate: K.fxFeeRate,
