@@ -3036,6 +3036,33 @@ function; or a paid keyed provider. Until then the UI must say "reference rates,
 updated hourly" — **never** "live". Jeremy expected real-time and was told it
 was live; that expectation is the bug to avoid repeating.
 
+### Google sign-in — built, and blocked on a deploy
+
+The flow is complete in code: `logic/googleAuth.ts` (authorize URL, PKCE,
+redirect parse, token calls — pure, injected `fetch`), `ui/auth.ts` (the browser,
+the redirect, the keystore), `AccountBackupScreen` (the door, via Settings ›
+Account) and `AppState.signIn`. **Two facts, both measured, decide whether it
+works:**
+
+- **The OAuth client is a *web* client, so Google will not exchange a code
+  without its secret.** Posting a bogus code to `oauth2.googleapis.com/token`
+  with the client id in `app.json` answers `invalid_request: client_secret is
+  missing`. A secret cannot ship in a bundle, so `workers/yahoo-quotes/src/token.mjs`
+  does the exchange at `POST /token`, reading `GOOGLE_CLIENT_ID` /
+  `GOOGLE_CLIENT_SECRET` from the Worker's secrets. `workerTokenUrl()` derives the
+  address from the redirect URI, so the two can never point at different hosts;
+  a build with a custom-scheme redirect keeps the direct exchange.
+- **The deployed worker is stale.** `GET /oauth` on
+  `allfold-yahoo-quotes.solomonodonkor79.workers.dev` answers the worker's usage
+  JSON, not the bounce page, so on a phone Google's answer lands on JSON and the
+  app never hears it. The route exists in the repo; it has never been deployed
+  (`~/.config/.wrangler` holds no credentials, so `wrangler login` was never
+  completed here).
+
+So sign-in is finished on the app side and **unusable until the worker is
+deployed with its two secrets**. Do not describe sign-in as working until
+`POST /token` answers 200 for a real code.
+
 ### The FX proxy (`worker/`) — written, not deployed
 
 `worker/fx.js` is a Cloudflare Worker that answers the same shape as the current

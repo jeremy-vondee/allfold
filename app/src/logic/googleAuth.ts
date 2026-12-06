@@ -184,6 +184,66 @@ export async function refreshAccess(input: {
   return { accessToken };
 }
 
+/** Where the code exchange happens, when the OAuth client is a *web* client.
+
+    Google refuses a token exchange from a web client without its secret —
+    measured, not assumed: a bogus code against this client id answers
+    `invalid_request: client_secret is missing`. A secret cannot ship in a
+    bundle, so the worker holds it and this is the address it listens on.
+    Derived from the redirect URI so the two can never point at different hosts:
+    `https://host/oauth` → `https://host/token`. A custom scheme has no origin,
+    so a build using one keeps the direct exchange. */
+export function workerTokenUrl(redirectUri: string): string | null {
+  try {
+    const url = new URL(redirectUri);
+    if (url.protocol !== 'https:') return null;
+    return `${url.origin}/token`;
+  } catch {
+    return null;
+  }
+}
+
+/** The exchange, through the worker. Same contract as `exchangeCode`: tokens
+    back or a thrown reason, so the caller does not care which door was used. */
+export async function exchangeViaWorker(input: {
+  workerUrl: string;
+  code: string;
+  codeVerifier: string;
+  redirectUri: string;
+  fetchImpl?: typeof fetch;
+}): Promise<Tokens> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const res = await fetchImpl(input.workerUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      code: input.code,
+      codeVerifier: input.codeVerifier,
+      redirectUri: input.redirectUri,
+    }),
+  });
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await res.json()) as Record<string, unknown>;
+  } catch {
+    // Falls through to the status sentence: a body that is not JSON is a
+    // deployment problem, not something a user can act on.
+  }
+  if (!res.ok) {
+    const why = typeof body.error === 'string' ? body.error : `HTTP ${res.status}`;
+    throw new Error(`Google sign-in failed (${why}).`);
+  }
+  const accessToken = body.access_token;
+  if (typeof accessToken !== 'string' || !accessToken) {
+    throw new Error('Google returned no access token.');
+  }
+  return {
+    accessToken,
+    refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : undefined,
+    email: emailFromIdToken(typeof body.id_token === 'string' ? body.id_token : undefined),
+  };
+}
+
 /** The honest answer when the build has no OAuth client configured. Sign-in is
     inert rather than broken: nothing opens, and the row says why. */
 export function notConfigured(): Result {

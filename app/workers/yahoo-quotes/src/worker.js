@@ -18,6 +18,7 @@
    Deploy with `npx wrangler deploy`; see README.md. */
 
 import { oauthPage, oauthTarget } from './oauth.mjs';
+import { exchangeCode } from './token.mjs';
 
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart';
 /** Company logos. Free, no key, and it answers `BP.L` and `SAP.DE` as well as a
@@ -53,7 +54,7 @@ const ALLOWED = /^[A-Z0-9.^=-]{1,20}$/;
 function corsHeaders(env) {
   return {
     'access-control-allow-origin': env.ALLOW_ORIGIN || '*',
-    'access-control-allow-methods': 'GET, OPTIONS',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
     'access-control-allow-headers': 'content-type',
     'access-control-max-age': '86400',
   };
@@ -241,6 +242,19 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(env) });
     }
+    // The code exchange is the one POST: a web OAuth client needs its secret,
+    // which cannot live in the app, so it lives here (see token.mjs).
+    if (url.pathname === '/token') {
+      if (request.method !== 'POST') return json({ error: 'POST only' }, env, 405);
+      let input = {};
+      try {
+        input = await request.json();
+      } catch {
+        return json({ error: 'Expected a JSON body.' }, env, 400);
+      }
+      const { status, body } = await exchangeCode(env, input);
+      return json(body, env, status);
+    }
     if (request.method !== 'GET') return json({ error: 'GET only' }, env, 405);
     if (url.pathname === '/health') return json({ ok: true, service: 'allfold-yahoo-quotes' }, env);
     if (url.pathname === '/oauth') {
@@ -271,6 +285,7 @@ export default {
             history: '/history?symbols=AAPL&interval=1d&range=1y',
             logo: '/logo?symbol=AAPL',
             oauth: '/oauth (Google sign-in returns here)',
+            token: 'POST /token (Google code exchange)',
             health: '/health',
           },
           note: "Allfold's price feed — nothing to configure here.",
