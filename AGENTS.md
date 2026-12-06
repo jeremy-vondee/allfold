@@ -24,6 +24,13 @@ from where he saw it.
 Finish the work in flight, then pick the queued item up. He sends requirements in
 bursts and expects them collected, not interleaved.
 
+**Do not add sub-texts unless Jeremy asks for one.** A label, a figure and a
+control stand on their own: no grey hint under a label, no helper sentence under
+a card, a control or a list, no line explaining a section, no "why" note. Hints
+have been removed twice for exactly this (the term page's stat rows, the invoice
+filter's "Showing NGN only"), so a new note is something to justify, never a
+default. Existing sub-texts stay until he asks for them to go.
+
 **Write about the app in the present tense.** Do not frame features as "built
 today" or "new": state what the app does. A doc or comment ages the moment it
 says "today".
@@ -3355,7 +3362,10 @@ paused, and a resume earlier than its pause pinned to the pause.
 
 The `OWED TO YOU · GBP` / `YOU OWE · GBP` cards above each invoice list are
 `Pressable`s: tapping one shows only that currency's rows in **its own section**,
-and tapping it again (or the `Show all` link above the list) clears it.
+and tapping it again (or the `Show all` link above the list) clears it. There is
+no sentence above the list saying which currency is on — the highlighted card
+says it, and a line repeating it is the sub-text the product owner asked to be
+removed.
 
 - **One filter per section, never one shared.** Filtering what you are owed must
   not hide a bill you owe — the two lists are separate answers and the app never

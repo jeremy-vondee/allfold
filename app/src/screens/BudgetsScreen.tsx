@@ -37,14 +37,14 @@ import { Text } from '../ui/Text';
 const LIST_ROWS = 20;
 const SETTLED_ROWS = 10;
 
-/** The line above a filtered list, so the shorter list has a reason on screen
-    and a way back to every currency without hunting for the card that did it. */
-function FilterNote({ code, what, onClear }: { code: string | null; what: string; onClear: () => void }) {
+/** The way back to every currency while a card is filtering. It is the action
+    and nothing else — no sentence explaining the shorter list, because the
+    highlighted card above it already says which one is on. */
+function ShowAll({ code, what, onClear }: { code: string | null; what: string; onClear: () => void }) {
   const { palette: p } = useTheme();
   if (!code) return null;
   return (
     <View style={s.filterRow}>
-      <Text style={[s.filterNote, { color: p.text2 }]}>Showing {code} only — {what}</Text>
       <Pressable
         onPress={onClear}
         hitSlop={10}
@@ -379,12 +379,12 @@ export function BudgetsScreen() {
         {owedShown.length === 0 && owedSettledShown.length === 0 ? (
           <Text style={{ color: p.text2, fontSize: type.label }}>
             {owedFilter
-              ? `Nothing owed to you in ${owedFilter} right now. Tap the card above to show every currency again.`
+              ? `Nothing owed to you in ${owedFilter} right now.`
               : 'Nothing owed to you right now. Add an invoice to keep track of who owes you and when it is due.'}
           </Text>
         ) : (
           <>
-            <FilterNote code={owedFilter} onClear={() => setOwedOnly(null)} what="owed to you" />
+            <ShowAll code={owedFilter} onClear={() => setOwedOnly(null)} what="owed to you" />
             <CappedList
               items={owedShown}
               initial={LIST_ROWS}
@@ -486,12 +486,12 @@ export function BudgetsScreen() {
         {payableShown.length === 0 && payableSettledShown.length === 0 ? (
           <Text style={{ color: p.text2, fontSize: type.label }}>
             {payableFilter
-              ? `Nothing to pay in ${payableFilter} right now. Tap the card above to show every currency again.`
+              ? `Nothing to pay in ${payableFilter} right now.`
               : 'Nothing to pay right now. Add an invoice and set it to money out to keep track of a bill you owe someone.'}
           </Text>
         ) : (
           <>
-            <FilterNote code={payableFilter} onClear={() => setPayableOnly(null)} what="you owe" />
+            <ShowAll code={payableFilter} onClear={() => setPayableOnly(null)} what="you owe" />
             <CappedList
               items={payableShown}
               initial={LIST_ROWS}
@@ -587,8 +587,7 @@ const s = StyleSheet.create({
   /* The border is always there, transparent until selected, so tapping a card
      does not resize the row. */
   owedPill: { flexGrow: 1, flexBasis: 120, borderRadius: metric.radius, paddingHorizontal: 14, paddingVertical: 10, gap: 2, borderWidth: 1.5 },
-  filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 6 },
-  filterNote: { fontSize: type.tiny },
+  filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 6 },
   filterClear: { fontSize: type.tiny, fontFamily: font.bold },
   owedLabel: { fontSize: 11, fontFamily: font.bold, letterSpacing: 0.5 },
   owedValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
