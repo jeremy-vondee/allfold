@@ -126,6 +126,19 @@ says "today".
     none.
   - **No text button, ever.** The card with "Use biometrics" as a line of copy was
     removed and must not come back; the glyph on the pad is the whole affordance.
+- **A wrong PIN costs a wait, and the count is stored.** `logic/attempts.ts`:
+  five wrong PINs are free, the fifth starts a 30 s wait, and every one after
+  doubles it up to an hour (`ATTEMPT_LIMIT`, `BASE_WAIT_MS`, `MAX_WAIT_MS`). The
+  record lives under `allfold.attempts.v1` and is written through on every
+  failure, because a limit a restart clears is not a limit — closing the app is
+  the first thing an attacker tries. A correct PIN and a passed device check both
+  clear it. The lock screen disables the pad while the wait runs and says how long
+  is left (`lock.waitSec` / `lock.waitMin`); the fingerprint key stays live,
+  because the phone rate-limits its own door. **Why it exists:** deriving a PIN is
+  deliberately fast (`pin.ts`, 8 KiB × 1), so 10,000 guesses at ~6 ms is about a
+  minute of script — the limit is what makes the short PIN safe, not the hash.
+  The separate "wipe after N attempts" setting is still unbuilt and stays
+  optional; this limit never destroys anything.
 - **The switch says what it did, both ways.** Turning biometrics on toasts
   `security.lockOn` ("the app locks when you leave it"); turning it off with no
   PIN toasts `security.noLock` ("the app will not lock"). A switch that silently

@@ -266,8 +266,6 @@ const en = {
 
   // Security page
   'security.autoLock': 'Auto-lock',
-  'security.autoLockSub':
-    'Lock after a period of inactivity, and whenever you leave the app. Unlocking asks for your fingerprint, face or device PIN.',
   'security.autoLockOn': 'The app locks after this period, and whenever you leave it.',
   'security.autoLockOff':
     'Not on the web — a browser has no keystore, so there is no key to drop and nothing to unlock.',
@@ -743,6 +741,8 @@ const en = {
   'o.later': 'I’ll do this later',
   'l.locked': 'Allfold is locked',
   'lock.useBiometrics': 'Use biometrics',
+  'lock.waitSec': 'Too many tries. Try again in {n} s.',
+  'lock.waitMin': 'Too many tries. Try again in {n} min.',
   'l.pinSub': 'Enter your PIN to open Allfold.',
   'l.passphrase': 'Passphrase',
   'st.pricesFrom': 'Prices from',
@@ -947,7 +947,6 @@ const fr: Record<Key, string> = {
   'notif.openSettings': 'Ouvrir les réglages de notification',
   'lang.notWritten': 'Pas encore traduit',
   'security.autoLock': 'Verrouillage automatique',
-  'security.autoLockSub': 'Verrouiller après une période d’inactivité',
   'security.autoLockOn': 'L’app se verrouille après cette période, et dès que vous la quittez.',
   'security.autoLockOff':
     'Pas sur le web — un navigateur n’a pas de trousseau, donc pas de clé à retirer ni rien à déverrouiller.',
@@ -1421,6 +1420,8 @@ const fr: Record<Key, string> = {
   'o.later': 'Je ferai cela plus tard',
   'l.locked': 'Allfold est verrouillé',
   'lock.useBiometrics': 'Utiliser la biométrie',
+  'lock.waitSec': 'Trop d’essais. Réessayez dans {n} s.',
+  'lock.waitMin': 'Trop d’essais. Réessayez dans {n} min.',
   'l.pinSub': 'Saisissez votre code pour ouvrir Allfold.',
   'l.passphrase': 'Phrase secrète',
   'st.pricesFrom': 'Sources des prix',
@@ -1623,7 +1624,6 @@ const es: Record<Key, string> = {
   'notif.openSettings': 'Abrir ajustes de notificaciones',
   'lang.notWritten': 'Sin traducir todavía',
   'security.autoLock': 'Bloqueo automático',
-  'security.autoLockSub': 'Bloquear tras un periodo de inactividad',
   'security.autoLockOn': 'La app se bloquea tras este periodo, y cada vez que la dejas.',
   'security.autoLockOff':
     'No en la web: un navegador no tiene llavero, así que no hay clave que retirar ni nada que desbloquear.',
@@ -2097,6 +2097,8 @@ const es: Record<Key, string> = {
   'o.later': 'Lo haré más tarde',
   'l.locked': 'Allfold está bloqueado',
   'lock.useBiometrics': 'Usar biometría',
+  'lock.waitSec': 'Demasiados intentos. Inténtalo en {n} s.',
+  'lock.waitMin': 'Demasiados intentos. Inténtalo en {n} min.',
   'l.pinSub': 'Escribe tu PIN para abrir Allfold.',
   'l.passphrase': 'Frase de contraseña',
   'st.pricesFrom': 'Precios de',
@@ -2300,7 +2302,6 @@ const de: Record<Key, string> = {
   'notif.openSettings': 'Mitteilungseinstellungen öffnen',
   'lang.notWritten': 'Noch nicht übersetzt',
   'security.autoLock': 'Automatische Sperre',
-  'security.autoLockSub': 'Nach einer Zeit der Untätigkeit sperren',
   'security.autoLockOn': 'Die App sperrt nach dieser Zeit, und sobald du sie verlässt.',
   'security.autoLockOff':
     'Nicht im Web — ein Browser hat keinen Schlüsselspeicher, also keinen Schlüssel zum Verwerfen und nichts zu entsperren.',
@@ -2774,6 +2775,8 @@ const de: Record<Key, string> = {
   'o.later': 'Mache ich später',
   'l.locked': 'Allfold ist gesperrt',
   'lock.useBiometrics': 'Biometrie verwenden',
+  'lock.waitSec': 'Zu viele Versuche. In {n} s erneut versuchen.',
+  'lock.waitMin': 'Zu viele Versuche. In {n} min erneut versuchen.',
   'l.pinSub': 'Gib deine PIN ein, um Allfold zu öffnen.',
   'l.passphrase': 'Passphrase',
   'st.pricesFrom': 'Preise von',
@@ -2978,7 +2981,6 @@ const it: Record<Key, string> = {
   'notif.openSettings': 'Apri le impostazioni delle notifiche',
   'lang.notWritten': 'Non ancora tradotta',
   'security.autoLock': 'Blocco automatico',
-  'security.autoLockSub': 'Blocca dopo un periodo di inattività',
   'security.autoLockOn': 'L app si blocca dopo questo periodo, e ogni volta che la lasci.',
   'security.autoLockOff':
     'Non sul web: un browser non ha un portachiavi, quindi non c’è chiave da rimuovere né nulla da sbloccare.',
@@ -3452,6 +3454,8 @@ const it: Record<Key, string> = {
   'o.later': 'Lo faccio dopo',
   'l.locked': 'Allfold è bloccato',
   'lock.useBiometrics': 'Usa la biometria',
+  'lock.waitSec': 'Troppi tentativi. Riprova tra {n} s.',
+  'lock.waitMin': 'Troppi tentativi. Riprova tra {n} min.',
   'l.pinSub': 'Inserisci il PIN per aprire Allfold.',
   'l.passphrase': 'Frase d’accesso',
   'st.pricesFrom': 'Prezzi da',
@@ -3656,7 +3660,6 @@ const pt: Record<Key, string> = {
   'notif.openSettings': 'Abrir definições de notificações',
   'lang.notWritten': 'Ainda não traduzido',
   'security.autoLock': 'Bloqueio automático',
-  'security.autoLockSub': 'Bloquear após um período de inatividade',
   'security.autoLockOn': 'A app bloqueia após este período, e sempre que a deixas.',
   'security.autoLockOff':
     'Não na web — um navegador não tem chaveiro, por isso não há chave a remover nem nada para desbloquear.',
@@ -4130,6 +4133,8 @@ const pt: Record<Key, string> = {
   'o.later': 'Faço isto mais tarde',
   'l.locked': 'O Allfold está bloqueado',
   'lock.useBiometrics': 'Usar biometria',
+  'lock.waitSec': 'Demasiadas tentativas. Tente em {n} s.',
+  'lock.waitMin': 'Demasiadas tentativas. Tente em {n} min.',
   'l.pinSub': 'Escreva o seu PIN para abrir a Allfold.',
   'l.passphrase': 'Frase-passe',
   'st.pricesFrom': 'Preços de',
@@ -4333,7 +4338,6 @@ const nl: Record<Key, string> = {
   'notif.openSettings': 'Meldingsinstellingen openen',
   'lang.notWritten': 'Nog niet vertaald',
   'security.autoLock': 'Automatisch vergrendelen',
-  'security.autoLockSub': 'Vergrendelen na een periode van inactiviteit',
   'security.autoLockOn': 'De app vergrendelt na deze periode, en zodra je hem verlaat.',
   'security.autoLockOff':
     'Niet op het web — een browser heeft geen sleutelkluis, dus geen sleutel om weg te gooien en niets om te ontgrendelen.',
@@ -4807,6 +4811,8 @@ const nl: Record<Key, string> = {
   'o.later': 'Doe ik later',
   'l.locked': 'Allfold is vergrendeld',
   'lock.useBiometrics': 'Biometrie gebruiken',
+  'lock.waitSec': 'Te veel pogingen. Probeer het over {n} s.',
+  'lock.waitMin': 'Te veel pogingen. Probeer het over {n} min.',
   'l.pinSub': 'Voer je pincode in om Allfold te openen.',
   'l.passphrase': 'Wachtwoordzin',
   'st.pricesFrom': 'Prijzen van',
@@ -5009,7 +5015,6 @@ const ja: Record<Key, string> = {
   'notif.openSettings': '通知設定を開く',
   'lang.notWritten': '未翻訳',
   'security.autoLock': '自動ロック',
-  'security.autoLockSub': '一定時間操作がないときにロックします',
   'security.autoLockOn': 'この時間が過ぎると、またアプリを離れるたびにロックします。',
   'security.autoLockOff':
     'ウェブでは利用できません。ブラウザにはキーチェーンがないため、破棄する鍵も、ロック解除する対象もありません。',
@@ -5482,6 +5487,8 @@ const ja: Record<Key, string> = {
   'o.later': 'あとでやります',
   'l.locked': 'Allfoldはロックされています',
   'lock.useBiometrics': '生体認証を使う',
+  'lock.waitSec': '試行回数が多すぎます。{n}秒後にもう一度。',
+  'lock.waitMin': '試行回数が多すぎます。{n}分後にもう一度。',
   'l.pinSub': 'PINを入力して Allfold を開きます。',
   'l.passphrase': 'パスフレーズ',
   'st.pricesFrom': '価格の取得元',

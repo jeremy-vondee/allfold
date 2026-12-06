@@ -28,11 +28,21 @@ import { deviceKeyVault } from '../logic/deviceKeyRuntime';
 import type { KeyValueStore } from '../logic/storage';
 import { createPinRecord, PIN_KEY, PIN_PARAMS, readPinRecord, verifyPin } from '../logic/pin';
 import { locksWith, readBiometrics, unlockWays, UNLOCK_KEY } from '../logic/unlock';
+import {
+  NO_ATTEMPTS,
+  readAttempts,
+  recordFailure,
+  type Attempts,
+} from '../logic/attempts';
 import { confirmDevice } from '../ui/biometrics';
 
 /** The values that are sealed. The dataset is the only stored record worth
     sealing; the invoice PDF and CSV are exports, not stored state. */
 const SEALED = ['allfold.data.v1'];
+
+/** Wrong PINs, stored so closing the app does not clear the count. Its own key:
+    it is not a setting and not part of the ledger. */
+const ATTEMPTS_KEY = 'allfold.attempts.v1';
 
 /** The auto-lock choice, read straight from storage: this provider sits above
     `AppProvider` and cannot read its settings. */
@@ -67,6 +77,9 @@ export interface Security {
   /** How many digits the stored PIN has, so the pad submits on the last one.
       Zero when there is no PIN. */
   pinLength: number;
+  /** Wrong PINs so far, and when the pad opens again. A 4-digit PIN is 10,000
+      combinations, so the limit is what makes guessing impractical. */
+  attempts: Attempts;
   lock(): void;
   /** Called on any interaction, so the idle period is idle time, not time since
       the app opened. */
@@ -149,6 +162,21 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     setStatus('locked');
   }, [secure]);
 
+  const [attempts, setAttempts] = useState<Attempts>(() => readAttempts(inner.get(ATTEMPTS_KEY)));
+
+  const clearAttempts = useCallback(() => {
+    setAttempts(NO_ATTEMPTS);
+    inner.set(ATTEMPTS_KEY, JSON.stringify(NO_ATTEMPTS));
+  }, [inner]);
+
+  const noteFailedPin = useCallback(() => {
+    setAttempts((prev) => {
+      const next = recordFailure(prev, Date.now());
+      inner.set(ATTEMPTS_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, [inner]);
+
   const unlock = useCallback(async () => {
     setBusy(true);
     setUnlockError(null);
@@ -173,6 +201,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         setUnlockError('Your data could not be opened on this device.');
         return;
       }
+      clearAttempts();
       setStatus('ready');
     } catch (e) {
       logDiagnostic('security', `unlock failed: ${technicalDetail(e)}`);
@@ -180,7 +209,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setBusy(false);
     }
-  }, [secure]);
+  }, [secure, clearAttempts]);
 
   const [pinTick, setPinTick] = useState(0);
   const pinRecord = useMemo(
@@ -196,9 +225,11 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       setUnlockError(null);
       try {
         if (!(await verifyPin(pinRecord, pin))) {
+          noteFailedPin();
           setUnlockError('That PIN is not right.');
           return false;
         }
+        clearAttempts();
         // A PIN made before the cost was lowered still verifies, but slowly. Now
         // that the digits are known, rewrite it at today's cost so the next
         // unlock is quick too. Best-effort: a failure leaves a record that works.
@@ -229,7 +260,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         setBusy(false);
       }
     },
-    [pinRecord, secure, inner],
+    [pinRecord, secure, inner, noteFailedPin, clearAttempts],
   );
 
   /* Off is infinite, so the app neither locks on a timer nor on leaving — that
@@ -284,10 +315,24 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       hasPin: pinRecord !== null,
       unlockWithPin,
       pinLength: pinRecord?.length ?? 0,
+      attempts,
       lock,
       bump,
     }),
-    [status, secure, error, unlockError, busy, unlock, biometrics, unlockWithPin, pinRecord, lock, bump],
+    [
+      status,
+      secure,
+      error,
+      unlockError,
+      busy,
+      unlock,
+      biometrics,
+      unlockWithPin,
+      pinRecord,
+      attempts,
+      lock,
+      bump,
+    ],
   );
 
   return (

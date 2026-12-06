@@ -1,12 +1,16 @@
 /* Allfold — the screen in front of the ledger.
 
-   **With biometrics on, the app draws nothing.** The phone's own dialog —
-   `BiometricPrompt` on Android, the LocalAuthentication prompt on iOS — is the
-   whole lock screen: Allfold raises it as the screen appears and again on a tap,
-   and puts nothing of its own behind it. No mark, no title, no card, no pad, no
-   second wording of a question the system already asks.
+   **The screen draws the doors that exist.** With no PIN and biometrics on, the
+   phone's own dialog — `BiometricPrompt` on Android, the LocalAuthentication
+   prompt on iOS — is the whole lock screen: Allfold raises it as the screen
+   appears and again on a tap, and draws nothing behind it. With a PIN the pad is
+   drawn, and while biometrics are on its empty cell carries the fingerprint key,
+   so both doors are one tap apart. There is never a text button: no "Use
+   biometrics" line, no card of its own.
 
-   With biometrics off the pad is the door, and it is the only thing drawn.
+   Five wrong PINs start a wait, and each one after doubles it — a 4-digit PIN is
+   10,000 combinations, so the limit is what stands in for the slow hash a phone
+   cannot afford (see `logic/attempts.ts`).
 
    It draws with no `AppProvider` above it — the store must not mount against a
    sealed ledger — so it reads the theme and the language through providers that
@@ -15,6 +19,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Image, Pressable, StyleSheet, View } from 'react-native';
 
+import { waitLabel, waitLeft } from '../logic/attempts';
 import { PinDots, PinPad } from '../ui/PinPad';
 import { Text } from '../ui/Text';
 import { useSecurity } from '../state/Security';
@@ -23,10 +28,23 @@ import { useT } from '../ui/useT';
 import { font, metric, type } from '../ui/theme';
 
 export function LockScreen() {
-  const { unlock, unlockWithPin, unlockError, busy, biometrics, pinLength } = useSecurity();
+  const { unlock, unlockWithPin, unlockError, busy, biometrics, pinLength, attempts } =
+    useSecurity();
   const { palette: p } = useTheme();
   const t = useT();
   const [pin, setPin] = useState('');
+
+  /* Five wrong PINs buy a wait, and each wrong one after that doubles it. A
+     4-digit PIN is 10,000 combinations, so the wait is the only thing between a
+     script and the ledger. The count is stored, so closing the app does not clear
+     it. `now` ticks once a second only while a wait is running. */
+  const [now, setNow] = useState(() => Date.now());
+  const left = waitLeft(attempts, now);
+  useEffect(() => {
+    if (left <= 0) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [left > 0]);
 
   /* Ask the phone as the screen appears, once — but **only while the app is in
      front of the user**, and only after it has settled. Locking happens on the
@@ -61,6 +79,7 @@ export function LockScreen() {
   }, [biometrics, unlock]);
 
   const type = (next: string) => {
+    if (left > 0) return;
     setPin(next);
     if (next.length < pinLength) return;
     void unlockWithPin(next).then((ok) => {
@@ -96,7 +115,14 @@ export function LockScreen() {
         />
         <Text style={[s.title, { color: p.text }]}>{t('l.locked')}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>{t('l.pinSub')}</Text>
-        {unlockError ? (
+        {left > 0 ? (
+          <Text style={[s.error, { color: p.neg }]} accessibilityRole="alert">
+            {(() => {
+              const { n, unit } = waitLabel(left);
+              return unit === 's' ? t('lock.waitSec', { n }) : t('lock.waitMin', { n });
+            })()}
+          </Text>
+        ) : unlockError ? (
           <Text style={[s.error, { color: p.neg }]} accessibilityRole="alert">
             {unlockError}
           </Text>
@@ -105,7 +131,7 @@ export function LockScreen() {
         <PinPad
           value={pin}
           max={pinLength}
-          disabled={busy}
+          disabled={busy || left > 0}
           onChange={type}
           onAlt={biometrics ? () => void unlock() : undefined}
           altLabel={t('lock.useBiometrics')}

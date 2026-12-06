@@ -193,7 +193,6 @@ export function SettingsScreen() {
       <SectionHead title={t('settings.security')} />
       <Card>
         <Text style={[row.title, { color: p.text }]}>{t('security.autoLock')}</Text>
-        <Text style={[row.sub, { color: p.text2 }]}>{t('security.autoLockSub')}</Text>
         <ListPicker
           options={AUTO_LOCK_CHOICES.map((v) => ({ value: v, label: t(LOCK_LABEL[v]) }))}
           value={app.settings.autoLock}
