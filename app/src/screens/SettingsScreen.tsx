@@ -226,7 +226,10 @@ export function SettingsScreen() {
           value={app.settings.unlock !== 'pin'}
           onChange={(on) => {
             if (!on && !app.pinSet) {
-              nav.push({ name: 'pin', id: '' });
+              // The PIN screen is the only way through: saving one turns
+              // biometrics off (`PinScreen` writes both), so the switch's intent
+              // is carried by the route rather than dropped.
+              nav.push({ name: 'pin', id: 'off' });
               return;
             }
             app.setSetting('unlock', on ? 'biometric' : 'pin');

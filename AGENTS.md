@@ -128,6 +128,20 @@ says "today".
   switch, and whichever side it is on is the way in. A user who wants both keeps
   the phone's own fallback (the OS dialog still accepts the device PIN when
   `disableDeviceFallback` is left false).
+- **The prompt is raised only while the app is in front of the user.** `lock()`
+  runs on `background`/`inactive` — that is the whole point of auto-lock — so the
+  lock screen mounts while the phone is showing its home page. Raising the dialog
+  there made **the system prompt flash across the home screen** as the user left.
+  `LockScreen` therefore checks `AppState.currentState === 'active'` before asking
+  and re-asks on the next `active`; a `change` to anything else clears `asked` so
+  coming back asks again. Any auto-raise added later must carry the same guard.
+- **A setting that would shut both doors cannot be written.** `writeSettings`
+  (`AppState`) runs `doorsAfter(patch, stored)` and refuses the write when
+  `locksWith` is false, so the rule holds for every caller, not only the switch:
+  a screen is not a guard. The switch additionally sends the user to the PIN
+  screen with `id: 'off'`, and `PinScreen` draws `pin.needForOff` above the pad so
+  the navigation is explained rather than looking like a stray tap — saving the
+  PIN then turns biometrics off, which is what the switch was asked to do.
 - **The PIN's derivation is at the floor, and it runs on the calling thread.**
   `PIN_PARAMS` is 8 KiB × 1 — Argon2's own minimum, ~6 ms — rather than
   `DEFAULT_PARAMS` (19 MiB × 2: ~2.5 s here, several seconds on a phone, which

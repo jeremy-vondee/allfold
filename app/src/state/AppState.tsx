@@ -54,7 +54,7 @@ import {
 import { watchFlip } from '../ui/flip';
 import { AUTO_LOCK_KEY, readAutoLockChoice } from '../logic/autoLock';
 import { readPinRecord, PIN_KEY } from '../logic/pin';
-import { UNLOCK_KEY } from '../logic/unlock';
+import { doorsAfter, locksWith, UNLOCK_KEY } from '../logic/unlock';
 
 /** Which stored key each setting writes to — one map, because `setSetting` and
     `setSettings` must not disagree about where a value lives. */
@@ -1344,6 +1344,17 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      of two, and every consumer of the store re-renders on a settings change. */
   const writeSettings = useCallback(
     (patch: Partial<Settings>) => {
+      // Turning biometrics off with no PIN would leave no way in, so the write is
+      // refused here rather than in the switch that asked for it: the rule has to
+      // hold for every caller, and a screen is not a guard.
+      const doors = doorsAfter(patch, {
+        unlock: kv.get(SETTING_KEYS.unlock),
+        pin: kv.get(SETTING_KEYS.pin),
+      });
+      if (!locksWith(doors)) {
+        logDiagnostic('security', 'refused a settings write that would leave no way in');
+        return;
+      }
       setSettings((prev) => ({ ...prev, ...patch }));
       for (const key of Object.keys(patch) as (keyof Settings)[]) {
         const v = patch[key];

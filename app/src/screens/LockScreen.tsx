@@ -13,7 +13,7 @@
    sit above the gate, and it must not call `useApp`. */
 
 import { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { PinDots, PinPad } from '../ui/PinPad';
 import { Text } from '../ui/Text';
@@ -28,13 +28,26 @@ export function LockScreen() {
   const t = useT();
   const [pin, setPin] = useState('');
 
-  /* Ask the phone as the screen appears, once. `asked` keeps a re-render from
-     raising a second dialog over the first; a tap on the blank screen re-asks. */
+  /* Ask the phone as the screen appears, once — but **only while the app is in
+     front of the user**. Locking happens on the way out (`background`), so the
+     screen mounts while the phone is showing its home page; raising the dialog
+     then made the system prompt flash across the home screen as the app went
+     away. Waiting for `active` means the prompt belongs to the moment the user
+     is actually looking at Allfold, and coming back asks again. */
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current || !biometrics) return;
-    asked.current = true;
-    void unlock();
+    if (!biometrics) return;
+    const ask = () => {
+      if (asked.current || AppState.currentState !== 'active') return;
+      asked.current = true;
+      void unlock();
+    };
+    ask();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') ask();
+      else asked.current = false;
+    });
+    return () => sub.remove();
   }, [biometrics, unlock]);
 
   const type = (next: string) => {
