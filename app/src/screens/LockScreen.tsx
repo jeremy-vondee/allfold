@@ -7,10 +7,10 @@
    itself on the last digit, because the length is already known — four digits
    should not need a button press after them.
 
-   The pad is the only control on the normal path. After two wrong PINs the
-   fingerprint key appears in the pad's empty corner, which is the way to the
-   phone's own check: a forgotten PIN must not be a lost ledger, and that check
-   opens the same keystore key.
+   The pad is the only control: there is no button under it. The fingerprint key
+   in the pad's empty corner, beside the 0, is the way to the phone's own check —
+   a forgotten PIN must not be a lost ledger, and that check opens the same
+   keystore key.
 
    It draws with no `AppProvider` above it — the store must not mount against a
    sealed ledger — so it reads the theme and the language through providers that
@@ -32,25 +32,15 @@ export function LockScreen() {
   const { palette: p } = useTheme();
   const t = useT();
   const [pin, setPin] = useState('');
-  const [misses, setMisses] = useState(0);
 
   const type = (next: string) => {
     setPin(next);
     if (next.length < pinLength) return;
     void unlockWithPin(next).then((ok) => {
       // A wrong PIN clears the pad; a right one unmounts this screen.
-      if (!ok) {
-        setPin('');
-        setMisses((n) => n + 1);
-      }
+      if (!ok) setPin('');
     });
   };
-
-  /* The pad is the whole screen while the PIN is being remembered. The way back
-     to the phone's own check only appears once the user has missed twice: on the
-     ordinary path a button under the digits is noise, but a forgotten PIN must
-     not be a lost ledger, so it cannot be unreachable either. */
-  const showPhone = misses >= 2;
 
   return (
     <View style={[s.page, { backgroundColor: p.bg }]}>
@@ -78,7 +68,7 @@ export function LockScreen() {
               max={pinLength}
               disabled={busy}
               onChange={type}
-              onAlt={showPhone ? () => void unlock() : undefined}
+              onAlt={() => void unlock()}
               altLabel={t('pin.useDevice')}
             />
           </>
