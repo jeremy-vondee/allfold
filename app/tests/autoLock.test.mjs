@@ -2,13 +2,20 @@
 
    The mapping is pure so it can be pinned without a clock or a renderer. The
    values are the stored preference strings, so a choice written by an older
-   build still maps; an unknown one must fall back to a minute rather than
-   leaving the app open forever. */
+   build still maps. The lock is **off** until the user asks for it — it is what
+   makes the app ask for their fingerprint, face or device PIN, and that is their
+   decision — so a missing or unrecognised value means off, not a minute. */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { AUTO_LOCK_CHOICES, LOCK_AFTER_MS, lockAfterMs } from '../src/logic/autoLock.ts';
+import {
+  AUTO_LOCK_CHOICES,
+  DEFAULT_AUTO_LOCK,
+  LOCK_AFTER_MS,
+  lockAfterMs,
+  readAutoLockChoice,
+} from '../src/logic/autoLock.ts';
 
 test('every offered choice has a deadline', () => {
   for (const choice of AUTO_LOCK_CHOICES) {
@@ -27,11 +34,21 @@ test('Immediately means on leaving the app, not on every keystroke', () => {
   assert.equal(lockAfterMs('Immediately'), 0);
 });
 
-test('Never never fires', () => {
+test('Off never fires, and it is the default', () => {
+  assert.equal(lockAfterMs('Off'), Number.POSITIVE_INFINITY);
+  assert.equal(lockAfterMs('whenever'), Number.POSITIVE_INFINITY);
+  assert.equal(lockAfterMs(''), Number.POSITIVE_INFINITY);
+  assert.equal(DEFAULT_AUTO_LOCK, 'Off');
+});
+
+test('the old name for Off still reads as Off', () => {
+  // 'Never' is what a build before this one stored; the picker has no row for
+  // it, so it must come back as the value the row shows.
+  assert.equal(readAutoLockChoice('Never'), 'Off');
   assert.equal(lockAfterMs('Never'), Number.POSITIVE_INFINITY);
 });
 
-test('an unknown or missing choice falls back to a minute', () => {
-  assert.equal(lockAfterMs('whenever'), 60_000);
-  assert.equal(lockAfterMs(''), 60_000);
+test('a stored choice is kept, and nothing else is invented', () => {
+  assert.equal(readAutoLockChoice('5 min'), '5 min');
+  assert.equal(readAutoLockChoice(null), 'Off');
 });

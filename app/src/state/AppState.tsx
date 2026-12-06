@@ -52,6 +52,7 @@ import {
   syncScheduled, type Permission,
 } from '../ui/notify';
 import { watchFlip } from '../ui/flip';
+import { AUTO_LOCK_KEY, readAutoLockChoice } from '../logic/autoLock';
 import { readBool, readChoice, readJson, readNumber, writeJson, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
@@ -115,6 +116,10 @@ const DEFAULT_ACTIVE: CurrencyCode[] = ['GBP', 'USD', 'EUR', 'NGN', 'JPY'];
     short enough that it is gone before it becomes furniture. */
 const TOAST_MS = 2600;
 
+/** The retired auto-lock key. Its value was the old default rather than a
+    choice, so it is read only to delete it — `.v2` is `AUTO_LOCK_KEY`. */
+const OLD_AUTO_LOCK_KEY = 'allfold.autoLock';
+
 /** The keys persisted between launches. Prefixed so they do not collide with
     anything else on the origin. */
 const K = {
@@ -124,7 +129,7 @@ const K = {
   shortNumbers: 'allfold.shortNumbers',
   language: 'allfold.language',
   flipHide: 'allfold.flipHide',
-  autoLock: 'allfold.autoLock',
+  autoLock: AUTO_LOCK_KEY,
   quoteKey: 'allfold.quoteKey',
   marketFeed: 'allfold.marketFeed',
   fxFeeRate: 'allfold.fxFeeRate',
@@ -577,11 +582,16 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [accountEmail, setAccountEmail] = useState('');
   const [backedUpAt, setBackedUpAt] = useState(() => kv.get(K.backedUpAt) ?? '');
 
-  const [settings, setSettings] = useState<Settings>(() => ({
+  const [settings, setSettings] = useState<Settings>(() => {
+    // The old key held the old default (1 minute), which was never a choice the
+    // user made — so it is dropped rather than migrated, and the app starts
+    // unlocked until they pick a period themselves.
+    if (kv.get(OLD_AUTO_LOCK_KEY) !== null) kv.remove(OLD_AUTO_LOCK_KEY);
+    return {
     shortNumbers: readBool(kv, K.shortNumbers, false),
     language: kv.get(K.language) ?? 'en',
     flipHide: readBool(kv, K.flipHide, true),
-    autoLock: kv.get(K.autoLock) ?? '1 min',
+    autoLock: readAutoLockChoice(kv.get(K.autoLock)),
     quoteKey: kv.get(K.quoteKey) ?? '',
     marketFeed: readChoice(kv, K.marketFeed, MARKET_FEEDS, 'auto'),
     // Unset until the user gives a rate: nothing is assumed on their behalf.
@@ -591,7 +601,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     notifyGoals: readBool(kv, K.notifyGoals, true),
     notifyLead: readChoice(kv, K.notifyLead, LEAD_TIMES, '1 day before'),
     issuerName: kv.get(K.issuerName) ?? '',
-  }));
+    };
+  });
 
   // money.ts formats in fifty places that have no access to this context, so
   // the display preference is pushed to it rather than pulled from it.
