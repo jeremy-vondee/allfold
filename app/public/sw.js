@@ -23,7 +23,7 @@ const SHELL = ['/', '/index.html', '/manifest.json'];
 const RATES_CACHE = 'allfold-rates';
 const RATES_CACHE_URL = '/__rates__';
 const RATES_SYNC_TAG = 'rates-refresh';
-const RATES_ENDPOINT = 'https://api.exchangerate.fun/latest?base=USD';
+const RATES_ENDPOINT = 'https://allfold-fx-proxy.solomonodonkor79.workers.dev/latest?base=USD';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

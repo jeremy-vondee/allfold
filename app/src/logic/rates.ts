@@ -1,9 +1,10 @@
-/* Allfold — live exchange rates.
+/* Allfold — exchange rates.
 
-   Rates are fetched from a public feed, normalised to one direction, and cached
-   with a timestamp. Nothing here is baked in, and nothing here is presented as
-   live when it is not: a rate always carries the time it was fetched, and the
-   UI is expected to say so.
+   Rates are fetched from the app's own FX proxy (a Cloudflare Worker that merges
+   Yahoo's intraday figures over the hourly reference table), normalised to one
+   direction, and cached with a timestamp. Nothing here is baked in, and nothing
+   here is presented as fresher than it is: a rate always carries the time of the
+   print behind it, and the UI is expected to say so.
 
    Two rules this file exists to enforce:
 
@@ -30,19 +31,39 @@ export interface Rates {
 
 /** How long a fetched rate is treated as current.
 
-    The feed publishes about once an hour and then does not move. The TTL's job
-    is to notice a *missed* publish, so it wants to be a little longer than the
-    publish interval: a quote from within the last hour is normal, and a rate
-    still unrefreshed after the hour means a publish was missed. */
-export const RATES_TTL_MS = 60 * 60 * 1000; // 1 hour
+    The feed is intraday now: the proxy (`worker/`) lays Yahoo's minute ticks
+    over the hourly reference table, so a fetched table can be a minute old
+    rather than up to an hour. The TTL is the app's own polling interval, and it
+    is a compromise: short enough that a figure does not sit stale on screen,
+    long enough that the app is not asking for a number that cannot have moved.
+    Five minutes is the wallet's answer — one request a minute would be 1,440 a
+    day for no visible gain, and an hour would throw away the fresher feed. */
+export const RATES_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
-/** The default feed. No API key, CORS-enabled (`*`), and it covers every
-    currency the app offers — verified, including NGN, KES, GHS and AED, which
-    the ECB-based feeds omit.
+/** When an age is worth flagging to the user.
 
-    Quoted base USD, so the parser divides out the USD leg; see
+    A separate number from the poll interval, because they answer different
+    questions: the TTL says how often to ask, this says when the answer has
+    stopped being believable. The two were one value while the feed published
+    hourly, and they only look alike while the source is as fast as the poll.
+
+    The reference half of the table is republished hourly, and on a weekend —
+    when FX is shut — that is the newest print there is, so a perfectly healthy
+    table can be 59 minutes old. Warning at that point would paint the rate line
+    amber every weekend for a market that has simply closed. Ninety minutes
+    leaves room for that cycle plus a missed publish. */
+export const RATES_WARN_MS = 90 * 60 * 1000; // 90 minutes
+
+/** The default feed: Allfold's own Cloudflare Worker (`worker/`), which merges
+    Yahoo's minute-by-minute figures over the hourly reference table and answers
+    in the same shape — base USD, units per USD, no key, CORS `*`.
+
+    It is the app's own deployment rather than a third party because the only
+    intraday FX source found sends no CORS header (see AGENTS.md), and a feed
+    the app depends on for every converted figure should not be someone else's
+    free tier. Quoted base USD, so the parser divides out the USD leg; see
     `parseRatesResponse`. */
-export const RATES_ENDPOINT = 'https://api.exchangerate.fun/latest?base=USD';
+export const RATES_ENDPOINT = 'https://allfold-fx-proxy.solomonodonkor79.workers.dev/latest?base=USD';
 
 /** A last-resort seed, used only before the first fetch completes and when the
     device is offline with no cache.
@@ -65,6 +86,23 @@ export const SEED_GBP_PER_UNIT: Record<CurrencyCode, number> = {
     cache. */
 export function seedRates(): Rates {
   return { gbpPerUnit: { ...SEED_GBP_PER_UNIT }, fetchedAt: 0, source: 'seed' };
+}
+
+/** Whether two fetched tables say the same thing.
+
+    A poll that changes no figure must change no state: on a weekend every fetch
+    returns the same closed-market table, and handing the store a fresh object
+    would re-render every screen for numbers that had not moved. `fetchedAt` is
+    compared too — a newer print with identical values is still news. */
+export function sameRates(a: Rates, b: Rates): boolean {
+  if (a === b) return true;
+  if (a.fetchedAt !== b.fetchedAt || a.source !== b.source) return false;
+  const codes = Object.keys(a.gbpPerUnit);
+  if (codes.length !== Object.keys(b.gbpPerUnit).length) return false;
+  for (const code of codes) {
+    if (a.gbpPerUnit[code] !== b.gbpPerUnit[code]) return false;
+  }
+  return true;
 }
 
 /** True when a rate is old enough to want refreshing.
@@ -97,6 +135,9 @@ interface ErApiResponse {
   base?: string;
   /** An error message, present instead of `rates` when the request is bad. */
   error?: string;
+  /** Which sources built the table (`yahoo+reference`, `reference`). The proxy
+      sends it so a figure can be traced; the app only carries it along. */
+  source?: string;
   rates?: Record<string, number>;
 }
 
@@ -145,7 +186,7 @@ export function parseRatesResponse(json: unknown, now: number = Date.now()): Rat
     // more honest than when we happened to download it. The feed reports
     // seconds; the app works in milliseconds.
     fetchedAt: res.timestamp ? res.timestamp * 1000 : now,
-    source: 'api.exchangerate.fun',
+    source: typeof res.source === 'string' && res.source ? res.source : 'rate feed',
   };
 }
 
