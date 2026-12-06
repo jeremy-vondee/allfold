@@ -1228,6 +1228,25 @@ These have all bitten. Each cost real debugging time.
   with a shape, so a window whose bars have not arrived draws the daily market
   rather than nothing.
 
+### Hermes is not a browser
+
+- **A web global used in shared `logic/` must be feature-detected, and the
+  fallback must be tested.** `argon2.ts`'s yield used `new MessageChannel()`
+  unguarded, on the comment's claim that it "exists on the web, in Node and in
+  React Native". It does not exist in Hermes: on the phone, **every passphrase
+  and every encrypted backup threw `Property 'MessageChannel' doesn't exist`**
+  while the web build and the suite — both of which have it — stayed green. The
+  fix keeps `MessageChannel` as the fast path (~0.01ms a round trip, where
+  `setTimeout(0)` is clamped to ~4ms) and falls back to `setImmediate`, which
+  React Native does provide and which yields without the timer clamp.
+- **Test it by deleting the global.** `tests/argon2.test.mjs` removes
+  `globalThis.MessageChannel` and runs the real default yield; with the guard
+  taken out the test fails with the phone's own error. A comment claiming a
+  global exists on every platform is not evidence — the device is.
+- The same class as `adjustsFontSizeToFit` and `snapToInterval`: the browser
+  preview cannot show a missing Hermes global, so a green web build says nothing
+  about the phone.
+
 ### Figures and privacy
 
 - **Every displayed amount goes through `figure(v, cur, room)`** — never `fmt()` or

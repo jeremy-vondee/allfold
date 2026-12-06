@@ -476,18 +476,31 @@ export async function argon2Async(
 /** A yield that does not wait a whole timer tick.
 
     `setTimeout(0)` is clamped to ~4ms per call, which over ~150 chunks would add
-    half a second to every unlock. A `MessageChannel` round trip is a macrotask
-    the same way but costs ~0.01ms, measured in Chromium. It exists on the web, in
-    Node and in React Native, so one implementation serves every platform. */
+    half a second to every unlock, so the fast path is a `MessageChannel` round
+    trip: a macrotask that costs ~0.01ms, measured in Chromium.
+
+    It is only the fast path because **Hermes has no `MessageChannel`** — the
+    engine React Native runs on. An earlier version of this comment claimed it
+    "exists on the web, in Node and in React Native", and every passphrase and
+    every encrypted backup threw `Property 'MessageChannel' does not exist` on a
+    phone while the web build and the suite, both of which have it, stayed green.
+    React Native does provide `setImmediate`, which yields a macrotask without
+    the timer clamp, so that is the device path; a plain timer is the last
+    resort. */
 function defaultYield(): Promise<void> {
-  const channel = new MessageChannel();
-  return new Promise<void>((resolve) => {
-    channel.port1.onmessage = () => {
-      channel.port1.close();
-      resolve();
-    };
-    channel.port2.postMessage(0);
-  });
+  if (typeof MessageChannel !== 'undefined') {
+    const channel = new MessageChannel();
+    return new Promise<void>((resolve) => {
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        resolve();
+      };
+      channel.port2.postMessage(0);
+    });
+  }
+  const schedule: (cb: () => void) => void =
+    typeof setImmediate === 'function' ? (cb) => setImmediate(cb) : (cb) => setTimeout(cb, 0);
+  return new Promise<void>((resolve) => schedule(resolve));
 }
 
 /** Argon2id with the given parameters — the app's KDF. */

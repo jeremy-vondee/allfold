@@ -209,6 +209,24 @@ test('the async driver really does yield, rather than running straight through',
   assert.ok(yields >= 3, `expected repeated yields, got ${yields}`);
 });
 
+test('the default yield works where MessageChannel does not exist — Hermes', async () => {
+  // Hermes, the engine React Native runs on, has no MessageChannel, and the
+  // default yield used one unguarded. Every passphrase and every encrypted
+  // backup therefore threw "Property 'MessageChannel' does not exist" on a
+  // phone, while the web build and this suite — both of which do have it —
+  // stayed green. Delete the global to stand in for the phone.
+  const params = { memoryKiB: 256, iterations: 1, parallelism: 1, hashLength: 32, salt: utf8('saltsaltsaltsalt') };
+  const saved = globalThis.MessageChannel;
+  delete globalThis.MessageChannel;
+  try {
+    assert.equal(typeof globalThis.MessageChannel, 'undefined', 'the global did not go away');
+    const out = await argon2Async('argon2id', utf8('passphrase'), params);
+    assert.equal(hex(out), hex(argon2id(utf8('passphrase'), params)));
+  } finally {
+    globalThis.MessageChannel = saved;
+  }
+});
+
 test('the async driver still validates its parameters', async () => {
   const base = { memoryKiB: 256, iterations: 1, parallelism: 1, hashLength: 32 };
   await assert.rejects(
