@@ -26,6 +26,7 @@ import { secureStore, type SecureStore } from '../logic/secureStore';
 import { defaultStore } from '../logic/storageRuntime';
 import { deviceKeyVault } from '../logic/deviceKeyRuntime';
 import type { KeyValueStore } from '../logic/storage';
+import { allowsDevicePin, readUnlockMethod, UNLOCK_KEY } from '../logic/unlock';
 import { confirmDevice } from '../ui/biometrics';
 
 /** The values that are sealed. The dataset is the only stored record worth
@@ -123,7 +124,9 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     setBusy(true);
     setUnlockError(null);
     try {
-      const passed = await confirmDevice('Unlock Allfold');
+      const passed = await confirmDevice('Unlock Allfold', {
+        allowDevicePin: allowsDevicePin(readUnlockMethod(inner.get(UNLOCK_KEY))),
+      });
       // `null` means this build or this phone cannot ask — the lock is then a
       // privacy screen and the tap is the whole check. `false` means the user
       // cancelled or failed, so the app stays shut.

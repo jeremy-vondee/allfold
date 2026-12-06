@@ -8,18 +8,34 @@
    the lock is a privacy screen rather than a credential. Saying so is better
    than pretending a prompt happened.
 
-   `disableDeviceFallback: false` is what makes "PIN or biometrics" true: the OS
-   offers its own device-credential fallback, so a phone with no fingerprint
-   enrolled can still confirm with the PIN it already has. */
+   The prompt is the phone's: `disableDeviceFallback` decides whether its own
+   PIN may stand in for a fingerprint or a face (see `logic/unlock.ts`). The
+   readiness gate is the *device credential* level, not the biometric one — a
+   phone with a PIN and no fingerprint enrolled can still be asked, and skipping
+   it there left the lock opening on a tap while claiming to be locked. */
 
 interface LocalAuth {
   hasHardwareAsync(): Promise<boolean>;
   isEnrolledAsync(): Promise<boolean>;
+  /** 0 = nothing set up, 1 = PIN or pattern, 2 = weak biometric, 3 = strong. */
+  getEnrolledLevelAsync?(): Promise<number>;
   authenticateAsync(options: {
     promptMessage: string;
     cancelLabel?: string;
     disableDeviceFallback?: boolean;
-  }): Promise<{ success: boolean }>;
+  }): Promise<{ success: boolean; error?: string }>;
+}
+
+/** The phone can ask *somebody*: a biometric is enrolled, or a PIN exists. */
+async function canAsk(mod: LocalAuth): Promise<boolean> {
+  try {
+    if (typeof mod.getEnrolledLevelAsync === 'function') {
+      return (await mod.getEnrolledLevelAsync()) > 0;
+    }
+    return (await mod.hasHardwareAsync()) && (await mod.isEnrolledAsync());
+  } catch {
+    return false;
+  }
 }
 
 function load(): LocalAuth | null {
@@ -37,18 +53,24 @@ function load(): LocalAuth | null {
     Resolves `true` when they passed, `false` when they cancelled or failed, and
     `null` when this build or this phone cannot ask at all — which the caller
     must treat as "no check available", never as a pass. */
-export async function confirmDevice(promptMessage: string): Promise<boolean | null> {
+export async function confirmDevice(
+  promptMessage: string,
+  opts: { allowDevicePin?: boolean } = {},
+): Promise<boolean | null> {
   const mod = load();
   if (!mod) return null;
   try {
-    const hardware = await mod.hasHardwareAsync();
-    const enrolled = await mod.isEnrolledAsync();
-    if (!hardware || !enrolled) return null;
+    if (!(await canAsk(mod))) return null;
     const result = await mod.authenticateAsync({
       promptMessage,
       cancelLabel: 'Cancel',
-      disableDeviceFallback: false,
+      // `true` drops the phone's PIN button: strictly a fingerprint or a face.
+      disableDeviceFallback: opts.allowDevicePin === false,
     });
+    // A phone that turned out to have nothing enrolled is "cannot ask", not a
+    // refusal — the caller draws its own conclusion either way, but a `false`
+    // would tell the user they failed a check that never happened.
+    if (result.error === 'not_enrolled' || result.error === 'not_available') return null;
     return result.success === true;
   } catch {
     return null;

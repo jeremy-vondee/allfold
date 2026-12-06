@@ -33,6 +33,7 @@ import { applyUpdate, checkForUpdate, runningUpdateDetail } from '../ui/updates'
 import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
 import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
+import { UNLOCK_METHODS, type UnlockMethod } from '../logic/unlock';
 import { AUTO_LOCK_CHOICES, type AutoLockChoice } from '../logic/autoLock';
 import { DELAY_NOTE } from '../logic/quotes';
 import { APP_VERSION } from '../data/build';
@@ -46,6 +47,12 @@ const LOCK_LABEL: Record<AutoLockChoice, Key> = {
   '1 min': 'security.lock.1min',
   '5 min': 'security.lock.5min',
   '15 min': 'security.lock.15min',
+};
+
+/** The unlock methods, in the words the app uses for them. */
+const UNLOCK_LABEL: Record<UnlockMethod, Key> = {
+  either: 'security.unlockEither',
+  biometric: 'security.unlockBiometric',
 };
 
 export function SettingsScreen() {
@@ -207,6 +214,20 @@ export function SettingsScreen() {
               : t('security.autoLockOn')
             : t('security.autoLockOff')}
         </Text>
+        {/* The prompt is the phone's, so the only thing to choose is whether its
+            PIN may stand in. Two options, not three: Allfold has no passcode of
+            its own to offer, and a row implying otherwise would be a lie. */}
+        <View style={[s.rule, { backgroundColor: p.border }]} />
+        <Text style={[row.title, { color: p.text }]}>{t('security.unlock')}</Text>
+        <Text style={[row.sub, { color: p.text2 }]}>{t('security.unlockSub')}</Text>
+        <ListPicker
+          options={UNLOCK_METHODS.map((v) => ({ value: v, label: t(UNLOCK_LABEL[v]) }))}
+          value={app.settings.unlock}
+          onChange={(v) => app.setSetting('unlock', v)}
+          placeholder={t('security.unlock')}
+          searchPlaceholder={t('security.unlock')}
+          accessibilityLabel={t('security.unlock')}
+        />
       </Card>
 
       <SectionHead title={t('settings.accountSection')} />
@@ -459,6 +480,7 @@ function DiagnosticsCard() {
    opening a blank browser: a row that admits it is not configured is honest, and
    a button that silently does nothing is the thing to avoid. */
 const s = StyleSheet.create({
+  rule: { height: StyleSheet.hairlineWidth, marginVertical: 18 },
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   accountRow: { marginTop: 8 },
   screen: { flex: 1 },
