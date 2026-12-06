@@ -20,7 +20,7 @@
    half-applied. */
 
 import type {
-  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Goal, GoalContribution, Holding, HoldingType,
+  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Goal, GoalContribution, GoalShared, Holding, HoldingType,
   Invoice, InvoiceDetails, InvoiceDirection,
   Planned,
   RateType,
@@ -2052,6 +2052,78 @@ export function resumeGoal(d: LoadedData, id: string, day: string): Result {
       const next: Goal = { ...x, pauses };
       delete next.pausedAt;
       return next;
+    }),
+  });
+}
+
+/* ---------------- shared goals ----------------
+
+   A shared goal's pause is per person. Yours writes `shared.mePausedAt` and never
+   `Goal.pausedAt`, because pausing your side must not close the goal, move the
+   target or stop the other person chasing it — that is the whole point of the
+   feature. Their side is written by sync, not by you: no mutation here can move
+   another person's flag, so "she paused" is never something you can do to her. */
+
+/** Pause *your* side of a shared goal from `day`. */
+export function pauseMySide(d: LoadedData, id: string, day: string): Result {
+  const g = (d.goals ?? []).find((x) => x.id === id);
+  if (!g) return fail('That goal no longer exists.');
+  if (!g.shared) return fail('That goal is not shared.');
+  if (g.shared.mePausedAt) return fail('Your side is already paused.');
+  if (!isText(day)) return fail('A date is needed.');
+  const pauses = [...(g.pauses ?? []), { from: day }];
+  return done({
+    ...d,
+    goals: (d.goals ?? []).map((x) =>
+      x.id === id ? { ...x, pauses, shared: { ...x.shared!, mePausedAt: day } } : x,
+    ),
+  });
+}
+
+/** Start your side again from `day`. The open span is closed, never removed, so
+    the history keeps both ends — the same rule a personal goal's resume follows. */
+export function resumeMySide(d: LoadedData, id: string, day: string): Result {
+  const g = (d.goals ?? []).find((x) => x.id === id);
+  if (!g) return fail('That goal no longer exists.');
+  if (!g.shared) return fail('That goal is not shared.');
+  if (!g.shared.mePausedAt) return fail('Your side is not paused.');
+  if (!isText(day)) return fail('A date is needed.');
+  const end = day < g.shared.mePausedAt ? g.shared.mePausedAt : day;
+  const pauses = (g.pauses ?? []).map((p, i, all) =>
+    i === all.length - 1 && !p.to ? { ...p, to: end } : p,
+  );
+  return done({
+    ...d,
+    goals: (d.goals ?? []).map((x) => {
+      if (x.id !== id) return x;
+      const shared: GoalShared = { ...x.shared! };
+      delete shared.mePausedAt;
+      return { ...x, pauses, shared };
+    }),
+  });
+}
+
+/** Set what *you* mean to put in each month. `null` clears it.
+
+    Only your own figure: the others' are theirs, and a mutation that could set
+    them would let one person promise another person's money. Zero is treated as
+    "not said", so the key is dropped rather than stored as a figure nothing
+    means. */
+export function setMyMonthly(d: LoadedData, id: string, amount: number | null): Result {
+  const g = (d.goals ?? []).find((x) => x.id === id);
+  if (!g) return fail('That goal no longer exists.');
+  if (!g.shared) return fail('That goal is not shared.');
+  if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
+    return fail('Enter an amount of zero or more.');
+  }
+  return done({
+    ...d,
+    goals: (d.goals ?? []).map((x) => {
+      if (x.id !== id) return x;
+      const shared: GoalShared = { ...x.shared! };
+      if (amount === null || amount === 0) delete shared.meMonthly;
+      else shared.meMonthly = amount;
+      return { ...x, shared };
     }),
   });
 }

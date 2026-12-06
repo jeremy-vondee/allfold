@@ -15,7 +15,13 @@
      the list is not decoration — it is the figure.
 
    An edit icon sits in the header and opens the goal editor, which is how the
-   name, target, currency and date are changed. */
+   name, target, currency and date are changed.
+
+   A **shared** goal shows the same three things differently: the bar becomes a
+   ring with one arc per person, the top-ups gain whose they are, and the pause
+   acts on *your side* rather than on the goal. That last one is the whole
+   feature: pausing your side must leave the other person's plan, the target and
+   the money already in exactly where they were. */
 
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -31,7 +37,11 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { figure, fmt, HERO_ROOM, ROW_ROOM } from '../logic/money';
 import { contributionsFor, describeGoalDue, goalProgress } from '../logic/goals';
+import { committedMonthly, goalSlices, isShared, myPaused, pauseSentence, peopleOf } from '../logic/sharedGoal';
+import { GoalRing, sliceColour } from '../ui/GoalRing';
 import { goalContributionsOf, goalsOf, ymd } from '../logic/finance';
+import type { Goal } from '../types.ts';
+import type { GoalSlice } from '../logic/sharedGoal';
 import { Text } from '../ui/Text';
 
 export function GoalScreen({ id }: { id: string }) {
@@ -54,6 +64,12 @@ export function GoalScreen({ id }: { id: string }) {
   const all = goalContributionsOf(data);
   const progress = goalProgress(goal, all, data.today);
   const contributions = contributionsFor(all, goal.id).reverse();
+  const shared = isShared(goal);
+  const slices = shared ? goalSlices(goal, all) : [];
+  const minePaused = shared ? myPaused(goal) : progress.paused;
+  const monthly = shared ? committedMonthly(goal) : null;
+  const nameOf = (by?: string) =>
+    by ? (peopleOf(goal).find((x) => x.id === by)?.name ?? 'Someone') : 'You';
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
@@ -80,32 +96,44 @@ export function GoalScreen({ id }: { id: string }) {
         />
       </Hero>
 
+      {shared ? (
+        <SharedCard goal={goal} saved={progress.saved} slices={slices} />
+      ) : null}
+
       <Card>
         <View style={s.barRow}>
           <Text style={[s.barLabel, { color: p.text2 }]}>{describeGoalDue(progress)}</Text>
-          <Text style={[s.barPct, { color: progress.reached ? p.pos : p.text }]}>
-            {Math.round(progress.fraction * 100)}%
-          </Text>
+          {shared ? null : (
+            <Text style={[s.barPct, { color: progress.reached ? p.pos : p.text }]}>
+              {Math.round(progress.fraction * 100)}%
+            </Text>
+          )}
         </View>
         {/* A goal fills towards a good thing, so its bar takes the accent and the
             "reached" green — never the amber and red a budget bar warns with. */}
-        <Progress
-          value={progress.fraction}
-          color={progress.paused ? p.text3 : progress.reached ? p.pos : p.accent}
-        />
+        {shared ? null : (
+          <Progress
+            value={progress.fraction}
+            color={progress.paused ? p.text3 : progress.reached ? p.pos : p.accent}
+          />
+        )}
 
         <Figure
           text={
-            progress.paused
+            minePaused
               ? 'Paused'
               : progress.reached
                 ? t('gl.reached')
-                : `${fmt(progress.minPerMonth, goal.currency)} a month`
+                : monthly && monthly.total > 0
+                  ? `${fmt(monthly.total, goal.currency)} a month`
+                  : `${fmt(progress.minPerMonth, goal.currency)} a month`
           }
-          style={[s.monthly, { color: progress.paused ? p.text2 : p.text }]}
+          style={[s.monthly, { color: minePaused ? p.text2 : p.text }]}
         />
         <Text style={[s.monthlyHint, { color: p.text2 }]}>
-          {progress.paused
+          {shared && monthly
+            ? monthlyHintText(monthly.total, progress.minPerMonth, goal.currency, progress.reached, minePaused)
+            : minePaused
             ? 'Everything saved stays where it is. Resume it below to start chasing it again.'
             : progress.reached
               ? `Saved ${figure(progress.saved, goal.currency, ROW_ROOM)} of ${figure(goal.target, goal.currency, ROW_ROOM)} — nothing more to add.`
@@ -121,13 +149,31 @@ export function GoalScreen({ id }: { id: string }) {
       <Card>
         <View style={s.pauseRow}>
           <Pressable
-            onPress={() => (progress.paused ? app.resumeGoal(goal.id) : app.pauseGoal(goal.id))}
+            onPress={() =>
+              shared
+                ? minePaused
+                  ? app.resumeMySide(goal.id)
+                  : app.pauseMySide(goal.id)
+                : progress.paused
+                  ? app.resumeGoal(goal.id)
+                  : app.pauseGoal(goal.id)
+            }
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={`${progress.paused ? 'Resume' : 'Pause'} the ${goal.name} goal`}
+            accessibilityLabel={
+              shared
+                ? `${minePaused ? 'Resume' : 'Pause'} your side of the ${goal.name} goal`
+                : `${progress.paused ? 'Resume' : 'Pause'} the ${goal.name} goal`
+            }
           >
             <Text style={[s.pauseAction, { color: p.accent }]}>
-              {progress.paused ? 'Resume this goal' : 'Pause this goal'}
+              {shared
+                ? minePaused
+                  ? 'Resume my side'
+                  : 'Pause my side'
+                : progress.paused
+                  ? 'Resume this goal'
+                  : 'Pause this goal'}
             </Text>
           </Pressable>
           {(goal.pauses?.length ?? 0) > 0 ? (
@@ -138,7 +184,7 @@ export function GoalScreen({ id }: { id: string }) {
               accessibilityLabel={`See the pause history of the ${goal.name} goal`}
             >
               <Text style={[s.pauseAction, { color: p.text2 }]}>
-                {progress.paused ? 'Paused · see history' : 'Pause history'}
+                {minePaused ? 'Paused · see history' : 'Pause history'}
               </Text>
             </Pressable>
           ) : null}
@@ -161,7 +207,13 @@ export function GoalScreen({ id }: { id: string }) {
                 last={i === contributions.length - 1}
                 avatar={undefined}
                 title={c.date}
-                subtitle={i === 0 ? t('gl.mostRecent') : undefined}
+                subtitle={
+                  shared
+                    ? `${nameOf(c.by)}${i === 0 ? ' · ' + t('gl.mostRecent') : ''}`
+                    : i === 0
+                      ? t('gl.mostRecent')
+                      : undefined
+                }
                 amount={
                   <Figure
                     text={`+${figure(c.amount, goal.currency, ROW_ROOM)}`}
@@ -187,6 +239,163 @@ export function GoalScreen({ id }: { id: string }) {
 
       {adding ? <ContributionSheet goalId={goal.id} currency={goal.currency} onClose={() => setAdding(false)} /> : null}
     </PullToRefresh>
+  );
+}
+
+/** One line under the combined monthly figure: what the people on the goal have
+    promised, set against what the goal actually needs. Both numbers are in the
+    goal's own currency, so the sentence never mixes two. */
+function monthlyHintText(
+  total: number,
+  needed: number,
+  currency: string,
+  reached: boolean,
+  minePaused: boolean,
+): string {
+  if (reached) return 'Reached — nothing more to add.';
+  if (minePaused) {
+    return total > 0
+      ? `Your side is paused. ${fmt(total, currency)} a month is still coming from the others.`
+      : 'Your side is paused, and nobody else is saving right now.';
+  }
+  if (total <= 0) {
+    return needed > 0
+      ? `Nobody has set a monthly amount yet. The goal needs ${fmt(needed, currency)} a month.`
+      : 'Nobody has set a monthly amount yet.';
+  }
+  if (needed <= 0) return `${fmt(total, currency)} a month between you.`;
+  if (total >= needed) {
+    return `${fmt(total, currency)} a month between you — ${fmt(total - needed, currency)} more than the ${fmt(needed, currency)} needed.`;
+  }
+  return `${fmt(total, currency)} a month between you — ${fmt(needed - total, currency)} short of the ${fmt(needed, currency)} needed.`;
+}
+
+/** The shared goal's card: the ring, then a row per person with what each has in,
+    their share, and the monthly amount they set for themselves.
+
+    A paused or departed person is drawn muted and said in words, never removed —
+    their money is still counted, and the ring must not shrink. */
+function SharedCard({ goal, saved, slices }: { goal: Goal; saved: number; slices: GoalSlice[] }) {
+  const { palette: p } = useTheme();
+  const [editing, setEditing] = useState(false);
+  const note = pauseSentence(goal);
+  const mine = slices.find((x) => x.isYou);
+
+  return (
+    <Card>
+      <GoalRing
+        slices={slices}
+        target={goal.target}
+        saved={saved}
+        centreValue={`${Math.round(Math.min(1, goal.target > 0 ? saved / goal.target : 0) * 100)}%`}
+        centreLabel={`of ${figure(goal.target, goal.currency, ROW_ROOM)}`}
+      />
+
+      {slices.map((slice, i) => (
+        <View key={slice.id} style={[s.person, i === 0 && s.personFirst, { borderTopColor: p.separator }]}>
+          <View style={[s.dot, { backgroundColor: sliceColour(slice, i, p.accent) }]} />
+          <View style={s.personText}>
+            <View style={s.personNameRow}>
+              <Text style={[s.personName, { color: slice.paused || slice.left ? p.text2 : p.text }]} numberOfLines={1}>
+                {slice.isYou ? 'You' : slice.name}
+              </Text>
+              {slice.paused ? (
+                <Text style={[s.tag, { color: p.warn }]}>Paused</Text>
+              ) : slice.left ? (
+                <Text style={[s.tag, { color: p.text3 }]}>Left</Text>
+              ) : null}
+            </View>
+            <Text style={[s.personSub, { color: p.text3 }]} numberOfLines={1}>
+              {slice.monthly > 0
+                ? `${fmt(slice.monthly, goal.currency)} a month`
+                : 'No monthly amount set'}
+            </Text>
+          </View>
+          <View style={s.personAmount}>
+            <Figure
+              text={figure(slice.amount, goal.currency, ROW_ROOM)}
+              style={[s.personValue, { color: slice.paused || slice.left ? p.text2 : p.text }]}
+            />
+            <Text style={[s.personShare, { color: p.text3 }]}>
+              {Math.round(slice.share * 100)}% of the total
+            </Text>
+          </View>
+          {slice.isYou ? (
+            <Pressable
+              onPress={() => setEditing(true)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Your monthly amount"
+            >
+              <Icon name="pencil" size={15} color={p.text3} />
+            </Pressable>
+          ) : null}
+        </View>
+      ))}
+
+      {note ? (
+        <Text style={[s.pauseNote, { color: p.text2 }]}>{note}</Text>
+      ) : null}
+
+      {editing ? (
+        <MonthlySheet
+          goalId={goal.id}
+          currency={goal.currency}
+          current={mine?.monthly ?? 0}
+          onClose={() => setEditing(false)}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
+/** What *you* mean to put in each month. Yours alone: no field here can set
+    anybody else's, and the mutation refuses a goal that is not shared. */
+function MonthlySheet({
+  goalId,
+  currency,
+  current,
+  onClose,
+}: {
+  goalId: string;
+  currency: string;
+  current: number;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const [amount, setAmount] = useState(current > 0 ? String(current) : '');
+  const [error, setError] = useState<string | null>(null);
+
+  const parsed = Math.abs(Number.parseFloat(amount.replace(/[^0-9.]/g, '')));
+  const valid = Number.isFinite(parsed);
+
+  const save = () => {
+    if (!valid) {
+      setError('Enter an amount.');
+      return;
+    }
+    const result = app.setGoalMonthly(goalId, parsed > 0 ? parsed : null);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    onClose();
+  };
+
+  return (
+    <Sheet onClose={onClose} title="Your monthly amount" subtitle={`What you plan to put in each month · ${currency}`}>
+      <Field label={`Amount · ${currency}`}>
+        <TextField value={amount} onChangeText={setAmount} money={currency} placeholder="0.00" autoFocus />
+      </Field>
+      <Text style={[s.sheetHint, { color: p.text2 }]}>
+        Only your own figure — everyone sets theirs. Leave it empty to say nothing.
+      </Text>
+      {error ? <Notice message={error} /> : null}
+      <Button label={t('x.saveChanges')} onPress={save} disabled={!valid} />
+      <Button label={t('gl.cancel')} variant="ghost" onPress={onClose} />
+    </Sheet>
   );
 }
 
@@ -249,4 +458,16 @@ const s = StyleSheet.create({
   sheetHint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
   pauseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderTopWidth: StyleSheet.hairlineWidth },
+  personFirst: { marginTop: 14 },
+  dot: { width: 9, height: 9, borderRadius: 3 },
+  personText: { flex: 1, minWidth: 0 },
+  personNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  personName: { fontSize: type.body, fontFamily: font.bold },
+  tag: { fontSize: type.tiny, fontFamily: font.bold },
+  personSub: { fontSize: type.tiny, marginTop: 1 },
+  personAmount: { alignItems: 'flex-end' },
+  personValue: { fontSize: type.body, fontFamily: font.bold },
+  personShare: { fontSize: type.tiny },
+  pauseNote: { fontSize: type.label, lineHeight: 18, marginTop: 12 },
 });

@@ -50,7 +50,11 @@ export interface GoalProgress {
   /** True when the date has gone by and the target was not reached. */
   overdue: boolean;
   /** True while the user has stepped away from it. A paused goal keeps every
-      figure it had; what it stops doing is asking for a monthly amount. */
+      figure it had; what it stops doing is asking for a monthly amount.
+
+      On a shared goal this is *your* side, not the goal: pausing your side must
+      not stop the other person being asked, so the flag is read from the person
+      and the goal's own `pausedAt` is left alone. */
   paused: boolean;
 }
 
@@ -138,7 +142,7 @@ export function goalProgress(
     addedThisMonth: addedInMonth(all, goal.id, today),
     due: daysLeft <= 0,
     overdue: daysLeft < 0 && !reached,
-    paused: !!goal.pausedAt,
+    paused: goal.shared ? !!goal.shared.mePausedAt : !!goal.pausedAt,
   };
 }
 
@@ -157,7 +161,9 @@ export function goalsWithProgress(
     not being chased, and "Due in 4 days" on a goal the user deliberately stepped
     away from reads as a nudge they already answered. */
 export function describeGoalDue(p: GoalProgress): string {
-  if (p.paused) return `Paused since ${prettyDay(p.goal.pausedAt ?? '')}`;
+  // A shared goal's pause is the person's, so the day comes from there — the
+  // goal's own `pausedAt` is deliberately left empty once it is shared.
+  if (p.paused) return `Paused since ${prettyDay(p.goal.shared?.mePausedAt ?? p.goal.pausedAt ?? '')}`;
   if (p.reached) return 'Goal reached';
   if (p.daysLeft < 0) return 'Due date passed';
   if (p.daysLeft === 0) return 'Due today';

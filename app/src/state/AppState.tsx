@@ -86,6 +86,7 @@ import {
   addGoal as addGoalOp, addGoalContribution as addGoalContributionOp,
   deleteGoal as deleteGoalOp, deleteGoalContribution as deleteGoalContributionOp,
   pauseGoal as pauseGoalOp, resumeGoal as resumeGoalOp,
+  pauseMySide as pauseMySideOp, resumeMySide as resumeMySideOp, setMyMonthly as setMyMonthlyOp,
   editGoal as editGoalOp,
   addInvoice as addInvoiceOp,
   addPlanned as addPlannedOp,
@@ -418,6 +419,11 @@ interface AppState {
       amount and stops raising reminders. */
   pauseGoal: (id: string) => Result;
   resumeGoal: (id: string) => Result;
+  /** A shared goal's pause is per person: these act on *your* side only. */
+  pauseMySide: (id: string) => Result;
+  resumeMySide: (id: string) => Result;
+  /** What you mean to put in each month. `null` clears it. Yours alone. */
+  setGoalMonthly: (id: string, amount: number | null) => Result;
 
   /** Erase all stored data and reload the seed. Returns false when the erase was
       refused, so the caller does not claim data is gone when it is not. */
@@ -1584,6 +1590,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     deleteGoalContribution: (id) => apply((d) => deleteGoalContributionOp(d, id)),
     pauseGoal: (id) => apply((d) => pauseGoalOp(d, id, ymd(data.today))),
     resumeGoal: (id) => apply((d) => resumeGoalOp(d, id, ymd(data.today))),
+    pauseMySide: (id) => apply((d) => pauseMySideOp(d, id, ymd(data.today))),
+    resumeMySide: (id) => apply((d) => resumeMySideOp(d, id, ymd(data.today))),
+    setGoalMonthly: (id, amount) => apply((d) => setMyMonthlyOp(d, id, amount)),
 
     resetData: () => {
       if (!clearData(kv)) return false;

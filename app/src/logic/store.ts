@@ -23,7 +23,7 @@
    `loadData` produces the domain shape, `saveData` consumes it. */
 
 import type {
-  Account, AccountType, Budget, Pause, Category, Goal, GoalContribution, Holding, HoldingType, Invoice,
+  Account, AccountType, Budget, Pause, Category, Goal, GoalContribution, GoalPerson, GoalShared, Holding, HoldingType, Invoice,
   InvoiceDetails,
   InvoiceDirection, Planned, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
@@ -252,6 +252,25 @@ interface StoredGoal {
       what it always did. */
   pausedAt?: string;
   pauses?: Pause[];
+  /** Absent on a personal goal, so a goal that was never shared stores exactly
+      what it always did. */
+  shared?: StoredGoalShared;
+}
+
+/** A second person on a shared goal, as stored. Their monthly amount is minor
+    units like everything else, converted in this file and nowhere else. */
+interface StoredGoalPerson {
+  id: string;
+  name: string;
+  monthlyMinor?: number;
+  pausedAt?: string;
+  leftAt?: string;
+}
+
+interface StoredGoalShared {
+  people: StoredGoalPerson[];
+  meMonthlyMinor?: number;
+  mePausedAt?: string;
 }
 
 /** A contribution to a goal, as stored: minor units of the goal's currency. */
@@ -260,6 +279,8 @@ interface StoredGoalContribution {
   goalId: string;
   amountMinor: number;
   date: string;
+  /** Whose top-up it is on a shared goal; absent for the owner's. */
+  by?: string;
 }
 
 export interface StoredData {
@@ -473,7 +494,26 @@ const okGoal = (v: unknown): boolean => {
     (g.pausedAt === undefined || isStr(g.pausedAt)) &&
     (g.pauses === undefined ||
       (Array.isArray(g.pauses) &&
-        g.pauses.every((x) => !!x && isStr(x.from) && (x.to === undefined || isStr(x.to)))))
+        g.pauses.every((x) => !!x && isStr(x.from) && (x.to === undefined || isStr(x.to))))) &&
+    (g.shared === undefined || okGoalShared(g.shared))
+  );
+};
+
+/** A shared goal's people must each be nameable and individually readable. A
+    person with no id or no name is dropped with the goal rather than kept as a
+    row nothing can label — the same rule every other stored row follows. */
+const okGoalShared = (v: unknown): boolean => {
+  const sh = v as StoredGoalShared;
+  return (
+    !!sh && Array.isArray(sh.people) &&
+    sh.people.every(
+      (x) => !!x && isStr(x.id) && isStr(x.name) &&
+        (x.monthlyMinor === undefined || isNum(x.monthlyMinor)) &&
+        (x.pausedAt === undefined || isStr(x.pausedAt)) &&
+        (x.leftAt === undefined || isStr(x.leftAt)),
+    ) &&
+    (sh.meMonthlyMinor === undefined || isNum(sh.meMonthlyMinor)) &&
+    (sh.mePausedAt === undefined || isStr(sh.mePausedAt))
   );
 };
 
@@ -482,7 +522,10 @@ const okGoal = (v: unknown): boolean => {
     `fromStored`, which is where the goal list is known. */
 const okGoalContribution = (v: unknown): boolean => {
   const c = v as StoredGoalContribution;
-  return !!c && isStr(c.id) && isStr(c.goalId) && isNum(c.amountMinor) && isStr(c.date);
+  return (
+    !!c && isStr(c.id) && isStr(c.goalId) && isNum(c.amountMinor) && isStr(c.date) &&
+    (c.by === undefined || isStr(c.by))
+  );
 };
 
 /** A transfer must name two different accounts and carry both legs as numbers.
@@ -833,6 +876,22 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       // when there are any, and nothing at all for a goal that was never paused.
       if (g.pausedAt !== undefined) s.pausedAt = g.pausedAt;
       if (g.pauses !== undefined && g.pauses.length > 0) s.pauses = g.pauses;
+      // Sharing is written only when there is someone on it, so a personal goal
+      // stores exactly what it always did. Every figure inside is minor units.
+      if (g.shared) {
+        const shared: StoredGoalShared = {
+          people: g.shared.people.map((person) => {
+            const p: StoredGoalPerson = { id: person.id, name: person.name };
+            if (person.monthly) p.monthlyMinor = toMinor(person.monthly, g.currency);
+            if (person.pausedAt !== undefined) p.pausedAt = person.pausedAt;
+            if (person.leftAt !== undefined) p.leftAt = person.leftAt;
+            return p;
+          }),
+        };
+        if (g.shared.meMonthly) shared.meMonthlyMinor = toMinor(g.shared.meMonthly, g.currency);
+        if (g.shared.mePausedAt !== undefined) shared.mePausedAt = g.shared.mePausedAt;
+        s.shared = shared;
+      }
       return s;
     }),
     goalContributions: (data.goalContributions ?? [])
@@ -847,6 +906,9 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
           amountMinor: toMinor(c.amount, goal.currency),
           date: c.date,
         };
+        // Whose top-up it is. Absent for yours, so a personal goal's top-ups
+        // store byte-for-byte what they always did.
+        if (c.by !== undefined) s.by = c.by;
         return s;
       }),
   };
@@ -968,6 +1030,24 @@ export function fromStored(s: StoredData): LoadedData {
       if (g.note && g.note.length > 0) out.note = g.note;
       if (g.pausedAt !== undefined) out.pausedAt = g.pausedAt;
       if (g.pauses !== undefined && g.pauses.length > 0) out.pauses = g.pauses;
+      if (g.shared) {
+        const shared: GoalShared = {
+          people: g.shared.people.map((person) => {
+            const p: GoalPerson = { id: person.id, name: person.name };
+            if (person.monthlyMinor !== undefined) {
+              p.monthly = fromMinor(person.monthlyMinor, g.currency);
+            }
+            if (person.pausedAt !== undefined) p.pausedAt = person.pausedAt;
+            if (person.leftAt !== undefined) p.leftAt = person.leftAt;
+            return p;
+          }),
+        };
+        if (g.shared.meMonthlyMinor !== undefined) {
+          shared.meMonthly = fromMinor(g.shared.meMonthlyMinor, g.currency);
+        }
+        if (g.shared.mePausedAt !== undefined) shared.mePausedAt = g.shared.mePausedAt;
+        out.shared = shared;
+      }
       return out;
     }),
     // A contribution to a goal that has gone is dropped, the same rule a trade
@@ -976,11 +1056,13 @@ export function fromStored(s: StoredData): LoadedData {
       .filter((c) => (s.goals ?? []).some((g) => g.id === c.goalId))
       .map((c) => {
         const goal = (s.goals ?? []).find((g) => g.id === c.goalId)!;
-        return {
+        const out: GoalContribution = {
           id: c.id, goalId: c.goalId,
           amount: fromMinor(c.amountMinor, goal.currency),
           date: c.date,
         };
+        if (c.by !== undefined) out.by = c.by;
+        return out;
       }),
   };
 }
