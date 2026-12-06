@@ -9,6 +9,7 @@
    tapping a payment opens it — and both are added from here, so the two things a
    user plans live on one screen rather than being split across the app. */
 
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
@@ -35,6 +36,26 @@ import { Text } from '../ui/Text';
    the user scrolls to, not the answer they opened the screen for. */
 const LIST_ROWS = 20;
 const SETTLED_ROWS = 10;
+
+/** The line above a filtered list, so the shorter list has a reason on screen
+    and a way back to every currency without hunting for the card that did it. */
+function FilterNote({ code, what, onClear }: { code: string | null; what: string; onClear: () => void }) {
+  const { palette: p } = useTheme();
+  if (!code) return null;
+  return (
+    <View style={s.filterRow}>
+      <Text style={[s.filterNote, { color: p.text2 }]}>Showing {code} only — {what}</Text>
+      <Pressable
+        onPress={onClear}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel={`Show every currency ${what}`}
+      >
+        <Text style={[s.filterClear, { color: p.accent }]}>Show all</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export function BudgetsScreen() {
   const t = useT();
@@ -67,6 +88,21 @@ export function BudgetsScreen() {
   const payable = invoicesPayable(data);
   const payableSettled = invoicesSettledIn(data, 'out');
   const payableIn = owedCurrencies(data, payable);
+
+  // A currency card is a filter as well as a figure: tapping "OWED TO YOU · GBP"
+  // shows only the pound debts. The choice is held per section, so filtering
+  // what you are owed never hides a bill you owe. A code whose last invoice
+  // settled or was deleted stops filtering rather than emptying the list for a
+  // currency that is no longer there — derived, so there is no stale state to
+  // clear.
+  const [owedOnly, setOwedOnly] = useState<string | null>(null);
+  const [payableOnly, setPayableOnly] = useState<string | null>(null);
+  const owedFilter = owedOnly && owedIn.includes(owedOnly) ? owedOnly : null;
+  const payableFilter = payableOnly && payableIn.includes(payableOnly) ? payableOnly : null;
+  const owedShown = owedFilter ? owed.filter((i) => i.currency === owedFilter) : owed;
+  const owedSettledShown = owedFilter ? settled.filter((i) => i.currency === owedFilter) : settled;
+  const payableShown = payableFilter ? payable.filter((i) => i.currency === payableFilter) : payable;
+  const payableSettledShown = payableFilter ? payableSettled.filter((i) => i.currency === payableFilter) : payableSettled;
 
   // The goals, each with its bar and its monthly figure, in the order they are
   // held. Read from the same module the goal's own screen uses.
@@ -314,30 +350,43 @@ export function BudgetsScreen() {
           {owedIn.map((code) => {
             const forCode = owed.filter((i) => i.currency === code);
             const overdue = forCode.filter((i) => isOverdue(i, data.today)).length;
+            const on = owedFilter === code;
             return (
-              <View key={code} style={[s.owedPill, { backgroundColor: p.surface2 }]}>
-                <Text style={[s.owedLabel, { color: p.text2 }]}>OWED TO YOU · {code}</Text>
+              <Pressable
+                key={code}
+                onPress={() => setOwedOnly(on ? null : code)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                /* The name stays put and `selected` carries the state: a toggle
+                   whose accessible name changes on every tap is read twice and
+                   collides with the "Show all" link above the list. */
+                accessibilityLabel={`Show only what is owed to you in ${code}`}
+                style={[s.owedPill, { backgroundColor: p.surface2, borderColor: on ? p.accent : 'transparent' }]}
+              >
+                <Text style={[s.owedLabel, { color: on ? p.accent : p.text2 }]}>OWED TO YOU · {code}</Text>
                 <Figure text={figure(owedTotal(forCode), code, ROW_ROOM)} style={[s.owedValue, { color: p.pos }]} numberOfLines={1} />
                 {overdue > 0 ? (
                   <Text style={[s.owedLabel, { color: p.neg }]}>
                     {overdue} overdue
                   </Text>
                 ) : null}
-              </View>
+              </Pressable>
             );
           })}
         </View>
       ) : null}
       <Card>
-        {owed.length === 0 && settled.length === 0 ? (
+        {owedShown.length === 0 && owedSettledShown.length === 0 ? (
           <Text style={{ color: p.text2, fontSize: type.label }}>
-            Nothing owed to you right now. Add an invoice to keep track of who owes you
-            and when it is due.
+            {owedFilter
+              ? `Nothing owed to you in ${owedFilter} right now. Tap the card above to show every currency again.`
+              : 'Nothing owed to you right now. Add an invoice to keep track of who owes you and when it is due.'}
           </Text>
         ) : (
           <>
+            <FilterNote code={owedFilter} onClear={() => setOwedOnly(null)} what="owed to you" />
             <CappedList
-              items={owed}
+              items={owedShown}
               initial={LIST_ROWS}
               moreLabel="invoice"
               render={(inv, i) => {
@@ -346,7 +395,7 @@ export function BudgetsScreen() {
                 return (
                   <Row
                     key={inv.id}
-                    last={i === owed.length - 1 && settled.length === 0}
+                    last={i === owedShown.length - 1 && owedSettledShown.length === 0}
                     onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
                     avatar={<Avatar label={late ? '⚠️' : '🧾'} />}
                     title={inv.payee}
@@ -367,19 +416,19 @@ export function BudgetsScreen() {
                 );
               }}
             />
-            {settled.length > 0 ? (
+            {owedSettledShown.length > 0 ? (
               <Text style={[s.settledHead, { color: p.text2 }]}>
                 {t('b.settled')}
               </Text>
             ) : null}
             <CappedList
-              items={settled}
+              items={owedSettledShown}
               initial={SETTLED_ROWS}
               moreLabel="invoice"
               render={(inv, i) => (
                 <Row
                   key={inv.id}
-                  last={i === settled.length - 1}
+                  last={i === owedSettledShown.length - 1}
                   onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
                   avatar={<Avatar label="✅" />}
                   title={inv.payee}
@@ -411,30 +460,40 @@ export function BudgetsScreen() {
           {payableIn.map((code) => {
             const forCode = payable.filter((i) => i.currency === code);
             const overdue = forCode.filter((i) => isOverdue(i, data.today)).length;
+            const on = payableFilter === code;
             return (
-              <View key={code} style={[s.owedPill, { backgroundColor: p.surface2 }]}>
-                <Text style={[s.owedLabel, { color: p.text2 }]}>YOU OWE · {code}</Text>
+              <Pressable
+                key={code}
+                onPress={() => setPayableOnly(on ? null : code)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`Show only what you owe in ${code}`}
+                style={[s.owedPill, { backgroundColor: p.surface2, borderColor: on ? p.accent : 'transparent' }]}
+              >
+                <Text style={[s.owedLabel, { color: on ? p.accent : p.text2 }]}>YOU OWE · {code}</Text>
                 <Figure text={figure(owedTotal(forCode), code, ROW_ROOM)} style={[s.owedValue, { color: p.neg }]} numberOfLines={1} />
                 {overdue > 0 ? (
                   <Text style={[s.owedLabel, { color: p.neg }]}>
                     {overdue} overdue
                   </Text>
                 ) : null}
-              </View>
+              </Pressable>
             );
           })}
         </View>
       ) : null}
       <Card>
-        {payable.length === 0 && payableSettled.length === 0 ? (
+        {payableShown.length === 0 && payableSettledShown.length === 0 ? (
           <Text style={{ color: p.text2, fontSize: type.label }}>
-            Nothing to pay right now. Add an invoice and set it to money out to keep
-            track of a bill you owe someone.
+            {payableFilter
+              ? `Nothing to pay in ${payableFilter} right now. Tap the card above to show every currency again.`
+              : 'Nothing to pay right now. Add an invoice and set it to money out to keep track of a bill you owe someone.'}
           </Text>
         ) : (
           <>
+            <FilterNote code={payableFilter} onClear={() => setPayableOnly(null)} what="you owe" />
             <CappedList
-              items={payable}
+              items={payableShown}
               initial={LIST_ROWS}
               moreLabel="bill"
               render={(inv, i) => {
@@ -443,7 +502,7 @@ export function BudgetsScreen() {
                 return (
                   <Row
                     key={inv.id}
-                    last={i === payable.length - 1 && payableSettled.length === 0}
+                    last={i === payableShown.length - 1 && payableSettledShown.length === 0}
                     onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
                     avatar={<Avatar label={late ? '⚠️' : '🧾'} />}
                     title={inv.payee}
@@ -464,19 +523,19 @@ export function BudgetsScreen() {
                 );
               }}
             />
-            {payableSettled.length > 0 ? (
+            {payableSettledShown.length > 0 ? (
               <Text style={[s.settledHead, { color: p.text2 }]}>
                 {t('b.settled')}
               </Text>
             ) : null}
             <CappedList
-              items={payableSettled}
+              items={payableSettledShown}
               initial={SETTLED_ROWS}
               moreLabel="settled bill"
               render={(inv, i) => (
                 <Row
                   key={inv.id}
-                  last={i === payableSettled.length - 1}
+                  last={i === payableSettledShown.length - 1}
                   onPress={() => nav.push({ name: 'editInvoice', id: inv.id })}
                   avatar={<Avatar label="✅" />}
                   title={inv.payee}
@@ -525,7 +584,12 @@ const s = StyleSheet.create({
   amtValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   amtSub: { fontSize: 12 },
   owedStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  owedPill: { flexGrow: 1, flexBasis: 120, borderRadius: metric.radius, paddingHorizontal: 14, paddingVertical: 10, gap: 2 },
+  /* The border is always there, transparent until selected, so tapping a card
+     does not resize the row. */
+  owedPill: { flexGrow: 1, flexBasis: 120, borderRadius: metric.radius, paddingHorizontal: 14, paddingVertical: 10, gap: 2, borderWidth: 1.5 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 6 },
+  filterNote: { fontSize: type.tiny },
+  filterClear: { fontSize: type.tiny, fontFamily: font.bold },
   owedLabel: { fontSize: 11, fontFamily: font.bold, letterSpacing: 0.5 },
   owedValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   settledHead: { fontSize: 11, fontFamily: font.bold, letterSpacing: 0.5, marginTop: 14, marginBottom: 4 },

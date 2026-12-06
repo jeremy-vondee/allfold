@@ -3351,6 +3351,40 @@ paused, and a resume earlier than its pause pinned to the pause.
 - **The store writes the pause keys only when present**, so a goal that was never
   paused round-trips byte for byte, exactly as a budget does.
 
+### A currency card on Budgets is a filter, not just a figure
+
+The `OWED TO YOU · GBP` / `YOU OWE · GBP` cards above each invoice list are
+`Pressable`s: tapping one shows only that currency's rows in **its own section**,
+and tapping it again (or the `Show all` link above the list) clears it.
+
+- **One filter per section, never one shared.** Filtering what you are owed must
+  not hide a bill you owe — the two lists are separate answers and the app never
+  nets them.
+- **The filter is derived from the data, not stored as state that can go stale.**
+  `owedFilter` is `owedOnly` **only while that code is still in `owedIn`**, so a
+  currency whose last invoice settled or was deleted stops filtering instead of
+  emptying a list for a currency that is no longer there. Do not replace this
+  with an effect that clears state.
+- **The card's accessible name stays put** and `accessibilityState.selected`
+  carries the state. A toggle whose name changes on every tap is announced twice
+  and collides with the `Show all` link (two controls, one name).
+- **The pill keeps a 1.5px transparent border at rest** so selecting one does not
+  resize the row; the selected state is the accent border and the accent label.
+- **The list renders the filtered view** (`owedShown`, `owedSettledShown`,
+  `payableShown`, `payableSettledShown`), and `tests/listCaps.test.mjs` asserts
+  the cap against *those* names — asserting the unfiltered ones would pass while
+  the list on screen was something else.
+
+### A sentence under a control is the light face
+
+The line under `WHAT ROLLS OVER` ("The interest — £336.58 — is paid to your
+account.") is a sentence, not a figure, so it takes `noteLine`
+(`Satoshi_400Regular` at the help-line size) like the term summary under the next
+block — not `pctline`, which is the bold voice for a figure that matters. The
+same rule covers the term page's stat rows: they carry no grey hints at all,
+because a hint under every label turned seven figures into fourteen lines and
+made the numbers the quiet half of the card.
+
 ### The new-rate box: one light line above it, and the figure in it
 
 `THE NEW RATE` was a heading; it is now the line `Enter a new rate or use the old

@@ -860,7 +860,9 @@ function MaturityCard({ holding }: { holding: Holding }) {
                   "Everything" rolls the whole balance, which the chip already
                   says, so it gets no sentence under it. */}
               {basis === 'principal+interest' ? null : (
-                <Text style={[s.pctline, s.tightLine, { color: p.text3 }]}>
+                /* A sentence, not a figure, so it takes the light face — the
+                   same note style the term summary under the next block uses. */
+                <Text style={[s.noteLine, s.tightLine, { color: p.text3 }]}>
                   {basis === 'principal'
                     ? `The interest — ${figure(split.interest, holding.currency, ROW_ROOM)} — is paid to your account.`
                     : `Your ${figure(split.principal, holding.currency, ROW_ROOM)} comes back to your account, and only the interest renews.`}

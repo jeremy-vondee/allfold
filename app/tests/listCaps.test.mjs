@@ -52,7 +52,15 @@ test('screens with unbounded lists render them through CappedList', () => {
    each is mapped over. A bare `.map` on any of these is the bug returning. */
 test('BudgetsScreen maps no user-data list with a bare .map', () => {
   const text = read('BudgetsScreen.tsx');
-  const unbounded = ['data.budgets', 'upcoming', 'goals', 'owed', 'settled'];
+  // The invoice groups are rendered through their currency-filtered views
+  // (`owedShown`, `owedSettledShown`, `payableShown`, `payableSettledShown`), so
+  // the cap has to be asserted against those names — asserting the unfiltered
+  // ones would pass while the list on screen was something else.
+  const unbounded = [
+    'data.budgets', 'upcoming', 'goals',
+    'owed', 'settled', 'payable', 'payableSettled',
+    'owedShown', 'owedSettledShown', 'payableShown', 'payableSettledShown',
+  ];
   const offenders = unbounded.filter((list) => new RegExp(`\\b${list.replace('.', '\\.')}\\.map\\(`).test(text));
   assert.deepEqual(offenders, [], `bare .map over: ${offenders.join(', ')}`);
   // And each of those lists is actually rendered through the cap, so the test
@@ -60,8 +68,10 @@ test('BudgetsScreen maps no user-data list with a bare .map', () => {
   assert.match(text, /items=\{data\.budgets\}/);
   assert.match(text, /items=\{upcoming\}/);
   assert.match(text, /items=\{goals\}/);
-  assert.match(text, /items=\{owed\}/);
-  assert.match(text, /items=\{settled\}/);
+  assert.match(text, /items=\{owedShown\}/);
+  assert.match(text, /items=\{owedSettledShown\}/);
+  assert.match(text, /items=\{payableShown\}/);
+  assert.match(text, /items=\{payableSettledShown\}/);
 });
 
 /* The lists the perf review found uncapped, by the variable each is mapped over.
