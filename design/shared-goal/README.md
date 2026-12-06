@@ -120,3 +120,25 @@ Decisions the flow takes, each overrulable:
 - **Leaving keeps your money counted** — removing it would make the bar go
   backwards.
 - **Any number of people**; two is only the common case.
+
+## Every direction, step by step
+
+`flows.html` takes the five directions (and the split band) through the **same
+six moments** — both saving, she pauses, you pause, nobody has joined yet, the
+target is reached, someone leaves — so the shapes can be compared state for
+state instead of only at their best moment.
+
+Four screens are not the card and so do not change between directions: the row
+that turns sharing on, what the invite link opens, the add-money sheet and the
+menu pause lives in. They are drawn once at the foot of that page.
+
+What the comparison makes plain:
+
+- **Pausing is legible in the split band and the two columns** — a dimmed band or
+  a chip beside a name. In the arcs it is only a colour, and in the stacks only
+  grey coins: the state is there, but you have to know to look.
+- **"Nobody has joined yet" is weakest in the charts.** An arc at 0%, an empty
+  month column and a stack of no coins all say the same thing as a row that says
+  it in words.
+- **Reaching the target breaks the two-segment bar** unless the segments are
+  renormalised, which the split band does and the arcs and months do not need to.
