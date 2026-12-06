@@ -94,8 +94,10 @@ test('the store keeps the verifier under its own key', () => {
 test('the pad submits on the last digit, and the lock screen can fall back', () => {
   const lock = source('src/screens/LockScreen.tsx');
   assert.match(lock, /next\.length < pinLength/);
-  // A forgotten PIN must not be a lost ledger.
-  assert.match(lock, /pin\.useDevice/);
+  // A forgotten PIN must not be a lost ledger: the pad's corner key goes back to
+  // the phone's own check, and only when that door is open.
+  assert.match(lock, /onAlt=\{biometrics \?/);
+  assert.match(lock, /lock\.useBiometrics/);
   // Every string the pad shows comes from the catalogue, not from logic.
   assert.match(source('src/screens/PinScreen.tsx'), /t\('pin\.tooShort'/);
   assert.doesNotMatch(source('src/logic/pin.ts'), /Use at least/);

@@ -75,13 +75,15 @@ says "today".
 - **Auto-lock: OFF by default.** The user turns it on (Off / Immediately /
   30 sec / 1 min / 5 min / 15 min); it is their decision to make, because turning
   it on is what makes the app ask for their fingerprint, face or device PIN.
-- **Unlock:** the **device's** credential by default — fingerprint, face, or the
-  device PIN. Security offers **Unlock with** three ways (`logic/unlock.ts`):
-  *Fingerprint, face or phone PIN* (default), *Fingerprint or face only*
-  (`disableDeviceFallback`), or *Allfold PIN*. The first two use the phone's own
-  prompt; the third uses a PIN the app keeps (`logic/pin.ts`). The readiness gate
-  is the **device-credential** level, not `isEnrolledAsync`: gating on the
-  biometric one left a PIN-only phone opening the lock on a tap.
+- **Unlock: two doors — a PIN row and one biometrics switch** (`logic/unlock.ts`).
+  Biometrics is the phone's own prompt and covers a fingerprint and a face alike
+  (one toggle, because they are one thing to the person using them); the PIN is
+  the app's own (`logic/pin.ts`). Biometrics is **on by default**, and the switch
+  is the only choice — there is no three-way picker, and turning biometrics off
+  with no PIN opens the PIN screen first, because that combination would leave
+  nothing to open the app with. The readiness gate is the **device-credential**
+  level, not `isEnrolledAsync`: gating on the biometric one left a PIN-only phone
+  opening the lock on a tap.
 - **The Allfold PIN is a gate, not a second encryption layer.** The ledger's key
   is still the phone's keystore key; the PIN decides who may ask for it. So the
   record is a **verifier, never the digits**: Argon2id with a per-install salt and
@@ -89,20 +91,26 @@ says "today".
   gate reads before the ledger is open. Four to six digits; a single repeated
   digit is refused because 0000 and 1111 are the first guesses anyone makes.
   `pinProblem` returns a **code** (`digits`/`short`/`long`/`repeated`), not a
-  sentence, so the screen translates it. Two rules that must hold: **a setting
-  pointing at a PIN that was never written falls back to the phone** (locking the
-  owner out of their own ledger is worse than the weaker check — `method` in
-  `Security.tsx` asks `wantsAppPin(...) && pinRecord`), and a forgotten PIN is
-  never a lost ledger. The pad (`ui/PinPad.tsx`) submits on the last digit — the
-  record carries its own length — and the creation screen
-  (`screens/PinScreen.tsx`) is choose → confirm, with the current PIN asked first
-  when one already exists.
-- **The lock screen is the pad alone — no button under the digits**, because the
-  pad submits itself. The way to the phone's own check is a **fingerprint key in
-  the pad's empty corner, beside the 0**: the pad's bottom row is
-  fingerprint · 0 · backspace. It is always there, not revealed after a miss —
-  the owner asked for it in that corner and a forgotten PIN must never be a dead
-  end. The glyph is a line icon in `ui/Icon.tsx` (`fingerprint`), not an emoji.
+  sentence, so the screen translates it. Two rules that must hold: **the app locks
+  only when at least one door is open** (`locksWith` — a lock screen with no door
+  on it would shut the owner out of their own ledger for good, so `lock()` reads
+  the switch and the PIN record *from the store* rather than from the render it
+  was called in), and a forgotten PIN is never a lost ledger, because the pad's
+  corner key returns to the phone's prompt whenever biometrics are on. The pad
+  (`ui/PinPad.tsx`) submits on the last digit — the record carries its own
+  length — and the creation screen (`screens/PinScreen.tsx`) is choose → confirm,
+  with the current PIN asked first when one already exists.
+- **The lock screen draws the prompt card when biometrics are on, and the pad when
+  they are not.** With biometrics on it shows the mark, "Allfold", "Use biometrics
+  to access the app" and the scan line — **"Scan your fingerprint" or "Scan your
+  face"**, chosen by `biometricKind()` from what the phone has — and **raises the
+  OS prompt itself on appearing**, the way every app that locks this way does; a
+  card waiting to be tapped reads as a dead screen. "Use PIN" sits **under** it
+  when a PIN exists. The pad is the other face: no button under the digits (it
+  submits itself), and a **fingerprint key in its empty corner beside the 0** —
+  fingerprint · 0 · backspace — which is only drawn while biometrics are on,
+  because a key that leads nowhere is worse than none. The glyph is a line icon in
+  `ui/Icon.tsx` (`fingerprint`), not an emoji.
 - **The PIN's derivation cost is its own, and it must stay cheap.** `PIN_PARAMS`
   (512 KiB × 3, ~80 ms) rather than `DEFAULT_PARAMS` (19 MiB × 2, ~2.5 s on a
   desktop and several seconds on a phone, which made Save look frozen and every

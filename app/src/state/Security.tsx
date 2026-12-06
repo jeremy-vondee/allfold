@@ -27,7 +27,7 @@ import { defaultStore } from '../logic/storageRuntime';
 import { deviceKeyVault } from '../logic/deviceKeyRuntime';
 import type { KeyValueStore } from '../logic/storage';
 import { createPinRecord, PIN_KEY, PIN_PARAMS, readPinRecord, verifyPin } from '../logic/pin';
-import { allowsDevicePin, readUnlockMethod, UNLOCK_KEY, wantsAppPin } from '../logic/unlock';
+import { locksWith, readBiometrics, unlockWays, UNLOCK_KEY } from '../logic/unlock';
 import { confirmDevice } from '../ui/biometrics';
 
 /** The values that are sealed. The dataset is the only stored record worth
@@ -55,10 +55,12 @@ export interface Security {
   unlockError: string | null;
   busy: boolean;
   unlock(): Promise<void>;
-  /** Which proof the lock screen asks for. `pin` only when the user chose the
-      app's own PIN *and* a verifier exists — a setting pointing at a PIN that
-      was never made must not lock the owner out. */
-  method: 'device' | 'pin';
+  /** Whether the phone's own check — fingerprint or face — is one of the doors.
+      The lock screen draws the prompt card for it and the pad for the PIN. */
+  biometrics: boolean;
+  /** Whether an app PIN exists, so the lock screen knows whether to offer it
+      under the prompt. */
+  hasPin: boolean;
   /** Check the digits and open. Same contract as `unlock`: the ledger is read
       only when the key is actually in hand. */
   unlockWithPin(pin: string): Promise<boolean>;
@@ -121,11 +123,27 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     };
   }, [status, secure]);
 
+  const biometrics = readBiometrics(inner.get(UNLOCK_KEY));
+
+  /* Read from the store, not from this render: a switch changed a moment ago has
+     to be honoured even though this provider has not re-rendered since, and the
+     guard is the one place where being a render behind would shut the owner out. */
+  const canLock = () =>
+    locksWith(
+      unlockWays({
+        biometrics: readBiometrics(inner.get(UNLOCK_KEY)),
+        hasPin: readPinRecord(inner.get(PIN_KEY)) !== null,
+      }),
+    );
+
   const lock = useCallback(() => {
     // Nothing to lock without a key of its own: on the web the ledger sits in
     // browser storage and there is no key to drop, so a "locked" screen there
     // would be a picture of a lock.
     if (!secure.hasDeviceKey()) return;
+    // And nothing to lock with no way in: a lock screen with no door on it would
+    // shut the owner out of their own ledger for good.
+    if (!canLock()) return;
     secure.lock();
     setUnlockError(null);
     setStatus('locked');
@@ -135,9 +153,9 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     setBusy(true);
     setUnlockError(null);
     try {
-      const passed = await confirmDevice('Unlock Allfold', {
-        allowDevicePin: allowsDevicePin(readUnlockMethod(inner.get(UNLOCK_KEY))),
-      });
+      // The phone's own PIN stays available inside its prompt: a wet finger must
+      // not be a lockout, and the OS decides how to present that.
+      const passed = await confirmDevice('Unlock Allfold');
       // `null` means this build or this phone cannot ask — the lock is then a
       // privacy screen and the tap is the whole check. `false` means the user
       // cancelled or failed, so the app stays shut.
@@ -170,10 +188,6 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     // `pinTick` re-reads after the record is rewritten at the current cost.
     [inner, status, unlockError, pinTick],
   );
-  // A setting pointing at a PIN that was never made falls back to the phone:
-  // locking the owner out of their own ledger is worse than the weaker check.
-  const method: 'device' | 'pin' =
-    wantsAppPin(inner.get(UNLOCK_KEY)) && pinRecord ? 'pin' : 'device';
 
   const unlockWithPin = useCallback(
     async (pin: string) => {
@@ -266,13 +280,14 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       unlockError,
       busy,
       unlock,
-      method,
+      biometrics,
+      hasPin: pinRecord !== null,
       unlockWithPin,
       pinLength: pinRecord?.length ?? 0,
       lock,
       bump,
     }),
-    [status, secure, error, unlockError, busy, unlock, method, unlockWithPin, pinRecord, lock, bump],
+    [status, secure, error, unlockError, busy, unlock, biometrics, unlockWithPin, pinRecord, lock, bump],
   );
 
   return (
