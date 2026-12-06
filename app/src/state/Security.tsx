@@ -26,7 +26,7 @@ import { secureStore, type SecureStore } from '../logic/secureStore';
 import { defaultStore } from '../logic/storageRuntime';
 import { deviceKeyVault } from '../logic/deviceKeyRuntime';
 import type { KeyValueStore } from '../logic/storage';
-import { readPinRecord, verifyPin, PIN_KEY } from '../logic/pin';
+import { createPinRecord, PIN_KEY, PIN_PARAMS, readPinRecord, verifyPin } from '../logic/pin';
 import { allowsDevicePin, readUnlockMethod, UNLOCK_KEY, wantsAppPin } from '../logic/unlock';
 import { confirmDevice } from '../ui/biometrics';
 
@@ -164,9 +164,11 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     }
   }, [secure]);
 
+  const [pinTick, setPinTick] = useState(0);
   const pinRecord = useMemo(
     () => readPinRecord(inner.get(PIN_KEY)),
-    [inner, status, unlockError],
+    // `pinTick` re-reads after the record is rewritten at the current cost.
+    [inner, status, unlockError, pinTick],
   );
   // A setting pointing at a PIN that was never made falls back to the phone:
   // locking the owner out of their own ledger is worse than the weaker check.
@@ -182,6 +184,20 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         if (!(await verifyPin(pinRecord, pin))) {
           setUnlockError('That PIN is not right.');
           return false;
+        }
+        // A PIN made before the cost was lowered still verifies, but slowly. Now
+        // that the digits are known, rewrite it at today's cost so the next
+        // unlock is quick too. Best-effort: a failure leaves a record that works.
+        if (
+          pinRecord.params.memoryKiB !== PIN_PARAMS.memoryKiB ||
+          pinRecord.params.iterations !== PIN_PARAMS.iterations
+        ) {
+          void createPinRecord(pin)
+            .then((fresh) => {
+              inner.set(PIN_KEY, JSON.stringify(fresh));
+              setPinTick((n) => n + 1);
+            })
+            .catch(() => undefined);
         }
         const opened = await secure.openDevice();
         if (!opened || !secure.isOpen()) {
@@ -199,7 +215,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         setBusy(false);
       }
     },
-    [pinRecord, secure],
+    [pinRecord, secure, inner],
   );
 
   /* Off is infinite, so the app neither locks on a timer nor on leaving — that

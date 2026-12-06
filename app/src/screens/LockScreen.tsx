@@ -7,15 +7,16 @@
    itself on the last digit, because the length is already known — four digits
    should not need a button press after them.
 
-   "Use your phone instead" sits under the pad for a reason: a forgotten PIN must
-   not be a lost ledger, and the phone's check opens the same keystore key.
+   The fingerprint key in the pad's empty corner is the way to the phone's own
+   check: a forgotten PIN must not be a lost ledger, and that check opens the same
+   keystore key.
 
    It draws with no `AppProvider` above it — the store must not mount against a
    sealed ledger — so it reads the theme and the language through providers that
    sit above the gate, and it must not call `useApp`. */
 
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { Button } from '../ui/forms';
 import { PinDots, PinPad } from '../ui/PinPad';
@@ -61,10 +62,14 @@ export function LockScreen() {
         {method === 'pin' ? (
           <>
             <PinDots filled={pin.length} total={pinLength} />
-            <PinPad value={pin} max={pinLength} disabled={busy} onChange={type} />
-            <Pressable onPress={() => void unlock()} style={s.alt} accessibilityRole="button">
-              <Text style={[s.altLabel, { color: p.accent }]}>{t('pin.useDevice')}</Text>
-            </Pressable>
+            <PinPad
+              value={pin}
+              max={pinLength}
+              disabled={busy}
+              onChange={type}
+              onAlt={() => void unlock()}
+              altLabel={t('pin.useDevice')}
+            />
           </>
         ) : (
           <Button
@@ -94,6 +99,4 @@ const s = StyleSheet.create({
   sub: { fontSize: type.body, textAlign: 'center', marginTop: 8, lineHeight: 21 },
   error: { fontSize: type.small, textAlign: 'center', marginTop: 12 },
   button: { marginTop: 20, alignSelf: 'stretch' },
-  alt: { marginTop: 18, paddingVertical: 8 },
-  altLabel: { fontSize: type.label, fontFamily: font.medium },
 });
