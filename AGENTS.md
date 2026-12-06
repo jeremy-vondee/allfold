@@ -3592,6 +3592,48 @@ paused, and a resume earlier than its pause pinned to the pause.
 - **The store writes the pause keys only when present**, so a goal that was never
   paused round-trips byte for byte, exactly as a budget does.
 
+### A shared goal: a pause belongs to a person, never to the goal
+
+Two people saving toward one goal. The model is `Goal.shared`
+(`GoalShared` in `types.ts`): a list of `GoalPerson`, plus **your own** monthly
+amount and pause day. The owner is not in the list — the owner is you, the person
+holding the device — so `people` holds only the others.
+
+- **A pause is `GoalPerson.pausedAt` for them and `shared.mePausedAt` for you.**
+  It is never `Goal.pausedAt`, which is why pausing your side cannot close the
+  goal, move the target or touch the other person's plan: it never touches the
+  goal. `goalProgress().paused` reads the person for a shared goal and the goal
+  for a personal one, so every existing screen (the Budgets row, the monthly
+  ask, the notices) follows the right one without knowing about sharing.
+  `pauseGoal`/`resumeGoal` stay for personal goals; `pauseMySide`/`resumeMySide`
+  write the person's, and **the row's own Pause button routes to your side on a
+  shared goal** — routing it to the goal would close it for both people.
+- **Each person sets their own monthly amount.** `shared.meMonthly` is yours,
+  `GoalPerson.monthly` is theirs, and `setMyMonthly` is the only writer of yours.
+  There is deliberately no mutation that sets somebody else's: one person
+  promising another's money is not a thing the app should be able to record.
+  Zero and absent both mean "not said", so the key is dropped rather than stored
+  as a figure of nothing. `committedMonthly` adds up only the people still
+  saving — a paused or departed person commits nothing, and counting them would
+  promise money nobody is putting in.
+- **Money already in stays counted.** `goalSlices` gives every person their
+  amount and share whether they are saving, paused or gone; a paused arc is drawn
+  in **the person's own colour, faded** (`sliceColour`), never in grey — grey read
+  as the empty track rather than as their money sitting still.
+- **The ring is `logic/sharedGoal.ts`, not the screen.** `arcFractions` and
+  `ringArcs` divide by `max(target, saved)`: once a goal is over-saved, arcs
+  against the target alone sum past a full turn and the last one is clipped, so
+  the ring would misreport the split. `GoalRing` (`ui/GoalRing.tsx`) only draws
+  what they return. A personal goal keeps its bar — a ring of one arc says nothing
+  a bar does not.
+- **A contribution says whose it is.** `GoalContribution.by` is a `GoalPerson.id`,
+  absent for yours, so every top-up written before sharing existed is yours and
+  loads unchanged. A shared goal's top-up list names the person.
+- **The demo ships both states**, because one seed cannot show them at once:
+  `g1` (Japan 2027) has the other person paused, `g3` (New laptop) has both sides
+  saving and is already met. Their figures are sums of the contributions, as every
+  demo goal's are — change one and the finance tests move.
+
 ### A currency card on Budgets is a filter, not just a figure
 
 The `OWED TO YOU · GBP` / `YOU OWE · GBP` cards above each invoice list are

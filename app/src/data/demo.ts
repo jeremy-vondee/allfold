@@ -541,15 +541,34 @@ export const INVOICES: Invoice[] = [
     The top-ups are the record; a goal's saved total is their sum, so there is no
     `saved` figure here to fall out of step with the contributions below. */
 export const GOALS: Goal[] = [
-  { id: 'g1', name: 'Emergency fund', emoji: '🛟', target: 6000, currency: 'GBP', due: '2027-06-01', created: '2026-06-01', note: 'Six months of essentials' },
-  { id: 'g2', name: 'Japan trip', emoji: '🗾', target: 300000, currency: 'JPY', due: '2027-03-01', created: '2026-08-01' },
-  { id: 'g3', name: 'New laptop', emoji: '💻', target: 1800, currency: 'GBP', due: '2026-12-15', created: '2026-09-01' },
+  // g1 is the shared one: two people, each with their own monthly amount, and
+  // the other person paused — so a fresh install shows the whole feature without
+  // anyone having to set it up. The pause is on the *person*, never on the goal.
+  {
+    id: 'g1', name: 'Japan 2027', emoji: '🗾', target: 6000, currency: 'GBP',
+    due: '2027-06-01', created: '2026-06-01', note: 'Two of us, one trip',
+    shared: {
+      meMonthly: 180,
+      people: [{ id: 'p-ada', name: 'Ada', monthly: 150, pausedAt: '2026-11-25' }],
+    },
+  },
+  { id: 'g2', name: 'Kyoto in spring', emoji: '🌸', target: 300000, currency: 'JPY', due: '2027-03-01', created: '2026-08-01' },
+  // g3 is the other shared one, and both sides are still saving — the state g1
+  // cannot show. It is also already met, so the ring is full and split in two.
+  {
+    id: 'g3', name: 'New laptop', emoji: '💻', target: 1800, currency: 'GBP',
+    due: '2026-12-15', created: '2026-09-01',
+    shared: {
+      meMonthly: 200,
+      people: [{ id: 'p-priya', name: 'Priya', monthly: 100 }],
+    },
+  },
   { id: 'g4', name: 'Wedding', emoji: '💍', target: 8000, currency: 'USD', due: '2026-10-01', created: '2026-01-15', note: 'Venue deposit first' },
 ];
 
 /** The top-ups behind the demo goals. The goal totals above are their sums: g1 is
-    funded every month through the current one, g2 skipped October, g3 is met, and
-    g4 has only the first of its instalments in. */
+    funded every month through the current one, g2 skipped October, g3 is met by
+    two people together, and g4 has only the first of its instalments in. */
 export const GOAL_CONTRIBUTIONS: GoalContribution[] = [
   { id: 'gc1', goalId: 'g1', amount: 400, date: '2026-06-05' },
   { id: 'gc2', goalId: 'g1', amount: 400, date: '2026-07-05' },
@@ -557,10 +576,18 @@ export const GOAL_CONTRIBUTIONS: GoalContribution[] = [
   { id: 'gc4', goalId: 'g1', amount: 400, date: '2026-09-05' },
   { id: 'gc5', goalId: 'g1', amount: 400, date: '2026-10-05' },
   { id: 'gc6', goalId: 'g1', amount: 400, date: '2026-11-05' },
+  // Ada's side of g1: she saved through October, then paused on the 25th.
+  { id: 'gc1a', goalId: 'g1', amount: 375, date: '2026-07-05', by: 'p-ada' },
+  { id: 'gc2a', goalId: 'g1', amount: 375, date: '2026-08-05', by: 'p-ada' },
+  { id: 'gc3a', goalId: 'g1', amount: 375, date: '2026-09-05', by: 'p-ada' },
+  { id: 'gc4a', goalId: 'g1', amount: 375, date: '2026-10-05', by: 'p-ada' },
   { id: 'gc7', goalId: 'g2', amount: 40000, date: '2026-08-20' },
   { id: 'gc8', goalId: 'g2', amount: 40000, date: '2026-09-20' },
-  { id: 'gc9', goalId: 'g3', amount: 900, date: '2026-09-10' },
-  { id: 'gc10', goalId: 'g3', amount: 900, date: '2026-11-02' },
+  { id: 'gc9', goalId: 'g3', amount: 600, date: '2026-09-10' },
+  { id: 'gc10', goalId: 'g3', amount: 600, date: '2026-11-02' },
+  // Priya's half of g3: still saving, so the ring shows both people live.
+  { id: 'gc9p', goalId: 'g3', amount: 300, date: '2026-09-10', by: 'p-priya' },
+  { id: 'gc10p', goalId: 'g3', amount: 300, date: '2026-11-02', by: 'p-priya' },
   { id: 'gc11', goalId: 'g4', amount: 1200, date: '2026-02-01' },
 ];
 

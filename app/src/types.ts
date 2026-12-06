@@ -440,6 +440,41 @@ export interface Goal {
   pausedAt?: string;
   /** Every pause it has had, oldest first. The last one is open while paused. */
   pauses?: Pause[];
+  /** Present once a second person is saving toward it. Absent on a personal
+      goal, which is every goal that has never been shared. */
+  shared?: GoalShared;
+}
+
+/** A second person on a shared goal. The owner is not stored — the owner is you,
+    the person holding the device — so this list holds only the others, in the
+    order they joined.
+
+    **A pause belongs to a person, never to the goal.** One person stopping must
+    not close the goal, move the target or touch the other person's plan, so the
+    flag sits here rather than on `Goal`. That single choice is what makes "she
+    paused and I carried on" true by construction. */
+export interface GoalPerson {
+  id: string;
+  name: string;
+  /** What they mean to put in each month, in the goal's currency. Theirs to set;
+      absent or zero means they have not said. */
+  monthly?: number;
+  /** The day they paused their side, absent while they are saving. Their money
+      stays counted while they are paused. */
+  pausedAt?: string;
+  /** The day they left, absent while they are still in. Leaving is not pausing:
+      a pause is reversible, and a leaver's money stays counted either way. */
+  leftAt?: string;
+}
+
+export interface GoalShared {
+  people: GoalPerson[];
+  /** Your own monthly amount. Kept apart from `people[].monthly` because it is
+      yours to set and nobody else's to move. */
+  meMonthly?: number;
+  /** The day *your* side was paused. A shared goal is never paused as a whole,
+      so the goal's own `pausedAt` stays empty once it is shared. */
+  mePausedAt?: string;
 }
 
 /** One amount put towards a goal, on a day. The record of what was added, and
@@ -452,6 +487,9 @@ export interface GoalContribution {
   amount: number;
   /** ISO date the money was added. */
   date: string;
+  /** Who added it: a `GoalPerson.id` on a shared goal, absent for you. Absent on
+      every contribution written before sharing existed, which are all yours. */
+  by?: string;
 }
 
 /** A recurring payment, either upcoming or a template for one. */

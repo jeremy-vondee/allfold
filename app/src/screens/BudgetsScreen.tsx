@@ -22,6 +22,7 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { categoryById, categoryName, daysUntil, goalContributionsOf, goalsOf, invoicesOwed, invoicesPayable, invoicesSettled, invoicesSettledIn, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
 import { describeGoalDue, goalsWithProgress } from '../logic/goals';
+import { peopleLine } from '../logic/sharedGoal';
 import { prettyDay } from '../logic/budgetPause';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
@@ -279,9 +280,17 @@ export function BudgetsScreen() {
                       <Text style={[s.title, { color: gp.paused ? p.text2 : p.text }]}>{gp.goal.name}</Text>
                       <MaybeHidden>
                         <Text style={[s.sub, { color: p.text2 }]}>
-                          {gp.paused
-                            ? describeGoalDue(gp)
-                            : `${describeGoalDue(gp)} · ${gp.reached ? 'reached' : gp.monthsLeft > 0 ? `${figure(gp.minPerMonth, gp.goal.currency, ROW_ROOM)}/mo` : 'past due'}`}
+                          {[
+                            peopleLine(gp.goal),
+                            describeGoalDue(gp),
+                            gp.paused || gp.reached
+                              ? null
+                              : gp.monthsLeft > 0
+                                  ? `${figure(gp.minPerMonth, gp.goal.currency, ROW_ROOM)}/mo`
+                                  : 'past due',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </Text>
                       </MaybeHidden>
                     </View>
@@ -302,13 +311,31 @@ export function BudgetsScreen() {
                   />
                 </Pressable>
                 <View style={[s.pauseRow, { borderTopColor: p.separator }]}>
+                  {/* A shared goal's pause is per person, so this row pauses
+                      *your side* — pausing the goal itself is not a thing a
+                      shared goal has, and doing it here would close the goal
+                      for the other person too. */}
                   <Pressable
-                    onPress={() => (gp.paused ? app.resumeGoal(gp.goal.id) : app.pauseGoal(gp.goal.id))}
+                    onPress={() =>
+                      gp.goal.shared
+                        ? gp.paused
+                          ? app.resumeMySide(gp.goal.id)
+                          : app.pauseMySide(gp.goal.id)
+                        : gp.paused
+                          ? app.resumeGoal(gp.goal.id)
+                          : app.pauseGoal(gp.goal.id)
+                    }
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel={`${gp.paused ? 'Resume' : 'Pause'} the ${gp.goal.name} goal`}
+                    accessibilityLabel={
+                      gp.goal.shared
+                        ? `${gp.paused ? 'Resume' : 'Pause'} your side of the ${gp.goal.name} goal`
+                        : `${gp.paused ? 'Resume' : 'Pause'} the ${gp.goal.name} goal`
+                    }
                   >
-                    <Text style={[s.pauseAction, { color: p.accent }]}>{gp.paused ? 'Resume' : 'Pause'}</Text>
+                    <Text style={[s.pauseAction, { color: p.accent }]}>
+                      {gp.goal.shared ? (gp.paused ? 'Resume my side' : 'Pause my side') : gp.paused ? 'Resume' : 'Pause'}
+                    </Text>
                   </Pressable>
                   {(gp.goal.pauses?.length ?? 0) > 0 ? (
                     <Pressable
