@@ -941,7 +941,7 @@ export function TransferEditor({
               </>
             ) : (
               <>
-                From the live rate: 1 {fromAccount?.currency} = {fx.toFixed(4)}{' '}
+                At the market rate: 1 {fromAccount?.currency} = {fx.toFixed(4)}{' '}
                 {toAccount?.currency} ({app.ratesAge}). Edit it if your bank delivered
                 something different.
               </>

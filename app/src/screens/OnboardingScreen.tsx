@@ -219,7 +219,7 @@ export function OnboardingScreen() {
             ) : null}
 
             <Text style={[s.foot, { color: p.text3 }]}>
-              Nothing is uploaded. Rates are a reference feed, updated hourly.
+              Nothing is uploaded. Rates are market rates, refreshed every few minutes.
             </Text>
           </>
         ) : null}

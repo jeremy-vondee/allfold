@@ -679,12 +679,12 @@ function TransferForm({
           placeholder="0.00"
           money={fromAccount?.currency ?? app.primaryCurrency}
         />
-        {/* The live conversion, right where the eye is when typing. */}
+        {/* The conversion, right where the eye is when typing. */}
         {crossCurrency && fromAccount && toAccount && Number.isFinite(parsedFrom) && parsedFrom > 0 && Number.isFinite(parsedTo) ? (
           <Text style={[s.conv, { color: p.text2 }]}>
             {parsedFrom} {fromAccount.currency} ≈ {arrives} {toAccount.currency}{' '}
             <Text style={{ color: arrivesTouched ? p.text3 : p.accent }}>
-              {arrivesTouched ? '· your rate' : '· live rate'}
+              {arrivesTouched ? '· your rate' : '· market rate'}
             </Text>
           </Text>
         ) : null}
@@ -701,7 +701,7 @@ function TransferForm({
           <Text style={[s.sub, { color: p.text2, marginTop: 6 }]}>
             {arrivesTouched
               ? `Your figure, kept as entered. 1 ${fromAccount?.currency} = ${fx.toFixed(4)} ${toAccount?.currency} at the market rate.`
-              : `From the live rate: 1 ${fromAccount?.currency} = ${fx.toFixed(4)} ${toAccount?.currency} (${app.ratesAge}). Edit it if your bank delivered something different.`}
+              : `At the market rate: 1 ${fromAccount?.currency} = ${fx.toFixed(4)} ${toAccount?.currency} (${app.ratesAge}). Edit it if your bank delivered something different.`}
           </Text>
         </Field>
       ) : null}

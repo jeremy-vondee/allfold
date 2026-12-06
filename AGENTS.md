@@ -224,7 +224,7 @@ Run everything from `app/` unless stated otherwise.
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | 962 tests, no network. `node --test "tests/*.test.mjs"` also works. |
+| `npm test` | 1521 tests, no network. `node --test "tests/*.test.mjs"` also works. |
 | `npm run typecheck` | `tsc --noEmit`. No output means clean. Add `--noUnusedLocals --noUnusedParameters` to catch dead imports, locals and parameters (the project holds at zero). |
 | `npm run web` | Expo dev server (hot reload) on port 8081. |
 | `npm run build:web` | `expo export --platform web` → writes `app/dist/`. |
@@ -392,7 +392,7 @@ cold start instant instead of waiting on the network for an update.
 | `app/src/state/` | `AppState.tsx` (the one store) and `nav.tsx` (tab + pushed routes). |
 | `app/src/data/` | `demo.ts` (two seeds: `demoData()` and `stressDemo()`), `currencies.ts`, generated `currencyMeta.ts`, `icons.ts`, `categorySuggestions.ts`, `walletTemplates.ts`. |
 | `app/public/` | Files copied verbatim into the web build root: `index.html` (the Expo template plus the service-worker registration and the periodic-sync request), `manifest.json` (PWA), `sw.js` (offline cache + the background rates refresh), and stable icon URLs. |
-| `app/tests/` | 755 tests across 30 files, `node --test`, no network. |
+| `app/tests/` | 1521 tests across 86 files, `node --test`, no network. |
 | `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step, no dependencies. |
 | `design/logo/` | Logo source (`make_logo.py`) and generated SVG marks. |
 
@@ -1316,12 +1316,28 @@ These have all bitten. Each cost real debugging time.
   exact or converted totals drift in the last digits.
 - **A rate that fails to refresh keeps its old timestamp** and is labelled stale.
   Do not present a stale rate as live.
-- **The rate TTL must match the feed's publish interval.** `RATES_TTL_MS` is one
-  hour, because the feed (`api.exchangerate.fun`) publishes about hourly. The TTL
-  exists to notice a *missed* publish, so it wants to be a little longer than the
-  interval — not so short that a current rate is flagged stale (the old daily feed
-  with a one-hour TTL did exactly that and the app looked broken), and not so long
-  that a missed publish goes unnoticed. There is a regression test.
+- **There are two rate numbers, and they answer two questions.** `RATES_TTL_MS`
+  (5 min) is the **poll interval** — how often the app asks. `RATES_WARN_MS`
+  (90 min) is the **amber threshold** — when an age is worth flagging. They were
+  one value while the feed published hourly; with an intraday feed they diverge,
+  and conflating them paints the rate line amber every weekend. The reason is in
+  the feed's shape: the reference half of the table is republished hourly and FX
+  is shut at the weekend, so the newest print there is can legitimately be 59
+  minutes old. Warning at that point is a false alarm about a market that has
+  simply closed. Both are pinned by regression tests.
+- **A stale tick must never override a fresher value.** Yahoo keeps answering
+  with its last tick when the market is shut. Measured on a Sunday: the reference
+  feed had republished at 20:00 while Yahoo's newest tick was 23:58 on Friday, so
+  laying the intraday figures over the reference replaced fresh values with
+  two-day-old ones **and** stamped the table two days old. `mergeIntraday`
+  (`worker/src/merge.js`) now skips a tick older than the reference publish. The
+  same rule protects a frozen Yahoo mid-week: the reference value stands.
+- **A poll that changes no figure must change no state.** The rates timer re-runs
+  every `RATES_TTL_MS`, and on a closed market every fetch returns the same
+  table. `sameRates` (`logic/rates.ts`) compares the table and the store keeps
+  the previous object when nothing moved, so a poll does not re-render every
+  screen for figures that had not changed — the same rule the quotes poll
+  follows (`sameQuotes`).
 - **Rates refresh on a schedule, not only on launch.** A timer in `AppState`
   re-fetches every `RATES_TTL_MS`, skipping a tick whose cached rate is still
   fresh, and also refreshes on returning to the foreground (a phone asleep for
@@ -3172,21 +3188,31 @@ A few facts from that section are still true of the app and are kept here:
 
 # Open items
 
-### FX wording pass — DEFERRED (Jeremy, 2026-11-06)
+### FX wording — done (2026-12-06)
 
-The transfer forms currently say "From the live rate: …" (`AddSheet.tsx`
-`TransferForm` and `Editors.tsx` `TransferEditor`), which breaks the
-never-say-live rule. **Do not fix these piecemeal** — Jeremy asked for the wording
-to change when the live feed and live stock feeds are implemented, so the phrasing
-lands in one pass across FX and quotes together.
+The transfer forms said "From the live rate: …" and the conversion chip said
+"· live rate"; both broke the never-say-live rule. The pass is done across FX and
+quotes together, as asked:
 
-### FX is not real-time, and cannot be from the browser alone
+- the rate line is **"Market exchange rates ({age})"** (`rate.fresh`);
+- Settings' rate row is **"Exchange rates"** / "Market rates, refreshed every few
+  minutes" (`settings.referenceRate` / `…Sub`) — it said "a daily reference feed,
+  not a live trading rate", which was wrong twice over;
+- a transfer's own rate reads **"At the market rate: 1 GBP = …"** and the chip
+  **"· market rate"**;
+- the onboarding line is "Rates are market rates, refreshed every few minutes".
 
-Measured, repeatedly:
+Quotes keep `DELAY_NOTE` ("Free feeds are delayed, not tick-by-tick") — that is
+still true and still the only caveat they carry.
 
-- `api.exchangerate.fun` (the current feed) — CORS `*`, and **about hourly**: one
-  update per hour, timestamped at the top of the hour. It is a reference rate, not
-  intraday.
+### FX is intraday, through the app's own proxy
+
+Measured, repeatedly — the list stays because it is what ruled the alternatives
+out, not because it is still the state:
+
+- `api.exchangerate.fun` — CORS `*`, and **about hourly**: one update per hour,
+  timestamped at the top of the hour. A reference rate, not intraday. It is now
+  one of the two sources *inside* the proxy, not the app's feed.
 - `open.er-api.com` (the previous feed) — CORS `*`, but **daily**: one update per
   day, ~20h old in practice.
 - `fawazahmed` on jsdelivr — CORS `*`, also **daily** (a `date` field, no time).
@@ -3196,11 +3222,14 @@ Measured, repeatedly:
 - Public CORS proxies (allorigins, corsproxy.io, codetabs) were tried: 403, 502 and
   timeouts. Not dependable.
 
-So genuine intraday FX needs a server-side proxy we control. Options, in order of
-preference: a Cloudflare Worker (free tier) proxying Yahoo; a Vercel/Netlify
-function; or a paid keyed provider. Until then the UI must say "reference rates,
-updated hourly" — **never** "live". Jeremy expected real-time and was told it
-was live; that expectation is the bug to avoid repeating.
+So intraday FX needs a server-side proxy we control, and the app has one:
+`worker/` deploys `allfold-fx-proxy`, and `RATES_ENDPOINT` points at it. It merges
+Yahoo's minute figures over the hourly reference table (so the 23 currencies
+Yahoo lacks keep a value) and answers the shape `parseRatesResponse` already
+reads. The rate line says **"Market exchange rates ({age})"** — the age is the
+print's own age, and the app never claims "live": on a closed market the newest
+print is hours old and the line says so. Jeremy expected real-time once and was
+told it was live; that expectation is the bug to avoid repeating.
 
 ### Google sign-in — built, and blocked on a deploy
 
@@ -3218,35 +3247,51 @@ works:**
   `GOOGLE_CLIENT_SECRET` from the Worker's secrets. `workerTokenUrl()` derives the
   address from the redirect URI, so the two can never point at different hosts;
   a build with a custom-scheme redirect keeps the direct exchange.
-- **The deployed worker is stale.** `GET /oauth` on
-  `allfold-yahoo-quotes.solomonodonkor79.workers.dev` answers the worker's usage
-  JSON, not the bounce page, so on a phone Google's answer lands on JSON and the
-  app never hears it. The route exists in the repo; it has never been deployed
-  (`~/.config/.wrangler` holds no credentials, so `wrangler login` was never
-  completed here).
+- **The worker is deployed now (2026-12-06).** `GET /oauth` answers the HTML
+  bounce page and `POST /token` exists — both were verified against the live
+  worker. What it does **not** have is its two secrets: `POST /token` still
+  answers **501 "Sign-in is not configured on this server."** until
+  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. The id is in
+  `app/app.json` (`extra.googleClientId`); **the secret is not in this workspace**
+  — it is in Google Cloud Console → Credentials, and only the owner can read it.
+  `npx wrangler secret put GOOGLE_CLIENT_SECRET` from
+  `app/workers/yahoo-quotes/` is the whole remaining step.
 
-So sign-in is finished on the app side and **unusable until the worker is
-deployed with its two secrets**. Do not describe sign-in as working until
-`POST /token` answers 200 for a real code.
+So sign-in is finished on the app side and **unusable until the worker holds its
+secret**. Do not describe sign-in as working until `POST /token` answers 200 for
+a real code. Probing it is one command:
+`curl -s -X POST https://allfold-yahoo-quotes.solomonodonkor79.workers.dev/token -H 'content-type: application/json' -d '{"code":"x","codeVerifier":"x","redirectUri":"y"}'`
+— 501 means the secrets are missing, 400 "No PKCE verifier." means it is
+configured.
 
-### The FX proxy (`worker/`) — written, not deployed
+### The FX proxy (`worker/`) — deployed
 
-`worker/fx.js` is a Cloudflare Worker that answers the same shape as the current
-FX feed (`{ base: 'USD', rates: { GBP: 0.79 } }`, units per USD) from Yahoo's
-chart endpoint, which is the only source found that updates **intraday** and
-which a browser cannot read because it sends no CORS header. One module, no
-dependencies; `worker/package.json` marks the folder ESM so Node can import it in
-tests. `app/tests/fxWorker.test.mjs` pins the arithmetic — the two quote legs
-(`GBPUSD=X` is USD per GBP, so it is inverted; `USDNGN=X` is already NGN per USD,
-so it is used as it stands) and the rule that a currency with no quote is left
-out rather than guessed.
+`worker/` is a Cloudflare Worker, **`allfold-fx-proxy`**, live at
+`https://allfold-fx-proxy.solomonodonkor79.workers.dev`. It answers the shape the
+app's parser reads (`{ base: 'USD', timestamp, rates }`, units per USD) from
+Yahoo's spark endpoint — the only source found that updates **intraday** and
+which a browser cannot read because it sends no CORS header — and lays those
+figures over the hourly reference feed so a currency Yahoo lacks keeps a value.
+One module, no dependencies; `worker/package.json` marks the folder ESM so Node
+can import it in tests.
 
-**Deploying needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the
-workspace secrets; neither was present when this was written**, so nothing is
-deployed and `logic/rates.ts` still points at the hourly feed. When they exist:
-`PUT /accounts/{id}/workers/scripts/allfold-fx` with the module, then point
-`RATES_URL` at `https://allfold-fx.{subdomain}.workers.dev`, keeping the current
-feed as the fallback. Do not describe rates as live until the Worker answers.
+- **`/latest?base=USD` is the only route the app uses**; `/health` is the
+  liveness check and anything else is a 404. The base is fixed to USD, and a
+  request for another base is a 400 rather than a silently different table.
+- **It never answers 200 with a half-read table.** Both sources unreadable is a
+  502, which the app already handles by keeping its cached rate and labelling it
+  stale.
+- **The cache is the freshness ceiling.** The edge holds a table for 60 seconds,
+  so N devices cost one upstream rebuild a minute.
+- **Deploy:** `cd worker && npx wrangler deploy`. In this workspace the Cloudflare
+  token arrives as a secret; note it was found under the key
+  `CLOUDFLARE_ACCOUNT_ID` (holding a token that starts `cfut_`), so the real
+  account id has to be read back from `GET /accounts` and passed explicitly:
+  `CLOUDFLARE_API_TOKEN="$CLOUDFLARE_ACCOUNT_ID" CLOUDFLARE_ACCOUNT_ID=<id> npx wrangler deploy`.
+  Check `env | grep -i cloudflare` before assuming a name.
+- **`app/tests/fxWorker.test.mjs` pins the app-side arithmetic** and
+  `worker/test/merge.test.mjs` the merge, including the rule that a stale tick
+  never overrides a fresher value.
 
 ### Fixed bugs (keep the fixes)
 
