@@ -2969,7 +2969,7 @@ the wallet hero, its donut and its account rows all read.
 
 ### "Estimated total" is a converted estimate, not a balance
 
-The Wallets "Combined view → Estimated total" row shows `netWorth()`, which is
+The Wallets card's "Estimated total" row shows `netWorth()`, which is
 **every account's worth, each converted into the display currency** — every
 account, including the ones in investment wallets, because `netWorth` sums each
 account's cash (converted) plus its holdings over all accounts, and an investment

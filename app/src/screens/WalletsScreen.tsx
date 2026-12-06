@@ -207,14 +207,10 @@ export function WalletsScreen() {
         <TrySampleCard onOpenImport={() => nav.push({ name: 'import', id: '' })} />
       ) : null}
 
+      {/* No heading and no paragraph over this card: the rows name themselves
+          ("Estimated total", then one per currency), and the sentence that used
+          to sit here explained arithmetic the figures already show. */}
       <Card>
-        <View style={s.combinedHead}>
-          <Text style={[s.combinedTitle, { color: p.text }]}>{t('w.combined')}</Text>
-        </View>
-        <Text style={[s.combinedNote, { color: p.text2 }]}>
-          {t('w.combinedNote')}
-        </Text>
-
         <Row
           title={t('w.estimated')}
           subtitle={`${t('w.converted')} · ${app.ratesAge}`}
@@ -398,9 +394,6 @@ export function AmountText({
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
-  combinedHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  combinedTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
-  combinedNote: { fontSize: type.label, marginTop: 4, marginBottom: 4 },
   demoBanner: {
     borderRadius: metric.radiusSm,
     borderWidth: 1,
