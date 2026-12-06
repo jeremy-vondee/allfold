@@ -9,7 +9,7 @@
    sealed ledger — so it reads the theme and the language through providers that
    sit above the gate, and it must not call `useApp`. */
 
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { Button } from '../ui/forms';
 import { Text } from '../ui/Text';
@@ -26,7 +26,12 @@ export function LockScreen() {
   return (
     <View style={[s.page, { backgroundColor: p.bg }]}>
       <View style={[s.card, { backgroundColor: p.surface, borderColor: p.border }]}>
-        <Text style={[s.mark, { color: p.accent }]}>✦</Text>
+        <Image
+          source={require('../../assets/icon.png')}
+          style={s.logo}
+          resizeMode="contain"
+          accessibilityLabel="Allfold"
+        />
         <Text style={[s.title, { color: p.text }]}>{t('l.locked')}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>{t('l.lockedSub')}</Text>
         {unlockError ? (
@@ -55,7 +60,7 @@ const s = StyleSheet.create({
     padding: 22,
     alignItems: 'center',
   },
-  mark: { fontSize: 28, marginBottom: 10 },
+  logo: { width: 64, height: 64, borderRadius: 15, marginBottom: 14 },
   title: { fontFamily: font.bold, fontSize: type.title, textAlign: 'center' },
   sub: { fontSize: type.body, textAlign: 'center', marginTop: 8, lineHeight: 21 },
   error: { fontSize: type.small, textAlign: 'center', marginTop: 12 },

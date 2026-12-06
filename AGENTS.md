@@ -72,10 +72,13 @@ says "today".
 - **Notifications:** the app notifies on a budget turning **amber**, again when it
   turns **red**, and for **upcoming planned payments**. The user sets the lead
   time per notification (e.g. a day before, an hour before, 30 minutes before).
-- **Auto-lock:** user-selectable (Immediately / 30s / 1 min / 5 min / 15 min /
-  Never). Default 1 min + lock on background.
-- **Wipe after failed attempts:** build the setting, default OFF.
-- **Unlock:** biometric/passkey first, PIN fallback.
+- **Auto-lock: OFF by default.** The user turns it on (Off / Immediately /
+  30 sec / 1 min / 5 min / 15 min); it is their decision to make, because turning
+  it on is what makes the app ask for their fingerprint, face or device PIN.
+- **Unlock:** the **device's** credential — fingerprint, face, or the device PIN.
+  The app never invents one of its own.
+- **Wipe after failed attempts:** dropped with the passphrase. There is no
+  guessing to count when the OS holds the key.
 - **Flip to hide:** yes. Motion sensors, foreground only.
 - **Themes:** light / dark / **system**, following the **system preference by
   default**. Light and dark remain one tap away in Settings and the choice sticks.
@@ -3631,6 +3634,26 @@ screen reader reads the placeholder, which is an example value and not a name.
   writes a valid, empty, `seeded: false` ledger (never a bare `null`, which would
   reseed the sample). Wipe-after-failed-attempts went with the passphrase: there
   is no guessing to count when the OS holds the key.
+- **The lock is opt-in, and its key is named once.** `AUTO_LOCK_KEY` in
+  `logic/autoLock.ts` is the only place the storage key is written down; the
+  settings read it and `Security.tsx` arms its timer from it. They were two
+  literals once, both `allfold.autoLock`, and moving one to `.v2` left the other
+  reading a key nothing wrote — so the lock **silently stopped arming** while the
+  picker showed "30 sec". The `.v2` exists because the old value was the old
+  default (1 min) that nobody chose: it is dropped on load, not migrated, so
+  every install starts **Off**.
+- **`unlock()` must not go `ready` unless the key is actually in hand.** It asks
+  `openDevice()` and then `isOpen()`; a keystore that lost the key is a failure
+  to report, never a reason to build the app — `loadData` reads an unreadable
+  ledger as a first run and would write the sample over it.
+- **`lock()` zeroes the key, so a queued write must hold a copy.** `set` captures
+  `dataKey.slice()`; capturing the buffer itself meant a write still in the queue
+  when the idle timer fired sealed its value under zeroes — ciphertext nothing
+  can open, written over a good one.
+- **The lock screen wears the mark, not a star.** `assets/icon.png`, 64px, the
+  same file onboarding uses. The `Opening` beat draws it too (dimmed, no text):
+  a blank frame is indistinguishable from a crash, and this is the one moment
+  the app has nothing else to show.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
   make the app install to a home screen and open offline from the last good
   bundle. There is no native build yet.

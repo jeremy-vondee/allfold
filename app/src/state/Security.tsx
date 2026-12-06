@@ -20,7 +20,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 
-import { lockAfterMs } from '../logic/autoLock';
+import { AUTO_LOCK_KEY, lockAfterMs } from '../logic/autoLock';
+import { logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import { secureStore, type SecureStore } from '../logic/secureStore';
 import { defaultStore } from '../logic/storageRuntime';
 import { deviceKeyVault } from '../logic/deviceKeyRuntime';
@@ -33,7 +34,7 @@ const SEALED = ['allfold.data.v1'];
 
 /** The auto-lock choice, read straight from storage: this provider sits above
     `AppProvider` and cannot read its settings. */
-const AUTO_LOCK_KEY = 'allfold.autoLock';
+
 
 export type GateStatus = 'opening' | 'locked' | 'ready';
 
@@ -130,20 +131,34 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         setUnlockError('Not unlocked. Try again when you are ready.');
         return;
       }
-      await secure.openDevice();
+      const opened = await secure.openDevice();
+      // `loadData` reads an unreadable ledger as a first run and writes the
+      // sample over it, so the app may only be built when the key is actually
+      // in hand. A `false` here is a keystore that lost the key, which is a
+      // failure to report, never a reason to open on demo data.
+      if (!opened || !secure.isOpen()) {
+        logDiagnostic('security', `unlock: the device key could not be opened (opened=${String(opened)})`);
+        setUnlockError('Your data could not be opened on this device.');
+        return;
+      }
       setStatus('ready');
     } catch (e) {
+      logDiagnostic('security', `unlock failed: ${technicalDetail(e)}`);
       setUnlockError(e instanceof Error ? e.message : 'Your data could not be opened.');
     } finally {
       setBusy(false);
     }
   }, [secure]);
 
+  /* Off is infinite, so the app neither locks on a timer nor on leaving — that
+     is the default, and the user opts in by choosing a period. */
+  const armed = () => Number.isFinite(lockAfterMs(inner.get(AUTO_LOCK_KEY) ?? ''));
+
   const arm = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
-    const ms = lockAfterMs(inner.get(AUTO_LOCK_KEY) ?? '1 min');
+    const ms = lockAfterMs(inner.get(AUTO_LOCK_KEY) ?? '');
     // `Immediately` is 0 and means "on leaving the app"; a zero timer would lock
-    // mid-sentence. `Never` is infinite, and setTimeout would overflow.
+    // mid-sentence. Off is infinite, and setTimeout would overflow.
     if (!Number.isFinite(ms) || ms <= 0) return;
     idleTimer.current = setTimeout(lock, ms);
   }, [inner, lock]);
@@ -160,6 +175,9 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     arm();
     const sub = RNAppState.addEventListener('change', (next) => {
       if (next === 'background' || next === 'inactive') {
+        // Only when the user has asked for a lock at all: with auto-lock off,
+        // putting the phone down must not lock the app.
+        if (!armed()) return;
         secure.flush().then(lock, lock);
       } else if (next === 'active') {
         arm();

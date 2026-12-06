@@ -104,6 +104,10 @@ export interface SecureStore {
   /** Drop the key and the decrypted cache. The stored values stay sealed, and
       `openDevice` opens them again — that is what the lock screen does. */
   lock(): void;
+  /** Whether the key is in hand, so a sealed ledger is readable right now. The
+      gate must not build the app until this is true: `loadData` reads an
+      unreadable ledger as a first run and writes the sample over it. */
+  isOpen(): boolean;
   /** Resolve when every queued write has landed. A test awaits this; the app
       calls it when it goes to the background. */
   flush(): Promise<void>;
@@ -170,7 +174,10 @@ export function secureStore(
         throw new Error('The data key is not open, so the value cannot be encrypted.');
       }
       plain.set(key, value);
-      const key_ = dataKey;
+      // A copy, not the buffer itself: `lock()` zeroes the key, and a write still
+      // queued at that moment would otherwise seal the value under zeroes —
+      // ciphertext nothing can open, written over a good one.
+      const key_ = dataKey.slice();
       const run = queue.then(async () => {
         inner.set(key, await sealValue(key_, value));
       });
@@ -270,6 +277,8 @@ export function secureStore(
       await this.sealPlaintext(key);
       dataKey = key;
     },
+
+    isOpen: () => dataKey !== null,
 
     lock() {
       // Zero the bytes before dropping the reference: nulling alone leaves the

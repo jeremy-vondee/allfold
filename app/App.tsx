@@ -11,7 +11,7 @@
    on screen and usable. */
 
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Image, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -93,7 +93,15 @@ export default function App() {
     than showing an empty app that reads as "my records are gone". */
 function Opening({ error }: { error: string | null }) {
   const { palette: p } = useTheme();
-  if (!error) return <View style={{ flex: 1, backgroundColor: p.bg }} />;
+  // The mark rather than an empty page: a blank frame is indistinguishable from
+  // a crash, and this beat is the one place the app has nothing else to show.
+  if (!error) {
+    return (
+      <View style={{ flex: 1, backgroundColor: p.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <Image source={require('./assets/icon.png')} style={{ width: 56, height: 56, borderRadius: 13, opacity: 0.5 }} accessibilityLabel="Allfold" />
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1, backgroundColor: p.bg, alignItems: 'center', justifyContent: 'center', padding: 28 }}>
       <Text style={{ color: p.neg, fontFamily: 'Satoshi_500Medium', fontSize: 15, textAlign: 'center', lineHeight: 22 }}>
