@@ -39,8 +39,6 @@ export function PinScreen() {
   const t = useT();
 
   const existing = readPinRecord(app.settings.pin);
-  const here = nav.route;
-  const turningOff = here?.name === 'pin' && here.id === 'off';
   const say = (problem: PinProblem) =>
     problem === 'short'
       ? t('pin.tooShort', { min: PIN_MIN })
@@ -134,9 +132,6 @@ export function PinScreen() {
           {heading}
         </Text>
         <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
-        {turningOff && !existing ? (
-          <Text style={[s.sub, { color: p.text2 }]}>{t('pin.needForOff')}</Text>
-        ) : null}
         <PinDots filled={value.length} total={step === 'confirm' ? chosen.length : PIN_MAX} />
         {error ? (
           <Text style={[s.error, { color: p.neg }]} accessibilityRole="alert">

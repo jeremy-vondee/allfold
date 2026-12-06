@@ -92,16 +92,25 @@ test('settings offers a PIN row and one biometrics switch, and no picker', () =>
   assert.doesNotMatch(settings, /security\.unlockEither/);
 });
 
-test('turning biometrics off with no PIN makes the PIN first', () => {
-  // Otherwise the switch would leave nothing to open the app with.
+test('biometrics can be turned off with no PIN, and then the app does not lock', () => {
+  // The owner's model: a lock is optional. Turning biometrics off with no PIN is
+  // a choice, not an error — the app simply stops locking. It must not push the
+  // user into setting a PIN they did not ask for, and it must say what happened.
   const settings = source('src/screens/SettingsScreen.tsx');
-  assert.match(settings, /if \(!on && !app\.pinSet\)/);
-  assert.match(settings, /name: 'pin', id: 'off'/);
-  // And the rule holds in the store, not only in the switch that asked: any
-  // caller writing a doorless state is refused.
-  const state = source('src/state/AppState.tsx');
-  assert.match(state, /doorsAfter\(patch/);
-  assert.match(state, /if \(!locksWith\(doors\)\)/);
+  assert.doesNotMatch(settings, /name: 'pin', id: 'off'/);
+  assert.match(settings, /app\.setSetting\('unlock', on \? 'biometric' : 'pin'\)/);
+  assert.match(settings, /if \(!on && !app\.pinSet\) app\.showToast\(t\('security\.noLock'\)\)/);
+  // And `lock()` refuses when no door is open, so nothing is drawn over an app
+  // that could not be opened again.
+  const security = source('src/state/Security.tsx');
+  assert.match(security, /if \(!canLock\(\)\) return;/);
+});
+
+test('the Settings PIN row names the PIN the user has', () => {
+  // "Four to six digits" describes the range a new PIN may use; beside a 4-digit
+  // PIN it reads as though the app wants six.
+  const settings = source('src/screens/SettingsScreen.tsx');
+  assert.match(settings, /t\('security\.pinLen', \{ n: readPinRecord\(app\.settings\.pin\)\?\.length \?\? 0 \}\)/);
 });
 
 test('with biometrics on, the lock screen draws nothing at all', () => {
@@ -112,6 +121,9 @@ test('with biometrics on, the lock screen draws nothing at all', () => {
   // Raised on appearing and on returning — never while the app is in the
   // background, where the dialog flashed across the phone's home screen.
   assert.match(lock, /AppState\.currentState !== 'active'/);
+  // Asked after the window has settled: on the same tick as `active`, Android
+  // dropped the dialog and the screen sat blank until it was tapped.
+  assert.match(lock, /setTimeout\(\(\) => void unlock\(\), 350\)/);
   assert.match(lock, /\}, \[biometrics, unlock\]\);/);
   // The pad is the *other* door: with biometrics off, and only then.
   assert.doesNotMatch(lock, /lock\.bioScan|lock\.bioUse|lock\.usePin|lock\.bioOnly/);

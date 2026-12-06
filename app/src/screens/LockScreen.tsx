@@ -29,25 +29,35 @@ export function LockScreen() {
   const [pin, setPin] = useState('');
 
   /* Ask the phone as the screen appears, once — but **only while the app is in
-     front of the user**. Locking happens on the way out (`background`), so the
-     screen mounts while the phone is showing its home page; raising the dialog
-     then made the system prompt flash across the home screen as the app went
-     away. Waiting for `active` means the prompt belongs to the moment the user
-     is actually looking at Allfold, and coming back asks again. */
+     front of the user**, and only after it has settled. Locking happens on the
+     way out (`background`), so the screen mounts while the phone is showing its
+     home page; raising the dialog there flashed it across the home screen. And a
+     platform reports `active` a moment before the window can host a dialog, so
+     asking on that same tick made `BiometricPrompt` drop the request silently —
+     the screen sat blank until the user tapped it. The delay is what makes the
+     prompt appear on its own; a tap still asks at once. */
   const asked = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!biometrics) return;
     const ask = () => {
       if (asked.current || AppState.currentState !== 'active') return;
       asked.current = true;
-      void unlock();
+      timer.current = setTimeout(() => void unlock(), 350);
     };
     ask();
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') ask();
-      else asked.current = false;
+      if (next === 'active') {
+        ask();
+      } else {
+        asked.current = false;
+        if (timer.current) clearTimeout(timer.current);
+      }
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      if (timer.current) clearTimeout(timer.current);
+    };
   }, [biometrics, unlock]);
 
   const type = (next: string) => {

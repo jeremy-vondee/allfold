@@ -25,6 +25,7 @@ import { languageName, themeModeKey, type Key, type Lang } from '../logic/i18n';
 import { Avatar, Card, Row, SectionHead } from '../ui/components';
 import { Button, ListPicker, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
+import { readPinRecord } from '../logic/pin';
 import { useSecureStore } from '../state/Security';
 import { ReadOnlyRow, ToggleRow, settingsRowStyles as row } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
@@ -216,7 +217,11 @@ export function SettingsScreen() {
         <View style={[s.rule, { backgroundColor: p.border }]} />
         <ReadOnlyRow
           title={t('security.pin')}
-          sub={t('security.pinSub')}
+          sub={
+            app.pinSet
+              ? t('security.pinLen', { n: readPinRecord(app.settings.pin)?.length ?? 0 })
+              : t('security.pinSub')
+          }
           action={app.pinSet ? t('pin.changeAction') : t('pin.setAction')}
           onPress={() => nav.push({ name: 'pin', id: '' })}
         />
@@ -225,14 +230,11 @@ export function SettingsScreen() {
           sub={t('security.biometricsSub')}
           value={app.settings.unlock !== 'pin'}
           onChange={(on) => {
-            if (!on && !app.pinSet) {
-              // The PIN screen is the only way through: saving one turns
-              // biometrics off (`PinScreen` writes both), so the switch's intent
-              // is carried by the route rather than dropped.
-              nav.push({ name: 'pin', id: 'off' });
-              return;
-            }
             app.setSetting('unlock', on ? 'biometric' : 'pin');
+            // With no PIN there is nothing left to open the app with, so it
+            // simply does not lock — which is a choice, not an error. Say it,
+            // because a switch that quietly stops the lock would look broken.
+            if (!on && !app.pinSet) app.showToast(t('security.noLock'));
           }}
           last
         />
