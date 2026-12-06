@@ -100,6 +100,15 @@ says "today".
   (`ui/PinPad.tsx`) submits on the last digit — the record carries its own
   length — and the creation screen (`screens/PinScreen.tsx`) is choose → confirm,
   with the current PIN asked first when one already exists.
+- **The prompt is the platform's own dialog, not a custom one.**
+  `ui/biometrics.ts` calls `expo-local-authentication`, which is `BiometricPrompt`
+  (androidx.biometric) on Android and `LAContext` on iOS — so the user sees "Use
+  fingerprint / Use face" (or the device PIN, which stays allowed as its fallback)
+  rather than an Allfold screen pretending to scan. `app.json` declares the plugin
+  with `faceIDPermission`, and `ios.infoPlist.NSFaceIDUsageDescription` carries the
+  same sentence, because iOS refuses Face ID without it. The Android permission
+  (`USE_BIOMETRIC`) comes from the library's own manifest. Anything drawn in the
+  app is a *card in front of* that dialog, never a replacement for it.
 - **The lock screen draws the prompt card when biometrics are on, and the pad when
   they are not.** With biometrics on it shows the mark, "Allfold", "Use biometrics
   to access the app" and the scan line — **"Scan your fingerprint" or "Scan your
@@ -111,20 +120,23 @@ says "today".
   fingerprint · 0 · backspace — which is only drawn while biometrics are on,
   because a key that leads nowhere is worse than none. The glyph is a line icon in
   `ui/Icon.tsx` (`fingerprint`), not an emoji.
-- **The PIN's derivation cost is its own, and it must stay cheap.** `PIN_PARAMS`
-  (512 KiB × 3, ~80 ms) rather than `DEFAULT_PARAMS` (19 MiB × 2, ~2.5 s on a
-  desktop and several seconds on a phone, which made Save look frozen and every
-  unlock stall on the last digit). Measured round trip at `PIN_PARAMS`: ~150 ms.
-  Be honest about what this buys: the PIN is a **screen lock**, not a
-  cryptographic boundary — the ledger is sealed by a key in the device keystore,
-  which the PIN does not unlock, and the record sits in the app's private storage
-  that only a rooted or exploited device can read. A 4–6 digit code is
-  brute-forceable at *any* cost a phone can afford, so the cost is chosen to be a
-  speed bump that is never felt. Do not raise it "for security" without solving
-  the wait (a worker, or a native KDF). The record stores the cost it was made at,
-  so an older record still verifies, and `Security.unlockWithPin` re-derives it at
-  `PIN_PARAMS` after a successful unlock so it heals by itself. The screen also
-  paints its busy state before deriving, or the tap reads as ignored.
+- **The PIN's derivation is at the floor, and it runs on the calling thread.**
+  `PIN_PARAMS` is 8 KiB × 1 — Argon2's own minimum, ~6 ms — rather than
+  `DEFAULT_PARAMS` (19 MiB × 2: ~2.5 s here, several seconds on a phone, which
+  made Save look frozen and every unlock stall on the last digit). It is `argon2`,
+  **not** `argon2Async`: at this size handing the thread back between chunks costs
+  more than the hashing, and on Hermes every yield is a macrotask. Be honest about
+  what the cost buys: **nothing much, and that is the point** — four digits is
+  thirteen bits, so 10,000 guesses is ~6 hours at 19 MiB × 2 and ~2 minutes at
+  this setting; neither is a defence, and the second is a delay the owner does not
+  pay. What protects the ledger is the keystore key the PIN never unlocks, plus
+  the record in app-private storage. Do not raise the cost "for security" without
+  also raising the PIN length, which is the only lever that moves the entropy. The
+  record stores the cost it was made at, so an older record still verifies, and
+  `Security.unlockWithPin` re-derives it at `PIN_PARAMS` after a successful unlock
+  so it heals by itself. Saving a PIN writes `pin` and `unlock` in **one**
+  `setSettings` call (`writeSettings` in `AppState`): two writes are two renders of
+  every store consumer, and that was felt on the tap.
 - **Toasts and notices draw in `Satoshi_400Regular`.** A toast is a passing note,
   not a heading; bold made every confirmation shout. The boxed `Notice` under a
   form (`ui/forms.tsx`) is the same kind of message and is light too — the two

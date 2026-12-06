@@ -97,8 +97,9 @@ export function PinScreen() {
     await paint();
     try {
       const record = await createPinRecord(chosen);
-      app.setSetting('pin', JSON.stringify(record));
-      app.setSetting('unlock', 'pin');
+      // One update: two would re-render every consumer of the store twice, and
+      // on a phone that is felt on the tap that saves.
+      app.setSettings({ pin: JSON.stringify(record), unlock: 'pin' });
       app.showToast(t('pin.saved'));
       nav.back();
     } catch (e) {
@@ -159,8 +160,7 @@ export function PinScreen() {
               label={t('pin.remove')}
               variant="ghost"
               onPress={() => {
-                app.setSetting('pin', '');
-                app.setSetting('unlock', 'either');
+                app.setSettings({ pin: '', unlock: 'either' });
                 app.showToast(t('pin.removed'));
                 nav.back();
               }}

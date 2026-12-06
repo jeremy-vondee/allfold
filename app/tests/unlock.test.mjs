@@ -20,6 +20,7 @@ import {
   UNLOCK_KEY,
 } from '../src/logic/unlock.ts';
 import { AUTO_LOCK_KEY } from '../src/logic/autoLock.ts';
+import { PIN_PARAMS } from '../src/logic/pin.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = (p) => readFileSync(join(here, '..', p), 'utf8');
@@ -59,6 +60,20 @@ test('the gate refuses to lock with nothing to open it', () => {
   // Read from the store, not from the render: a switch changed a moment ago must
   // still be honoured when the app locks.
   assert.match(security, /biometrics: readBiometrics\(inner\.get\(UNLOCK_KEY\)\)/);
+});
+
+test('the PIN is derived at the floor, on the calling thread', () => {
+  // Four digits is thirteen bits: a heavier KDF buys minutes against a copy of
+  // the record and costs the owner on every save and every unlock. The floor is
+  // what makes the pad feel answered, and the keystore is what actually seals
+  // the ledger — the PIN never unlocks it.
+  assert.ok(PIN_PARAMS.memoryKiB <= 64, `memoryKiB ${PIN_PARAMS.memoryKiB}`);
+  assert.equal(PIN_PARAMS.iterations, 1);
+  const pin = source('src/logic/pin.ts');
+  // A chunked derivation spends more time handing the thread back than hashing
+  // at this size, and on Hermes each yield is a macrotask.
+  assert.match(pin, /argon2\('argon2id'/);
+  assert.doesNotMatch(pin, /import \{[^}]*argon2Async/);
 });
 
 test('the two security keys are separate', () => {
