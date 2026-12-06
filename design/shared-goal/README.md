@@ -63,3 +63,34 @@ These change the schema, so they are worth answering before any code:
   own and the goal converts — the second needs a rate rule, the first does not.
 - **Who can see whose totals.** The wireframe shows both; a version where you see
   only the combined figure is a different privacy promise.
+
+## Five more directions
+
+`variants.html` draws the same goal — both saving, then Ada paused — five other
+ways, and compares them:
+
+| # | Direction | The idea | Where it fails |
+|---|---|---|---|
+| 1 | **Two columns** | one column per person, equal halves | a third person splits the columns again |
+| 2 | **Two arcs** | the goal is a ring, each person owns an arc | a pause becomes a texture, easy to miss |
+| 3 | **Month by month** | who put in what, when, with the pause marked | needs a contribution history that does not exist yet |
+| 4 | **Two stacks** | money as coins piling up | a paused stack is only grey; stacks run out of width |
+| 5 | **Activity feed** | the goal as a short history of events | the totals fall to the foot of the card |
+
+## The decision
+
+**Build the split-band card (the first design), and take the feed's sentence for
+the pause — not its layout.**
+
+- It answers both questions at once: the combined figure leads, and each person's
+  total and share are two rows beneath it.
+- It is the only direction that grows to three or four people without a redesign:
+  a longer list, not narrower columns, a thinner ring or fewer coins.
+- It costs almost nothing to build — `Card`, `Row`, `Progress` and the existing
+  tokens. The other four need a chart, a new component or an event log.
+- The one thing worth taking from the feed is its wording:
+  *"Ada paused her side · 2 days ago · her £1,500 stays counted."* That line sits
+  in the card and the band dims. The rest of a feed belongs in notifications,
+  which the app already has.
+- **Month by month is worth having later**, as a second tab on the goal rather
+  than the front of the card — once shared goals exist and have history to show.
