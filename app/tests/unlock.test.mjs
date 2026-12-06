@@ -101,28 +101,25 @@ test('turning biometrics off with no PIN makes the PIN first', () => {
 test('the lock screen asks the phone itself, like every app that locks', () => {
   // A card waiting to be tapped reads as a dead screen.
   const lock = source('src/screens/LockScreen.tsx');
-  assert.match(lock, /void unlock\(\);\s*\}, \[biometrics, onPad, unlock\]\)/);
+  assert.match(lock, /void unlock\(\);\s*\}, \[biometrics, unlock\]\)/);
 });
 
-test('the prompt card carries the mark, the name, the line and the scan', () => {
+test('the lock screen draws no prompt of its own', () => {
+  // The system dialog — BiometricPrompt on Android, the LocalAuthentication
+  // prompt on iOS — is the prompt. A second card in Allfold's words saying "use
+  // biometrics / scan your face" was two prompts for one question, and the second
+  // one could not scan anything.
   const lock = source('src/screens/LockScreen.tsx');
-  assert.match(lock, /accessibilityLabel="Allfold"/);
-  assert.match(lock, />Allfold</);
-  assert.match(lock, /lock\.bioUse/);
-  assert.match(lock, /lock\.bioScan/);
-  assert.match(lock, /lock\.bioScanFace/);
-  // "Use PIN" is offered under the prompt only when a PIN exists.
+  assert.doesNotMatch(lock, /lock\.bioScan|lock\.bioUse|lock\.usePin/);
+  // What is left behind the dialog is something a person can act on: the pad
+  // when a PIN exists, one button when it does not.
   assert.match(lock, /hasPin \? \(/);
-  assert.match(lock, /lock\.usePin/);
+  assert.match(lock, /lock\.useBiometrics/);
 });
 
-test('the scan line names the biometric the phone has', () => {
-  // "Scan your face" on a phone with no fingerprint reader, and neither when the
-  // build cannot say.
-  const bio = source('src/ui/biometrics.ts');
-  assert.match(bio, /supportedAuthenticationTypesAsync/);
-  assert.match(bio, /if \(types\.includes\(2\)\) return 'face'/);
-  assert.match(bio, /if \(types\.includes\(1\)\) return 'fingerprint'/);
+test('the pad corner key re-asks the phone, and only while biometrics are on', () => {
+  // A key that leads nowhere is worse than none, so it is absent with biometrics
+  // off — the pad is then the only door, which is what the switch means.
   const lock = source('src/screens/LockScreen.tsx');
-  assert.match(lock, /kind === 'face' \? t\('lock\.bioScanFace'\)/);
+  assert.match(lock, /onAlt=\{biometrics \? \(\) => void unlock\(\) : undefined\}/);
 });

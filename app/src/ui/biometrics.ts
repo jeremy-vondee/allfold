@@ -19,8 +19,6 @@ interface LocalAuth {
   isEnrolledAsync(): Promise<boolean>;
   /** 0 = nothing set up, 1 = PIN or pattern, 2 = weak biometric, 3 = strong. */
   getEnrolledLevelAsync?(): Promise<number>;
-  /** 1 = fingerprint, 2 = face, 3 = iris. Absent on an older module. */
-  supportedAuthenticationTypesAsync?(): Promise<number[]>;
   authenticateAsync(options: {
     promptMessage: string;
     cancelLabel?: string;
@@ -45,24 +43,6 @@ function load(): LocalAuth | null {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('expo-local-authentication') as LocalAuth;
     return typeof mod?.authenticateAsync === 'function' ? mod : null;
-  } catch {
-    return null;
-  }
-}
-
-export type BiometricKind = 'fingerprint' | 'face' | null;
-
-/** Which biometric this phone has, so the lock screen can say "Scan your
-    fingerprint" or "Scan your face" rather than both. `null` when this build or
-    this phone cannot say — the copy then names neither. */
-export async function biometricKind(): Promise<BiometricKind> {
-  const mod = load();
-  if (!mod || typeof mod.supportedAuthenticationTypesAsync !== 'function') return null;
-  try {
-    const types = await mod.supportedAuthenticationTypesAsync();
-    if (types.includes(2)) return 'face';
-    if (types.includes(1)) return 'fingerprint';
-    return null;
   } catch {
     return null;
   }

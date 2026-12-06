@@ -109,17 +109,18 @@ says "today".
   same sentence, because iOS refuses Face ID without it. The Android permission
   (`USE_BIOMETRIC`) comes from the library's own manifest. Anything drawn in the
   app is a *card in front of* that dialog, never a replacement for it.
-- **The lock screen draws the prompt card when biometrics are on, and the pad when
-  they are not.** With biometrics on it shows the mark, "Allfold", "Use biometrics
-  to access the app" and the scan line — **"Scan your fingerprint" or "Scan your
-  face"**, chosen by `biometricKind()` from what the phone has — and **raises the
-  OS prompt itself on appearing**, the way every app that locks this way does; a
-  card waiting to be tapped reads as a dead screen. "Use PIN" sits **under** it
-  when a PIN exists. The pad is the other face: no button under the digits (it
-  submits itself), and a **fingerprint key in its empty corner beside the 0** —
-  fingerprint · 0 · backspace — which is only drawn while biometrics are on,
-  because a key that leads nowhere is worse than none. The glyph is a line icon in
-  `ui/Icon.tsx` (`fingerprint`), not an emoji.
+- **The lock screen draws no prompt of its own.** The system dialog *is* the
+  prompt, so Allfold raises it **as the screen appears** and puts behind it the
+  thing a person can act on: **the pad when a PIN exists**, one "Use biometrics"
+  button when it does not. A second card in Allfold's words — "use biometrics to
+  access the app", "scan your fingerprint/face" — was tried and **removed**: two
+  prompts for one question, and the app's copy could not scan anything. Do not
+  reintroduce a `biometricKind()`-style line naming the sensor; the system dialog
+  already names it. The pad keeps **a fingerprint key in its empty corner beside
+  the 0** — fingerprint · 0 · backspace — drawn only while biometrics are on,
+  which **re-asks the phone**; with biometrics off the pad is the only door and
+  the key is absent, because a key that leads nowhere is worse than none. The
+  glyph is a line icon in `ui/Icon.tsx` (`fingerprint`), not an emoji.
 - **The PIN's derivation is at the floor, and it runs on the calling thread.**
   `PIN_PARAMS` is 8 KiB × 1 — Argon2's own minimum, ~6 ms — rather than
   `DEFAULT_PARAMS` (19 MiB × 2: ~2.5 s here, several seconds on a phone, which
