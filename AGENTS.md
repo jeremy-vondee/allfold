@@ -109,18 +109,25 @@ says "today".
   same sentence, because iOS refuses Face ID without it. The Android permission
   (`USE_BIOMETRIC`) comes from the library's own manifest. Anything drawn in the
   app is a *card in front of* that dialog, never a replacement for it.
-- **The lock screen draws no prompt of its own.** The system dialog *is* the
-  prompt, so Allfold raises it **as the screen appears** and puts behind it the
-  thing a person can act on: **the pad when a PIN exists**, one "Use biometrics"
-  button when it does not. A second card in Allfold's words — "use biometrics to
-  access the app", "scan your fingerprint/face" — was tried and **removed**: two
-  prompts for one question, and the app's copy could not scan anything. Do not
-  reintroduce a `biometricKind()`-style line naming the sensor; the system dialog
-  already names it. The pad keeps **a fingerprint key in its empty corner beside
-  the 0** — fingerprint · 0 · backspace — drawn only while biometrics are on,
-  which **re-asks the phone**; with biometrics off the pad is the only door and
-  the key is absent, because a key that leads nowhere is worse than none. The
-  glyph is a line icon in `ui/Icon.tsx` (`fingerprint`), not an emoji.
+- **The switch chooses one door, and the lock screen draws only that door.**
+  - **Biometrics on → Allfold draws nothing.** A full-screen blank `Pressable`
+    raises the phone's own dialog (`BiometricPrompt` / LocalAuthentication) as the
+    screen appears and again on a tap, and that is the whole lock screen: no mark,
+    no title, no card, no pad, no second wording. This was asked for twice and
+    then a third time in capitals, so do not add "a little" branding back —
+    anything drawn behind the system dialog is a second prompt for a question the
+    phone already asked. The blank screen still carries an
+    `accessibilityLabel` (`lock.useBiometrics`), because an unlabelled blank page
+    is a dead end for a screen reader.
+  - **Biometrics off → the pad, and only the pad** (mark, "Allfold is locked", the
+    digit count, dots, keys). The pad has **no** alternative key: with the switch
+    off there is nothing else to ask, and a key that leads nowhere is worse than
+    none. `PinPad`'s `onAlt`/`altLabel` props were removed with the card; do not
+    reintroduce a fingerprint glyph in the empty cell.
+  So the PIN and biometrics are **alternatives, not a pair** — the setting is one
+  switch, and whichever side it is on is the way in. A user who wants both keeps
+  the phone's own fallback (the OS dialog still accepts the device PIN when
+  `disableDeviceFallback` is left false).
 - **The PIN's derivation is at the floor, and it runs on the calling thread.**
   `PIN_PARAMS` is 8 KiB × 1 — Argon2's own minimum, ~6 ms — rather than
   `DEFAULT_PARAMS` (19 MiB × 2: ~2.5 s here, several seconds on a phone, which

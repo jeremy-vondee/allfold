@@ -98,28 +98,20 @@ test('turning biometrics off with no PIN makes the PIN first', () => {
   assert.match(settings, /if \(!on && !app\.pinSet\) \{[\s\S]{0,120}name: 'pin'/);
 });
 
-test('the lock screen asks the phone itself, like every app that locks', () => {
-  // A card waiting to be tapped reads as a dead screen.
+test('with biometrics on, the lock screen draws nothing at all', () => {
+  // The system dialog is the whole lock screen. Anything Allfold draws behind it
+  // is a second prompt for a question the phone already asked.
   const lock = source('src/screens/LockScreen.tsx');
+  assert.match(lock, /if \(biometrics\) \{\s*return \(\s*<Pressable/);
   assert.match(lock, /void unlock\(\);\s*\}, \[biometrics, unlock\]\)/);
+  // The pad is the *other* door: with biometrics off, and only then.
+  assert.doesNotMatch(lock, /lock\.bioScan|lock\.bioUse|lock\.usePin|lock\.bioOnly/);
 });
 
-test('the lock screen draws no prompt of its own', () => {
-  // The system dialog — BiometricPrompt on Android, the LocalAuthentication
-  // prompt on iOS — is the prompt. A second card in Allfold's words saying "use
-  // biometrics / scan your face" was two prompts for one question, and the second
-  // one could not scan anything.
+test('the blank screen is still a way to ask again', () => {
+  // Nothing is drawn, so a tap is the retry — and it has a name for a screen
+  // reader, because a blank page with no label is a dead end for one.
   const lock = source('src/screens/LockScreen.tsx');
-  assert.doesNotMatch(lock, /lock\.bioScan|lock\.bioUse|lock\.usePin/);
-  // What is left behind the dialog is something a person can act on: the pad
-  // when a PIN exists, one button when it does not.
-  assert.match(lock, /hasPin \? \(/);
-  assert.match(lock, /lock\.useBiometrics/);
-});
-
-test('the pad corner key re-asks the phone, and only while biometrics are on', () => {
-  // A key that leads nowhere is worse than none, so it is absent with biometrics
-  // off — the pad is then the only door, which is what the switch means.
-  const lock = source('src/screens/LockScreen.tsx');
-  assert.match(lock, /onAlt=\{biometrics \? \(\) => void unlock\(\) : undefined\}/);
+  assert.match(lock, /onPress=\{\(\) => void unlock\(\)\}/);
+  assert.match(lock, /accessibilityLabel=\{t\('lock\.useBiometrics'\)\}/);
 });

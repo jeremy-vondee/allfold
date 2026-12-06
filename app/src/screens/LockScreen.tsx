@@ -1,16 +1,12 @@
 /* Allfold — the screen in front of the ledger.
 
-   The biometric prompt is the **phone's own dialog** — `BiometricPrompt` on
-   Android, the LocalAuthentication prompt on iOS — so the app draws no prompt of
-   its own: no "use biometrics" card, no scan line. It raises the system dialog as
-   it appears, the way other apps do, and behind it sits the thing a person can
-   actually act on:
+   **With biometrics on, the app draws nothing.** The phone's own dialog —
+   `BiometricPrompt` on Android, the LocalAuthentication prompt on iOS — is the
+   whole lock screen: Allfold raises it as the screen appears and again on a tap,
+   and puts nothing of its own behind it. No mark, no title, no card, no pad, no
+   second wording of a question the system already asks.
 
-   - **A PIN exists** — the pad, whose corner key asks the phone again.
-   - **No PIN** — one button, which asks the phone again.
-
-   Duplicating the system dialog in Allfold's own words was two prompts for one
-   question, and the second one could not scan anything.
+   With biometrics off the pad is the door, and it is the only thing drawn.
 
    It draws with no `AppProvider` above it — the store must not mount against a
    sealed ledger — so it reads the theme and the language through providers that
@@ -27,15 +23,13 @@ import { useT } from '../ui/useT';
 import { font, metric, type } from '../ui/theme';
 
 export function LockScreen() {
-  const { unlock, unlockWithPin, unlockError, busy, biometrics, hasPin, pinLength } =
-    useSecurity();
+  const { unlock, unlockWithPin, unlockError, busy, biometrics, pinLength } = useSecurity();
   const { palette: p } = useTheme();
   const t = useT();
   const [pin, setPin] = useState('');
 
   /* Ask the phone as the screen appears, once. `asked` keeps a re-render from
-     raising a second dialog over the first; the pad's corner key and the button
-     below re-ask deliberately. */
+     raising a second dialog over the first; a tap on the blank screen re-asks. */
   const asked = useRef(false);
   useEffect(() => {
     if (asked.current || !biometrics) return;
@@ -52,6 +46,18 @@ export function LockScreen() {
     });
   };
 
+  if (biometrics) {
+    return (
+      <Pressable
+        style={[s.page, { backgroundColor: p.bg }]}
+        onPress={() => void unlock()}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityLabel={t('lock.useBiometrics')}
+      />
+    );
+  }
+
   return (
     <View style={[s.page, { backgroundColor: p.bg }]}>
       <View style={[s.card, { backgroundColor: p.surface, borderColor: p.border }]}>
@@ -62,35 +68,14 @@ export function LockScreen() {
           accessibilityLabel="Allfold"
         />
         <Text style={[s.title, { color: p.text }]}>{t('l.locked')}</Text>
-        {hasPin ? <Text style={[s.sub, { color: p.text2 }]}>{t('l.pinSub')}</Text> : null}
+        <Text style={[s.sub, { color: p.text2 }]}>{t('l.pinSub')}</Text>
         {unlockError ? (
           <Text style={[s.error, { color: p.neg }]} accessibilityRole="alert">
             {unlockError}
           </Text>
         ) : null}
-        {hasPin ? (
-          <>
-            <PinDots filled={pin.length} total={pinLength} />
-            <PinPad
-              value={pin}
-              max={pinLength}
-              disabled={busy}
-              onChange={type}
-              onAlt={biometrics ? () => void unlock() : undefined}
-              altLabel={t('lock.useBiometrics')}
-            />
-          </>
-        ) : (
-          <Pressable
-            onPress={() => void unlock()}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('lock.useBiometrics')}
-            style={({ pressed }) => [s.ask, { opacity: pressed || busy ? 0.6 : 1 }]}
-          >
-            <Text style={[s.askText, { color: p.accent }]}>{t('lock.useBiometrics')}</Text>
-          </Pressable>
-        )}
+        <PinDots filled={pin.length} total={pinLength} />
+        <PinPad value={pin} max={pinLength} disabled={busy} onChange={type} />
       </View>
     </View>
   );
@@ -110,6 +95,4 @@ const s = StyleSheet.create({
   title: { fontFamily: font.bold, fontSize: type.title, textAlign: 'center' },
   sub: { fontSize: type.body, textAlign: 'center', marginTop: 8, lineHeight: 21 },
   error: { fontSize: type.small, textAlign: 'center', marginTop: 12 },
-  ask: { marginTop: 24, alignSelf: 'stretch', alignItems: 'center' },
-  askText: { fontFamily: font.medium, fontSize: type.body },
 });
