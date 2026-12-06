@@ -14,12 +14,29 @@
    Verification is constant-time, and the work is deliberately slow enough that
    guessing is not a keyboard-mashing exercise. */
 
-import { argon2Async, DEFAULT_PARAMS, type Argon2Params } from './argon2.ts';
+import { argon2Async, type Argon2Params } from './argon2.ts';
 import { randomBytes } from './random.ts';
 import { fromBase64, toBase64 } from './vault.ts';
 
 export const PIN_MIN = 4;
 export const PIN_MAX = 6;
+
+/** The cost a PIN is derived at.
+
+    Deliberately far below `DEFAULT_PARAMS` (19 MiB x 2, which measured ~2s on a
+    desktop and several seconds on a phone — long enough that "Save PIN" looked
+    frozen and unlocking felt broken). This is a 4-6 digit code typed on one
+    device, not a password protecting a key that leaves it: the ledger's key is
+    still the keystore's, and the PIN only decides who may ask for it. ~0.2s here,
+    well under a second on a phone, which is what makes the tap feel answered.
+    The record stores its own cost, so a PIN made at a different setting keeps
+    verifying. */
+export const PIN_PARAMS: Omit<Argon2Params, 'salt'> = {
+  memoryKiB: 2048,
+  iterations: 2,
+  parallelism: 1,
+  hashLength: 32,
+};
 
 /** Where the verifier lives. Its own key, in the store the gate can read before
     the ledger is open — the dataset's key would be a circular dependency. */
@@ -87,11 +104,11 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-/** Build the record to store. `cost` is injectable so a test can use cheap
-    parameters; the app always uses `DEFAULT_PARAMS`. */
+/** Build the record to store. `cost` is injectable so a test can use cheaper
+    parameters still; the app uses `PIN_PARAMS`. */
 export async function createPinRecord(
   pin: string,
-  cost: Omit<Argon2Params, 'salt'> = DEFAULT_PARAMS,
+  cost: Omit<Argon2Params, 'salt'> = PIN_PARAMS,
 ): Promise<PinRecord> {
   if (pinProblem(pin)) throw new Error('That PIN cannot be used.');
   const salt = randomBytes(16);

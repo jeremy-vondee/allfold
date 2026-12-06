@@ -706,7 +706,7 @@ const s = StyleSheet.create({
     paddingHorizontal: metric.pad,
   },
   toast: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, maxWidth: '100%' },
-  toastText: { fontSize: type.small, fontFamily: font.bold, textAlign: 'center' },
+  toastText: { fontSize: type.small, fontFamily: font.regular, textAlign: 'center' },
   saveBanner: {
     borderWidth: 1,
     borderRadius: metric.radius,

@@ -10,6 +10,7 @@
 
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Icon } from './Icon';
 import { Text } from './Text';
 import { useTheme } from './ThemeProvider';
 import { font, metric, type } from './theme';
@@ -39,12 +40,20 @@ export function PinPad({
   onChange,
   max,
   disabled,
+  onAlt,
+  altLabel,
 }: {
   value: string;
   onChange: (next: string) => void;
   /** The most digits this field takes. */
   max: number;
   disabled?: boolean;
+  /** A second way in, drawn in the pad's empty corner: the fingerprint on the
+      lock screen, which is where a thumb already rests. Absent on the screen
+      that creates a PIN, where there is nothing to fall back to. */
+  onAlt?: () => void;
+  /** Its accessibility name. A glyph alone says nothing to a screen reader. */
+  altLabel?: string;
 }) {
   const { palette: p } = useTheme();
   const press = (key: string) => {
@@ -57,7 +66,25 @@ export function PinPad({
   return (
     <View style={s.pad}>
       {KEYS.map((key, i) =>
-        key === '' ? (
+        key === '' && onAlt ? (
+          <Pressable
+            key="alt"
+            onPress={onAlt}
+            disabled={disabled}
+            accessibilityRole="button"
+            accessibilityLabel={altLabel}
+            style={({ pressed }) => [
+              s.key,
+              {
+                backgroundColor: pressed ? p.surfacePress : 'transparent',
+                borderColor: 'transparent',
+                opacity: disabled ? 0.4 : 1,
+              },
+            ]}
+          >
+            <Icon name="fingerprint" size={26} color={p.accent} />
+          </Pressable>
+        ) : key === '' ? (
           <View key={`gap-${i}`} style={s.gap} />
         ) : (
           <Pressable

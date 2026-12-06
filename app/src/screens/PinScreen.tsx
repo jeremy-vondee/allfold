@@ -58,10 +58,20 @@ export function PinScreen() {
     setError(null);
   };
 
+  /** Let the busy state paint before the derivation starts.
+
+      Argon2 is a few hundred milliseconds of real work on the one thread the UI
+      also draws on. Without this the tap looked unregistered for that whole time —
+      the button still read "Save PIN" and the pad still moved — which is what
+      "the app freezes when I save" was. The derivation itself is cheap enough now
+      (see `PIN_PARAMS`) that this frame is the only wait. */
+  const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 16));
+
   const submit = async () => {
     if (step === 'current') {
       if (!existing) return setStep('choose');
       setBusy(true);
+      await paint();
       const ok = await verifyPin(existing, value).catch(() => false);
       setBusy(false);
       if (!ok) {
@@ -84,6 +94,7 @@ export function PinScreen() {
       return setError(t('pin.mismatch'));
     }
     setBusy(true);
+    await paint();
     try {
       const record = await createPinRecord(chosen);
       app.setSetting('pin', JSON.stringify(record));
