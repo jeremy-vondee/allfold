@@ -1247,6 +1247,27 @@ These have all bitten. Each cost real debugging time.
   preview cannot show a missing Hermes global, so a green web build says nothing
   about the phone.
 
+### The lock screen has no app store above it
+
+- **The gate puts `LockScreen` outside `AppProvider` on purpose** — mounting the
+  store against a sealed ledger would seed the sample over it — so anything the
+  lock screen draws with must not read `useApp`. `useT` did, for the language, so
+  **the moment a passphrase was set, the next lock threw `useApp must be used
+  inside AppProvider`** and the `ErrorBoundary` showed "Something went wrong".
+  It had never been caught because that was the first time the lock screen had
+  ever been rendered: the passphrase path itself had been broken on the phone
+  until the Hermes fix above.
+- **`useT` reads `useAppOrNull()` and falls back to `allfold.language`**, which is
+  in `BOOTSTRAP_KEYS` for exactly this: the lock screen has to speak the user's
+  language before anything can be decrypted. A screen still wants `useApp`.
+- Anything above the gate may read `SecurityProvider` and `ThemeProvider` only.
+  A hook a screen uses must therefore have a fallback for "no store", not an
+  assumption that one exists. `tests/lockScreen.test.mjs` scans `App.tsx`,
+  `LockScreen.tsx` and `useT.ts` for `useApp(` and pins the bootstrap key.
+- Reproduce a gate change in the browser: enable a passphrase in Settings →
+  Security → Passphrase, reload, and the lock screen is what draws. It takes two
+  seconds of Argon2, so wait for it rather than concluding it hung.
+
 ### Figures and privacy
 
 - **Every displayed amount goes through `figure(v, cur, room)`** — never `fmt()` or

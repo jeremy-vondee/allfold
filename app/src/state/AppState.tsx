@@ -1682,6 +1682,15 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/** The store, or null above the gate.
+
+    Only for something that must draw while the app is locked — the lock screen
+    has no `AppProvider` above it, by design, because mounting the store against
+    an unreadable ledger would seed the sample over it. A screen wants `useApp`. */
+export function useAppOrNull(): AppState | null {
+  return useContext(Ctx);
+}
+
 export function useApp(): AppState {
   const v = useContext(Ctx);
   if (!v) throw new Error('useApp must be used inside AppProvider');

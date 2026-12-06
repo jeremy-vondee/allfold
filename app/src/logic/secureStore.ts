@@ -53,6 +53,9 @@ export const BOOTSTRAP_KEYS: readonly string[] = [
   'allfold.notifyGoals',
   'allfold.notifyLead',
   'allfold.theme',
+  // The lock screen draws before the ledger can be read, and it has to speak the
+  // user's language; it is a preference, not financial data.
+  'allfold.language',
 ];
 
 /** Where the vault record itself is kept. It is not secret — it holds the salt,
