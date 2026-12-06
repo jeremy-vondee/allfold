@@ -3231,7 +3231,7 @@ print's own age, and the app never claims "live": on a closed market the newest
 print is hours old and the line says so. Jeremy expected real-time once and was
 told it was live; that expectation is the bug to avoid repeating.
 
-### Google sign-in — built, and blocked on a deploy
+### Google sign-in — built, and its server half is verified
 
 The flow is complete in code: `logic/googleAuth.ts` (authorize URL, PKCE,
 redirect parse, token calls — pure, injected `fetch`), `ui/auth.ts` (the browser,
@@ -3247,22 +3247,28 @@ works:**
   `GOOGLE_CLIENT_SECRET` from the Worker's secrets. `workerTokenUrl()` derives the
   address from the redirect URI, so the two can never point at different hosts;
   a build with a custom-scheme redirect keeps the direct exchange.
-- **The worker is deployed now (2026-12-06).** `GET /oauth` answers the HTML
-  bounce page and `POST /token` exists — both were verified against the live
-  worker. What it does **not** have is its two secrets: `POST /token` still
-  answers **501 "Sign-in is not configured on this server."** until
-  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. The id is in
-  `app/app.json` (`extra.googleClientId`); **the secret is not in this workspace**
-  — it is in Google Cloud Console → Credentials, and only the owner can read it.
-  `npx wrangler secret put GOOGLE_CLIENT_SECRET` from
-  `app/workers/yahoo-quotes/` is the whole remaining step.
+- **The worker is deployed and holds both secrets (2026-12-06).** They were set
+  in the Cloudflare dashboard (Workers & Pages → the worker → Settings →
+  Variables and Secrets, type Secret), which is the door to offer an owner who
+  has the value and no terminal — a secret must never pass through chat, a
+  command line or a file in the repo. The secret is only in Google Cloud Console
+  → Credentials, so only the owner can supply it.
 
-So sign-in is finished on the app side and **unusable until the worker holds its
-secret**. Do not describe sign-in as working until `POST /token` answers 200 for
-a real code. Probing it is one command:
-`curl -s -X POST https://allfold-yahoo-quotes.solomonodonkor79.workers.dev/token -H 'content-type: application/json' -d '{"code":"x","codeVerifier":"x","redirectUri":"y"}'`
-— 501 means the secrets are missing, 400 "No PKCE verifier." means it is
-configured.
+  Three probes prove the server half without a login:
+  - `GET /oauth?code=x&state=y` → **200** HTML bounce page;
+  - `POST /token` with a body but no verifier → **400 "No PKCE verifier."**
+    (was 501 before the secrets);
+  - `POST /token` with a plausible fake code and a real verifier →
+    **400 "invalid_grant: Bad Request"** — Google accepted the id/secret pair and
+    rejected only the code. `invalid_client` there would mean the pair is wrong.
+
+  And the authorize URL itself was fetched with the app's own parameters:
+  Google answers **302 to its sign-in page**, not `redirect_uri_mismatch`, so the
+  worker's `/oauth` is a registered redirect URI for that client.
+
+**Still unproven:** one real sign-in on a device, and the Drive upload behind it.
+Do not claim the backup works until an email appears in Settings › Account and a
+file lands in `appDataFolder`.
 
 ### The FX proxy (`worker/`) — deployed
 

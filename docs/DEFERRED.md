@@ -193,20 +193,19 @@ weaker parameters (must be documented as a security trade-off) or native Argon2
 
 ## 8. Google OAuth sign-in
 
-**Status:** **built** on the app side — `logic/googleAuth.ts` (authorize URL, PKCE,
-redirect parse, both exchanges), `ui/auth.ts` (the browser, the redirect, the
-keystore) and `AccountBackupScreen`. The worker that must hold the client secret
-is deployed (2026-12-06): `GET /oauth` answers an HTML bounce page and
-`POST /token` exists.
+**Status:** **built and configured** (2026-12-06) — `logic/googleAuth.ts`
+(authorize URL, PKCE, redirect parse, both exchanges), `ui/auth.ts` (the browser,
+the redirect, the keystore) and `AccountBackupScreen`. The worker holds
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (set in the Cloudflare dashboard).
 
-**Blocked on one value:** `POST /token` answers 501 until the worker has
-`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as secrets. The id is in
-`app/app.json` (`extra.googleClientId`); **the secret is not in the workspace** —
-it lives in Google Cloud Console → Credentials, and only Jeremy can read it.
+Verified without a login: `/oauth` answers 200 HTML, `/token` answers
+`400 No PKCE verifier.` for a body with no verifier, and `400 invalid_grant` for
+a fake code — so Google accepted the id/secret pair. The authorize URL with the
+app's own parameters answers 302 to Google's sign-in page, so the redirect URI is
+registered.
 
-**To finish:** `wrangler secret put GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
-from `app/workers/yahoo-quotes/`, then sign in on a phone and confirm the email
-appears in Settings › Account.
+**To finish:** one real sign-in on the phone (Settings › Account), then confirm
+the email appears and a backup file lands in the user's `appDataFolder`.
 
 ---
 

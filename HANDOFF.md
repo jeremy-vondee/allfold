@@ -22,7 +22,7 @@ Both Cloudflare Workers are live, so two long-standing blockers are gone:
 
 | Worker | URL | State |
 |---|---|---|
-| prices + history + sign-in | `https://allfold-yahoo-quotes.solomonodonkor79.workers.dev` | `/health`, `?symbols=`, `/history`, `/logo`, `/oauth` all answer 200. `/token` answers **501** — its two Google secrets are missing (see §3). |
+| prices + history + sign-in | `https://allfold-yahoo-quotes.solomonodonkor79.workers.dev` | `/health`, `?symbols=`, `/history`, `/logo`, `/oauth` all answer 200. `/token` is **configured** — both Google secrets are set (see §3). |
 | FX | `https://allfold-fx-proxy.solomonodonkor79.workers.dev/latest?base=USD` | live, ~100 ms, 172 currencies; the app's `RATES_ENDPOINT` is this URL. |
 
 ---
@@ -58,34 +58,29 @@ Secrets are set the same way, e.g.
 
 ---
 
-## 3. The one thing blocking sign-in: the Google client secret
+## 3. Sign-in: configured, waiting on one real login
 
-The worker now serves the OAuth hop, so the phone's half is no longer the
-problem. What it cannot do is exchange a code, because the OAuth client is a
-**web** client and Google refuses a token exchange without the secret:
+The worker holds `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. They were set in
+the **Cloudflare dashboard** (Workers & Pages → `allfold-yahoo-quotes` →
+Settings → Variables and Secrets, type Secret) — that is the door to offer an
+owner who has the value and no terminal. A secret must never pass through chat, a
+command line or a file in the repo.
 
-```sh
-curl -s -X POST https://allfold-yahoo-quotes.solomonodonkor79.workers.dev/token \
-  -H 'content-type: application/json' \
-  -d '{"code":"x","codeVerifier":"x","redirectUri":"y"}'
-# {"error":"Sign-in is not configured on this server."}   501
-```
+Three probes prove the server half without a login:
 
-- `GET /oauth?code=x&state=y` → **200 text/html** (the bounce page to
-  `allfold://oauth`). Verified.
-- `POST /token` → **501** until the two secrets exist. Verified.
+| Probe | Answer | Means |
+|---|---|---|
+| `GET /oauth?code=x&state=y` | 200 text/html | the bounce page to `allfold://oauth` is live |
+| `POST /token` with no verifier | 400 `No PKCE verifier.` | the secrets are present (was 501) |
+| `POST /token` with a fake code and a real verifier | 400 `invalid_grant: Bad Request` | Google accepted the id/secret pair; only the code was rejected. `invalid_client` would mean the pair is wrong |
 
-`GOOGLE_CLIENT_ID` is in `app/app.json` (`extra.googleClientId`:
-`57491796952-f4k5hqgd33rori2r8i63ebbitkidq50h.apps.googleusercontent.com`).
-**`GOOGLE_CLIENT_SECRET` is not in this workspace and cannot be derived** — it
-is in Google Cloud Console → Credentials → that client, and only Jeremy can read
-it.
+The authorize URL was also fetched with the app's own parameters (client id,
+worker redirect, PKCE, `drive.appdata`): Google answers **302 to its sign-in
+page**, not `redirect_uri_mismatch`, so the redirect is registered.
 
-Once set, `POST /token` with the same bogus body should answer
-**400 "No PKCE verifier."** — that is how to tell it is configured without a
-real code. Then sign in on a phone: Settings › Account → Sign in with Google.
-
----
+**Still unproven:** one real sign-in on a device, and the Drive upload behind it.
+Do not claim the backup works until an email appears in Settings › Account and a
+file lands in `appDataFolder`.
 
 ## 4. FX: intraday, deployed and wired
 
@@ -161,11 +156,12 @@ Stop the preview watcher first if it is running (`pkill -f scripts/preview.mjs`)
 
 ## 7. Next steps, in order
 
-1. **Set the two Google secrets** (§3) and sign in on the phone.
-2. **Drive backup** is built behind sign-in — confirm an upload lands in the
-   user's `appDataFolder` once sign-in works.
-3. Then the README roadmap's next unbuilt pieces: **Dropbox** and **sync**
-   (`FIX-QUEUE.md` items 5 and 6).
+1. **Sign in on the phone** (§3) and confirm the email appears in Settings ›
+   Account, then press "Back up now" and confirm the file lands in the user's
+   `appDataFolder`.
+2. Then the README roadmap's next unbuilt pieces: **Dropbox** and **sync**
+   (`FIX-QUEUE.md` items 5 and 6). Sync needs a spec (conflict rules, what the
+   server sees) before code.
 
 ---
 
