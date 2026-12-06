@@ -3629,6 +3629,21 @@ holding the device — so `people` holds only the others.
 - **A contribution says whose it is.** `GoalContribution.by` is a `GoalPerson.id`,
   absent for yours, so every top-up written before sharing existed is yours and
   loads unchanged. A shared goal's top-up list names the person.
+- **You make one from the goal editor, and there is no invite yet.** `addGoal` /
+  `editGoal` take an optional `shared` (`GoalSharedInput`): the people, your
+  monthly amount, your pause day. A blank row is not a person, so removing them
+  all turns the goal personal again, and nobody named stores no `shared` key at
+  all. `sharedFields` is the one cleaner — it refuses two people of the same name
+  on one goal (the legend would be unreadable), drops a zero monthly rather than
+  storing a figure of nothing, and keeps each person's `id` so their top-ups keep
+  pointing at them. There is no server, so adding Ada is the owner writing down
+  who is saving with them and her paused switch is the owner recording that she
+  stopped — the same manual-entry rule the rest of the app follows.
+- **An edit carries the pause forward, in both places.** `editGoal` rebuilds the
+  goal from its fields, so `pauses`, `pausedAt` and `shared.mePausedAt` must be
+  copied back or correcting a target silently resumes everyone. And when a goal
+  paused as a personal one becomes shared, `pausedAt` **moves** to
+  `shared.mePausedAt` rather than being dropped: your pause is still yours.
 - **The demo ships both states**, because one seed cannot show them at once:
   `g1` (Japan 2027) has the other person paused, `g3` (New laptop) has both sides
   saving and is already met. Their figures are sums of the contributions, as every

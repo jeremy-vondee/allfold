@@ -13,10 +13,21 @@
 
    `created` is stamped here from the data's own "today" and never edited, so the
    missed-month reminder can tell a month that went by unfunded from one the goal
-   did not yet exist for. */
+   did not yet exist for.
+
+   **Saving with someone else** is the same goal, so it is asked for here rather
+   than in a separate feature: add a person, and the goal becomes shared. Each
+   person carries their own monthly amount, and their own pause — a shared goal's
+   pause is per person, never the goal's, so this sheet can start or stop one
+   person's side and cannot close the goal for anybody.
+
+   There is no invite and no server yet, so the app records what the user tells
+   it: adding Ada here is the owner writing down who is saving with them, and
+   her paused switch is the owner recording that she has stopped — the same
+   manual-entry rule every other record in the app follows. */
 
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { errorFor } from '../logic/fieldError';
 import { useApp } from '../state/AppState';
@@ -24,8 +35,10 @@ import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Button, DateField, DeleteButton, Field, IconPicker, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
+import { Chip } from '../ui/components';
+import { Icon } from '../ui/Icon';
 import { Text } from '../ui/Text';
-import { type } from '../ui/theme';
+import { font, type } from '../ui/theme';
 import { goalContributionsOf, goalsOf, parseYmd, ymd } from '../logic/finance';
 import { minPerMonth, monthsBetween, savedFor } from '../logic/goals';
 import { fmt } from '../logic/money';
@@ -49,6 +62,18 @@ export function GoalEditor({ id }: { id?: string }) {
   const [due, setDue] = useState(existing?.due ?? '');
   const [note, setNote] = useState(existing?.note ?? '');
   const [error, setError] = useState<string | null>(null);
+  const [meMonthly, setMeMonthly] = useState(
+    existing?.shared?.meMonthly ? String(existing.shared.meMonthly) : '',
+  );
+  const [people, setPeople] = useState<PersonRow[]>(() =>
+    (existing?.shared?.people ?? []).map((person) => ({
+      id: person.id,
+      name: person.name,
+      monthly: person.monthly ? String(person.monthly) : '',
+      pausedAt: person.pausedAt,
+      leftAt: person.leftAt,
+    })),
+  );
 
   const parsed = Math.abs(Number.parseFloat(target.replace(/[^0-9.]/g, '')));
   const validTarget = Number.isFinite(parsed) && parsed > 0;
@@ -63,11 +88,20 @@ export function GoalEditor({ id }: { id?: string }) {
       ? minPerMonth(parsed, saved, monthsBetween(app.data.today, parseYmd(due)))
       : null;
 
+  const money = (text: string) => {
+    const n = Math.abs(Number.parseFloat(text.replace(/[^0-9.]/g, '')));
+    return Number.isFinite(n) ? n : 0;
+  };
+  const today = ymd(app.data.today);
+
   const save = () => {
     if (!valid) {
       setError(t('ge.errFull'));
       return;
     }
+    // Nobody named means a personal goal, so the key is left out entirely and
+    // the record stays the shape it has always been.
+    const named = people.filter((row) => row.name.trim().length > 0);
     const fields = {
       name,
       emoji,
@@ -75,6 +109,23 @@ export function GoalEditor({ id }: { id?: string }) {
       currency,
       due,
       note,
+      ...(named.length > 0
+        ? {
+            shared: {
+              meMonthly: money(meMonthly) || undefined,
+              // An edit carries your pause through: correcting the target must
+              // not resume your side. The goal screen owns starting and stopping it.
+              mePausedAt: existing?.shared?.mePausedAt,
+              people: named.map((row) => ({
+                id: row.id,
+                name: row.name,
+                monthly: money(row.monthly) || undefined,
+                pausedAt: row.pausedAt,
+                leftAt: row.leftAt,
+              })),
+            },
+          }
+        : {}),
     };
     const result = existing
       ? app.editGoal(existing.id, fields)
@@ -151,6 +202,85 @@ export function GoalEditor({ id }: { id?: string }) {
         <TextField value={note} onChangeText={setNote} placeholder={t('ge.notePlaceholder')} />
       </Field>
 
+      <Field label="Saved together with">
+        <View style={s.shareBox}>
+          <Text style={[s.shareIntro, { color: p.text2 }]}>
+            {people.length > 0
+              ? 'One goal, two plans. Each of you sets your own monthly amount, and pausing your side leaves theirs alone.'
+              : 'Saving toward this with someone else? Add them and the goal is split between you.'}
+          </Text>
+
+          {people.map((row, i) => (
+            <View key={row.id ?? `new-${i}`} style={[s.person, { borderTopColor: p.separator }]}>
+              <View style={s.personHead}>
+                <Text style={[s.personName, { color: p.text }]} numberOfLines={1}>
+                  {row.name.trim() || 'New person'}
+                </Text>
+                <View style={s.personHeadEnd}>
+                  <Chip
+                    compact
+                    label={row.pausedAt ? 'Paused' : 'Saving'}
+                    on={Boolean(row.pausedAt)}
+                    onPress={() =>
+                      setPeople((rows) =>
+                        rows.map((r, j) =>
+                          j === i ? { ...r, pausedAt: r.pausedAt ? undefined : today } : r,
+                        ),
+                      )
+                    }
+                  />
+                  <Pressable
+                    onPress={() => setPeople((rows) => rows.filter((_, j) => j !== i))}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${row.name || 'this person'}`}
+                  >
+                    <Icon name="close" size={15} color={p.text3} />
+                  </Pressable>
+                </View>
+              </View>
+              <TextField
+                value={row.name}
+                onChangeText={(v) =>
+                  setPeople((rows) => rows.map((r, j) => (j === i ? { ...r, name: v } : r)))
+                }
+                placeholder="Name"
+                accessibilityLabel={`Name of person ${i + 1}`}
+              />
+              <Text style={[s.caption, { color: p.text3 }]}>Their monthly amount</Text>
+              <TextField
+                value={row.monthly}
+                onChangeText={(v) =>
+                  setPeople((rows) => rows.map((r, j) => (j === i ? { ...r, monthly: v } : r)))
+                }
+                money={currency}
+                placeholder="0.00"
+                accessibilityLabel={`Monthly amount for ${row.name || `person ${i + 1}`}`}
+              />
+            </View>
+          ))}
+
+          <Button
+            label={people.length > 0 ? 'Add another person' : 'Add a person'}
+            variant="ghost"
+            onPress={() => setPeople((rows) => [...rows, { name: '', monthly: '' }])}
+          />
+
+          {people.length > 0 ? (
+            <>
+              <Text style={[s.caption, { color: p.text3 }]}>Your monthly amount</Text>
+              <TextField
+                value={meMonthly}
+                onChangeText={setMeMonthly}
+                money={currency}
+                placeholder="0.00"
+                accessibilityLabel="Your monthly amount"
+              />
+            </>
+          ) : null}
+        </View>
+      </Field>
+
       {preview !== null ? (
         <Text style={[s.hint, { color: p.text2 }]}>
           {preview > 0
@@ -181,6 +311,24 @@ export function GoalEditor({ id }: { id?: string }) {
   );
 }
 
+/** One person as this sheet holds them: the id is kept so their top-ups keep
+    pointing at them, and `pausedAt` is the day they stopped (absent while they
+    are saving). */
+interface PersonRow {
+  id?: string;
+  name: string;
+  monthly: string;
+  pausedAt?: string;
+  leftAt?: string;
+}
+
 const s = StyleSheet.create({
   hint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
+  shareBox: { gap: 10 },
+  shareIntro: { fontSize: type.tiny, lineHeight: 16 },
+  person: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 8 },
+  personHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  personHeadEnd: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  personName: { fontSize: type.label, fontFamily: font.bold, flex: 1 },
+  caption: { fontSize: type.tiny, marginBottom: -4 },
 });
