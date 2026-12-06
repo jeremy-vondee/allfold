@@ -1,9 +1,9 @@
-/* Allfold — what the unlock prompt accepts.
+/* Allfold — what the app accepts as proof it is you.
 
-   The choice is small and the failure mode is quiet: a picker that stores a value
-   nothing reads is a switch that does nothing, which is the one thing the app's
-   own rules forbid. So the pure vocabulary is tested here, and the screen is
-   checked for actually using it.
+   Two doors: the phone's own check (a fingerprint or a face, one switch) and the
+   app's PIN. The failure modes are quiet — a switch nothing reads, a lock with no
+   door on it — so the vocabulary is tested here and the screens are checked for
+   actually using it.
 
    Run with: npm test */
 
@@ -14,82 +14,100 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import {
-  allowsDevicePin,
-  DEFAULT_UNLOCK,
-  readUnlockMethod,
+  locksWith,
+  readBiometrics,
+  unlockWays,
   UNLOCK_KEY,
-  UNLOCK_METHODS,
-  wantsAppPin,
 } from '../src/logic/unlock.ts';
 import { AUTO_LOCK_KEY } from '../src/logic/autoLock.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = (p) => readFileSync(join(here, '..', p), 'utf8');
 
-test('the PIN is allowed unless the user says otherwise', () => {
-  // A phone with only a PIN is a phone somebody has to be able to open.
-  assert.equal(DEFAULT_UNLOCK, 'either');
-  assert.equal(allowsDevicePin(null), true);
-  assert.equal(allowsDevicePin(''), true);
+test('biometrics are on unless the user turned them off', () => {
+  // The permissive default is the one that cannot lock the owner out.
+  assert.equal(readBiometrics(null), true);
+  assert.equal(readBiometrics(''), true);
+  assert.equal(readBiometrics('biometric'), true);
+  // The older three-way value: only `pin` meant "the app's PIN instead".
+  assert.equal(readBiometrics('either'), true);
+  assert.equal(readBiometrics('pin'), false);
 });
 
-test('biometrics-only is stored, read back, and drops the PIN', () => {
-  assert.equal(readUnlockMethod('biometric'), 'biometric');
-  assert.equal(allowsDevicePin('biometric'), false);
-});
-
-test('an unknown value falls back rather than locking the owner out', () => {
-  // A value written by a future build, or a hand-edited store: the app must
-  // still open. Anything unrecognised is the permissive default.
+test('an unknown value is read as biometrics, not as a lock with no door', () => {
   for (const junk of ['face', 'BIOMETRIC', ' ', 'null', 'device']) {
-    assert.equal(readUnlockMethod(junk), DEFAULT_UNLOCK, junk);
-    assert.equal(allowsDevicePin(junk), true, junk);
+    assert.equal(readBiometrics(junk), true, junk);
   }
 });
 
-test('every method has a label the picker can show', () => {
-  const i18n = source('src/logic/i18n.ts');
-  const key = {
-    either: 'security.unlockEither',
-    biometric: 'security.unlockBiometric',
-    pin: 'security.unlockPin',
-  };
-  for (const m of UNLOCK_METHODS) {
-    assert.ok(i18n.includes(`'${key[m]}'`), `${key[m]} is missing`);
-  }
+test('the lock needs a way in, and either door is a way in', () => {
+  assert.deepEqual(unlockWays({ biometrics: true, hasPin: true }), { bio: true, pin: true });
+  assert.equal(locksWith({ bio: true, pin: false }), true);
+  assert.equal(locksWith({ bio: false, pin: true }), true);
+  assert.equal(locksWith({ bio: true, pin: true }), true);
+  // Neither door: the app must not lock at all.
+  assert.equal(locksWith({ bio: false, pin: false }), false);
 });
 
-test('the app PIN is a third method, and it does not mean the device PIN', () => {
-  assert.deepEqual([...UNLOCK_METHODS], ['either', 'biometric', 'pin']);
-  assert.equal(wantsAppPin('pin'), true);
-  assert.equal(wantsAppPin('either'), false);
-  // Choosing the app PIN must not quietly keep the phone's PIN available: the
-  // pad is the check, and the phone is a deliberate way out of it.
-  assert.equal(allowsDevicePin('pin'), false);
+test('the gate refuses to lock with nothing to open it', () => {
+  // The guard lives in the mutation, not only in the switch: a hand-edited store
+  // that turned biometrics off with no PIN would otherwise shut the ledger for
+  // good.
+  const security = source('src/state/Security.tsx');
+  assert.match(security, /locksWith\(\s*unlockWays\(\{/);
+  assert.match(security, /if \(!canLock\(\)\) return;/);
+  // Read from the store, not from the render: a switch changed a moment ago must
+  // still be honoured when the app locks.
+  assert.match(security, /biometrics: readBiometrics\(inner\.get\(UNLOCK_KEY\)\)/);
 });
 
 test('the two security keys are separate', () => {
-  // Sharing a key would let the lock period be read as an unlock method.
+  // Sharing a key would let the lock period be read as an unlock choice.
   assert.notEqual(UNLOCK_KEY, AUTO_LOCK_KEY);
 });
 
-test('a PIN that was never made falls back to the phone', () => {
-  // The setting alone must not lock the owner out: the gate asks for the app PIN
-  // only when a verifier exists.
-  assert.match(source('src/state/Security.tsx'), /wantsAppPin\(inner\.get\(UNLOCK_KEY\)\) && pinRecord/);
+test('settings offers a PIN row and one biometrics switch, and no picker', () => {
+  const settings = source('src/screens/SettingsScreen.tsx');
+  assert.match(settings, /t\('security\.pin'\)/);
+  assert.match(settings, /t\('security\.biometrics'\)/);
+  assert.match(settings, /value=\{app\.settings\.unlock !== 'pin'\}/);
+  // One switch, because a fingerprint and a face are one thing to the person
+  // using them. The old three-way picker is gone.
+  assert.doesNotMatch(settings, /UNLOCK_METHODS/);
+  assert.doesNotMatch(settings, /security\.unlockEither/);
 });
 
-test('the choice reaches the prompt, and the prompt acts on it', () => {
-  // The picker stores a value; the gate must read it, and the seam must turn it
-  // into `disableDeviceFallback`. A stored value nobody reads is a dead switch.
-  assert.match(source('src/state/Security.tsx'), /readUnlockMethod\(inner\.get\(UNLOCK_KEY\)\)/);
-  assert.match(source('src/ui/biometrics.ts'), /disableDeviceFallback:\s*opts\.allowDevicePin === false/);
+test('turning biometrics off with no PIN makes the PIN first', () => {
+  // Otherwise the switch would leave nothing to open the app with.
+  const settings = source('src/screens/SettingsScreen.tsx');
+  assert.match(settings, /if \(!on && !app\.pinSet\) \{[\s\S]{0,120}name: 'pin'/);
 });
 
-test('the prompt is asked even when no biometric is enrolled', () => {
-  // Gating on `isEnrolledAsync` skipped the prompt on a phone with only a PIN,
-  // so the lock opened on a tap while saying it was locked.
+test('the lock screen asks the phone itself, like every app that locks', () => {
+  // A card waiting to be tapped reads as a dead screen.
+  const lock = source('src/screens/LockScreen.tsx');
+  assert.match(lock, /void unlock\(\);\s*\}, \[biometrics, onPad, unlock\]\)/);
+});
+
+test('the prompt card carries the mark, the name, the line and the scan', () => {
+  const lock = source('src/screens/LockScreen.tsx');
+  assert.match(lock, /accessibilityLabel="Allfold"/);
+  assert.match(lock, />Allfold</);
+  assert.match(lock, /lock\.bioUse/);
+  assert.match(lock, /lock\.bioScan/);
+  assert.match(lock, /lock\.bioScanFace/);
+  // "Use PIN" is offered under the prompt only when a PIN exists.
+  assert.match(lock, /hasPin \? \(/);
+  assert.match(lock, /lock\.usePin/);
+});
+
+test('the scan line names the biometric the phone has', () => {
+  // "Scan your face" on a phone with no fingerprint reader, and neither when the
+  // build cannot say.
   const bio = source('src/ui/biometrics.ts');
-  assert.match(bio, /getEnrolledLevelAsync/);
-  assert.doesNotMatch(bio, /if \(!hardware \|\| !enrolled\) return null/);
+  assert.match(bio, /supportedAuthenticationTypesAsync/);
+  assert.match(bio, /if \(types\.includes\(2\)\) return 'face'/);
+  assert.match(bio, /if \(types\.includes\(1\)\) return 'fingerprint'/);
+  const lock = source('src/screens/LockScreen.tsx');
+  assert.match(lock, /kind === 'face' \? t\('lock\.bioScanFace'\)/);
 });

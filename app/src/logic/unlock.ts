@@ -1,38 +1,40 @@
 /* Allfold — what the app accepts as proof it is you.
 
-   The check is the phone's own. Allfold asks the device to confirm its owner and
-   the OS draws the prompt, so there is no passcode of the app's own to forget,
-   leak or brute-force — and no second secret sitting next to the ledger it
-   protects. What the app does decide is whether the phone's PIN may stand in when
-   the fingerprint or the face does not pass. That is the whole choice, and it is
-   a real one: allowing the PIN is what makes the lock work on a phone with no
-   biometrics enrolled, and refusing it is what makes the prompt strictly
-   biometric. */
+   Two doors, and the user decides which are open:
 
-export const UNLOCK_METHODS = ['either', 'biometric', 'pin'] as const;
+   - **Biometrics** — the phone's own check, drawn by the OS. It covers a
+     fingerprint and a face alike: the phone knows which it has, so the app asks
+     once instead of offering a choice between two names for the same thing.
+   - **The app's PIN** — four to six digits, for a phone with nothing enrolled or
+     for someone who would rather not raise a finger.
 
-export type UnlockMethod = (typeof UNLOCK_METHODS)[number];
+   The gate locks only when at least one door is open (`locksWith`). A phone with
+   biometrics turned off and no PIN must never show a lock, because there would be
+   no way through it — and a setting that can strand the owner is worse than the
+   weaker check it was protecting. */
 
-/** Where the choice is stored, read by the settings row and by the gate that
-    draws the prompt. One name, because the two once drifted apart. */
+/** Where the biometrics choice is stored, read by the settings switch and by the
+    gate that draws the prompt. One name, because the two once drifted apart. */
 export const UNLOCK_KEY = 'allfold.unlock.v1';
 
-/** Both are accepted, because a phone with only a PIN is a phone somebody has to
-    be able to open. Choosing the stricter one is a deliberate act. */
-export const DEFAULT_UNLOCK: UnlockMethod = 'either';
-
-export function readUnlockMethod(raw: string | null): UnlockMethod {
-  if (raw === 'biometric') return 'biometric';
-  if (raw === 'pin') return 'pin';
-  return DEFAULT_UNLOCK;
+/** Biometrics are on unless the user turned them off. The older three-way value
+    is read into the same flag: only `pin` meant "the app's own PIN instead", and
+    anything unrecognised stays permissive rather than locking the owner out. */
+export function readBiometrics(raw: string | null): boolean {
+  return raw !== 'pin';
 }
 
-/** Whether the phone's PIN may stand in for a fingerprint or face. */
-export function allowsDevicePin(method: string | null): boolean {
-  return readUnlockMethod(method) === 'either';
+/** What the lock screen may offer. */
+export interface UnlockWays {
+  bio: boolean;
+  pin: boolean;
 }
 
-/** Whether the app asks for its own PIN instead of the phone's credential. */
-export function wantsAppPin(method: string | null): boolean {
-  return readUnlockMethod(method) === 'pin';
+export function unlockWays(o: { biometrics: boolean; hasPin: boolean }): UnlockWays {
+  return { bio: o.biometrics, pin: o.hasPin };
+}
+
+/** Whether there is a way in — and therefore whether the app may lock at all. */
+export function locksWith(ways: UnlockWays): boolean {
+  return ways.bio || ways.pin;
 }

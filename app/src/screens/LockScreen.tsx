@@ -1,37 +1,53 @@
-/* Allfold — the screen shown while the ledger is locked.
+/* Allfold — the screen in front of the ledger.
 
-   The lock drops the data key from memory and the decrypted ledger with it, so
-   there is nothing to read behind this screen. What it asks for depends on the
-   method the user chose: the phone's own credential (fingerprint, face, or its
-   PIN) behind one button, or the app's own PIN typed on the pad. The pad submits
-   itself on the last digit, because the length is already known — four digits
-   should not need a button press after them.
+   Two faces, and the settings decide which one is drawn:
 
-   The pad is the only control: there is no button under it. The fingerprint key
-   in the pad's empty corner, beside the 0, is the way to the phone's own check —
-   a forgotten PIN must not be a lost ledger, and that check opens the same
-   keystore key.
+   - **Biometrics** — a card with the mark, the app's name, "Use biometrics to
+     access the app" and the scan line, asking the phone as it appears the way
+     other apps do. A "Use PIN" row sits under it when the owner has a PIN, so the
+     second door is one tap away rather than a link buried in a corner.
+   - **The PIN pad** — the dots and the digits, which submit themselves. The
+     fingerprint key in the pad's corner goes back to the prompt, and is only
+     there when biometrics are on: a key that leads nowhere is worse than none.
 
    It draws with no `AppProvider` above it — the store must not mount against a
    sealed ledger — so it reads the theme and the language through providers that
    sit above the gate, and it must not call `useApp`. */
 
-import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 
-import { Button } from '../ui/forms';
 import { PinDots, PinPad } from '../ui/PinPad';
 import { Text } from '../ui/Text';
+import { biometricKind, type BiometricKind } from '../ui/biometrics';
 import { useSecurity } from '../state/Security';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { font, metric, type } from '../ui/theme';
 
 export function LockScreen() {
-  const { unlock, unlockWithPin, unlockError, busy, method, pinLength } = useSecurity();
+  const { unlock, unlockWithPin, unlockError, busy, biometrics, hasPin, pinLength } =
+    useSecurity();
   const { palette: p } = useTheme();
   const t = useT();
   const [pin, setPin] = useState('');
+  const [onPad, setOnPad] = useState(!biometrics);
+  const [kind, setKind] = useState<BiometricKind>(null);
+
+  useEffect(() => {
+    void biometricKind().then(setKind);
+  }, []);
+
+  /* Ask the phone as the screen appears, once. Every app that locks this way
+     raises the prompt itself; a card waiting to be tapped reads as a dead
+     screen. `asked` keeps a re-render from raising a second prompt over the
+     first. */
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !biometrics || onPad) return;
+    asked.current = true;
+    void unlock();
+  }, [biometrics, onPad, unlock]);
 
   const type = (next: string) => {
     setPin(next);
@@ -42,6 +58,9 @@ export function LockScreen() {
     });
   };
 
+  const scan =
+    kind === 'face' ? t('lock.bioScanFace') : kind === 'fingerprint' ? t('lock.bioScan') : t('lock.bioScanAny');
+
   return (
     <View style={[s.page, { backgroundColor: p.bg }]}>
       <View style={[s.card, { backgroundColor: p.surface, borderColor: p.border }]}>
@@ -51,34 +70,54 @@ export function LockScreen() {
           resizeMode="contain"
           accessibilityLabel="Allfold"
         />
-        <Text style={[s.title, { color: p.text }]}>{t('l.locked')}</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>
-          {method === 'pin' ? t('l.pinSub') : t('l.lockedSub')}
-        </Text>
-        {unlockError ? (
-          <Text style={[s.error, { color: p.neg }]} accessibilityRole="alert">
-            {unlockError}
-          </Text>
-        ) : null}
-        {method === 'pin' ? (
+        {onPad ? (
           <>
+            <Text style={[s.title, { color: p.text }]}>{t('l.locked')}</Text>
+            <Text style={[s.sub, { color: p.text2 }]}>{t('l.pinSub')}</Text>
+            {unlockError ? (
+              <Text style={[s.error, { color: p.neg }]} accessibilityRole="alert">
+                {unlockError}
+              </Text>
+            ) : null}
             <PinDots filled={pin.length} total={pinLength} />
             <PinPad
               value={pin}
               max={pinLength}
               disabled={busy}
               onChange={type}
-              onAlt={() => void unlock()}
-              altLabel={t('pin.useDevice')}
+              onAlt={biometrics ? () => setOnPad(false) : undefined}
+              altLabel={t('lock.useBiometrics')}
             />
           </>
         ) : (
-          <Button
-            label={busy ? t('l.unlocking') : t('l.unlock')}
-            onPress={() => void unlock()}
-            disabled={busy}
-            style={s.button}
-          />
+          <>
+            <Text style={[s.brand, { color: p.text }]}>Allfold</Text>
+            <Text style={[s.sub, { color: p.text2 }]}>{t('lock.bioUse')}</Text>
+            {unlockError ? (
+              <Text style={[s.error, { color: p.neg }]} accessibilityRole="alert">
+                {unlockError}
+              </Text>
+            ) : null}
+            <Pressable
+              onPress={() => void unlock()}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={scan}
+              style={({ pressed }) => [s.scan, { opacity: pressed || busy ? 0.6 : 1 }]}
+            >
+              <Text style={[s.scanText, { color: p.accent }]}>{scan}</Text>
+            </Pressable>
+            {hasPin ? (
+              <Pressable
+                onPress={() => setOnPad(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t('lock.usePin')}
+                style={({ pressed }) => [s.altRow, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Text style={[s.altText, { color: p.text2 }]}>{t('lock.usePin')}</Text>
+              </Pressable>
+            ) : null}
+          </>
         )}
       </View>
     </View>
@@ -96,8 +135,12 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   logo: { width: 64, height: 64, borderRadius: 15, marginBottom: 14 },
+  brand: { fontFamily: font.bold, fontSize: type.title },
   title: { fontFamily: font.bold, fontSize: type.title, textAlign: 'center' },
   sub: { fontSize: type.body, textAlign: 'center', marginTop: 8, lineHeight: 21 },
   error: { fontSize: type.small, textAlign: 'center', marginTop: 12 },
-  button: { marginTop: 20, alignSelf: 'stretch' },
+  scan: { marginTop: 22, alignSelf: 'stretch', alignItems: 'center' },
+  scanText: { fontFamily: font.medium, fontSize: type.body },
+  altRow: { marginTop: 18, alignSelf: 'stretch', alignItems: 'center' },
+  altText: { fontFamily: font.regular, fontSize: type.body },
 });

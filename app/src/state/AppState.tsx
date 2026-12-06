@@ -54,7 +54,7 @@ import {
 import { watchFlip } from '../ui/flip';
 import { AUTO_LOCK_KEY, readAutoLockChoice } from '../logic/autoLock';
 import { readPinRecord, PIN_KEY } from '../logic/pin';
-import { readUnlockMethod, UNLOCK_KEY } from '../logic/unlock';
+import { UNLOCK_KEY } from '../logic/unlock';
 import { readBool, readChoice, readJson, readNumber, writeJson, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
@@ -160,9 +160,9 @@ export interface Settings {
   flipHide: boolean;
   /** How long the app may sit before it locks. Values are `logic/autoLock`. */
   autoLock: string;
-  /** What the unlock prompt accepts: the phone's fingerprint or face with its
-      PIN as backup (`either`), biometrics alone, or the app's own PIN (`pin`).
-      Values are `logic/unlock`. */
+  /** Whether biometrics are one of the doors. `'pin'` means the user turned
+      them off and only the app's PIN opens the lock; anything else is on. See
+      `logic/unlock`. */
   unlock: string;
   /** The verifier for the app's own PIN, as JSON, or '' when there is none.
       A verifier, never the digits — see `logic/pin.ts`. */
@@ -606,7 +606,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     language: kv.get(K.language) ?? 'en',
     flipHide: readBool(kv, K.flipHide, true),
     autoLock: readAutoLockChoice(kv.get(K.autoLock)),
-    unlock: readUnlockMethod(kv.get(K.unlock)),
+    unlock: kv.get(K.unlock) ?? 'biometric',
     pin: kv.get(K.pin) ?? '',
     quoteKey: kv.get(K.quoteKey) ?? '',
     marketFeed: readChoice(kv, K.marketFeed, MARKET_FEEDS, 'auto'),

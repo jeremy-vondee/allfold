@@ -33,7 +33,7 @@ import { applyUpdate, checkForUpdate, runningUpdateDetail } from '../ui/updates'
 import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
 import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
-import { UNLOCK_METHODS, type UnlockMethod } from '../logic/unlock';
+
 import { AUTO_LOCK_CHOICES, type AutoLockChoice } from '../logic/autoLock';
 import { DELAY_NOTE } from '../logic/quotes';
 import { APP_VERSION } from '../data/build';
@@ -47,13 +47,6 @@ const LOCK_LABEL: Record<AutoLockChoice, Key> = {
   '1 min': 'security.lock.1min',
   '5 min': 'security.lock.5min',
   '15 min': 'security.lock.15min',
-};
-
-/** The unlock methods, in the words the app uses for them. */
-const UNLOCK_LABEL: Record<UnlockMethod, Key> = {
-  either: 'security.unlockEither',
-  biometric: 'security.unlockBiometric',
-  pin: 'security.unlockPin',
 };
 
 export function SettingsScreen() {
@@ -215,40 +208,31 @@ export function SettingsScreen() {
               : t('security.autoLockOn')
             : t('security.autoLockOff')}
         </Text>
-        {/* The prompt is the phone's, so the only thing to choose is whether its
-            PIN may stand in. Two options, not three: Allfold has no passcode of
-            its own to offer, and a row implying otherwise would be a lie. */}
+        {/* Two doors, one switch. The PIN is the app's own; biometrics is the
+            phone's, and covers a fingerprint and a face alike — one toggle,
+            because they are one thing to the person using them. Turning
+            biometrics off with no PIN would leave nothing to open the app with,
+            so the switch asks for the PIN first. */}
         <View style={[s.rule, { backgroundColor: p.border }]} />
-        <Text style={[row.title, { color: p.text }]}>{t('security.unlock')}</Text>
-        <Text style={[row.sub, { color: p.text2 }]}>{t('security.unlockSub')}</Text>
-        <ListPicker
-          options={UNLOCK_METHODS.map((v) => ({ value: v, label: t(UNLOCK_LABEL[v]) }))}
-          value={app.settings.unlock}
-          onChange={(v) => {
-            // A method pointing at a PIN that does not exist would be a switch
-            // that does nothing, so choosing it opens the screen that makes one;
-            // that screen saves the choice itself once the PIN is written.
-            if (v === 'pin' && !app.pinSet) {
+        <ReadOnlyRow
+          title={t('security.pin')}
+          sub={t('security.pinSub')}
+          action={app.pinSet ? t('pin.changeAction') : t('pin.setAction')}
+          onPress={() => nav.push({ name: 'pin', id: '' })}
+        />
+        <ToggleRow
+          title={t('security.biometrics')}
+          sub={t('security.biometricsSub')}
+          value={app.settings.unlock !== 'pin'}
+          onChange={(on) => {
+            if (!on && !app.pinSet) {
               nav.push({ name: 'pin', id: '' });
               return;
             }
-            app.setSetting('unlock', v);
+            app.setSetting('unlock', on ? 'biometric' : 'pin');
           }}
-          placeholder={t('security.unlock')}
-          searchPlaceholder={t('security.unlock')}
-          accessibilityLabel={t('security.unlock')}
+          last
         />
-        {app.pinSet ? (
-          <View style={s.pinRow}>
-            <ReadOnlyRow
-              title={t('pin.change')}
-              sub={t('pin.changeSub')}
-              action={t('pin.changeAction')}
-              onPress={() => nav.push({ name: 'pin', id: '' })}
-              last
-            />
-          </View>
-        ) : null}
       </Card>
 
       <SectionHead title={t('settings.accountSection')} />
@@ -502,7 +486,6 @@ function DiagnosticsCard() {
    a button that silently does nothing is the thing to avoid. */
 const s = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 18 },
-  pinRow: { marginTop: 10 },
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   accountRow: { marginTop: 8 },
   screen: { flex: 1 },
