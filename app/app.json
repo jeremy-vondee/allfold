@@ -38,7 +38,13 @@
           "defaultChannel": "reminders"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allfold asks the device to confirm it is you before showing your ledger."
+        }
+      ]
     ],
     "extra": {
       "eas": {

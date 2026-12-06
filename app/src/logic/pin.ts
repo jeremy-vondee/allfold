@@ -14,26 +14,34 @@
    Verification is constant-time, and the work is deliberately slow enough that
    guessing is not a keyboard-mashing exercise. */
 
-import { argon2Async, type Argon2Params } from './argon2.ts';
+import { argon2, type Argon2Params } from './argon2.ts';
 import { randomBytes } from './random.ts';
 import { fromBase64, toBase64 } from './vault.ts';
 
 export const PIN_MIN = 4;
 export const PIN_MAX = 6;
 
-/** The cost a PIN is derived at.
+/** The cost a PIN is derived at — the floor, on purpose.
 
-    Deliberately far below `DEFAULT_PARAMS` (19 MiB x 2, which measured ~2s on a
-    desktop and several seconds on a phone — long enough that "Save PIN" looked
-    frozen and unlocking felt broken). This is a 4-6 digit code typed on one
-    device, not a password protecting a key that leaves it: the ledger's key is
-    still the keystore's, and the PIN only decides who may ask for it. ~0.2s here,
-    well under a second on a phone, which is what makes the tap feel answered.
-    The record stores its own cost, so a PIN made at a different setting keeps
-    verifying. */
+    Be honest about the arithmetic: four digits is ten thousand possibilities, so
+    the record can be brute-forced at *any* cost a phone can afford. Measured, ten
+    thousand guesses at 19 MiB x 2 (the RFC's second recommendation) is about six
+    hours on one core; at this setting about two minutes. Neither is a defence —
+    one is just a defence the owner also pays for, on every save and every unlock.
+    What actually protects the ledger is the keystore key the PIN never unlocks,
+    plus the record sitting in app-private storage.
+
+    So the cost is the RFC's own minimum (8 KiB, one pass: ~6 ms here, tens of ms
+    on a phone) and the derivation runs on the calling thread — `argon2`, not
+    `argon2Async`, because at this size handing the thread back between chunks
+    costs more than the hashing. Six digits is offered for anyone who wants the
+    extra twenty bits; the cost does not change with length, so a longer PIN is
+    the only thing that buys anything here. The record stores its own cost, so a
+    PIN made at a different setting keeps verifying — and `Security.unlockWithPin`
+    rewrites it at this one after a successful unlock, so an older record heals. */
 export const PIN_PARAMS: Omit<Argon2Params, 'salt'> = {
-  memoryKiB: 512,
-  iterations: 3,
+  memoryKiB: 8,
+  iterations: 1,
   parallelism: 1,
   hashLength: 32,
 };
@@ -112,13 +120,13 @@ export async function createPinRecord(
 ): Promise<PinRecord> {
   if (pinProblem(pin)) throw new Error('That PIN cannot be used.');
   const salt = randomBytes(16);
-  const hash = await argon2Async('argon2id', new TextEncoder().encode(pin), { ...cost, salt });
+  const hash = argon2('argon2id', new TextEncoder().encode(pin), { ...cost, salt });
   return { salt: toBase64(salt), hash: toBase64(hash), length: pin.length, params: { ...cost } };
 }
 
 export async function verifyPin(record: PinRecord, pin: string): Promise<boolean> {
   if (!/^\d+$/.test(pin)) return false;
-  const derived = await argon2Async('argon2id', new TextEncoder().encode(pin), {
+  const derived = argon2('argon2id', new TextEncoder().encode(pin), {
     ...record.params,
     salt: fromBase64(record.salt),
   });

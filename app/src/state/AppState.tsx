@@ -55,6 +55,25 @@ import { watchFlip } from '../ui/flip';
 import { AUTO_LOCK_KEY, readAutoLockChoice } from '../logic/autoLock';
 import { readPinRecord, PIN_KEY } from '../logic/pin';
 import { UNLOCK_KEY } from '../logic/unlock';
+
+/** Which stored key each setting writes to — one map, because `setSetting` and
+    `setSettings` must not disagree about where a value lives. */
+const SETTING_KEYS: Record<keyof Settings, string> = {
+  shortNumbers: 'allfold.shortNumbers',
+  language: 'allfold.language',
+  flipHide: 'allfold.flipHide',
+  autoLock: AUTO_LOCK_KEY,
+  unlock: UNLOCK_KEY,
+  pin: PIN_KEY,
+  quoteKey: 'allfold.quoteKey',
+  marketFeed: 'allfold.marketFeed',
+  fxFeeRate: 'allfold.fxFeeRate',
+  notifyBudget: 'allfold.notifyBudget',
+  notifyPlanned: 'allfold.notifyPlanned',
+  notifyGoals: 'allfold.notifyGoals',
+  notifyLead: 'allfold.notifyLead',
+  issuerName: 'allfold.issuerName',
+};
 import { readBool, readChoice, readJson, readNumber, writeJson, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
@@ -492,6 +511,8 @@ interface AppState {
   dismissFlipNotice: () => void;
   settings: Settings;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  /** Several settings at once, in one render. */
+  setSettings: (patch: Partial<Settings>) => void;
   /** Whether an app PIN has been created. Derived, so a screen never has to
       parse the verifier to know whether to offer "change" or "create". */
   pinSet: boolean;
@@ -1318,6 +1339,21 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
   };
 
+  /* One state update and one write per setting. A caller that changes two at
+     once — saving a PIN also turns the lock to it — pays for one render instead
+     of two, and every consumer of the store re-renders on a settings change. */
+  const writeSettings = useCallback(
+    (patch: Partial<Settings>) => {
+      setSettings((prev) => ({ ...prev, ...patch }));
+      for (const key of Object.keys(patch) as (keyof Settings)[]) {
+        const v = patch[key];
+        if (v === undefined) continue;
+        kv.set(SETTING_KEYS[key], typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
+      }
+    },
+    [kv],
+  );
+
   const value: AppState = {
     data,
     rates,
@@ -1650,29 +1686,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     dismissFlipNotice: () => setFlipNotice(false),
 
     settings,
-    setSetting: (key, val) => {
-      setSettings((prev) => ({ ...prev, [key]: val }));
-      // Each setting has its own key, so which value is stored where is visible
-      // at the point it changes rather than derived from the setting's name.
-      const storageKey: Record<keyof Settings, string> = {
-        shortNumbers: K.shortNumbers,
-        language: K.language,
-        flipHide: K.flipHide,
-        autoLock: K.autoLock,
-        unlock: K.unlock,
-        pin: K.pin,
-        quoteKey: K.quoteKey,
-        marketFeed: K.marketFeed,
-        fxFeeRate: K.fxFeeRate,
-        notifyBudget: K.notifyBudget,
-        notifyPlanned: K.notifyPlanned,
-        notifyGoals: K.notifyGoals,
-        notifyLead: K.notifyLead,
-        issuerName: K.issuerName,
-      };
-      const v = typeof val === 'boolean' ? (val ? '1' : '0') : String(val);
-      kv.set(storageKey[key], v);
-    },
+    setSetting: (key, val) => writeSettings({ [key]: val }),
+    setSettings: writeSettings,
 
     canNotify: canNotify(),
     notifyPermission,
