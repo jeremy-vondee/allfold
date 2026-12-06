@@ -103,22 +103,24 @@ function Opening({ error }: { error: string | null }) {
   );
 }
 
-/** Holds the app back while a passphrase is set and not yet entered.
+/** Holds the app back until the device key is open.
 
     The gate is outside `AppProvider` on purpose: `loadData` reads an absent
     dataset as a first run and writes the seed back, so mounting the store against
-    a locked (unreadable) ledger would overwrite the user's sealed data with demo
-    data. Nothing below here is built until the key is held. */
+    a sealed (unreadable) ledger would overwrite the user's data with demo data.
+    Nothing below here is built until the key is held. */
 function Gate() {
   const { status, store, error } = useSecurity();
-  // Above the gate on purpose: a notification is usually tapped while the app is
-  // locked, and everything below here is unmounted then.
-  useNoticeTapListener(status === 'unlocked' ? store : undefined);
-  if (status === 'locked') return <LockScreen />;
+  // Above the gate on purpose: a notification tap can open the app, and
+  // everything below here is unmounted until the key is open.
+  useNoticeTapListener(status === 'ready' ? store : undefined);
   // The device key is fetched from the keystore in this beat. Drawing a blank
   // themed page is deliberate: the ledger is not readable yet, and anything
   // built here would read it as absent and seed the sample over it.
   if (status === 'opening') return <Opening error={error} />;
+  // The lock drops the key, so nothing below can read the ledger. It is a gate,
+  // not a sheet: there is no app behind it to look at.
+  if (status === 'locked') return <LockScreen />;
   return (
     <AppProvider store={store}>
       <NavProvider>

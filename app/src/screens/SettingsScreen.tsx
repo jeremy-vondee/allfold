@@ -21,26 +21,43 @@ import { useState } from 'react';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { languageName, themeModeKey, type Lang } from '../logic/i18n';
-import { Avatar, Card, Row, SectionHead } from '../ui/components';
-import { Button, Notice, Sheet, TextField } from '../ui/forms';
+import { languageName, themeModeKey, type Key, type Lang } from '../logic/i18n';
+import { Avatar, Card, Divider, Row, SectionHead } from '../ui/components';
+import { Button, ListPicker, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
-import { ReadOnlyRow, ToggleRow } from '../ui/settingsRows';
+import { useSecureStore } from '../state/Security';
+import { ReadOnlyRow, ToggleRow, settingsRowStyles as row } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { applyUpdate, checkForUpdate, runningUpdateDetail } from '../ui/updates';
 import { Text } from '../ui/Text';
 import { saveTextFile } from '../ui/download';
 import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
+import { AUTO_LOCK_CHOICES, type AutoLockChoice } from '../logic/autoLock';
 import { DELAY_NOTE } from '../logic/quotes';
 import { APP_VERSION } from '../data/build';
 
+
+/** The auto-lock choices, in the words the app uses for them. */
+const LOCK_LABEL: Record<AutoLockChoice, Key> = {
+  Immediately: 'security.lock.immediately',
+  '30 sec': 'security.lock.30sec',
+  '1 min': 'security.lock.1min',
+  '5 min': 'security.lock.5min',
+  '15 min': 'security.lock.15min',
+  Never: 'security.lock.never',
+};
 
 export function SettingsScreen() {
   const app = useApp();
   const nav = useNav();
   const { palette: p, name, resolved } = useTheme();
   const t = useT();
+  // The keystore is the whole story now: no passphrase, nothing to set. The row
+  // reports what the device does, which differs between a phone and the web.
+  const secure = useSecureStore();
+  const encrypted = secure.hasDeviceKey();
+  const encryptedSub = encrypted ? t('security.encryptedOn') : t('security.encryptedOff');
   const { data } = app;
 
   const primaryInfo = currencyInfo(app.primaryCurrency);
@@ -161,16 +178,39 @@ export function SettingsScreen() {
           onPress={() => nav.push({ name: 'languages', id: '' })}
         />
         <ReadOnlyRow
-          title={t('settings.security')}
-          sub={t('settings.securitySub')}
-          icon="lock"
-          onPress={() => nav.push({ name: 'securitySettings', id: '' })}
-        />
-        <ReadOnlyRow
           title={t('settings.shorten')}
           sub={t('settings.shortenSub')}
           icon="hash"
           onPress={() => nav.push({ name: 'shortNumbers', id: '' })}
+          last
+        />
+      </Card>
+
+      {/* Security is not a preference like the theme or the language: it
+          describes how the data is stored, and there is nothing to choose. It
+          gets its own section so it reads as a fact about the app rather than
+          as one more switch. */}
+      <SectionHead title={t('settings.security')} />
+      <Card>
+        <Text style={[row.title, { color: p.text }]}>{t('security.autoLock')}</Text>
+        <Text style={[row.sub, { color: p.text2 }]}>{t('security.autoLockSub')}</Text>
+        <ListPicker
+          options={AUTO_LOCK_CHOICES.map((v) => ({ value: v, label: t(LOCK_LABEL[v]) }))}
+          value={app.settings.autoLock}
+          onChange={(v) => app.setSetting('autoLock', v)}
+          placeholder={t('security.autoLock')}
+          searchPlaceholder={t('security.autoLock')}
+          accessibilityLabel={t('security.autoLock')}
+        />
+        <Text style={[row.note, { color: p.text3 }]}>
+          {encrypted ? t('security.autoLockOn') : t('security.autoLockOff')}
+        </Text>
+        <Divider />
+        <ReadOnlyRow
+          title={t('security.encrypted')}
+          sub={encryptedSub}
+          action={encrypted ? t('common.on') : t('common.off')}
+          icon="lock"
           last
         />
       </Card>

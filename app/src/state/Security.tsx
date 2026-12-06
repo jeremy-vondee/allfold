@@ -1,91 +1,67 @@
-/* Allfold — whether the app is unlocked, and the gate that holds the data key.
+/* Allfold — opening the device key, and locking the app again.
 
-   The data key lives here, in memory, for as long as the app is unlocked. Locking
-   drops it, so the sealed values cannot be read until the passphrase is entered
-   again. Nothing else in the app holds the key.
+   The ledger is sealed with a key from the platform keystore (Keystore on
+   Android, Keychain on iOS), and the app opens it at launch without asking. There
+   is no passphrase: the device is what keeps the file shut.
 
-   **`AppProvider` must not mount while locked.** `loadData` treats an absent
-   dataset as a first run and *writes the seed back*; mounting it against a
-   locked store would either seed demo data over the user's sealed ledger or
-   throw on the write. So the tree below is only built once the key is held, and
-   that is why this is a gate around the app rather than a flag inside it.
+   **`AppProvider` must not mount before the key is open.** `loadData` treats an
+   absent dataset as a first run and *writes the seed back*; mounting it against a
+   sealed store would seed demo data over the user's ledger. So the tree below is
+   only built once the key is held, which is why this is a gate around the app
+   rather than a flag inside it.
 
-   Auto-lock is enforced here too, because this is the first build in which there
-   is anything to lock. It locks on background and after the chosen idle period;
-   with no passphrase set there is no key to drop, so both are no-ops and the app
-   behaves exactly as it did before. */
+   **The lock is the device's own.** After the chosen idle period, or when the
+   app leaves the foreground, the key is dropped from memory and the decrypted
+   ledger with it. Unlocking asks the OS to confirm the owner — a fingerprint,
+   face or the device PIN — and only then reads the key back from the keystore.
+   The check is a gate in front of the key, not a second encryption key, so it is
+   only offered where the device can actually ask (see `ui/biometrics.ts`). */
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 
-import { shouldWipe } from '../logic/attempts';
-import { BOOTSTRAP_KEYS, secureStore, VAULT_KEY, type SecureStore } from '../logic/secureStore';
-import { clearDiagnostics } from '../logic/diagnostics';
-import { DATA_KEY, startEmpty } from '../logic/store';
+import { lockAfterMs } from '../logic/autoLock';
+import { secureStore, type SecureStore } from '../logic/secureStore';
 import { defaultStore } from '../logic/storageRuntime';
 import { deviceKeyVault } from '../logic/deviceKeyRuntime';
-import { SNAPSHOTS_KEY } from '../logic/snapshots';
-import { readBool, type KeyValueStore } from '../logic/storage';
+import type { KeyValueStore } from '../logic/storage';
+import { confirmDevice } from '../ui/biometrics';
 
-/** The values that are sealed. The dataset is the only thing worth sealing today;
-    the invoice PDF and CSV are exports, not stored state. */
-const SEALED = [DATA_KEY];
+/** The values that are sealed. The dataset is the only stored record worth
+    sealing; the invoice PDF and CSV are exports, not stored state. */
+const SEALED = ['allfold.data.v1'];
 
-/** The switch for erasing the ledger after repeated wrong passphrases. */
-const WIPE_KEY = 'allfold.wipeAfterAttempts';
+/** The auto-lock choice, read straight from storage: this provider sits above
+    `AppProvider` and cannot read its settings. */
+const AUTO_LOCK_KEY = 'allfold.autoLock';
 
-/** The auto-lock choices, and what each means in milliseconds. `Never` is a real
-    choice the user can make, not a missing value. */
-const LOCK_AFTER_MS: Record<string, number> = {
-  Immediately: 0,
-  '30s': 30_000,
-  '1 min': 60_000,
-  '5 min': 300_000,
-  '15 min': 900_000,
-  Never: Number.POSITIVE_INFINITY,
-};
-
-export type LockStatus = 'opening' | 'locked' | 'unlocked';
+export type GateStatus = 'opening' | 'locked' | 'ready';
 
 export interface Security {
-  status: LockStatus;
-  /** Whether a passphrase is set, so the ledger is sealed. Distinct from
-      `status`: a device with no passphrase is always `unlocked` and unprotected,
-      and the two must not be confused by a screen that says "you are safe". */
-  enabled: boolean;
-  /** The store to hand to `AppProvider`. Only meaningful once unlocked. */
+  status: GateStatus;
+  /** The store to hand to `AppProvider`. */
   store: KeyValueStore;
-  /** Create a passphrase and seal what is already stored. */
-  setup(passphrase: string): Promise<void>;
-  unlock(passphrase: string): Promise<void>;
-  lock(): void;
-  /** The last unlock failure, so a screen can show why it was refused. */
+  /** Whether the ledger is sealed by this device's keystore. False on the web,
+      where a browser has no keystore to put a key in — and where there is
+      therefore nothing for a lock to lock. */
+  enabled: boolean;
+  /** Why the key could not be opened, so the gate can say so rather than look
+      like a first run. */
   error: string | null;
+  /** Why the last unlock did not go through. */
+  unlockError: string | null;
   busy: boolean;
-  /** Consecutive wrong passphrases since the last success. Reset by an unlock. */
-  failures: number;
-  /** Whether the user asked for the ledger to be erased after
-      `WIPE_AFTER_ATTEMPTS` consecutive wrong guesses. Default off. */
-  wipeEnabled: boolean;
-  setWipeEnabled(enabled: boolean): void;
-  /** Set once a wipe has happened, so the app can say so. The wipe unlocks the
-      app, so a message left on `error` would never be seen: `error` is drawn by
-      the lock screen, which is exactly the screen that is no longer shown. */
-  wiped: boolean;
-  dismissWiped(): void;
+  unlock(): Promise<void>;
+  lock(): void;
+  /** Called on any interaction, so the idle period is idle time, not time since
+      the app opened. */
+  bump(): void;
 }
 
 const Ctx = createContext<Security | null>(null);
 
 /** The secure store itself, shared with providers that sit above `AppProvider`. */
 const SecureStoreCtx = createContext<SecureStore | null>(null);
-
-/** Read the auto-lock preference straight from storage, without depending on the
-    app store — this provider sits *above* it and cannot read its settings. */
-function readAutoLock(kv: KeyValueStore): number {
-  const raw = kv.get('allfold.autoLock') ?? '1 min';
-  return LOCK_AFTER_MS[raw] ?? LOCK_AFTER_MS['1 min'];
-}
 
 export function SecurityProvider({ children }: { children: React.ReactNode }) {
   const inner = useMemo(() => defaultStore(), []);
@@ -94,107 +70,16 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     [inner],
   );
 
-  const [status, setStatus] = useState<LockStatus>(() => {
-    if (secure.hasVault()) return 'locked';
-    // A device with a keystore opens (or creates) its key before anything is
-    // read. Everything else — the web, a phone with no keystore — is open.
-    return secure.hasDeviceKey() ? 'opening' : 'unlocked';
-  });
-  const [enabled, setEnabled] = useState(() => secure.hasVault());
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failures, setFailures] = useState(0);
-  const [wipeEnabled, setWipeEnabledState] = useState(() =>
-    readBool(inner, WIPE_KEY, false),
+  // A device with a keystore opens (or creates) its key before anything is read.
+  // Everything else — the web, a phone with no keystore — is open already.
+  const [status, setStatus] = useState<GateStatus>(() =>
+    secure.hasDeviceKey() ? 'opening' : 'ready',
   );
-  const [wiped, setWiped] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  // The idle timer is reset by any interaction. A ref holds the deadline so the
-  // listeners can be attached once rather than re-bound on every render.
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const lock = useCallback(() => {
-    if (!secure.hasVault()) return;
-    secure.lock();
-    setStatus('locked');
-    setError(null);
-  }, [secure]);
-
-  /** Erase the ledger, the vault record and the decrypted copy in memory. This
-      is the point of no return: the data key was never stored, so once the vault
-      and the ciphertext are gone nothing can open the ledger.
-
-      The dataset is replaced with a valid **empty** ledger rather than deleted.
-      An absent key reads as a first run, so `loadData` would seed the sample and
-      the app would come back showing £21,544 of demo money — the opposite of
-      what a wipe is for. `startEmpty` is the same operation the "Clear all data"
-      row uses, so a wiped app and a cleared app are the same state. */
-  const wipe = useCallback(() => {
-    // Order matters. The vault goes first, then the key, and only then is the
-    // empty ledger written — to the raw backend, in the clear. Writing it
-    // *through* the secure store while unlocked sealed it, and removing the
-    // vault afterwards left ciphertext nothing could open: `loadData` saw an
-    // unreadable blob and seeded the sample, so the app came back with demo
-    // money after supposedly erasing it. The device is left with no vault and a
-    // valid empty ledger, which is the same state as a fresh install.
-    inner.remove(VAULT_KEY);
-    secure.lock();
-    // The empty ledger is written raw, then re-sealed under a **new** device key:
-    // the old key is erased from the keystore, so a wipe leaves nothing behind
-    // that could open the previous ciphertext. Written raw first on purpose —
-    // writing it *through* the secure store would seal it under the old key,
-    // which the very next line throws away, and the app would come back with a
-    // ledger nothing could open.
-    startEmpty(inner);
-    if (secure.hasDeviceKey()) void secure.rekey();
-    // The log records what the previous session did, including the failures that
-    // led here. An erase that left it behind would keep a trace of the ledger it
-    // just destroyed.
-    clearDiagnostics();
-    // The recorded values describe the ledger that has just been erased; they
-    // are per holding, so nothing could ever read them again, and a wipe that
-    // left them behind would keep a trace of what the app held.
-    inner.remove(SNAPSHOTS_KEY);
-    setFailures(0);
-    setEnabled(false);
-    setStatus('unlocked');
-    setError(null);
-    setWiped(true);
-  }, [secure, inner]);
-
-  const armIdle = useCallback(() => {
-    if (idleTimer.current) clearTimeout(idleTimer.current);
-    const ms = readAutoLock(inner);
-    if (!Number.isFinite(ms)) return;
-    if (ms === 0) {
-      // "Immediately" means on background, not on every keystroke; arming a
-      // zero timer here would lock mid-sentence.
-      return;
-    }
-    idleTimer.current = setTimeout(lock, ms);
-  }, [inner, lock]);
-
-  useEffect(() => {
-    // Runs whenever anything is sealed — a passphrase *or* the device key — so
-    // a save in flight still lands when the app goes to the background. `lock`
-    // itself is a no-op without a passphrase, which is right: a device key is
-    // not something the user can be asked to re-enter.
-    if (status !== 'unlocked' || !secure.isSealing()) return;
-    armIdle();
-    const sub = RNAppState.addEventListener('change', (next) => {
-      if (next === 'background' || next === 'inactive') {
-        // Leaving the app locks it, whatever the idle period says: a phone put
-        // down is exactly when someone else might pick it up.
-        secure.flush().then(lock, lock);
-      } else if (next === 'active') {
-        armIdle();
-      }
-    });
-    return () => {
-      sub.remove();
-      if (idleTimer.current) clearTimeout(idleTimer.current);
-    };
-  }, [status, secure, armIdle, lock]);
 
   /* Open the keystore, or make a key on the first run after this was built.
 
@@ -210,7 +95,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       try {
         const opened = await secure.openDevice();
         if (!opened) await secure.enableDevice();
-        if (!cancelled) setStatus('unlocked');
+        if (!cancelled) setStatus('ready');
       } catch (e) {
         if (cancelled) return;
         setError(e instanceof Error ? e.message : 'Your data could not be opened on this device.');
@@ -223,64 +108,82 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     };
   }, [status, secure]);
 
-  const setup = useCallback(
-    async (passphrase: string) => {
-      setBusy(true);
-      setError(null);
-      try {
-        await secure.setup(passphrase);
-        setEnabled(true);
-        setStatus('unlocked');
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Could not set a passphrase.');
-        throw e;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [secure],
-  );
+  const lock = useCallback(() => {
+    // Nothing to lock without a key of its own: on the web the ledger sits in
+    // browser storage and there is no key to drop, so a "locked" screen there
+    // would be a picture of a lock.
+    if (!secure.hasDeviceKey()) return;
+    secure.lock();
+    setUnlockError(null);
+    setStatus('locked');
+  }, [secure]);
 
-  const unlock = useCallback(
-    async (passphrase: string) => {
-      setBusy(true);
-      setError(null);
-      try {
-        await secure.unlock(passphrase);
-        // A correct passphrase clears the run, so a forgetful owner who mistypes
-        // now and then never accumulates their way to a wipe.
-        setFailures(0);
-        setStatus('unlocked');
-      } catch (e) {
-        const next = failures + 1;
-        setFailures(next);
-        if (shouldWipe(next, wipeEnabled)) {
-          wipe();
-          return;
-        }
-        setError(e instanceof Error ? e.message : 'Could not unlock.');
-      } finally {
-        setBusy(false);
+  const unlock = useCallback(async () => {
+    setBusy(true);
+    setUnlockError(null);
+    try {
+      const passed = await confirmDevice('Unlock Allfold');
+      // `null` means this build or this phone cannot ask — the lock is then a
+      // privacy screen and the tap is the whole check. `false` means the user
+      // cancelled or failed, so the app stays shut.
+      if (passed === false) {
+        setUnlockError('Not unlocked. Try again when you are ready.');
+        return;
       }
-    },
-    [secure, failures, wipeEnabled, wipe],
-  );
+      await secure.openDevice();
+      setStatus('ready');
+    } catch (e) {
+      setUnlockError(e instanceof Error ? e.message : 'Your data could not be opened.');
+    } finally {
+      setBusy(false);
+    }
+  }, [secure]);
 
-  const setWipeEnabled = useCallback(
-    (on: boolean) => {
-      setWipeEnabledState(on);
-      inner.set(WIPE_KEY, on ? '1' : '0');
-    },
-    [inner],
-  );
+  const arm = useCallback(() => {
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+    const ms = lockAfterMs(inner.get(AUTO_LOCK_KEY) ?? '1 min');
+    // `Immediately` is 0 and means "on leaving the app"; a zero timer would lock
+    // mid-sentence. `Never` is infinite, and setTimeout would overflow.
+    if (!Number.isFinite(ms) || ms <= 0) return;
+    idleTimer.current = setTimeout(lock, ms);
+  }, [inner, lock]);
+
+  const bump = useCallback(() => {
+    if (status !== 'ready') return;
+    arm();
+  }, [status, arm]);
+
+  /* Leaving the app locks it whatever the idle period says: a phone put down is
+     exactly when someone else might pick it up. Coming back re-arms the clock. */
+  useEffect(() => {
+    if (status !== 'ready') return;
+    arm();
+    const sub = RNAppState.addEventListener('change', (next) => {
+      if (next === 'background' || next === 'inactive') {
+        secure.flush().then(lock, lock);
+      } else if (next === 'active') {
+        arm();
+      }
+    });
+    return () => {
+      sub.remove();
+      if (idleTimer.current) clearTimeout(idleTimer.current);
+    };
+  }, [status, secure, arm, lock]);
 
   const value = useMemo<Security>(
     () => ({
-      status, enabled, store: secure.store, setup, unlock, lock, error, busy,
-      failures, wipeEnabled, setWipeEnabled,
-      wiped, dismissWiped: () => setWiped(false),
+      status,
+      store: secure.store,
+      enabled: secure.hasDeviceKey(),
+      error,
+      unlockError,
+      busy,
+      unlock,
+      lock,
+      bump,
     }),
-    [status, enabled, secure, setup, unlock, lock, error, busy, failures, wipeEnabled, setWipeEnabled, wiped],
+    [status, secure, error, unlockError, busy, unlock, lock, bump],
   );
 
   return (
@@ -301,14 +204,10 @@ export function useSecurity(): Security {
     Two providers sit above `AppProvider` — this one and `ThemeProvider` — and
     both need a store. Each calling `defaultStore()` would open a second backend
     handle and, more importantly, a second `secureStore`, so a theme write would
-    go through an instance that holds no data key. Sealing is a property of the
-    store, so there is exactly one, created here and shared. */
+    go through an instance that holds no key. Sealing is a property of the store,
+    so there is exactly one, created here and shared. */
 export function useSecureStore(): SecureStore {
   const v = useContext(SecureStoreCtx);
   if (!v) throw new Error('useSecureStore must be used inside SecurityProvider');
   return v;
 }
-
-/** Exported so the settings screen lists exactly the keys that stay readable —
-    a test pins that list against the bootstrap set. */
-export const READABLE_BEFORE_UNLOCK = BOOTSTRAP_KEYS;

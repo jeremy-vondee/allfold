@@ -124,10 +124,10 @@ const K = {
   shortNumbers: 'allfold.shortNumbers',
   language: 'allfold.language',
   flipHide: 'allfold.flipHide',
+  autoLock: 'allfold.autoLock',
   quoteKey: 'allfold.quoteKey',
   marketFeed: 'allfold.marketFeed',
   fxFeeRate: 'allfold.fxFeeRate',
-  autoLock: 'allfold.autoLock',
   demoDismissed: 'allfold.demoDismissed',
   firstEntryDismissed: 'allfold.firstEntryDismissed',
   signInNudgeDismissed: 'allfold.signInNudgeDismissed',
@@ -149,6 +149,8 @@ export interface Settings {
   /** Blur the figures when the phone is face down. Motion sensors, so it is a
       no-op on web until the native build. */
   flipHide: boolean;
+  /** How long the app may sit before it locks. Values are `logic/autoLock`. */
+  autoLock: string;
   /** The user's own market-data key. Kept locally and sent only to the
       provider it belongs to; see logic/quotes.ts for why the app cannot ship
       one. Price tracking itself is always on — there is no on/off toggle; this
@@ -165,7 +167,6 @@ export interface Settings {
   /** How long the app may sit idle before it locks, as one of AUTO_LOCK's
       labels. Persisted so the choice is not asked again — but see the note in
       SettingsScreen: nothing enforces it on this build. */
-  autoLock: string;
   /** Notify when a budget turns amber or red. */
   notifyBudget: boolean;
   /** Notify about upcoming planned payments. */
@@ -580,11 +581,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     shortNumbers: readBool(kv, K.shortNumbers, false),
     language: kv.get(K.language) ?? 'en',
     flipHide: readBool(kv, K.flipHide, true),
+    autoLock: kv.get(K.autoLock) ?? '1 min',
     quoteKey: kv.get(K.quoteKey) ?? '',
     marketFeed: readChoice(kv, K.marketFeed, MARKET_FEEDS, 'auto'),
     // Unset until the user gives a rate: nothing is assumed on their behalf.
     fxFeeRate: readNumber(kv, K.fxFeeRate, 0),
-    autoLock: kv.get(K.autoLock) ?? '1 min',
     notifyBudget: readBool(kv, K.notifyBudget, true),
     notifyPlanned: readBool(kv, K.notifyPlanned, true),
     notifyGoals: readBool(kv, K.notifyGoals, true),
@@ -1629,10 +1630,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         shortNumbers: K.shortNumbers,
         language: K.language,
         flipHide: K.flipHide,
+        autoLock: K.autoLock,
         quoteKey: K.quoteKey,
         marketFeed: K.marketFeed,
         fxFeeRate: K.fxFeeRate,
-        autoLock: K.autoLock,
         notifyBudget: K.notifyBudget,
         notifyPlanned: K.notifyPlanned,
         notifyGoals: K.notifyGoals,

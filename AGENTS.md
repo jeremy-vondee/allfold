@@ -61,8 +61,10 @@ says "today".
   Settings › Account row. Its first job is **sealed backup to the user's own
   Google Drive app folder** (`drive.appdata`, a non-sensitive scope — no Google
   verification review). Sync comes after sign-in, not with it.
-- **Security:** deferred to the native phase. Build storage behind a small seam
-  now so encryption is a swap, not a rewrite later.
+- **Security:** the ledger is sealed at rest with a key from the **device
+  keystore** (Android Keystore / iOS Keychain) — no passphrase, nothing to set up.
+  A lock screen and **auto-lock** remain, and unlocking asks the device for its
+  own credential (fingerprint, face, or the device PIN).
 - **Backup:** the user can back their data up to **their own Google Drive or
   Dropbox**.
 - **Sync:** user-selectable in Settings — **auto-sync** (push on change, pull on
@@ -1247,26 +1249,19 @@ These have all bitten. Each cost real debugging time.
   preview cannot show a missing Hermes global, so a green web build says nothing
   about the phone.
 
-### A passphrase over a keystore key must re-encrypt, not just seal the plaintext
+### There is one key, and it is the device's
 
-- **`setup` sealed only values still in the clear.** On a phone the ledger is
-  already sealed by the keystore key before a passphrase is set, so nothing was
-  re-sealed: the vault held the passphrase key while the ciphertext stayed under
-  the keystore key, and the next unlock decrypted with the wrong key and said
-  **"This data is damaged, so it cannot be opened."** A key change has to
-  re-encrypt every sealed value from the key in force (`resealAll`), not skip the
-  ones already sealed.
-- **`unlock` adopts a ledger an older build left under the keystore key** instead
-  of calling a recoverable ledger damaged. It is only reached after the vault
-  opened, so the passphrase is already proven; the keystore key is used once to
-  move the data under the vault key and never again. The repair is logged to
-  DIAGNOSTICS.
-- **The browser cannot show this.** It has no keystore, so `setup` there seals
-  plaintext and everything looks right — the bug only exists on a device, which
-  is why `tests/secureStore.test.mjs` runs the real store against a fake keystore
-  (`openDevice` → `enableDevice` is the launch sequence; `openDevice` alone only
-  opens an existing key and returns false on a first run). Both new cases fail
-  with the fix reverted.
+- **A key change must re-encrypt, not merely seal the plaintext.** `setup` used to
+  seal only values still in the clear, so on a phone — already sealed under the
+  keystore key — nothing was re-sealed and the next open decrypted with the wrong
+  key and said **"This data is damaged, so it cannot be opened."** A passphrase is
+  gone now, but the rule is not: any future key rotation has to re-encrypt every
+  sealed value from the key in force, which is what `resealAll` does.
+- **The browser cannot show a keystore bug.** It has none, so everything looks
+  right there. `tests/secureStore.test.mjs` and `tests/deviceKey.test.mjs` run the
+  real store against a fake keystore; `openDevice` → `enableDevice` is the launch
+  sequence, and `openDevice` alone only opens an existing key and returns false on
+  a first run.
 
 ### The lock screen has no app store above it
 
@@ -1285,9 +1280,9 @@ These have all bitten. Each cost real debugging time.
   A hook a screen uses must therefore have a fallback for "no store", not an
   assumption that one exists. `tests/lockScreen.test.mjs` scans `App.tsx`,
   `LockScreen.tsx` and `useT.ts` for `useApp(` and pins the bootstrap key.
-- Reproduce a gate change in the browser: enable a passphrase in Settings →
-  Security → Passphrase, reload, and the lock screen is what draws. It takes two
-  seconds of Argon2, so wait for it rather than concluding it hung.
+- **The lock screen cannot be reproduced in the browser**, because a browser has
+  no keystore and `lock()` is a no-op there. Drive it on a device, or in a test
+  against the fake keystore.
 
 ### Figures and privacy
 
@@ -3568,9 +3563,11 @@ screen reader reads the placeholder, which is an example value and not a name.
   `loadData` reads an absent dataset as a first run and would seed the sample
   over a real ledger. **The web has no keystore**, so `deviceKeyRuntime.ts`
   returns `null` and the store stays plain there — a key in `localStorage` would
-  sit beside the ciphertext and protect nothing. A passphrase remains available
-  on both and is a separate promise: it is what makes the app *ask*, where the
-  device key is what keeps the *file* shut. Settings states each one separately.
+  sit beside the ciphertext and protect nothing. **There is no passphrase any
+  more** — the device key is the whole story, and Settings shows it as a fact
+  (Encrypted at rest) with the auto-lock choice beside it, not as a preference.
+  Auto-lock asks the OS for its own credential when it unlocks, which is the only
+  "ask" left and the device's to answer.
 
   Four rules, each of which is a way to lose a ledger:
   - **The key is saved before anything is sealed with it.** A crash in between
@@ -3600,14 +3597,40 @@ screen reader reads the placeholder, which is an example value and not a name.
   and a backup moves between them. `tests/deviceKey.test.mjs` pins that. Do not
   "simplify" this back to one implementation: WebCrypto alone is dead on a
   device, and the JS cipher alone is a needless cost on the web.
-- **The lock screen exists, and is a gate, not a sheet.** `state/Security.tsx`
-  holds the data key in memory and renders `LockScreen` in place of the tree while
-  it is absent; auto-lock drops the key on leaving the app and after the chosen
-  idle period. The gate sits **outside `AppProvider`** because `loadData` reads an
-  absent dataset as a first run and writes the seed back — mounting the store
-  against a locked ledger would seed demo data over real records.
-- **Biometrics, wipe-after-attempts and a PIN remain unbuilt**, and Settings says
-  so as "Not built" rows rather than switches that flip and do nothing.
+- **There is no passphrase, and the store is still sealed.** The ledger is
+  encrypted at rest with a key kept in the platform keystore (`logic/secureStore.ts`
+  behind `KeyValueStore`, the key from `logic/deviceKeyRuntime.native.ts`). A
+  first run makes the key and seals whatever is already stored, so nothing asks
+  the user anything and an install that predates this is migrated in the same
+  step. On the web there is no keystore, so the ledger is plain — and Settings
+  says exactly that rather than implying a protection a browser cannot give.
+- **The lock screen is a gate, not a sheet, and it is the *device's* lock.**
+  `state/Security.tsx` holds the data key in memory and renders `LockScreen` in
+  place of the tree while it is absent. Auto-lock drops the key after the chosen
+  idle period and on leaving the app; unlocking asks the OS to confirm the owner
+  (`ui/biometrics.ts`, `expo-local-authentication`, device-credential fallback
+  allowed) and only then reads the key back. The gate sits **outside
+  `AppProvider`** because `loadData` reads an absent dataset as a first run and
+  writes the seed back — mounting the store against a locked ledger would seed
+  demo data over real records.
+- **A lock with nothing to lock is a picture of a lock, so there is none on the
+  web.** `lock()` is a no-op without a keystore, and the Security row says so.
+  Do not "fix" this by locking a browser: there is no key to drop, so it would
+  only hide data that is still readable in browser storage.
+- **`expo-local-authentication` is optional at runtime.** It is a native module,
+  so a binary that predates it (an older APK taking an over-the-air update) has
+  no such module; `ui/biometrics.ts` requires it lazily inside a try/catch and
+  treats "cannot ask" as no check, so the lock screen opens on the tap instead of
+  crashing. A top-level import would take the whole bundle down on that binary.
+- **Anything drawn above the gate must not call `useApp`.** The lock screen has
+  no `AppProvider` above it, by design, so `useT` reads the store through
+  `useAppOrNull` and falls back to the language preference — which is why
+  `allfold.language` is in `BOOTSTRAP_KEYS`. `tests/lockScreen.test.mjs` scans for
+  a `useApp(` call in `App.tsx`, `LockScreen.tsx` and `useT.ts`.
+- **The wipe and the passphrase are gone; "Clear all data" is the erase.** It
+  writes a valid, empty, `seeded: false` ledger (never a bare `null`, which would
+  reseed the sample). Wipe-after-failed-attempts went with the passphrase: there
+  is no guessing to count when the OS holds the key.
 - **The PWA is installable.** A manifest, home-screen icons and a service worker
   make the app install to a home screen and open offline from the last good
   bundle. There is no native build yet.
