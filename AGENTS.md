@@ -3036,6 +3036,25 @@ function; or a paid keyed provider. Until then the UI must say "reference rates,
 updated hourly" — **never** "live". Jeremy expected real-time and was told it
 was live; that expectation is the bug to avoid repeating.
 
+### The FX proxy (`worker/`) — written, not deployed
+
+`worker/fx.js` is a Cloudflare Worker that answers the same shape as the current
+FX feed (`{ base: 'USD', rates: { GBP: 0.79 } }`, units per USD) from Yahoo's
+chart endpoint, which is the only source found that updates **intraday** and
+which a browser cannot read because it sends no CORS header. One module, no
+dependencies; `worker/package.json` marks the folder ESM so Node can import it in
+tests. `app/tests/fxWorker.test.mjs` pins the arithmetic — the two quote legs
+(`GBPUSD=X` is USD per GBP, so it is inverted; `USDNGN=X` is already NGN per USD,
+so it is used as it stands) and the rule that a currency with no quote is left
+out rather than guessed.
+
+**Deploying needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the
+workspace secrets; neither was present when this was written**, so nothing is
+deployed and `logic/rates.ts` still points at the hourly feed. When they exist:
+`PUT /accounts/{id}/workers/scripts/allfold-fx` with the module, then point
+`RATES_URL` at `https://allfold-fx.{subdomain}.workers.dev`, keeping the current
+feed as the fallback. Do not describe rates as live until the Worker answers.
+
 ### Fixed bugs (keep the fixes)
 
 - **A transfer's destination is chosen by currency first, and never lands in a
