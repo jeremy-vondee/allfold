@@ -94,3 +94,29 @@ the pause — not its layout.**
   which the app already has.
 - **Month by month is worth having later**, as a second tab on the goal rather
   than the front of the card — once shared goals exist and have history to show.
+
+## The whole flow
+
+`flow.html` draws the end-to-end journey — the Goals list, the goal form with one
+added row, the invite link, what the link opens, adding money, where pause lives,
+the paused card, a reached goal, someone leaving, and nobody joining.
+
+**It also states the cost nobody sees in the screens: a shared goal needs a
+server.** Every other feature runs on one device; two people's contributions have
+to meet somewhere. The page compares three answers and recommends a **Cloudflare
+Worker with KV** — the free tier covers a two-person goal many times over, and
+the deploy path already exists. A shared Drive folder is the no-server option and
+breaks the "your own private folder" promise; typing the other person's total by
+hand is honest but is a spreadsheet.
+
+Decisions the flow takes, each overrulable:
+
+- **Invite by link**, not contacts — no extra Google permission, works for
+  someone who installs the app afterwards.
+- **The creator owns the target and the date**; everyone can add money.
+- **Joining requires being signed in** — this is the first feature that needs
+  Google sign-in to work, which makes the worker deploy a prerequisite.
+- **Pause and resume are one tap**, no confirmation.
+- **Leaving keeps your money counted** — removing it would make the bar go
+  backwards.
+- **Any number of people**; two is only the common case.
