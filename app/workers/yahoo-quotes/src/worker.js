@@ -17,6 +17,8 @@
 
    Deploy with `npx wrangler deploy`; see README.md. */
 
+import { oauthPage, oauthTarget } from './oauth.mjs';
+
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart';
 /** Company logos. Free, no key, and it answers `BP.L` and `SAP.DE` as well as a
     bare Nasdaq ticker — the same suffix the prices use. It is fetched from here
@@ -241,6 +243,13 @@ export default {
     }
     if (request.method !== 'GET') return json({ error: 'GET only' }, env, 405);
     if (url.pathname === '/health') return json({ ok: true, service: 'allfold-yahoo-quotes' }, env);
+    if (url.pathname === '/oauth') {
+      // Google's answer lands here and is handed to the app's own scheme; see
+      // oauth.mjs for why the hop exists at all.
+      return new Response(oauthPage(oauthTarget(url.search)), {
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    }
     if (url.pathname === '/logo') return logo(url, env, ctx);
     if (url.pathname === '/history') return history(url, env, ctx);
 
@@ -261,6 +270,7 @@ export default {
             prices: '?symbols=AAPL,VOD.L,SAP.DE',
             history: '/history?symbols=AAPL&interval=1d&range=1y',
             logo: '/logo?symbol=AAPL',
+            oauth: '/oauth (Google sign-in returns here)',
             health: '/health',
           },
           note: "Allfold's price feed — nothing to configure here.",

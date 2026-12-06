@@ -41,7 +41,8 @@
       "eas": {
         "projectId": "accc9a13-32a8-4409-aff0-6d198af222be"
       },
-      "googleClientId": ""
+      "googleClientId": "",
+      "googleRedirectUri": "https://allfold-yahoo-quotes.solomonodonkor79.workers.dev/oauth"
     },
     "owner": "jeremyvondees-team",
     "runtimeVersion": {

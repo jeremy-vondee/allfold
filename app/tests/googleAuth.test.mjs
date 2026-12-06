@@ -9,10 +9,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 
 import {
-  authorizeUrl, emailFromIdToken, exchangeCode, GOOGLE_SCOPES, notConfigured, refreshAccess,
+  authorizeUrl, base64url, emailFromIdToken, exchangeCode, GOOGLE_SCOPES, notConfigured,
+  parseRedirect, refreshAccess,
 } from '../src/logic/googleAuth.ts';
+import { oauthPage, oauthTarget } from '../workers/yahoo-quotes/src/oauth.mjs';
 
 const url = authorizeUrl({
   clientId: 'cid.apps.googleusercontent.com',
@@ -117,4 +120,53 @@ test('an unconfigured build refuses in a sentence, without pretending', () => {
   const r = notConfigured();
   assert.equal(r.ok, false);
   assert.match(r.error, /not configured/);
+});
+
+/* ------------------------------------------------------- the redirect hop -- */
+
+/* A web OAuth client may only redirect to https, and the phone needs its own
+   scheme, so the worker sits between them. These pin both ends of that hop: the
+   worker carries only the four OAuth parameters, and the app reads back only a
+   URL that is its own. */
+
+test('the redirect hop carries the OAuth parameters and nothing else', () => {
+  assert.equal(oauthTarget('?code=abc&state=xyz'), 'allfold://oauth?code=abc&state=xyz');
+  assert.equal(oauthTarget('?code=abc&redirect=https://evil.example'), 'allfold://oauth?code=abc');
+  assert.equal(oauthTarget(''), 'allfold://oauth');
+  assert.equal(
+    oauthTarget('?error=access_denied&error_description=User+denied'),
+    'allfold://oauth?error=access_denied&error_description=User+denied',
+  );
+});
+
+test('a value cannot break out of the bounce page', () => {
+  const nasty = oauthTarget('?code=%22%3E%3Cscript%3Ealert(1)%3C%2Fscript%3E');
+  const html = oauthPage(nasty);
+  assert.equal(html.includes('<script>alert(1)'), false);
+  assert.equal(html.includes('"><script'), false);
+});
+
+test('the bounce page offers the app link as well as the jump', () => {
+  const html = oauthPage(oauthTarget('?code=abc&state=xyz'));
+  assert.match(html, /href="allfold:\/\/oauth\?code=abc&amp;state=xyz"/);
+  assert.match(html, /location\.replace\("allfold:\/\/oauth\?code=abc&state=xyz"\)/);
+});
+
+test('the app reads back only its own redirect', () => {
+  assert.deepEqual(parseRedirect('allfold://oauth?code=abc&state=xyz'), {
+    code: 'abc', state: 'xyz', error: undefined,
+  });
+  assert.equal(parseRedirect('https://evil.example/?code=abc'), null);
+  assert.equal(parseRedirect('allfold://something-else?code=abc'), null);
+  assert.deepEqual(parseRedirect('allfold://oauth?error=access_denied'), {
+    code: undefined, state: undefined, error: 'access_denied',
+  });
+});
+
+test('base64url matches Node and carries no padding', () => {
+  for (const n of [1, 2, 3, 16, 31, 32, 33, 64]) {
+    const bytes = new Uint8Array(randomBytes(n));
+    assert.equal(base64url(bytes), Buffer.from(bytes).toString('base64url'), `length ${n}`);
+  }
+  assert.equal(base64url(new Uint8Array([0xfb, 0xff])).includes('='), false);
 });

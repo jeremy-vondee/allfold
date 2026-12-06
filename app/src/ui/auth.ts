@@ -17,10 +17,11 @@
    nothing opens, rather than a blank browser tab and no explanation. */
 
 import * as AuthSession from 'expo-auth-session';
+import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
-import { exchangeCode, GOOGLE_SCOPES, refreshAccess, type Tokens } from '../logic/googleAuth';
+import { authorizeUrl, base64url, exchangeCode, GOOGLE_SCOPES, parseRedirect, refreshAccess, type Tokens } from '../logic/googleAuth';
 
 const TOKEN_KEY = 'allfold.google.tokens';
 
@@ -33,6 +34,35 @@ export interface StoredTokens {
 /** The client id from `app.json` → `extra.googleClientId`, or '' when the build
     has none. `Constants` is read lazily so a missing module cannot break the
     bundle at import time. */
+/** The https redirect the Google client is registered with, from
+    `app.json` → `extra.googleRedirectUri`. Empty on a build that has none. */
+export function googleRedirectUri(): string {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Constants = require('expo-constants') as {
+      default?: { expoConfig?: { extra?: { googleRedirectUri?: string } } };
+    };
+    const extra = Constants.default?.expoConfig?.extra;
+    return typeof extra?.googleRedirectUri === 'string' ? extra.googleRedirectUri : '';
+  } catch {
+    return '';
+  }
+}
+
+/** How long the app waits for the browser to come back before it gives up. */
+const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
+
+/** PKCE: a fresh verifier per attempt, its SHA-256 as the challenge, and a
+    `state` to match the answer to this attempt. */
+async function pkce(): Promise<{ verifier: string; challenge: string; state: string }> {
+  const verifier = base64url(Crypto.getRandomBytes(32));
+  const digest = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, {
+    encoding: Crypto.CryptoEncoding.BASE64,
+  });
+  const challenge = digest.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return { verifier, challenge, state: base64url(Crypto.getRandomBytes(16)) };
+}
+
 export function googleClientId(): string {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -118,25 +148,64 @@ export async function signIn(): Promise<SignInOutcome> {
   if (!clientId) {
     return { ok: false, error: 'Sign-in is not configured on this build.' };
   }
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'allfold' });
-  const request = new AuthSession.AuthRequest({
-    clientId,
-    redirectUri,
-    scopes: [...GOOGLE_SCOPES],
-    responseType: AuthSession.ResponseType.Code,
-    usePKCE: true,
-  });
-  // The token exchange is `logic/googleAuth.ts`'s job, so only the authorize
-  // endpoint is needed here.
-  const result = await request.promptAsync({
-    authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
-  });
-  if (result.type !== 'success') {
-    return { ok: false, error: result.type === 'dismiss' ? 'Sign-in was cancelled.' : 'Sign-in did not complete.' };
+  const redirectUri = googleRedirectUri() || AuthSession.makeRedirectUri({ scheme: 'allfold' });
+  const fresh = await pkce();
+  const { challenge, state } = fresh;
+  let verifier = fresh.verifier;
+  const url = authorizeUrl({ clientId, redirectUri, codeChallenge: challenge, state });
+
+  let code: string;
+  if (Platform.OS === 'web') {
+    // A browser can complete the round trip in place; there is no app to return
+    // to, so the popup flow stays.
+    const request = new AuthSession.AuthRequest({
+      clientId,
+      redirectUri,
+      scopes: [...GOOGLE_SCOPES],
+      responseType: AuthSession.ResponseType.Code,
+      usePKCE: true,
+    });
+    const result = await request.promptAsync({
+      authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+    });
+    if (result.type !== 'success') {
+      return { ok: false, error: result.type === 'dismiss' ? 'Sign-in was cancelled.' : 'Sign-in did not complete.' };
+    }
+    if (!result.params.code || !request.codeVerifier) {
+      return { ok: false, error: 'Sign-in did not return a code.' };
+    }
+    code = result.params.code;
+    verifier = request.codeVerifier;
+  } else {
+    // The phone: the system browser runs the consent screen, the worker bounces
+    // Google's answer to `allfold://oauth`, and Android hands that to the app.
+    // `Linking` is core React Native, so this path needs no native module and
+    // ships by OTA.
+    const answer = await new Promise<string | null>((resolve) => {
+      let settled = false;
+      const finish = (value: string | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        subscription.remove();
+        resolve(value);
+      };
+      const subscription = Linking.addEventListener('url', (event) => {
+        if (parseRedirect(event.url)) finish(event.url);
+      });
+      const timer = setTimeout(() => finish(null), SIGN_IN_TIMEOUT_MS);
+      void Linking.openURL(url).catch(() => finish(null));
+    });
+    if (!answer) return { ok: false, error: 'Sign-in did not complete.' };
+    const got = parseRedirect(answer);
+    // A `state` that does not match is an answer to a different attempt, so it
+    // is dropped rather than exchanged — the CSRF guard OAuth defines.
+    if (!got || got.state !== state) return { ok: false, error: 'Sign-in did not complete.' };
+    if (got.error) return { ok: false, error: 'Sign-in was cancelled.' };
+    if (!got.code) return { ok: false, error: 'Sign-in did not return a code.' };
+    code = got.code;
   }
-  const code = result.params.code;
-  const verifier = request.codeVerifier;
-  if (!code || !verifier) return { ok: false, error: 'Sign-in did not return a code.' };
+
   try {
     const tokens: Tokens = await exchangeCode({ clientId, redirectUri, code, codeVerifier: verifier });
     await writeTokens(tokens);

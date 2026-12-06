@@ -79,6 +79,48 @@ async function postForm(
   return (await res.json()) as Record<string, unknown>;
 }
 
+/** Where the redirect host bounces Google's answer into the app.
+
+    A *web* OAuth client may only redirect to https (Google refuses a custom
+    scheme there), and the phone needs a custom scheme to come back to the app.
+    So the answer lands on the worker, which hands it to this scheme. Both ends
+    are pinned here, and `tests/googleAuth.test.mjs` asserts the rule. */
+export const APP_REDIRECT = 'allfold://oauth';
+
+/** The path the redirect host answers on, e.g. `https://<worker>/oauth`. */
+export const OAUTH_PATH = '/oauth';
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** base64url without padding — the encoding PKCE uses for the verifier and the
+    challenge, and the one Google echoes back in `state`. */
+export function base64url(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i] as number;
+    const b1 = bytes[i + 1];
+    const b2 = bytes[i + 2];
+    out += ALPHABET[b0 >> 2];
+    out += ALPHABET[((b0 & 3) << 4) | ((b1 ?? 0) >> 4)];
+    if (b1 === undefined) break;
+    out += ALPHABET[((b1 & 15) << 2) | ((b2 ?? 0) >> 6)];
+    if (b2 === undefined) break;
+    out += ALPHABET[b2 & 63];
+  }
+  return out;
+}
+
+/** What came back from the redirect, or null when the URL is not ours. */
+export function parseRedirect(url: string): { code?: string; state?: string; error?: string } | null {
+  if (!url.startsWith(APP_REDIRECT)) return null;
+  const at = url.indexOf('?');
+  const params = new URLSearchParams(at === -1 ? '' : url.slice(at + 1));
+  const code = params.get('code') ?? undefined;
+  const state = params.get('state') ?? undefined;
+  const error = params.get('error') ?? undefined;
+  return { code, state, error };
+}
+
 /** Read the email out of an id_token. No signature check: see `Tokens.email`. */
 export function emailFromIdToken(idToken: string | undefined): string | undefined {
   if (!idToken) return undefined;
