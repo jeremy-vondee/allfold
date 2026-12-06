@@ -95,7 +95,13 @@ test('settings offers a PIN row and one biometrics switch, and no picker', () =>
 test('turning biometrics off with no PIN makes the PIN first', () => {
   // Otherwise the switch would leave nothing to open the app with.
   const settings = source('src/screens/SettingsScreen.tsx');
-  assert.match(settings, /if \(!on && !app\.pinSet\) \{[\s\S]{0,120}name: 'pin'/);
+  assert.match(settings, /if \(!on && !app\.pinSet\)/);
+  assert.match(settings, /name: 'pin', id: 'off'/);
+  // And the rule holds in the store, not only in the switch that asked: any
+  // caller writing a doorless state is refused.
+  const state = source('src/state/AppState.tsx');
+  assert.match(state, /doorsAfter\(patch/);
+  assert.match(state, /if \(!locksWith\(doors\)\)/);
 });
 
 test('with biometrics on, the lock screen draws nothing at all', () => {
@@ -103,7 +109,10 @@ test('with biometrics on, the lock screen draws nothing at all', () => {
   // is a second prompt for a question the phone already asked.
   const lock = source('src/screens/LockScreen.tsx');
   assert.match(lock, /if \(biometrics\) \{\s*return \(\s*<Pressable/);
-  assert.match(lock, /void unlock\(\);\s*\}, \[biometrics, unlock\]\)/);
+  // Raised on appearing and on returning — never while the app is in the
+  // background, where the dialog flashed across the phone's home screen.
+  assert.match(lock, /AppState\.currentState !== 'active'/);
+  assert.match(lock, /\}, \[biometrics, unlock\]\);/);
   // The pad is the *other* door: with biometrics off, and only then.
   assert.doesNotMatch(lock, /lock\.bioScan|lock\.bioUse|lock\.usePin|lock\.bioOnly/);
 });
