@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Allfold — shared goals, wireframe</title>
+<style>
+  @font-face{font-family:Satoshi;src:url('satoshi-500.woff2') format('woff2');font-weight:400 600}
+  @font-face{font-family:Satoshi;src:url('satoshi-700.woff2') format('woff2');font-weight:700 900}
+  :root{
+    --bg:#0b0e14; --surface:#141922; --surface2:#1b2130; --line:#252d3d;
+    --text:#e6e9ef; --text2:#98a2b3; --text3:#667085;
+    --blue:#5b8cff; --green:#3ddc97; --amber:#f5a524; --red:#f56a6a;
+    --pad:18px; --radius:16px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:15px/1.5 Satoshi,-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
+  header{max-width:1120px;margin:0 auto;padding:40px 20px 8px}
+  h1{margin:0;font-size:24px;letter-spacing:-.01em}
+  .sub{color:var(--text2);margin:8px 0 0;max-width:60ch}
+  .tag{display:inline-block;margin-top:14px;padding:4px 10px;border-radius:999px;
+       background:rgba(245,165,36,.12);color:var(--amber);font-size:12px;font-weight:700}
+  .frames{max-width:1120px;margin:0 auto;padding:26px 20px 10px;display:flex;gap:22px;flex-wrap:wrap;justify-content:center}
+  .frame{width:340px;flex:0 0 auto}
+  .cap{color:var(--text2);font-size:12.5px;margin:0 0 8px;padding-left:4px}
+  .cap b{color:var(--text)}
+  .phone{background:var(--bg);border:1px solid var(--line);border-radius:30px;overflow:hidden;
+         box-shadow:0 22px 60px rgba(0,0,0,.45)}
+  .bar{display:flex;align-items:center;gap:10px;padding:12px var(--pad);border-bottom:1px solid var(--line);
+       background:var(--surface);font-size:13px;color:var(--text2)}
+  .body{padding:var(--pad)}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .row{display:flex;align-items:center;gap:10px}
+  .between{justify-content:space-between}
+  .title{font-size:17px;font-weight:700;letter-spacing:-.01em}
+  .muted{color:var(--text2);font-size:13px}
+  .tiny{color:var(--text3);font-size:11.5px}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;
+        background:var(--surface2);color:var(--text2);font-size:11.5px;font-weight:700}
+  .chip.paused{background:rgba(245,165,36,.13);color:var(--amber)}
+  .chip.live{background:rgba(61,220,151,.12);color:var(--green)}
+  .avatars{display:flex}
+  .av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;
+      border:2px solid var(--surface);margin-left:-8px}
+  .av:first-child{margin-left:0}
+  .av.you{background:#2f6bff;color:#fff}
+  .av.ada{background:#7b5bff;color:#fff}
+  .av.off{background:var(--surface2);color:var(--text3)}
+  .big{font-size:30px;font-weight:700;letter-spacing:-.02em;margin:10px 0 2px}
+  .big span{font-size:15px;color:var(--text3);font-weight:400;letter-spacing:0}
+  .track{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--surface2);margin:14px 0 8px}
+  .seg{height:100%}
+  .seg.you{background:linear-gradient(90deg,#2f6bff,#5b8cff)}
+  .seg.ada{background:linear-gradient(90deg,#7b5bff,#a78bfa)}
+  .seg.ada.paused{background:repeating-linear-gradient(45deg,#4b4470,#4b4470 6px,#3a3557 6px,#3a3557 12px);opacity:.75}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+  .key{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text2)}
+  .dot{width:8px;height:8px;border-radius:3px}
+  .person{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
+  .who{flex:1;min-width:0}
+  .who .n{font-size:14px;font-weight:700}
+  .who .s{font-size:11.5px;color:var(--text3)}
+  .amt{text-align:right;font-size:14px;font-weight:700}
+  .amt .p{display:block;font-size:11px;color:var(--text3);font-weight:400}
+  .note{display:flex;gap:10px;padding:12px 14px;border-radius:14px;
+        background:rgba(91,140,255,.10);border:1px solid rgba(91,140,255,.28);color:#c9d6f5;font-size:12.5px}
+  .btn{display:block;width:100%;text-align:center;padding:13px;border-radius:14px;border:0;
+       font:inherit;font-weight:700;font-size:14.5px;background:var(--blue);color:#06122e;margin-top:12px}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .btn.danger{background:transparent;border:1px solid rgba(245,106,106,.55);color:var(--red)}
+  .sheet{border-radius:22px 22px 0 0;background:var(--surface);border-top:1px solid var(--line);padding:8px 16px 18px}
+  .grab{width:38px;height:4px;border-radius:999px;background:var(--line);margin:6px auto 14px}
+  ul.plain{margin:10px 0 0;padding-left:0;list-style:none}
+  ul.plain li{display:flex;gap:9px;padding:7px 0;font-size:12.5px;color:var(--text2);line-height:1.45}
+  ul.plain li b{color:var(--text);font-weight:700}
+  .tick{color:var(--green);flex:0 0 auto}
+  .keep{color:var(--blue);flex:0 0 auto}
+  section.diagram{max-width:1120px;margin:34px auto 0;padding:0 20px 60px}
+  h2{font-size:17px;margin:0 0 12px}
+  .states{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--surface);
+          border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .node{padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);
+        font-size:13px;font-weight:700}
+  .node.on{border-color:rgba(61,220,151,.5);color:var(--green);background:rgba(61,220,151,.08)}
+  .node.off{border-color:rgba(245,165,36,.5);color:var(--amber);background:rgba(245,165,36,.08)}
+  .arrow{color:var(--text3);font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px}
+  .arrow em{font-style:normal;font-size:10.5px;color:var(--text3)}
+  .rules{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+  .rule{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .rule h3{margin:0 0 6px;font-size:13px}
+  .rule p{margin:0;color:var(--text2);font-size:12.5px;line-height:1.5}
+  footer{max-width:1120px;margin:0 auto;padding:0 20px 60px;color:var(--text3);font-size:12px}
+</style>
+
+<header>
+  <h1>Shared goals — wireframe</h1>
+  <p class="sub">Two people saving toward one goal. Each side can pause without taking the
+  goal away from the other, and each person's total contribution stays visible.</p>
+  <span class="tag">PROPOSAL — NOT BUILT</span>
+</header>
+
+<div class="frames">
+
+  <div class="frame">
+    <p class="cap"><b>A. Both saving</b> — the ordinary state.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Goals</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row between">
+            <span class="title">Japan 2027</span>
+            <span class="chip live">Shared · 2</span>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="avatars"><span class="av you">J</span><span class="av ada">A</span></div>
+            <span class="muted">You and Ada</span>
+          </div>
+          <div class="big">£3,640 <span>of £6,000</span></div>
+          <div class="track">
+            <div class="seg you" style="width:35.7%"></div>
+            <div class="seg ada" style="width:25%"></div>
+          </div>
+          <div class="legend">
+            <span class="key"><span class="dot" style="background:#4a7bff"></span>You</span>
+            <span class="key"><span class="dot" style="background:#8b6cf5"></span>Ada</span>
+            <span class="key" style="color:var(--text3)">61% there</span>
+          </div>
+          <div class="person">
+            <span class="av you">J</span>
+            <div class="who"><div class="n">You</div><div class="s">£180 a month</div></div>
+            <div class="amt">£2,140<span class="p">59% of the total</span></div>
+          </div>
+          <div class="person">
+            <span class="av ada">A</span>
+            <div class="who"><div class="n">Ada</div><div class="s">£150 a month</div></div>
+            <div class="amt">£1,500<span class="p">41% of the total</span></div>
+          </div>
+          <button class="btn">Add to this goal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="frame">
+    <p class="cap"><b>B. Ada paused her side</b> — what <em>you</em> see. You carry on.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Goals</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row between">
+            <span class="title">Japan 2027</span>
+            <span class="chip">Shared · 2</span>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="avatars"><span class="av you">J</span><span class="av ada off">A</span></div>
+            <span class="muted">Ada paused on her side</span>
+          </div>
+          <div class="big">£3,640 <span>of £6,000</span></div>
+          <div class="track">
+            <div class="seg you" style="width:35.7%"></div>
+            <div class="seg ada paused" style="width:25%"></div>
+          </div>
+          <div class="legend">
+            <span class="key"><span class="dot" style="background:#4a7bff"></span>You</span>
+            <span class="key"><span class="dot" style="background:#4b4470"></span>Ada — paused</span>
+            <span class="key" style="color:var(--text3)">61% there</span>
+          </div>
+          <div class="person">
+            <span class="av you">J</span>
+            <div class="who"><div class="n">You</div><div class="s">£180 a month</div></div>
+            <div class="amt">£2,140<span class="p">59% of the total</span></div>
+          </div>
+          <div class="person">
+            <span class="av ada off">A</span>
+            <div class="who">
+              <div class="n" style="color:var(--text2)">Ada</div>
+              <div class="s">Paused 2 days ago · still counted</div>
+            </div>
+            <div class="amt">£1,500<span class="p">41% of the total</span></div>
+          </div>
+          <div class="note" style="margin-top:12px">
+            <span>ℹ</span>
+            <span>Ada stopped her own contributions. Your part is unchanged — keep
+            saving toward Japan 2027.</span>
+          </div>
+          <button class="btn">Add to this goal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="frame">
+    <p class="cap"><b>C. Pausing your side</b> — the sheet, saying exactly what it touches.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Goals</span></div>
+      <div class="body" style="padding-bottom:0">
+        <div class="card" style="opacity:.45">
+          <div class="row between"><span class="title">Japan 2027</span><span class="chip">Shared · 2</span></div>
+          <div class="big">£3,640 <span>of £6,000</span></div>
+        </div>
+      </div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="title" style="font-size:16px">Pause your side?</div>
+        <p class="muted" style="margin:6px 0 0">Japan 2027 stays shared. Only your part stops.</p>
+        <ul class="plain">
+          <li><span class="tick">✓</span><span><b>Your £2,140 stays counted</b> toward the goal.</span></li>
+          <li><span class="keep">↺</span><span><b>Ada can keep saving.</b> Nothing changes on her side.</span></li>
+          <li><span class="tick">✓</span><span><b>Reminders for this goal stop</b> for you only.</span></li>
+          <li><span class="keep">↺</span><span><b>Resume whenever you like</b> — your total carries on from where it stopped.</span></li>
+        </ul>
+        <button class="btn danger">Pause my side</button>
+        <button class="btn ghost">Keep saving</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="frame">
+    <p class="cap"><b>D. Your own paused state</b> — still in the goal, clearly not contributing.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Goals</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="row between">
+            <span class="title">Japan 2027</span>
+            <span class="chip paused">You paused</span>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="avatars"><span class="av you off">J</span><span class="av ada">A</span></div>
+            <span class="muted">Ada is still saving</span>
+          </div>
+          <div class="big">£3,640 <span>of £6,000</span></div>
+          <div class="track">
+            <div class="seg you" style="width:35.7%;background:repeating-linear-gradient(45deg,#2f4a8a,#2f4a8a 6px,#26396b 6px,#26396b 12px);opacity:.75"></div>
+            <div class="seg ada" style="width:25%"></div>
+          </div>
+          <div class="legend">
+            <span class="key"><span class="dot" style="background:#2f4a8a"></span>You — paused</span>
+            <span class="key"><span class="dot" style="background:#8b6cf5"></span>Ada</span>
+            <span class="key" style="color:var(--text3)">61% there</span>
+          </div>
+          <div class="person">
+            <span class="av you off">J</span>
+            <div class="who"><div class="n" style="color:var(--text2)">You</div><div class="s">Paused · your £2,140 stays</div></div>
+            <div class="amt">£2,140<span class="p">59% of the total</span></div>
+          </div>
+          <div class="person">
+            <span class="av ada">A</span>
+            <div class="who"><div class="n">Ada</div><div class="s">£150 a month</div></div>
+            <div class="amt">£1,500<span class="p">41% of the total</span></div>
+          </div>
+          <button class="btn">Resume my side</button>
+          <p class="tiny" style="margin:10px 0 0;text-align:center">Ada is not told to stop, and is not blocked.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="diagram">
+  <h2>What a pause means, per person</h2>
+  <div class="states">
+    <span class="node on">Active</span>
+    <span class="arrow">→<em>pause my side</em></span>
+    <span class="node off">Paused</span>
+    <span class="arrow">→<em>resume</em></span>
+    <span class="node on">Active</span>
+    <span style="flex:1"></span>
+    <span class="node">Goal open while <b style="color:var(--text)">≥ 1</b> person is active</span>
+  </div>
+
+  <div class="rules">
+    <div class="rule">
+      <h3>Pause is personal</h3>
+      <p>It is a flag on one participant, not on the goal. Pausing never closes the goal,
+      never moves the target and never touches the other person's plan.</p>
+    </div>
+    <div class="rule">
+      <h3>The money already in stays</h3>
+      <p>A paused person's contribution is still theirs and still counts toward the total —
+      it is drawn as a dimmed band, never removed. Progress can only go up.</p>
+    </div>
+    <div class="rule">
+      <h3>Both totals are always on screen</h3>
+      <p>Each person's running total, and their share of the whole, sit beside the combined
+      figure. "How much has each of us put in" is answered without opening anything.</p>
+    </div>
+    <div class="rule">
+      <h3>A pause is visible, not silent</h3>
+      <p>The other side sees "Ada paused on her side", with the day. No message is sent and
+      no permission is asked — the goal simply shows the truth.</p>
+    </div>
+    <div class="rule">
+      <h3>Reminders follow the pause</h3>
+      <p>A paused person stops being nudged about that goal. The active person's reminders
+      are unaffected — pausing is not a way to silence someone else's app.</p>
+    </div>
+    <div class="rule">
+      <h3>Resuming is one tap</h3>
+      <p>Resume returns the person to Active with their total intact; the goal does not
+      restart and no history is rewritten.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Wireframe only — no code in the app does this yet. Colours and spacing follow
+  <code>app/src/ui/theme.ts</code>; the figures are the demo's shape, not real data.
+</footer>
+</html>
