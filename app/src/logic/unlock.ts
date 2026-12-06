@@ -13,8 +13,6 @@
    no way through it — and a setting that can strand the owner is worse than the
    weaker check it was protecting. */
 
-import { readPinRecord } from './pin.ts';
-
 /** Where the biometrics choice is stored, read by the settings switch and by the
     gate that draws the prompt. One name, because the two once drifted apart. */
 export const UNLOCK_KEY = 'allfold.unlock.v1';
@@ -39,18 +37,4 @@ export function unlockWays(o: { biometrics: boolean; hasPin: boolean }): UnlockW
 /** Whether there is a way in — and therefore whether the app may lock at all. */
 export function locksWith(ways: UnlockWays): boolean {
   return ways.bio || ways.pin;
-}
-
-/** What the doors would be after a settings patch, read against what is stored.
-    `writeSettings` refuses a patch this leaves doorless: a switch that can turn
-    biometrics off with no PIN is a switch that can shut the owner out, and a
-    screen is not a guard — the rule has to hold for every caller. */
-export function doorsAfter(
-  patch: { unlock?: string; pin?: string },
-  stored: { unlock: string | null; pin: string | null },
-): UnlockWays {
-  return unlockWays({
-    biometrics: readBiometrics(patch.unlock ?? stored.unlock),
-    hasPin: readPinRecord(patch.pin ?? stored.pin) !== null,
-  });
 }

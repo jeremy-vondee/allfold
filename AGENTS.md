@@ -134,14 +134,26 @@ says "today".
   there made **the system prompt flash across the home screen** as the user left.
   `LockScreen` therefore checks `AppState.currentState === 'active'` before asking
   and re-asks on the next `active`; a `change` to anything else clears `asked` so
-  coming back asks again. Any auto-raise added later must carry the same guard.
-- **A setting that would shut both doors cannot be written.** `writeSettings`
-  (`AppState`) runs `doorsAfter(patch, stored)` and refuses the write when
-  `locksWith` is false, so the rule holds for every caller, not only the switch:
-  a screen is not a guard. The switch additionally sends the user to the PIN
-  screen with `id: 'off'`, and `PinScreen` draws `pin.needForOff` above the pad so
-  the navigation is explained rather than looking like a stray tap — saving the
-  PIN then turns biometrics off, which is what the switch was asked to do.
+  coming back asks again. **And it waits ~350 ms before asking.** A platform
+  reports `active` a moment before the window can host a dialog, so asking on the
+  same tick made `BiometricPrompt` drop the request silently: the screen sat blank
+  until the user tapped it, which was reported as "the prompt doesn't show till
+  you tap the blank page". A tap still asks at once. Any auto-raise added later
+  must carry both the foreground guard and the delay.
+- **The lock is optional, and "no door" means "no lock" — not "make a PIN".**
+  Turning biometrics off with no PIN is a **choice the user is allowed to make**:
+  `lock()` refuses to lock when `locksWith` is false, so the app simply never
+  draws a lock screen. The switch writes the value and raises a toast
+  (`security.noLock`) saying so, because a switch that quietly stops the lock
+  would read as broken. It must **not** push the PIN screen — an earlier version
+  did, and the owner's answer was unambiguous: "why is turning the bio off asking
+  for pin stop that". Do not reintroduce a refusal in `writeSettings` either; the
+  gate is the place that decides, not the settings writer.
+- **A string about the user's PIN names the PIN they have.** `security.pinSub`
+  ("Four to six digits…") describes the range a *new* PIN may use and is shown
+  only while none is set; once one exists the row reads
+  `security.pinLen` ("4 digits to open the app."). Beside a 4-digit PIN the range
+  read as though the app wanted six.
 - **The PIN's derivation is at the floor, and it runs on the calling thread.**
   `PIN_PARAMS` is 8 KiB × 1 — Argon2's own minimum, ~6 ms — rather than
   `DEFAULT_PARAMS` (19 MiB × 2: ~2.5 s here, several seconds on a phone, which
