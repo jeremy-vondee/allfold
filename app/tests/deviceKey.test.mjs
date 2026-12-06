@@ -71,7 +71,7 @@ test('the first run makes a key and leaves no plaintext behind', async () => {
   assert.ok(map.get(DATA_KEY)?.startsWith(SEALED_PREFIX), 'the ledger is ciphertext');
   assert.ok(!map.get(DATA_KEY)?.includes('Main'), 'and nothing of the ledger is readable in it');
   assert.equal(secure.store.get(DATA_KEY), LEDGER, 'the app still reads its own ledger');
-  assert.equal(secure.isLocked(), false);
+  assert.equal(secure.isSealing(), true, 'and it knows the ledger is ciphertext');
 });
 
 test('a later launch opens with the stored key and asks nothing', async () => {
@@ -124,25 +124,6 @@ test('a value stripped of its seal is refused rather than trusted', async () => 
   map.set(DATA_KEY, JSON.stringify({ version: 1, wallets: [] }));
   const next = secureStore(kv, [DATA_KEY], vault);
   await assert.rejects(() => next.openDevice(), /changed outside Allfold/);
-});
-
-test('rekeying forgets the old key, so the old ciphertext is unopenable', async () => {
-  const vault = fakeVault();
-  const { map, kv } = fakeStore({ [DATA_KEY]: LEDGER });
-  const secure = secureStore(kv, [DATA_KEY], vault);
-  await secure.enableDevice();
-
-  const oldKey = parseDeviceKey(vault.entries.get(DEVICE_KEY_NAME));
-  const oldCipher = map.get(DATA_KEY);
-
-  secure.store.set(DATA_KEY, '[]');
-  await secure.flush();
-  await secure.rekey();
-
-  const newKey = parseDeviceKey(vault.entries.get(DEVICE_KEY_NAME));
-  assert.notDeepEqual(newKey, oldKey, 'a wipe makes a new key');
-  await assert.rejects(() => openValue(newKey, oldCipher), 'the previous ciphertext does not open');
-  assert.equal(secure.store.get(DATA_KEY), '[]', 'what is in the store now is readable');
 });
 
 test('a device with no keystore is not sealed, and not called encrypted', () => {

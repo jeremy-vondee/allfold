@@ -35,14 +35,12 @@ export type Route =
       stays a plain (name, id) pair. */
   | { name: 'backup'; id: string }
   /** Set the passphrase that encrypts the ledger at rest. Its id is unused. */
-  | { name: 'security'; id: string }
   /** The settings pages: Settings is an index, and each of these is one of its
       rows opened. Ids are unused, kept so every route stays a plain pair. */
   | { name: 'theme'; id: string }
   | { name: 'shortNumbers'; id: string }
   | { name: 'notifications'; id: string }
   | { name: 'languages'; id: string }
-  | { name: 'securitySettings'; id: string }
   | { name: 'accountBackup'; id: string }
   /** Editors. `id` is the thing being edited, or a sentinel for "new": the
       editors read it, so the route stays a plain (name, id) pair. */

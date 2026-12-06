@@ -25,11 +25,9 @@ import {
 
 import { HERO_INK, HERO_NEG, HERO_POS, font, metric, tabular, type } from './theme';
 import { useTheme } from './ThemeProvider';
-import { useT } from './useT';
 import { useReducedMotion } from './a11y';
 import { useEasedFraction } from './motion';
 import { useApp } from '../state/AppState';
-import { useSecurity } from '../state/Security';
 import { plural } from '../logic/text';
 import { Text } from './Text';
 
@@ -618,47 +616,6 @@ export function Toast() {
       >
         <Text style={[s.toastText, { color: p.bg }]}>{shown}</Text>
       </Animated.View>
-    </View>
-  );
-}
-
-/** Said once, after the app has erased the ledger because of repeated wrong
-    passphrases.
-
-    The wipe happens on the lock screen but *unlocks* the app, so the lock
-    screen's own error line is the one place the message cannot be seen — it is
-    no longer mounted. This is drawn in the root frame instead, beside the save
-    banner, so it is read whatever screen the user lands on.
-
-    Dismissible, unlike a failed save: the data is already gone and there is
-    nothing to fix, so the message is a fact to acknowledge rather than a warning
-    that must stay. It is worded to say what happened and what to do next, since
-    an empty app with no explanation reads as a bug. */
-export function WipedBanner() {
-  const t = useT();
-  const { palette: p } = useTheme();
-  const { wiped, dismissWiped } = useSecurity();
-  if (!wiped) return null;
-  return (
-    <View
-      accessibilityRole="alert"
-      style={[s.saveBanner, { backgroundColor: p.negSoft, borderColor: p.neg }]}
-    >
-      <Text style={[s.saveTitle, { color: p.neg }]}>Ledger erased</Text>
-      <Text style={[s.saveText, { color: p.text }]}>
-        Too many wrong passphrases in a row, so the ledger was erased and the passphrase
-        removed. Restore a backup from Settings if you have one.
-      </Text>
-      {/* A Pressable, not `Button`: `Button` lives in forms.tsx, which imports
-          this file, so reaching for it here would close an import cycle. */}
-      <Pressable
-        onPress={dismissWiped}
-        accessibilityRole="button"
-        accessibilityLabel={t('a.dismiss')}
-        style={{ marginTop: 8, alignSelf: 'flex-start', paddingVertical: 4, paddingRight: 8 }}
-      >
-        <Text style={[s.saveTitle, { color: p.neg }]}>OK</Text>
-      </Pressable>
     </View>
   );
 }

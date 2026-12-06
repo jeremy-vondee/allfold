@@ -131,7 +131,6 @@ test('a screen never re-adds a technical prefix to an error it shows', () => {
   // prints the error class, a module tag or the raw object.
   const screens = [
     'screens/LockScreen.tsx',
-    'screens/SecurityScreen.tsx',
     'screens/ImportScreen.tsx',
     'screens/BackupScreen.tsx',
     'screens/InvestScreen.tsx',

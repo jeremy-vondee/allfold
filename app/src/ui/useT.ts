@@ -13,10 +13,9 @@ import { useSecureStore } from '../state/Security';
 
 export type Translate = (key: Key, vars?: Record<string, string | number>) => string;
 
-/** Where the chosen language is written. It stays readable before unlock, for
-    exactly this: the lock screen is drawn with no `AppProvider` above it, so it
-    cannot read the settings, and a screen that speaks English to a Japanese
-    user at the one moment it matters is not acceptable. */
+/** Where the chosen language is written. It stays readable before the key is
+    open, for exactly this: the lock screen is drawn with no `AppProvider` above
+    it, so it cannot read the settings, and it has to speak the user's language. */
 const LANGUAGE_KEY = 'allfold.language';
 
 const CODES: readonly Lang[] = LANGUAGES.map((l) => l.code);

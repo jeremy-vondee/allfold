@@ -14,7 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.allfold.app"
+      "bundleIdentifier": "com.allfold.app",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Allfold asks the device to confirm it is you before showing your ledger."
+      }
     },
     "android": {
       "package": "com.allfold.app",
@@ -41,7 +44,7 @@
       "eas": {
         "projectId": "accc9a13-32a8-4409-aff0-6d198af222be"
       },
-      "googleClientId": "",
+      "googleClientId": "57491796952-f4k5hqgd33rori2r8i63ebbitkidq50h.apps.googleusercontent.com",
       "googleRedirectUri": "https://allfold-yahoo-quotes.solomonodonkor79.workers.dev/oauth"
     },
     "owner": "jeremyvondees-team",

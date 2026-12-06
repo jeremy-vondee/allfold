@@ -35,10 +35,8 @@ test('each translation is really a translation, not a copy of English', () => {
 });
 
 test('placeholders are filled and unknown ones are left alone', () => {
-  assert.match(translate('en', 'security.wipe', { n: 10 }), /10/);
-  assert.match(translate('fr', 'security.wipe', { n: 10 }), /10/);
   assert.match(translate('es', 'account.lastBackedUp', { when: '1 Nov' }), /1 Nov/);
-  assert.equal(translate('en', 'security.wipe', {}).includes('{n}'), true);
+  assert.equal(translate('en', 'account.lastBackedUp', {}).includes('{when}'), true);
 });
 
 test('an unknown language falls back to English rather than a blank screen', () => {

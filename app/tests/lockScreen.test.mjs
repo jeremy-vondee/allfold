@@ -4,12 +4,10 @@
    outside it on purpose: mounting the store against a sealed ledger would seed
    the sample over it. So `useT`, which every screen reads its text through, must
    not need the store — it falls back to the language preference, which stays
-   readable before unlock.
+   readable before the key is open.
 
    Getting this wrong made the app show "Something went wrong / useApp must be
-   used inside AppProvider" the instant a passphrase was turned on: that was the
-   first time the lock screen had ever been drawn. Reproduced in a browser by
-   enabling a passphrase and reloading, then fixed.
+   used inside AppProvider" the first time the lock screen was ever drawn.
 
    Run with: npm test */
 
@@ -38,7 +36,7 @@ test('useT reads the store optionally and falls back to the stored language', ()
   assert.match(src, /readChoice\(secure\.store, LANGUAGE_KEY/);
 });
 
-test('the language preference stays readable before unlock', () => {
+test('the language preference stays readable before the key is open', () => {
   assert.ok(
     BOOTSTRAP_KEYS.includes('allfold.language'),
     'the lock screen cannot speak the user\'s language without it',

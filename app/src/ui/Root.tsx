@@ -20,11 +20,11 @@ import { useT } from './useT';
 import { type Key } from '../logic/i18n';
 import { Screen, TabBar } from './shell';
 import { ScreenFade } from './motion';
-import { SaveErrorBanner, Toast, WipedBanner } from './components';
+import { SaveErrorBanner, Toast } from './components';
 import { FlipSheet } from './FlipSheet';
 import { useNoticeTaps } from './noticeTaps';
 import { useNav, type Tab } from '../state/nav';
-import { useSecureStore } from '../state/Security';
+import { useSecureStore, useSecurity } from '../state/Security';
 import { autoUpdateOnLaunch } from './updates';
 import { useApp } from '../state/AppState';
 import type { AccountType, CurrencyCode, HoldingType } from '../types';
@@ -42,7 +42,6 @@ import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { ImportScreen } from '../screens/ImportScreen';
 import { BackupScreen } from '../screens/BackupScreen';
-import { SecurityScreen } from '../screens/SecurityScreen';
 import { AddSheet, modeFromRouteId } from '../screens/AddSheet';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import {
@@ -53,7 +52,6 @@ import { ThemeScreen } from '../screens/ThemeScreen';
 import { ShortNumbersScreen } from '../screens/ShortNumbersScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { LanguagesScreen } from '../screens/LanguagesScreen';
-import { SecuritySettingsScreen } from '../screens/SecuritySettingsScreen';
 import { AccountBackupScreen } from '../screens/AccountBackupScreen';
 import { BudgetEditor } from '../screens/BudgetEditor';
 import { PlannedEditor } from '../screens/PlannedEditor';
@@ -103,12 +101,10 @@ const PUSHED_TITLES: Record<string, Key> = {
   categories: 'title.categories',
   import: 'title.import',
   backup: 'title.backup',
-  security: 'title.security',
   theme: 'title.theme',
   shortNumbers: 'title.shortNumbers',
   notifications: 'title.notifications',
   languages: 'title.languages',
-  securitySettings: 'title.securitySettings',
   accountBackup: 'title.accountBackup',
   editWallet: 'title.editWallet',
   editAccount: 'title.editAccount',
@@ -137,6 +133,9 @@ export function Root() {
   const app = useApp();
   const { onboarded } = app;
   const store = useSecureStore();
+  // Any touch restarts the idle clock, so "lock after 1 minute" means a minute
+  // of not using the app rather than a minute since it opened.
+  const { bump } = useSecurity();
 
   /* A published update arrives on the launch *after* the one that downloaded it,
      so publishing and then opening the app twice in a row can land inside that
@@ -247,7 +246,13 @@ export function Root() {
   }
 
   return (
-    <View style={[s.page, { backgroundColor: p.bg }]}>
+    <View
+      style={[s.page, { backgroundColor: p.bg }]}
+      onStartShouldSetResponderCapture={() => {
+        bump();
+        return false;
+      }}
+    >
       <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
         {/* Screen renders the app bar outside the hide-figures blur, so the eye
             stays tappable. See ui/shell.tsx. */}
@@ -261,7 +266,6 @@ export function Root() {
               gone with no word of explanation. Drawn here, not on the lock
               screen, because a wipe unlocks the app and the lock screen is
               unmounted by then. */}
-          <WipedBanner />
           {/* The body fades and lifts when the place changes — a tab switch, or a
               screen pushed or popped — so navigation reads as movement rather
               than an instant swap. Keyed on the top layer, so opening an editor
@@ -411,8 +415,6 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <ImportScreen />;
     case 'backup':
       return <BackupScreen />;
-    case 'security':
-      return <SecurityScreen />;
     case 'theme':
       return <ThemeScreen />;
     case 'shortNumbers':
@@ -421,8 +423,6 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <NotificationsScreen />;
     case 'languages':
       return <LanguagesScreen />;
-    case 'securitySettings':
-      return <SecuritySettingsScreen />;
     case 'accountBackup':
       return <AccountBackupScreen />;
     case 'goal':
