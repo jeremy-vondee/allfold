@@ -9,6 +9,7 @@
    Loaded lazily, like every other native module here: a build without
    expo-updates must still open. */
 
+import { logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import { readNumber, type KeyValueStore } from '../logic/storage';
 
 export type UpdateResult = 'none' | 'downloaded' | 'unsupported';
@@ -88,14 +89,15 @@ export function runningUpdateDetail(): RunningUpdate | null {
   }
 }
 
-/** When the launch check last fetched an update. Written *before* the reload, so
-    a bundle that fails to start cannot be fetched into a restart loop. */
+/** When a fetch last *succeeded*, written between the download and the restart,
+    so a bundle that fails to start is not fetched into a loop. */
 const ATTEMPT_KEY = 'allfold.updateAttempt';
 /** Long enough that a relaunch during the same minute does not re-fetch what is
     already downloaded, short enough that a genuinely stuck phone recovers. */
 const ATTEMPT_GAP_MS = 5 * 60_000;
 
-/** Fetch and apply a newer bundle as the app opens.
+/** Fetch and apply a newer bundle as the app opens — and again when it comes back
+    to the foreground, so a phone left open for days is not stuck on one bundle.
  *
  * The default policy already asks on launch, but it *loads the cached bundle
  * first* and downloads in the background — so a freshly published update needs
@@ -115,10 +117,17 @@ export async function autoUpdateOnLaunch(store: KeyValueStore): Promise<void> {
   try {
     const check = await U.checkForUpdateAsync();
     if (!check.isAvailable) return;
+    const fetched = await U.fetchUpdateAsync();
+    if (!fetched.isNew) return;
+    // Written here, not before the download: a fetch that fails or is
+    // interrupted (the user closes the app, the network drops) must be retried
+    // on the next launch, not locked out for five minutes — which is exactly how
+    // a phone ends up needing two opens.
     store.set(ATTEMPT_KEY, String(Date.now()));
-    await U.fetchUpdateAsync();
     await U.reloadAsync();
-  } catch {
-    // Silent on purpose: this runs behind the app the user is already using.
+  } catch (e) {
+    // The app carries on either way; the reason goes to DIAGNOSTICS so "the
+    // update never arrives" can be answered instead of guessed at.
+    logDiagnostic('updates', `launch update failed: ${technicalDetail(e)}`);
   }
 }

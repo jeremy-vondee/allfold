@@ -13,7 +13,7 @@
    Figures blur themselves, not the frame — see ui/components.tsx. */
 
 import React, { memo, useEffect, useState } from 'react';
-import { BackHandler, Platform, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
 import { useT } from './useT';
@@ -144,6 +144,18 @@ export function Root() {
      and it cannot loop (see `autoUpdateOnLaunch`). */
   React.useEffect(() => {
     void autoUpdateOnLaunch(store.store);
+  }, [store]);
+
+  /* And again when the app comes back from the background: a phone left open for
+     days would otherwise keep the bundle it started with. The same five-minute
+     gap protects against a flurry of foregrounds re-fetching what it already
+     has, and the restart is the only way to swap a running bundle — there is no
+     way to change the JavaScript under a live app. */
+  React.useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void autoUpdateOnLaunch(store.store);
+    });
+    return () => sub.remove();
   }, [store]);
 
   /* The phone's own Back button walks the app's own history, and only then

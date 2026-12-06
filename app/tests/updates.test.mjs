@@ -47,6 +47,28 @@ test('an update is fetched on launch, without delaying the first paint', () => {
   assert.equal(app.updates?.fallbackToCacheTimeout, 0);
 });
 
+test('a new bundle is applied on the launch that finds it, and on a return to the app', () => {
+  const root = readFileSync(join(here, '..', 'src', 'ui', 'Root.tsx'), 'utf8');
+  const calls = root.match(/autoUpdateOnLaunch\(store\.store\)/g) ?? [];
+  // Two: the launch effect and the foreground listener. One alone leaves a phone
+  // that is never closed on the bundle it started with.
+  assert.equal(calls.length, 2, 'Root must apply updates on launch and on foreground');
+  assert.match(root, /AppState\.addEventListener\('change'/, 'the foreground path needs the listener');
+});
+
+test('a failed download is retried, not locked out', () => {
+  const native = readFileSync(join(here, '..', 'src', 'ui', 'updates.native.ts'), 'utf8');
+  const start = native.indexOf('export async function autoUpdateOnLaunch');
+  assert.ok(start > 0, 'autoUpdateOnLaunch is missing');
+  const body = native.slice(start, start + 1200);
+  const fetched = body.indexOf('fetchUpdateAsync');
+  const stamped = body.indexOf('store.set(ATTEMPT_KEY');
+  // The stamp records a *successful* fetch. Written before it, an interrupted
+  // download blocked every retry for five minutes — which is how a phone needed
+  // two opens to see a fix.
+  assert.ok(fetched > 0 && stamped > fetched, 'the attempt stamp must follow the download');
+});
+
 test('every build profile carries a channel', () => {
   for (const [name, profile] of Object.entries(eas.build)) {
     assert.ok(profile.channel, `the "${name}" profile needs a channel, or nothing published can reach it`);
