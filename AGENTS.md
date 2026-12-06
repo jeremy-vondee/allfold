@@ -75,12 +75,28 @@ says "today".
 - **Auto-lock: OFF by default.** The user turns it on (Off / Immediately /
   30 sec / 1 min / 5 min / 15 min); it is their decision to make, because turning
   it on is what makes the app ask for their fingerprint, face or device PIN.
-- **Unlock:** the **device's** credential — fingerprint, face, or the device PIN.
-  The prompt is the phone's; Allfold keeps no passcode of its own. Security offers
-  **Unlock with**: *Fingerprint, face or phone PIN* (default) or *Fingerprint or
-  face only* (`logic/unlock.ts` → `disableDeviceFallback`). The readiness gate is
-  the **device-credential** level, not `isEnrolledAsync`: gating on the biometric
-  one left a PIN-only phone opening the lock on a tap.
+- **Unlock:** the **device's** credential by default — fingerprint, face, or the
+  device PIN. Security offers **Unlock with** three ways (`logic/unlock.ts`):
+  *Fingerprint, face or phone PIN* (default), *Fingerprint or face only*
+  (`disableDeviceFallback`), or *Allfold PIN*. The first two use the phone's own
+  prompt; the third uses a PIN the app keeps (`logic/pin.ts`). The readiness gate
+  is the **device-credential** level, not `isEnrolledAsync`: gating on the
+  biometric one left a PIN-only phone opening the lock on a tap.
+- **The Allfold PIN is a gate, not a second encryption layer.** The ledger's key
+  is still the phone's keystore key; the PIN decides who may ask for it. So the
+  record is a **verifier, never the digits**: Argon2id with a per-install salt and
+  a constant-time compare, under its own key (`allfold.pin.v1`), in the store the
+  gate reads before the ledger is open. Four to six digits; a single repeated
+  digit is refused because 0000 and 1111 are the first guesses anyone makes.
+  `pinProblem` returns a **code** (`digits`/`short`/`long`/`repeated`), not a
+  sentence, so the screen translates it. Two rules that must hold: **a setting
+  pointing at a PIN that was never written falls back to the phone** (locking the
+  owner out of their own ledger is worse than the weaker check — `method` in
+  `Security.tsx` asks `wantsAppPin(...) && pinRecord`), and the lock screen always
+  offers **Use your phone instead**, because a forgotten PIN must not be a lost
+  ledger. The pad (`ui/PinPad.tsx`) submits on the last digit — the record carries
+  its own length — and the creation screen (`screens/PinScreen.tsx`) is choose →
+  confirm, with the current PIN asked first when one already exists.
 - **Wipe after failed attempts:** dropped with the passphrase. There is no
   guessing to count when the OS holds the key.
 - **Flip to hide:** yes. Motion sensors, foreground only.
