@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Allfold — the shared-goal flow, in every direction</title>
+<style>
+  @font-face{font-family:Satoshi;src:url('satoshi-500.woff2') format('woff2');font-weight:400 600}
+  @font-face{font-family:Satoshi;src:url('satoshi-700.woff2') format('woff2');font-weight:700 900}
+  :root{--bg:#0b0e14;--surface:#141922;--surface2:#1b2130;--line:#252d3d;
+    --text:#e6e9ef;--text2:#98a2b3;--text3:#667085;
+    --blue:#5b8cff;--blue2:#2f6bff;--violet:#a78bfa;--violet2:#7b5bff;
+    --green:#3ddc97;--amber:#f5a524;--red:#f56a6a;--pad:18px;--radius:16px}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:15px/1.5 Satoshi,-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
+  header{max-width:1180px;margin:0 auto;padding:40px 20px 6px}
+  h1{margin:0;font-size:24px;letter-spacing:-.01em}
+  .sub{color:var(--text2);margin:8px 0 0;max-width:66ch}
+  .tag{display:inline-block;margin-top:14px;padding:4px 10px;border-radius:999px;
+       background:rgba(245,165,36,.12);color:var(--amber);font-size:12px;font-weight:700}
+  .tag a{color:inherit}
+  h2{font-size:17px;margin:34px 0 4px}
+  h2 .n{color:var(--text3);font-weight:400}
+  .lead{color:var(--text2);font-size:13px;margin:0 0 14px}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+  .jump{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  .jump a{font-size:12px;padding:6px 11px;border-radius:999px;background:var(--surface);
+          border:1px solid var(--line);color:var(--text2);text-decoration:none}
+  .grid{display:flex;gap:18px;flex-wrap:wrap}
+  .frame{width:300px;flex:0 0 auto}
+  .cap{font-size:12px;color:var(--text2);margin:0 0 7px;min-height:30px}
+  .cap b{color:var(--text);display:block;font-size:13px}
+  .phone{background:var(--bg);border:1px solid var(--line);border-radius:26px;overflow:hidden;
+         box-shadow:0 16px 40px rgba(0,0,0,.42)}
+  .bar{display:flex;align-items:center;gap:8px;padding:10px 15px;border-bottom:1px solid var(--line);
+       background:var(--surface);font-size:12.5px;color:var(--text2)}
+  .body{padding:15px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:14px}
+  .row{display:flex;align-items:center;gap:9px}
+  .between{justify-content:space-between}
+  .title{font-size:15.5px;font-weight:700;letter-spacing:-.01em}
+  .muted{color:var(--text2);font-size:12.5px}
+  .tiny{color:var(--text3);font-size:11px}
+  .chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;
+        background:var(--surface2);color:var(--text2);font-size:10.5px;font-weight:700}
+  .chip.paused{background:rgba(245,165,36,.13);color:var(--amber)}
+  .chip.live{background:rgba(61,220,151,.12);color:var(--green)}
+  .chip.grey{background:var(--surface2);color:var(--text3)}
+  .av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;flex:0 0 auto}
+  .av.you{background:var(--blue2);color:#fff}
+  .av.ada{background:var(--violet2);color:#fff}
+  .av.off{background:var(--surface2);color:var(--text3)}
+  .big{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:8px 0 2px}
+  .big span{font-size:13px;color:var(--text3);font-weight:400;letter-spacing:0}
+  .track{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--surface2);margin:10px 0 6px}
+  .seg{height:100%}
+  .seg.you{background:linear-gradient(90deg,var(--blue2),var(--blue))}
+  .seg.ada{background:linear-gradient(90deg,var(--violet2),var(--violet))}
+  .seg.you.paused{background:repeating-linear-gradient(45deg,#2f4a8a,#2f4a8a 5px,#26396b 5px,#26396b 10px);opacity:.85}
+  .seg.ada.paused{background:repeating-linear-gradient(45deg,#4b4470,#4b4470 5px,#3a3557 5px,#3a3557 10px);opacity:.85}
+  .person{display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px solid var(--line)}
+  .who{flex:1;min-width:0}
+  .who .n{font-size:12.5px;font-weight:700}
+  .who .s{font-size:10.5px;color:var(--text3)}
+  .amt{text-align:right;font-size:12.5px;font-weight:700}
+  .amt .p{display:block;font-size:10px;color:var(--text3);font-weight:400}
+  .note{display:flex;gap:8px;padding:10px 11px;border-radius:11px;font-size:11.5px;line-height:1.45;
+        background:rgba(91,140,255,.10);border:1px solid rgba(91,140,255,.28);color:#c9d6f5}
+  .note.warn{background:rgba(245,165,36,.08);border-color:rgba(245,165,36,.28);color:#f0d3a0}
+  .btn{display:block;width:100%;text-align:center;padding:11px;border-radius:12px;border:0;
+       font:inherit;font-weight:700;font-size:13px;background:var(--blue);color:#06122e;margin-top:10px}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  .linkbox{background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:9px 11px;
+           font-size:11px;color:var(--blue);word-break:break-all;margin-top:9px}
+  .cols{display:flex;margin-top:11px;border-top:1px solid var(--line)}
+  .col{flex:1;padding:11px 0 0}
+  .col + .col{border-left:1px solid var(--line);padding-left:12px;margin-left:12px}
+  .col .n{font-size:11px;font-weight:700;color:var(--text2)}
+  .col .v{font-size:17px;font-weight:700;margin-top:2px}
+  .col .s{font-size:10.5px;color:var(--text3)}
+  .pct{font-size:10.5px;font-weight:700;margin-top:5px}
+  .pct.you{color:var(--blue)}
+  .pct.ada{color:var(--violet)}
+  .arcwrap{display:flex;align-items:center;gap:12px;margin-top:10px}
+  .arcs{position:relative;width:112px;height:112px;flex:0 0 auto}
+  .arcs .c{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+  .arcs .c b{font-size:18px;letter-spacing:-.02em}
+  .arcs .c i{display:block;font-style:normal;font-size:9.5px;color:var(--text3)}
+  .arclegend{flex:1;min-width:0}
+  .lrow{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:12px}
+  .lrow .sw{width:9px;height:9px;border-radius:3px;flex:0 0 auto}
+  .lrow .nm{flex:1;min-width:0;color:var(--text2)}
+  .lrow .am{font-weight:700}
+  .months{display:flex;align-items:flex-end;gap:6px;height:78px;margin-top:10px}
+  .m{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+  .m .stk{display:flex;flex-direction:column-reverse;gap:2px}
+  .m .b{border-radius:3px}
+  .m .b.you{background:var(--blue2)}
+  .m .b.ada{background:var(--violet2)}
+  .m .b.ada.paused{background:#4b4470}
+  .m .lbl{font-size:9px;color:var(--text3);text-align:center;margin-top:5px}
+  .mark{position:relative}
+  .mark:after{content:'';position:absolute;left:50%;top:-4px;bottom:16px;border-left:1px dashed rgba(245,165,36,.7)}
+  .marknote{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:10.5px;color:var(--amber)}
+  .stacks{margin-top:10px}
+  .stack{padding:9px 0;border-top:1px solid var(--line)}
+  .stack:first-child{border-top:0}
+  .stack .hd{display:flex;align-items:center;gap:7px;font-size:12px;margin-bottom:5px}
+  .stack .hd .nm{font-weight:700;flex:1}
+  .discs{display:flex;gap:3px;overflow:hidden}
+  .disc{width:12px;height:12px;border-radius:50%;flex:0 0 auto;box-shadow:inset 0 -2px 0 rgba(0,0,0,.28)}
+  .disc.you{background:linear-gradient(180deg,#6f9bff,#2f6bff)}
+  .disc.ada{background:linear-gradient(180deg,#b49bff,#7b5bff)}
+  .disc.off{background:linear-gradient(180deg,#3a4152,#2a3040)}
+  .disc.more{background:transparent;box-shadow:none;color:var(--text3);font-size:9.5px;display:grid;place-items:center;width:auto;padding-left:2px}
+  .shared{max-width:1180px;margin:0 auto;padding:0 20px 70px}
+  footer{max-width:1180px;margin:0 auto;padding:0 20px 60px;color:var(--text3);font-size:12px}
+  a{color:var(--blue)}
+
+  .field{border:1px solid var(--line);background:var(--bg);border-radius:11px;padding:9px 11px;margin-top:8px}
+  .field .lbl{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em}
+  .field .val{font-size:13.5px;margin-top:2px}
+  .toggle{width:36px;height:21px;border-radius:999px;background:var(--blue2);position:relative;flex:0 0 auto}
+  .toggle:after{content:'';position:absolute;top:3px;right:3px;width:15px;height:15px;border-radius:50%;background:#fff}
+  .opt{display:flex;align-items:center;gap:9px;padding:11px 0;border-top:1px solid var(--line);font-size:12.5px}
+  .opt:first-of-type{border-top:0}
+  .opt .ic{width:25px;height:25px;border-radius:8px;background:var(--surface2);display:grid;place-items:center;font-size:11px}
+  .opt .tx{flex:1;min-width:0}
+  .opt .tx b{display:block;font-size:12.5px}
+  .opt .tx span{font-size:10.5px;color:var(--text3)}
+  .opt.red .tx b{color:var(--red)}
+</style>
+
+<header>
+  <h1>The flow, in every direction</h1>
+  <p class="sub">Each direction drawn through the same six moments: both saving, she pauses, you
+  pause, nobody has joined yet, the target is reached, and someone leaves. Same figures, same
+  words — only the shape of the card changes, so the comparison is like for like.</p>
+  <span class="tag">PROPOSAL — NOT BUILT &nbsp;·&nbsp; <a href="./">the first design</a> &nbsp;·&nbsp;
+    <a href="variants.html">the five directions</a> &nbsp;·&nbsp; <a href="flow.html">the flow, one direction</a></span>
+  <div class="jump">
+    <a href="#c0">0. Split band</a>
+    <a href="#c1">1. Two columns</a>
+    <a href="#c2">2. Two arcs</a>
+    <a href="#c3">3. Month by month</a>
+    <a href="#c4">4. Two stacks</a>
+  </div>
+</header>
+<div class="wrap"><h2 id="c0"><span class="n">0.</span> Split band</h2><p class="lead">The decision from the earlier pages: one figure, a band split per person, a row each.</p><div class="grid">  <div class="frame">
+    <p class="cap"><b>Both saving</b>The ordinary state.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:35.7%"></div><div class="seg ada" style="width:25.0%"></div></div><div class="tiny">60.7% there</div><div class="person"><span class="av you">J</span><div class="who"><div class="n">You</div><div class="s">£180 a month</div></div><div class="amt">£2,140<span class="p">59% of the total</span></div></div><div class="person"><span class="av ada">A</span><div class="who"><div class="n">Ada</div><div class="s">£150 a month</div></div><div class="amt">£1,500<span class="p">41% of the total</span></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada paused on her side</b>Her part stops; yours does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:35.7%"></div><div class="seg ada paused" style="width:25.0%"></div></div><div class="tiny">60.7% there</div><div class="person"><span class="av you">J</span><div class="who"><div class="n">You</div><div class="s">£180 a month</div></div><div class="amt">£2,140<span class="p">59% of the total</span></div></div><div class="person"><span class="av ada off">A</span><div class="who"><div class="n" style="color:var(--text2)">Ada</div><div class="s">Paused 2 days ago · still counted</div></div><div class="amt" style="color:var(--text2)">£1,500<span class="p">41% of the total</span></div></div><div class="note" style="margin-top:11px"><span>ℹ️</span><span>Ada stopped her own contributions. Yours is unchanged.</span></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>You paused</b>Your part stops; hers does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="track"><div class="seg you paused" style="width:35.7%"></div><div class="seg ada" style="width:25.0%"></div></div><div class="tiny">60.7% there</div><div class="person"><span class="av you off">J</span><div class="who"><div class="n" style="color:var(--text2)">You</div><div class="s">Paused · your money stays</div></div><div class="amt" style="color:var(--text2)">£2,140<span class="p">59% of the total</span></div></div><div class="person"><span class="av ada">A</span><div class="who"><div class="n">Ada</div><div class="s">£150 a month</div></div><div class="amt">£1,500<span class="p">41% of the total</span></div></div><button class="btn">Resume my side</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Waiting for someone</b>Shared · 1 — the link is live.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 1</span></div><div class="big">£0 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:0.0%"></div></div><div class="tiny">0% there</div><div class="note" style="margin-top:11px"><span>🔗</span><span>Nobody has joined yet. Send the link.</span></div><div class="linkbox">allfold.app/join/7K3Q-2M9</div><button class="btn">Copy link</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Reached</b>The target is met; nothing is taken back.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip live">Reached</span></div><div class="big">£6,120 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:59.2%"></div><div class="seg ada" style="width:40.8%"></div></div><div class="tiny">100% there · £120 over</div><div class="person"><span class="av you">J</span><div class="who"><div class="n">You</div><div class="s">Finished</div></div><div class="amt">£3,620<span class="p">59% of the total</span></div></div><div class="person"><span class="av ada">A</span><div class="who"><div class="n">Ada</div><div class="s">Finished</div></div><div class="amt">£2,500<span class="p">41% of the total</span></div></div><button class="btn ghost">Archive for both</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada left</b>Her money stays counted.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:35.7%"></div><div class="seg ada paused" style="width:25.0%"></div></div><div class="tiny">60.7% there</div><div class="person"><span class="av you">J</span><div class="who"><div class="n">You</div><div class="s">£180 a month</div></div><div class="amt">£2,140<span class="p">59% of the total</span></div></div><div class="person"><span class="av ada off">A</span><div class="who"><div class="n" style="color:var(--text2)">Ada</div><div class="s">Left the goal · money stays counted</div></div><div class="amt" style="color:var(--text2)">£1,500<span class="p">41% of the total</span></div></div><div class="note warn" style="margin-top:11px"><span>⚠️</span><span>Nobody is saving on her side now.</span></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+</div></div>
+<div class="wrap"><h2 id="c1"><span class="n">1.</span> Two columns</h2><p class="lead">Equal halves, one per person — the goal as two ledgers side by side.</p><div class="grid">  <div class="frame">
+    <p class="cap"><b>Both saving</b>The ordinary state.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:35.7%"></div><div class="seg ada" style="width:25.0%"></div></div><div class="cols"><div class="col"><div class="row"><span class="av you">J</span><span class="n">You</span></div><div class="v">£2,140</div><div class="s">£180 a month</div><div class="pct you">35.7%</div></div><div class="col"><div class="row"><span class="av ada">A</span><span class="n">Ada</span></div><div class="v">£1,500</div><div class="s">£150 a month</div><div class="pct ada">25.0%</div></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada paused on her side</b>Her part stops; yours does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:35.7%"></div><div class="seg ada paused" style="width:25.0%"></div></div><div class="cols"><div class="col"><div class="row"><span class="av you">J</span><span class="n">You</span></div><div class="v">£2,140</div><div class="s">£180 a month</div><div class="pct you">35.7%</div></div><div class="col"><div class="row"><span class="av ada off">A</span><span class="n">Ada</span></div><div class="v" style="color:var(--text2)">£1,500</div><div class="s">Paused · counted</div><div class="pct ada">25.0%</div></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>You paused</b>Your part stops; hers does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="track"><div class="seg you paused" style="width:35.7%"></div><div class="seg ada" style="width:25.0%"></div></div><div class="cols"><div class="col"><div class="row"><span class="av you off">J</span><span class="n">You</span></div><div class="v" style="color:var(--text2)">£2,140</div><div class="s">Paused</div><div class="pct you">35.7%</div></div><div class="col"><div class="row"><span class="av ada">A</span><span class="n">Ada</span></div><div class="v">£1,500</div><div class="s">£150 a month</div><div class="pct ada">25.0%</div></div></div><button class="btn">Resume my side</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Waiting for someone</b>Shared · 1 — the link is live.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 1</span></div><div class="big">£0 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:0.0%"></div></div><div class="cols"><div class="col"><div class="row"><span class="av you">J</span><span class="n">You</span></div><div class="v">£0</div><div class="s">Nothing yet</div></div><div class="col"><div class="row"><span class="av off">?</span><span class="n">Empty seat</span></div><div class="v" style="color:var(--text3)">—</div><div class="s">Waiting for someone</div></div></div><div class="linkbox">allfold.app/join/7K3Q-2M9</div><button class="btn">Copy link</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Reached</b>The target is met; nothing is taken back.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip live">Reached</span></div><div class="big">£6,120 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:59.2%"></div><div class="seg ada" style="width:40.8%"></div></div><div class="cols"><div class="col"><div class="row"><span class="av you">J</span><span class="n">You</span></div><div class="v" style="color:var(--text2)">£3,620</div><div class="s">Finished</div><div class="pct you">60.3%</div></div><div class="col"><div class="row"><span class="av ada">A</span><span class="n">Ada</span></div><div class="v" style="color:var(--text2)">£2,500</div><div class="s">Finished</div><div class="pct ada">41.7%</div></div></div><button class="btn ghost">Archive for both</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada left</b>Her money stays counted.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="track"><div class="seg you" style="width:35.7%"></div><div class="seg ada paused" style="width:25.0%"></div></div><div class="cols"><div class="col"><div class="row"><span class="av you">J</span><span class="n">You</span></div><div class="v">£2,140</div><div class="s">£180 a month</div><div class="pct you">35.7%</div></div><div class="col"><div class="row"><span class="av ada off">A</span><span class="n">Ada</span></div><div class="v" style="color:var(--text2)">£1,500</div><div class="s">Left · counted</div><div class="pct ada">25.0%</div></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+</div></div>
+<div class="wrap"><h2 id="c2"><span class="n">2.</span> Two arcs</h2><p class="lead">The goal as a ring; each person owns an arc, and a pause changes its colour.</p><div class="grid">  <div class="frame">
+    <p class="cap"><b>Both saving</b>The ordinary state.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="arcwrap"><div class="arcs"><svg width="118" height="118" viewBox="0 0 118 118"><circle cx="59" cy="59" r="48" fill="none" stroke="#1b2130" stroke-width="13"/><circle cx="59" cy="59" r="48" fill="none" stroke="#2f6bff" stroke-width="13" stroke-linecap="round" stroke-dasharray="107.7 301.6" transform="rotate(-90 59 59)"/><circle cx="59" cy="59" r="48" fill="none" stroke="#7b5bff" stroke-width="13" stroke-linecap="round" stroke-dasharray="75.4 301.6" stroke-dashoffset="-107.7" transform="rotate(-90 59 59)"/></svg><div class="c"><div><b>61%</b><i>of £6,000</i></div></div></div><div class="arclegend"><div class="lrow"><span class="sw" style="background:#2f6bff"></span><span class="nm">You</span><span class="am">£2,140</span></div><div class="lrow"><span class="sw" style="background:#7b5bff"></span><span class="nm">Ada</span><span class="am">£1,500</span></div><div class="tiny" style="padding-left:16px;margin:-2px 0 0">£150 a month</div><div class="tiny" style="margin-top:6px">£2,360 still to save</div></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada paused on her side</b>Her part stops; yours does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="arcwrap"><div class="arcs"><svg width="118" height="118" viewBox="0 0 118 118"><circle cx="59" cy="59" r="48" fill="none" stroke="#1b2130" stroke-width="13"/><circle cx="59" cy="59" r="48" fill="none" stroke="#2f6bff" stroke-width="13" stroke-linecap="round" stroke-dasharray="107.7 301.6" transform="rotate(-90 59 59)"/><circle cx="59" cy="59" r="48" fill="none" stroke="#5b5473" stroke-width="13" stroke-linecap="round" stroke-dasharray="75.4 301.6" stroke-dashoffset="-107.7" transform="rotate(-90 59 59)"/></svg><div class="c"><div><b>61%</b><i>of £6,000</i></div></div></div><div class="arclegend"><div class="lrow"><span class="sw" style="background:#2f6bff"></span><span class="nm">You</span><span class="am">£2,140</span></div><div class="lrow"><span class="sw" style="background:#5b5473"></span><span class="nm">Ada</span><span class="am">£1,500</span></div><div class="tiny" style="padding-left:16px;margin:-2px 0 0">paused 2 days ago</div><div class="tiny" style="margin-top:6px">£2,360 still to save</div></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>You paused</b>Your part stops; hers does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="arcwrap"><div class="arcs"><svg width="118" height="118" viewBox="0 0 118 118"><circle cx="59" cy="59" r="48" fill="none" stroke="#1b2130" stroke-width="13"/><circle cx="59" cy="59" r="48" fill="none" stroke="#2f4a8a" stroke-width="13" stroke-linecap="round" stroke-dasharray="107.7 301.6" transform="rotate(-90 59 59)"/><circle cx="59" cy="59" r="48" fill="none" stroke="#7b5bff" stroke-width="13" stroke-linecap="round" stroke-dasharray="75.4 301.6" stroke-dashoffset="-107.7" transform="rotate(-90 59 59)"/></svg><div class="c"><div><b>61%</b><i>of £6,000</i></div></div></div><div class="arclegend"><div class="lrow"><span class="sw" style="background:#2f4a8a"></span><span class="nm">You</span><span class="am">£2,140</span></div><div class="lrow"><span class="sw" style="background:#7b5bff"></span><span class="nm">Ada</span><span class="am">£1,500</span></div><div class="tiny" style="padding-left:16px;margin:-2px 0 0">£150 a month</div><div class="tiny" style="margin-top:6px">£2,360 still to save</div></div></div><button class="btn">Resume my side</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Waiting for someone</b>Shared · 1 — the link is live.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 1</span></div><div class="arcwrap"><div class="arcs"><svg width="118" height="118" viewBox="0 0 118 118"><circle cx="59" cy="59" r="48" fill="none" stroke="#1b2130" stroke-width="13"/><circle cx="59" cy="59" r="48" fill="none" stroke="#2f6bff" stroke-width="13" stroke-linecap="round" stroke-dasharray="0.0 301.6" transform="rotate(-90 59 59)"/></svg><div class="c"><div><b>0%</b><i>of £6,000</i></div></div></div><div class="arclegend"><div class="lrow"><span class="sw" style="background:#2f6bff"></span><span class="nm">You</span><span class="am">£0</span></div><div class="lrow"><span class="sw" style="background:transparent;border:1px dashed #3a4152"></span><span class="nm">Empty seat</span><span class="am">—</span></div><div class="tiny" style="margin-top:6px">£6,000 still to save</div></div></div><button class="btn">Copy link</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Reached</b>The target is met; nothing is taken back.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip live">Reached</span></div><div class="arcwrap"><div class="arcs"><svg width="118" height="118" viewBox="0 0 118 118"><circle cx="59" cy="59" r="48" fill="none" stroke="#1b2130" stroke-width="13"/><circle cx="59" cy="59" r="48" fill="none" stroke="#2f4a8a" stroke-width="13" stroke-linecap="round" stroke-dasharray="181.9 301.6" transform="rotate(-90 59 59)"/><circle cx="59" cy="59" r="48" fill="none" stroke="#7b5bff" stroke-width="13" stroke-linecap="round" stroke-dasharray="125.8 301.6" stroke-dashoffset="-181.9" transform="rotate(-90 59 59)"/></svg><div class="c"><div><b>100%</b><i>of £6,000</i></div></div></div><div class="arclegend"><div class="lrow"><span class="sw" style="background:#2f4a8a"></span><span class="nm">You</span><span class="am">£3,620</span></div><div class="lrow"><span class="sw" style="background:#7b5bff"></span><span class="nm">Ada</span><span class="am">£2,500</span></div><div class="tiny" style="padding-left:16px;margin:-2px 0 0">finished</div><div class="tiny" style="margin-top:6px">£0 still to save</div></div></div><button class="btn ghost">Archive for both</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada left</b>Her money stays counted.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="arcwrap"><div class="arcs"><svg width="118" height="118" viewBox="0 0 118 118"><circle cx="59" cy="59" r="48" fill="none" stroke="#1b2130" stroke-width="13"/><circle cx="59" cy="59" r="48" fill="none" stroke="#2f6bff" stroke-width="13" stroke-linecap="round" stroke-dasharray="107.7 301.6" transform="rotate(-90 59 59)"/><circle cx="59" cy="59" r="48" fill="none" stroke="#3a3557" stroke-width="13" stroke-linecap="round" stroke-dasharray="75.4 301.6" stroke-dashoffset="-107.7" transform="rotate(-90 59 59)"/></svg><div class="c"><div><b>61%</b><i>of £6,000</i></div></div></div><div class="arclegend"><div class="lrow"><span class="sw" style="background:#2f6bff"></span><span class="nm">You</span><span class="am">£2,140</span></div><div class="lrow"><span class="sw" style="background:#3a3557"></span><span class="nm">Ada</span><span class="am">£1,500</span></div><div class="tiny" style="padding-left:16px;margin:-2px 0 0">left · still counted</div><div class="tiny" style="margin-top:6px">£2,360 still to save</div></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+</div></div>
+<div class="wrap"><h2 id="c3"><span class="n">3.</span> Month by month</h2><p class="lead">Who put in what, when — the pause is a mark on the timeline.</p><div class="grid">  <div class="frame">
+    <p class="cap"><b>Both saving</b>The ordinary state.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="months"><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Jan</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Feb</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Mar</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Apr</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div></div><div class="lbl">May</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div></div><div class="lbl">Jun</div></div></div><div class="row between" style="margin-top:11px;padding-top:9px;border-top:1px solid var(--line)"><span class="muted">You <b style="color:var(--text)">£2,140</b></span><span class="muted">Ada <b style="color:var(--text)">£1,500</b></span></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada paused on her side</b>Her part stops; yours does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="months"><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Jan</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Feb</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Mar</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Apr</div></div><div class="m mark"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada paused" style="height:22px"></div></div><div class="lbl">May</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div></div><div class="lbl">Jun</div></div></div><div class="marknote"><span>⏸</span><span>Ada paused · 4 May — you kept saving</span></div><div class="row between" style="margin-top:11px;padding-top:9px;border-top:1px solid var(--line)"><span class="muted">You <b style="color:var(--text)">£2,140</b></span><span class="muted">Ada <b style="color:var(--text)">£1,500</b></span></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>You paused</b>Your part stops; hers does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="months"><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Jan</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Feb</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Mar</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Apr</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div></div><div class="lbl">May</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div></div><div class="lbl">Jun</div></div></div><div class="row between" style="margin-top:11px;padding-top:9px;border-top:1px solid var(--line)"><span class="muted">You <b style="color:var(--text)">£2,140</b></span><span class="muted">Ada <b style="color:var(--text)">£1,500</b></span></div><button class="btn">Resume my side</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Waiting for someone</b>Shared · 1 — the link is live.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 1</span></div><div class="big">£0 <span>of £6,000</span></div><div class="months"><div class="m"><div class="stk"></div><div class="lbl">Jan</div></div><div class="m"><div class="stk"></div><div class="lbl">Feb</div></div><div class="m"><div class="stk"></div><div class="lbl">Mar</div></div><div class="m"><div class="stk"></div><div class="lbl">Apr</div></div><div class="m"><div class="stk"></div><div class="lbl">May</div></div><div class="m"><div class="stk"></div><div class="lbl">Jun</div></div></div><div class="marknote" style="color:var(--text3)"><span>·</span><span>No contributions yet</span></div><div class="row between" style="margin-top:11px;padding-top:9px;border-top:1px solid var(--line)"><span class="muted">You <b style="color:var(--text)">£0</b></span><span class="muted">Nobody else yet</span></div><button class="btn">Copy link</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Reached</b>The target is met; nothing is taken back.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip live">Reached</span></div><div class="big">£6,120 <span>of £6,000</span></div><div class="months"><div class="m"><div class="stk"><div class="b you" style="height:34px"></div><div class="b ada" style="height:26px"></div></div><div class="lbl">Jan</div></div><div class="m"><div class="stk"><div class="b you" style="height:34px"></div><div class="b ada" style="height:26px"></div></div><div class="lbl">Feb</div></div><div class="m"><div class="stk"><div class="b you" style="height:34px"></div><div class="b ada" style="height:26px"></div></div><div class="lbl">Mar</div></div><div class="m"><div class="stk"><div class="b you" style="height:34px"></div><div class="b ada" style="height:26px"></div></div><div class="lbl">Apr</div></div><div class="m"><div class="stk"><div class="b you" style="height:34px"></div><div class="b ada" style="height:26px"></div></div><div class="lbl">May</div></div><div class="m"><div class="stk"><div class="b you" style="height:34px"></div><div class="b ada" style="height:26px"></div></div><div class="lbl">Jun</div></div></div><div class="row between" style="margin-top:11px;padding-top:9px;border-top:1px solid var(--line)"><span class="muted">You <b style="color:var(--text)">£3,620</b></span><span class="muted">Ada <b style="color:var(--text)">£2,500</b></span></div><button class="btn ghost">Archive for both</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada left</b>Her money stays counted.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="months"><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Jan</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Feb</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Mar</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div><div class="b ada" style="height:22px"></div></div><div class="lbl">Apr</div></div><div class="m mark"><div class="stk"><div class="b you" style="height:30px"></div></div><div class="lbl">May</div></div><div class="m"><div class="stk"><div class="b you" style="height:30px"></div></div><div class="lbl">Jun</div></div></div><div class="marknote"><span>⏸</span><span>Ada left · 4 May — you kept saving</span></div><div class="row between" style="margin-top:11px;padding-top:9px;border-top:1px solid var(--line)"><span class="muted">You <b style="color:var(--text)">£2,140</b></span><span class="muted">Ada <b style="color:var(--text)">£1,500</b></span></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+</div></div>
+<div class="wrap"><h2 id="c4"><span class="n">4.</span> Two stacks</h2><p class="lead">Money as coins piling up; a paused stack keeps its coins.</p><div class="grid">  <div class="frame">
+    <p class="cap"><b>Both saving</b>The ordinary state.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="tiny">60.7% there</div><div class="stacks"><div class="stack"><div class="hd"><span class="av you">J</span><span class="nm">You</span><span>£2,140</span></div><div class="discs"><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc more">+</span></div></div><div class="stack"><div class="hd"><span class="av ada">A</span><span class="nm" style="color:var(--text2)">Ada</span><span>£1,500</span></div><div class="discs"><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc more">+</span></div></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada paused on her side</b>Her part stops; yours does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="tiny">60.7% there</div><div class="stacks"><div class="stack"><div class="hd"><span class="av you">J</span><span class="nm">You</span><span>£2,140</span></div><div class="discs"><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc more">+</span></div></div><div class="stack"><div class="hd"><span class="av ada off">A</span><span class="nm" style="color:var(--text2)">Ada</span><span class="chip paused">Paused</span><span>£1,500</span></div><div class="discs"><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc more">+</span></div></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>You paused</b>Your part stops; hers does not.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="tiny">60.7% there</div><div class="stacks"><div class="stack"><div class="hd"><span class="av you off">J</span><span class="nm">You</span><span>£2,140</span></div><div class="discs"><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc more">+</span></div></div><div class="stack"><div class="hd"><span class="av ada">A</span><span class="nm" style="color:var(--text2)">Ada</span><span>£1,500</span></div><div class="discs"><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc ada"></span><span class="disc more">+</span></div></div></div><button class="btn">Resume my side</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Waiting for someone</b>Shared · 1 — the link is live.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 1</span></div><div class="big">£0 <span>of £6,000</span></div><div class="tiny">0% there</div><div class="stacks"><div class="stack"><div class="hd"><span class="av you">J</span><span class="nm">You</span><span>£0</span></div><div class="discs"><span class="disc you"></span><span class="disc more">+</span></div></div><div class="stack"><div class="hd"><span class="av off">?</span><span class="nm" style="color:var(--text3)">Empty seat</span><span>—</span></div><div class="discs"><span class="disc more">nobody yet</span></div></div></div><div class="linkbox">allfold.app/join/7K3Q-2M9</div><button class="btn">Copy link</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Reached</b>The target is met; nothing is taken back.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip live">Reached</span></div><div class="big">£6,120 <span>of £6,000</span></div><div class="tiny">100% there</div><div class="stacks"><div class="stack"><div class="hd"><span class="av you">J</span><span class="nm">You</span><span>£3,620</span></div><div class="discs"><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc you off"></span><span class="disc more">+</span></div></div><div class="stack"><div class="hd"><span class="av ada">A</span><span class="nm" style="color:var(--text2)">Ada</span><span>£2,500</span></div><div class="discs"><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc more">+</span></div></div></div><button class="btn ghost">Archive for both</button></div></div>
+    </div>
+  </div>
+  <div class="frame">
+    <p class="cap"><b>Ada left</b>Her money stays counted.</p>
+    <div class="phone">
+      <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+      <div class="body"><div class="card"><div class="row between"><span class="title">Japan 2027</span><span class="chip ">Shared · 2</span></div><div class="big">£3,640 <span>of £6,000</span></div><div class="tiny">60.7% there</div><div class="stacks"><div class="stack"><div class="hd"><span class="av you">J</span><span class="nm">You</span><span>£2,140</span></div><div class="discs"><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc you"></span><span class="disc more">+</span></div></div><div class="stack"><div class="hd"><span class="av ada off">A</span><span class="nm" style="color:var(--text2)">Ada</span><span class="chip grey">Left</span><span>£1,500</span></div><div class="discs"><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc ada off"></span><span class="disc more">+</span></div></div></div><button class="btn">Add to this goal</button></div></div>
+    </div>
+  </div>
+</div></div>
+<div class="shared">
+  <h2>What does not change</h2>
+  <p class="lead">Four screens are the same in all five directions, because they are not the card:
+  the row that turns sharing on, what the invite link opens, the add-money sheet, and the menu
+  pause lives in. Drawn once, from <a href="flow.html">the flow page</a>.</p>
+  <div class="grid">
+    <div class="frame">
+      <p class="cap"><b>The form: one added row</b>Save it, then send one link.</p>
+      <div class="phone">
+        <div class="bar"><span>✕</span><span>New goal</span></div>
+        <div class="body"><div class="card">
+          <div class="field"><div class="lbl">NAME</div><div class="val">Japan 2027</div></div>
+          <div class="field"><div class="lbl">TARGET AMOUNT</div><div class="val">6,000.00</div></div>
+          <div class="row between" style="margin-top:12px;padding-top:11px;border-top:1px solid var(--line)">
+            <div class="who"><div class="n">Share this goal</div><div class="s">Save it, then send one link</div></div>
+            <span class="toggle"></span>
+          </div>
+          <div class="note" style="margin-top:10px"><span>👥</span><span>Both of you can add money. Only you can change the target.</span></div>
+          <button class="btn">Add goal</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="frame">
+      <p class="cap"><b>What the link opens</b>Ada's side, one button.</p>
+      <div class="phone">
+        <div class="bar"><span>✕</span><span>Invitation</span></div>
+        <div class="body"><div class="card">
+          <div class="row"><span class="av you">J</span><div class="who"><div class="n">Jeremy invited you</div><div class="s">to save toward a goal together</div></div></div>
+          <div class="big" style="margin-top:12px">Japan 2027</div>
+          <div class="muted">£6,000 by June 2027</div>
+          <div class="note" style="margin-top:10px"><span>🔒</span><span>You only see this goal and what each of you has added.</span></div>
+          <button class="btn">Join goal</button>
+          <button class="btn ghost" style="font-size:12px">Not now</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="frame">
+      <p class="cap"><b>Adding money</b>Says whose total it feeds.</p>
+      <div class="phone">
+        <div class="bar"><span>‹</span><span>Japan 2027</span></div>
+        <div class="body"><div class="card">
+          <div class="title" style="font-size:14.5px">Add to Japan 2027</div>
+          <p class="muted" style="margin:3px 0 0">This goes on your total, not Ada's.</p>
+          <div class="field"><div class="lbl">AMOUNT</div><div class="val">180.00</div></div>
+          <div class="field"><div class="lbl">FROM</div><div class="val">Monzo · Everyday</div></div>
+          <div class="note" style="margin-top:10px"><span>👤</span><span>Your £2,140 becomes <b>£2,320</b>.</span></div>
+          <button class="btn">Add £180</button>
+        </div></div>
+      </div>
+    </div>
+    <div class="frame">
+      <p class="cap"><b>Where pause lives</b>The goal's menu — the only door.</p>
+      <div class="phone">
+        <div class="bar"><span>‹</span><span>Japan 2027</span><span style="margin-left:auto">⋯</span></div>
+        <div class="body"><div class="card">
+          <div class="opt"><span class="ic">✏️</span><div class="tx"><b>Edit goal</b><span>Name, target and date</span></div></div>
+          <div class="opt"><span class="ic">⏸</span><div class="tx"><b>Pause my side</b><span>Stop your part; the goal stays shared</span></div></div>
+          <div class="opt"><span class="ic">🔗</span><div class="tx"><b>Invite someone else</b><span>More than two is allowed</span></div></div>
+          <div class="opt red"><span class="ic">🚪</span><div class="tx"><b>Leave goal</b><span>Your £2,140 stays counted</span></div></div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  Wireframe only — no code in the app does this yet. Figures are the demo's shape, not real data.
+  The rule that holds in all five: nothing either person does closes the goal, changes the target,
+  or removes money already counted.
+</footer>
+</html>
