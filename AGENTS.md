@@ -133,7 +133,9 @@ says "today".
   a promise it silently breaks, so the setting says what is true. Removing a PIN
   does **not** turn biometrics back on behind the user's back: `PinScreen`'s
   remove writes `{ pin: '' }` alone, and the toast is `security.noLock` when that
-  was the last door.
+  was the last door. **The Auto-lock row is the picker alone** — no descriptive
+  line above it and no state note under it; the choice says what it is, and a
+  second sentence restating the same thing is noise the owner asked to lose.
 - **A wrong PIN costs a wait, and the count is stored.** `logic/attempts.ts`:
   five wrong PINs are free, the fifth starts a 30 s wait, and every one after
   doubles it up to an hour (`ATTEMPT_LIMIT`, `BASE_WAIT_MS`, `MAX_WAIT_MS`). The

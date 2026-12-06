@@ -26,7 +26,6 @@ import { Avatar, Card, Row, SectionHead } from '../ui/components';
 import { Button, ListPicker, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { readPinRecord } from '../logic/pin';
-import { useSecureStore } from '../state/Security';
 import { ReadOnlyRow, ToggleRow, settingsRowStyles as row } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
@@ -55,9 +54,6 @@ export function SettingsScreen() {
   const nav = useNav();
   const { palette: p, name, resolved } = useTheme();
   const t = useT();
-  // Whether this platform has a keystore at all decides whether a lock can mean
-  // anything here, so the note under the picker reads it.
-  const encrypted = useSecureStore().hasDeviceKey();
   const { data } = app;
 
   const primaryInfo = currencyInfo(app.primaryCurrency);
@@ -201,13 +197,6 @@ export function SettingsScreen() {
           searchPlaceholder={t('security.autoLock')}
           accessibilityLabel={t('security.autoLock')}
         />
-        <Text style={[row.note, { color: p.text3 }]}>
-          {encrypted
-            ? app.settings.autoLock === 'Off'
-              ? t('security.autoLockIdle')
-              : t('security.autoLockOn')
-            : t('security.autoLockOff')}
-        </Text>
         {/* Two doors, one switch. The PIN is the app's own; biometrics is the
             phone's, and covers a fingerprint and a face alike — one toggle,
             because they are one thing to the person using them. Turning

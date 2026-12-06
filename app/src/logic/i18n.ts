@@ -266,10 +266,6 @@ const en = {
 
   // Security page
   'security.autoLock': 'Auto-lock',
-  'security.autoLockOn': 'The app locks after this period, and whenever you leave it.',
-  'security.autoLockOff':
-    'Not on the web — a browser has no keystore, so there is no key to drop and nothing to unlock.',
-  'security.autoLockIdle': 'Off. Turn it on to lock the app and ask for your fingerprint, face or device PIN.',
   'security.lock.immediately': 'Immediately',
   'security.lock.30sec': '30 sec',
   'security.lock.1min': '1 min',
@@ -947,10 +943,6 @@ const fr: Record<Key, string> = {
   'notif.openSettings': 'Ouvrir les réglages de notification',
   'lang.notWritten': 'Pas encore traduit',
   'security.autoLock': 'Verrouillage automatique',
-  'security.autoLockOn': 'L’app se verrouille après cette période, et dès que vous la quittez.',
-  'security.autoLockOff':
-    'Pas sur le web — un navigateur n’a pas de trousseau, donc pas de clé à retirer ni rien à déverrouiller.',
-  'security.autoLockIdle': 'Désactivé. Activez-le pour verrouiller l’app et demander votre empreinte, votre visage ou le code de l’appareil.',
   'security.lock.immediately': 'Immédiatement',
   'security.lock.30sec': '30 s',
   'security.lock.1min': '1 min',
@@ -1624,10 +1616,6 @@ const es: Record<Key, string> = {
   'notif.openSettings': 'Abrir ajustes de notificaciones',
   'lang.notWritten': 'Sin traducir todavía',
   'security.autoLock': 'Bloqueo automático',
-  'security.autoLockOn': 'La app se bloquea tras este periodo, y cada vez que la dejas.',
-  'security.autoLockOff':
-    'No en la web: un navegador no tiene llavero, así que no hay clave que retirar ni nada que desbloquear.',
-  'security.autoLockIdle': 'Desactivado. Actívalo para bloquear la app y pedir tu huella, tu rostro o el PIN del dispositivo.',
   'security.lock.immediately': 'Inmediatamente',
   'security.lock.30sec': '30 s',
   'security.lock.1min': '1 min',
@@ -2302,10 +2290,6 @@ const de: Record<Key, string> = {
   'notif.openSettings': 'Mitteilungseinstellungen öffnen',
   'lang.notWritten': 'Noch nicht übersetzt',
   'security.autoLock': 'Automatische Sperre',
-  'security.autoLockOn': 'Die App sperrt nach dieser Zeit, und sobald du sie verlässt.',
-  'security.autoLockOff':
-    'Nicht im Web — ein Browser hat keinen Schlüsselspeicher, also keinen Schlüssel zum Verwerfen und nichts zu entsperren.',
-  'security.autoLockIdle': 'Aus. Einschalten, um die App zu sperren und nach Fingerabdruck, Gesicht oder Geräte-PIN zu fragen.',
   'security.lock.immediately': 'Sofort',
   'security.lock.30sec': '30 Sek.',
   'security.lock.1min': '1 Min.',
@@ -2981,10 +2965,6 @@ const it: Record<Key, string> = {
   'notif.openSettings': 'Apri le impostazioni delle notifiche',
   'lang.notWritten': 'Non ancora tradotta',
   'security.autoLock': 'Blocco automatico',
-  'security.autoLockOn': 'L app si blocca dopo questo periodo, e ogni volta che la lasci.',
-  'security.autoLockOff':
-    'Non sul web: un browser non ha un portachiavi, quindi non c’è chiave da rimuovere né nulla da sbloccare.',
-  'security.autoLockIdle': 'Disattivato. Attivalo per bloccare l’app e chiedere impronta, volto o PIN del dispositivo.',
   'security.lock.immediately': 'Subito',
   'security.lock.30sec': '30 sec',
   'security.lock.1min': '1 min',
@@ -3660,10 +3640,6 @@ const pt: Record<Key, string> = {
   'notif.openSettings': 'Abrir definições de notificações',
   'lang.notWritten': 'Ainda não traduzido',
   'security.autoLock': 'Bloqueio automático',
-  'security.autoLockOn': 'A app bloqueia após este período, e sempre que a deixas.',
-  'security.autoLockOff':
-    'Não na web — um navegador não tem chaveiro, por isso não há chave a remover nem nada para desbloquear.',
-  'security.autoLockIdle': 'Desativado. Ativa-o para bloquear a app e pedir a impressão digital, o rosto ou o PIN do dispositivo.',
   'security.lock.immediately': 'Imediatamente',
   'security.lock.30sec': '30 s',
   'security.lock.1min': '1 min',
@@ -4338,10 +4314,6 @@ const nl: Record<Key, string> = {
   'notif.openSettings': 'Meldingsinstellingen openen',
   'lang.notWritten': 'Nog niet vertaald',
   'security.autoLock': 'Automatisch vergrendelen',
-  'security.autoLockOn': 'De app vergrendelt na deze periode, en zodra je hem verlaat.',
-  'security.autoLockOff':
-    'Niet op het web — een browser heeft geen sleutelkluis, dus geen sleutel om weg te gooien en niets om te ontgrendelen.',
-  'security.autoLockIdle': 'Uit. Zet het aan om de app te vergrendelen en om je vingerafdruk, gezicht of pincode te vragen.',
   'security.lock.immediately': 'Meteen',
   'security.lock.30sec': '30 sec',
   'security.lock.1min': '1 min',
@@ -5015,10 +4987,6 @@ const ja: Record<Key, string> = {
   'notif.openSettings': '通知設定を開く',
   'lang.notWritten': '未翻訳',
   'security.autoLock': '自動ロック',
-  'security.autoLockOn': 'この時間が過ぎると、またアプリを離れるたびにロックします。',
-  'security.autoLockOff':
-    'ウェブでは利用できません。ブラウザにはキーチェーンがないため、破棄する鍵も、ロック解除する対象もありません。',
-  'security.autoLockIdle': 'オフ。オンにするとアプリをロックし、指紋・顔・端末の PIN を求めます。',
   'security.lock.immediately': 'すぐに',
   'security.lock.30sec': '30 秒',
   'security.lock.1min': '1 分',
