@@ -76,7 +76,11 @@ says "today".
   30 sec / 1 min / 5 min / 15 min); it is their decision to make, because turning
   it on is what makes the app ask for their fingerprint, face or device PIN.
 - **Unlock:** the **device's** credential — fingerprint, face, or the device PIN.
-  The app never invents one of its own.
+  The prompt is the phone's; Allfold keeps no passcode of its own. Security offers
+  **Unlock with**: *Fingerprint, face or phone PIN* (default) or *Fingerprint or
+  face only* (`logic/unlock.ts` → `disableDeviceFallback`). The readiness gate is
+  the **device-credential** level, not `isEnrolledAsync`: gating on the biometric
+  one left a PIN-only phone opening the lock on a tap.
 - **Wipe after failed attempts:** dropped with the passphrase. There is no
   guessing to count when the OS holds the key.
 - **Flip to hide:** yes. Motion sensors, foreground only.
