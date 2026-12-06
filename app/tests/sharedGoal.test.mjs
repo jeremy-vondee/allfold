@@ -24,7 +24,7 @@ import {
   pauseSentence, peopleOf, ringArcs,
 } from '../src/logic/sharedGoal.ts';
 import { goalProgress } from '../src/logic/goals.ts';
-import { pauseMySide, resumeMySide, setMyMonthly } from '../src/logic/mutate.ts';
+import { addGoal, editGoal, pauseMySide, resumeMySide, setMyMonthly } from '../src/logic/mutate.ts';
 import { fromStored, parseStored, toStored } from '../src/logic/store.ts';
 
 const TODAY = new Date(2026, 10, 6);
@@ -305,4 +305,78 @@ test('a person with no name drops the goal rather than becoming a row nothing ca
   stored.goals[0].shared.people = [{ id: 'p-ada' }];
   const back = fromStored(parseStored(stored));
   assert.equal(back.goals.length, 0);
+});
+
+/* ---------------- creating one from the editor ---------------- */
+
+test('adding a person makes the goal shared, and gives them an id', () => {
+  const result = addGoal(data(), {
+    name: 'Japan 2027', emoji: '🗾', target: 6000, currency: 'GBP',
+    due: '2027-06-01', created: '2026-06-01',
+    shared: { meMonthly: 180, people: [{ name: 'Ada', monthly: 150 }] },
+  });
+  assert.equal(result.ok, true);
+  const goal = result.ok ? result.data.goals[0] : null;
+  assert.equal(goal.shared.people.length, 1);
+  assert.ok(goal.shared.people[0].id.startsWith('person'));
+  assert.equal(goal.shared.meMonthly, 180);
+  assert.equal(goal.shared.people[0].monthly, 150);
+});
+
+test('a goal added with nobody named is personal, and stores no shared key', () => {
+  const result = addGoal(data(), {
+    name: 'Holiday', emoji: '🎯', target: 500, currency: 'GBP',
+    due: '2027-01-01', created: '2026-06-01',
+    shared: { people: [{ name: '   ' }] },
+  });
+  assert.equal(result.ok, true);
+  assert.equal('shared' in (result.ok ? result.data.goals[0] : {}), false);
+});
+
+test('two people of the same name on one goal are refused', () => {
+  const result = addGoal(data(), {
+    name: 'Trip', emoji: '🎯', target: 500, currency: 'GBP',
+    due: '2027-01-01', created: '2026-06-01',
+    shared: { people: [{ name: 'Ada' }, { name: ' ada ' }] },
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /already on this goal/i);
+});
+
+test('editing keeps each person\'s id, so their top-ups keep pointing at them', () => {
+  const before = data({ goals: [shared()] });
+  const id = before.goals[0].shared.people[0].id;
+  const result = editGoal(before, 'g1', {
+    shared: { meMonthly: 300, people: [{ id, name: 'Ada', monthly: 175 }] },
+  });
+  assert.equal(result.ok, true);
+  const after = result.ok ? result.data.goals[0] : null;
+  assert.equal(after.shared.people[0].id, id);
+  assert.equal(after.shared.people[0].monthly, 175);
+  assert.equal(after.shared.meMonthly, 300);
+});
+
+test('removing everybody makes it a personal goal again', () => {
+  const result = editGoal(data({ goals: [shared()] }), 'g1', { shared: { people: [] } });
+  assert.equal(result.ok, true);
+  assert.equal('shared' in (result.ok ? result.data.goals[0] : {}), false);
+});
+
+test('sharing a paused goal moves the pause to your side rather than losing it', () => {
+  const result = editGoal(data({ goals: [goal({ pausedAt: '2026-10-01' })] }), 'g1', {
+    shared: { people: [{ name: 'Ada' }] },
+  });
+  assert.equal(result.ok, true);
+  const after = result.ok ? result.data.goals[0] : null;
+  assert.equal(after.pausedAt, undefined, 'a shared goal is never paused as a whole');
+  assert.equal(after.shared.mePausedAt, '2026-10-01');
+});
+
+test('editing a goal does not un-pause it or drop its pause history', () => {
+  const paused = pauseMySide(data({ goals: [shared()] }), 'g1', '2026-11-01');
+  const result = editGoal(paused.ok ? paused.data : data(), 'g1', { target: 7000 });
+  const after = result.ok ? result.data.goals[0] : null;
+  assert.equal(after.shared.mePausedAt, '2026-11-01');
+  assert.deepEqual(after.pauses, [{ from: '2026-11-01' }]);
+  assert.equal(after.target, 7000);
 });

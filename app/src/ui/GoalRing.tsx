@@ -70,7 +70,11 @@ export function GoalRing({
       {/* The ring's arc lengths are the figures, so it blurs with the centre. */}
       <MaybeHidden>
         <Svg viewBox="0 0 168 168" width={size} height={size}>
-          <Circle cx={84} cy={84} r={R} fill="none" stroke={p.surface2} strokeWidth={16} />
+          {/* `surface3`, the same track the linear `Progress` bar uses: on
+              `surface2` the empty part of the ring vanished into the card, so a
+              quarter-filled goal read as a stray arc rather than a ring with a
+              way to go. */}
+          <Circle cx={84} cy={84} r={R} fill="none" stroke={p.surface3} strokeWidth={16} />
           {arcs.map((arc, i) => {
             if (arc.length <= 0) return null;
             return (

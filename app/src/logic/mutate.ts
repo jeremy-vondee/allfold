@@ -20,7 +20,7 @@
    half-applied. */
 
 import type {
-  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Goal, GoalContribution, GoalShared, Holding, HoldingType,
+  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Goal, GoalContribution, GoalPerson, GoalShared, Holding, HoldingType,
   Invoice, InvoiceDetails, InvoiceDirection,
   Planned,
   RateType,
@@ -2311,6 +2311,18 @@ export function deleteInvoice(d: LoadedData, id: string): Result {
 
 /* ---------------- savings goals ---------------- */
 
+/** The people on a shared goal, as an editor hands them in. `id` is carried back
+    for a person who already exists, so their top-ups keep pointing at them; a
+    new person gets one here. A blank row is not a person and is dropped, which is
+    how "remove everyone" becomes a personal goal again. */
+export interface GoalSharedInput {
+  meMonthly?: number;
+  /** Your own pause day. Carried through an edit so correcting a figure cannot
+      quietly resume your side. */
+  mePausedAt?: string;
+  people: { id?: string; name: string; monthly?: number; pausedAt?: string; leftAt?: string }[];
+}
+
 export interface GoalInput {
   name: string;
   emoji: string;
@@ -2318,6 +2330,9 @@ export interface GoalInput {
   currency: CurrencyCode;
   due: string;
   note?: string;
+  /** Absent or empty means a personal goal. An existing `Goal`'s own `shared`
+      is accepted too, so an edit can spread the record it is correcting. */
+  shared?: GoalSharedInput | GoalShared;
   /** ISO date the goal was created. Passed in by the caller, never read from the
       clock here — the mutation layer stays free of the current time so a test can
       pin it. Defaults to the due date's year when absent is not offered: the
@@ -2333,7 +2348,42 @@ export interface GoalPatch extends Partial<Omit<GoalInput, 'created'>> {}
     The name is required so a row can say what it is. The currency must be one the
     app knows, or its amount could never be shown. The due date is kept as typed;
     the app never reinterprets "when". */
-function goalFields(input: GoalInput): { ok: true; fields: GoalInput } | { ok: false; error: string } {
+/** A shared goal's people, cleaned once for both add and edit.
+
+    A name is what a row is labelled with, so a person with no name is dropped
+    rather than kept as a row nothing can say. Two people of the same name on one
+    goal are refused — a shared goal shows whose top-up is whose, and two "Ada"s
+    would make that unreadable. A monthly amount of zero is "not said", so the key
+    is dropped instead of stored as a figure of nothing. */
+function sharedFields(
+  input: GoalSharedInput | GoalShared | undefined,
+): { ok: true; shared?: GoalShared } | { ok: false; error: string } {
+  if (!input) return { ok: true };
+  const people: GoalPerson[] = [];
+  for (const raw of input.people) {
+    const name = (raw.name ?? '').trim();
+    if (!name) continue;
+    if (people.some((p) => sameName(p.name, name))) {
+      return { ok: false, error: `${name} is already on this goal.` };
+    }
+    const person: GoalPerson = { id: raw.id ?? newId('person'), name };
+    if (isNum(raw.monthly) && raw.monthly > 0) person.monthly = raw.monthly;
+    if (raw.pausedAt) person.pausedAt = raw.pausedAt;
+    if (raw.leftAt) person.leftAt = raw.leftAt;
+    people.push(person);
+  }
+  if (people.length === 0) return { ok: true };
+  const shared: GoalShared = { people };
+  if (isNum(input.meMonthly) && input.meMonthly > 0) shared.meMonthly = input.meMonthly;
+  if (input.mePausedAt) shared.mePausedAt = input.mePausedAt;
+  return { ok: true, shared };
+}
+
+/** A goal's fields after cleaning: `note` is always a string and `shared` is the
+    stored shape, so the two callers can build a `Goal` without re-cleaning. */
+type CleanGoalFields = Omit<GoalInput, 'shared' | 'note'> & { note: string; shared?: GoalShared };
+
+function goalFields(input: GoalInput): { ok: true; fields: CleanGoalFields } | { ok: false; error: string } {
   if (!isText(input.name)) return { ok: false, error: 'Give the goal a name.' };
   if (!isNum(input.target) || input.target <= 0) {
     return { ok: false, error: 'Enter a target greater than zero.' };
@@ -2341,9 +2391,12 @@ function goalFields(input: GoalInput): { ok: true; fields: GoalInput } | { ok: f
   if (!isKnownCurrency(input.currency)) return { ok: false, error: 'Pick a currency.' };
   if (!isText(input.due)) return { ok: false, error: 'A target date is needed.' };
   if (!isText(input.created)) return { ok: false, error: 'A start date is needed.' };
+  const shared = sharedFields(input.shared);
+  if (!shared.ok) return shared;
   return {
     ok: true,
     fields: {
+      shared: shared.shared,
       name: input.name.trim(),
       emoji: input.emoji && input.emoji.length > 0 ? input.emoji : '🎯',
       target: input.target,
@@ -2368,6 +2421,7 @@ export function addGoal(d: LoadedData, input: GoalInput): Result {
     due: checked.fields.due,
     created: checked.fields.created,
     ...(checked.fields.note ? { note: checked.fields.note } : {}),
+    ...(checked.fields.shared ? { shared: checked.fields.shared } : {}),
   };
   return done({ ...d, goals: [goal, ...d.goals] });
 }
@@ -2391,6 +2445,19 @@ export function editGoal(d: LoadedData, id: string, patch: GoalPatch): Result {
   // A cleared note must be *removed*, not left as an empty string, so "no note"
   // is one shape whichever way it was reached.
   if (checked.fields.note) next.note = checked.fields.note;
+  // An edit corrects a figure; it must not un-pause a goal or drop its history.
+  if (before.pauses !== undefined && before.pauses.length > 0) next.pauses = before.pauses;
+  if (before.pausedAt !== undefined) next.pausedAt = before.pausedAt;
+  if (checked.fields.shared) {
+    next.shared = checked.fields.shared;
+    // A goal paused as a personal goal keeps *your* pause when it becomes shared:
+    // the day moves to the person, and the goal's own flag is dropped, because a
+    // shared goal is never paused as a whole.
+    if (next.pausedAt !== undefined && next.shared.mePausedAt === undefined) {
+      next.shared.mePausedAt = next.pausedAt;
+      delete next.pausedAt;
+    }
+  }
   return done({ ...d, goals: d.goals.map((g) => (g.id === id ? next : g)) });
 }
 
