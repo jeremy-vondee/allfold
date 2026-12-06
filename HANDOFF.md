@@ -203,4 +203,5 @@ Then refresh the hand-off page's footer (`build … · commit … · update grou
 | `app/workers/yahoo-quotes/src/{worker,oauth,token}.mjs` | prices, the OAuth hop, the code exchange |
 | `worker/src/{index,merge}.js` | the FX proxy and its merge rules |
 | `app/tests/googleToken.test.mjs` | both halves of the exchange, pinned |
-| `/home/openhands/build-page/` | hand-off page (12001), `worker.js`, `fx-worker.js` |
+| `/home/openhands/build-page/` | hand-off page (12001) — **outside the repo, so a workspace restart wipes it**; rebuild it, do not assume it survived |
+| `design/shared-goal/` | wireframe of shared goals (proposal, not built) |
