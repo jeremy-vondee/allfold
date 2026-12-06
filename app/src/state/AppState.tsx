@@ -54,7 +54,7 @@ import {
 import { watchFlip } from '../ui/flip';
 import { AUTO_LOCK_KEY, readAutoLockChoice } from '../logic/autoLock';
 import { readPinRecord, PIN_KEY } from '../logic/pin';
-import { UNLOCK_KEY } from '../logic/unlock';
+import { doorsAfter, locksWith, UNLOCK_KEY } from '../logic/unlock';
 
 /** Which stored key each setting writes to — one map, because `setSetting` and
     `setSettings` must not disagree about where a value lives. */
@@ -1344,9 +1344,18 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      of two, and every consumer of the store re-renders on a settings change. */
   const writeSettings = useCallback(
     (patch: Partial<Settings>) => {
-      setSettings((prev) => ({ ...prev, ...patch }));
-      for (const key of Object.keys(patch) as (keyof Settings)[]) {
-        const v = patch[key];
+      // Removing the last way in turns auto-lock off: with no PIN and no
+      // biometrics the app cannot lock at all, and a period the app cannot honour
+      // is a promise it silently breaks. The setting is the place to say so.
+      const doors = doorsAfter(patch, {
+        unlock: kv.get(SETTING_KEYS.unlock),
+        pin: kv.get(SETTING_KEYS.pin),
+      });
+      const next = locksWith(doors) ? patch : { ...patch, autoLock: 'Off' as const };
+      setSettings((prev) => ({ ...prev, ...next }));
+      // `next`, not `patch`: the forced `autoLock: 'Off'` has to be stored too.
+      for (const key of Object.keys(next) as (keyof Settings)[]) {
+        const v = next[key];
         if (v === undefined) continue;
         kv.set(SETTING_KEYS[key], typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
       }
