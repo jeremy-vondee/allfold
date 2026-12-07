@@ -2128,6 +2128,56 @@ export function setMyMonthly(d: LoadedData, id: string, amount: number | null): 
   });
 }
 
+/** Leave a shared goal from `day`.
+
+    Leaving is not pausing. A pause says "I am still on this, just not now" and is
+    reversible; leaving says "I am out", so the goal is the others' to finish and
+    your row reads as left. What does *not* happen is the money: every top-up you
+    made stays counted, because it went in. There is no mutation that removes it —
+    the only way to take money out of a goal is to delete the top-up itself, which
+    the top-up list already offers.
+
+    A leaver is not paused as well: leaving clears `mePausedAt` and closes any open
+    pause span, or the goal would report someone as both out and resting. */
+export function leaveGoal(d: LoadedData, id: string, day: string): Result {
+  const g = (d.goals ?? []).find((x) => x.id === id);
+  if (!g) return fail('That goal no longer exists.');
+  if (!g.shared) return fail('That goal is not shared.');
+  if (g.shared.meLeftAt) return fail('You have already left this goal.');
+  if (!isText(day)) return fail('A date is needed.');
+  const pauses = (g.pauses ?? []).map((p, i, all) =>
+    i === all.length - 1 && !p.to ? { ...p, to: day } : p,
+  );
+  return done({
+    ...d,
+    goals: (d.goals ?? []).map((x) => {
+      if (x.id !== id) return x;
+      const shared: GoalShared = { ...x.shared!, meLeftAt: day };
+      delete shared.mePausedAt;
+      return { ...x, pauses, shared };
+    }),
+  });
+}
+
+/** Come back to a shared goal. Nothing is restored but your place: the monthly
+    figure you set is still yours, because leaving never cleared it — a leaver
+    simply stops counting towards what the goal asks for. */
+export function rejoinGoal(d: LoadedData, id: string): Result {
+  const g = (d.goals ?? []).find((x) => x.id === id);
+  if (!g) return fail('That goal no longer exists.');
+  if (!g.shared) return fail('That goal is not shared.');
+  if (!g.shared.meLeftAt) return fail('You are still on this goal.');
+  return done({
+    ...d,
+    goals: (d.goals ?? []).map((x) => {
+      if (x.id !== id) return x;
+      const shared: GoalShared = { ...x.shared! };
+      delete shared.meLeftAt;
+      return { ...x, shared };
+    }),
+  });
+}
+
 /* ---------------- planned payments ---------------- */
 
 export interface PlannedInput {
@@ -2320,6 +2370,8 @@ export interface GoalSharedInput {
   /** Your own pause day. Carried through an edit so correcting a figure cannot
       quietly resume your side. */
   mePausedAt?: string;
+  /** Your own leaving day. Carried through an edit for the same reason. */
+  meLeftAt?: string;
   people: { id?: string; name: string; monthly?: number; pausedAt?: string; leftAt?: string }[];
 }
 
@@ -2376,6 +2428,7 @@ function sharedFields(
   const shared: GoalShared = { people };
   if (isNum(input.meMonthly) && input.meMonthly > 0) shared.meMonthly = input.meMonthly;
   if (input.mePausedAt) shared.mePausedAt = input.mePausedAt;
+  if (input.meLeftAt) shared.meLeftAt = input.meLeftAt;
   return { ok: true, shared };
 }
 

@@ -475,6 +475,10 @@ export interface GoalShared {
   /** The day *your* side was paused. A shared goal is never paused as a whole,
       so the goal's own `pausedAt` stays empty once it is shared. */
   mePausedAt?: string;
+  /** The day *you* left. Leaving is not pausing: a pause is reversible and you
+      are still on the goal, while a leaver is out and their money stays counted.
+      Kept for you exactly as `GoalPerson.leftAt` is kept for the others. */
+  meLeftAt?: string;
 }
 
 /** One amount put towards a goal, on a day. The record of what was added, and

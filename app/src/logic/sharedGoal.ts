@@ -44,9 +44,29 @@ export function isShared(goal: Goal): boolean {
 }
 
 /** Whether *your* side is paused. A shared goal is never paused as a whole, so
-    its own `pausedAt` is left alone and this reads the per-person flag. */
+    its own `pausedAt` is left alone and this reads the per-person flag. A leaver
+    is not paused: they are out, which is a different row and a different note. */
 export function myPaused(goal: Goal): boolean {
+  if (goal.shared?.meLeftAt) return false;
   return goal.shared ? !!goal.shared.mePausedAt : !!goal.pausedAt;
+}
+
+/** Whether *you* have left a shared goal. Leaving is not pausing: a pause is
+    reversible and you are still on the goal, while a leaver is out and their
+    money stays counted. */
+export function meLeft(goal: Goal): boolean {
+  return !!goal.shared?.meLeftAt;
+}
+
+/** The people who have left. Their money still counts; nothing here subtracts. */
+export function leftElsewhere(goal: Goal): GoalPerson[] {
+  return peopleOf(goal).filter((p) => !!p.leftAt);
+}
+
+/** Who is still saving on the goal, you included. A paused person still counts —
+    they are on it — so this is "on the goal", not "putting in this month". */
+export function stillSaving(goal: Goal): number {
+  return (meLeft(goal) ? 0 : 1) + peopleOf(goal).filter((p) => !p.leftAt).length;
 }
 
 /** The other people still on the goal, in the order they joined. */
@@ -80,7 +100,7 @@ export function goalSlices(
     monthly: goal.shared?.meMonthly ?? 0,
     paused: myPaused(goal),
     pausedAt: goal.shared?.mePausedAt,
-    left: false,
+    left: meLeft(goal),
   };
 
   const others = peopleOf(goal).map((p) => {
@@ -105,7 +125,7 @@ export function goalSlices(
     people still saving count: a paused or departed person is not committing to
     anything, and counting them would promise money nobody is putting in. */
 export function committedMonthly(goal: Goal): { you: number; others: number; total: number } {
-  const you = myPaused(goal) ? 0 : (goal.shared?.meMonthly ?? 0);
+  const you = myPaused(goal) || meLeft(goal) ? 0 : (goal.shared?.meMonthly ?? 0);
   const others = peopleOf(goal)
     .filter((p) => !p.pausedAt && !p.leftAt)
     .reduce((sum, p) => sum + (p.monthly ?? 0), 0);
@@ -135,21 +155,54 @@ export function bandFractions(
     counts. */
 export function peopleLine(goal: Goal): string | null {
   if (!goal.shared) return null;
-  const names = peopleOf(goal).filter((p) => !p.leftAt).map((p) => p.name);
-  if (names.length === 0) return 'Nobody has joined yet';
+  const all = peopleOf(goal);
+  const names = all.filter((p) => !p.leftAt).map((p) => p.name);
+  /* "Nobody has joined yet" is about a goal nobody has joined, so it cannot also
+     describe one everybody has left — that read as if they were never there. */
+  if (names.length === 0) return all.length === 0 ? 'Nobody has joined yet' : 'You alone now';
   if (names.length === 1) return `You and ${names[0]}`;
   const last = names.pop()!;
   return `You, ${names.join(', ')} and ${last}`;
 }
 
-/** How many people are on the goal, you included — the "Shared · 2" chip. */
+/** How many people are on the goal, you included — the "Shared · 2" chip. A
+    person who left is not on it, and neither are you once you have left. */
 export function peopleCount(goal: Goal): number {
-  return 1 + peopleOf(goal).filter((p) => !p.leftAt).length;
+  return stillSaving(goal);
 }
 
 /** The sentence a shared goal shows when someone else has stopped, and nothing
     when they have not. Kept here so the card and any notice cannot word it
     differently. */
+/** The sentence a shared goal shows when someone has left, and nothing when
+    nobody has. `null` when *you* left — that is a different card, and it says so
+    in its own row and chip rather than in a note about other people. */
+export function leaveSentence(goal: Goal): string | null {
+  const gone = leftElsewhere(goal);
+  if (gone.length === 0) return null;
+  const who = gone.length === 1 ? gone[0].name : 'Nobody';
+  if (stillSaving(goal) <= 1) {
+    return gone.length === 1
+      ? `${who} left. The goal is yours alone to finish.`
+      : 'Everyone else has left. The goal is yours alone to finish.';
+  }
+  return gone.length === 1
+    ? `${who} left the goal. Their money stays counted.`
+    : `${gone.length} people have left. Their money stays counted.`;
+}
+
+/** The sentence shown when *you* have left, and nothing when you have not. It is
+    a different sentence from `leaveSentence` on purpose: a note about someone
+    else's leaving ends with "your part is unchanged", which cannot be said to the
+    person who left. */
+export function myLeaveSentence(goal: Goal): string | null {
+  if (!meLeft(goal)) return null;
+  const others = peopleOf(goal).filter((p) => !p.leftAt).length;
+  return others === 0
+    ? 'You left this goal. Your money stays counted.'
+    : `You left this goal. Your money stays counted and ${others === 1 ? 'the other person carries' : 'the others carry'} on.`;
+}
+
 export function pauseSentence(goal: Goal): string | null {
   const paused = pausedElsewhere(goal);
   if (paused.length === 0) return null;
