@@ -42,7 +42,10 @@ export type IconName =
   | 'hash'
   | 'user'
   | 'fingerprint'
-  | 'info';
+  | 'info'
+  | 'more'
+  | 'pause'
+  | 'play';
 
 /** The stroke width every icon is drawn at, so no caller has to think about it.
     Thin enough to read as a line icon, thick enough not to shimmer at 18px. */
@@ -122,6 +125,25 @@ export function Icon({
           <Path d="M12 11.2c1.1 0 2 .9 2 2 0 1.6-.3 3.1-.8 4.5" {...common} />
           <Path d="M9.9 19.3c.3-.9.5-1.9.5-2.9v-3.2c0-.9.7-1.6 1.6-1.6" {...common} />
           <Path d="M9.2 11.2v5.2c0 1-.1 2-.4 2.9" {...common} />
+        </>
+      ) : null}
+
+      {name === 'pause' ? (
+        <>
+          <Path d="M9.5 5.5v13" {...common} strokeWidth={strokeWidth + 0.6} />
+          <Path d="M14.5 5.5v13" {...common} strokeWidth={strokeWidth + 0.6} />
+        </>
+      ) : null}
+
+      {name === 'play' ? (
+        <Path d="M8 5.6v12.8l10-6.4z" {...common} />
+      ) : null}
+
+      {name === 'more' ? (
+        <>
+          <Circle cx="12" cy="5.5" r="1.5" {...common} fill={color} stroke="none" />
+          <Circle cx="12" cy="12" r="1.5" {...common} fill={color} stroke="none" />
+          <Circle cx="12" cy="18.5" r="1.5" {...common} fill={color} stroke="none" />
         </>
       ) : null}
 
