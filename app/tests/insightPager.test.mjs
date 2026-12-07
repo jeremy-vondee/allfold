@@ -170,28 +170,30 @@ test('the measuring layer is hidden from screen readers', () => {
   assert.match(src, /stripMeasure: \{[^}]*opacity: 0/, 'hidden by opacity, so it still measures');
 });
 
-test('the page inset lives on the pager, so two pages meet with no gap', () => {
-  // A page's content carried `paddingHorizontal: metric.pad` on both sides. Mid
-  // slide the outgoing page's right padding and the incoming page's left padding
-  // met at the boundary and opened a 2 x pad channel of bare app background — a
-  // near-black stripe in dark theme and a white one in light, sweeping across the
-  // screen on every transition (measured 36px wide, full height, on all six
-  // swipes in both themes). The whole inset now sits on the pager, so adjacent
-  // pages butt together and a card is still `metric.pad` from the screen edge.
+test('the side margin is split in half, so every horizontal gap is one `pad`', () => {
+  // Both extremes were shipped and both were wrong. The whole inset on the page
+  // content left a `2 x pad` channel of bare background between two cards
+  // mid-slide (36px, full height, both themes) — the "black stripe between
+  // Summary and Balance". The whole inset on the pager then welded the cards into
+  // one full-bleed slab: measured mid-swipe, card A ran [-112, 242] and card B
+  // [242, 596] in a 420px viewport — no gutter, and neither card had a side
+  // margin while the finger was down.
   //
-  // The regression is putting a horizontal inset back on the page content, which
-  // reopens the channel however the pager is styled.
+  // Halved, a card sits `metric.pad` from the frame at rest and `metric.pad` from
+  // its neighbour mid-slide: the same number at every point of the gesture.
   const content = src.match(/content: \{([^}]*)\}/);
   assert.ok(content, 'the page content style exists');
-  assert.doesNotMatch(content[1], /paddingHorizontal/,
-    'page content must carry no horizontal padding, or two pages leave a gap');
-  assert.doesNotMatch(content[1], /paddingLeft|paddingRight/,
-    'and no one-sided horizontal padding either');
+  assert.match(content[1], /paddingHorizontal: metric\.pad \/ 2/,
+    'the page carries half the inset, so two pages leave exactly one `pad` between cards');
+  assert.doesNotMatch(content[1], /paddingHorizontal: metric\.pad,/,
+    'and not the whole inset, which reopens the `2 x pad` channel');
 
   const pager = src.match(/pagerWrap: \{([^}]*)\}/);
   assert.ok(pager, 'the pager wrapper style exists');
-  assert.match(pager[1], /marginHorizontal: metric\.pad\b/,
-    'the pager carries the screen side margin');
+  assert.match(pager[1], /marginHorizontal: metric\.pad \/ 2/,
+    'the pager carries the other half');
+  assert.doesNotMatch(pager[1], /marginHorizontal: metric\.pad,/,
+    'and not the whole inset, which welds the cards together mid-slide');
 });
 
 /* The forecast window must be anchored on the real day. `plannedFor` defaults
