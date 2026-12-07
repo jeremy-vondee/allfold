@@ -193,3 +193,24 @@ test('the page inset lives on the pager, so two pages meet with no gap', () => {
   assert.match(pager[1], /marginHorizontal: metric\.pad\b/,
     'the pager carries the screen side margin');
 });
+
+/* The forecast window must be anchored on the real day. `plannedFor` defaults
+   `today` to the seed's demo day, and the screen used to take that default: the
+   "next 30 days" list ran from the demo day while each row's day count read from
+   the real today, so every row said "in -27 days" and the overdue ones were in
+   a window labelled "Next 30 days". */
+const budgets = readFileSync(join(here, '..', 'src', 'screens', 'BudgetsScreen.tsx'), 'utf8');
+
+test('the forecast window is anchored on the real today, not the seed\'s', () => {
+  assert.match(src, /plannedFor\(data, cur, data\.today\)/);
+  assert.match(src, /plannedLater\(data, cur, data\.today\)/);
+  assert.match(budgets, /plannedFor\(data, null, data\.today\)/);
+});
+
+test('a day count that has gone by says so, rather than "in -27 days"', () => {
+  // The row's count is `daysUntil(next, data.today)`, which is negative for a
+  // payment whose date has passed, and the copy printed the sign straight out.
+  assert.match(src, /days ago/);
+  assert.match(src, /'yesterday'/);
+  assert.match(src, /d < 0/);
+});

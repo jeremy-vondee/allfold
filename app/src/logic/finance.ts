@@ -1461,7 +1461,9 @@ export function monthlyTrend(
     than an infinity and is what the prototype showed. */
 export function pctChange(now: number, before: number): number {
   if (!before) return now ? 100 : 0;
-  return ((now - before) / before) * 100;
+  /* The baseline's SIZE is the denominator, not its sign: a net that goes from
+     -£1,000 to +£50 has risen, and dividing by -1,000 reported that as -105%. */
+  return ((now - before) / Math.abs(before)) * 100;
 }
 
 /* ---------------- currency ledgers ---------------- */
@@ -1555,9 +1557,14 @@ export function forecastWindow(today: Date = DEMO_TODAY): DateRange {
   return { start: ymd(today), end: ymd(addDays(today, FORECAST_DAYS)), label: `Next ${FORECAST_DAYS} days` };
 }
 
-/** Whole days from today until a planned payment's next occurrence. */
+/** Whole days from today until a date. Both sides are floored to midnight: the
+    app's `today` is `new Date()`, which carries a time of day, and subtracting it
+    from a midnight date made every payment due *today* read "in -1 days" and
+    every overdue one a day further away than it is. */
 export function daysUntil(next: string, today: Date = DEMO_TODAY): number {
-  return Math.round((parseYmd(next).getTime() - today.getTime()) / 86_400_000);
+  const day = parseYmd(next).getTime();
+  const now = parseYmd(ymd(today)).getTime();
+  return Math.round((day - now) / 86_400_000);
 }
 
 /** Planned payments due inside the forecast window, in their own currency. */

@@ -737,6 +737,11 @@ export interface ListOption {
     chip row — an editor field (account type, wallet, currency, account) or a
     screen filter (period, compare, trend). A *short* fixed choice — the two or
     three Expense/Income/Transfer chips, or a two-way toggle — stays chips. */
+/** The open pickers, so opening one closes the rest. Without it two panels could
+    be open at once — tapping a second picker left the first one's panel over the
+    page, and both lists competed for the same strip of screen. */
+const openPickers = new Set<() => void>();
+
 export function ListPicker({
   options,
   value,
@@ -760,6 +765,20 @@ export function ListPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 
+  React.useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    openPickers.add(close);
+    return () => {
+      openPickers.delete(close);
+    };
+  }, [open]);
+
+  const toggle = () => {
+    if (!open) openPickers.forEach((close) => close());
+    setOpen((v) => !v);
+  };
+
   const chosen = options.find((o) => o.value === value);
   const needle = query.trim().toLowerCase();
   const shown = needle
@@ -773,7 +792,7 @@ export function ListPicker({
   return (
     <View>
       <Pressable
-        onPress={() => setOpen((v) => !v)}
+        onPress={toggle}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? placeholder}
         style={[
@@ -782,7 +801,9 @@ export function ListPicker({
           invalid ? s.inputInvalid : null,
         ]}
       >
-        <Text style={s.pickerValue}>{chosen?.lead ?? '▫️'}</Text>
+        {/* No fallback glyph: a picker whose options carry no emoji (the Insight
+            filters) drew a white square before every label. */}
+        {chosen?.lead ? <Text style={s.pickerValue}>{chosen.lead}</Text> : null}
         <Text
           style={[s.pickerHint, { color: chosen ? p.text : p.text3 }]}
           numberOfLines={1}

@@ -76,7 +76,9 @@ export function BudgetsScreen() {
   const remaining = totals.limit - totals.spent;
 
   // The payments due inside the forecast window, each shown in its own currency.
-  const upcoming = plannedFor(data);
+  /* `data.today` — the helper's default is the seed's demo day, which put the
+     "upcoming" window two months behind the real one. */
+  const upcoming = plannedFor(data, null, data.today);
 
   // Money owed to the user, and money the user owes. The two are kept apart —
   // never netted into one figure — because a debt you owe does not cancel a debt

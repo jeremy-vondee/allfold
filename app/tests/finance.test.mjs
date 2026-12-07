@@ -840,6 +840,10 @@ test('pctChange reports growth from nothing as +100%', () => {
   assert.equal(pctChange(0, 0), 0);
   assert.equal(pctChange(150, 100), 50);
   assert.equal(pctChange(50, 100), -50);
+  // A net that climbs out of a loss has risen. Dividing by the signed baseline
+  // reported -£1,000 → +£50 as -105%, and the Summary card painted it red.
+  assert.equal(pctChange(50, -1000), 105);
+  assert.equal(pctChange(-1500, -1000), -50);
 });
 
 /* ---------------- budgets and spend ---------------- */
@@ -880,6 +884,15 @@ test('daysUntil counts whole days ahead', () => {
   assert.equal(daysUntil('2026-11-06'), 0);
   assert.equal(daysUntil('2026-11-07'), 1);
   assert.equal(daysUntil('2026-11-16'), 10);
+});
+
+test('daysUntil counts days, not hours, when today carries a time', () => {
+  // The app's `today` is `new Date()`. Subtracting a midnight date from 6:22pm
+  // made a payment due today read "in -1 days" and every overdue one a day out.
+  const evening = new Date(2026, 10, 6, 18, 22);
+  assert.equal(daysUntil('2026-11-06', evening), 0);
+  assert.equal(daysUntil('2026-11-07', evening), 1);
+  assert.equal(daysUntil('2026-11-05', evening), -1);
 });
 
 test('plannedFor keeps only payments inside the window', () => {
