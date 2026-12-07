@@ -354,6 +354,10 @@ export function Toggle({
   accessibilityLabel?: string;
 }) {
   const { palette: p } = useTheme();
+  // The track is 40x24 — a switch looks right at that size and would look wrong
+  // larger. The *target* is 44: the Pressable is a 44pt box around the track, so
+  // the thumb has somewhere to land without the control changing shape. `hitSlop`
+  // would do it on a device but not on the web, where RNW has no such thing.
   return (
     <Pressable
       onPress={onPress}
@@ -361,17 +365,21 @@ export function Toggle({
       accessibilityState={{ checked: on }}
       accessibilityLabel={accessibilityLabel}
       hitSlop={10}
-      style={[
-        s.toggleTrack,
-        { backgroundColor: on ? p.accent : p.surface3, borderColor: on ? p.accent : p.border },
-      ]}
+      style={s.toggleHit}
     >
       <View
         style={[
-          s.toggleKnob,
-          { backgroundColor: '#ffffff', transform: [{ translateX: on ? 16 : 0 }] },
+          s.toggleTrack,
+          { backgroundColor: on ? p.accent : p.surface3, borderColor: on ? p.accent : p.border },
         ]}
-      />
+      >
+        <View
+          style={[
+            s.toggleKnob,
+            { backgroundColor: '#ffffff', transform: [{ translateX: on ? 16 : 0 }] },
+          ]}
+        />
+      </View>
     </Pressable>
   );
 }
@@ -670,7 +678,7 @@ const s = StyleSheet.create({
      shipped surface too. */
   chip: {
     paddingHorizontal: 13,
-    paddingVertical: 13,
+    paddingVertical: 14,
     marginVertical: -6,
     borderRadius: 999,
     borderWidth: 1,
@@ -678,7 +686,7 @@ const s = StyleSheet.create({
   chipText: { fontSize: type.small, fontFamily: font.bold },
   // No outline: a short range label reads as a segment of one control, and a
   // ring around five of them turned the row into five buttons.
-  chipCompact: { paddingHorizontal: 9, paddingVertical: 11, marginVertical: -7, borderWidth: 0 },
+  chipCompact: { paddingHorizontal: 9, paddingVertical: 12, marginVertical: -7, borderWidth: 0 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
     paddingHorizontal: 7,
@@ -687,6 +695,7 @@ const s = StyleSheet.create({
     marginLeft: 4,
   },
   pillText: { fontSize: type.tiny, fontFamily: font.black, letterSpacing: 0.5, textTransform: 'uppercase' },
+  toggleHit: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end' },
   toggleTrack: {
     width: 40,
     height: 24,

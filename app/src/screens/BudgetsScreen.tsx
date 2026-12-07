@@ -338,6 +338,7 @@ export function BudgetsScreen() {
                           : app.pauseGoal(gp.goal.id)
                     }
                     hitSlop={8}
+                    style={s.pauseTap}
                     accessibilityRole="button"
                     accessibilityLabel={
                       gp.goal.shared
@@ -353,6 +354,7 @@ export function BudgetsScreen() {
                     <Pressable
                       onPress={() => nav.push({ name: 'goalPauses', id: gp.goal.id })}
                       hitSlop={8}
+                      style={s.pauseTap}
                       accessibilityRole="button"
                       accessibilityLabel={`See the pause history of the ${gp.goal.name} goal`}
                     >
@@ -621,7 +623,7 @@ const s = StyleSheet.create({
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
   /* A text link is 17px tall; the padding makes it a 43px target and the
      negative margin keeps the row's own height. */
-  pauseTap: { paddingVertical: 13, marginVertical: -13 },
+  pauseTap: { paddingVertical: 14, marginVertical: -13 },
   amt: { alignItems: 'flex-end' },
   amtValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   amtSub: { fontSize: 12 },

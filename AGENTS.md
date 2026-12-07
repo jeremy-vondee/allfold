@@ -3037,6 +3037,18 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   ignores `NODE_PATH`, so a plain import from inside `.agents/` fails). The
   contrast walker skips emoji glyphs (`--include-emoji` to include them): with no
   emoji font installed they draw as black boxes and every one reads as a failure.
+- **Design judgement is one skill: `.agents/skills/allfold-design/`.** It merges
+  the old `ux-audit` (its 132-item checklist is `references/checklist.md`, its
+  report format is `references/worked-example.md`) with the four design skills
+  that live in the plugin cache — `ios-design-review`'s ten dimensions and 0-10
+  scoring, `swiftui-patterns`' state/identity/performance ideas re-mapped to
+  React, `liquid-glass-design`'s layering rules (scoped: the app has no glass and
+  must not fake one), and `accessibility`'s WCAG 2.2 mapping to RN props. Use it
+  for "review the design", "check the screens", "does this feel iOS", "polish
+  this", or any accessibility question. `scripts/measure-targets.mjs` sweeps the
+  live build for controls under 44pt and text under 12 — and **fails loudly if
+  the app did not render**, because a blank page measures nothing and would
+  report PASS.
 
 ---
 
