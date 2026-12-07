@@ -1358,7 +1358,9 @@ const s = StyleSheet.create({
   // Off-screen measurement pass: laid out (so it can be measured) but invisible.
   stripMeasure: { position: 'absolute', opacity: 0, left: 0, top: 0, flexDirection: 'row' },
 
-  stripItem: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, alignItems: 'center' },
+  /* The pill reads 33 tall; the target is 45. The padding and the negative
+     margin cancel, so the strip's own height does not move. */
+  stripItem: { paddingVertical: 12, marginVertical: -6, paddingHorizontal: 10, borderRadius: 999, alignItems: 'center' },
   // Centred in its cell so the ink sits on the cell's centre line — the line the
   // chip is pinned to. Left-aligned, a short title sat visibly left of its chip.
   stripLabel: { fontSize: type.body, textAlign: 'center' },

@@ -24,21 +24,13 @@ export function Text({ style, ...rest }: TextProps) {
   return <RNText {...rest} style={[{ fontFamily: font.regular }, style]} />;
 }
 
-/** Every text input.
+/* Every text input.
 
-    No focus ring, on either platform: the browser's own is removed (it clashes
-    with the design) and nothing is drawn in its place. The field's border, the
-    caret and the text being typed already say where the input goes, and an
-    accent box around the field just tapped read as noise on a phone. The ring
-    that used to live here was also the only reason this wrapper tracked focus.
-
-    `outlineStyle` is a web-only property and a no-op on native, hence the cast.
-    A search field's own style can still pass it; this is the one place it has to
-    be. */
+   The browser's own ring is not removed here any more: `outlineStyle` set inline
+   would beat any stylesheet, so the keyboard-only ring in `public/index.html`
+   (`#focus-ring`) could never apply. A tap still draws nothing — that is the
+   product owner's requirement, and the stylesheet gates the ring on the last
+   input device being a keyboard. */
 export function TextInput({ style, ...rest }: TextInputProps) {
-  return <RNTextInput {...rest} style={[{ fontFamily: font.regular }, style, s.noOutline]} />;
+  return <RNTextInput {...rest} style={[{ fontFamily: font.regular }, style]} />;
 }
-
-const s = {
-  noOutline: { outlineStyle: 'none' } as never,
-};
