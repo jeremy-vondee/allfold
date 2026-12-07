@@ -1684,22 +1684,27 @@ These have all bitten. Each cost real debugging time.
   groups once and returns a `Map<accountId, value>`; `accountValue` remains for the
   single-account case and both share one arithmetic path, so a row and the
   account's own screen cannot disagree.
-- **A page's side margin belongs on the pager, not on the page.** The page
-  content carried `paddingHorizontal: metric.pad` on both sides. At rest that is
-  just the screen margin, but **mid-slide the outgoing page's right padding and
-  the incoming page's left padding meet** and open a `2 x pad` channel of bare
-  app background between them — a 36px-wide, full-height stripe of `theme.bg`
-  sweeping across the screen. It is near-black in dark theme and white in light,
-  which is why it read as "a black background between Summary and Balance" and
-  why it looked theme-specific. It is **not** wrap-specific: measured on all six
-  swipes in both themes, 36px every time. The fix is to move the whole inset onto
-  `pagerWrap` (`marginHorizontal: metric.pad`) and leave the page content with no
-  horizontal padding, so adjacent pages butt together; a card is still
-  `metric.pad` from the screen edge because the slot starts at the pager's inner
-  edge. Verified: cards 18px from each edge at rest, and **zero** background
-  strips flanked by cards across ~1,400 frames of all 12 swipes plus both wrap
-  taps in both themes. Do not put a horizontal inset back on the page content —
-  `tests/insightPager.test.mjs` asserts it is absent.
+- **The Insight pager's side margin is split in half — and both extremes are
+  bugs.** Three states have shipped, so read this before touching it:
+  1. **All of it on the page content** (`paddingHorizontal: metric.pad`): at rest
+     fine, but mid-slide the outgoing page's right padding met the incoming
+     page's left padding and opened a `2 x pad` (36px) full-height channel of
+     bare `theme.bg` — near-black in dark theme, white in light. That is "a black
+     background between Summary and Balance", and it was measured on all six
+     swipes in both themes.
+  2. **All of it on the pager** (`marginHorizontal: metric.pad`, page content
+     with no inset): the channel closed and the cards **welded into one
+     full-bleed slab** — measured mid-swipe, card A ran `[-112, 242]` and card B
+     `[242, 596]` in a 420px viewport: no gutter, no side margin, and it read as
+     the spacing having been dropped entirely.
+  3. **Halved, which is what ships:** `marginHorizontal: metric.pad / 2` on
+     `pagerWrap` and `paddingHorizontal: metric.pad / 2` on the page content. A
+     card is `metric.pad` from the frame at rest *and* `metric.pad` from its
+     neighbour mid-slide — the same number at every point of the gesture, so
+     nothing changes width or loses its margin as the row turns. Verified
+     mid-swipe: card A `[-112, 242]`, card B `[260, 614]` — an 18px gutter.
+  `tests/insightPager.test.mjs` pins the halves; a whole `metric.pad` on either
+  one fails it, naming which fault comes back.
 
 - **The Insight pager builds only the active page and its neighbours.** A
   horizontal `pagingEnabled` `ScrollView` maps every page into the row, so

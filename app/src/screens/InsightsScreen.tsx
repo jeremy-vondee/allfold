@@ -1374,18 +1374,20 @@ const s = StyleSheet.create({
 
   // The pager: one page fills the width, each page scrolls vertically.
   //
-  // The pager carries the screen's side margin, and a page's content carries
-  // none, so the gap between two pages mid-slide is **zero**. That gap is what
-  // the user sees as a stripe: with the inset on the pages, the outgoing page's
-  // right padding and the incoming page's left padding met at the boundary and
-  // opened a channel of bare app background — near-black in dark theme, white in
-  // light — sweeping across the screen on every transition, the wrap included.
-  // Moving the whole inset out to the pager closes the channel and keeps a card
-  // exactly `metric.pad` from the screen edge, because the slot starts at the
-  // pager's inner edge.
-  pagerWrap: { flex: 1, marginHorizontal: metric.pad },
+  // The screen's side margin is **split in half** — `metric.pad / 2` on the pager
+  // and `metric.pad / 2` on the page content — so every horizontal gap is the
+  // same `metric.pad` at every point of a swipe. Both extremes were tried and
+  // both were wrong:
+  //   - all of it on the pages left a `2 x pad` channel of bare background
+  //     between two cards mid-slide (a near-black stripe in dark theme), which
+  //     read as the app breaking;
+  //   - all of it on the pager welded the two cards into one full-bleed slab
+  //     with no gutter and no side margin while the finger was down.
+  // Halved, a card is `metric.pad` from the frame at rest and `metric.pad` from
+  // the next card mid-slide, so nothing moves or changes width as the row turns.
+  pagerWrap: { flex: 1, marginHorizontal: metric.pad / 2 },
   page: { flex: 1 },
-  content: { paddingTop: 16, paddingBottom: 96 },
+  content: { paddingTop: 16, paddingBottom: 96, paddingHorizontal: metric.pad / 2 },
 
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
   cardTitle: { fontSize: type.body, fontFamily: font.bold },
