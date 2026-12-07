@@ -3657,7 +3657,10 @@ holding the device — so `people` holds only the others.
   action on it. The design's other two rows are deliberately absent because the
   app cannot do them: an invite needs a server, and *leaving* is modelled for the
   people on a shared goal, not for you. A row that cannot act is worse than a
-  missing one.
+  missing one. **Rows are titles only** — an icon and a verb. The subtitles
+  restated the titles ("Name, target and date") and a footer note restated the
+  whole menu ("A pause keeps the target, the date and every top-up."); the sheet
+  is four rows and needs none of it.
 - **Leaving is not pausing, and both are per person.** A pause says "not this
   month" and is reversible; leaving says "I am out". `GoalShared.meLeftAt` is
   yours, `GoalPerson.leftAt` is theirs, and neither ever touches `Goal.pausedAt`.
@@ -3682,9 +3685,13 @@ holding the device — so `people` holds only the others.
   used to sit in a second card below the hero, which put one goal's progress in
   two places. They are inside the hero now, drawn in the panel's own inks
   (`HERO_TRACK`/`HERO_DONE`/`HERO_FADE`) because the theme's colours are chosen
-  for a light ground — `Progress` takes a `track` for exactly this. A **shared**
-  goal keeps its second card: that one carries the combined monthly ask and the
-  shortfall between you, which the card above it does not.
+  for a light ground — `Progress` takes a `track` for exactly this. It carries no
+  sentence under the monthly figure: "To reach ¥300,000 by 2027-03-01, over 3
+  months." only re-said the figure, the bar's percentage and "Due in 84 days". A
+  **shared** goal keeps its second card, and that one is a *label* over the figure
+  ("Set aside each month" / "Needed each month") rather than a sentence explaining
+  it — `monthlyHintText` and its five-case paragraph were deleted for the same
+  reason.
 - **A contribution says whose it is.** `GoalContribution.by` is a `GoalPerson.id`,
   absent for yours, so every top-up written before sharing existed is yours and
   loads unchanged. A shared goal's top-up list names the person.
