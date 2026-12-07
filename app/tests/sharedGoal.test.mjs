@@ -20,11 +20,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  YOU, bandFractions, committedMonthly, goalSlices, isShared, myPaused, pausedElsewhere,
-  pauseSentence, peopleCount, peopleOf,
+  YOU, bandFractions, committedMonthly, goalSlices, isShared, leaveSentence, leftElsewhere,
+  meLeft, myPaused, pausedElsewhere, pauseSentence, peopleCount, peopleOf, stillSaving,
 } from '../src/logic/sharedGoal.ts';
 import { goalProgress } from '../src/logic/goals.ts';
-import { addGoal, editGoal, pauseMySide, resumeMySide, setMyMonthly } from '../src/logic/mutate.ts';
+import {
+  addGoal, editGoal, leaveGoal, pauseMySide, rejoinGoal, resumeMySide, setMyMonthly,
+} from '../src/logic/mutate.ts';
 import { fromStored, parseStored, toStored } from '../src/logic/store.ts';
 
 const TODAY = new Date(2026, 10, 6);
@@ -391,4 +393,85 @@ test('editing a goal does not un-pause it or drop its pause history', () => {
   assert.equal(after.shared.mePausedAt, '2026-11-01');
   assert.deepEqual(after.pauses, [{ from: '2026-11-01' }]);
   assert.equal(after.target, 7000);
+});
+
+/* ---------------- leaving is not pausing ----------------
+
+   A pause says "not this month" and is reversible; leaving says "I am out". Both
+   keep the money, and both are per person — a leaver must never be reported as
+   paused, and the chip must stop counting them. */
+
+test('leaving clears the pause and keeps the money', () => {
+  const d = data({ goals: [shared()], goalContributions: [contribution({ amount: 400 })] });
+  const paused = pauseMySide(d, 'g1', '2026-10-01');
+  assert.ok(paused.ok);
+  const left = leaveGoal(paused.data, 'g1', '2026-10-20');
+  assert.ok(left.ok);
+  const g = left.data.goals[0];
+  assert.equal(g.shared.meLeftAt, '2026-10-20');
+  assert.equal(g.shared.mePausedAt, undefined, 'a leaver is not also resting');
+  assert.equal(g.pausedAt, undefined, 'the goal itself was never paused');
+  assert.equal(g.pauses.at(-1).to, '2026-10-20', 'the open span is closed, not removed');
+  const slices = goalSlices(g, [contribution({ amount: 400 })]);
+  assert.equal(slices[0].amount, 400, 'leaving never subtracts money');
+  assert.equal(slices[0].left, true);
+  assert.equal(slices[0].paused, false);
+  assert.equal(meLeft(g), true);
+  assert.equal(myPaused(g), false);
+});
+
+test('a leaver stops counting towards the goal, and the chip says so', () => {
+  const g = { ...shared(), shared: { ...shared().shared, meLeftAt: '2026-10-20' } };
+  assert.equal(peopleCount(g), 1, 'Shared · 1 — Ada is on it, you are not');
+  assert.equal(stillSaving(g), 1);
+  assert.equal(committedMonthly(g).you, 0, 'a leaver promises nothing');
+  assert.equal(committedMonthly(g).total, 150, "Ada's own figure still counts");
+});
+
+test('leaving is reversible, and rejoin changes nothing but your place', () => {
+  const d = data({ goals: [shared()], goalContributions: [contribution({ amount: 400 })] });
+  const left = leaveGoal(d, 'g1', '2026-10-20');
+  const back = rejoinGoal(left.data, 'g1');
+  assert.ok(back.ok);
+  const g = back.data.goals[0];
+  assert.equal(g.shared.meLeftAt, undefined);
+  assert.equal(g.shared.meMonthly, 180, 'the figure you set is still yours');
+  assert.equal(peopleCount(g), 2);
+  assert.equal(meLeft(g), false);
+});
+
+test('a personal goal cannot be left, and leaving twice is refused', () => {
+  assert.equal(leaveGoal(data({ goals: [goal()] }), 'g1', '2026-10-20').ok, false);
+  const once = leaveGoal(data({ goals: [shared()] }), 'g1', '2026-10-20');
+  assert.equal(leaveGoal(once.data, 'g1', '2026-10-21').ok, false);
+  assert.equal(rejoinGoal(data({ goals: [shared()] }), 'g1').ok, false);
+});
+
+test('the note names who left, and says whose job it is now', () => {
+  const adaGone = {
+    ...shared(),
+    shared: { meMonthly: 180, people: [{ id: 'p-ada', name: 'Ada', monthly: 150, leftAt: '2026-10-20' }] },
+  };
+  assert.equal(leftElsewhere(adaGone).length, 1);
+  assert.equal(leaveSentence(adaGone), 'Ada left. The goal is yours alone to finish.');
+  assert.equal(pauseSentence(adaGone), null, 'leaving is not pausing');
+
+  const twoGone = {
+    ...shared(),
+    shared: {
+      meMonthly: 180,
+      people: [
+        { id: 'p-ada', name: 'Ada', leftAt: '2026-10-20' },
+        { id: 'p-bea', name: 'Bea' },
+      ],
+    },
+  };
+  assert.equal(leaveSentence(twoGone), 'Ada left the goal. Their money stays counted.');
+  assert.equal(leaveSentence(shared()), null);
+});
+
+test('a shared goal’s leaving day survives a save and a load', () => {
+  const g = { ...shared(), shared: { ...shared().shared, meLeftAt: '2026-10-20' } };
+  const back = fromStored(parseStored(toStored(data({ goals: [g] }))));
+  assert.equal(back.goals[0].shared.meLeftAt, '2026-10-20');
 });

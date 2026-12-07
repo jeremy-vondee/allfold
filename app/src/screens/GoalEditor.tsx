@@ -220,15 +220,23 @@ export function GoalEditor({ id }: { id?: string }) {
                   Person {i + 1}
                 </Text>
                 <View style={s.personHeadEnd}>
+                  {/* One chip, three states, in the order a person moves
+                      through them: saving, then paused, then out. A cycle rather
+                      than three controls because the row is one line wide, and
+                      the caption underneath always says what the state means —
+                      the chip alone would be a riddle. */}
                   <Chip
                     compact
-                    label={row.pausedAt ? 'Paused' : 'Saving'}
-                    on={Boolean(row.pausedAt)}
+                    label={row.leftAt ? 'Left' : row.pausedAt ? 'Paused' : 'Saving'}
+                    on={Boolean(row.pausedAt) || Boolean(row.leftAt)}
                     onPress={() =>
                       setPeople((rows) =>
-                        rows.map((r, j) =>
-                          j === i ? { ...r, pausedAt: r.pausedAt ? undefined : today } : r,
-                        ),
+                        rows.map((r, j) => {
+                          if (j !== i) return r;
+                          if (r.leftAt) return { ...r, leftAt: undefined, pausedAt: undefined };
+                          if (r.pausedAt) return { ...r, pausedAt: undefined, leftAt: today };
+                          return { ...r, pausedAt: today };
+                        }),
                       )
                     }
                   />
@@ -254,9 +262,11 @@ export function GoalEditor({ id }: { id?: string }) {
                   nothing in this app can set it. It shows on the goal's card
                   once they have said what it is. */}
               <Text style={[s.caption, { color: p.text3 }]}>
-                {row.monthly
-                  ? `${fmt(Number.parseFloat(row.monthly) || 0, currency)} a month — set by them`
-                  : 'They set their own monthly amount'}
+                {row.leftAt
+                  ? 'Left the goal — their money stays counted'
+                  : row.monthly
+                    ? `${fmt(Number.parseFloat(row.monthly) || 0, currency)} a month — set by them`
+                    : 'They set their own monthly amount'}
               </Text>
             </View>
           ))}

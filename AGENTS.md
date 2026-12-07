@@ -3658,6 +3658,26 @@ holding the device — so `people` holds only the others.
   app cannot do them: an invite needs a server, and *leaving* is modelled for the
   people on a shared goal, not for you. A row that cannot act is worse than a
   missing one.
+- **Leaving is not pausing, and both are per person.** A pause says "not this
+  month" and is reversible; leaving says "I am out". `GoalShared.meLeftAt` is
+  yours, `GoalPerson.leftAt` is theirs, and neither ever touches `Goal.pausedAt`.
+  The money is the same rule for both: it stays counted, and no mutation here
+  subtracts it — the only way to take money out of a goal is to delete the top-up.
+  `leaveGoal` clears your pause and closes the open span, or the goal would report
+  someone as both out and resting; `rejoinGoal` restores your place and leaves the
+  monthly figure you set alone. `peopleCount`/`stillSaving` stop counting a leaver,
+  so the chip drops from `Shared · 2` to `Shared · 1`, and `peopleLine` says "You
+  alone now" rather than "Nobody has joined yet" — the second reads as if they
+  were never there. Three sentences, three jobs: `myLeaveSentence` (you left),
+  `leaveSentence` (someone else did, and it ends "the goal is yours alone to
+  finish" when you are the last one), `pauseSentence` (someone paused).
+- **The design's invite link and join screen are not built and cannot be without a
+  server.** `flow.html` frames 3 and 4 show `allfold.app/join/7K3Q-2M9` and a
+  "Jeremy invited you" screen. A link can carry a goal's *description* into
+  someone else's install, but their contributions can never come back, and a
+  shared goal that cannot see the other person's money is not shared. So sharing
+  is set up in the editor by naming the people, and the menu's "Invite someone
+  else" is that same editor — not a link.
 - **A personal goal is one panel.** The bar, the due line and the monthly ask
   used to sit in a second card below the hero, which put one goal's progress in
   two places. They are inside the hero now, drawn in the panel's own inks

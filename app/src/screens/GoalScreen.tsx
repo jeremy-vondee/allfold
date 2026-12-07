@@ -43,6 +43,9 @@ import {
   committedMonthly,
   goalSlices,
   isShared,
+  leaveSentence,
+  meLeft,
+  myLeaveSentence,
   myPaused,
   pauseSentence,
   pausedElsewhere,
@@ -161,7 +164,10 @@ export function GoalScreen({ id }: { id: string }) {
       </Hero>
       )}
 
-      {shared ? (
+      {/* The monthly ask, for a shared goal that is still short. Once the target
+          lands the card above says "Reached" and the amount over, so this one
+          would only repeat it. */}
+      {shared && !progress.reached ? (
       <Card>
         <View style={s.barRow}>
           <Text style={[s.barLabel, { color: p.text2 }]}>{describeGoalDue(progress)}</Text>
@@ -244,6 +250,9 @@ export function GoalScreen({ id }: { id: string }) {
           goalId={goal.id}
           currency={goal.currency}
           others={peopleOf(goal).filter((x) => !x.leftAt).map((x) => x.name)}
+          mine={goalSlices(goal, contributions).find((x) => x.isYou)?.amount ?? 0}
+          saved={progress.saved}
+          target={goal.target}
           onClose={() => setAdding(false)}
         />
       ) : null}
@@ -325,11 +334,15 @@ function SharedCard({
   const { palette: p } = useTheme();
   const app = useApp();
   const [editing, setEditing] = useState(false);
-  const note = pauseSentence(goal);
   const mine = slices.find((x) => x.isYou);
   const stopped = pausedElsewhere(goal);
   const someoneLeft = slices.some((x) => x.left);
   const minePaused = !!mine?.paused;
+  const mineLeft = !!mine?.left;
+  const reached = saved >= target && target > 0;
+  /* Leaving outranks pausing in the note: a goal someone has left is a fact about
+     the goal, while a pause is a fact about a month. */
+  const note = myLeaveSentence(goal) ?? leaveSentence(goal) ?? pauseSentence(goal);
 
   return (
     /* A screen that starts with a bare `Card` sits flush against the app bar —
@@ -346,7 +359,7 @@ function SharedCard({
             {
               backgroundColor: minePaused
                 ? p.warnSoft
-                : stopped.length > 0 || someoneLeft
+                : mineLeft || (!reached && (stopped.length > 0 || someoneLeft))
                   ? p.surface3
                   : p.posSoft,
             },
@@ -355,10 +368,22 @@ function SharedCard({
           <Text
             style={[
               s.chipText,
-              { color: minePaused ? p.warn : stopped.length > 0 || someoneLeft ? p.text2 : p.pos },
+              {
+                color: minePaused
+                  ? p.warn
+                  : mineLeft || (!reached && (stopped.length > 0 || someoneLeft))
+                    ? p.text2
+                    : p.pos,
+              },
             ]}
           >
-            {minePaused ? 'You paused' : `Shared · ${peopleCount(goal)}`}
+            {mineLeft
+              ? 'You left'
+              : reached
+                ? 'Reached'
+                : minePaused
+                  ? 'You paused'
+                  : `Shared · ${peopleCount(goal)}`}
           </Text>
         </View>
         <Pressable
@@ -393,7 +418,9 @@ function SharedCard({
           ))}
         </View>
         <Text style={[s.whoText, { color: p.text2 }]} numberOfLines={1}>
-          {stopped.length === 1
+          {mineLeft
+            ? 'You left — the others carry on'
+            : stopped.length === 1
             ? `${stopped[0].name} paused on their side`
             : stopped.length > 1
               ? `${stopped.length} paused on their side`
@@ -415,6 +442,13 @@ function SharedCard({
           of {figure(target, goal.currency, ROW_ROOM)}
         </Text>
       </View>
+      {/* Over the target, say so and say nothing was taken back: the extra is the
+          user's money, and a silent "£6,120 of £6,000" reads as a mistake. */}
+      {reached && saved > target ? (
+        <Text style={[s.overLine, { color: p.pos }]}>
+          {figure(saved - target, goal.currency, ROW_ROOM)} over — nothing was taken back
+        </Text>
+      ) : null}
 
       <View style={s.bandWrap}>
         <GoalBand slices={slices} target={target} saved={saved} />
@@ -459,8 +493,10 @@ function SharedCard({
             </Text>
             <Text style={[s.personSub, { color: p.text3 }]} numberOfLines={2}>
               {slice.left
-                ? 'Left · their money stays counted'
-                : slice.paused
+                ? `Left · ${slice.isYou ? 'your' : 'their'} money stays counted`
+                : reached && !slice.paused
+                  ? 'Finished'
+                  : slice.paused
                   ? `Paused${pausedWhen(slice.pausedAt, app.data.today)} · still counted`
                   : slice.monthly > 0
                     ? `${fmt(slice.monthly, goal.currency)} a month`
@@ -588,9 +624,14 @@ function GoalMenu({ goal, onClose }: { goal: Goal; onClose: () => void }) {
   const { palette: p } = useTheme();
   const app = useApp();
   const nav = useNav();
+  const { data } = app;
   const shared = isShared(goal);
   const paused = shared ? myPaused(goal) : !!goal.pausedAt;
   const hasHistory = (goal.pauses?.length ?? 0) > 0;
+  /* What the leave row promises stays counted: the owner's own top-ups. */
+  const mineAmount = goalContributionsOf(data)
+    .filter((c) => c.goalId === goal.id && !c.by)
+    .reduce((sum, c) => sum + c.amount, 0);
 
   const go = (route: 'editGoal' | 'goalPauses') => {
     onClose();
@@ -629,6 +670,22 @@ function GoalMenu({ goal, onClose }: { goal: Goal; onClose: () => void }) {
           }
         }}
       />
+      {shared ? (
+        <MenuRow
+          icon={meLeft(goal) ? 'plus' : 'close'}
+          title={meLeft(goal) ? 'Rejoin goal' : 'Leave goal'}
+          subtitle={
+            meLeft(goal)
+              ? 'Back on it, with the same total'
+              : `Your ${fmt(mineAmount, goal.currency)} stays counted`
+          }
+          onPress={() => {
+            onClose();
+            if (meLeft(goal)) app.rejoinGoal(goal.id);
+            else app.leaveGoal(goal.id);
+          }}
+        />
+      ) : null}
       {hasHistory ? (
         <MenuRow
           icon="insight"
@@ -685,11 +742,19 @@ function ContributionSheet({
   goalId,
   currency,
   others,
+  mine,
+  saved,
+  target,
   onClose,
 }: {
   goalId: string;
   currency: string;
   others: string[];
+  /** What you have in so far, and the goal's two figures, so the sheet can say
+      what this top-up will do before it is added. */
+  mine: number;
+  saved: number;
+  target: number;
   onClose: () => void;
 }) {
   const t = useT();
@@ -728,6 +793,15 @@ function ContributionSheet({
           ? `This goes on your total, not ${others.join(' or ')}’s. Each top-up is a record of its own.`
           : 'Each top-up is a record of its own. The goal’s saved total is their sum, so it always matches what you see here.'}
       </Text>
+      {/* The same preview the design draws: what your side becomes, and where
+          the goal lands. Shown before saving, so a mistyped figure is caught here
+          rather than in the ledger. */}
+      {valid ? (
+        <Text style={[s.sheetPreview, { color: p.text2 }]}>
+          Your {fmt(mine, currency)} becomes {fmt(mine + parsed, currency)}. The goal moves to{' '}
+          {fmt(saved + parsed, currency)} of {fmt(target, currency)}.
+        </Text>
+      ) : null}
       {error ? <Notice message={error} /> : null}
       <Button label={t('gl.add')} onPress={save} disabled={!valid} />
       <Button label={t('gl.cancel')} variant="ghost" onPress={onClose} />
@@ -746,9 +820,11 @@ const s = StyleSheet.create({
   monthly: { fontSize: type.heading, fontFamily: font.bold, marginTop: 14 },
   monthlyHint: { fontSize: type.label, marginTop: 4, lineHeight: 18 },
   sheetHint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
+  sheetPreview: { fontSize: type.tiny, lineHeight: 16, marginTop: 12 },
   pauseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
   sharedCard: { marginTop: 16, marginBottom: 16 },
+  overLine: { fontSize: type.tiny, fontFamily: font.bold, marginTop: 4 },
   heroBar: { marginTop: 14 },
   heroBarRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   heroBarText: { color: 'rgba(255,255,255,.82)', fontSize: type.tiny, fontFamily: font.bold },

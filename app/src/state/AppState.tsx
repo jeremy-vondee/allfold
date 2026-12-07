@@ -86,7 +86,8 @@ import {
   addGoal as addGoalOp, addGoalContribution as addGoalContributionOp,
   deleteGoal as deleteGoalOp, deleteGoalContribution as deleteGoalContributionOp,
   pauseGoal as pauseGoalOp, resumeGoal as resumeGoalOp,
-  pauseMySide as pauseMySideOp, resumeMySide as resumeMySideOp, setMyMonthly as setMyMonthlyOp,
+  leaveGoal as leaveGoalOp, pauseMySide as pauseMySideOp, rejoinGoal as rejoinGoalOp,
+  resumeMySide as resumeMySideOp, setMyMonthly as setMyMonthlyOp,
   editGoal as editGoalOp,
   addInvoice as addInvoiceOp,
   addPlanned as addPlannedOp,
@@ -422,6 +423,8 @@ interface AppState {
   /** A shared goal's pause is per person: these act on *your* side only. */
   pauseMySide: (id: string) => Result;
   resumeMySide: (id: string) => Result;
+  leaveGoal: (id: string) => Result;
+  rejoinGoal: (id: string) => Result;
   /** What you mean to put in each month. `null` clears it. Yours alone. */
   setGoalMonthly: (id: string, amount: number | null) => Result;
 
@@ -1592,6 +1595,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     resumeGoal: (id) => apply((d) => resumeGoalOp(d, id, ymd(data.today))),
     pauseMySide: (id) => apply((d) => pauseMySideOp(d, id, ymd(data.today))),
     resumeMySide: (id) => apply((d) => resumeMySideOp(d, id, ymd(data.today))),
+    leaveGoal: (id) => apply((d) => leaveGoalOp(d, id, ymd(data.today))),
+    rejoinGoal: (id) => apply((d) => rejoinGoalOp(d, id)),
     setGoalMonthly: (id, amount) => apply((d) => setMyMonthlyOp(d, id, amount)),
 
     resetData: () => {

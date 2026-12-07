@@ -271,6 +271,7 @@ interface StoredGoalShared {
   people: StoredGoalPerson[];
   meMonthlyMinor?: number;
   mePausedAt?: string;
+  meLeftAt?: string;
 }
 
 /** A contribution to a goal, as stored: minor units of the goal's currency. */
@@ -513,7 +514,8 @@ const okGoalShared = (v: unknown): boolean => {
         (x.leftAt === undefined || isStr(x.leftAt)),
     ) &&
     (sh.meMonthlyMinor === undefined || isNum(sh.meMonthlyMinor)) &&
-    (sh.mePausedAt === undefined || isStr(sh.mePausedAt))
+    (sh.mePausedAt === undefined || isStr(sh.mePausedAt)) &&
+    (sh.meLeftAt === undefined || isStr(sh.meLeftAt))
   );
 };
 
@@ -890,6 +892,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
         };
         if (g.shared.meMonthly) shared.meMonthlyMinor = toMinor(g.shared.meMonthly, g.currency);
         if (g.shared.mePausedAt !== undefined) shared.mePausedAt = g.shared.mePausedAt;
+        if (g.shared.meLeftAt !== undefined) shared.meLeftAt = g.shared.meLeftAt;
         s.shared = shared;
       }
       return s;
@@ -1046,6 +1049,7 @@ export function fromStored(s: StoredData): LoadedData {
           shared.meMonthly = fromMinor(g.shared.meMonthlyMinor, g.currency);
         }
         if (g.shared.mePausedAt !== undefined) shared.mePausedAt = g.shared.mePausedAt;
+        if (g.shared.meLeftAt !== undefined) shared.meLeftAt = g.shared.meLeftAt;
         out.shared = shared;
       }
       return out;
