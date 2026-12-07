@@ -82,6 +82,14 @@ a 17px `Text` is a 17px target no matter how it looks.
 negative `marginVertical`. Not `hitSlop` — react-native-web has no
 implementation of it, so on the web build it is a no-op.
 
+**A target can be the right size and still be covered.** The sweep measures
+boxes, not occlusion, so it reported PASS on a build where the floating **+**
+sat on top of the last row's toggle, chevron and progress bar on every scrollable
+screen: the content padding cleared the *button's underside* but not its 64px
+height. Whenever something floats, check what it floats over — the bottom-right
+of the last visible row is where it lands. Content needs `tab bar + button + air`
+of bottom padding, not a round number.
+
 ## 5. States
 
 **Good:** every async surface has a loading state that does not flash an empty
