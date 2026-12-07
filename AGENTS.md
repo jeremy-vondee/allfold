@@ -6,6 +6,11 @@ a trap is found, or a rule changes, record it here in the same commit.
 Read this before changing anything structural. **Locked decisions** and **Traps**
 are the two sections that cause real damage if ignored.
 
+**Every session also follows `.agents/WORKING-AGREEMENT.md`** — think before
+coding, minimum code, surgical changes, a verifiable goal, and the memory habit.
+It binds human and agent alike; the root `CLAUDE.md` points here for tools that do
+not read this file.
+
 ## What this is
 
 Allfold — a multi-currency wallet + investment tracker, built as an installable
