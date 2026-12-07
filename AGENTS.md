@@ -1842,13 +1842,19 @@ These have all bitten. Each cost real debugging time.
   `react-native`. It merges `{ fontFamily: Satoshi }` under the caller's style, so
   a weight override still works. `defaultProps` does **not** fix this: a default is
   only used when the prop is absent, so any caller passing `style` drops the font.
-- **There is no focus ring, and it is decided once, in `ui/Text.tsx`.** Every
-  input gets `outlineStyle: 'none'`, so neither the browser's blue ring nor a
-  drawn-in-its-place ring appears; the field's border, the caret and the text say
-  where the typing goes. `outlineStyle` is web-only and a no-op on native, hence
-  the `as never` cast. A ring was drawn here for a while as an accessibility cue
-  and the product owner asked for it gone — a box around the field just tapped
-  reads as noise on a phone. Do not put one back without asking.
+- **No focus ring for a tap; a ring for a keyboard — and `ui/Text.tsx` must not
+  set `outlineStyle`.** The product owner asked for the ring gone, because a box
+  around the field just tapped reads as noise on a phone. That is a statement
+  about *taps*. With no ring at all, a keyboard user on the web build could not
+  see which field they were in (WCAG 2.4.7), and the wrapper's inline
+  `outlineStyle: 'none'` also beat any stylesheet, so a rule could never apply.
+  The ring now lives in `public/index.html` (`#focus-ring`) and is **gated on the
+  last input device**: a Tab or arrow key sets `html[data-kbd]`, any pointer press
+  clears it, and only the gated rule draws. Measured: tapping an input gives
+  `outline: none`, pressing Tab gives `solid 2px rgb(47,107,255)`, and a click
+  clears the gate. Do not move the rule back into the wrapper (an inline style
+  wins, silently), and do not drop the gate (that puts the box back on every tap,
+  which is the thing the product owner objected to).
 - **Motion is a hint, never a gate — and it always yields to reduced motion.**
   Transitions live in `ui/motion.tsx` and read their durations from
   `theme.motion` (the prototype's own `.18s` speed and `.22s` sheet rise). A
@@ -2189,6 +2195,28 @@ These have all bitten. Each cost real debugging time.
   matures against a real date, so a fresh install has something in the sheet
   without anyone having to make it happen.
 
+### Tap targets
+
+- **A 44pt target does not have to be a 44pt pill — but it must be 44pt.** The
+  app's text links measured **17px** tall (`+ Add`, `+ New`, `Manage`, `Add`,
+  `Pause`/`Resume`, the pause-history link), the Invest range chips **29px** and
+  the Insight strip items **33px**. The fix is `paddingVertical` raised and
+  cancelled by the same negative `marginVertical`, so the ink does not move and
+  the target grows to 43-45px. One place per pattern: `sheadAction` and
+  `chip`/`chipCompact` (`ui/components.tsx`), `pauseTap` (`BudgetsScreen`),
+  `rangeChip` (`InvestScreen`), `stripItem` (`InsightsScreen`).
+- **`hitSlop` is not the fix, and on the web it is not even a fix.** It is the
+  native idiom and works on a device, but react-native-web has no `hitSlop`
+  implementation at all — probed, a point 12px above a 17px link did not hit it —
+  and the web build is a shipped surface. Padding plus a cancelling negative
+  margin works on both. `tests/tapTargets.test.mjs` asserts the pair on each named
+  style; that the pill still *renders* at its old height is a browser measurement
+  (chip 31/29, strip 33, targets 43-45), because source cannot prove a rendered
+  size.
+- **The type floor is 12, and it had slipped.** `owedLabel` and `settledHead` on
+  Budgets were hand-rolled at 11px, under the ramp's own documented floor. If you
+  need "the smallest text there is", that is `type.tiny` (12) — not a literal.
+
 ### Onboarding
 
 - **Onboarding is two questions, not a wizard.** The two *currency* questions
@@ -2262,6 +2290,19 @@ These have all bitten. Each cost real debugging time.
   (`'system'`, so it follows the device) and Settings switches it. "Not asked" is
   the invariant; what the unasked default *is* lives in `ThemeProvider`
   (`DEFAULT_THEME`), not in onboarding.
+
+### The hero fails WCAG AA, and the fill is why (measured, open)
+
+White on the hero's brand blue `#2f6bff` measures **4.50** — AA exactly, which
+rounds to a fail — and the hero's own green and red figures measure **3.27** and
+**3.10** at 15px. On that fill no green or red can reach 4.5, because nothing
+lighter than white exists; the theme comment already records the trade as
+deliberate ("keeping the hues legible rather than AA-exact"), so it is a decision
+to take, not a bug to fix quietly. Measured options, each a one-line change to the
+`hero` token: `#1f4fd8` (the existing light accent) gives white 6.63, green 4.81,
+red 4.57 — **0 walker failures**; `#2350bf` gives 7.07 / 5.13 / 4.88. The brand
+blue stays the accent either way; only the hero surface moves a step deeper. Full
+audit: `docs/reviews/ios-hig-2026-11-29.md`.
 
 ### Categories and icons
 

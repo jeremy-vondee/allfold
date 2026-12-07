@@ -170,6 +170,7 @@ export function BudgetsScreen() {
                 <Pressable
                   onPress={() => (paused ? app.resumeBudget(b.id) : app.pauseBudget(b.id))}
                   hitSlop={8}
+                  style={s.pauseTap}
                   accessibilityRole="button"
                   accessibilityLabel={`${paused ? 'Resume' : 'Pause'} the ${categoryName(data, b.cat)} budget`}
                 >
@@ -182,6 +183,7 @@ export function BudgetsScreen() {
                   <Pressable
                     onPress={() => nav.push({ name: 'budgetPauses', id: b.id })}
                     hitSlop={8}
+                    style={s.pauseTap}
                     accessibilityRole="button"
                     accessibilityLabel={`See the pause history of the ${categoryName(data, b.cat)} budget`}
                   >
@@ -617,6 +619,9 @@ const s = StyleSheet.create({
     paddingTop: 10,
   },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
+  /* A text link is 17px tall; the padding makes it a 43px target and the
+     negative margin keeps the row's own height. */
+  pauseTap: { paddingVertical: 13, marginVertical: -13 },
   amt: { alignItems: 'flex-end' },
   amtValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   amtSub: { fontSize: 12 },
@@ -626,7 +631,7 @@ const s = StyleSheet.create({
   owedPill: { flexGrow: 1, flexBasis: 120, borderRadius: metric.radius, paddingHorizontal: 14, paddingVertical: 10, gap: 2, borderWidth: 1.5 },
   filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 6 },
   filterClear: { fontSize: type.tiny, fontFamily: font.bold },
-  owedLabel: { fontSize: 11, fontFamily: font.bold, letterSpacing: 0.5 },
+  owedLabel: { fontSize: 12, fontFamily: font.bold, letterSpacing: 0.5 },
   owedValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  settledHead: { fontSize: 11, fontFamily: font.bold, letterSpacing: 0.5, marginTop: 14, marginBottom: 4 },
+  settledHead: { fontSize: 12, fontFamily: font.bold, letterSpacing: 0.5, marginTop: 14, marginBottom: 4 },
 });

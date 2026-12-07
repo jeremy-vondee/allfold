@@ -414,8 +414,10 @@ export function SectionHead({
               {meta}
             </Text>
           ) : null}
+          {/* 17px of text, so the padding makes a 43px target and the matching
+              negative margin leaves the heading's own height untouched. */}
           {action ? (
-            <Pressable onPress={onAction} hitSlop={8}>
+            <Pressable onPress={onAction} style={s.sheadAction} hitSlop={{ left: 10, right: 10 }}>
               <Text style={[s.sheadLink, { color: p.accent }]}>{action}</Text>
             </Pressable>
           ) : null}
@@ -661,16 +663,22 @@ const s = StyleSheet.create({
   rowSub: { fontSize: type.label, marginTop: 2 },
   rowAmt: { alignItems: 'flex-end', maxWidth: '58%' },
   avatar: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  /* A chip's target is 44pt even though its ink is 31. `paddingVertical` is
+     raised and cancelled by the same negative `marginVertical`, so the visible
+     pill does not change size or position while its hit area does. `hitSlop`
+     alone would not do: react-native-web ignores it, and the web build is a
+     shipped surface too. */
   chip: {
     paddingHorizontal: 13,
-    paddingVertical: 7,
+    paddingVertical: 13,
+    marginVertical: -6,
     borderRadius: 999,
     borderWidth: 1,
   },
   chipText: { fontSize: type.small, fontFamily: font.bold },
   // No outline: a short range label reads as a segment of one control, and a
   // ring around five of them turned the row into five buttons.
-  chipCompact: { paddingHorizontal: 9, paddingVertical: 4, borderWidth: 0 },
+  chipCompact: { paddingHorizontal: 9, paddingVertical: 11, marginVertical: -7, borderWidth: 0 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
     paddingHorizontal: 7,
@@ -697,6 +705,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 2,
   },
   sheadTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2, flexShrink: 1 },
+  sheadAction: { paddingVertical: 14, marginVertical: -14 },
   sheadRight: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   sheadMeta: { fontSize: type.label, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   sheadLink: { fontSize: type.label, fontFamily: font.bold },

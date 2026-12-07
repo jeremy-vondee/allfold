@@ -72,6 +72,51 @@
         }
       }
     </style>
+    <!-- Keyboard focus — and *only* keyboard focus.
+
+         `ui/Text.tsx` strips the browser's own ring, on the product owner's
+         instruction: a box around the field just tapped reads as noise on a
+         phone. That is right for a finger and wrong for a keyboard — with no
+         ring at all, a keyboard user on the web build cannot see which field
+         they are in (WCAG 2.4.7).
+
+         `:focus-visible` alone cannot separate the two here, because a browser
+         treats a clicked text input as focus-visible (typing is expected). So the
+         ring is gated on how the user last moved: `html[data-kbd]` is set by the
+         first Tab or arrow key and cleared by any pointer press, and the rule
+         below only applies while it is set. A tap draws nothing, exactly as
+         asked; a keyboard does draw the ring. -->
+    <style id="focus-ring">
+      /* The browser's own ring is off in every case — that is the design. The
+         rule below turns a ring back on for a keyboard, and wins on both
+         specificity and order. */
+      :where(input, textarea):focus {
+        outline: none;
+      }
+      html[data-kbd] :where(input, textarea, [role='button'], [role='switch'], [tabindex='0']):focus {
+        outline: 2px solid #2f6bff;
+        outline-offset: 2px;
+        border-radius: 6px;
+      }
+      @media (prefers-color-scheme: dark) {
+        html[data-kbd] :where(input, textarea, [role='button'], [role='switch'], [tabindex='0']):focus {
+          outline-color: #5b8cff;
+        }
+      }
+    </style>
+    <script>
+      /* Which input device is in play. Not a preference and not state the app
+         reads — it only gates the focus ring above. */
+      (function () {
+        var root = document.documentElement;
+        var keyboard = function (e) {
+          if (e.key === 'Tab' || e.key.indexOf('Arrow') === 0) root.setAttribute('data-kbd', '1');
+        };
+        var pointer = function () { root.removeAttribute('data-kbd'); };
+        window.addEventListener('keydown', keyboard, true);
+        window.addEventListener('pointerdown', pointer, true);
+      })();
+    </script>
   </head>
 
   <body>

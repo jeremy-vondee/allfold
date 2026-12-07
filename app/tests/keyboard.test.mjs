@@ -113,9 +113,18 @@ test('the add sheet shares that chrome instead of keeping its own modal', () => 
   assert.doesNotMatch(addSheet, /<Modal/, 'a second modal would not get the keyboard handling');
 });
 
-test('no focus ring is drawn on a text field', () => {
-  assert.match(text, /outlineStyle: 'none'/, 'the browser ring stays off');
-  assert.doesNotMatch(text, /focusRing|outlineWidth/, 'and nothing is drawn in its place');
+/* The product owner asked for the ring gone, because a box around the field
+   just tapped reads as noise on a phone. That is a statement about *taps*: with
+   no ring at all, a keyboard user on the web build cannot see which field they
+   are in (WCAG 2.4.7). So the ring is gated on the last input device rather than
+   removed — set by a key press, cleared by a pointer press. */
+test('no focus ring for a tap, and one for a keyboard', () => {
+  assert.doesNotMatch(text, /outlineStyle:/,
+    'the wrapper must not kill the ring inline, or the stylesheet can never apply');
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(html, /html\[data-kbd\][^{]*\{[^}]*outline: 2px solid/,
+    'the ring only applies while the last input was a keyboard');
+  assert.match(html, /pointerdown/, 'a pointer press clears the gate, so a tap draws nothing');
 });
 
 /* A panel that opens below its field has to be brought into view: the date
