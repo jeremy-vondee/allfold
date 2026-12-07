@@ -114,3 +114,31 @@ Categories, Category editor, Pie, Budget editor, Import, Insight, Wallet.
   and a holding.
 - **Feel of the Add sheet (1, 4):** watch a first-time user record an expense —
   does the two-chip-row top cause hesitation?
+
+---
+
+# Second worked example — the accessibility pass (2026-11-29)
+
+The full report is `docs/reviews/ios-hig-2026-11-29.md` in the repo. What it adds
+to the shape above is the **measurement-first** half: four of its five findings
+were numbers, not readings.
+
+**What was measured, and with what.**
+
+| Question | Tool | Result |
+|---|---|---|
+| Are targets 44pt? | `scripts/measure-targets.mjs` | text links 17px, range chips 29px, strip 33px |
+| Is focus visible? | read `getComputedStyle(activeElement).outline` | `none` on every input |
+| Any text under 12? | the same sweep, font sizes | 2 labels at 11px on Budgets |
+| Does the hero pass AA? | the `allfold-verify` contrast walker | 7 failures: 4.50 / 3.27 / 3.10 |
+| Is a target bigger than it looks? | `elementFromPoint` 12px above a link | no — RNW has no `hitSlop` |
+
+**The lesson worth copying.** Three of those were invisible in source: the link
+was a `Pressable` around a `Text` (17px, no style to read), the focus ring was
+*absent* rather than wrong, and the 11px was a literal buried in a screen's style
+block. Only the sweep found them. Read the code for *intent*; measure the build
+for *facts*.
+
+**And the one it could not settle.** The hero's contrast is a documented
+trade-off, not a defect, so the report gave three measured options and asked. A
+rubric that scores a deliberate decision as a failure is a rubric nobody trusts.

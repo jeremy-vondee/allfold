@@ -47,16 +47,16 @@ test('every text-link style grows its target without moving its ink', () => {
   const components = read('src/ui/components.tsx');
   // SectionHead's action ("+ Add", "+ New", "Manage") and both chip sizes.
   assertTapPair(components, 'sheadAction', 14, 'components.tsx');
-  assertTapPair(components, 'chip', 13, 'components.tsx');
-  assertTapPair(components, 'chipCompact', 11, 'components.tsx');
+  assertTapPair(components, 'chip', 14, 'components.tsx');
+  assertTapPair(components, 'chipCompact', 12, 'components.tsx');
 
   const budgets = read('src/screens/BudgetsScreen.tsx');
   // "Pause" / "Resume" and the pause-history link.
-  assertTapPair(budgets, 'pauseTap', 13, 'BudgetsScreen.tsx');
+  assertTapPair(budgets, 'pauseTap', 14, 'BudgetsScreen.tsx');
 
   const invest = read('src/screens/InvestScreen.tsx');
   // The 1D/1W/1M… row, measured at 29px.
-  assertTapPair(invest, 'rangeChip', 13, 'InvestScreen.tsx');
+  assertTapPair(invest, 'rangeChip', 14, 'InvestScreen.tsx');
 
   const insight = read('src/screens/InsightsScreen.tsx');
   // The page strip, measured at 33px.

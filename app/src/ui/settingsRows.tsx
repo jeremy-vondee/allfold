@@ -47,15 +47,27 @@ export function ToggleRow({
   last?: boolean;
 }) {
   const { palette: p } = useTheme();
+  // The row is the control, not the 40x20 switch: a thumb aiming at a track that
+  // size misses, and the whole row reading as the toggle is what iOS does anyway.
+  // The `Switch` is kept for how it looks and is made inert — pointer-events off,
+  // hidden from assistive tech — so the row is the only thing to hit or hear.
   return (
-    <View style={[s.statRow, !last && { borderTopWidth: 1, borderTopColor: p.border, marginTop: 12 }]}>
+    <Pressable
+      onPress={() => onChange(!value)}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      accessibilityLabel={title}
+      style={[s.statRow, !last && { borderTopWidth: 1, borderTopColor: p.border, marginTop: 12 }]}
+    >
       <View style={s.statMeta}>
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
         {note ? <Text style={[s.note, { color: p.accent }]}>{note}</Text> : null}
       </View>
-      <Switch value={value} onValueChange={onChange} />
-    </View>
+      <View pointerEvents="none" aria-hidden>
+        <Switch value={value} onValueChange={onChange} focusable={false} />
+      </View>
+    </Pressable>
   );
 }
 

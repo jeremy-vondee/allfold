@@ -651,7 +651,7 @@ const s = StyleSheet.create({
   rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 },
   /* The chip reads 29 tall; its target is 43. The padding and the negative
      margin cancel, so the row's height and the chip's look are unchanged. */
-  rangeChip: { paddingHorizontal: 10, paddingVertical: 13, marginVertical: -7, borderRadius: 14 },
+  rangeChip: { paddingHorizontal: 10, paddingVertical: 14, marginVertical: -7, borderRadius: 14 },
   rangeText: { fontSize: type.label },
   rangeGear: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   pvLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.6, marginBottom: 2 },

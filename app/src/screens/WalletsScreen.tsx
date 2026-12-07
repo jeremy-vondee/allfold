@@ -418,6 +418,6 @@ const s = StyleSheet.create({
   firstTitle: { fontSize: 16, fontFamily: font.bold, marginBottom: 4 },
   firstSub: { fontSize: type.label, lineHeight: 19, marginBottom: 12 },
   firstActions: { flexDirection: 'row', gap: 8 },
-  firstBtn: { borderRadius: metric.radiusSm, borderWidth: 1, paddingVertical: 11, paddingHorizontal: 18 },
+  firstBtn: { borderRadius: metric.radiusSm, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 18 },
   firstBtnText: { fontSize: 14, fontFamily: font.bold },
 });
