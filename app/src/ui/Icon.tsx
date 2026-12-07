@@ -41,7 +41,8 @@ export type IconName =
   | 'lock'
   | 'hash'
   | 'user'
-  | 'fingerprint';
+  | 'fingerprint'
+  | 'info';
 
 /** The stroke width every icon is drawn at, so no caller has to think about it.
     Thin enough to read as a line icon, thick enough not to shimmer at 18px. */
@@ -121,6 +122,14 @@ export function Icon({
           <Path d="M12 11.2c1.1 0 2 .9 2 2 0 1.6-.3 3.1-.8 4.5" {...common} />
           <Path d="M9.9 19.3c.3-.9.5-1.9.5-2.9v-3.2c0-.9.7-1.6 1.6-1.6" {...common} />
           <Path d="M9.2 11.2v5.2c0 1-.1 2-.4 2.9" {...common} />
+        </>
+      ) : null}
+
+      {name === 'info' ? (
+        <>
+          <Circle cx="12" cy="12" r="9" {...common} />
+          <Path d="M12 11v5" {...common} />
+          <Path d="M12 7.6v.2" {...common} />
         </>
       ) : null}
 

@@ -17,11 +17,13 @@
    An edit icon sits in the header and opens the goal editor, which is how the
    name, target, currency and date are changed.
 
-   A **shared** goal shows the same three things differently: the bar becomes a
-   ring with one arc per person, the top-ups gain whose they are, and the pause
-   acts on *your side* rather than on the goal. That last one is the whole
-   feature: pausing your side must leave the other person's plan, the target and
-   the money already in exactly where they were. */
+   A **shared** goal is the design's split-band card rather than the blue hero:
+   the combined figure leads, one bar beneath it is divided between the people on
+   the goal, and a row per person carries what they have in, their share and the
+   monthly amount *they* set. The top-ups gain whose they are, and the pause acts
+   on *your side* rather than on the goal. That last one is the whole feature:
+   pausing your side must leave the other person's plan, the target and the money
+   already in exactly where they were. */
 
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -37,8 +39,18 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { figure, fmt, HERO_ROOM, ROW_ROOM } from '../logic/money';
 import { contributionsFor, describeGoalDue, goalProgress } from '../logic/goals';
-import { committedMonthly, goalSlices, isShared, myPaused, pauseSentence, peopleOf } from '../logic/sharedGoal';
-import { GoalRing, sliceColour } from '../ui/GoalRing';
+import {
+  committedMonthly,
+  goalSlices,
+  isShared,
+  myPaused,
+  pauseSentence,
+  pausedElsewhere,
+  peopleCount,
+  peopleLine,
+  peopleOf,
+} from '../logic/sharedGoal';
+import { GoalBand, initials, sliceColour } from '../ui/GoalBand';
 import { goalContributionsOf, goalsOf, ymd } from '../logic/finance';
 import type { Goal } from '../types.ts';
 import type { GoalSlice } from '../logic/sharedGoal';
@@ -73,6 +85,16 @@ export function GoalScreen({ id }: { id: string }) {
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
+      {shared ? (
+        <SharedCard
+          goal={goal}
+          saved={progress.saved}
+          target={goal.target}
+          slices={slices}
+          percent={Math.round(progress.fraction * 100)}
+          onAdd={() => setAdding(true)}
+        />
+      ) : (
       <Hero>
         <View style={s.heroTop}>
           <HeroLabel>{goal.emoji} {goal.name.toUpperCase()}</HeroLabel>
@@ -95,10 +117,7 @@ export function GoalScreen({ id }: { id: string }) {
           ]}
         />
       </Hero>
-
-      {shared ? (
-        <SharedCard goal={goal} saved={progress.saved} slices={slices} />
-      ) : null}
+      )}
 
       <Card>
         <View style={s.barRow}>
@@ -123,7 +142,7 @@ export function GoalScreen({ id }: { id: string }) {
             minePaused
               ? 'Paused'
               : progress.reached
-                ? t('gl.reached')
+                ? `${fmt(progress.saved, goal.currency)} of ${fmt(goal.target, goal.currency)}`
                 : monthly && monthly.total > 0
                   ? `${fmt(monthly.total, goal.currency)} a month`
                   : `${fmt(progress.minPerMonth, goal.currency)} a month`
@@ -136,7 +155,7 @@ export function GoalScreen({ id }: { id: string }) {
             : minePaused
             ? 'Everything saved stays where it is. Resume it below to start chasing it again.'
             : progress.reached
-              ? `Saved ${figure(progress.saved, goal.currency, ROW_ROOM)} of ${figure(goal.target, goal.currency, ROW_ROOM)} — nothing more to add.`
+              ? 'Reached — nothing more to add.'
               : progress.monthsLeft > 0
                 ? `To reach ${figure(goal.target, goal.currency, ROW_ROOM)} by ${goal.due}, over ${progress.monthsLeft} ${progress.monthsLeft === 1 ? 'month' : 'months'}.`
                 : `The target date has passed with ${figure(progress.remaining, goal.currency, ROW_ROOM)} still to save.`}
@@ -270,45 +289,179 @@ function monthlyHintText(
   return `${fmt(total, currency)} a month between you — ${fmt(needed - total, currency)} short of the ${fmt(needed, currency)} needed.`;
 }
 
-/** The shared goal's card: the ring, then a row per person with what each has in,
-    their share, and the monthly amount they set for themselves.
+/** " · 2 days ago", " · yesterday", or nothing when the day is not known — the
+    design's "Paused 2 days ago · still counted", without a second date library. */
+function pausedWhen(pausedAt: string | undefined, today: Date): string {
+  if (!pausedAt) return '';
+  const then = Date.parse(`${pausedAt}T00:00:00`);
+  const now = Date.parse(`${ymd(today)}T00:00:00`);
+  if (!Number.isFinite(then) || !Number.isFinite(now)) return '';
+  const days = Math.round((now - then) / 86_400_000);
+  if (days <= 0) return ' today';
+  if (days === 1) return ' yesterday';
+  return ` ${days} days ago`;
+}
 
-    A paused or departed person is drawn muted and said in words, never removed —
-    their money is still counted, and the ring must not shrink. */
-function SharedCard({ goal, saved, slices }: { goal: Goal; saved: number; slices: GoalSlice[] }) {
+/** The shared goal's card — the design's split band (`design/shared-goal`).
+
+    One card carries the whole reading of a shared goal: the combined figure
+    leads, a bar beneath it is divided between the people on the goal, a legend
+    names the colours, and a row per person gives what they have in, their share
+    of the total and the monthly amount *they* set. A paused or departed person is
+    drawn faded and said in words, never removed — their money is still counted
+    and the bar must not shrink.
+
+    The chip at the top is the goal's state, not decoration: `Shared · 2` while
+    everyone is saving, amber `You paused` when it is your side that stopped. */
+function SharedCard({
+  goal,
+  saved,
+  target,
+  slices,
+  percent,
+  onAdd,
+}: {
+  goal: Goal;
+  saved: number;
+  target: number;
+  slices: GoalSlice[];
+  percent: number;
+  onAdd: () => void;
+}) {
   const { palette: p } = useTheme();
+  const app = useApp();
   const [editing, setEditing] = useState(false);
   const note = pauseSentence(goal);
   const mine = slices.find((x) => x.isYou);
+  const stopped = pausedElsewhere(goal);
+  const someoneLeft = slices.some((x) => x.left);
+  const minePaused = !!mine?.paused;
 
   return (
     <Card>
-      <GoalRing
-        slices={slices}
-        target={goal.target}
-        saved={saved}
-        centreValue={`${Math.round(Math.min(1, goal.target > 0 ? saved / goal.target : 0) * 100)}%`}
-        centreLabel={`of ${figure(goal.target, goal.currency, ROW_ROOM)}`}
-      />
+      <View style={s.shareHead}>
+        <Text style={[s.shareTitle, { color: p.text }]} numberOfLines={1}>
+          {goal.name}
+        </Text>
+        <View
+          style={[
+            s.chip,
+            {
+              backgroundColor: minePaused
+                ? p.warnSoft
+                : stopped.length > 0 || someoneLeft
+                  ? p.surface3
+                  : p.posSoft,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              s.chipText,
+              { color: minePaused ? p.warn : stopped.length > 0 || someoneLeft ? p.text2 : p.pos },
+            ]}
+          >
+            {minePaused ? 'You paused' : `Shared · ${peopleCount(goal)}`}
+          </Text>
+        </View>
+      </View>
+
+      <View style={s.whoRow}>
+        <View style={s.avatars}>
+          {slices.map((slice, i) => (
+            <View
+              key={slice.id}
+              style={[
+                s.avatar,
+                {
+                  backgroundColor:
+                    slice.paused || slice.left ? p.surface3 : sliceColour(slice, i, p.accent, p.warn),
+                  borderColor: p.surface,
+                  marginLeft: i === 0 ? 0 : -8,
+                },
+              ]}
+            >
+              <Text style={[s.avatarText, { color: slice.paused || slice.left ? p.text3 : '#ffffff' }]}>
+                {slice.isYou ? 'Y' : initials(slice.name)}
+              </Text>
+            </View>
+          ))}
+        </View>
+        <Text style={[s.whoText, { color: p.text2 }]} numberOfLines={1}>
+          {stopped.length === 1
+            ? `${stopped[0].name} paused on their side`
+            : stopped.length > 1
+              ? `${stopped.length} paused on their side`
+              : minePaused
+                ? 'You paused — the others carry on'
+                : slices.length === 1
+                  ? 'Nobody has joined yet'
+                  : peopleLine(goal) ?? 'You'}
+        </Text>
+      </View>
+
+      <View style={s.bigRow}>
+        <Figure
+          text={figure(saved, goal.currency, HERO_ROOM)}
+          style={[s.big, { color: p.text }]}
+          numberOfLines={1}
+        />
+        <Text style={[s.bigOf, { color: p.text3 }]}>
+          of {figure(target, goal.currency, ROW_ROOM)}
+        </Text>
+      </View>
+
+      <View style={s.bandWrap}>
+        <GoalBand slices={slices} target={target} saved={saved} />
+      </View>
+
+      <View style={s.legend}>
+        {slices.map((slice, i) => (
+          <View key={slice.id} style={s.legendKey}>
+            <View style={[s.legendDot, { backgroundColor: sliceColour(slice, i, p.accent, p.warn) }]} />
+            <Text style={[s.legendText, { color: p.text2 }]} numberOfLines={1}>
+              {slice.isYou ? 'You' : slice.name}
+              {slice.paused ? ' — paused' : slice.left ? ' — left' : ''}
+            </Text>
+          </View>
+        ))}
+        <Text style={[s.legendText, { color: p.text3 }]}>{percent}% there</Text>
+      </View>
 
       {slices.map((slice, i) => (
-        <View key={slice.id} style={[s.person, i === 0 && s.personFirst, { borderTopColor: p.separator }]}>
-          <View style={[s.dot, { backgroundColor: sliceColour(slice, i, p.accent) }]} />
+        <View key={slice.id} style={[s.person, { borderTopColor: p.separator }]}>
+          <View
+            style={[
+              s.personAvatar,
+              {
+                backgroundColor:
+                  slice.paused || slice.left ? p.surface3 : sliceColour(slice, i, p.accent, p.warn),
+              },
+            ]}
+          >
+            <Text
+              style={[s.personAvatarText, { color: slice.paused || slice.left ? p.text3 : '#ffffff' }]}
+            >
+              {slice.isYou ? 'Y' : initials(slice.name)}
+            </Text>
+          </View>
           <View style={s.personText}>
-            <View style={s.personNameRow}>
-              <Text style={[s.personName, { color: slice.paused || slice.left ? p.text2 : p.text }]} numberOfLines={1}>
-                {slice.isYou ? 'You' : slice.name}
-              </Text>
-              {slice.paused ? (
-                <Text style={[s.tag, { color: p.warn }]}>Paused</Text>
-              ) : slice.left ? (
-                <Text style={[s.tag, { color: p.text3 }]}>Left</Text>
-              ) : null}
-            </View>
-            <Text style={[s.personSub, { color: p.text3 }]} numberOfLines={1}>
-              {slice.monthly > 0
-                ? `${fmt(slice.monthly, goal.currency)} a month`
-                : 'No monthly amount set'}
+            <Text
+              style={[s.personName, { color: slice.paused || slice.left ? p.text2 : p.text }]}
+              numberOfLines={1}
+            >
+              {slice.isYou ? 'You' : slice.name}
+            </Text>
+            <Text style={[s.personSub, { color: p.text3 }]} numberOfLines={2}>
+              {slice.left
+                ? 'Left · their money stays counted'
+                : slice.paused
+                  ? `Paused${pausedWhen(slice.pausedAt, app.data.today)} · still counted`
+                  : slice.monthly > 0
+                    ? `${fmt(slice.monthly, goal.currency)} a month`
+                    : slice.isYou
+                      ? 'No monthly amount set'
+                      : 'Sets their own amount'}
             </Text>
           </View>
           <View style={s.personAmount}>
@@ -334,8 +487,22 @@ function SharedCard({ goal, saved, slices }: { goal: Goal; saved: number; slices
       ))}
 
       {note ? (
-        <Text style={[s.pauseNote, { color: p.text2 }]}>{note}</Text>
+        <View style={[s.noteBox, { backgroundColor: p.accentSoft, borderColor: p.border }]}>
+          <Icon name="info" size={15} color={p.accent} />
+          <Text style={[s.noteText, { color: p.text2 }]}>{note}</Text>
+        </View>
       ) : null}
+
+      {minePaused ? (
+        <>
+          <Button label="Resume my side" onPress={() => app.resumeMySide(goal.id)} />
+          <Text style={[s.tiny, { color: p.text3 }]}>
+            The others are not told to stop, and are not blocked.
+          </Text>
+        </>
+      ) : (
+        <Button label="Add to this goal" onPress={onAdd} />
+      )}
 
       {editing ? (
         <MonthlySheet
@@ -458,16 +625,35 @@ const s = StyleSheet.create({
   sheetHint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
   pauseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
+  // The shared card, from design/shared-goal: the combined figure leads, the band
+  // divides it, and a row per person carries their share.
+  shareHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  shareTitle: { fontSize: 17, fontFamily: font.bold, flex: 1, letterSpacing: -0.2 },
+  chip: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
+  chipText: { fontSize: type.tiny, fontFamily: font.bold },
+  whoRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
+  avatars: { flexDirection: 'row' },
+  avatar: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 11, fontFamily: font.bold },
+  whoText: { fontSize: type.label, flex: 1 },
+  bigRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 10 },
+  big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.6 },
+  bigOf: { fontSize: type.body },
+  bandWrap: { marginTop: 14, marginBottom: 8 },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginTop: 2 },
+  legendKey: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendDot: { width: 8, height: 8, borderRadius: 3 },
+  legendText: { fontSize: type.tiny },
   person: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderTopWidth: StyleSheet.hairlineWidth },
-  personFirst: { marginTop: 14 },
-  dot: { width: 9, height: 9, borderRadius: 3 },
+  personAvatar: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  personAvatarText: { fontSize: 11, fontFamily: font.bold },
   personText: { flex: 1, minWidth: 0 },
-  personNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   personName: { fontSize: type.body, fontFamily: font.bold },
-  tag: { fontSize: type.tiny, fontFamily: font.bold },
   personSub: { fontSize: type.tiny, marginTop: 1 },
   personAmount: { alignItems: 'flex-end' },
   personValue: { fontSize: type.body, fontFamily: font.bold },
   personShare: { fontSize: type.tiny },
-  pauseNote: { fontSize: type.label, lineHeight: 18, marginTop: 12 },
+  noteBox: { flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, marginTop: 12 },
+  noteText: { fontSize: 12.5, lineHeight: 18, flex: 1 },
+  tiny: { fontSize: type.tiny, textAlign: 'center', marginTop: 10 },
 });

@@ -9,10 +9,10 @@
    - **Money already in stays counted.** A paused or departed person keeps their
      slice and their share; nothing here subtracts.
 
-   The ring's arithmetic is tested rather than eyeballed: the arcs must sum to the
+   The band's arithmetic is tested rather than eyeballed: the segments must sum to the
    progress, and once a goal is over-saved they are renormalised to what is in —
    otherwise the arcs sum past a full turn and the last one is clipped, so the
-   ring would misreport the split.
+   bar would misreport the split.
 
    Run with: npm test */
 
@@ -20,8 +20,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  YOU, arcFractions, committedMonthly, goalSlices, isShared, myPaused, pausedElsewhere,
-  pauseSentence, peopleOf, ringArcs,
+  YOU, bandFractions, committedMonthly, goalSlices, isShared, myPaused, pausedElsewhere,
+  pauseSentence, peopleCount, peopleOf,
 } from '../src/logic/sharedGoal.ts';
 import { goalProgress } from '../src/logic/goals.ts';
 import { addGoal, editGoal, pauseMySide, resumeMySide, setMyMonthly } from '../src/logic/mutate.ts';
@@ -216,36 +216,48 @@ test('pausing your side takes your own promise out of the total', () => {
   assert.deepEqual(committedMonthly(g), { you: 0, others: 150, total: 150 });
 });
 
-/* ---------------- the ring ---------------- */
+/* ---------------- the band ---------------- */
 
 const slicesOf = (you, ada) => goalSlices(shared(), [
   contribution({ id: 'a', amount: you }),
   contribution({ id: 'b', amount: ada, by: 'p-ada' }),
 ]);
 
-test('the arcs are each person\'s share of the target', () => {
-  const f = arcFractions(slicesOf(2400, 1500), 6000, 3900);
+test('the segments are each person\'s share of the target', () => {
+  const f = bandFractions(slicesOf(2400, 1500), 6000, 3900);
   assert.deepEqual(f.map((x) => Math.round(x * 1000) / 1000), [0.4, 0.25]);
   assert.equal(f.reduce((a, b) => a + b, 0), 0.65);
 });
 
-test('an over-saved goal renormalises, so the arcs cannot sum past a full ring', () => {
-  const f = arcFractions(slicesOf(3620, 2500), 6000, 6120);
+test('an over-saved goal renormalises, so the segments cannot sum past a full bar', () => {
+  const f = bandFractions(slicesOf(3620, 2500), 6000, 6120);
   const sum = f.reduce((a, b) => a + b, 0);
-  assert.ok(Math.abs(sum - 1) < 1e-9, `arcs must fill the ring exactly once, got ${sum}`);
+  assert.ok(Math.abs(sum - 1) < 1e-9, `segments must fill the bar exactly once, got ${sum}`);
   assert.ok(Math.abs(f[0] - 3620 / 6120) < 1e-9);
 });
 
-test('nothing saved means no arcs at all, rather than a ring of NaN', () => {
-  assert.deepEqual(arcFractions(slicesOf(0, 0), 6000, 0), [0, 0]);
+test('nothing saved means no segments at all, rather than a bar of NaN', () => {
+  assert.deepEqual(bandFractions(slicesOf(0, 0), 6000, 0), [0, 0]);
 });
 
-test('the offsets run on from each length, so the arcs cannot overlap or leave a gap', () => {
-  const arcs = ringArcs(slicesOf(2400, 1500), 6000, 3900, 100);
-  assert.equal(Math.round(arcs[0].offset), 0);
-  assert.equal(Math.round(arcs[0].length), 40);
-  assert.equal(Math.round(arcs[1].offset), 40);
-  assert.equal(Math.round(arcs[1].length), 25);
+test('the segments run on from each other, so the bar cannot overlap or leave a gap', () => {
+  const f = bandFractions(slicesOf(2400, 1500), 6000, 3900);
+  let x = 0;
+  const edges = f.map((width) => {
+    const at = x;
+    x += width;
+    return at;
+  });
+  assert.deepEqual(edges.map((v) => Math.round(v * 100)), [0, 40]);
+  assert.equal(Math.round(x * 100), 65);
+});
+
+test('the chip counts the people on the goal, you included', () => {
+  assert.equal(peopleCount(shared()), 2);
+  assert.equal(peopleCount(goal()), 1);
+  const left = shared();
+  left.shared.people[0].leftAt = '2026-11-20';
+  assert.equal(peopleCount(left), 1, 'a person who left is not counted');
 });
 
 /* ---------------- the sentence the other side reads ---------------- */

@@ -119,6 +119,7 @@ export function GoalEditor({ id }: { id?: string }) {
               people: named.map((row) => ({
                 id: row.id,
                 name: row.name,
+                // Carried through unchanged: this sheet never sets it.
                 monthly: money(row.monthly) || undefined,
                 pausedAt: row.pausedAt,
                 leftAt: row.leftAt,
@@ -206,15 +207,17 @@ export function GoalEditor({ id }: { id?: string }) {
         <View style={s.shareBox}>
           <Text style={[s.shareIntro, { color: p.text2 }]}>
             {people.length > 0
-              ? 'One goal, two plans. Each of you sets your own monthly amount, and pausing your side leaves theirs alone.'
+              ? 'One goal, two plans. Pausing your side leaves theirs alone.'
               : 'Saving toward this with someone else? Add them and the goal is split between you.'}
           </Text>
 
           {people.map((row, i) => (
             <View key={row.id ?? `new-${i}`} style={[s.person, { borderTopColor: p.separator }]}>
               <View style={s.personHead}>
-                <Text style={[s.personName, { color: p.text }]} numberOfLines={1}>
-                  {row.name.trim() || 'New person'}
+                {/* A stable label, not the name: the name is in the field right
+                    below, and printing it twice read as a duplicate field. */}
+                <Text style={[s.personName, { color: p.text2 }]} numberOfLines={1}>
+                  Person {i + 1}
                 </Text>
                 <View style={s.personHeadEnd}>
                   <Chip
@@ -247,16 +250,14 @@ export function GoalEditor({ id }: { id?: string }) {
                 placeholder="Name"
                 accessibilityLabel={`Name of person ${i + 1}`}
               />
-              <Text style={[s.caption, { color: p.text3 }]}>Their monthly amount</Text>
-              <TextField
-                value={row.monthly}
-                onChangeText={(v) =>
-                  setPeople((rows) => rows.map((r, j) => (j === i ? { ...r, monthly: v } : r)))
-                }
-                money={currency}
-                placeholder="0.00"
-                accessibilityLabel={`Monthly amount for ${row.name || `person ${i + 1}`}`}
-              />
+              {/* Their monthly amount is theirs: it is not asked for here, and
+                  nothing in this app can set it. It shows on the goal's card
+                  once they have said what it is. */}
+              <Text style={[s.caption, { color: p.text3 }]}>
+                {row.monthly
+                  ? `${fmt(Number.parseFloat(row.monthly) || 0, currency)} a month — set by them`
+                  : 'They set their own monthly amount'}
+              </Text>
             </View>
           ))}
 
@@ -265,6 +266,12 @@ export function GoalEditor({ id }: { id?: string }) {
             variant="ghost"
             onPress={() => setPeople((rows) => [...rows, { name: '', monthly: '' }])}
           />
+
+          {people.length > 0 ? (
+            <Text style={[s.shareIntro, { color: p.text2 }]}>
+              Both of you can add money. Only you can change the target.
+            </Text>
+          ) : null}
 
           {people.length > 0 ? (
             <>

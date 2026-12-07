@@ -11,7 +11,7 @@
      therefore cannot close the goal, move the target or touch the other's plan,
      because it never touches the goal.
    - **Money already in stays counted.** A paused or departed person keeps their
-     slice of the ring; nothing here subtracts.
+     segment of the bar; nothing here subtracts.
 
    Everything is pure and clock-free, like the rest of `logic/`. */
 
@@ -33,6 +33,8 @@ export interface GoalSlice {
   /** What they mean to put in each month, in the goal's currency. Zero if unset. */
   monthly: number;
   paused: boolean;
+  /** The day they stopped, when they did — the card says "paused 2 days ago". */
+  pausedAt?: string;
   left: boolean;
 }
 
@@ -77,6 +79,7 @@ export function goalSlices(
     share: saved > 0 ? of(YOU) / saved : 0,
     monthly: goal.shared?.meMonthly ?? 0,
     paused: myPaused(goal),
+    pausedAt: goal.shared?.mePausedAt,
     left: false,
   };
 
@@ -90,6 +93,7 @@ export function goalSlices(
       share: saved > 0 ? amount / saved : 0,
       monthly: p.monthly ?? 0,
       paused: !!p.pausedAt,
+      pausedAt: p.pausedAt,
       left: !!p.leftAt,
     } satisfies GoalSlice;
   });
@@ -108,13 +112,14 @@ export function committedMonthly(goal: Goal): { you: number; others: number; tot
   return { you, others, total: you + others };
 }
 
-/** Each slice's share of the whole ring, in order.
+/** Each slice's width along the bar, in order, as a fraction of the whole.
 
     The denominator is `max(target, saved)` rather than the target alone: once the
-    goal is over-saved the arcs would otherwise sum past a full turn and the last
-    one would be clipped, so the ring would lie about the split. Over the target,
-    the ring is full and each person's arc is their share of what is actually in. */
-export function arcFractions(
+    goal is over-saved the segments would otherwise sum past a full bar and the
+    last one would be clipped, so the bar would lie about the split. Over the
+    target, the bar is full and each person's segment is their share of what is
+    actually in. */
+export function bandFractions(
   slices: readonly GoalSlice[],
   target: number,
   saved: number,
@@ -124,42 +129,22 @@ export function arcFractions(
   return slices.map((s) => s.amount / denominator);
 }
 
-export interface RingArc {
-  slice: GoalSlice;
-  /** Length along the ring, in the units `circumference` was given in. */
-  length: number;
-  /** Where the arc starts, measured the same way as `length`. */
-  offset: number;
-}
-
-/** The arcs to draw, in order, each with where it starts. One pass so the
-    offsets and the lengths cannot disagree. */
-export function ringArcs(
-  slices: readonly GoalSlice[],
-  target: number,
-  saved: number,
-  circumference: number,
-): RingArc[] {
-  const fractions = arcFractions(slices, target, saved);
-  let run = 0;
-  return slices.map((slice, i) => {
-    const arc = { slice, length: fractions[i] * circumference, offset: run * circumference };
-    run += fractions[i];
-    return arc;
-  });
-}
-
-/** Who is on the goal, in a row's own words: "You and Ada", "You, Ada and Bea".
-    `null` for a personal goal, so a caller can put it in a list of parts and drop
-    it. A person who left is not named — they are no longer on it, though their
-    money still counts. */
+/** Who is on the goal, in words: "You and Ada", "You, Ada and Bea". `null` for a
+    personal goal, so a caller can put it in a list of parts and drop it. A person
+    who left is not named — they are no longer on it, though their money still
+    counts. */
 export function peopleLine(goal: Goal): string | null {
   if (!goal.shared) return null;
   const names = peopleOf(goal).filter((p) => !p.leftAt).map((p) => p.name);
-  if (names.length === 0) return 'Just you';
+  if (names.length === 0) return 'Nobody has joined yet';
   if (names.length === 1) return `You and ${names[0]}`;
   const last = names.pop()!;
   return `You, ${names.join(', ')} and ${last}`;
+}
+
+/** How many people are on the goal, you included — the "Shared · 2" chip. */
+export function peopleCount(goal: Goal): number {
+  return 1 + peopleOf(goal).filter((p) => !p.leftAt).length;
 }
 
 /** The sentence a shared goal shows when someone else has stopped, and nothing
