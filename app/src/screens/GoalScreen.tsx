@@ -34,7 +34,7 @@ import { useT } from '../ui/useT';
 import { Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, HeroRow, Progress, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button, DateField, Field, Notice, Sheet, TextField } from '../ui/forms';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { figure, fmt, HERO_ROOM, ROW_ROOM } from '../logic/money';
@@ -56,13 +56,20 @@ import type { Goal } from '../types.ts';
 import type { GoalSlice } from '../logic/sharedGoal';
 import { Text } from '../ui/Text';
 
+/* The hero is the brand blue, so its bar, its "reached" tick and its faded paused
+   state are drawn from the panel's own inks rather than the theme's, which are
+   chosen for a light ground. */
+const HERO_TRACK = 'rgba(255,255,255,.24)';
+const HERO_DONE = '#8ef0b6';
+const HERO_FADE = 'rgba(255,255,255,.45)';
+
 export function GoalScreen({ id }: { id: string }) {
   const t = useT();
   const app = useApp();
-  const nav = useNav();
   const { palette: p } = useTheme();
   const { data } = app;
   const [adding, setAdding] = useState(false);
+  const [menu, setMenu] = useState(false);
 
   const goal = goalsOf(data).find((g) => g.id === id);
   if (!goal) {
@@ -93,20 +100,22 @@ export function GoalScreen({ id }: { id: string }) {
           slices={slices}
           percent={Math.round(progress.fraction * 100)}
           onAdd={() => setAdding(true)}
+          onMenu={() => setMenu(true)}
         />
       ) : (
       <Hero>
         <View style={s.heroTop}>
           <HeroLabel>{goal.emoji} {goal.name.toUpperCase()}</HeroLabel>
-          {/* The edit icon: the goal opened is where it is changed. It sits in
-              the header, the one place a pushed screen puts its own action. */}
+          {/* The goal's menu, in the header: the one door to edit it, pause it
+              and read its pause history, for a personal goal and a shared one
+              alike (see `GoalMenu`). */}
           <Pressable
-            onPress={() => nav.push({ name: 'editGoal', id: goal.id })}
+            onPress={() => setMenu(true)}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel={t('a.editGoal')}
+            accessibilityLabel={`${goal.name} options`}
           >
-            <Icon name="pencil" size={19} color={HERO_INK} />
+            <Icon name="more" size={20} color={HERO_INK} />
           </Pressable>
         </View>
         <HeroAmount text={figure(progress.saved, goal.currency, HERO_ROOM)} />
@@ -116,26 +125,47 @@ export function GoalScreen({ id }: { id: string }) {
             ['To go', figure(progress.remaining, goal.currency, HERO_ROOM), progress.reached ? 'pos' : undefined],
           ]}
         />
+        {/* The bar, the date and the monthly ask belong on this panel. They were a
+            second card below it, which put the same goal's progress in two places
+            and left the blue panel carrying a figure and nothing else. */}
+        <View style={s.heroBar}>
+          <Progress
+            value={progress.fraction}
+            color={progress.paused ? HERO_FADE : progress.reached ? HERO_DONE : HERO_INK}
+            track={HERO_TRACK}
+          />
+          <View style={s.heroBarRow}>
+            <Text style={s.heroBarText}>{describeGoalDue(progress)}</Text>
+            <Text style={s.heroBarText}>{Math.round(progress.fraction * 100)}%</Text>
+          </View>
+        </View>
+        <Figure
+          text={
+            minePaused
+              ? 'Paused'
+              : progress.reached
+                ? `${fmt(progress.saved, goal.currency)} of ${fmt(goal.target, goal.currency)}`
+                : `${fmt(monthly && monthly.total > 0 ? monthly.total : progress.minPerMonth, goal.currency)} a month`
+          }
+          style={s.heroMonthly}
+        />
+        <Text style={s.heroHint}>
+          {minePaused
+            ? 'Everything saved stays where it is. Resume from the menu to start chasing it again.'
+            : progress.reached
+              ? 'Reached — nothing more to add.'
+              : progress.monthsLeft > 0
+                ? `To reach ${figure(goal.target, goal.currency, ROW_ROOM)} by ${goal.due}, over ${progress.monthsLeft} ${progress.monthsLeft === 1 ? 'month' : 'months'}.`
+                : `The target date has passed with ${figure(progress.remaining, goal.currency, ROW_ROOM)} still to save.`}
+        </Text>
       </Hero>
       )}
 
+      {shared ? (
       <Card>
         <View style={s.barRow}>
           <Text style={[s.barLabel, { color: p.text2 }]}>{describeGoalDue(progress)}</Text>
-          {shared ? null : (
-            <Text style={[s.barPct, { color: progress.reached ? p.pos : p.text }]}>
-              {Math.round(progress.fraction * 100)}%
-            </Text>
-          )}
         </View>
-        {/* A goal fills towards a good thing, so its bar takes the accent and the
-            "reached" green — never the amber and red a budget bar warns with. */}
-        {shared ? null : (
-          <Progress
-            value={progress.fraction}
-            color={progress.paused ? p.text3 : progress.reached ? p.pos : p.accent}
-          />
-        )}
 
         <Figure
           text={
@@ -161,54 +191,7 @@ export function GoalScreen({ id }: { id: string }) {
                 : `The target date has passed with ${figure(progress.remaining, goal.currency, ROW_ROOM)} still to save.`}
         </Text>
       </Card>
-
-      {/* Step away, or start again. The same footer a budget row carries, on the
-          screen the goal is opened on: a paused goal keeps every figure it had,
-          so the only thing that changes is the monthly ask and the reminders. */}
-      <Card>
-        <View style={s.pauseRow}>
-          <Pressable
-            onPress={() =>
-              shared
-                ? minePaused
-                  ? app.resumeMySide(goal.id)
-                  : app.pauseMySide(goal.id)
-                : progress.paused
-                  ? app.resumeGoal(goal.id)
-                  : app.pauseGoal(goal.id)
-            }
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={
-              shared
-                ? `${minePaused ? 'Resume' : 'Pause'} your side of the ${goal.name} goal`
-                : `${progress.paused ? 'Resume' : 'Pause'} the ${goal.name} goal`
-            }
-          >
-            <Text style={[s.pauseAction, { color: p.accent }]}>
-              {shared
-                ? minePaused
-                  ? 'Resume my side'
-                  : 'Pause my side'
-                : progress.paused
-                  ? 'Resume this goal'
-                  : 'Pause this goal'}
-            </Text>
-          </Pressable>
-          {(goal.pauses?.length ?? 0) > 0 ? (
-            <Pressable
-              onPress={() => nav.push({ name: 'goalPauses', id: goal.id })}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={`See the pause history of the ${goal.name} goal`}
-            >
-              <Text style={[s.pauseAction, { color: p.text2 }]}>
-                {minePaused ? 'Paused · see history' : 'Pause history'}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </Card>
+      ) : null}
 
       <SectionHead title={t('gl.topUps')} action={t('gl.add')} onAction={() => setAdding(true)} />
       <Card>
@@ -256,7 +239,16 @@ export function GoalScreen({ id }: { id: string }) {
         <Button label={t('gl.addTopUp')} variant="ghost" onPress={() => setAdding(true)} />
       </Card>
 
-      {adding ? <ContributionSheet goalId={goal.id} currency={goal.currency} onClose={() => setAdding(false)} /> : null}
+      {adding ? (
+        <ContributionSheet
+          goalId={goal.id}
+          currency={goal.currency}
+          others={peopleOf(goal).filter((x) => !x.leftAt).map((x) => x.name)}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
+
+      {menu ? <GoalMenu goal={goal} onClose={() => setMenu(false)} /> : null}
     </PullToRefresh>
   );
 }
@@ -320,6 +312,7 @@ function SharedCard({
   slices,
   percent,
   onAdd,
+  onMenu,
 }: {
   goal: Goal;
   saved: number;
@@ -327,6 +320,7 @@ function SharedCard({
   slices: GoalSlice[];
   percent: number;
   onAdd: () => void;
+  onMenu: () => void;
 }) {
   const { palette: p } = useTheme();
   const app = useApp();
@@ -367,6 +361,14 @@ function SharedCard({
             {minePaused ? 'You paused' : `Shared · ${peopleCount(goal)}`}
           </Text>
         </View>
+        <Pressable
+          onPress={onMenu}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={`${goal.name} options`}
+        >
+          <Icon name="more" size={18} color={p.text3} />
+        </Pressable>
       </View>
 
       <View style={s.whoRow}>
@@ -569,10 +571,127 @@ function MonthlySheet({
   );
 }
 
+/** The goal's menu — the design's "where pause lives: the goal's menu, the only
+    door" (`design/shared-goal/flow.html`, screen 4).
+
+    Three rows, because three things can be done to a goal from its own screen:
+    change it, stop your part of it, and read the pauses behind it. Pause is here
+    rather than as a row at the foot of the screen for the reason the design gives
+    — a paused goal is a state of the goal, not a footer action — and because the
+    same door has to serve a personal goal and a shared one, where the pause
+    means your side rather than the whole thing.
+
+    The design's other two rows are not here because the app cannot do them yet:
+    an invite needs a server, and leaving is not modelled for you (only for the
+    people on a shared goal). A row that cannot act is worse than a missing one. */
+function GoalMenu({ goal, onClose }: { goal: Goal; onClose: () => void }) {
+  const { palette: p } = useTheme();
+  const app = useApp();
+  const nav = useNav();
+  const shared = isShared(goal);
+  const paused = shared ? myPaused(goal) : !!goal.pausedAt;
+  const hasHistory = (goal.pauses?.length ?? 0) > 0;
+
+  const go = (route: 'editGoal' | 'goalPauses') => {
+    onClose();
+    nav.push({ name: route, id: goal.id });
+  };
+
+  return (
+    <Sheet onClose={onClose} title={goal.name} subtitle="Goal">
+      <MenuRow
+        icon="pencil"
+        title="Edit goal"
+        subtitle="Name, target and date"
+        onPress={() => go('editGoal')}
+      />
+      <MenuRow
+        icon={paused ? 'play' : 'pause'}
+        title={shared ? (paused ? 'Resume my side' : 'Pause my side') : paused ? 'Resume this goal' : 'Pause this goal'}
+        subtitle={
+          shared
+            ? paused
+              ? 'Start your part again; your total carries on'
+              : 'Stop your part; the goal stays shared'
+            : paused
+              ? 'Start chasing it again'
+              : 'Keep every figure; stop the monthly ask'
+        }
+        onPress={() => {
+          onClose();
+          if (shared) {
+            if (paused) app.resumeMySide(goal.id);
+            else app.pauseMySide(goal.id);
+          } else if (paused) {
+            app.resumeGoal(goal.id);
+          } else {
+            app.pauseGoal(goal.id);
+          }
+        }}
+      />
+      {hasHistory ? (
+        <MenuRow
+          icon="insight"
+          title="Pause history"
+          subtitle="Every pause and resume"
+          onPress={() => go('goalPauses')}
+        />
+      ) : null}
+      <Text style={[s.menuNote, { color: p.text3 }]}>
+        {shared
+          ? 'A pause is personal: it never closes the goal, moves the target or touches the other person.'
+          : 'A pause keeps the target, the date and every top-up.'}
+      </Text>
+    </Sheet>
+  );
+}
+
+/** One row of the goal menu: an icon, what it does, and a line saying what it
+    touches. */
+function MenuRow({
+  icon,
+  title,
+  subtitle,
+  onPress,
+}: {
+  icon: IconName;
+  title: string;
+  subtitle: string;
+  onPress: () => void;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={({ pressed }) => [s.menuRow, { backgroundColor: pressed ? p.surfacePress : 'transparent' }]}
+    >
+      <View style={[s.menuIcon, { backgroundColor: p.surface2 }]}>
+        <Icon name={icon} size={17} color={p.text2} />
+      </View>
+      <View style={s.menuText}>
+        <Text style={[s.menuTitle, { color: p.text }]}>{title}</Text>
+        <Text style={[s.menuSub, { color: p.text3 }]}>{subtitle}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 /** The add-a-top-up sheet. Kept beside the screen that opens it rather than in
     the shared editors: it is one amount and one date, and it belongs to the goal
     it is opened from. */
-function ContributionSheet({ goalId, currency, onClose }: { goalId: string; currency: string; onClose: () => void }) {
+function ContributionSheet({
+  goalId,
+  currency,
+  others,
+  onClose,
+}: {
+  goalId: string;
+  currency: string;
+  others: string[];
+  onClose: () => void;
+}) {
   const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
@@ -605,8 +724,9 @@ function ContributionSheet({ goalId, currency, onClose }: { goalId: string; curr
         <DateField value={date} onChange={setDate} accessibilityLabel={t('a.topUpDate')} />
       </Field>
       <Text style={[s.sheetHint, { color: p.text2 }]}>
-        Each top-up is a record of its own. The goal’s saved total is their sum, so it
-        always matches what you see here.
+        {others.length > 0
+          ? `This goes on your total, not ${others.join(' or ')}’s. Each top-up is a record of its own.`
+          : 'Each top-up is a record of its own. The goal’s saved total is their sum, so it always matches what you see here.'}
       </Text>
       {error ? <Notice message={error} /> : null}
       <Button label={t('gl.add')} onPress={save} disabled={!valid} />
@@ -629,6 +749,17 @@ const s = StyleSheet.create({
   pauseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
   sharedCard: { marginTop: 16, marginBottom: 16 },
+  heroBar: { marginTop: 14 },
+  heroBarRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  heroBarText: { color: 'rgba(255,255,255,.82)', fontSize: type.tiny, fontFamily: font.bold },
+  heroMonthly: { color: HERO_INK, fontFamily: font.bold, fontSize: type.title, marginTop: 14 },
+  heroHint: { color: 'rgba(255,255,255,.82)', fontSize: type.tiny, lineHeight: 17, marginTop: 3 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 12 },
+  menuIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  menuText: { flex: 1, minWidth: 0 },
+  menuTitle: { fontSize: type.body, fontFamily: font.bold },
+  menuSub: { fontSize: type.tiny, marginTop: 1 },
+  menuNote: { fontSize: type.tiny, lineHeight: 16, marginTop: 10, marginBottom: 6 },
   // The shared card, from design/shared-goal: the combined figure leads, the band
   // divides it, and a row per person carries their share.
   shareHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

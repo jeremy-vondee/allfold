@@ -3648,6 +3648,23 @@ holding the device — so `people` holds only the others.
 - **The list row reads `Shared · 2 · £2,100 to go`**, the design's wording, with
   the split on the card behind it; `peopleCount` is the one counter (you
   included, a person who left excluded).
+- **A goal's actions live in its menu, not at the foot of the screen.** The `⋯`
+  at the top-right of the screen's first block (the hero on a personal goal, the
+  split-band card on a shared one) opens `GoalMenu`: **Edit goal**, **Pause this
+  goal** / **Pause my side** (or their Resume), and **Pause history** when there
+  is any. It replaced a pencil icon and a `Pause` card at the bottom — two doors
+  to the same mutations, and a footer made a state of the goal look like an
+  action on it. The design's other two rows are deliberately absent because the
+  app cannot do them: an invite needs a server, and *leaving* is modelled for the
+  people on a shared goal, not for you. A row that cannot act is worse than a
+  missing one.
+- **A personal goal is one panel.** The bar, the due line and the monthly ask
+  used to sit in a second card below the hero, which put one goal's progress in
+  two places. They are inside the hero now, drawn in the panel's own inks
+  (`HERO_TRACK`/`HERO_DONE`/`HERO_FADE`) because the theme's colours are chosen
+  for a light ground — `Progress` takes a `track` for exactly this. A **shared**
+  goal keeps its second card: that one carries the combined monthly ask and the
+  shortfall between you, which the card above it does not.
 - **A contribution says whose it is.** `GoalContribution.by` is a `GoalPerson.id`,
   absent for yours, so every top-up written before sharing existed is yours and
   loads unchanged. A shared goal's top-up list names the person.

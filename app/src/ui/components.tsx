@@ -472,7 +472,19 @@ export function Divider() {
     reads as having moved rather than jumped. The width is a *shape*, not a
     figure, so animating it can never show a wrong number — which is why this is
     the figure-change motion and a counting number is not. */
-export function Progress({ value, warnAt = 0.8, color: colorOverride }: { value: number; warnAt?: number; color?: string }) {
+export function Progress({
+  value,
+  warnAt = 0.8,
+  color: colorOverride,
+  track,
+}: {
+  value: number;
+  warnAt?: number;
+  color?: string;
+  /** The empty track. Defaults to `surface3`; a bar drawn on the blue hero needs
+      its own, because `surface3` there reads as a grey line across the panel. */
+  track?: string;
+}) {
   const { palette: p } = useTheme();
   const pct = Math.max(0, Math.min(1, value));
   // A caller may name the colour outright — a savings goal is the case: filling
@@ -484,7 +496,7 @@ export function Progress({ value, warnAt = 0.8, color: colorOverride }: { value:
     outputRange: ['0%', '100%'],
   });
   return (
-    <View style={[s.progress, { backgroundColor: p.surface3 }]}>
+    <View style={[s.progress, { backgroundColor: track ?? p.surface3 }]}>
       <Animated.View style={[s.progressFill, { width, backgroundColor: color }]} />
     </View>
   );
