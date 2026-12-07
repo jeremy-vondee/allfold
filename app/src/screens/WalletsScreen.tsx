@@ -393,7 +393,7 @@ export function AmountText({
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   demoBanner: {
     borderRadius: metric.radiusSm,
     borderWidth: 1,

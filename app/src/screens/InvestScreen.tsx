@@ -26,6 +26,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, PortfolioCurve, TYPE_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { logoUrl } from '../logic/logos';
+import { sentenceCase } from '../logic/text';
 import { termListRows } from '../logic/mature';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -282,12 +283,12 @@ export function InvestScreen() {
       {/* One card: the value, the two moves that explain it, the toggle, the
           curve, and the range chips along the foot. */}
       <Card>
-        <Text style={[s.pvLabel, { color: p.text2 }]}>{t('i.accountValue')}</Text>
+        <Text style={[s.pvLabel, { color: p.text2 }]}>{sentenceCase(t('i.accountValue'))}</Text>
         <Figure text={heroStr(value, app.displayCurrency)} style={[s.pvValue, { color: p.text }]} />
         <View style={s.pvRow}>
           {cells.map(([label, cell, tone]) => (
             <View key={label} style={s.pvCell2}>
-              <Text style={[s.pvCellLabel, { color: p.text2 }]}>{label}</Text>
+              <Text style={[s.pvCellLabel, { color: p.text2 }]}>{sentenceCase(label)}</Text>
               <View style={s.pvCellValueRow}>
                 <Text style={[s.pvArrow, { color: tone >= 0 ? p.pos : p.neg }]}>
                   {tone >= 0 ? '↗' : '↘'}
@@ -643,7 +644,7 @@ export function TickerBadge({
 const s = StyleSheet.create({
   screen: { flex: 1 },
   // The screen opens with a card, not a `SectionHead`, so the top gap is its own
-  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
   // The divider is gone, so the toggle takes its own gap from the figures above
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 16 },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -654,14 +655,14 @@ const s = StyleSheet.create({
   rangeChip: { paddingHorizontal: 10, paddingVertical: 14, marginVertical: -7, borderRadius: 14 },
   rangeText: { fontSize: type.label },
   rangeGear: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  pvLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.6, marginBottom: 2 },
+  pvLabel: { fontSize: type.small, fontFamily: font.bold, marginBottom: 2 },
   pvValue: { fontSize: type.hero, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   pvRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 26, rowGap: 12, marginTop: 12 },
   pvCell2: { minWidth: '38%' },
   pvCellValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   pvArrow: { fontSize: type.label, fontFamily: font.bold },
   pvCell: { gap: 2 },
-  pvCellLabel: { fontSize: type.tiny, letterSpacing: 0.6, fontFamily: font.bold },
+  pvCellLabel: { fontSize: type.label, fontFamily: font.bold },
   pvCellValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   // The note is long (holdings priced, source, age, the delay caveat) and its
   // age changes every second, so it must take the free width and wrap. Left to

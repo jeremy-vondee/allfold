@@ -41,7 +41,7 @@ import { Text, TextInput } from './Text';
 import { Chip, CappedList } from './components';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
-import { capitalise } from '../logic/text';
+import { capitalise, sentenceCase } from '../logic/text';
 import { amountDisplay, amountEdit, amountEditing } from '../logic/amountInput';
 import { revealElement, useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
@@ -491,7 +491,7 @@ export function FieldGroup({
         aria-level={level}
         style={[s.groupLabel, { color: p.text3 }]}
       >
-        {label}
+        {sentenceCase(label)}
       </Text>
       {children}
     </View>
@@ -1985,11 +1985,9 @@ const s = StyleSheet.create({
   fieldLink: { fontSize: type.body, fontFamily: font.bold, marginBottom: 8 },
   group: { marginBottom: 6 },
   groupLabel: {
-    fontSize: type.tiny,
+    fontSize: type.small,
     fontFamily: font.bold,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    marginTop: 8,
+    marginTop: 10,
     marginBottom: 12,
   },
   input: {

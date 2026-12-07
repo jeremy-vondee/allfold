@@ -353,7 +353,7 @@ export function BackupScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
   lede: { fontSize: type.label, lineHeight: 18, marginBottom: 12 },
   title: { fontSize: type.body },
   sub: { fontSize: type.label, lineHeight: 18, marginTop: 4 },

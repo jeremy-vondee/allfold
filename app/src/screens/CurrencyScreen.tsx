@@ -273,7 +273,7 @@ function CurrencyPicker({ mode }: { mode: 'add' | 'primary' }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
   monthRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 8 },

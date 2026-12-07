@@ -120,7 +120,7 @@ export function PieScreen({ id }: { id: string }) {
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Hero>
-        <HeroLabel>{`${wallet.name.toUpperCase()} · ${wallet.currency}`}</HeroLabel>
+        <HeroLabel>{`${wallet.name} · ${wallet.currency}`}</HeroLabel>
         <HeroAmount text={heroStr(value, wallet.currency)} />
         <HeroRow
           cells={[
@@ -344,7 +344,7 @@ function driftTone(drift: number, funded: boolean, p: { pos: string; neg: string
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 6 },
   seg: { flexDirection: 'row', gap: 8, paddingBottom: 10 },

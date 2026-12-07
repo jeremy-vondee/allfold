@@ -28,7 +28,7 @@ import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
 import { useEasedFraction } from './motion';
 import { useApp } from '../state/AppState';
-import { plural } from '../logic/text';
+import { plural, sentenceCase } from '../logic/text';
 import { Text } from './Text';
 
 /* ---------------- primitives ---------------- */
@@ -101,7 +101,12 @@ export function HeroAmount({
 }
 
 export function HeroLabel({ children, small }: { children: React.ReactNode; small?: boolean }) {
-  return <Text style={[s.heroLabel, small ? s.heroLabelSmall : null]}>{children}</Text>;
+  /* The label is often an all-capitals i18n string; sentence case is applied per
+     text child so an emoji or a nested node passes through untouched. */
+  const parts = React.Children.toArray(children).map((c) =>
+    typeof c === 'string' ? sentenceCase(c) : c,
+  );
+  return <Text style={[s.heroLabel, small ? s.heroLabelSmall : null]}>{parts}</Text>;
 }
 
 /** The row of figures under a hero total. */
@@ -110,7 +115,7 @@ export function HeroRow({ cells }: { cells: [string, string, 'pos' | 'neg' | und
     <View style={s.heroRow}>
       {cells.map(([label, value, tone], i) => (
         <View key={i} style={s.heroCell}>
-          <Text style={s.heroCellLabel}>{label}</Text>
+          <Text style={s.heroCellLabel}>{sentenceCase(label)}</Text>
           <HeroAmount text={value} size={type.body} tone={tone} />
         </View>
       ))}
@@ -319,7 +324,7 @@ export function Pill({ label }: { label: string }) {
   const { palette: p } = useTheme();
   return (
     <View style={[s.pill, { backgroundColor: p.accent }]}>
-      <Text style={[s.pillText, { color: p.accentInk }]}>{label}</Text>
+      <Text style={[s.pillText, { color: p.accentInk }]}>{sentenceCase(label)}</Text>
     </View>
   );
 }
@@ -331,7 +336,7 @@ export function Tag({ label }: { label: string }) {
   const { palette: p } = useTheme();
   return (
     <View style={[s.pill, { backgroundColor: p.surface3 }]}>
-      <Text style={[s.pillText, { color: p.text2 }]}>{label}</Text>
+      <Text style={[s.pillText, { color: p.text2 }]}>{sentenceCase(label)}</Text>
     </View>
   );
 }
@@ -413,7 +418,7 @@ export function SectionHead({
         aria-level={level}
         style={[s.sheadTitle, { color: p.text }]}
       >
-        {title}
+        {sentenceCase(title)}
       </Text>
       {meta || action ? (
         <View style={s.sheadRight}>
@@ -644,13 +649,15 @@ export function Toast() {
 
 const s = StyleSheet.create({
   hero: {
-    borderRadius: metric.radius,
-    padding: 22,
-    marginTop: 16,
-    marginBottom: 16,
+    marginHorizontal: -metric.pad,
+    marginTop: 0,
+    marginBottom: 18,
+    paddingHorizontal: metric.pad + 22,
+    paddingTop: 26,
+    paddingBottom: 26,
   },
   heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2, ...tabular },
-  heroLabel: { color: 'rgba(255,255,255,.8)', fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
+  heroLabel: { color: 'rgba(255,255,255,.82)', fontSize: type.label, fontFamily: font.bold },
   heroLabelSmall: { fontSize: type.tiny, letterSpacing: 0.6, opacity: 0.9 },
   heroRow: { flexDirection: 'row', gap: 12, marginTop: 18 },
   heroCell: { flex: 1, minWidth: 0 },
@@ -669,7 +676,7 @@ const s = StyleSheet.create({
   rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   rowTitle: { fontSize: type.body, fontFamily: font.bold },
   rowSub: { fontSize: type.label, marginTop: 2 },
-  rowAmt: { alignItems: 'flex-end', maxWidth: '58%' },
+  rowAmt: { alignItems: 'flex-end', maxWidth: '46%' },
   avatar: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   /* A chip's target is 44pt even though its ink is 31. `paddingVertical` is
      raised and cancelled by the same negative `marginVertical`, so the visible
@@ -694,7 +701,7 @@ const s = StyleSheet.create({
     borderRadius: 999,
     marginLeft: 4,
   },
-  pillText: { fontSize: type.tiny, fontFamily: font.black, letterSpacing: 0.5, textTransform: 'uppercase' },
+  pillText: { fontSize: type.tiny, fontFamily: font.black },
   toggleHit: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end' },
   toggleTrack: {
     width: 40,
@@ -713,7 +720,7 @@ const s = StyleSheet.create({
     marginBottom: 10,
     paddingHorizontal: 2,
   },
-  sheadTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2, flexShrink: 1 },
+  sheadTitle: { fontSize: type.heading, fontFamily: font.bold, flexShrink: 1 },
   sheadAction: { paddingVertical: 14, marginVertical: -14 },
   sheadRight: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   sheadMeta: { fontSize: type.label, fontFamily: font.bold, fontVariant: ['tabular-nums'] },

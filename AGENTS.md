@@ -1178,6 +1178,30 @@ because a future change could reintroduce one by accident:
   card/row/hero gaps. This is deliberate. Colours are still the prototype's
   verbatim — only the air differs.
 
+## Visual language
+
+- **Labels are sentence case, applied at the display layer.** `sentenceCase`
+  (`logic/text.ts`) turns a shouted label into a sentence as it is drawn, so the
+  i18n copy stays as written, all nine locales get it at once, and an acronym or a
+  currency code survives (`PIN`, `ETF`, `GBP`, `1D`). `SectionHead`, `HeroLabel`,
+  `HeroRow`, `Pill` and `Tag` apply it; a mixed-case string passes through
+  untouched, so a real sentence is never re-cased. Uppercase tracked labels were
+  the strongest generated-template tell in the 2026-11-29 design audit — do not
+  reintroduce `textTransform: 'uppercase'` or a `letterSpacing` that exists only to
+  air out capitals.
+- **A section head is `type.heading` (17), not 14.** In sentence case, 14 bold
+  reads as a caption; 17 gives a screen three real levels — heading, body,
+  caption.
+- **The hero is full-bleed**: no radius, flush under the app bar, its text on the
+  `metric.pad` grid (`paddingHorizontal: metric.pad + 22` with the matching
+  negative margin). It is the one loud surface; everything else stays a card, so
+  a screen has a focal point rather than a grid of identical tiles.
+- **Content bottom padding must clear the floating button, not the tab bar.** The
+  `+` is 64px tall sitting 12px above the bar, so its top edge is 150px from the
+  bottom; `paddingBottom` is 160. At 96 the last row of any list could never be
+  scrolled clear of it and its toggle and chevron stayed covered. A target sweep
+  cannot catch this — a covered control is still 44pt tall.
+
 ## Traps
 
 These have all bitten. Each cost real debugging time.

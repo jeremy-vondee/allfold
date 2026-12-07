@@ -406,7 +406,7 @@ export function ImportScreen() {
 
             {namesAccounts || namesCurrency ? (
               <>
-                <Text style={[s.fieldGroupLabel, { color: p.text2 }]}>WHAT THE FILE SAYS</Text>
+                <Text style={[s.fieldGroupLabel, { color: p.text2 }]}>What the file says</Text>
                 <Text style={[s.hint, { color: p.text3 }]}>
                   This file names {namesAccounts ? 'an account' : ''}{namesAccounts && namesCurrency ? ' and ' : ''}
                   {namesCurrency ? 'a currency' : ''} on every row, so it is split by them rather than sent to one
@@ -544,7 +544,7 @@ export function ImportScreen() {
               </Text>
             ) : (
               <>
-                <Text style={[s.fieldGroupLabel, { color: p.text2 }]}>COLUMNS</Text>
+                <Text style={[s.fieldGroupLabel, { color: p.text2 }]}>Columns</Text>
                 <Text style={[s.hint, { color: p.text3 }]}>
                   {f.format === 'xlsx'
                     ? 'Matched from the sheet’s own header row. Change any that are wrong. The amount can be one signed column, or a money-out and a money-in pair.'
@@ -740,13 +740,13 @@ function FilePicker({ onFiles }: { onFiles: (files: { name: string; bytes: Uint8
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
   lede: { fontSize: type.label, lineHeight: 18, marginBottom: 12 },
   title: { fontSize: type.body },
   sub: { fontSize: type.label, lineHeight: 18, marginTop: 4 },
   note: { fontSize: type.tiny, marginTop: 12, lineHeight: 16 },
   hint: { fontSize: type.tiny, lineHeight: 16, marginBottom: 8 },
-  fieldGroupLabel: { fontSize: type.tiny, letterSpacing: 0.6, marginTop: 8, marginBottom: 4 },
+  fieldGroupLabel: { fontSize: type.small, marginTop: 8, marginBottom: 4 },
 
   fileHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   fileName: { flex: 1, fontSize: type.body },
@@ -760,7 +760,7 @@ const s = StyleSheet.create({
   toggleMeta: { flex: 1 },
 
   preview: { borderTopWidth: 1, marginTop: 12, paddingTop: 10 },
-  previewHead: { fontSize: type.tiny, letterSpacing: 0.6, marginBottom: 6 },
+  previewHead: { fontSize: type.label, marginBottom: 6 },
   previewRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, borderBottomWidth: 1 },
   previewDate: { fontSize: type.tiny, width: 78 },
   previewPayee: { flex: 1, fontSize: type.label },

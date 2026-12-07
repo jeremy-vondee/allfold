@@ -153,7 +153,7 @@ export function CategoriesScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
   lede: { fontSize: type.label, lineHeight: 18, marginBottom: 12 },
   chevron: { fontSize: 20 },
   note: { fontSize: type.tiny, marginTop: 12, lineHeight: 16 },

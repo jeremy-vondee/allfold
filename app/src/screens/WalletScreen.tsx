@@ -96,8 +96,8 @@ export function WalletScreen({ id }: { id: string }) {
       <Hero>
         <HeroLabel>
           {heldCurrencies.length > 1
-            ? `${wallet.name.toUpperCase()} · HELD IN ${heldCurrencies.join(' AND ')}`
-            : `${wallet.name.toUpperCase()} · ${cur}`}
+            ? `${wallet.name} · held in ${heldCurrencies.join(' and ')}`
+            : `${wallet.name} · ${cur}`}
         </HeroLabel>
         {/* The wallet's value leads, in the currency it reports in — the same
             figure the Wallets tab shows for this wallet, so the row and the
@@ -218,7 +218,7 @@ export function WalletScreen({ id }: { id: string }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 4 },
   /** The per-currency lines on a multi-currency hero. Left-aligned and stacked,

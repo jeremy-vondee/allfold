@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { capitalise, plural } from '../src/logic/text.ts';
+import { capitalise, plural, sentenceCase } from '../src/logic/text.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -73,4 +73,27 @@ test('TextField does not capitalise a field that opted out', () => {
   // "A long..." while the lock screen compared the raw text and never matched.
   const forms = readFileSync(join(here, '..', 'src', 'ui', 'forms.tsx'), 'utf8');
   assert.match(forms, /caps === 'words' \? capitalise\(v\) : v/);
+});
+
+/* ---------------- label sentence case ---------------- */
+
+test('sentenceCase lowers a shouted label and keeps the first letter', () => {
+  assert.equal(sentenceCase('BUDGETED THIS MONTH'), 'Budgeted this month');
+  assert.equal(sentenceCase('PIES'), 'Pies');
+  assert.equal(sentenceCase('THIS WALLET'), 'This wallet');
+  assert.equal(sentenceCase('ACCOUNT VALUE'), 'Account value');
+});
+
+test('sentenceCase leaves an acronym and a currency code standing', () => {
+  assert.equal(sentenceCase('PIN'), 'PIN');
+  assert.equal(sentenceCase('ETF'), 'ETF');
+  assert.equal(sentenceCase('ACCOUNTS IN GBP'), 'Accounts in GBP');
+  assert.equal(sentenceCase('EVERYDAY · GBP'), 'Everyday · GBP');
+  assert.equal(sentenceCase('1D'), '1D');
+});
+
+test('sentenceCase never re-cases a string that is already a sentence', () => {
+  assert.equal(sentenceCase('No transactions yet.'), 'No transactions yet.');
+  assert.equal(sentenceCase('Keep a copy off this phone'), 'Keep a copy off this phone');
+  assert.equal(sentenceCase(''), '');
 });

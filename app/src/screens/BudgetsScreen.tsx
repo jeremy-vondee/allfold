@@ -404,7 +404,7 @@ export function BudgetsScreen() {
                 accessibilityLabel={`Show only what is owed to you in ${code}`}
                 style={[s.owedPill, { backgroundColor: p.surface2, borderColor: on ? p.accent : 'transparent' }]}
               >
-                <Text style={[s.owedLabel, { color: on ? p.accent : p.text2 }]}>OWED TO YOU · {code}</Text>
+                <Text style={[s.owedLabel, { color: on ? p.accent : p.text2 }]}>Owed to you · {code}</Text>
                 <Figure text={figure(owedTotal(forCode), code, ROW_ROOM)} style={[s.owedValue, { color: p.pos }]} numberOfLines={1} />
                 {overdue > 0 ? (
                   <Text style={[s.owedLabel, { color: p.neg }]}>
@@ -511,7 +511,7 @@ export function BudgetsScreen() {
                 accessibilityLabel={`Show only what you owe in ${code}`}
                 style={[s.owedPill, { backgroundColor: p.surface2, borderColor: on ? p.accent : 'transparent' }]}
               >
-                <Text style={[s.owedLabel, { color: on ? p.accent : p.text2 }]}>YOU OWE · {code}</Text>
+                <Text style={[s.owedLabel, { color: on ? p.accent : p.text2 }]}>You owe · {code}</Text>
                 <Figure text={figure(owedTotal(forCode), code, ROW_ROOM)} style={[s.owedValue, { color: p.neg }]} numberOfLines={1} />
                 {overdue > 0 ? (
                   <Text style={[s.owedLabel, { color: p.neg }]}>
@@ -604,7 +604,7 @@ export function BudgetsScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   meta: { flex: 1, minWidth: 0 },
   title: { fontSize: type.body, fontFamily: font.bold },
@@ -633,7 +633,7 @@ const s = StyleSheet.create({
   owedPill: { flexGrow: 1, flexBasis: 120, borderRadius: metric.radius, paddingHorizontal: 14, paddingVertical: 10, gap: 2, borderWidth: 1.5 },
   filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 6 },
   filterClear: { fontSize: type.tiny, fontFamily: font.bold },
-  owedLabel: { fontSize: 12, fontFamily: font.bold, letterSpacing: 0.5 },
+  owedLabel: { fontSize: type.small, fontFamily: font.bold },
   owedValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  settledHead: { fontSize: 12, fontFamily: font.bold, letterSpacing: 0.5, marginTop: 14, marginBottom: 4 },
+  settledHead: { fontSize: type.small, fontFamily: font.bold, marginTop: 14, marginBottom: 4 },
 });

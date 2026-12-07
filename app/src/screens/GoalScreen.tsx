@@ -108,7 +108,7 @@ export function GoalScreen({ id }: { id: string }) {
       ) : (
       <Hero>
         <View style={s.heroTop}>
-          <HeroLabel>{goal.emoji} {goal.name.toUpperCase()}</HeroLabel>
+          <HeroLabel>{goal.emoji} {goal.name}</HeroLabel>
           {/* The goal's menu, in the header: the one door to edit it, pause it
               and read its pause history, for a personal goal and a shared one
               alike (see `GoalMenu`). */}
@@ -816,7 +816,7 @@ function ContributionSheet({
 const s = StyleSheet.create({
   screen: { flex: 1 },
   wrap: { flex: 1, padding: metric.pad },
-  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   barRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 },
   barLabel: { fontSize: type.label, fontFamily: font.bold },

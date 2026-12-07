@@ -483,7 +483,7 @@ const s = StyleSheet.create({
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   accountRow: { marginTop: 8 },
   screen: { flex: 1 },
-  content: { paddingHorizontal: metric.pad, paddingBottom: 96 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   title: { fontSize: 14, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },

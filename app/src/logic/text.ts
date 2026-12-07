@@ -34,3 +34,35 @@ export function plural(noun: string, count: number): string {
   if (/(s|x|z|ch|sh)$/.test(noun)) return `${noun}es`;
   return `${noun}s`;
 }
+
+/* Words that are already correct in capitals, so a sentence-cased label keeps
+   them: a currency code, an acronym, a tax name. Everything else in an
+   all-capitals label is shouted by accident. */
+const KEEP_CAPS = new Set([
+  'PIN', 'ETF', 'ISIN', 'ID', 'AI', 'API', 'OTP', 'FX', 'AER', 'APR', 'VAT',
+  'ISA', 'YTD', 'UK', 'US', 'EU', 'CSV', 'PDF', 'QIF', 'OFX', 'XLSX', 'JSON',
+  'GBP', 'USD', 'EUR', 'NGN', 'JPY', 'CAD', 'AUD', 'CHF', 'CNY', 'INR', 'ZAR',
+  'AED', 'SEK', 'NOK', 'DKK', 'PLN', 'BRL', 'MXN', 'KRW', 'SGD', 'HKD', 'NZD',
+  'TRY',
+]);
+
+/** Sentence case a label that was written in capitals.
+
+    A section head reading "BUDGETED THIS MONTH" is a house style, not a fact;
+    sentence case is what iOS uses for a label and it is the single strongest
+    "generated template" tell in a UI. This converts the *display*, so the copy
+    stays as written and a mixed-case label is returned untouched — the app's
+    own sentences must never be re-cased by accident. Acronyms and currency
+    codes survive (`PIN`, `GBP`), because lower-casing "Pin" or "gbp" is worse
+    than leaving the label shouted. */
+export function sentenceCase(text: string): string {
+  if (/[a-z]/.test(text)) return text;
+  const kept: string[] = [];
+  const masked = text.replace(/\b[A-Z]{2,}\b/g, (word) => {
+    if (!KEEP_CAPS.has(word)) return word;
+    kept.push(word);
+    return `\u0000${kept.length - 1}\u0000`;
+  });
+  const lowered = masked.toLowerCase().replace(/^([^a-z]*)([a-z])/, (_, lead, first) => lead + first.toUpperCase());
+  return lowered.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)]);
+}

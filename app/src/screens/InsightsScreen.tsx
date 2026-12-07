@@ -1389,7 +1389,7 @@ const s = StyleSheet.create({
   // the next card mid-slide, so nothing moves or changes width as the row turns.
   pagerWrap: { flex: 1, marginHorizontal: metric.pad / 2 },
   page: { flex: 1 },
-  content: { paddingTop: 16, paddingBottom: 96, paddingHorizontal: metric.pad / 2 },
+  content: { paddingTop: 16, paddingBottom: 160, paddingHorizontal: metric.pad / 2 },
 
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
   cardTitle: { fontSize: type.body, fontFamily: font.bold },
