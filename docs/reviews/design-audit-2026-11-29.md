@@ -79,3 +79,46 @@ The app is in good shape: contrast clean in both themes, every tab's targets at
 44, motion disciplined, lists capped. The real defects are **one shared layout
 constant** (the FAB clearance, #1) and **one shared token doing two jobs** (#3).
 Both are single-line changes with a wide blast radius — fix them first.
+
+---
+
+# Dimension 10 — how detectable is "AI slop"?
+
+**Score 8/10.** At a glance, roughly **2 in 5** designers would guess "AI or
+template"; after a minute of real use, **1 in 20**. The read is carried entirely
+by the surface convention, and killed entirely by the substance.
+
+## The tell checklist, scored
+
+| Tell | Present? | Evidence |
+|---|---|---|
+| Lorem / placeholder / dummy copy | **No** | `grep -i lorem\|TBD\|dummy src/` → nothing |
+| Marketing adjectives ("seamless", "supercharge", "unlock") | **No** | 0 hits in 5,296 copy strings |
+| Exclamation marks / hype punctuation | **No** | 0 in 5,296 strings |
+| Purple gradient, glow, glassmorphism | **No** | no `shadowColor`, no `BlurView`; gradients exist only as chart area fills (`charts.tsx:280,445`) |
+| "New ✨" badges, pulsing elements | **No** | — |
+| Three-column feature grid on a phone | **No** | — |
+| Numbers that do not add up | **No** | demo budgets reconcile to the penny: 184.22+196.85+64.10+52.98 = **498.15** of 320+200+150+45 = **715** |
+| Emoji as decoration | **Partly** | emoji are the icon system by design (`data/icons.ts`, 180 glyphs) and are user-chosen wallet avatars — deliberate, but a first run of the demo looks stock |
+| Uppercase tracked section labels | **Yes** | `BUDGETED THIS MONTH`, `THIS WALLET`, `ACCOUNTS IN GBP` — the single strongest template tell |
+| Blue hero card + two KPI columns | **Yes** | the most-copied layout in AI-generated finance UIs; 6 screens use it |
+| One surface treatment everywhere | **Yes** | 21 of 31 screens are white 16px-radius cards on grey; no quieter body or louder moment |
+
+## What kills the AI read
+
+- **Domain depth no generator produces.** Rollover bases that keep
+  `payout + principal = face − paid`; AER vs Gross compounding; rate changes that
+  apply forward only; pie drift against target weights; import mapping that reads
+  a direction column before an amount column. These are decisions, not prose.
+- **Honest caveats in the product voice**: "Free feeds are delayed, not
+  tick-by-tick"; "reference rates, updated hourly"; "≈ converted estimate".
+- **Craft**: a closed 12px floor, tabular figures for money, a self-hosted font,
+  a hand-built vector logo, `metric.pad` used for every left edge.
+
+## The finding that matters most
+
+Slop is diagnosed by **craft defects and dead ends**, not by palette. The three
+things in this report that make the app read as machine-made are all defects, not
+style: the floating **+** covering a control (#1), names truncating early (#4),
+and two different empty-state idioms (#6). Fixing those does more for "this is a
+real product" than any restyle of the hero.
