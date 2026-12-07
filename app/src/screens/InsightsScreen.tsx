@@ -203,8 +203,11 @@ export function InsightsScreen() {
     [data, range, cur, scope],
   );
 
-  const forecast = useMemo(() => plannedFor(data, cur), [data, cur]);
-  const later = useMemo(() => plannedLater(data, cur), [data, cur]);
+  /* `data.today`, not the helper's default: the default is the seed's demo day,
+     so the "next 30 days" window sat two months in the past while the day counts
+     beside it read from the real today — every row said "in -27 days". */
+  const forecast = useMemo(() => plannedFor(data, cur, data.today), [data, cur]);
+  const later = useMemo(() => plannedLater(data, cur, data.today), [data, cur]);
   // The forecast is reported one currency at a time. When the filter is "All
   // currencies" a single combined total would add pounds to naira and then label
   // the sum with one sign — a converted estimate presented as a balance, which is
@@ -1205,7 +1208,15 @@ const OutlookPage = React.memo(function OutlookPage({
                       }
                       amountSub={
                         <Text style={{ fontSize: 12, color: p.text2, marginTop: 2 }}>
-                          {d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`}
+                          {d === 0
+                            ? 'today'
+                            : d === 1
+                              ? 'tomorrow'
+                              : d < 0
+                                ? d === -1
+                                  ? 'yesterday'
+                                  : `${-d} days ago`
+                                : `in ${d} days`}
                         </Text>
                       }
                     />
@@ -1354,7 +1365,9 @@ const s = StyleSheet.create({
 
   // The shared filter bar, above the pager so it governs every page.
   filters: { paddingHorizontal: metric.pad, paddingTop: 12, gap: 8 },
-  filterRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  /* `flex-start`, not `center`: a picker's panel opens inside its cell, and
+     centring the row floated the picker beside it halfway down the screen. */
+  filterRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
   filterCell: { flex: 1, minWidth: 0 },
   customCount: { width: 88 },
   filterNote: { fontSize: type.tiny, paddingTop: 2 },

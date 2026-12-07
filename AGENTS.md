@@ -2852,6 +2852,27 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
   Settings but not yet used had no chip and could not be reported on. Union it with
   `activeCurrencies`.
+- **A helper's default `today` is a trap in a screen.** `plannedFor(data, cur)`
+  silently used `DEMO_TODAY` — the seed's day — so Insight's "Next 30 days" ran
+  from 6 November while the day count beside each row read from the real today.
+  Every row said "in -27 days", and payments that had already gone by sat inside
+  a window labelled *Next* 30 days. The screen must pass `data.today`
+  (`plannedFor(data, cur, data.today)`), and `tests/insightPager.test.mjs` scans
+  for it. The same call in `BudgetsScreen` had the same fault.
+- **`daysUntil` floors both sides to midnight.** `data.today` is `new Date()` with
+  a time of day, so subtracting it from a midnight date made anything due *today*
+  read "in -1 days". And the copy must not print a raw negative: a date that has
+  passed reads "27 days ago" / "yesterday", never "in -27 days".
+- **A percentage change divides by the baseline's SIZE.** `pctChange` divided by
+  the signed baseline, so a net that climbed from −£1,000 to +£50 reported −105%
+  and the Summary card painted it red. `Math.abs(before)`.
+- **`ListPicker` draws no glyph it was not given.** The trigger fell back to a
+  `▫️` when an option carried no `lead`, so the Insight filters showed a white
+  square before "This month". Two panels could also be open at once — tapping a
+  second picker left the first over the page — so a module-level `openPickers`
+  set closes the others on open. And a row holding two pickers needs
+  `alignItems: 'flex-start'`: with `center`, opening one panel floated the picker
+  beside it halfway down the screen.
 - **The cash-flow forecast is a 30-day window, and says so.** `plannedFor()`
   filters to `FORECAST_DAYS` (30) from `TODAY` and sorts by due date;
   `plannedLater()` counts what falls beyond it, and the card states that count so
