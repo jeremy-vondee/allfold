@@ -3608,24 +3608,46 @@ holding the device — so `people` holds only the others.
   `pauseGoal`/`resumeGoal` stay for personal goals; `pauseMySide`/`resumeMySide`
   write the person's, and **the row's own Pause button routes to your side on a
   shared goal** — routing it to the goal would close it for both people.
-- **Each person sets their own monthly amount.** `shared.meMonthly` is yours,
-  `GoalPerson.monthly` is theirs, and `setMyMonthly` is the only writer of yours.
-  There is deliberately no mutation that sets somebody else's: one person
-  promising another's money is not a thing the app should be able to record.
+- **Each person sets their own monthly amount, and the editor only asks for
+  yours.** `shared.meMonthly` is yours, `GoalPerson.monthly` is theirs, and
+  `setMyMonthly` is the only writer of yours. There is deliberately no mutation
+  that sets somebody else's: one person promising another's money is not a thing
+  the app should be able to record. The goal editor therefore has a name field per
+  person and **no amount field for them** — their row reads "They set their own
+  monthly amount", and the card says "Sets their own amount" until they have. Do
+  not add an input back: it was there, and the product owner's correction was that
+  the other party specifies what they add.
   Zero and absent both mean "not said", so the key is dropped rather than stored
   as a figure of nothing. `committedMonthly` adds up only the people still
   saving — a paused or departed person commits nothing, and counting them would
   promise money nobody is putting in.
+- **The card is the design's split band, not a ring.** `design/shared-goal/`
+  draws five directions and settles on the split band: the combined figure leads,
+  one bar beneath it is divided between the people, and a row per person carries
+  their total, their share and their monthly amount. A **ring was built first and
+  replaced** — the design's own note says why: in an arc a pause is only a colour,
+  and in the band it is a segment that visibly stops. `GoalRing.tsx` is gone;
+  `ui/GoalBand.tsx` draws the bar and `GoalScreen`'s `SharedCard` is the whole
+  card (title + `Shared · N` chip, avatars, big figure, band, legend, person rows,
+  the pause note, `Add to this goal` / `Resume my side`). For a shared goal the
+  card **replaces the blue hero** — two big figures for one goal is the thing the
+  design exists to avoid.
 - **Money already in stays counted.** `goalSlices` gives every person their
-  amount and share whether they are saving, paused or gone; a paused arc is drawn
-  in **the person's own colour, faded** (`sliceColour`), never in grey — grey read
-  as the empty track rather than as their money sitting still.
-- **The ring is `logic/sharedGoal.ts`, not the screen.** `arcFractions` and
-  `ringArcs` divide by `max(target, saved)`: once a goal is over-saved, arcs
-  against the target alone sum past a full turn and the last one is clipped, so
-  the ring would misreport the split. `GoalRing` (`ui/GoalRing.tsx`) only draws
-  what they return. A personal goal keeps its bar — a ring of one arc says nothing
-  a bar does not.
+  amount and share whether they are saving, paused or gone. A **paused** segment
+  is drawn in the app's pause colour (amber, faded) rather than a faded version of
+  their own: on a bar of several segments a pale identity colour reads as somebody
+  else's active colour, while amber is what every other paused thing in the app
+  uses and the legend beside it still names the person. A person who **left**
+  keeps their own colour, deeply faded — their money is still theirs and nothing
+  is stopping any more.
+- **The band's arithmetic is `logic/sharedGoal.ts`, not the screen.**
+  `bandFractions` divides by `max(target, saved)`: once a goal is over-saved,
+  segments against the target alone sum past a full bar and the last one is
+  clipped, so the bar would misreport the split. A personal goal keeps its plain
+  bar — a band of one segment says nothing a bar does not.
+- **The list row reads `Shared · 2 · £2,100 to go`**, the design's wording, with
+  the split on the card behind it; `peopleCount` is the one counter (you
+  included, a person who left excluded).
 - **A contribution says whose it is.** `GoalContribution.by` is a `GoalPerson.id`,
   absent for yours, so every top-up written before sharing existed is yours and
   loads unchanged. A shared goal's top-up list names the person.

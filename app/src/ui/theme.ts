@@ -28,6 +28,9 @@ export interface Palette {
   neg: string;
   negSoft: string;
   warn: string;
+  /** The amber tint behind a warning chip — the chip is a state, not a button, so
+      it takes a wash of its own colour rather than the neutral `surface3`. */
+  warnSoft: string;
   /** A hairline separator, a step quieter than `border`. Used between rows of a
       single list so the list reads as one surface rather than a stack of boxes. */
   separator: string;
@@ -78,6 +81,7 @@ export const light: Palette = {
   // Was #f5a524 at 1.9:1 — the stale-rate warning was the least readable text in
   // the app. A darker amber keeps the "caution" reading and clears AA.
   warn: '#8a5a00',
+  warnSoft: '#fdf3e1',
   separator: '#edf0f6',
   surfacePress: '#e9eef8',
   scrim: 'rgba(255,255,255,0.82)',
@@ -108,6 +112,7 @@ export const dark: Palette = {
   neg: '#ff6b6b',
   negSoft: '#2b1618',
   warn: '#ffb020',
+  warnSoft: '#2e2412',
   separator: '#1e2534',
   surfacePress: '#242e42',
   scrim: 'rgba(20,25,36,0.82)',

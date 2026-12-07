@@ -22,7 +22,7 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { categoryById, categoryName, daysUntil, goalContributionsOf, goalsOf, invoicesOwed, invoicesPayable, invoicesSettled, invoicesSettledIn, isOverdue, owedCurrencies, owedTotal, plannedFor } from '../logic/finance';
 import { describeGoalDue, goalsWithProgress } from '../logic/goals';
-import { peopleLine } from '../logic/sharedGoal';
+import { peopleCount, peopleLine } from '../logic/sharedGoal';
 import { prettyDay } from '../logic/budgetPause';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
@@ -280,10 +280,18 @@ export function BudgetsScreen() {
                       <Text style={[s.title, { color: gp.paused ? p.text2 : p.text }]}>{gp.goal.name}</Text>
                       <MaybeHidden>
                         <Text style={[s.sub, { color: p.text2 }]}>
+                          {/* A shared goal's row reads the way the design's list
+                              does — "Shared · 2 · £2,360 to go" — so the count of
+                              people is on the row and the split itself is on the
+                              card behind it. */}
                           {[
-                            peopleLine(gp.goal),
-                            describeGoalDue(gp),
-                            gp.paused || gp.reached
+                            gp.goal.shared ? `Shared · ${peopleCount(gp.goal)}` : peopleLine(gp.goal),
+                            gp.goal.shared
+                              ? gp.reached
+                                ? 'Reached'
+                                : `${figure(gp.remaining, gp.goal.currency, ROW_ROOM)} to go`
+                              : describeGoalDue(gp),
+                            gp.goal.shared || gp.paused || gp.reached
                               ? null
                               : gp.monthsLeft > 0
                                   ? `${figure(gp.minPerMonth, gp.goal.currency, ROW_ROOM)}/mo`
