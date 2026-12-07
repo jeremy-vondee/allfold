@@ -2629,9 +2629,9 @@ const s = StyleSheet.create({
   convSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 16 },
   fxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
   fxInput: { width: 92 },
-  cashBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
+  cashBig: { fontSize: type.title, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
   termBox: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
-  termBig: { fontSize: 22, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
+  termBig: { fontSize: type.title, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   swatch: { width: 34, height: 34, borderRadius: 10, borderWidth: 3 },
 });

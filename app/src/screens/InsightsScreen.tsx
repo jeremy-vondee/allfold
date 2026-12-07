@@ -23,7 +23,7 @@ import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { useReducedMotion } from '../ui/a11y';
-import { Card, CappedList, Divider, Figure, Row, SectionHead } from '../ui/components';
+import { Card, CappedList, Divider, Empty, Figure, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Field, ListPicker, TextField, DateField } from '../ui/forms';
 import { currencyInfo } from '../data/currencies';
@@ -1121,7 +1121,7 @@ const CashflowPage = React.memo(function CashflowPage({
                     style={{ fontFamily: font.bold, fontSize: type.body, color: t.amount < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }}
                   />
                 }
-                amountSub={<Text style={{ fontSize: 12, color: p.text2 }}>{a?.currency}</Text>}
+                amountSub={<Text style={{ fontSize: type.tiny, color: p.text2 }}>{a?.currency}</Text>}
               />
             );
           })
@@ -1150,9 +1150,10 @@ const OutlookPage = React.memo(function OutlookPage({
   if (forecast.length === 0) {
     return (
       <Card>
-        <Text style={[s.note, { color: p.text2 }]}>
-          No planned payments in {cur ?? 'any currency'} in the next {FORECAST_DAYS} days.
-        </Text>
+        <Empty
+          title="Nothing due"
+          hint={`No planned payments in ${cur ?? 'any currency'} in the next ${FORECAST_DAYS} days.`}
+        />
       </Card>
     );
   }
@@ -1207,7 +1208,7 @@ const OutlookPage = React.memo(function OutlookPage({
                         <Figure text={signFmt(amount, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: amount < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
                       }
                       amountSub={
-                        <Text style={{ fontSize: 12, color: p.text2, marginTop: 2 }}>
+                        <Text style={{ fontSize: type.tiny, color: p.text2, marginTop: 2 }}>
                           {d === 0
                             ? 'today'
                             : d === 1
@@ -1411,5 +1412,5 @@ const s = StyleSheet.create({
   compareCell: { flex: 1, minWidth: 0 },
   compareLabel: { fontSize: type.tiny },
   compareValue: { fontSize: type.body, fontFamily: font.bold, marginTop: 2, fontVariant: ['tabular-nums'] },
-  compareChange: { fontSize: 12, marginTop: 2, fontVariant: ['tabular-nums'] },
+  compareChange: { fontSize: type.tiny, marginTop: 2, fontVariant: ['tabular-nums'] },
 });

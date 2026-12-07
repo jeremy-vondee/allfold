@@ -427,10 +427,17 @@ export function SectionHead({
               {meta}
             </Text>
           ) : null}
-          {/* 17px of text, so the padding makes a 43px target and the matching
-              negative margin leaves the heading's own height untouched. */}
+          {/* The label's ink is small, so the padding makes a 45pt target and the
+              matching negative margin leaves the heading's own height untouched.
+              `hitSlop` does nothing on the web build, so the padding is the
+              target. It needs a role: without one a screen reader reads a link
+              of text rather than a button. */}
           {action ? (
-            <Pressable onPress={onAction} style={s.sheadAction} hitSlop={{ left: 10, right: 10 }}>
+            <Pressable
+              onPress={onAction}
+              accessibilityRole="button"
+              style={s.sheadAction}
+            >
               <Text style={[s.sheadLink, { color: p.accent }]}>{action}</Text>
             </Pressable>
           ) : null}
@@ -721,7 +728,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 2,
   },
   sheadTitle: { fontSize: type.heading, fontFamily: font.bold, flexShrink: 1 },
-  sheadAction: { paddingVertical: 14, marginVertical: -14 },
+  sheadAction: { paddingVertical: 14, marginVertical: -14, paddingHorizontal: 11, marginHorizontal: -11 },
   sheadRight: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   sheadMeta: { fontSize: type.label, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   sheadLink: { fontSize: type.label, fontFamily: font.bold },

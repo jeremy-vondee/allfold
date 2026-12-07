@@ -507,7 +507,7 @@ export function InvestScreen() {
                     subtitle={[holdingLabel(h) !== h.name ? h.name : null, account?.name].filter(Boolean).join(' · ')}
                     amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} dim={h.excluded} />}
                     amountSub={
-                      <MaybeHidden><Text style={{ fontSize: 12, color: (dPct ?? gain) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                      <MaybeHidden><Text style={{ fontSize: type.tiny, color: (dPct ?? gain) >= 0 ? p.pos : p.neg, marginTop: 2 }}>
                         {dPct !== undefined
                           ? `${dPct >= 0 ? '+' : ''}${dPct.toFixed(2)}% today`
                           : `${gain >= 0 ? '+' : ''}${figure(gain, h.currency, ROW_ROOM)} · ${pctChange(v, c) >= 0 ? '+' : ''}${pctChange(v, c).toFixed(1)}%`}

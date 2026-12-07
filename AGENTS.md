@@ -1201,6 +1201,24 @@ because a future change could reintroduce one by accident:
   bottom; `paddingBottom` is 160. At 96 the last row of any list could never be
   scrolled clear of it and its toggle and chevron stayed covered. A target sweep
   cannot catch this — a covered control is still 44pt tall.
+- **The type ramp is closed.** Every text size is a `type.*` token — `tiny` 12,
+  `label` 13, `small` 14, `body` 15, `heading` 17, `title` 22, `big` 30,
+  `hero` 34. `big` exists for a *pushed* screen's lead figure (an account's
+  balance, a holding's value), a step below the tab hero so the two tabs keep the
+  loudest number in the app. A literal `fontSize: 16` is a size nobody can name;
+  if a figure needs a size the ramp lacks, add the token, do not type the number.
+  Glyph sizes are the one exception and stay literal — a chevron, an emoji and a
+  flag are ink, not text, and they scale with their own box.
+- **A small text control's hit area comes from padding, not `hitSlop`.**
+  `hitSlop` is a no-op in the web build, so a 17px "Edit" link measured 23x45
+  until `sheadAction` grew `paddingHorizontal: 11` with a matching
+  `marginHorizontal: -11` — 45x45, and the heading's height unchanged. It also
+  needs `accessibilityRole="button"`: without a role a screen reader reads a run
+  of text.
+- **An empty state is `Empty`, with the action that fixes it.** One component
+  (title, hint, optional action) rather than a bare sentence in a card: an empty
+  list that only says "nothing here" is a dead end for a first-run user. Pass the
+  action whenever the screen has one.
 
 ## Traps
 

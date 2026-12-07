@@ -26,6 +26,7 @@ import { PortfolioCurve } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, perfWindowLabel, perfWindowStart, pickCurve, recordedSeries, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
+import { sentenceCase } from '../logic/text';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
 import { holdingSubtitle } from '../logic/instrumentFields';
@@ -277,7 +278,7 @@ export function HoldingScreen({ id }: { id: string }) {
 
       <Card>
         <View style={s.beHead}>
-          <Text style={[s.beTitle, { color: p.text }]}>BREAK-EVEN</Text>
+          <Text style={[s.beTitle, { color: p.text }]}>{sentenceCase('BREAK-EVEN')}</Text>
           <Text style={[s.beLink, { color: p.text2 }]}>
             {up ? 'already in profit' : 'what the market must do'}
           </Text>
@@ -488,7 +489,7 @@ export function HoldingScreen({ id }: { id: string }) {
                 accessibilityLabel={`${t.side} ${t.date}${t.note ? `, ${t.note}` : ''}`}
                 avatar={
                   <View style={[s.sideBadge, { backgroundColor: t.side === 'Buy' ? p.accentSoft : p.surface2 }]}>
-                    <Text style={{ fontSize: 12, fontFamily: font.bold, color: t.side === 'Buy' ? p.accent : p.text2 }}>
+                    <Text style={{ fontSize: type.tiny, fontFamily: font.bold, color: t.side === 'Buy' ? p.accent : p.text2 }}>
                       {t.side === 'Buy' ? 'BUY' : 'SELL'}
                     </Text>
                   </View>
@@ -506,13 +507,13 @@ export function HoldingScreen({ id }: { id: string }) {
                 amountSub={
                   t.realised !== undefined ? (
                     <MaybeHidden>
-                      <Text style={{ fontSize: 12, color: t.realised >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                      <Text style={{ fontSize: type.tiny, color: t.realised >= 0 ? p.pos : p.neg, marginTop: 2 }}>
                         realised {t.realised >= 0 ? '+' : '−'}
                         {figure(Math.abs(t.realised), account?.currency ?? t.currency, ROW_ROOM)}
                       </Text>
                     </MaybeHidden>
                   ) : t.fxRate !== 1 ? (
-                    <Text style={{ fontSize: 12, color: p.text3, marginTop: 2 }}>
+                    <Text style={{ fontSize: type.tiny, color: p.text3, marginTop: 2 }}>
                       at {t.fxRate.toFixed(4)} {account?.currency}/{t.currency}
                       {t.fxFee !== undefined
                         ? ` · FX fee ${figure(t.fxFee, account?.currency ?? t.currency, ROW_ROOM)}`
@@ -658,7 +659,7 @@ function TermChainCard({ holding }: { holding: Holding }) {
         subtitle={`${h.term.start} → ${h.term.maturity}`}
         amount={
           <MaybeHidden>
-            <Text style={{ fontSize: 13, color: p.text2 }}>
+            <Text style={{ fontSize: type.label, color: p.text2 }}>
               {figure(h.term.faceValue, full?.currency ?? holding.currency, ROW_ROOM)}
             </Text>
           </MaybeHidden>
@@ -671,7 +672,7 @@ function TermChainCard({ holding }: { holding: Holding }) {
     <Card>
       {chain.active ? (
         <>
-          <Text style={[s.label, { color: p.text2 }]}>ACTIVE</Text>
+          <Text style={[s.label, { color: p.text2 }]}>{sentenceCase('ACTIVE')}</Text>
           {row(chain.active, chain.matured.length === 0)}
         </>
       ) : (
@@ -681,7 +682,7 @@ function TermChainCard({ holding }: { holding: Holding }) {
       )}
       {chain.matured.length ? (
         <>
-          <Text style={[s.label, { color: p.text3, marginTop: chain.active ? 12 : 0 }]}>MATURED</Text>
+          <Text style={[s.label, { color: p.text3, marginTop: chain.active ? 12 : 0 }]}>{sentenceCase('MATURED')}</Text>
           {chain.matured.map((h, i) => row(h, i === chain.matured.length - 1))}
         </>
       ) : null}
@@ -811,7 +812,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
 
   return (
     <Card>
-      <Text style={[s.label, { color: p.text2 }]}>MATURED</Text>
+      <Text style={[s.label, { color: p.text2 }]}>{sentenceCase('MATURED')}</Text>
       <Figure text={figure(split.total, holding.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} />
       <Text style={[s.splitLine, { color: p.text2 }]}>
         {figure(split.principal, holding.currency, ROW_ROOM)} back in your own money
@@ -828,7 +829,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
         <>
           {ask === 'redeem' ? (
             <>
-              <Text style={[s.label, { color: p.text3 }]}>THE DAY THE MONEY CAME BACK</Text>
+              <Text style={[s.label, { color: p.text3 }]}>{sentenceCase('THE DAY THE MONEY CAME BACK')}</Text>
               <DateField
                 value={date}
                 onChange={(v) => {
@@ -844,7 +845,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
           ) : null}
           {ask === 'roll' ? (
             <View style={s.rolloverBody}>
-              <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>WHAT ROLLS OVER</Text>
+              <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>{sentenceCase('WHAT ROLLS OVER')}</Text>
               <Choice
                 options={[
                   { value: 'principal+interest', label: 'Everything' },
@@ -868,7 +869,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
                     : `Your ${figure(split.principal, holding.currency, ROW_ROOM)} comes back to your account, and only the interest renews.`}
                 </Text>
               )}
-              <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>THE NEW TERM</Text>
+              <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>{sentenceCase('THE NEW TERM')}</Text>
               {/* "Same as this term" is a real chip, not the absence of a
                   choice: the ordinary renewal is a decision, and a row with
                   nothing selected read as a field the user had not reached. */}
@@ -1103,7 +1104,7 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
-  big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
+  big: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
   pctline: { fontSize: type.small, fontFamily: font.bold, marginTop: 5 },
   /* A note under a control — the summary of the new term, and the line above
      the rate box. Both are the lightest face the app ships at the help lines'
@@ -1124,7 +1125,7 @@ const s = StyleSheet.create({
   bar: { height: 8, borderRadius: 99, overflow: 'hidden' },
   barFill: { height: 8, borderRadius: 99 },
   beHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  beTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
+  beTitle: { fontSize: type.small, fontFamily: font.bold },
   beLink: { fontSize: type.label },
   beHero: { alignItems: 'center', paddingTop: 12, paddingBottom: 16 },
   beLabel: { fontSize: type.label, marginBottom: 4 },
@@ -1138,9 +1139,9 @@ const s = StyleSheet.create({
     paddingVertical: 15,
   },
   statMeta: { flex: 1, minWidth: 0 },
-  statTitle: { fontSize: 14, fontFamily: font.bold },
+  statTitle: { fontSize: type.small, fontFamily: font.bold },
   statSub: { fontSize: type.label, marginTop: 2 },
-  statValue: { fontSize: 14, fontFamily: font.bold, maxWidth: '52%', textAlign: 'right' },
+  statValue: { fontSize: type.small, fontFamily: font.bold, maxWidth: '52%', textAlign: 'right' },
   actions: { flexDirection: 'row', gap: 12 },
   /* The split line is the card's explanation, not a figure of its own, so it
      sits in the light face and the buttons keep a clear gap above them rather

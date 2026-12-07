@@ -39,6 +39,7 @@ import { Donut, Legend, CHART_COLORS, type Part } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { pieSlicesForWallet, walletHasPie } from '../logic/finance';
+import { sentenceCase } from '../logic/text';
 import {
   balanceScore, byTargetWeight, isFunded, pieValue, rebalanceMoves, targetsBalanced,
 } from '../logic/pie';
@@ -147,7 +148,7 @@ export function PieScreen({ id }: { id: string }) {
         <>
           <Card>
             <View style={s.cardHead}>
-              <Text style={[s.cardTitle, { color: p.text }]}>BALANCE</Text>
+              <Text style={[s.cardTitle, { color: p.text }]}>{sentenceCase('BALANCE')}</Text>
               <Text style={[s.cardLink, { color: p.text2 }]}>
                 {!funded ? 'not funded' : score >= 9 ? 'on target' : 'drifting'}
               </Text>
@@ -174,7 +175,7 @@ export function PieScreen({ id }: { id: string }) {
 
           <Card>
             <View style={s.cardHead}>
-              <Text style={[s.cardTitle, { color: p.text }]}>THE PIE</Text>
+              <Text style={[s.cardTitle, { color: p.text }]}>{sentenceCase('THE PIE')}</Text>
               <Text style={[s.cardLink, { color: p.text2 }]}>by target weight</Text>
             </View>
             {slices.length === 0 ? (
@@ -254,10 +255,10 @@ export function PieScreen({ id }: { id: string }) {
             ) : (
               <>
                 <View style={s.thead}>
-                  <Text style={[s.th, s.thName, { color: p.text2 }]}>SLICE</Text>
-                  <Text style={[s.th, { color: p.text2 }]}>TARGET</Text>
-                  <Text style={[s.th, { color: p.text2 }]}>ACTUAL</Text>
-                  <Text style={[s.th, s.thDrift, { color: p.text2 }]}>DRIFT</Text>
+                  <Text style={[s.th, s.thName, { color: p.text2 }]}>{sentenceCase('SLICE')}</Text>
+                  <Text style={[s.th, { color: p.text2 }]}>{sentenceCase('TARGET')}</Text>
+                  <Text style={[s.th, { color: p.text2 }]}>{sentenceCase('ACTUAL')}</Text>
+                  <Text style={[s.th, s.thDrift, { color: p.text2 }]}>{sentenceCase('DRIFT')}</Text>
                 </View>
                 <CappedList
                   items={ordered}
@@ -349,7 +350,7 @@ const s = StyleSheet.create({
   note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 6 },
   seg: { flexDirection: 'row', gap: 8, paddingBottom: 10 },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  cardTitle: { fontSize: 14, fontFamily: font.bold, letterSpacing: 0.2 },
+  cardTitle: { fontSize: type.small, fontFamily: font.bold },
   cardLink: { fontSize: type.label },
   scoreRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 6 },
   score: { fontSize: type.beBig, fontFamily: font.bold, letterSpacing: -1.2 },

@@ -2015,7 +2015,7 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     marginVertical: 6,
   },
-  pickerValue: { fontSize: 22 },
+  pickerValue: { fontSize: type.title },
   pickerHint: { flex: 1, fontSize: type.body, fontFamily: font.medium },
   pickerSub: { fontSize: type.label, maxWidth: '40%' },
   pickerChevron: { fontSize: 12 },

@@ -185,6 +185,9 @@ export const font = {
    smallest text there is" gets a legible value instead of inventing one. */
 export const type = {
   hero: 34,
+  /** A pushed screen's lead figure: a step below the tab hero, so the two tabs
+      keep the loudest number in the app. */
+  big: 30,
   beBig: 40,
   title: 22,
   heading: 17,

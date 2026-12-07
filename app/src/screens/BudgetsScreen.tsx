@@ -15,7 +15,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { Avatar, CappedList, Card, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress, Row, SectionHead } from '../ui/components';
+import { Avatar, CappedList, Card, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
@@ -200,10 +200,12 @@ export function BudgetsScreen() {
 
       {data.budgets.length === 0 ? (
         <Card>
-          <Text style={{ color: p.text2, fontSize: type.label }}>
-            No budgets yet. Set one to track a category against a limit.
-          </Text>
-          <Button label={t('b.addBudget')} onPress={() => nav.push({ name: 'editBudget', id: 'new' })} />
+          <Empty
+            title="No budgets yet"
+            hint="Set one and the bar tracks a category against its limit each month."
+            action={t('b.addBudget')}
+            onAction={() => nav.push({ name: 'editBudget', id: 'new' })}
+          />
         </Card>
       ) : null}
 
@@ -626,7 +628,7 @@ const s = StyleSheet.create({
   pauseTap: { paddingVertical: 14, marginVertical: -13 },
   amt: { alignItems: 'flex-end' },
   amtValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  amtSub: { fontSize: 12 },
+  amtSub: { fontSize: type.tiny },
   owedStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
   /* The border is always there, transparent until selected, so tapping a card
      does not resize the row. */

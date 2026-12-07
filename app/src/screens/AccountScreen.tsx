@@ -7,12 +7,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Avatar, CappedList, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
+import { Avatar, CappedList, Card, Empty, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { categoryById, categoryName, countedHoldings, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, splitClosedHoldings, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
+import { sentenceCase } from '../logic/text';
 import { typeLabel, holdingLabel } from '../logic/instrumentFields';
 import { TYPE_ICONS } from './Editors';
 import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
@@ -74,7 +75,7 @@ export function AccountScreen({ id }: { id: string }) {
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
       <Card>
         <View style={s.headRow}>
-          <Text style={[s.label, { color: p.text2 }]}>{hasPositions ? 'TOTAL VALUE' : 'BALANCE'}</Text>
+          <Text style={[s.label, { color: p.text2 }]}>{sentenceCase(hasPositions ? 'TOTAL VALUE' : 'BALANCE')}</Text>
           <Pressable onPress={() => nav.push({ name: 'editAccount', id: account.id })} hitSlop={8}>
             <Text style={{ color: p.accent, fontSize: type.label, fontFamily: font.bold }}>Edit</Text>
           </Pressable>
@@ -133,7 +134,7 @@ export function AccountScreen({ id }: { id: string }) {
                       subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${typeLabel(h.type)}`}
                       amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
                       amountSub={
-                        <MaybeHidden><Text style={{ fontSize: 12, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                        <MaybeHidden><Text style={{ fontSize: type.tiny, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>
                           {gain >= 0 ? '+' : ''}
                           {figure(gain, h.currency, ROW_ROOM)} ({pctChange(value, c).toFixed(1)}%)
                         </Text></MaybeHidden>
@@ -171,7 +172,7 @@ export function AccountScreen({ id }: { id: string }) {
                     // No amount: the money is already counted, as cash in this
                     // account or as the successor term. A figure here would be a
                     // second copy of it.
-                    amount={<Text style={{ fontSize: 12, color: p.text3 }}>Closed</Text>}
+                    amount={<Text style={{ fontSize: type.tiny, color: p.text3 }}>Closed</Text>}
                     right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
                   />
                 ))}
@@ -230,7 +231,12 @@ export function AccountScreen({ id }: { id: string }) {
       />
       <Card>
         {tx.length === 0 ? (
-          <Text style={[s.hint, { color: p.text2 }]}>No transactions yet.</Text>
+          <Empty
+            title="No transactions yet"
+            hint="Nothing has moved in this account. Add the first one and the balance follows it."
+            action="Add a transaction"
+            onAction={() => nav.push({ name: 'editTransaction', id: `new:${account.id}` })}
+          />
         ) : (
           <CappedList
             items={tx}
@@ -273,7 +279,7 @@ const s = StyleSheet.create({
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   headRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
-  big: { fontSize: 30, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
+  big: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
   conv: { fontSize: type.label, marginTop: 4 },
   portfolio: { fontSize: type.label, marginTop: 8 },
   hint: { fontSize: type.label },

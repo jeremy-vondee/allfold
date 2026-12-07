@@ -359,7 +359,7 @@ function Back({ onPress }: { onPress: () => void }) {
       style={s.back}
       hitSlop={10}
     >
-      <Text style={{ color: p.text2, fontSize: 14 }}>‹ Back</Text>
+      <Text style={{ color: p.text2, fontSize: type.small }}>‹ Back</Text>
     </Pressable>
   );
 }
@@ -441,8 +441,8 @@ const s = StyleSheet.create({
   // The app icon, not a glyph: the welcome page is the one place a first-time
   // user sees the brand, and the wallet emoji read as a placeholder.
   logo: { width: 84, height: 84, borderRadius: 20 },
-  h1: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.6, marginTop: 10, marginBottom: 6 },
-  h2: { fontSize: 24, fontFamily: font.bold, letterSpacing: -0.5, marginTop: 4, marginBottom: 6 },
+  h1: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.6, marginTop: 10, marginBottom: 6 },
+  h2: { fontSize: type.title, fontFamily: font.bold, letterSpacing: -0.5, marginTop: 4, marginBottom: 6 },
   sub: { fontSize: type.label, lineHeight: 20, marginBottom: 16 },
   lede: { fontSize: type.label, textAlign: 'center', maxWidth: 320 },
   section: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
@@ -456,7 +456,7 @@ const s = StyleSheet.create({
     height: 44,
     marginBottom: 12,
   },
-  searchInput: { flex: 1, fontSize: 15, paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: type.body, paddingVertical: 0 },
   suggest: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -467,7 +467,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     marginBottom: 12,
   },
-  suggestText: { fontSize: 14, fontFamily: font.bold },
+  suggestText: { fontSize: type.small, fontFamily: font.bold },
   suggestHint: { fontSize: type.label },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 },
   cell: {
@@ -480,7 +480,7 @@ const s = StyleSheet.create({
     gap: 1,
   },
   cellFlag: { fontSize: 20 },
-  cellCode: { fontSize: 13, fontFamily: font.bold },
+  cellCode: { fontSize: type.label, fontFamily: font.bold },
   cellName: { fontSize: type.label, textAlign: 'center' },
   // The primary badge is wider than the tick, so it sits centred along the top
   // edge rather than in the corner where the tick lives.
@@ -513,7 +513,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
   },
-  segLabel: { fontSize: 14, fontFamily: font.bold },
+  segLabel: { fontSize: type.small, fontFamily: font.bold },
   segSample: { fontSize: type.label },
   back: { alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 6 },
   door: {
@@ -527,7 +527,7 @@ const s = StyleSheet.create({
   },
   doorIcon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   doorEmoji: { fontSize: 18 },
-  doorTitle: { fontSize: 15, fontFamily: font.bold, marginBottom: 2 },
+  doorTitle: { fontSize: type.body, fontFamily: font.bold, marginBottom: 2 },
   doorSub: { fontSize: type.label, lineHeight: 18 },
   templates: { gap: 8 },
   template: {
@@ -540,7 +540,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
   },
   templateEmoji: { fontSize: 20 },
-  templateName: { fontSize: 15, fontFamily: font.bold },
+  templateName: { fontSize: type.body, fontFamily: font.bold },
   templateNote: { fontSize: type.label, marginTop: 1 },
   foot: { fontSize: type.label, textAlign: 'center', marginTop: 18, lineHeight: 17 },
   footer: { paddingHorizontal: metric.pad, paddingTop: 10, paddingBottom: FOOTER_PAD, borderTopWidth: 1, gap: 8 },

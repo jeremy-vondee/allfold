@@ -457,7 +457,7 @@ function DiagnosticsCard() {
           onClose={() => setShowing(false)}
         >
           <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled">
-            <Text selectable style={{ color: p.text2, fontSize: 12, lineHeight: 18 }}>
+            <Text selectable style={{ color: p.text2, fontSize: type.tiny, lineHeight: 18 }}>
               {diagnosticText() || t('st.nothingRecorded')}
             </Text>
           </ScrollView>
@@ -484,7 +484,7 @@ const s = StyleSheet.create({
   accountRow: { marginTop: 8 },
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
-  title: { fontSize: 14, fontFamily: font.bold },
+  title: { fontSize: type.small, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   pickRow: {
@@ -498,7 +498,7 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
   pickMeta: { flex: 1, minWidth: 0 },
-  pickTitle: { fontSize: 15, fontFamily: font.bold },
+  pickTitle: { fontSize: type.body, fontFamily: font.bold },
   pickSub: { fontSize: type.label, marginTop: 1 },
   dangerRow: {
     gap: 10,
@@ -517,7 +517,7 @@ const s = StyleSheet.create({
     paddingVertical: 15,
   },
   statMeta: { flex: 1, minWidth: 0 },
-  statValue: { fontSize: 14, fontFamily: font.bold },
+  statValue: { fontSize: type.small, fontFamily: font.bold },
   fxInput: { width: 96 },
   note: { fontSize: type.tiny, marginTop: 10 },
   footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },

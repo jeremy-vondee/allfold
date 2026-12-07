@@ -210,7 +210,7 @@ export const settingsRowStyles = StyleSheet.create({
   /* A page that opens with a `Card` has nothing above it, so the top gap
      belongs here — `SectionHead` brings its own, a bare card does not. */
   content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 96 },
-  title: { fontSize: 14, fontFamily: font.bold },
+  title: { fontSize: type.small, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
   pickRow: {
     flexDirection: 'row',
@@ -223,7 +223,7 @@ export const settingsRowStyles = StyleSheet.create({
     marginTop: 12,
   },
   pickMeta: { flex: 1, minWidth: 0 },
-  pickTitle: { fontSize: 15, fontFamily: font.bold },
+  pickTitle: { fontSize: type.body, fontFamily: font.bold },
   pickSub: { fontSize: type.label, marginTop: 1 },
   dangerRow: {
     gap: 10,
@@ -242,7 +242,7 @@ export const settingsRowStyles = StyleSheet.create({
     paddingVertical: 15,
   },
   statMeta: { flex: 1, minWidth: 0 },
-  statValue: { fontSize: 14, fontFamily: font.bold },
+  statValue: { fontSize: type.small, fontFamily: font.bold },
   iconTile: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   chevron: { fontSize: 18 },
   note: { fontSize: type.tiny, marginTop: 10 },

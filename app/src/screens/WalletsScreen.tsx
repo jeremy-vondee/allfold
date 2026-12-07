@@ -401,7 +401,7 @@ const s = StyleSheet.create({
     marginTop: 14,
   },
   demoMeta: { gap: 2 },
-  demoTitle: { fontSize: 14, fontFamily: font.bold },
+  demoTitle: { fontSize: type.small, fontFamily: font.bold },
   demoSub: { fontSize: type.label, lineHeight: 17 },
   demoActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   demoBtn: {
@@ -413,11 +413,11 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   demoBtnText: { fontSize: type.small, fontFamily: font.bold },
-  conv: { fontSize: 12, marginTop: 2 },
+  conv: { fontSize: type.tiny, marginTop: 2 },
   chev: { fontSize: 18 },
-  firstTitle: { fontSize: 16, fontFamily: font.bold, marginBottom: 4 },
+  firstTitle: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 4 },
   firstSub: { fontSize: type.label, lineHeight: 19, marginBottom: 12 },
   firstActions: { flexDirection: 'row', gap: 8 },
   firstBtn: { borderRadius: metric.radiusSm, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 18 },
-  firstBtnText: { fontSize: 14, fontFamily: font.bold },
+  firstBtnText: { fontSize: type.small, fontFamily: font.bold },
 });
