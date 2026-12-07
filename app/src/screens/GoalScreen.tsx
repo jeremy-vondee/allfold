@@ -338,7 +338,10 @@ function SharedCard({
   const minePaused = !!mine?.paused;
 
   return (
-    <Card>
+    /* A screen that starts with a bare `Card` sits flush against the app bar —
+       `Hero` brings its own `marginTop: 16`, and this card stands in its place, so
+       it takes the same margin or a shared goal reads as tucked under the bar. */
+    <Card style={s.sharedCard}>
       <View style={s.shareHead}>
         <Text style={[s.shareTitle, { color: p.text }]} numberOfLines={1}>
           {goal.name}
@@ -625,6 +628,7 @@ const s = StyleSheet.create({
   sheetHint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
   pauseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
+  sharedCard: { marginTop: 16, marginBottom: 16 },
   // The shared card, from design/shared-goal: the combined figure leads, the band
   // divides it, and a row per person carries their share.
   shareHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
