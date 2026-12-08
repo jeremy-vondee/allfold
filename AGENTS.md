@@ -1192,10 +1192,13 @@ because a future change could reintroduce one by accident:
 - **A section head is `type.heading` (17), not 14.** In sentence case, 14 bold
   reads as a caption; 17 gives a screen three real levels — heading, body,
   caption.
-- **The hero is full-bleed**: no radius, flush under the app bar, its text on the
-  `metric.pad` grid (`paddingHorizontal: metric.pad + 22` with the matching
-  negative margin). It is the one loud surface; everything else stays a card, so
-  a screen has a focal point rather than a grid of identical tiles.
+- **The hero is a card, not a full-bleed band.** It carries `metric.radius`, a
+  22px padding and a 16px margin above and below, so it sits on the `metric.pad`
+  grid like every other surface. A full-bleed version (no radius, flush under the
+  app bar, `marginHorizontal: -metric.pad`) was tried on 2026-12-07 and the
+  product owner rejected it — do not reintroduce a negative horizontal margin on
+  `s.hero`. It is still the one loud surface, by colour and size; the bleed was
+  not what made it loud.
 - **Content bottom padding must clear the floating button, not the tab bar.** The
   `+` is 64px tall sitting 12px above the bar, so its top edge is 150px from the
   bottom; `paddingBottom` is 160. At 96 the last row of any list could never be

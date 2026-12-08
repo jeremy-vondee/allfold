@@ -656,12 +656,10 @@ export function Toast() {
 
 const s = StyleSheet.create({
   hero: {
-    marginHorizontal: -metric.pad,
-    marginTop: 0,
-    marginBottom: 18,
-    paddingHorizontal: metric.pad + 22,
-    paddingTop: 26,
-    paddingBottom: 26,
+    borderRadius: metric.radius,
+    padding: 22,
+    marginTop: 16,
+    marginBottom: 16,
   },
   heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2, ...tabular },
   heroLabel: { color: 'rgba(255,255,255,.82)', fontSize: type.label, fontFamily: font.bold },
