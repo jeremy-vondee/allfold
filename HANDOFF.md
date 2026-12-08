@@ -15,7 +15,7 @@ and what to do next**. Read this first, then `AGENTS.md`.
 | Tests | **1521 pass, 0 fail** (`cd app && npm test`); worker suite **21 pass** (`cd worker && node --test test/*.test.mjs`) |
 | Types | clean, including `--noUnusedLocals --noUnusedParameters` |
 | Workers | `allfold-yahoo-quotes` and `allfold-fx-proxy`, both **deployed** |
-| Phone | OTA update group `5ce4beec-b435-423b-bbd9-082f09b04043`, channel `preview`, runtime `0.2.2`, commit `e1bd15d` |
+| Phone | OTA update group `2e0d42e6-f7b0-46a6-bacb-d20a2f597579`, channel `preview`, runtime `0.2.2`, commit `9a3abeb` — the first bundle with `EXPO_PUBLIC_SYNC_URL` |
 | Preview | app on **12000** |
 
 Both Cloudflare Workers are live, so two long-standing blockers are gone:
