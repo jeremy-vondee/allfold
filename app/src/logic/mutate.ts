@@ -33,6 +33,8 @@ import { descendantIds, categoryId } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
 import { replayTrades, tradesOldestFirst, unitsBeforeTrade, positionOpening } from './finance.ts';
 import { cleanInvoiceDetails } from './invoiceDetails.ts';
+import { isInviteCode, newInviteCode } from './invite.ts';
+import type { Invite } from './invite.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
 import { TERM_TYPES, faceValueFromRate, isTermType, termRate } from './term.ts';
 import {
@@ -2077,7 +2079,53 @@ export function shareGoal(d: LoadedData, id: string): Result {
   if (g.shared) return fail('That goal is already shared.');
   return done({
     ...d,
-    goals: (d.goals ?? []).map((x) => (x.id === id ? { ...x, shared: { people: [] } } : x)),
+    goals: (d.goals ?? []).map((x) =>
+      x.id === id ? { ...x, shared: { people: [], invite: newInviteCode() } } : x,
+    ),
+  });
+}
+
+/** Join a goal from an invite someone sent.
+
+    The goal is created here, from the link's own description, because the sender
+    and the joiner have no shared store yet: the invite *is* the source. Two
+    refusals matter — a goal already carrying this code (joining twice would put
+    the same goal in the list twice) and a link whose fields will not validate
+    (the payload comes from a stranger's URL). The sender becomes the one other
+    person, so their name shows on the split from the first top-up. */
+export function joinGoal(d: LoadedData, invite: Invite, created: string): Result {
+  const already = (d.goals ?? []).some((g) => g.shared?.invite === invite.code);
+  if (already) return fail('You are already on this goal.');
+  const input: GoalInput = {
+    name: invite.goal.name,
+    emoji: '🎯',
+    target: invite.goal.target,
+    currency: invite.goal.currency,
+    due: invite.goal.due,
+    created,
+    shared: {
+      invite: invite.code,
+      people: invite.goal.from ? [{ name: invite.goal.from }] : [],
+    },
+  };
+  return addGoal(d, input);
+}
+
+/** Give a shared goal an invite code if it has none.
+
+    A goal shared before invite links existed has no code, and there is no other
+    moment to make one: the link has to exist before the first person is asked
+    to join. Idempotent, so the screen can call it on mount and forget about it. */
+export function ensureGoalInvite(d: LoadedData, id: string): Result {
+  const g = (d.goals ?? []).find((x) => x.id === id);
+  if (!g) return fail('That goal no longer exists.');
+  if (!g.shared) return fail('That goal is not shared.');
+  if (g.shared.invite) return done(d);
+  return done({
+    ...d,
+    goals: (d.goals ?? []).map((x) =>
+      x.id === id ? { ...x, shared: { ...x.shared!, invite: newInviteCode() } } : x,
+    ),
   });
 }
 
@@ -2389,6 +2437,9 @@ export interface GoalSharedInput {
   mePausedAt?: string;
   /** Your own leaving day. Carried through an edit for the same reason. */
   meLeftAt?: string;
+  /** The invite code, when one already exists. Absent on a goal shared before
+      links existed — `sharedFields` makes one rather than leaving it unreachable. */
+  invite?: string;
   people: { id?: string; name: string; monthly?: number; pausedAt?: string; leftAt?: string }[];
 }
 
@@ -2441,8 +2492,11 @@ function sharedFields(
     if (raw.leftAt) person.leftAt = raw.leftAt;
     people.push(person);
   }
-  if (people.length === 0) return { ok: true };
-  const shared: GoalShared = { people };
+  // An invite code makes a goal shared on its own: a goal can be shared before
+  // anyone has joined, and that state has to survive an edit or the link dies.
+  const invite = isInviteCode(input.invite ?? '') ? (input.invite ?? '').toUpperCase() : undefined;
+  if (people.length === 0 && !invite) return { ok: true };
+  const shared: GoalShared = { people, invite: invite ?? newInviteCode() };
   if (isNum(input.meMonthly) && input.meMonthly > 0) shared.meMonthly = input.meMonthly;
   if (input.mePausedAt) shared.mePausedAt = input.mePausedAt;
   if (input.meLeftAt) shared.meLeftAt = input.meLeftAt;

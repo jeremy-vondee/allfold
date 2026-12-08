@@ -479,6 +479,10 @@ export interface GoalShared {
       are still on the goal, while a leaver is out and their money stays counted.
       Kept for you exactly as `GoalPerson.leftAt` is kept for the others. */
   meLeftAt?: string;
+  /** The code the goal's invite link carries. Generated when the goal is shared
+      and kept for as long as it is shared, so a link already sent keeps working
+      and two people cannot end up on different codes for one goal. */
+  invite?: string;
 }
 
 /** One amount put towards a goal, on a day. The record of what was added, and

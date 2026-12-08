@@ -69,6 +69,9 @@ export type Route =
   | { name: 'editGoal'; id: string }
   /** One goal opened: its progress, its monthly figure and its top-ups. */
   | { name: 'goal'; id: string }
+  /** An invite link's destination. `id` is the link (or a code) as it arrived;
+      empty means "ask for one", which is how a phone reaches it. */
+  | { name: 'join'; id: string }
   | { name: 'budgetPauses'; id: string }
   | { name: 'goalPauses'; id: string }
   /** A move between two accounts. `id` is the transfer, or `new:<accountId>`

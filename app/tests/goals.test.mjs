@@ -448,7 +448,9 @@ test('sharing a goal keeps its target and its money', () => {
   const d = ok(shareGoal(data({ goals: [goal()] }), 'g1')).data;
   const g = d.goals[0];
   assert.equal(g.target, 6000);
-  assert.deepEqual(g.shared, { people: [] });
+  // Sharing makes the invite code the link carries; everything else is untouched.
+  assert.deepEqual(g.shared.people, []);
+  assert.match(g.shared.invite, /^[2-9A-Z]{4}-[2-9A-Z]{4}$/);
   assert.equal(g.pausedAt, undefined);
 });
 

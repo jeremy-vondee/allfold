@@ -28,6 +28,7 @@ import {
   type HistorySpan,
 } from '../logic/historyFetch';
 import type { DailyClose } from '../logic/history';
+import type { Invite } from '../logic/invite';
 import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
 import { ratesCache } from '../logic/ratesRuntime';
 import {
@@ -85,6 +86,8 @@ import {
   addCategory as addCategoryOp, addHolding as addHoldingOp,
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
   addGoal as addGoalOp, addGoalContribution as addGoalContributionOp,
+  ensureGoalInvite as ensureGoalInviteOp,
+  joinGoal as joinGoalOp,
   shareGoal as shareGoalOp,
   deleteGoal as deleteGoalOp, deleteGoalContribution as deleteGoalContributionOp,
   pauseGoal as pauseGoalOp, resumeGoal as resumeGoalOp,
@@ -432,6 +435,10 @@ interface AppState {
   addGoalContribution: (input: GoalContributionInput) => Result;
   /** Turn a personal goal into a shared one: the same goal, with people on it. */
   shareGoal: (id: string) => Result;
+  /** Join a goal from the link someone sent. */
+  joinGoal: (invite: Invite) => Result;
+  /** Give a shared goal an invite code if it has none. */
+  ensureGoalInvite: (id: string) => Result;
 
   deleteGoalContribution: (id: string) => Result;
   /** Step away from a goal, or start chasing it again. A paused goal keeps its
@@ -1730,6 +1737,8 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     deleteGoal: (id) => apply((d) => deleteGoalOp(d, id)),
     addGoalContribution: (input) => apply((d) => addGoalContributionOp(d, input)),
     shareGoal: (id) => apply((d) => shareGoalOp(d, id)),
+    joinGoal: (invite) => apply((d) => joinGoalOp(d, invite, ymd(data.today))),
+    ensureGoalInvite: (id) => apply((d) => ensureGoalInviteOp(d, id)),
     deleteGoalContribution: (id) => apply((d) => deleteGoalContributionOp(d, id)),
     pauseGoal: (id) => apply((d) => pauseGoalOp(d, id, ymd(data.today))),
     resumeGoal: (id) => apply((d) => resumeGoalOp(d, id, ymd(data.today))),

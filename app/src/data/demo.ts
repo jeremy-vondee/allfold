@@ -549,6 +549,7 @@ export const GOALS: Goal[] = [
     due: '2027-06-01', created: '2026-06-01', note: 'Two of us, one trip',
     shared: {
       meMonthly: 180,
+      invite: 'JP27-ADA2',
       people: [{ id: 'p-ada', name: 'Ada', monthly: 150, pausedAt: '2026-11-25' }],
     },
   },
@@ -560,6 +561,7 @@ export const GOALS: Goal[] = [
     due: '2026-12-15', created: '2026-09-01',
     shared: {
       meMonthly: 200,
+      invite: 'KP28-PRI9',
       people: [{ id: 'p-priya', name: 'Priya', monthly: 100 }],
     },
   },

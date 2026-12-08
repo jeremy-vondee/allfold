@@ -25,7 +25,7 @@
    pausing your side must leave the other person's plan, the target and the money
    already in exactly where they were. */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, HERO_INK, metric, type } from '../ui/theme';
@@ -58,6 +58,8 @@ import { goalContributionsOf, goalsOf, ymd } from '../logic/finance';
 import type { Goal } from '../types.ts';
 import type { GoalSlice } from '../logic/sharedGoal';
 import { Text } from '../ui/Text';
+import { inviteLink, inviteShortLink } from '../logic/invite';
+import { canCopy, copyText, shareText } from '../ui/share';
 
 /* The hero is the brand blue, so its bar, its "reached" tick and its faded paused
    state are drawn from the panel's own inks rather than the theme's, which are
@@ -242,6 +244,7 @@ export function GoalScreen({ id }: { id: string }) {
               ))
             )}
           </Card>
+          <InviteCard goal={goal} />
         </>
       ) : (
         <Card>
@@ -740,6 +743,7 @@ function GoalMenu({ goal, onClose }: { goal: Goal; onClose: () => void }) {
           }}
         />
       ) : null}
+      {shared ? <InviteMenuRow goal={goal} onClose={onClose} /> : null}
       {hasHistory ? (
         <MenuRow
           icon="insight"
@@ -758,6 +762,94 @@ function GoalMenu({ goal, onClose }: { goal: Goal; onClose: () => void }) {
         </Text>
       ) : null}
     </Sheet>
+  );
+}
+
+/** The goal's invite link, on the goal itself.
+
+    A shared goal with nobody on it is a goal waiting for someone, and the link is
+    the only way in — so it sits where the second person is added, not behind a
+    menu. The link carries the goal's own description (see `logic/invite.ts`), so
+    it opens on the other phone without a server.
+
+    A goal shared before links existed has no code yet; the effect makes one once,
+    rather than leaving a card with nothing in it. */
+function InviteCard({ goal }: { goal: Goal }) {
+  const app = useApp();
+  const t = useT();
+  const { palette: p } = useTheme();
+  const [copied, setCopied] = useState(false);
+  const code = goal.shared?.invite;
+
+  useEffect(() => {
+    if (goal.shared && !goal.shared.invite) app.ensureGoalInvite(goal.id);
+  }, [app, goal.id, goal.shared]);
+
+  if (!code) return null;
+
+  const link = inviteLink(code, {
+    name: goal.name,
+    target: goal.target,
+    currency: goal.currency,
+    due: goal.due,
+    from: app.settings.issuerName ?? '',
+  });
+
+  return (
+    <>
+      <SectionHead title={t('gl.invite')} />
+      <Card>
+        <Text style={[s.inviteSub, { color: p.text2 }]}>{t('gl.inviteSub')}</Text>
+        <Text selectable style={[s.inviteLink, { color: p.text, borderColor: p.border, backgroundColor: p.surface2 }]}>
+          {inviteShortLink(code)}
+        </Text>
+        <View style={s.inviteActions}>
+          {canCopy() ? (
+            <View style={s.inviteAction}>
+              <Button
+                label={copied ? t('gl.copied') : t('gl.copyLink')}
+                variant="ghost"
+                onPress={() => {
+                  void copyText(link).then((ok) => setCopied(ok));
+                }}
+              />
+            </View>
+          ) : null}
+          <View style={s.inviteAction}>
+            <Button label={t('gl.sendLink')} onPress={() => void shareText(link, goal.name)} />
+          </View>
+        </View>
+      </Card>
+    </>
+  );
+}
+
+/** The menu's "Invite someone else": the same link, sent without scrolling back
+    up to the card. The goal can hold more than two, so this is not a one-off. */
+function InviteMenuRow({ goal, onClose }: { goal: Goal; onClose: () => void }) {
+  const t = useT();
+  const app = useApp();
+  const code = goal.shared?.invite;
+  return (
+    <MenuRow
+      icon="user"
+      title={t('gl.invite')}
+      subtitle={t('gl.sendLink')}
+      onPress={() => {
+        onClose();
+        if (!code) return;
+        void shareText(
+          inviteLink(code, {
+            name: goal.name,
+            target: goal.target,
+            currency: goal.currency,
+            due: goal.due,
+            from: app.settings.issuerName ?? '',
+          }),
+          goal.name,
+        );
+      }}
+    />
   );
 }
 
@@ -868,6 +960,17 @@ function ContributionSheet({
 }
 
 const s = StyleSheet.create({
+  inviteSub: { fontFamily: font.regular, fontSize: type.label, marginBottom: 10 },
+  inviteLink: {
+    fontFamily: font.regular,
+    fontSize: type.label,
+    borderWidth: 1,
+    borderRadius: metric.radius,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  inviteActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  inviteAction: { flex: 1 },
   screen: { flex: 1 },
   wrap: { flex: 1, padding: metric.pad },
   content: { paddingHorizontal: metric.pad, paddingBottom: 160 },

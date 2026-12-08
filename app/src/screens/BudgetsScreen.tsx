@@ -380,6 +380,14 @@ export function BudgetsScreen() {
           <Button label={t('b.addGoal')} onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
         </Card>
       )}
+      {/* The way in for a phone: a link opened in a browser lands on the join
+          screen by itself, but a phone has no address bar, so the same screen is
+          reachable from here and takes the link pasted into it. */}
+      <Button
+        label={t('gl.joinHint')}
+        variant="ghost"
+        onPress={() => nav.push({ name: 'join', id: '' })}
+      />
 
       <SectionHead
         title={t('b.owed')}

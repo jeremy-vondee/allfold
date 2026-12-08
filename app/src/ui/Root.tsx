@@ -59,6 +59,7 @@ import { PlannedEditor } from '../screens/PlannedEditor';
 import { InvoiceEditor } from '../screens/InvoiceEditor';
 import { GoalEditor } from '../screens/GoalEditor';
 import { GoalScreen } from '../screens/GoalScreen';
+import { JoinScreen } from '../screens/JoinScreen';
 import { BudgetPausesScreen, GoalPausesScreen } from '../screens/PauseHistoryScreen';
 
 /** Editors take a plain (name, id) route, so "new" is encoded in the id: an id
@@ -99,6 +100,7 @@ const PUSHED_TITLES: Record<string, Key> = {
   pie: 'title.pie',
   currency: 'title.currency',
   goal: 'title.goal',
+  join: 'title.join',
   categories: 'title.categories',
   import: 'title.import',
   backup: 'title.backup',
@@ -147,6 +149,19 @@ export function Root() {
   React.useEffect(() => {
     void autoUpdateOnLaunch(store.store);
   }, [store]);
+
+  /* A link opened in a browser lands here, not on the Wallets tab: the invite is
+     the whole point of the visit. The hash is read once, after mount, because
+     the store has to be loaded before a goal can be created from it — and it is
+     cleared so a reload does not reopen an invitation the user already answered. */
+  React.useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const loc = (globalThis as { location?: { hash?: string } }).location;
+    const hash = loc?.hash ?? '';
+    if (!hash.startsWith('#/join/')) return;
+    if (loc) loc.hash = '';
+    push({ name: 'join', id: hash });
+  }, [push]);
 
   /* And again when the app comes back from the background: a phone left open for
      days would otherwise keep the bundle it started with. The same five-minute
@@ -443,6 +458,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <AccountBackupScreen />;
     case 'goal':
       return <GoalScreen id={route.id} />;
+    case 'join':
+      return <JoinScreen id={route.id} />;
     case 'budgetPauses':
       return <BudgetPausesScreen id={route.id} />;
     case 'goalPauses':

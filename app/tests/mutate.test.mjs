@@ -24,6 +24,7 @@ import {
   postDueInterest,
   importTransactions,
   redeemTerm, rolloverTermInto,
+  shareGoal, editGoal, joinGoal, ensureGoalInvite,
 } from '../src/logic/mutate.ts';
 import {
   DATA_KEY,
@@ -2437,4 +2438,91 @@ test('an autoPost term does not gain value twice while it runs', () => {
   // the term were still counted at its full accrued value the total would rise
   // by the interest, which is the double count this pins.
   assert.equal(Math.round(after * 100), Math.round(before * 100), `before ${before}, after ${after}`);
+});
+
+/* ---- Invite links --------------------------------------------------------- */
+
+test('sharing a goal makes an invite code, and an edit keeps it', () => {
+  const d = demoData();
+  const personal = d.goals.find((g) => !g.shared);
+  const shared = shareGoal(d, personal.id);
+  assert.ok(shared.ok);
+  const goal = shared.data.goals.find((g) => g.id === personal.id);
+  assert.match(goal.shared.invite, /^[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+
+  const edited = editGoal(shared.data, personal.id, { name: 'Renamed' });
+  assert.ok(edited.ok);
+  const after = edited.data.goals.find((g) => g.id === personal.id);
+  assert.equal(after.shared.invite, goal.shared.invite, 'the link survives an edit');
+});
+
+test('a goal shared with nobody is still shared, so its link is not lost', () => {
+  const d = demoData();
+  const personal = d.goals.find((g) => !g.shared);
+  const shared = shareGoal(d, personal.id);
+  assert.ok(shared.ok);
+  // The editor sends no `shared` at all when nobody is named; the goal must not
+  // quietly become personal again, which is what dropped the invite before.
+  const edited = editGoal(shared.data, personal.id, { name: 'Renamed' });
+  assert.ok(edited.ok);
+  assert.ok(edited.data.goals.find((g) => g.id === personal.id).shared);
+});
+
+test('a shared goal with no code is given one, and only once', () => {
+  const d = demoData();
+  const goal = d.goals.find((g) => g.shared);
+  const legacy = {
+    ...d,
+    goals: d.goals.map((g) =>
+      g.id === goal.id ? { ...g, shared: { ...g.shared, invite: undefined } } : g,
+    ),
+  };
+  const fixed = ensureGoalInvite(legacy, goal.id);
+  assert.ok(fixed.ok);
+  const code = fixed.data.goals.find((g) => g.id === goal.id).shared.invite;
+  assert.match(code, /^[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+
+  const again = ensureGoalInvite(fixed.data, goal.id);
+  assert.ok(again.ok);
+  assert.equal(again.data.goals.find((g) => g.id === goal.id).shared.invite, code);
+});
+
+test('joining from an invite creates the goal with the sender on it', () => {
+  const d = demoData();
+  const invite = {
+    code: 'AB34-CD67',
+    goal: { name: 'Iceland 2028', target: 4500, currency: 'GBP', due: '2028-02-01', from: 'Sam' },
+  };
+  const joined = joinGoal(d, invite, '2026-11-29');
+  assert.ok(joined.ok);
+  const goal = joined.data.goals.find((g) => g.shared?.invite === 'AB34-CD67');
+  assert.ok(goal, 'the goal is in the ledger');
+  assert.equal(goal.name, 'Iceland 2028');
+  assert.equal(goal.target, 4500);
+  assert.equal(goal.currency, 'GBP');
+  assert.equal(goal.shared.people.length, 1);
+  assert.equal(goal.shared.people[0].name, 'Sam');
+  assert.equal(goal.created, '2026-11-29');
+});
+
+test('joining the same goal twice is refused', () => {
+  const d = demoData();
+  const invite = {
+    code: 'AB34-CD67',
+    goal: { name: 'Iceland 2028', target: 4500, currency: 'GBP', due: '2028-02-01', from: 'Sam' },
+  };
+  const once = joinGoal(d, invite, '2026-11-29');
+  assert.ok(once.ok);
+  const twice = joinGoal(once.data, invite, '2026-11-29');
+  assert.equal(twice.ok, false);
+  assert.match(twice.error, /already on this goal/);
+});
+
+test('an invite that will not validate creates nothing', () => {
+  const d = demoData();
+  const bad = {
+    code: 'AB34-CD67',
+    goal: { name: '  ', target: 0, currency: 'GBP', due: '2028-02-01', from: 'Sam' },
+  };
+  assert.equal(joinGoal(d, bad, '2026-11-29').ok, false);
 });

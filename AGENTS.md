@@ -1157,6 +1157,32 @@ They do no I/O and read no React state, so they are tested directly in
   well as machine-sortable. The editor exports the invoice on screen. The CSV is a
   *data* file, the PDF a *document*; they are separate exports for separate jobs.
 
+- **A shared goal is joined by a link, and the link carries the goal.**
+  `logic/invite.ts` makes a short code (`JP27-ADA2` — the alphabet drops 0/O, 1/I/L
+  and 5/S so it can be read out loud) and a payload holding the name, target,
+  currency, due date and who sent it. The link is
+  `https://host/#/join/CODE?d=<payload>`: a **fragment**, because a static host
+  serves it with no rewrite rule and the payload never reaches a server's logs.
+  There is no server lookup, so an invite opens on a phone with no signal and
+  shows what it is before anything is created.
+
+  The code lives on the goal (`GoalShared.invite`), made by `shareGoal` and
+  repaired by `ensureGoalInvite` (idempotent, called once from the goal screen),
+  and **carried through every edit** — `sharedFields` treats a code as enough to
+  make a goal shared, because a goal can be shared before anyone has joined and
+  the old code dropped `shared` entirely when `people` was empty, which killed
+  the link on the next edit. `joinGoal` creates the goal from the link's own
+  fields and puts the sender on it as the one other person; joining the same code
+  twice is refused by name.
+
+  The card shows the **short** link (`inviteShortLink`) and copies/sends the full
+  one: a percent-encoded JSON blob is unreadable on a card, and the short form is
+  a label, not a working link. `readInviteLink` refuses a code with no payload
+  rather than half-accepting it — a screen that shows an invitation it cannot
+  describe is worse than one that says the link is broken. What the link does
+  *not* do is move money between two phones: each side keeps its own record until
+  sync is deployed, and the copy says so.
+
 ## The app is the design of record
 
 `app/` is the source of truth for how the product looks and behaves. It began as
