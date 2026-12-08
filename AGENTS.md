@@ -3284,6 +3284,13 @@ can import it in tests.
 - **`/latest?base=USD` is the only route the app uses**; `/health` is the
   liveness check and anything else is a 404. The base is fixed to USD, and a
   request for another base is a 400 rather than a silently different table.
+- **It also serves the app's public pages** (`src/pages.js`): `/` (or `/home`),
+  `/privacy`, `/terms`. Static HTML, no scripts, no fonts, no third-party
+  requests. They exist because Google's OAuth consent screen will not publish an
+  app without a home page and a privacy policy, and the app has no website; the
+  text is written to what the build actually does (ledger on the device, sign-in
+  optional, only a sealed backup leaves). `tests/pages.test.mjs` pins the routes
+  and that no page carries a `<script` tag.
 - **It never answers 200 with a half-read table.** Both sources unreadable is a
   502, which the app already handles by keeping its cached rate and labelling it
   stale.
