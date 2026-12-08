@@ -301,6 +301,17 @@ needed; and a native module (SQLite) is simply not in the web bundle. For in-pro
 rewrites `tsconfig.json` on start unless `EXPO_NO_TYPESCRIPT_SETUP=1` is set
 (the script sets it), and serves a dev bundle, so it is not what ships.
 
+### `npm run update` overwrites `dist/`, so rebuild the web build after an OTA
+
+`npm run update` is `expo export` for the native channels (EAS Update). It writes
+into the same `dist/` the preview serves, so after it the folder holds
+`_expo/static/js/{ios,android}` and **no web bundle** — the preview then serves an
+`index.html` pointing at a JS file that is not there. The page is blank and the
+watcher will not fix it: it only rebuilds when a *source* file changes, and
+nothing changed. Run `npm run build:web` after every OTA, then check the preview
+again. (Seen 2026-11-29: the app was verified, the OTA published, and the preview
+was blank until the web export was re-run.)
+
 ### The preview link is port 12000 — serve there or the proxy 502s
 
 The workspace exposes two proxied hosts, each mapped to **one fixed port**:
