@@ -3291,6 +3291,17 @@ can import it in tests.
   text is written to what the build actually does (ledger on the device, sign-in
   optional, only a sealed backup leaves). `tests/pages.test.mjs` pins the routes
   and that no page carries a `<script` tag.
+- **Sync rides the same Worker, and it is deployed.** `worker/src/vault.js`
+  answers `GET/PUT /vault` and `GET/POST /blobs`; the `ALLFOLD_KV` namespace
+  exists and its id is committed in `worker/wrangler.toml` (a namespace id is not
+  a secret). Identity comes from the caller's own Google token, so an
+  unauthenticated request is a 401 on every sync route.
+- **An error is never cached.** `json()` in `worker/src/index.js` sets
+  `no-store` for any status ≥ 400 and the 60s freshness header only for a real
+  table. This is not hygiene: after sync was deployed, `/vault` answered a cached
+  **404 "Not found. Try /latest"** and `PUT /vault` a cached **405** for up to a
+  minute, which reads exactly like a route that was never added. A deploy that
+  adds a route must not be masked by the previous one's 404.
 - **It never answers 200 with a half-read table.** Both sources unreadable is a
   502, which the app already handles by keeping its cached rate and labelling it
   stale.

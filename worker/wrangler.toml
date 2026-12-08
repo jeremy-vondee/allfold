@@ -26,4 +26,4 @@ enabled = true
 # accepting a ledger it cannot store.
 [[kv_namespaces]]
 binding = "ALLFOLD_KV"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "6b728f10bf22434b9a03f0e317d742f7"

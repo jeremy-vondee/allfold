@@ -23,7 +23,7 @@ Both Cloudflare Workers are live, so two long-standing blockers are gone:
 | Worker | URL | State |
 |---|---|---|
 | prices + history + sign-in | `https://allfold-yahoo-quotes.solomonodonkor79.workers.dev` | `/health`, `?symbols=`, `/history`, `/logo`, `/oauth` all answer 200. `/token` is **configured** — both Google secrets are set (see §3). |
-| FX | `https://allfold-fx-proxy.solomonodonkor79.workers.dev/latest?base=USD` | live, ~100 ms, 172 currencies; the app's `RATES_ENDPOINT` is this URL. |
+| FX + pages + sync | `https://allfold-fx-proxy.solomonodonkor79.workers.dev` | deployed. `/latest?base=USD` ~100 ms, 172 currencies (the app's `RATES_ENDPOINT`); `/`, `/privacy`, `/terms` answer HTML; `GET/PUT /vault` and `GET/POST /blobs` answer 401 unauthenticated, which is the sync server working. `ALLFOLD_KV` is created and bound (`wrangler.toml`). |
 
 ---
 
