@@ -151,16 +151,35 @@ export function Root() {
   }, [store]);
 
   /* A link opened in a browser lands here, not on the Wallets tab: the invite is
-     the whole point of the visit. The hash is read once, after mount, because
-     the store has to be loaded before a goal can be created from it — and it is
-     cleared so a reload does not reopen an invitation the user already answered. */
+     the whole point of the visit.
+
+     Two doors, because a link arrives two ways. On **load** the hash is read
+     once, after mount, since the store has to be loaded before a goal can be
+     made from it. **In a running app** a hash-only navigation is not a page load
+     at all — the browser changes the fragment and nothing remounts — so a
+     `hashchange` listener is what catches a link pasted into the address bar of
+     the app already on screen. Without it that paste did nothing whatsoever,
+     which is indistinguishable from a broken link.
+
+     The hash is cleared before the route is pushed, so a reload does not reopen
+     an invitation already answered; that clear fires `hashchange` too, and the
+     listener finds nothing and returns. */
   React.useEffect(() => {
     if (Platform.OS !== 'web') return;
-    const loc = (globalThis as { location?: { hash?: string } }).location;
-    const hash = loc?.hash ?? '';
-    if (!hash.startsWith('#/join/')) return;
-    if (loc) loc.hash = '';
-    push({ name: 'join', id: hash });
+    const win = globalThis as {
+      location?: { hash: string };
+      addEventListener?: (t: string, f: () => void) => void;
+      removeEventListener?: (t: string, f: () => void) => void;
+    };
+    const open = () => {
+      const hash = win.location?.hash ?? '';
+      if (!hash.startsWith('#/join/')) return;
+      if (win.location) win.location.hash = '';
+      push({ name: 'join', id: hash });
+    };
+    open();
+    win.addEventListener?.('hashchange', open);
+    return () => win.removeEventListener?.('hashchange', open);
   }, [push]);
 
   /* And again when the app comes back from the background: a phone left open for

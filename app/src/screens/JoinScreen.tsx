@@ -43,12 +43,22 @@ export function JoinScreen({ id }: { id: string }) {
       setError(t('gl.joinBad'));
       return;
     }
-    const result = app.joinGoal(invite);
+    /* An invite from someone who never set a name still came from *someone*, and
+       the goal's People list saying "Nobody has joined yet" to the person who
+       just joined reads as though the invite did not work. The generic word is
+       taken here, where the language is known. */
+    const sender = invite.goal.from || t('gl.joinSomeone');
+    const result = app.joinGoal({ ...invite, goal: { ...invite.goal, from: sender } });
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    nav.back();
+    /* Land on the goal that was just joined. `back` put the user on whatever was
+       behind the invitation — for a link opened from outside the app, the Wallets
+       tab — so the one thing they came for was the one thing they did not see. */
+    const joined = result.data.goals.find((g) => g.shared?.invite === invite.code);
+    if (joined) nav.replace({ name: 'goal', id: joined.id });
+    else nav.back();
   };
 
   return (

@@ -1192,7 +1192,33 @@ They do no I/O and read no React state, so they are tested directly in
   rather than half-accepting it — a screen that shows an invitation it cannot
   describe is worse than one that says the link is broken. What the link does
   *not* do is move money between two phones: each side keeps its own record until
-  sync is deployed, and the copy says so.
+  sync is deployed, and the copy says so — and the **sender is never told** the
+  other person joined, because nothing carries that back.
+
+  Where the link points is `inviteBase()`, in that order: `EXPO_PUBLIC_APP_URL`
+  (what `npm run update` bakes in — the preview channel's own host, so a link
+  sent from the phone opens the web app today), the page's own origin on the web
+  (a link naming a domain the app is not served from opens nothing, which is the
+  difference between an invite that works and one that looks like it does), then
+  `DEFAULT_APP_URL` for a device build with no env. **Universal links are not
+  set up**: on a phone the link opens a browser, not the app, and the app has no
+  `Linking` listener — the path that works on a device is copy → Budgets → "Join
+  a goal with a link" → paste. Making the tap open the app needs a live domain,
+  `assetlinks.json` / AASA and `intentFilters`, which is the next step, not a
+  code change here.
+
+  Two traps found by testing it as two people rather than one:
+  - **A hash-only navigation is not a page load.** A link pasted into the address
+    bar of an app already on screen changes the fragment and nothing remounts, so
+    the mount-time read never fires and the invite did nothing at all. `Root`
+    listens for `hashchange` as well.
+  - **The demo must not ship a fixed invite code.** Every install seeds the same
+    demo, so a fixed code is the *same* code on both phones and the second
+    person's join was refused as "already on this goal" — the feature looking
+    broken only when two people use it. The goal screen mints a code per install.
+  Joining **lands on the joined goal** (`nav.replace`), not on whatever was behind
+  the invitation: opened from a link, that was the Wallets tab, so the one thing
+  the person came for was the one thing they did not see.
 
 ## The app is the design of record
 

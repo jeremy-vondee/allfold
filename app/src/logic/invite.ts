@@ -88,12 +88,23 @@ export function decodeInvite(text: string): InviteGoal | undefined {
   return { name, target, currency: currency as CurrencyCode, due, from };
 }
 
-/** Where a link points when the build does not name its own address. */
+/** Where a link points when the build does not name its own address, and when
+    there is no page to ask (a device has no `location`). */
 export const DEFAULT_APP_URL = 'https://allfold.app';
 
+/** The address a link should point at.
+
+    On the web it is the address the app is actually served from: a link that
+    names a domain the app is not deployed on opens nothing at all, which is the
+    difference between an invite that works and one that looks like it does. A
+    build that names its own address wins over both, and a device — which has no
+    `location` — falls back to `DEFAULT_APP_URL` until the domain is live. */
 export function inviteBase(): string {
   const set = typeof process !== 'undefined' ? process.env?.EXPO_PUBLIC_APP_URL : undefined;
-  return (set && set.trim()) || DEFAULT_APP_URL;
+  if (set && set.trim()) return set.trim();
+  const origin = (globalThis as { location?: { origin?: string } }).location?.origin ?? '';
+  if (/^https?:\/\//.test(origin)) return origin;
+  return DEFAULT_APP_URL;
 }
 
 export function inviteLink(code: string, goal?: InviteGoal, base: string = inviteBase()): string {

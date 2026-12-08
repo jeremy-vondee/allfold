@@ -544,12 +544,16 @@ export const GOALS: Goal[] = [
   // g1 is the shared one: two people, each with their own monthly amount, and
   // the other person paused — so a fresh install shows the whole feature without
   // anyone having to set it up. The pause is on the *person*, never on the goal.
+  //
+  // No `invite` here on purpose: every install seeds this same demo, so a fixed
+  // code would be the *same* code on both phones and the second person's join
+  // would be refused as "already on this goal". The goal screen mints a fresh
+  // code per install the first time it is opened.
   {
     id: 'g1', name: 'Japan 2027', emoji: '🗾', target: 6000, currency: 'GBP',
     due: '2027-06-01', created: '2026-06-01', note: 'Two of us, one trip',
     shared: {
       meMonthly: 180,
-      invite: 'JP27-ADA2',
       people: [{ id: 'p-ada', name: 'Ada', monthly: 150, pausedAt: '2026-11-25' }],
     },
   },
@@ -561,7 +565,6 @@ export const GOALS: Goal[] = [
     due: '2026-12-15', created: '2026-09-01',
     shared: {
       meMonthly: 200,
-      invite: 'KP28-PRI9',
       people: [{ id: 'p-priya', name: 'Priya', monthly: 100 }],
     },
   },
