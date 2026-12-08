@@ -125,6 +125,7 @@ import {
 import { landingFor, type SetupChoice } from '../logic/firstRun';
 import { buildBackup, buildEncryptedBackup, inspectBackup, readBackup, readEncryptedBackup } from '../logic/backup';
 import { downloadBackup, latestBackup, uploadBackup } from '../logic/driveBackup';
+import { backupDue, parseBackupFrequency, type BackupFrequency } from '../logic/autoBackup';
 import { freshAccessToken, readTokens, signIn as signInWithGoogle, signOut as forgetTokens } from '../ui/auth';
 import type { WalletTemplate } from '../data/walletTemplates';
 
@@ -162,6 +163,8 @@ const K = {
   firstEntryDismissed: 'allfold.firstEntryDismissed',
   signInNudgeDismissed: 'allfold.signInNudgeDismissed',
   backedUpAt: 'allfold.backedUpAt',
+  backupFrequency: 'allfold.backupFrequency',
+  backupPassphrase: 'allfold.backupPassphrase',
   notifyBudget: 'allfold.notifyBudget',
   notifyPlanned: 'allfold.notifyPlanned',
   notifyGoals: 'allfold.notifyGoals',
@@ -495,6 +498,14 @@ interface AppState {
   signIn: () => Promise<OpResult>;
   signOut: () => void;
   backUpNow: (passphrase: string) => Promise<OpResult>;
+  /** How often the Drive copy refreshes itself: never, daily or weekly. Asked
+      when the app opens and when it returns to the foreground, because neither
+      a browser nor a phone will wake the app for a backup. */
+  backupFrequency: BackupFrequency;
+  setBackupFrequency: (frequency: BackupFrequency) => void;
+  /** The passphrase the last backup was sealed with, '' when it was plain. Read
+      by the backup screen to say whether automatic copies are encrypted. */
+  backupPassphrase: string;
   restoreFromDrive: (passphrase: string) => Promise<OpResult>;
 
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
@@ -625,6 +636,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   const [pendingPush, setPendingPush] = useState<'import' | null>(null);
   const [accountEmail, setAccountEmail] = useState('');
   const [backedUpAt, setBackedUpAt] = useState(() => kv.get(K.backedUpAt) ?? '');
+  const [backupFrequency, setBackupFrequencyState] = useState<BackupFrequency>(() =>
+    parseBackupFrequency(kv.get(K.backupFrequency)),
+  );
+  /* The passphrase the last backup was sealed with, so an automatic one can be
+     sealed the same way. It lives in the same store as the ledger — which is
+     sealed by the device key — rather than in the clear: a passphrase that
+     protects the cloud copy must not be the one thing stored unprotected. */
+  const [backupPassphrase, setBackupPassphrase] = useState(() => kv.get(K.backupPassphrase) ?? '');
 
   const [settings, setSettings] = useState<Settings>(() => {
     // The old key held the old default (1 minute), which was never a choice the
@@ -1435,6 +1454,12 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
        a downloaded file are one format with one validator, and either restores
        through either path. The passphrase is optional exactly as it is for a file:
        blank writes format 1, set writes format 2. */
+    backupFrequency,
+    backupPassphrase,
+    setBackupFrequency: (frequency) => {
+      setBackupFrequencyState(frequency);
+      kv.set(K.backupFrequency, frequency);
+    },
     backUpNow: async (passphrase) => {
       const token = await freshAccessToken();
       if (!token) return { ok: false, error: 'Sign in with Google first.' };
@@ -1450,6 +1475,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         });
         setBackedUpAt(at.toISOString());
         kv.set(K.backedUpAt, at.toISOString());
+        // Remember how it was sealed, so the automatic one matches it. An empty
+        // passphrase is stored as empty, which clears a remembered one.
+        kv.set(K.backupPassphrase, passphrase);
+        setBackupPassphrase(passphrase);
         return { ok: true };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'The backup did not upload.' };
@@ -1747,6 +1776,24 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     dividends,
   };
+
+  /* An automatic backup runs when one has fallen due, not on a timer: the app
+     can only act while it is open, so the question is asked on open and again
+     whenever the app comes back. `autoBusy` stops a second run while the first
+     is still uploading; a failure leaves `backedUpAt` alone and is not retried
+     until the next open, rather than looping against a dead token. */
+  const backUpRef = useRef(value.backUpNow);
+  backUpRef.current = value.backUpNow;
+  const autoBusy = useRef(false);
+  useEffect(() => {
+    if (!value.signedIn) return;
+    if (!backupDue(backedUpAt, backupFrequency, new Date())) return;
+    if (autoBusy.current) return;
+    autoBusy.current = true;
+    void backUpRef.current(backupPassphrase).finally(() => {
+      autoBusy.current = false;
+    });
+  }, [value.signedIn, backedUpAt, backupFrequency, backupPassphrase]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -12,14 +12,22 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Card, SectionHead } from '../ui/components';
-import { Button, Notice, TextField } from '../ui/forms';
+import { Button, Choice, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { Text } from '../ui/Text';
 import { DangerRow, ReadOnlyRow, SettingsPage } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { type } from '../ui/theme';
+import { font, type } from '../ui/theme';
+import { BACKUP_FREQUENCIES, type BackupFrequency } from '../logic/autoBackup';
+import type { Key } from '../logic/i18n';
+
+const FREQ_LABEL: Record<BackupFrequency, Key> = {
+  never: 'account.freqNever',
+  daily: 'account.freqDaily',
+  weekly: 'account.freqWeekly',
+};
 
 export function AccountBackupScreen() {
   const app = useApp();
@@ -27,15 +35,19 @@ export function AccountBackupScreen() {
   const { palette: p } = useTheme();
   const t = useT();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [message, setMessage] = useState<{ text: string } | null>(null);
   const [passphrase, setPassphrase] = useState('');
 
+  /* A success is a receipt, not a state: it says what just happened and has
+     nothing left to act on, so it goes to the toast and clears itself. A
+     failure stays on screen, because the user has to read it and do something. */
   const run = async (op: () => Promise<{ ok: boolean; error?: string }>, done: string) => {
     setBusy(true);
     setMessage(null);
     const result = await op();
     setBusy(false);
-    setMessage(result.ok ? { ok: true, text: done } : { ok: false, text: result.error ?? t('bk.notWorked') });
+    if (result.ok) app.showToast(done);
+    else setMessage({ text: result.error ?? t('bk.notWorked') });
   };
 
   const backedUp = app.backedUpAt
@@ -102,7 +114,26 @@ export function AccountBackupScreen() {
           </>
         )}
 
-        {message ? <Notice message={message.text} tone={message.ok ? 'good' : 'bad'} /> : null}
+        {/* The frequency is a setting, not a switch, because "on" needs a
+              period: a backup with no interval is either never or every save. */}
+          <View style={[s.auto, { borderTopColor: p.border }]}>
+            <Text style={[s.autoTitle, { color: p.text }]}>{t('account.autoBackup')}</Text>
+            <Text style={[s.autoSub, { color: p.text2 }]}>{t('account.autoBackupSub')}</Text>
+            <Choice<BackupFrequency>
+              options={BACKUP_FREQUENCIES.map((f) => ({
+                value: f,
+                label: t(FREQ_LABEL[f]),
+              }))}
+              value={app.backupFrequency}
+              onChange={app.setBackupFrequency}
+            />
+            {app.backupFrequency !== 'never' && !app.backupPassphrase ? (
+              <Text style={[s.autoSub, { color: p.text2, marginTop: 8 }]}>
+                {t('account.autoPlain')}
+              </Text>
+            ) : null}
+        </View>
+        {message ? <Notice message={message.text} /> : null}
         <ReadOnlyRow
           title={t('account.devices')}
           sub={t('account.devicesSub')}
@@ -153,6 +184,9 @@ export function AccountBackupScreen() {
 }
 
 const s = StyleSheet.create({
+  auto: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 18, paddingTop: 16 },
+  autoTitle: { fontSize: type.body, fontFamily: font.bold },
+  autoSub: { fontSize: type.label, marginTop: 4, marginBottom: 12 },
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   row: { marginTop: 8 },
 });
