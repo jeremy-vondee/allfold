@@ -15,6 +15,8 @@
    Routes:
      GET /latest?base=USD   the merged rate table (the only route the app needs)
      GET /health            a liveness check, no upstream call
+     GET / /privacy /terms  the public pages (pages.js) — the OAuth consent
+                            screen needs a home page and a privacy policy
      OPTIONS *              CORS preflight
 
    Deploy: `npx wrangler deploy` from this directory (see wrangler.toml). The
@@ -25,6 +27,7 @@ import {
   chunk, mapLimit, mergeIntraday, parseReferenceFeed, parseSparkBatch,
 } from './merge.js';
 import { handleSync } from './vault.js';
+import { pageFor } from './pages.js';
 
 /** Every currency the app offers. The reference feed is asked for exactly this
     set, so the proxy never returns a currency the picker cannot show. Kept in
@@ -84,8 +87,10 @@ function json(body, status = 200, extraHeaders = {}) {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       // A proxy answer is only worth caching for as long as its freshness claim,
-      // so the browser is told the same 60s the edge uses.
-      'Cache-Control': `public, max-age=${CACHE_SECONDS}`,
+      // so the browser is told the same 60s the edge uses. An error is never
+      // cached: a 404 or 405 held at the edge outlived the deploy that added the
+      // route, and answered "Not found. Try /latest" for a route that existed.
+      'Cache-Control': status >= 400 ? 'no-store' : `public, max-age=${CACHE_SECONDS}`,
       ...CORS,
       ...extraHeaders,
     },
@@ -173,6 +178,12 @@ export default {
     }
     if (url.pathname === '/health') {
       return json({ ok: true, service: 'allfold-fx-proxy' });
+    }
+    const page = pageFor(url.pathname);
+    if (page) {
+      return new Response(page, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
     }
     if (url.pathname !== '/latest') {
       return json({ error: 'Not found. Try /latest' }, 404);

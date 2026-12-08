@@ -15,8 +15,8 @@ import assert from 'node:assert/strict';
 
 import {
   ageLabel, fetchRates, isStale, loadRates, memoryCache, parseRatesResponse,
-  ratesFromStored,
-  RATES_ENDPOINT, RATES_TTL_MS, seedRates,
+  ratesFromStored, sameRates,
+  RATES_ENDPOINT, RATES_TTL_MS, RATES_WARN_MS, seedRates,
 } from '../src/logic/rates.ts';
 import { conv } from '../src/logic/money.ts';
 
@@ -24,6 +24,7 @@ import { conv } from '../src/logic/money.ts';
 const FEED = {
   timestamp: 1794506400, // 2026-11-12 18:00 UTC
   base: 'USD',
+  source: 'yahoo+reference',
   rates: {
     USD: 1,
     GBP: 0.756072,
@@ -35,7 +36,10 @@ const FEED = {
 };
 
 test('the endpoint asks for a USD base, which is what the parser expects', () => {
-  assert.match(RATES_ENDPOINT, /^https:\/\/api\.exchangerate\.fun\/latest\?base=USD$/);
+  // Allfold's own proxy, not the third-party reference feed: the reference table
+  // is one of the sources the worker merges, and asking it directly would throw
+  // the intraday legs away.
+  assert.match(RATES_ENDPOINT, /^https:\/\/[a-z0-9.-]+\.workers\.dev\/latest\?base=USD$/);
 });
 
 test('each rate is the USD->GBP leg divided by the currency\'s own USD leg', () => {
@@ -129,13 +133,41 @@ test('a rate older than the TTL is stale', () => {
   assert.equal(isStale(fresh), false);
 });
 
-test('the TTL outlasts the feed, which publishes about once an hour', () => {
-  // A regression guard. The TTL must be a little longer than the publish
-  // interval, or it warns about nothing; and it must not be so long that a
-  // missed publish goes unnoticed.
-  assert.ok(RATES_TTL_MS >= 60 * 60 * 1000, `TTL ${RATES_TTL_MS}ms is shorter than the publish interval`);
-  const halfHour = { gbpPerUnit: { GBP: 1 }, fetchedAt: Date.now() - 30 * 60 * 1000, source: 'test' };
-  assert.equal(isStale(halfHour), false, 'a half-hour-old hourly quote is still current');
+test('the TTL is a polling interval for an intraday feed, not a publish interval', () => {
+  // The proxy rebuilds its table at most once a minute, so the TTL is how often
+  // the app asks, not how often the source can answer. A regression guard on
+  // both ends: minutes-long, so the fresher feed is actually used, and never
+  // seconds-long, which would poll a figure that cannot have moved.
+  assert.ok(RATES_TTL_MS >= 60 * 1000, `TTL ${RATES_TTL_MS}ms polls faster than the proxy rebuilds`);
+  assert.ok(RATES_TTL_MS <= 15 * 60 * 1000, `TTL ${RATES_TTL_MS}ms wastes an intraday feed`);
+  const tenMinutes = { gbpPerUnit: { GBP: 1 }, fetchedAt: Date.now() - 10 * 60 * 1000, source: 'test' };
+  assert.equal(isStale(tenMinutes), true, 'a ten-minute-old intraday quote is worth re-asking for');
+});
+
+test('the warning threshold outlasts an hourly publish', () => {
+  // The reference half of the table is republished hourly and FX is shut at the
+  // weekend, so a healthy table can be 59 minutes old. Flagging that would paint
+  // the rate line amber every weekend for a market that had simply closed.
+  assert.ok(RATES_WARN_MS > 60 * 60 * 1000, `warn at ${RATES_WARN_MS}ms would flag a closed market`);
+  const closed = { gbpPerUnit: { GBP: 1 }, fetchedAt: Date.now() - 59 * 60 * 1000, source: 'reference' };
+  assert.equal(isStale(closed, Date.now(), RATES_WARN_MS), false, 'a closed market is not a fault');
+  const missed = { ...closed, fetchedAt: Date.now() - 2 * 60 * 60 * 1000 };
+  assert.equal(isStale(missed, Date.now(), RATES_WARN_MS), true, 'a missed publish is');
+});
+
+test('a poll that changes no figure is the same table', () => {
+  // The store must not re-render every screen for numbers that did not move —
+  // the same rule the quotes poll follows.
+  const a = parseRatesResponse(FEED, 1);
+  const b = parseRatesResponse({ ...FEED }, 2);
+  assert.equal(sameRates(a, b), true);
+  assert.equal(sameRates(a, a), true, 'the same object is trivially the same table');
+  const moved = parseRatesResponse({ ...FEED, rates: { ...FEED.rates, GBP: 0.7601 } }, 2);
+  assert.equal(sameRates(a, moved), false, 'a moved leg is a new table');
+  const later = { ...a, fetchedAt: a.fetchedAt + 1 };
+  assert.equal(sameRates(a, later), false, 'a newer print with the same values is still news');
+  const otherSource = { ...a, source: 'reference' };
+  assert.equal(sameRates(a, otherSource), false, 'where it came from is part of the answer');
 });
 
 test('age is reported in the largest sensible unit', () => {
@@ -158,7 +190,7 @@ test('a fresh cache is used without hitting the network', async () => {
   const cache = memoryCache({ ...parseRatesResponse(FEED, now), fetchedAt: now });
   const r = await loadRates(cache, fakeFetch, now);
   assert.equal(called, 0, 'a fresh cached rate should avoid the network entirely');
-  assert.equal(r.source, 'api.exchangerate.fun');
+  assert.equal(r.source, 'yahoo+reference');
 });
 
 test('a stale cache triggers a refresh', async () => {
@@ -170,17 +202,17 @@ test('a stale cache triggers a refresh', async () => {
   const stale = { gbpPerUnit: { GBP: 1 }, fetchedAt: 0, source: 'seed' };
   const r = await loadRates(memoryCache(stale), fakeFetch, Date.now());
   assert.equal(called, 1);
-  assert.equal(r.source, 'api.exchangerate.fun');
+  assert.equal(r.source, 'yahoo+reference');
 });
 
 test('a failed refresh keeps the last known rate instead of losing it', async () => {
   const failing = async () => {
     throw new Error('offline');
   };
-  const cached = { gbpPerUnit: { GBP: 1, USD: 0.7 }, fetchedAt: 1, source: 'api.exchangerate.fun' };
+  const cached = { gbpPerUnit: { GBP: 1, USD: 0.7 }, fetchedAt: 1, source: 'yahoo+reference' };
   const r = await loadRates(memoryCache(cached), failing, Date.now());
   // The old rate is returned, and its age is carried so the UI can label it.
-  assert.equal(r.source, 'api.exchangerate.fun');
+  assert.equal(r.source, 'yahoo+reference');
   assert.equal(r.gbpPerUnit.USD, 0.7);
   assert.equal(isStale(r, Date.now()), true, 'it must be reported as old, not as current');
 });
@@ -218,7 +250,7 @@ test('a fetched rate is saved for next time', async () => {
   const fakeFetch = async () => ({ ok: true, json: async () => FEED });
   await loadRates(cache, fakeFetch, Date.now());
   const held = await cache.load();
-  assert.equal(held?.source, 'api.exchangerate.fun');
+  assert.equal(held?.source, 'yahoo+reference');
 });
 
 /* The service worker writes a raw feed body into the shared cache and the app
@@ -233,7 +265,7 @@ test('ratesFromStored reads a normalised Rates the app wrote', () => {
 test('ratesFromStored reads a raw feed body the worker wrote', () => {
   const r = ratesFromStored(FEED);
   assert.ok(r, 'a raw body is parsed');
-  assert.equal(r.source, 'api.exchangerate.fun');
+  assert.equal(r.source, 'yahoo+reference');
   assert.ok(Math.abs(r.gbpPerUnit.USD - 0.756072) < 1e-12);
 });
 

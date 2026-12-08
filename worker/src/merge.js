@@ -125,14 +125,26 @@ export function parseSparkBatch(json, codes) {
     set — and therefore the app's currency list — is exactly what the feed
     declares. `timestamp` is the freshest Yahoo tick when any were used, so the
     app's "just now" is honest; with none, it falls back to the feed's own
-    publish time. */
+    publish time.
+
+    **A quote never overrides a fresher one.** Yahoo keeps serving its last tick
+    when the market is shut, so on a Sunday every symbol answers with Friday's
+    print — measured: the reference feed republished at 20:00 Sunday while
+    Yahoo's newest tick was 23:58 Friday. Layering that over the reference would
+    replace a value published a minute ago with one from two days ago, and stamp
+    the whole table two days old, which the app would then label "2d ago" in
+    warning colour every weekend. So a tick older than the reference publish is
+    skipped and the reference value stands: the same figure the app shows today,
+    without a false alarm. */
 export function mergeIntraday(reference, intraday) {
   const rates = { ...reference.rates };
+  const publishedAt = Number.isFinite(reference.timestamp) ? reference.timestamp : 0;
   let used = 0;
   let newest = 0;
   for (const [code, quote] of Object.entries(intraday)) {
     if (!(code in rates)) continue;
     if (!(quote.last > 0)) continue;
+    if (typeof quote.at === 'number' && quote.at < publishedAt) continue;
     rates[code] = quote.last;
     used++;
     if (typeof quote.at === 'number' && quote.at > newest) newest = quote.at;

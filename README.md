@@ -36,8 +36,9 @@ converted for display but never silently mixed.
   The form shows the rate and the converted amount, and lets you overwrite the
   arriving figure with what your bank actually delivered.
 - **Multiple currencies** — 166 of them, each with correct names, symbols and
-  decimal rules (the yen has none, the dinar has three). An hourly reference rate
-  feed converts between them, and the app always says how old a rate is.
+  decimal rules (the yen has none, the dinar has three). Market exchange rates,
+  refreshed every few minutes, convert between them, and the app always says how
+  old a rate is.
 - **Budgets and planned payments** — track a category against a monthly limit,
   with a bar that turns amber near the limit and red past it, and list the
   payments you expect. Both can be added, changed and deleted from the Budgets

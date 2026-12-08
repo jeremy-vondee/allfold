@@ -29,7 +29,9 @@ import {
 } from '../logic/historyFetch';
 import type { DailyClose } from '../logic/history';
 import type { Invite } from '../logic/invite';
-import { ageLabel, isStale, loadRates, RATES_TTL_MS, seedRates, type Rates } from '../logic/rates';
+import {
+  ageLabel, isStale, loadRates, RATES_TTL_MS, RATES_WARN_MS, sameRates, seedRates, type Rates,
+} from '../logic/rates';
 import { ratesCache } from '../logic/ratesRuntime';
 import {
   DEFAULT_MARKET_PROXY, feedConfigured, fetchMarketQuotes, isQuoteStale, MARKET_FEEDS,
@@ -754,7 +756,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     loadRates(cache, undefined, undefined, (e: unknown) => logDiagnostic('rates', technicalDetail(e)))
       .then((r) => {
         if (cancelled) return;
-        setRates(r);
+        // Keep the old object when the table is unchanged, so a poll that moved
+        // no figure re-renders nothing (the same rule the quotes poll follows).
+        setRates((prev) => (prev && sameRates(prev, r) ? prev : r));
         setRatesError(r.source === 'seed' ? 'Could not reach the rate service.' : null);
       })
       .catch((e: unknown) => {
@@ -774,10 +778,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
   /* Refresh the rates on a schedule, rather than only on launch or a pull.
 
-     The feed publishes about hourly, so the timer ticks at the TTL: re-poll no
-     more often than a rate is allowed to be considered current, and skip a tick
-     whose cached rate is still fresh (the feed is a shared public service and a
-     fresh rate is still current).
+     The feed is intraday, so the timer ticks at the TTL — re-poll no more often
+     than a rate is allowed to be considered current — and skips a tick whose
+     cached rate is still fresh, because asking again for a figure that cannot
+     have moved spends the proxy's free requests for nothing.
 
      A timer alone is not enough. A phone that was asleep for hours comes back
      with an interval that either fired in the background or was suspended, so
@@ -1875,7 +1879,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     },
 
     ratesAge: ageLabel(rates),
-    ratesAreStale: isStale(rates),
+    // The warning threshold, not the poll interval: a closed market's newest
+    // print is legitimately an hour old, and flagging that reads as a fault.
+    ratesAreStale: isStale(rates, Date.now(), RATES_WARN_MS),
 
     quotes,
     snapshots,

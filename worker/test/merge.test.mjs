@@ -186,6 +186,26 @@ test('mergeIntraday freshens the GBP pivot leg', () => {
   assert.equal(out.timestamp, 1795008500);
 });
 
+test('mergeIntraday keeps the reference value when Yahoo\u2019s tick is older', () => {
+  // Measured on a Sunday: the reference feed had republished at 20:00 while
+  // Yahoo's newest tick was 23:58 on Friday. Layering Friday's print over
+  // Sunday's publish would also stamp the table two days old, which the app
+  // reports as "2d ago" in warning colour on every weekend.
+  const reference = { base: 'USD', timestamp: 1796587200, rates: { GBP: 0.769995 } };
+  const intraday = { GBP: { last: 0.7699, at: 1796428680 } };
+  const out = mergeIntraday(reference, intraday);
+  assert.equal(out.rates.GBP, 0.769995, 'the fresher published value stands');
+  assert.equal(out.timestamp, 1796587200, 'and the table is as fresh as its publish');
+  assert.equal(out.intraday, 0);
+  assert.equal(out.source, 'reference');
+});
+
+test('mergeIntraday still uses a tick from the same second as the publish', () => {
+  const reference = { base: 'USD', timestamp: 1795006800, rates: { GBP: 0.7598 } };
+  const out = mergeIntraday(reference, { GBP: { last: 0.7596, at: 1795006800 } });
+  assert.equal(out.rates.GBP, 0.7596, 'equal is not older');
+});
+
 test('the merged table is the shape the app\u2019s parser expects', () => {
   // parseRatesResponse in app/src/logic/rates.ts reads base, timestamp and rates.
   const out = mergeIntraday(
