@@ -37,6 +37,7 @@ export function AccountBackupScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string } | null>(null);
   const [passphrase, setPassphrase] = useState('');
+  const [syncPass, setSyncPass] = useState('');
 
   /* A success is a receipt, not a state: it says what just happened and has
      nothing left to act on, so it goes to the toast and clears itself. A
@@ -134,12 +135,6 @@ export function AccountBackupScreen() {
             ) : null}
         </View>
         {message ? <Notice message={message.text} /> : null}
-        <ReadOnlyRow
-          title={t('account.devices')}
-          sub={t('account.devicesSub')}
-          action={t('common.notBuilt')}
-          last
-        />
       </Card>
 
       <SectionHead title={t('account.data')} />
@@ -156,10 +151,42 @@ export function AccountBackupScreen() {
         />
         <ReadOnlyRow
           title={t('account.sync')}
-          sub={t('account.syncSub')}
-          action={t('common.notBuilt')}
-          last
+          sub={app.syncState.enabled ? t('account.syncOn') : t('account.syncOff')}
+          action="—"
+          last={!app.syncAvailable}
         />
+        {app.syncAvailable ? (
+          <>
+            <Choice<'off' | 'on'>
+              options={[
+                { value: 'off', label: t('account.freqNever') },
+                { value: 'on', label: t('account.syncAuto') },
+              ]}
+              value={app.syncState.enabled ? 'on' : 'off'}
+              onChange={(v) => app.setSyncEnabled(v === 'on')}
+            />
+            <Text style={[s.para, { color: p.text2, marginTop: 10 }]}>{t('account.syncPara')}</Text>
+            <TextField
+              value={syncPass}
+              onChangeText={setSyncPass}
+              placeholder={t('account.syncPass')}
+              autoCapitalize="none"
+              secureTextEntry
+            />
+            <View style={s.row}>
+              <Button
+                label={app.syncing ? t('account.working') : t('account.syncNow')}
+                onPress={() => void app.syncNow(syncPass).then((r) => {
+                  if (r.ok) app.showToast(t('account.syncDone'));
+                })}
+                disabled={app.syncing}
+              />
+            </View>
+            {app.syncError ? <Notice message={app.syncError} /> : null}
+          </>
+        ) : (
+          <Text style={[s.para, { color: p.text2 }]}>{t('account.syncNoServer')}</Text>
+        )}
       </Card>
 
       <SectionHead title={t('account.startOver')} />

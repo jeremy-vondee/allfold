@@ -18,3 +18,12 @@ compatibility_date = "2026-11-01"
 
 [observability]
 enabled = true
+
+# The sync vault and its revisions. Create the namespace once with
+#   npx wrangler kv namespace create ALLFOLD_KV
+# and paste the id it prints below. Without the binding, the /vault and /blobs
+# routes answer 503 — a deployment that forgot it fails loudly rather than
+# accepting a ledger it cannot store.
+[[kv_namespaces]]
+binding = "ALLFOLD_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"

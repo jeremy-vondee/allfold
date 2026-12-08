@@ -77,6 +77,7 @@ const SETTING_KEYS: Record<keyof Settings, string> = {
 import { readBool, readChoice, readJson, readNumber, writeJson, type KeyValueStore } from '../logic/storage';
 import {
   clearData, loadData, saveData, applySave, startEmpty as startEmptyOp, withContext, type LoadedData,
+  fromStored, parseStored, toStored,
 } from '../logic/store';
 import {
   addAccount as addAccountOp, addAccountWithWallet as addAccountWithWalletOp,
@@ -126,6 +127,15 @@ import { landingFor, type SetupChoice } from '../logic/firstRun';
 import { buildBackup, buildEncryptedBackup, inspectBackup, readBackup, readEncryptedBackup } from '../logic/backup';
 import { downloadBackup, latestBackup, uploadBackup } from '../logic/driveBackup';
 import { backupDue, parseBackupFrequency, type BackupFrequency } from '../logic/autoBackup';
+import { appendBlob, readBlobs, readVault, syncConfigured, writeVault } from '../logic/syncClient';
+import { runSync } from '../logic/syncRun';
+import { markDirty, parseSyncState, type SyncState } from '../logic/sync';
+import {
+  createVault as makeSyncVault,
+  openBlob,
+  sealBlob,
+  unlockVault as openSyncVault,
+} from '../logic/vault';
 import { freshAccessToken, readTokens, signIn as signInWithGoogle, signOut as forgetTokens } from '../ui/auth';
 import type { WalletTemplate } from '../data/walletTemplates';
 
@@ -165,6 +175,8 @@ const K = {
   backedUpAt: 'allfold.backedUpAt',
   backupFrequency: 'allfold.backupFrequency',
   backupPassphrase: 'allfold.backupPassphrase',
+  syncState: 'allfold.syncState',
+  syncPassphrase: 'allfold.syncPassphrase',
   notifyBudget: 'allfold.notifyBudget',
   notifyPlanned: 'allfold.notifyPlanned',
   notifyGoals: 'allfold.notifyGoals',
@@ -507,6 +519,17 @@ interface AppState {
       by the backup screen to say whether automatic copies are encrypted. */
   backupPassphrase: string;
   restoreFromDrive: (passphrase: string) => Promise<OpResult>;
+  /** End-to-end encrypted sync between the user's devices, through the sync
+      server. `enabled` is the user's choice; a corrupt state falls back to off,
+      because enabling sync by accident is the one failure that leaks data. */
+  syncState: SyncState;
+  setSyncEnabled: (on: boolean) => void;
+  /** Whether this build has a sync server to talk to at all. */
+  syncAvailable: boolean;
+  /** One sync: pull what is newer, then push what is unsent. */
+  syncNow: (passphrase: string) => Promise<OpResult>;
+  syncing: boolean;
+  syncError: string;
 
   /** Blurs every figure on screen, for when someone is looking over your shoulder. */
   hidden: boolean;
@@ -644,6 +667,15 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
      sealed by the device key — rather than in the clear: a passphrase that
      protects the cloud copy must not be the one thing stored unprotected. */
   const [backupPassphrase, setBackupPassphrase] = useState(() => kv.get(K.backupPassphrase) ?? '');
+  const [syncState, setSyncState] = useState<SyncState>(() =>
+    parseSyncState(readJson<unknown>(kv, K.syncState, null)),
+  );
+  /* The sync passphrase, kept the same way and for the same reason as the backup
+     one: an automatic sync on open cannot ask, and the store it sits in is sealed
+     by the device key. */
+  const [syncPassphrase, setSyncPassphrase] = useState(() => kv.get(K.syncPassphrase) ?? '');
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState('');
 
   const [settings, setSettings] = useState<Settings>(() => {
     // The old key held the old default (1 minute), which was never a choice the
@@ -1289,6 +1321,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     const result = applySave(kv, loaded, op);
     if (result.ok) {
       setLoaded(result.data);
+      // A local change is unsent work the moment it lands. Recorded here rather
+      // than in each mutation, so no screen can save without marking it.
+      if (syncState.enabled && !syncState.dirty) {
+        const next = markDirty(syncState);
+        setSyncState(next);
+        writeJson(kv, K.syncState, next);
+      }
       // The seed is no longer what is on screen the moment the user changes
       // anything, so stop calling it untouched data.
       setSeeded(false);
@@ -1459,6 +1498,73 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     setBackupFrequency: (frequency) => {
       setBackupFrequencyState(frequency);
       kv.set(K.backupFrequency, frequency);
+    },
+    syncState,
+    syncAvailable: syncConfigured(),
+    syncing,
+    syncError,
+    setSyncEnabled: (on) => {
+      const next: SyncState = { ...syncState, enabled: on };
+      setSyncState(next);
+      writeJson(kv, K.syncState, next);
+    },
+    syncNow: async (passphrase) => {
+      if (!syncConfigured()) return { ok: false, error: 'Sync is not set up in this build.' };
+      const token = await freshAccessToken();
+      if (!token) return { ok: false, error: 'Sign in with Google first.' };
+      const phrase = passphrase || syncPassphrase;
+      setSyncing(true);
+      setSyncError('');
+      try {
+        const call = { token };
+        const plaintext = new TextEncoder().encode(JSON.stringify(toStored(loaded)));
+        const out = await runSync(
+          {
+            readVault: () => readVault(call),
+            writeVault: (v) => writeVault(call, v),
+            readBlobs: (since) => readBlobs(call, since),
+            appendBlob: (b) => appendBlob(call, b),
+            createVault: (p) => makeSyncVault(p),
+            unlockVault: openSyncVault,
+            sealBlob,
+            openBlob,
+          },
+          { state: syncState, plaintext, dirty: syncState.dirty },
+          { passphrase: phrase || undefined },
+        );
+        if (out.type === 'needs-passphrase') {
+          return { ok: false, error: 'Enter your sync passphrase to open this account.' };
+        }
+        if (out.type === 'error') {
+          setSyncError(out.error);
+          return { ok: false, error: out.error };
+        }
+        if (phrase) {
+          kv.set(K.syncPassphrase, phrase);
+          setSyncPassphrase(phrase);
+        }
+        setSyncState(out.state);
+        writeJson(kv, K.syncState, out.state);
+        if (out.type === 'pulled') {
+          const parsed = parseStored(JSON.parse(new TextDecoder().decode(out.data)));
+          if (!parsed) {
+            setSyncError('The synced copy could not be read.');
+            return { ok: false, error: 'The synced copy could not be read.' };
+          }
+          const data = fromStored(parsed);
+          saveData(kv, data);
+          setLoaded(data);
+          setSeeded(false);
+          if (out.superseded) showToast('This device had unsent changes. The newer copy from your other device replaced them.');
+        }
+        return { ok: true };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Sync did not complete.';
+        setSyncError(message);
+        return { ok: false, error: message };
+      } finally {
+        setSyncing(false);
+      }
     },
     backUpNow: async (passphrase) => {
       const token = await freshAccessToken();
@@ -1794,6 +1900,19 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       autoBusy.current = false;
     });
   }, [value.signedIn, backedUpAt, backupFrequency, backupPassphrase]);
+
+  /* Sync on open, once: "pull on open" is half of the auto-sync promise, and
+     opening the app is the only moment a PWA can be sure it is being looked at.
+     A single run per mount keeps a failing server from retrying in a loop; the
+     user can ask again from Settings. */
+  const syncRef = useRef(value.syncNow);
+  syncRef.current = value.syncNow;
+  const syncedOnOpen = useRef(false);
+  useEffect(() => {
+    if (!value.syncState.enabled || !value.syncAvailable || syncedOnOpen.current) return;
+    syncedOnOpen.current = true;
+    void syncRef.current('');
+  }, [value.syncState.enabled, value.syncAvailable]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -24,6 +24,7 @@ import {
   REFERENCE_ENDPOINT, USER_AGENT, YAHOO_BATCH, YAHOO_SPARK,
   chunk, mapLimit, mergeIntraday, parseReferenceFeed, parseSparkBatch,
 } from './merge.js';
+import { handleSync } from './vault.js';
 
 /** Every currency the app offers. The reference feed is asked for exactly this
     set, so the proxy never returns a currency the picker cannot show. Kept in
@@ -154,12 +155,19 @@ async function buildRates() {
 }
 
 export default {
-  async fetch(request, _env, ctx) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS });
     }
+
+    // Sync is its own surface — it takes PUT and POST, and it carries a user's
+    // ciphertext — so it is answered before the read-only FX routes and never
+    // falls through into them.
+    const sync = await handleSync(request, env, url);
+    if (sync) return sync;
+
     if (request.method !== 'GET') {
       return json({ error: 'Method not allowed' }, 405);
     }
