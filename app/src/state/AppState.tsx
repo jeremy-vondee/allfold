@@ -85,6 +85,7 @@ import {
   addCategory as addCategoryOp, addHolding as addHoldingOp,
   addTransaction as addTransactionOp, addTransfer as addTransferOp, addWallet as addWalletOp,
   addGoal as addGoalOp, addGoalContribution as addGoalContributionOp,
+  shareGoal as shareGoalOp,
   deleteGoal as deleteGoalOp, deleteGoalContribution as deleteGoalContributionOp,
   pauseGoal as pauseGoalOp, resumeGoal as resumeGoalOp,
   leaveGoal as leaveGoalOp, pauseMySide as pauseMySideOp, rejoinGoal as rejoinGoalOp,
@@ -429,6 +430,9 @@ interface AppState {
   deleteGoal: (id: string) => Result;
   /** Add a top-up to a goal — the only thing that moves a goal's saved total. */
   addGoalContribution: (input: GoalContributionInput) => Result;
+  /** Turn a personal goal into a shared one: the same goal, with people on it. */
+  shareGoal: (id: string) => Result;
+
   deleteGoalContribution: (id: string) => Result;
   /** Step away from a goal, or start chasing it again. A paused goal keeps its
       target, its date and its top-ups; it simply stops asking for a monthly
@@ -1725,6 +1729,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     editGoal: (id, patch) => apply((d) => editGoalOp(d, id, patch)),
     deleteGoal: (id) => apply((d) => deleteGoalOp(d, id)),
     addGoalContribution: (input) => apply((d) => addGoalContributionOp(d, input)),
+    shareGoal: (id) => apply((d) => shareGoalOp(d, id)),
     deleteGoalContribution: (id) => apply((d) => deleteGoalContributionOp(d, id)),
     pauseGoal: (id) => apply((d) => pauseGoalOp(d, id, ymd(data.today))),
     resumeGoal: (id) => apply((d) => resumeGoalOp(d, id, ymd(data.today))),

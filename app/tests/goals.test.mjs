@@ -430,3 +430,74 @@ test('a goal pause survives a save and a load, and an unpaused goal writes no ke
   assert.equal('pauses' in plain.goals[0], false);
   assert.equal('pausedAt' in plain.goals[0], false);
 });
+
+/* ---------------- sharing a goal, and the people on it ---------------- */
+
+import { shareGoal } from '../src/logic/mutate.ts';
+import { goalSlices } from '../src/logic/sharedGoal.ts';
+
+/** A shared goal with people on it, built the way the editor builds one: the
+    goal's own fields plus a `shared` block. */
+const withPeople = (...people) => ({
+  ...goal({ shared: { people: people.map((p, i) => ({ id: `gp${i + 1}`, ...p })) } }),
+});
+
+const sharedData = (...people) => data({ goals: [withPeople(...people)] });
+
+test('sharing a goal keeps its target and its money', () => {
+  const d = ok(shareGoal(data({ goals: [goal()] }), 'g1')).data;
+  const g = d.goals[0];
+  assert.equal(g.target, 6000);
+  assert.deepEqual(g.shared, { people: [] });
+  assert.equal(g.pausedAt, undefined);
+});
+
+test('a goal cannot be shared twice', () => {
+  const d = ok(shareGoal(data({ goals: [goal()] }), 'g1')).data;
+  const again = shareGoal(d, 'g1');
+  assert.equal(again.ok, false);
+  assert.match(again.error, /already shared/);
+});
+
+test('sharing an unknown goal is refused by name', () => {
+  const out = shareGoal(data(), 'nope');
+  assert.equal(out.ok, false);
+  assert.match(out.error, /no longer exists/);
+});
+
+test('a top-up can be attributed to a person on the goal, and to nobody else', () => {
+  const d = sharedData({ name: 'Ada' });
+  const id = d.goals[0].shared.people[0].id;
+
+  const mine = ok(addGoalContribution(d, { goalId: 'g1', amount: 100, date: '2026-11-01' })).data;
+  assert.equal(mine.goalContributions[0].by, undefined);
+
+  const hers = ok(addGoalContribution(mine, { goalId: 'g1', amount: 250, date: '2026-11-02', by: id })).data;
+  assert.equal(hers.goalContributions[1].by, id);
+
+  const stranger = addGoalContribution(hers, { goalId: 'g1', amount: 50, date: '2026-11-03', by: 'gp_nope' });
+  assert.equal(stranger.ok, false);
+  assert.match(stranger.error, /not on this goal/);
+});
+
+test('a personal goal refuses a top-up attributed to anybody', () => {
+  const out = addGoalContribution(data({ goals: [goal()] }), {
+    goalId: 'g1', amount: 50, date: '2026-11-03', by: 'gp1',
+  });
+  assert.equal(out.ok, false);
+  assert.match(out.error, /not on this goal/);
+});
+
+test('the split counts each person\'s own money, and your own with no by', () => {
+  const d0 = sharedData({ name: 'Ada' });
+  const id = d0.goals[0].shared.people[0].id;
+  const d1 = ok(addGoalContribution(d0, { goalId: 'g1', amount: 100, date: '2026-11-01' })).data;
+  const d2 = ok(addGoalContribution(d1, { goalId: 'g1', amount: 300, date: '2026-11-02', by: id })).data;
+
+  const slices = goalSlices(d2.goals[0], d2.goalContributions);
+  const mine = slices.find((s) => s.isYou);
+  const hers = slices.find((s) => !s.isYou);
+  assert.equal(mine.amount, 100);
+  assert.equal(hers.amount, 300);
+  assert.equal(hers.share, 0.75);
+});

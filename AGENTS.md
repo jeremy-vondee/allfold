@@ -3891,6 +3891,51 @@ because a line is important — the weight is a hierarchy, not an emphasis knob.
 field whose label is its own line of text rather than a `Field` — without it a
 screen reader reads the placeholder, which is an example value and not a name.
 
+### Sync — the client and the server are built; a deployment is not
+
+- **The seam is three files, and the split matters.** `logic/sync.ts` is the
+  protocol (pure), `logic/syncClient.ts` is the four HTTP operations with `fetch`
+  injected, `logic/syncRun.ts` is the sequence (found or unlock the vault, pull,
+  then push). AppState supplies the ports. Do not put protocol rules in the
+  client or HTTP in the protocol: the sequence is the only part that needs a
+  fake, and it has one.
+- **A pull is applied before a push, always.** `runSync` pushes last, so a device
+  that pulls a newer copy never writes its stale one over it.
+- **A revision that will not decrypt stops the run** rather than half-applying,
+  and **a superseded local change is reported** — under Option A the server wins,
+  so the user is told their unsent edit was replaced.
+- **A corrupt sync state falls back to OFF.** Enabling sync by accident is the one
+  failure that leaks data, so `parseSyncState` reads anything unreadable as off.
+- **The sync passphrase is remembered, sealed, like the backup one.** A pull on
+  open cannot ask for it. It is the same trade-off already made for the auto
+  backup, and it is stated on the screen rather than implied away.
+- **The server is zero-knowledge by construction.** It stores a `VaultRecord` and
+  `EncryptedBlob`s and can open neither; identity is the Google `sub` from the
+  caller's own token. `worker/src/vault.js` answers 503 without its KV binding,
+  so a deployment that forgot one fails loudly instead of accepting a ledger.
+- **A build with no `EXPO_PUBLIC_SYNC_URL` says so** ("This build has no sync
+  server set up, so sync is off") rather than showing a switch that cannot work.
+  The variable is inlined at build time, so the OTA that ships sync must be built
+  with it. `docs/SYNC.md` has the three deployment steps.
+
+### Shared goals — sharing, and who the money is
+
+- **`shareGoal` is the only way a personal goal becomes shared**, and it keeps the
+  target, the currency and every top-up: sharing must not move a finish line the
+  owner already set. People are then added through the goal **editor**, which
+  already writes `shared.people` — the goal screen's People card has no second
+  form, its "Add person" opens that editor. Do not fork a second people form.
+- **A top-up carries `by`** (`GoalContribution.by`), validated to a person on the
+  goal. An unattributed top-up is yours, which is what every contribution written
+  before sharing was. A `by` that is not on the goal is refused, not stored: the
+  slice would vanish from the split while still counting in the total.
+- **Nobody can pause anybody else.** `pauseMySide`/`resumeMySide` write
+  `shared.mePausedAt` and nothing writes a person's `pausedAt` — a pause is that
+  person's to make on their own device. Do not add a mutation "for convenience"
+  that moves another person's flag.
+- **What is still missing is the invite link** (join by code, which needs the
+  deployed worker), and the other person's live data — which is the sync above.
+
 ### Known gaps
 
 - **Notifications show in the app, and reach the system, on both platforms.**

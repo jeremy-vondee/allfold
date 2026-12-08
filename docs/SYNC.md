@@ -296,3 +296,41 @@ Phase 9 is not complete. Still missing, and none of it is small:
   limit on what a *server* may demand, not a statement of what the app uses. It
   has to stay above the strongest setting the app might adopt (`STRONG_PARAMS`,
   46 MiB), or a legitimate vault becomes unopenable.
+
+## What is built, and what a deployment still needs
+
+The protocol (`logic/sync.ts`), the client (`logic/syncClient.ts`), the sequence
+(`logic/syncRun.ts`) and the server routes (`worker/src/vault.js`) are built and
+tested. What is left is a deployment, because the app cannot invent a server:
+
+1. **Create the KV namespace** and put its id in `worker/wrangler.toml`:
+
+       cd worker && npx wrangler kv namespace create ALLFOLD_KV
+
+   Without the binding the `/vault` and `/blobs` routes answer `503` rather than
+   accepting a ledger they cannot store.
+2. **Deploy the worker**: `npx wrangler deploy`. It serves FX at `/latest` and
+   sync at `/vault` and `/blobs` from the same origin.
+3. **Point the app at it**: set `EXPO_PUBLIC_SYNC_URL` to the deployed origin
+   before `expo export` / `eas update`. It is inlined at build time, so the OTA
+   that ships sync must be built with it.
+
+Until step 3, Settings says "This build has no sync server set up, so sync is
+off." That is deliberate: a switch that cannot work is worse than an honest line.
+
+### Rules the implementation keeps
+
+- **The server never sees a passphrase, a data key or a plaintext ledger.** It
+  holds a `VaultRecord` and a list of `EncryptedBlob`s. Identity is the Google
+  `sub` from the caller's own token, so a user's vault follows the account and
+  not the email.
+- **Nothing is written to the server before a pull has been applied**
+  (`runSync` pushes last).
+- **A revision that will not decrypt stops the run.** It never half-applies.
+- **A superseded local change is reported**, not silently replaced: under Option
+  A the server wins, so the user is told.
+- **A corrupt sync state falls back to OFF.** Enabling sync by accident is the
+  one failure that leaks data.
+- **The sync passphrase is remembered the same way the backup one is** — sealed
+  in the device store — because a pull on open cannot ask. Clearing the
+  passphrase is what stops it.

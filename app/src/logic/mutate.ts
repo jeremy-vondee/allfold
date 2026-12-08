@@ -2064,6 +2064,23 @@ export function resumeGoal(d: LoadedData, id: string, day: string): Result {
    feature. Their side is written by sync, not by you: no mutation here can move
    another person's flag, so "she paused" is never something you can do to her. */
 
+/** Make a personal goal shared. A shared goal is the same goal with people on
+    it: the target, the currency and every top-up so far stay exactly where they
+    are, because sharing must not move a finish line the owner already set.
+
+    Refused on a goal that is already shared (there is nothing to do) and on one
+    that is already reached — a goal nobody can add to is not one to invite
+    somebody into. */
+export function shareGoal(d: LoadedData, id: string): Result {
+  const g = (d.goals ?? []).find((x) => x.id === id);
+  if (!g) return fail('That goal no longer exists.');
+  if (g.shared) return fail('That goal is already shared.');
+  return done({
+    ...d,
+    goals: (d.goals ?? []).map((x) => (x.id === id ? { ...x, shared: { people: [] } } : x)),
+  });
+}
+
 /** Pause *your* side of a shared goal from `day`. */
 export function pauseMySide(d: LoadedData, id: string, day: string): Result {
   const g = (d.goals ?? []).find((x) => x.id === id);
@@ -2530,6 +2547,8 @@ export interface GoalContributionInput {
   goalId: string;
   amount: number;
   date: string;
+  /** Whose money it is: a person on a shared goal, absent for your own. */
+  by?: string;
 }
 
 /** Add a top-up to a goal. The amount must be positive: a contribution is money
@@ -2537,17 +2556,24 @@ export interface GoalContributionInput {
     offer — a negative amount here would quietly reduce a goal with no record
     that it was a withdrawal. */
 export function addGoalContribution(d: LoadedData, input: GoalContributionInput): Result {
-  if (!d.goals.some((g) => g.id === input.goalId)) return fail('That goal no longer exists.');
+  const goal = d.goals.find((g) => g.id === input.goalId);
+  if (!goal) return fail('That goal no longer exists.');
   if (!isNum(input.amount) || input.amount <= 0) {
     return fail('Enter an amount greater than zero.');
   }
   if (!isText(input.date)) return fail('Pick a date for this top-up.');
+  // A `by` that is not on the goal would attribute money to nobody, and the
+  // slice would vanish from the split while still counting in the total.
+  if (input.by !== undefined && !goal.shared?.people.some((p) => p.id === input.by)) {
+    return fail('That person is not on this goal.');
+  }
   const contribution: GoalContribution = {
     id: newId('gc'),
     goalId: input.goalId,
     amount: input.amount,
     date: input.date.trim(),
   };
+  if (input.by) contribution.by = input.by;
   return done({ ...d, goalContributions: [...d.goalContributions, contribution] });
 }
 

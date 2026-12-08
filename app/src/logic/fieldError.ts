@@ -58,7 +58,7 @@ const RULES: readonly [FieldKey, RegExp][] = [
   ['principal', /\bprincipal\b/i],
   ['face', /\bface value\b/i],
   ['rate', /\brate\b/i],
-  ['name', /^Give (the|a) .* a name/i],
+  ['name', /^Give (the|a) .* a name|^Enter a name/i],
   ['name', /already exists/i],
   ['date', /^Pick (a|the) date|^That day is in the future/i],
   ['currency', /currency/i],

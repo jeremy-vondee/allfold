@@ -70,6 +70,7 @@ export function GoalScreen({ id }: { id: string }) {
   const t = useT();
   const app = useApp();
   const { palette: p } = useTheme();
+  const nav = useNav();
   const { data } = app;
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -198,6 +199,59 @@ export function GoalScreen({ id }: { id: string }) {
         </Text>
       </Card>
       ) : null}
+
+      {shared ? (
+        <>
+          <SectionHead
+            title={t('gl.people')}
+            action={t('gl.addPerson')}
+            onAction={() => nav.push({ name: 'editGoal', id: goal.id })}
+          />
+          <Card>
+            {peopleOf(goal).length === 0 ? (
+              <Text style={{ color: p.text2, fontSize: type.label }}>
+                {t('gl.peopleEmpty')}
+              </Text>
+            ) : (
+              peopleOf(goal).map((person, i, all) => (
+                <Row
+                  key={person.id}
+                  last={i === all.length - 1}
+                  avatar={person.name.slice(0, 1).toUpperCase()}
+                  title={person.name}
+                  subtitle={
+                    person.leftAt
+                      ? `Left · their money stays counted`
+                      : person.pausedAt
+                        ? `Paused · their money stays counted`
+                        : person.monthly
+                          ? `${fmt(person.monthly, goal.currency)} a month`
+                          : 'No monthly amount set'
+                  }
+                  amount={
+                    <Figure
+                      text={figure(
+                        goalSlices(goal, contributions).find((x) => x.id === person.id)?.amount ?? 0,
+                        goal.currency,
+                        ROW_ROOM,
+                      )}
+                      style={{ fontFamily: font.bold, fontSize: type.body, color: p.text }}
+                    />
+                  }
+                />
+              ))
+            )}
+          </Card>
+        </>
+      ) : (
+        <Card>
+          <Text style={[s.shareTitle, { color: p.text }]}>{t('gl.shareGoal')}</Text>
+          <Text style={{ color: p.text2, fontSize: type.label, marginTop: 4, marginBottom: 12 }}>
+            {t('gl.shareSub')}
+          </Text>
+          <Button label={t('gl.shareGoal')} variant="ghost" onPress={() => app.shareGoal(goal.id)} />
+        </Card>
+      )}
 
       <SectionHead title={t('gl.topUps')} action={t('gl.add')} onAction={() => setAdding(true)} />
       <Card>
