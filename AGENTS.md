@@ -4018,6 +4018,21 @@ screen reader reads the placeholder, which is an example value and not a name.
 - **The sync passphrase is remembered, sealed, like the backup one.** A pull on
   open cannot ask for it. It is the same trade-off already made for the auto
   backup, and it is stated on the screen rather than implied away.
+- **Sync needs its own passphrase, and the device key cannot stand in for it.**
+  The ledger's key is in this phone's keystore and never leaves it, so a second
+  device could not open the ciphertext with it — and the server is not allowed to
+  hold it, because the vault is zero-knowledge. The passphrase is what unwraps
+  the vault key once per device, which is why the row asks for one even though
+  the ledger is already encrypted at rest. A Drive backup is a different thing:
+  it is sealed only if the user set a backup passphrase, and it is restored by
+  hand rather than merged.
+- **Sync has no button.** It is automatic, so the two moments it can start are
+  enabling it and submitting the passphrase — `onSubmit` on the field (the
+  keyboard's own done key) runs it, and the switch runs it when it turns on. The
+  manual "Sync now" button was removed at the owner's request. A sync that
+  cannot run says why in the same block (`syncError`): it used to return
+  "Enter your sync passphrase" and set nothing, so a first run with automatic on
+  looked like a switch that did nothing.
 - **The server is zero-knowledge by construction.** It stores a `VaultRecord` and
   `EncryptedBlob`s and can open neither; identity is the Google `sub` from the
   caller's own token. `worker/src/vault.js` answers 503 without its KV binding,

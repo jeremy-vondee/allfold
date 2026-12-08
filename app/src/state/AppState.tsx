@@ -1524,9 +1524,15 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       writeJson(kv, K.syncState, next);
     },
     syncNow: async (passphrase) => {
-      if (!syncConfigured()) return { ok: false, error: 'Sync is not set up in this build.' };
+      if (!syncConfigured()) {
+        setSyncError('Sync is not set up in this build.');
+        return { ok: false, error: 'Sync is not set up in this build.' };
+      }
       const token = await freshAccessToken();
-      if (!token) return { ok: false, error: 'Sign in with Google first.' };
+      if (!token) {
+        setSyncError('Sign in with Google first.');
+        return { ok: false, error: 'Sign in with Google first.' };
+      }
       const phrase = passphrase || syncPassphrase;
       setSyncing(true);
       setSyncError('');
@@ -1548,6 +1554,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
           { passphrase: phrase || undefined },
         );
         if (out.type === 'needs-passphrase') {
+          setSyncError('Enter your sync passphrase to open this account.');
           return { ok: false, error: 'Enter your sync passphrase to open this account.' };
         }
         if (out.type === 'error') {

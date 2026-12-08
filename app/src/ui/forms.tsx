@@ -520,6 +520,7 @@ export function TextField({
   invalid,
   money,
   accessibilityLabel,
+  onSubmit,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -545,6 +546,9 @@ export function TextField({
       text rather than by a `Field` — without it a screen reader reads only the
       placeholder, which is an example value, not a name. */
   accessibilityLabel?: string;
+  /** Run when the keyboard's own action key is pressed — the way a field with
+      nothing under it says "done" without a button. */
+  onSubmit?: () => void;
 }) {
   const { palette: p } = useTheme();
   // Only 'words' (the default for a text field) is title-cased here. The old
@@ -585,6 +589,8 @@ export function TextField({
       autoFocus={autoFocus}
       multiline={multiline}
       numberOfLines={multiline ? 3 : undefined}
+      returnKeyType={onSubmit ? 'done' : undefined}
+      onSubmitEditing={onSubmit}
       accessibilityLabel={accessibilityLabel}
       style={[
         s.input,

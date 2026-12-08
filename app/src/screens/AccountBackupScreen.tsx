@@ -51,6 +51,12 @@ export function AccountBackupScreen() {
     else setMessage({ text: result.error ?? t('bk.notWorked') });
   };
 
+  /* Sync has no button: it is automatic, so enabling it and submitting the
+     passphrase are the two moments it can start. */
+  const runSync = () => void app.syncNow(syncPass).then((r) => {
+    if (r.ok) app.showToast(t('account.syncDone'));
+  });
+
   const backedUp = app.backedUpAt
     ? new Date(app.backedUpAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
     : t('account.never');
@@ -163,7 +169,10 @@ export function AccountBackupScreen() {
                 { value: 'on', label: t('account.syncAuto') },
               ]}
               value={app.syncState.enabled ? 'on' : 'off'}
-              onChange={(v) => app.setSyncEnabled(v === 'on')}
+              onChange={(v) => {
+                app.setSyncEnabled(v === 'on');
+                if (v === 'on') runSync();
+              }}
             />
             <Text style={[s.para, { color: p.text2, marginTop: 10 }]}>{t('account.syncPara')}</Text>
             <TextField
@@ -172,16 +181,8 @@ export function AccountBackupScreen() {
               placeholder={t('account.syncPass')}
               autoCapitalize="none"
               secureTextEntry
+              onSubmit={runSync}
             />
-            <View style={s.row}>
-              <Button
-                label={app.syncing ? t('account.working') : t('account.syncNow')}
-                onPress={() => void app.syncNow(syncPass).then((r) => {
-                  if (r.ok) app.showToast(t('account.syncDone'));
-                })}
-                disabled={app.syncing}
-              />
-            </View>
             {app.syncError ? <Notice message={app.syncError} /> : null}
           </>
         ) : (
