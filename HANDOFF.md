@@ -15,7 +15,7 @@ and what to do next**. Read this first, then `AGENTS.md`.
 | Tests | **1521 pass, 0 fail** (`cd app && npm test`); worker suite **21 pass** (`cd worker && node --test test/*.test.mjs`) |
 | Types | clean, including `--noUnusedLocals --noUnusedParameters` |
 | Workers | `allfold-yahoo-quotes` and `allfold-fx-proxy`, both **deployed** |
-| Phone | OTA update group `8aa48808-0295-4bc2-b76d-14ebf3133c6a`, channel `preview`, runtime `0.2.2`, commit `e4df2d3` — sync automatic, no Sync-now button |
+| Phone | OTA update group `2f36757d-982d-4aa6-83b5-4dede8509bce`, channel `preview`, runtime `0.2.2`, commit `843e741` — sync automatic, backup encryption a switch |
 | Preview | app on **12000** |
 
 Both Cloudflare Workers are live, so two long-standing blockers are gone:
