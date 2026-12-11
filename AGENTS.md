@@ -4052,6 +4052,14 @@ screen reader reads the placeholder, which is an example value and not a name.
   the ledger is already encrypted at rest. A Drive backup is a different thing:
   it is sealed only if the user set a backup passphrase, and it is restored by
   hand rather than merged.
+- **An expired Google grant is a toast, and it signs you out.** A 401 from Drive
+  throws one named message (`EXPIRED_SIGN_IN` in `logic/driveBackup.ts`) instead
+  of an inline `Notice`, because the fix is a different action, not a correction
+  to a field. The store compares that same constant and clears the stored tokens
+  as it returns the error: keeping them left the card reading "Signed in" while
+  the toast said "sign in again", with no Sign in button to act on. Verified
+  against a real 401 with a fake token — the toast appears, the card flips to
+  "Sign in with Google".
 - **Sync has no button.** It is automatic, so the two moments it can start are
   enabling it and submitting the passphrase — `onSubmit` on the field (the
   keyboard's own done key) runs it, and the switch runs it when it turns on. The

@@ -18,6 +18,10 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
 export const DRIVE_FILENAME = 'allfold-backup.json';
 
+/** The one wording for a grant that has gone. It is compared, not just shown:
+    the store signs the user out on it, and the screen raises it as a toast. */
+export const EXPIRED_SIGN_IN = 'Your Google sign-in has expired. Sign in again.';
+
 export interface DriveFile {
   id: string;
   savedAt: string;
@@ -31,7 +35,7 @@ async function check(res: Response): Promise<Response> {
   if (res.ok) return res;
   // 401 is the one worth naming: the token expired or the grant was revoked, and
   // "sign in again" is the only fix the user can apply.
-  if (res.status === 401) throw new Error('Your Google sign-in has expired. Sign in again.');
+  if (res.status === 401) throw new Error(EXPIRED_SIGN_IN);
   throw new Error(`Google Drive refused the backup (HTTP ${res.status}).`);
 }
 

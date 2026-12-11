@@ -131,7 +131,7 @@ import {
 } from '../logic/mutate';
 import { landingFor, type SetupChoice } from '../logic/firstRun';
 import { buildBackup, buildEncryptedBackup, inspectBackup, readBackup, readEncryptedBackup } from '../logic/backup';
-import { downloadBackup, latestBackup, uploadBackup } from '../logic/driveBackup';
+import { EXPIRED_SIGN_IN, downloadBackup, latestBackup, uploadBackup } from '../logic/driveBackup';
 import { backupDue, parseBackupFrequency, type BackupFrequency } from '../logic/autoBackup';
 import { appendBlob, readBlobs, readVault, syncConfigured, writeVault } from '../logic/syncClient';
 import { runSync } from '../logic/syncRun';
@@ -1617,6 +1617,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         setBackupPassphrase(passphrase);
         return { ok: true };
       } catch (err) {
+        if (err instanceof Error && err.message === EXPIRED_SIGN_IN) {
+          // The toast tells the user to sign in again, so the card has to offer
+          // it: keeping the tokens would leave "signed in" on screen and no way
+          // to act on the message.
+          void forgetTokens();
+          setAccountEmail('');
+        }
         return { ok: false, error: err instanceof Error ? err.message : 'The backup did not upload.' };
       }
     },

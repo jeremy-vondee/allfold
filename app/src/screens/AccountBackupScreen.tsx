@@ -18,6 +18,7 @@ import { Text } from '../ui/Text';
 import { DangerRow, ReadOnlyRow, SettingsPage, ToggleRow } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
+import { EXPIRED_SIGN_IN } from '../logic/driveBackup';
 import { MIN_PASSPHRASE_LENGTH } from '../logic/vault';
 import { useT } from '../ui/useT';
 import { font, type } from '../ui/theme';
@@ -53,6 +54,7 @@ export function AccountBackupScreen() {
     const result = await op();
     setBusy(false);
     if (result.ok) app.showToast(done);
+    else if (result.error === EXPIRED_SIGN_IN) app.showToast(EXPIRED_SIGN_IN);
     else setMessage({ text: result.error ?? t('bk.notWorked') });
   };
 
