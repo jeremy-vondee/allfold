@@ -146,8 +146,8 @@ export function AccountBackupScreen() {
               period: a backup with no interval is either never or every save. */}
           <View style={[s.auto, { borderTopColor: p.border }]}>
             <Text style={[s.autoTitle, { color: p.text }]}>{t('account.autoBackup')}</Text>
-            <Text style={[s.autoSub, { color: p.text2 }]}>{t('account.autoBackupSub')}</Text>
             <Choice<BackupFrequency>
+              dense
               options={BACKUP_FREQUENCIES.map((f) => ({
                 value: f,
                 label: t(FREQ_LABEL[f]),
@@ -163,12 +163,10 @@ export function AccountBackupScreen() {
       <Card>
         <ReadOnlyRow
           title={t('account.import')}
-          sub={t('account.importSub')}
           onPress={() => nav.push({ name: 'import', id: '' })}
         />
         <ReadOnlyRow
           title={t('account.export')}
-          sub={t('account.exportSub')}
           onPress={() => nav.push({ name: 'backup', id: '' })}
         />
         <ReadOnlyRow
@@ -180,6 +178,7 @@ export function AccountBackupScreen() {
         {app.syncAvailable ? (
           <>
             <Choice<'off' | 'on'>
+              dense
               options={[
                 { value: 'off', label: t('account.freqNever') },
                 { value: 'on', label: t('account.syncAuto') },
@@ -210,14 +209,12 @@ export function AccountBackupScreen() {
       <Card>
         <DangerRow
           title={t('account.clear')}
-          sub={t('account.clearSub')}
           confirmLabel={t('account.clearConfirm')}
           done={t('account.cleared')}
           onConfirm={app.startEmpty}
         />
         <DangerRow
           title={t('account.reset')}
-          sub={t('account.resetSub')}
           confirmLabel={t('account.resetConfirm')}
           done={t('account.restored')}
           onConfirm={app.resetData}
@@ -230,7 +227,6 @@ export function AccountBackupScreen() {
 const s = StyleSheet.create({
   auto: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 18, paddingTop: 16 },
   autoTitle: { fontSize: type.body, fontFamily: font.bold },
-  autoSub: { fontSize: type.label, marginTop: 4, marginBottom: 12 },
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   row: { marginTop: 8 },
 });

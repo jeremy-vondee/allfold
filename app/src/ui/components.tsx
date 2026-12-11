@@ -286,6 +286,7 @@ export function Chip({
   on,
   onPress,
   compact,
+  dense,
 }: {
   label: string;
   /** A tighter chip, for a row of short range labels that must not compete with
@@ -297,6 +298,9 @@ export function Chip({
   labelNode?: React.ReactNode;
   on?: boolean;
   onPress?: () => void;
+  /** A shorter pill, for a settings page where the choice sits between rows
+      rather than leading a form. Only the vertical padding drops. */
+  dense?: boolean;
 }) {
   const { palette: p } = useTheme();
   return (
@@ -307,6 +311,7 @@ export function Chip({
       style={[
         s.chip,
         compact ? s.chipCompact : null,
+        dense ? s.chipDense : null,
         { backgroundColor: on ? p.accent : p.surface2, borderColor: on ? p.accent : p.border },
       ]}
     >
@@ -700,6 +705,8 @@ const s = StyleSheet.create({
   // No outline: a short range label reads as a segment of one control, and a
   // ring around five of them turned the row into five buttons.
   chipCompact: { paddingHorizontal: 9, paddingVertical: 12, marginVertical: -7, borderWidth: 0 },
+  // 48px tall becomes 40: four pixels off each end, which is the whole ask.
+  chipDense: { paddingVertical: 10 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
     paddingHorizontal: 7,

@@ -608,11 +608,13 @@ export function Choice<T extends string>({
   value,
   onChange,
   compact,
+  dense,
 }: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   compact?: boolean;
+  dense?: boolean;
 }) {
   return (
     <View style={s.chips}>
@@ -623,6 +625,7 @@ export function Choice<T extends string>({
           on={value === o.value}
           onPress={() => onChange(o.value)}
           compact={compact}
+          dense={dense}
         />
       ))}
     </View>

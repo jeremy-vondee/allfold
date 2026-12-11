@@ -85,7 +85,7 @@ export function ReadOnlyRow({
   icon,
 }: {
   title: string;
-  sub: string;
+  sub?: string;
   action?: string;
   last?: boolean;
   /** A line icon in a tile at the left, for a row that is a place rather than a
@@ -106,7 +106,7 @@ export function ReadOnlyRow({
       ) : null}
       <View style={s.statMeta}>
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
+        {sub ? <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text> : null}
       </View>
       {onPress ? (
         <Text style={[s.chevron, { color: p.text3 }]}>›</Text>
@@ -145,7 +145,7 @@ export function DangerRow({
   onConfirm,
 }: {
   title: string;
-  sub: string;
+  sub?: string;
   confirmLabel: string;
   /** Said in a toast once it has worked. An empty ledger and a sample dataset
       both leave a screen that looks much the same as before, so the action
