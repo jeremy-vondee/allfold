@@ -4105,9 +4105,20 @@ screen reader reads the placeholder, which is an example value and not a name.
   optional passphrase: `createVault` derives a key with Argon2id, `encrypt` seals
   the payload with AES-GCM, `unlockVault`/`decrypt` open it. A plain file is the
   default (blank passphrase), so an existing habit and every backup already on
-  disk keep working; an encrypted one is the recommended choice and the screen
-  says so. Encryption is **optional, never mandatory** — making it required would
-  strand every format-1 file a user already has.
+  disk keep working. Encryption is **optional, never mandatory** — making it
+  required would strand every format-1 file a user already has.
+
+  **Plain is the default, and encryption is a switch the user turns on later.**
+  The Drive block is a `ToggleRow` ("Encrypt backups") over the passphrase field,
+  not a field that is always there: off means plain, and off is where a fresh
+  install starts. Turning it on reveals the field, and while it is on **a
+  passphrase is required** — `backUpNow('')` writes a plain file, so an empty
+  field under an "Encrypt backups" switch would be a lie; the button stays
+  disabled until `MIN_PASSPHRASE_LENGTH`, with that reason as its own hint.
+  Turning the switch off clears the remembered passphrase
+  (`setBackupPassphrase('')`), so the next backup — manual or automatic — is
+  plain, replacing the sealed copy with an open one. That downgrade is the
+  user's choice, which is why the switch has to say what it does.
 
   Three rules that must hold:
   - **The sealed payload is the plain envelope.** `readEncryptedBackup` decrypts
