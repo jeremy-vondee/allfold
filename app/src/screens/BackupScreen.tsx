@@ -219,7 +219,7 @@ export function BackupScreen() {
         </View>
 
         <View style={{ marginTop: 16 }}>
-          <Field label="Passphrase (recommended)">
+          <Field label="Passphrase (optional)">
             <TextField
               value={savePass}
               onChangeText={setSavePass}

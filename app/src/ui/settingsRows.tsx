@@ -40,7 +40,7 @@ export function ToggleRow({
   last,
 }: {
   title: string;
-  sub: string;
+  sub?: string;
   value: boolean;
   onChange: (v: boolean) => void;
   note?: string;
@@ -61,7 +61,7 @@ export function ToggleRow({
     >
       <View style={s.statMeta}>
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
+        {sub ? <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text> : null}
         {note ? <Text style={[s.note, { color: p.accent }]}>{note}</Text> : null}
       </View>
       <View pointerEvents="none" aria-hidden>

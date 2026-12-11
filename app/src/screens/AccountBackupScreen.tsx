@@ -15,9 +15,10 @@ import { Card, SectionHead } from '../ui/components';
 import { Button, Choice, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { Text } from '../ui/Text';
-import { DangerRow, ReadOnlyRow, SettingsPage } from '../ui/settingsRows';
+import { DangerRow, ReadOnlyRow, SettingsPage, ToggleRow } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
+import { MIN_PASSPHRASE_LENGTH } from '../logic/vault';
 import { useT } from '../ui/useT';
 import { font, type } from '../ui/theme';
 import { BACKUP_FREQUENCIES, type BackupFrequency } from '../logic/autoBackup';
@@ -36,7 +37,11 @@ export function AccountBackupScreen() {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string } | null>(null);
-  const [passphrase, setPassphrase] = useState('');
+  const [passphrase, setPassphrase] = useState(app.backupPassphrase);
+  const [encrypt, setEncrypt] = useState(app.backupPassphrase !== '');
+  /* On means sealed, so a blank or short passphrase cannot save: `''` would
+     write a plain file while the switch reads "Encrypt backups". */
+  const passTooShort = encrypt && passphrase.length < MIN_PASSPHRASE_LENGTH;
   const [syncPass, setSyncPass] = useState('');
 
   /* A success is a receipt, not a state: it says what just happened and has
@@ -90,21 +95,37 @@ export function AccountBackupScreen() {
           </>
         ) : (
           <>
-            <Text style={[s.para, { color: p.text2 }]}>
-              {t('account.sealPara')}
-            </Text>
-            <TextField
-              value={passphrase}
-              onChangeText={setPassphrase}
-              placeholder={t('account.passphrasePlaceholder')}
-              autoCapitalize="none"
-              secureTextEntry
+            <ToggleRow
+              title={t('account.encrypt')}
+              value={encrypt}
+              onChange={(v) => {
+                setEncrypt(v);
+                if (!v) {
+                  setPassphrase('');
+                  app.setBackupPassphrase('');
+                }
+              }}
             />
+            {encrypt ? (
+              <>
+                <Text style={[s.para, { color: p.text2 }]}>
+                  {t('account.sealPara')}
+                </Text>
+                <TextField
+                  value={passphrase}
+                  onChangeText={setPassphrase}
+                  placeholder={t('account.passphrasePlaceholder')}
+                  autoCapitalize="none"
+                  secureTextEntry
+                />
+              </>
+            ) : null}
             <View style={s.row}>
               <Button
                 label={busy ? t('account.working') : t('account.backUpNow')}
-                onPress={() => run(() => app.backUpNow(passphrase), t('bk.backedUp'))}
-                disabled={busy}
+                onPress={() => run(() => app.backUpNow(encrypt ? passphrase : ''), t('bk.backedUp'))}
+                disabled={busy || passTooShort}
+                hint={passTooShort ? t('account.passShort', { n: MIN_PASSPHRASE_LENGTH }) : undefined}
               />
             </View>
             <View style={s.row}>
@@ -134,11 +155,6 @@ export function AccountBackupScreen() {
               value={app.backupFrequency}
               onChange={app.setBackupFrequency}
             />
-            {app.backupFrequency !== 'never' && !app.backupPassphrase ? (
-              <Text style={[s.autoSub, { color: p.text2, marginTop: 8 }]}>
-                {t('account.autoPlain')}
-              </Text>
-            ) : null}
         </View>
         {message ? <Notice message={message.text} /> : null}
       </Card>

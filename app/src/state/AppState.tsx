@@ -531,6 +531,10 @@ interface AppState {
   /** The passphrase the last backup was sealed with, '' when it was plain. Read
       by the backup screen to say whether automatic copies are encrypted. */
   backupPassphrase: string;
+  /** Remember or forget the backup passphrase without backing up — the switch
+      that turns encryption off has to clear it, or the next automatic backup
+      would still be sealed. */
+  setBackupPassphrase: (passphrase: string) => void;
   restoreFromDrive: (passphrase: string) => Promise<OpResult>;
   /** End-to-end encrypted sync between the user's devices, through the sync
       server. `enabled` is the user's choice; a corrupt state falls back to off,
@@ -1510,6 +1514,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
        blank writes format 1, set writes format 2. */
     backupFrequency,
     backupPassphrase,
+    setBackupPassphrase: (passphrase) => {
+      kv.set(K.backupPassphrase, passphrase);
+      setBackupPassphrase(passphrase);
+    },
     setBackupFrequency: (frequency) => {
       setBackupFrequencyState(frequency);
       kv.set(K.backupFrequency, frequency);
