@@ -781,6 +781,13 @@ From `app/`, with `EXPO_TOKEN` set:
   prop too, so the device path is unchanged. Verified by ARIA snapshot:
   `switch "Encrypt backups" [checked]`. `tests/a11y.test.mjs` has a sibling for
   roles; check the snapshot, not the prop name, when adding a control.
+- **Settings › Account carries no sub-texts, and its chips are dense.** The
+  owner removed the line under Import, Export, Clear all data, Reset to demo
+  data and Automatic backup, and asked for the chips on that page to be shorter.
+  `Chip`/`Choice` take `dense` (40px instead of 48) for exactly that page; do not
+  make it the default — the chips in a form are the form's own controls and were
+  left alone. `ReadOnlyRow.sub` and `DangerRow.sub` are optional so a row can be
+  a title alone.
 - **A settings row that opens a page carries a line icon in a tile.** `ReadOnlyRow`
   takes `icon` (`ui/Icon.tsx`: `sun` theme, `bell` notifications, `globe`
   language, `lock` security, `hash` shorten figures, `user` account). A row that
@@ -972,7 +979,11 @@ From `app/`, with `EXPO_TOKEN` set:
   a wipe that only rewrote the dataset left the four currencies the sample
   opened with on the Wallets tab — which reads as "the clear did not work". The
   primary survives because something has to price and lead everything; the rest
-  go with the records, and Settings says so in the row's own sentence.
+  go with the records. **The row no longer says so**: the owner had every
+  sub-text removed from Settings › Account (the Import, Export, Clear all data,
+  Reset to demo data rows and the Automatic backup block), so the trim is a
+  behaviour the screen does not announce. Keep the behaviour; do not re-add the
+  sentence without asking.
 
 ## Editing rules (Phase 3)
 
