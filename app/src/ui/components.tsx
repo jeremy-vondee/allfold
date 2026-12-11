@@ -368,6 +368,7 @@ export function Toggle({
       onPress={onPress}
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
+      aria-checked={on}
       accessibilityLabel={accessibilityLabel}
       hitSlop={10}
       style={s.toggleHit}

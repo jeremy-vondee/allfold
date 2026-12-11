@@ -56,6 +56,11 @@ export function ToggleRow({
       onPress={() => onChange(!value)}
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
+      /* react-native-web does not translate `accessibilityState.checked` into
+         `aria-checked`, so the row announced "Encrypt backups, switch" with no
+         on/off state. Both props are kept: `aria-checked` is what the web build
+         needs and React Native reads it too. */
+      aria-checked={value}
       accessibilityLabel={title}
       style={[s.statRow, !last && { borderTopWidth: 1, borderTopColor: p.border, marginTop: 12 }]}
     >

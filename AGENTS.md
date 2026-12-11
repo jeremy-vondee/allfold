@@ -771,6 +771,16 @@ From `app/`, with `EXPO_TOKEN` set:
   ledger"); the owner removed them all, so `AppBar`/`Screen` take no `sub` and
   `TAB_TITLES`/`PUSHED_TITLES` map a route to a bare string. Do not reintroduce a
   subtitle prop — a one-line explanation belongs in the body, where it can wrap.
+- **A switch must carry `aria-checked`, because react-native-web ignores
+  `accessibilityState.checked`.** Every toggle announced itself as a switch with
+  no on/off state on the web build — `role="switch"` plus
+  `accessibilityState={{ checked }}` renders no `aria-checked` attribute, so a
+  screen reader read "Encrypt backups, switch" and stopped. Both switch
+  components (`ToggleRow` in `ui/settingsRows.tsx`, `Toggle` in
+  `ui/components.tsx`) now pass `aria-checked` as well; React Native reads that
+  prop too, so the device path is unchanged. Verified by ARIA snapshot:
+  `switch "Encrypt backups" [checked]`. `tests/a11y.test.mjs` has a sibling for
+  roles; check the snapshot, not the prop name, when adding a control.
 - **A settings row that opens a page carries a line icon in a tile.** `ReadOnlyRow`
   takes `icon` (`ui/Icon.tsx`: `sun` theme, `bell` notifications, `globe`
   language, `lock` security, `hash` shorten figures, `user` account). A row that
