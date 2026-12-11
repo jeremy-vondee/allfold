@@ -79,7 +79,7 @@ export function AccountBackupScreen() {
         <ReadOnlyRow
           title={t('account.drive')}
           sub={app.signedIn ? t('account.lastBackedUp', { when: backedUp }) : t('account.signInToBackUp')}
-          last={!app.signedIn}
+          last
         />
 
         {!app.signedIn ? (
@@ -94,6 +94,7 @@ export function AccountBackupScreen() {
           <>
             <ToggleRow
               title={t('account.encrypt')}
+              tight
               value={encrypt}
               onChange={(v) => {
                 setEncrypt(v);
@@ -222,7 +223,7 @@ export function AccountBackupScreen() {
 }
 
 const s = StyleSheet.create({
-  auto: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 18, paddingTop: 16 },
+  auto: { marginTop: 6, paddingTop: 10 },
   autoTitle: { fontSize: type.body, fontFamily: font.bold, marginBottom: 12 },
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   row: { marginTop: 8 },

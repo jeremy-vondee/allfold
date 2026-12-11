@@ -38,6 +38,7 @@ export function ToggleRow({
   onChange,
   note,
   last,
+  tight,
 }: {
   title: string;
   sub?: string;
@@ -45,6 +46,10 @@ export function ToggleRow({
   onChange: (v: boolean) => void;
   note?: string;
   last?: boolean;
+  /** The row above already ends in the rule, so this one's own rule sits right
+      under it instead of 12px away — otherwise two rows draw two hairlines a few
+      pixels apart, which reads as a mistake rather than a divider. */
+  tight?: boolean;
 }) {
   const { palette: p } = useTheme();
   // The row is the control, not the 40x20 switch: a thumb aiming at a track that
@@ -62,7 +67,10 @@ export function ToggleRow({
          needs and React Native reads it too. */
       aria-checked={value}
       accessibilityLabel={title}
-      style={[s.statRow, !last && { borderTopWidth: 1, borderTopColor: p.border, marginTop: 12 }]}
+      style={[
+        s.statRow,
+        !last && { borderTopWidth: 1, borderTopColor: p.border, marginTop: tight ? 0 : 12 },
+      ]}
     >
       <View style={s.statMeta}>
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
