@@ -75,20 +75,15 @@ export function AccountBackupScreen() {
         <ReadOnlyRow
           title={t('account.signedIn')}
           sub={app.signedIn ? app.accountEmail : t('account.noAccount')}
-          action="—"
         />
         <ReadOnlyRow
           title={t('account.drive')}
           sub={app.signedIn ? t('account.lastBackedUp', { when: backedUp }) : t('account.signInToBackUp')}
-          action="—"
           last={!app.signedIn}
         />
 
         {!app.signedIn ? (
           <>
-            <Text style={[s.para, { color: p.text2 }]}>
-              {t('account.signInPara')}
-            </Text>
             <Button
               label={busy ? t('account.signingIn') : t('account.signIn')}
               onPress={() => run(app.signIn, t('bk.signedIn'))}
@@ -124,7 +119,7 @@ export function AccountBackupScreen() {
             ) : null}
             <View style={s.row}>
               <Button
-                label={busy ? t('account.working') : t('account.backUpNow')}
+                label={t('account.backUpNow')}
                 onPress={() => run(() => app.backUpNow(encrypt ? passphrase : ''), t('bk.backedUp'))}
                 disabled={busy || passTooShort}
                 hint={passTooShort ? t('account.passShort', { n: MIN_PASSPHRASE_LENGTH }) : undefined}

@@ -4052,6 +4052,13 @@ screen reader reads the placeholder, which is an example value and not a name.
   the ledger is already encrypted at rest. A Drive backup is a different thing:
   it is sealed only if the user set a backup passphrase, and it is restored by
   hand rather than merged.
+- **A row with no `action` shows nothing on the right.** `ReadOnlyRow` used to
+  fall back to "Not built", so stripping the em-dash from the Signed in and Drive
+  backup rows turned them into "Not Built" — a wrong answer, and a word the owner
+  never asked for. The fallback is gone (and `common.notBuilt` with it); a row
+  that only reports a state carries its answer in `sub`. The Back up button also
+  keeps its label while it runs — no "Working…" — and is disabled meanwhile so a
+  second tap cannot start a second upload.
 - **An expired Google grant is a toast, and it signs you out.** A 401 from Drive
   throws one named message (`EXPIRED_SIGN_IN` in `logic/driveBackup.ts`) instead
   of an inline `Notice`, because the fix is a different action, not a correction

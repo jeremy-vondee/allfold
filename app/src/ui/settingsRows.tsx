@@ -110,9 +110,11 @@ export function ReadOnlyRow({
       </View>
       {onPress ? (
         <Text style={[s.chevron, { color: p.text3 }]}>›</Text>
-      ) : (
-        <Text style={[s.statValue, { color: p.text3 }]}>{action ?? 'Not built'}</Text>
-      )}
+      ) : action ? (
+        // A row that only reports a state carries its answer in `sub`, so with
+        // no `action` there is nothing to put on the right.
+        <Text style={[s.statValue, { color: p.text3 }]}>{action}</Text>
+      ) : null}
     </>
   );
   if (onPress) {
