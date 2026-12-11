@@ -784,10 +784,15 @@ From `app/`, with `EXPO_TOKEN` set:
 - **Settings › Account carries no sub-texts, and its chips are dense.** The
   owner removed the line under Import, Export, Clear all data, Reset to demo
   data and Automatic backup, and asked for the chips on that page to be shorter.
-  `Chip`/`Choice` take `dense` (40px instead of 48) for exactly that page; do not
+  `Chip`/`Choice` take `dense` (36px instead of 48) for exactly that page; do not
   make it the default — the chips in a form are the form's own controls and were
   left alone. `ReadOnlyRow.sub` and `DangerRow.sub` are optional so a row can be
-  a title alone.
+  a title alone, and a `DangerRow` without one takes `pickRowBare`
+  (`paddingVertical: 16`) because otherwise it collapses to a single tight line
+  where the missing sub-text used to give it height. `autoTitle` carries
+  `marginBottom: 12`, because a chip's negative `marginVertical` otherwise pulls
+  it up over the title: measured, the gap was **−4px** before that margin and is
+  8px after.
 - **A settings row that opens a page carries a line icon in a tile.** `ReadOnlyRow`
   takes `icon` (`ui/Icon.tsx`: `sun` theme, `bell` notifications, `globe`
   language, `lock` security, `hash` shorten figures, `user` account). A row that

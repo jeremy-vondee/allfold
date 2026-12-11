@@ -705,8 +705,8 @@ const s = StyleSheet.create({
   // No outline: a short range label reads as a segment of one control, and a
   // ring around five of them turned the row into five buttons.
   chipCompact: { paddingHorizontal: 9, paddingVertical: 12, marginVertical: -7, borderWidth: 0 },
-  // 48px tall becomes 40: four pixels off each end, which is the whole ask.
-  chipDense: { paddingVertical: 10 },
+  // 48px tall becomes 36: six pixels off each end, and only on a settings page.
+  chipDense: { paddingVertical: 8 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
     paddingHorizontal: 7,
