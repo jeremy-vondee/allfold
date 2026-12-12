@@ -93,6 +93,7 @@ export function ToggleRow({
 export function AccordionRow({
   title,
   sub,
+  icon,
   open,
   onToggle,
   last,
@@ -100,6 +101,9 @@ export function AccordionRow({
 }: {
   title: string;
   sub?: string;
+  /** The same tile a `ReadOnlyRow` carries: an accordion row is still a place
+      you open, so it keeps the icon that says which place. */
+  icon?: IconName;
   open: boolean;
   onToggle: () => void;
   last?: boolean;
@@ -115,6 +119,11 @@ export function AccordionRow({
         accessibilityState={{ expanded: open }}
         style={s.statRow}
       >
+        {icon ? (
+          <View style={[s.iconTile, { backgroundColor: p.surface3 }]}>
+            <Icon name={icon} size={19} color={p.text2} />
+          </View>
+        ) : null}
         <View style={s.statMeta}>
           <Text style={[s.title, { color: p.text }]}>{title}</Text>
           {sub ? <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text> : null}
@@ -295,7 +304,7 @@ export const settingsRowStyles = StyleSheet.create({
   statMeta: { flex: 1, minWidth: 0 },
   accordionBody: { paddingBottom: 16 },
   statValue: { fontSize: type.small, fontFamily: font.bold },
-  iconTile: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  iconTile: { width: 38, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   chevron: { fontSize: 18 },
   note: { fontSize: type.tiny, marginTop: 10 },
 });

@@ -36,6 +36,8 @@ export type IconName =
   | 'pencil'
   | 'arrowRight'
   | 'sun'
+  | 'moon'
+  | 'device'
   | 'bell'
   | 'globe'
   | 'lock'
@@ -202,6 +204,15 @@ export function Icon({
         </>
       ) : null}
 
+      {name === 'moon' ? (
+        <Path d="M20.5 13.2A8.6 8.6 0 0 1 10.8 3.5a8.6 8.6 0 1 0 9.7 9.7z" {...common} />
+      ) : null}
+      {name === 'device' ? (
+        <>
+          <Rect x="2.5" y="4" width="19" height="13" rx="2" {...common} />
+          <Path d="M8.5 20.5h7M12 17v3.5" {...common} />
+        </>
+      ) : null}
       {name === 'sun' ? (
         <>
           <Circle cx="12" cy="12" r="4.2" {...common} />

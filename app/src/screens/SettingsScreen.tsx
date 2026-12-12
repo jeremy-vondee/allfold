@@ -31,6 +31,7 @@ import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { applyUpdate, checkForUpdate, runningUpdateDetail } from '../ui/updates';
 import { Text } from '../ui/Text';
+import { Icon, type IconName } from '../ui/Icon';
 import { saveTextFile } from '../ui/download';
 import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/diagnostics';
 
@@ -50,6 +51,9 @@ const LOCK_LABEL: Record<AutoLockChoice, Key> = {
 };
 
 const THEMES: ThemeName[] = ['light', 'dark', 'system'];
+
+/** One glyph per theme, so the three choices read without a word each. */
+const THEME_ICON: Record<ThemeName, IconName> = { light: 'sun', dark: 'moon', system: 'device' };
 
 export function SettingsScreen() {
   const app = useApp();
@@ -102,6 +106,7 @@ export function SettingsScreen() {
             switch. Notifications and Language are real pages and stay rows. */}
         <AccordionRow
           title={t('settings.theme')}
+          icon="sun"
           sub={
             name === 'system'
               ? t('settings.themeSystem', { mode: t(themeModeKey(resolved)) })
@@ -110,11 +115,32 @@ export function SettingsScreen() {
           open={openAccordion === 'theme'}
           onToggle={() => setOpenAccordion(openAccordion === 'theme' ? null : 'theme')}
         >
-          <Choice
-            options={THEMES.map((id) => ({ value: id, label: t(themeModeKey(id)) }))}
-            value={name}
-            onChange={(v) => setTheme(v)}
-          />
+          {/* Circles with a glyph, the shape the category editor's colour
+              swatches use: three short choices read as a row of marks, not as
+              three pills of text. The word is still the accessible name. */}
+          <View style={s.themeRow}>
+            {THEMES.map((id) => {
+              const on = name === id;
+              return (
+                <Pressable
+                  key={id}
+                  onPress={() => setTheme(id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(themeModeKey(id))}
+                  accessibilityState={{ selected: on }}
+                  style={[
+                    s.themeSwatch,
+                    {
+                      backgroundColor: on ? p.accent : p.surface2,
+                      borderColor: on ? p.accent : p.border,
+                    },
+                  ]}
+                >
+                  <Icon name={THEME_ICON[id]} size={16} color={on ? p.accentInk : p.text2} />
+                </Pressable>
+              );
+            })}
+          </View>
         </AccordionRow>
         <ReadOnlyRow
           title={t('settings.notifications')}
@@ -130,12 +156,14 @@ export function SettingsScreen() {
         />
         <AccordionRow
           title={t('settings.shorten')}
+          icon="hash"
           sub={t('settings.shortenSub')}
           open={openAccordion === 'shorten'}
           onToggle={() => setOpenAccordion(openAccordion === 'shorten' ? null : 'shorten')}
           last
         >
           <Choice
+            dense
             options={[
               { value: 'off', label: t('common.off') },
               { value: 'on', label: t('common.on') },
@@ -538,5 +566,7 @@ const s = StyleSheet.create({
   statValue: { fontSize: type.small, fontFamily: font.bold },
   fxInput: { width: 96 },
   note: { fontSize: type.tiny, marginTop: 10 },
+  themeRow: { flexDirection: 'row', gap: 10, paddingVertical: 2 },
+  themeSwatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },
 });
