@@ -112,6 +112,7 @@ export function SettingsScreen() {
           onToggle={() => setOpenAccordion(openAccordion === 'theme' ? null : 'theme')}
         >
           <Choice
+            dense
             options={THEMES.map((id) => ({ value: id, label: t(themeModeKey(id)) }))}
             value={name}
             onChange={(v) => setTheme(v)}
@@ -138,6 +139,7 @@ export function SettingsScreen() {
           last
         >
           <Choice
+            dense
             options={[
               { value: 'off', label: t('common.off') },
               { value: 'on', label: t('common.on') },
