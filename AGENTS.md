@@ -3371,7 +3371,12 @@ can import it in tests.
   `CLOUDFLARE_ACCOUNT_ID` (holding a token that starts `cfut_`), so the real
   account id has to be read back from `GET /accounts` and passed explicitly:
   `CLOUDFLARE_API_TOKEN="$CLOUDFLARE_ACCOUNT_ID" CLOUDFLARE_ACCOUNT_ID=<id> npx wrangler deploy`.
-  Check `env | grep -i cloudflare` before assuming a name.
+  Check `env | grep -i cloudflare` before assuming a name. The real account id
+  for this deployment is `a36bf50ea71881566472169f74b52fdc`. A deploy keeps the
+  Worker's own secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), so sign-in
+  survives it, and the way to prove a new route landed is to ask it: for
+  `POST /token`, `{"refreshToken":"x"}` must answer Google's own `invalid_grant`,
+  not `No authorisation code.`
 - **`app/tests/fxWorker.test.mjs` pins the app-side arithmetic** and
   `worker/test/merge.test.mjs` the merge, including the rule that a stale tick
   never overrides a fresher value.
