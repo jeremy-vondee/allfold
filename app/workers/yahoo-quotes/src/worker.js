@@ -18,7 +18,7 @@
    Deploy with `npx wrangler deploy`; see README.md. */
 
 import { oauthPage, oauthTarget } from './oauth.mjs';
-import { exchangeCode } from './token.mjs';
+import { exchangeCode, refreshAccessToken } from './token.mjs';
 
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart';
 /** Company logos. Free, no key, and it answers `BP.L` and `SAP.DE` as well as a
@@ -252,7 +252,11 @@ export default {
       } catch {
         return json({ error: 'Expected a JSON body.' }, env, 400);
       }
-      const { status, body } = await exchangeCode(env, input);
+      // One route, two grants: a code to exchange, or a refresh token to renew.
+      // Both need the secret, and neither may be done in the app.
+      const { status, body } = input?.refreshToken
+        ? await refreshAccessToken(env, input)
+        : await exchangeCode(env, input);
       return json(body, env, status);
     }
     if (request.method !== 'GET') return json({ error: 'GET only' }, env, 405);
@@ -285,7 +289,7 @@ export default {
             history: '/history?symbols=AAPL&interval=1d&range=1y',
             logo: '/logo?symbol=AAPL',
             oauth: '/oauth (Google sign-in returns here)',
-            token: 'POST /token (Google code exchange)',
+            token: 'POST /token (Google code exchange, or { refreshToken } to renew)',
             health: '/health',
           },
           note: "Allfold's price feed — nothing to configure here.",

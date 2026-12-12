@@ -58,6 +58,59 @@ export function tokensFrom(body) {
   return out;
 }
 
+/** The other half of the same secret: renewing an access token.
+
+    Google refuses a refresh from a web client without `client_secret` exactly
+    as it refuses the code exchange — measured with this app's own client id:
+    `invalid_request: client_secret is missing`. That made every session a
+    one-hour session, because the app's own refresh could never succeed, the
+    Drive call then answered 401 and the app cleared the tokens. So the refresh
+    comes here too.
+
+    A revoked or expired grant answers 400 `invalid_grant`, and that status is
+    kept: the app has to tell "this grant is gone, sign in again" from "the
+    network was down", and only the first should sign anyone out. */
+export async function refreshAccessToken(env, input, fetchImpl = fetch) {
+  const clientId = env?.GOOGLE_CLIENT_ID;
+  const clientSecret = env?.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    return { status: 501, body: { error: 'Sign-in is not configured on this server.' } };
+  }
+  const refreshToken = input?.refreshToken;
+  if (typeof refreshToken !== 'string' || !refreshToken || refreshToken.length > 4096) {
+    return { status: 400, body: { error: 'No refresh token.' } };
+  }
+
+  let res;
+  try {
+    res = await fetchImpl(TOKEN_ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }).toString(),
+    });
+  } catch (err) {
+    return { status: 502, body: { error: 'Google could not be reached.', detail: String(err?.message ?? err) } };
+  }
+
+  let body;
+  try {
+    body = await res.json();
+  } catch {
+    return { status: 502, body: { error: 'Google sent something that is not JSON.' } };
+  }
+  try {
+    const tokens = tokensFrom(body);
+    return { status: 200, body: tokens };
+  } catch (err) {
+    return { status: res.ok ? 502 : res.status, body: { error: String(err?.message ?? err) } };
+  }
+}
+
 /** What the route answers: `{ status, body }`, so the caller sets the response
     headers and nothing here has to know about CORS. */
 export async function exchangeCode(env, input, fetchImpl = fetch) {

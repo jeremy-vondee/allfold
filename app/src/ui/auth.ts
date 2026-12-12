@@ -23,7 +23,7 @@ import { Linking, Platform } from 'react-native';
 
 import {
   authorizeUrl, base64url, exchangeCode, exchangeViaWorker, GOOGLE_SCOPES, parseRedirect,
-  refreshAccess, workerTokenUrl, type Tokens,
+  refreshAccess, refreshViaWorker, workerTokenUrl, type Tokens,
 } from '../logic/googleAuth';
 
 const TOKEN_KEY = 'allfold.google.tokens';
@@ -134,11 +134,31 @@ export async function freshAccessToken(): Promise<string | null> {
   if (!stored.refreshToken) return stored.accessToken;
   const clientId = googleClientId();
   if (!clientId) return stored.accessToken;
+  // The renewal goes through the worker whenever the build has one: this client
+  // is a web client, so Google refuses a refresh that carries no secret, and
+  // that refusal is what made every session expire after an hour.
+  const worker = workerTokenUrl(googleRedirectUri());
   try {
-    const { accessToken } = await refreshAccess({ clientId, refreshToken: stored.refreshToken });
+    const { accessToken } = worker
+      ? await refreshViaWorker({ workerUrl: worker, refreshToken: stored.refreshToken })
+      : await refreshAccess({ clientId, refreshToken: stored.refreshToken });
     await writeTokens({ ...stored, accessToken });
     return accessToken;
-  } catch {
+  } catch (err) {
+    // Only a refused grant signs anyone out. A server that could not be reached
+    // (or a refresh that is not configured) leaves the saved tokens alone and
+    // falls back to the token in hand, so coming back online is enough.
+    // `invalid_grant` is Google's own word for a grant that is gone — revoked,
+    // expired past recovery, or the OAuth app deleted. Only that signs anyone
+    // out: a 400 for any other reason (a worker that does not know the refresh
+    // grant yet) is a deployment problem, and dropping the tokens over it would
+    // turn a stale deploy into a forced sign-out.
+    const failure = err as { status?: number; message?: string };
+    const gone = failure.status === 400 && /invalid_grant/.test(failure.message ?? '');
+    if (gone) {
+      await writeTokens(null);
+      return null;
+    }
     return stored.accessToken;
   }
 }

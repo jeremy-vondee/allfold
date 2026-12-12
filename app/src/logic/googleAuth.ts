@@ -203,6 +203,50 @@ export function workerTokenUrl(redirectUri: string): string | null {
   }
 }
 
+/** The renewal, through the worker — the only door that can work.
+
+    A web OAuth client needs its secret to renew, exactly as it needs it to
+    exchange, so a refresh sent straight to Google answers
+    `invalid_request: client_secret is missing` and every session died at the
+    hour mark. `refreshAccess` above stays for a build with no worker (a custom
+    scheme, no origin to derive one from); everything else uses this.
+
+    A refused renewal throws Google's own reason, and the *status* decides what
+    the caller may do: 400 `invalid_grant` means the grant is gone and the user
+    must sign in again, while a 502 means Google could not be reached and the
+    saved tokens must be kept. */
+export async function refreshViaWorker(input: {
+  workerUrl: string;
+  refreshToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ accessToken: string }> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const res = await fetchImpl(input.workerUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ refreshToken: input.refreshToken }),
+  });
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await res.json()) as Record<string, unknown>;
+  } catch {
+    // Falls through to the status sentence.
+  }
+  if (!res.ok) {
+    const why = typeof body.error === 'string' ? body.error : `HTTP ${res.status}`;
+    const err = new Error(`Google sign-in failed (${why}).`);
+    // Kept on the error so `freshAccessToken` can tell a dead grant from an
+    // unreachable server without parsing a sentence.
+    (err as Error & { status?: number }).status = res.status;
+    throw err;
+  }
+  const accessToken = body.access_token;
+  if (typeof accessToken !== 'string' || !accessToken) {
+    throw new Error('Google returned no access token.');
+  }
+  return { accessToken };
+}
+
 /** The exchange, through the worker. Same contract as `exchangeCode`: tokens
     back or a thrown reason, so the caller does not care which door was used. */
 export async function exchangeViaWorker(input: {
