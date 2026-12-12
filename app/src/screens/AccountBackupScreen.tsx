@@ -43,7 +43,6 @@ export function AccountBackupScreen() {
   /* On means sealed, so a blank or short passphrase cannot save: `''` would
      write a plain file while the switch reads "Encrypt backups". */
   const passTooShort = encrypt && passphrase.length < MIN_PASSPHRASE_LENGTH;
-  const [syncPass, setSyncPass] = useState('');
 
   /* A success is a receipt, not a state: it says what just happened and has
      nothing left to act on, so it goes to the toast and clears itself. A
@@ -58,11 +57,6 @@ export function AccountBackupScreen() {
     else setMessage({ text: result.error ?? t('bk.notWorked') });
   };
 
-  /* Sync has no button: it is automatic, so enabling it and submitting the
-     passphrase are the two moments it can start. */
-  const runSync = () => void app.syncNow(syncPass).then((r) => {
-    if (r.ok) app.showToast(t('account.syncDone'));
-  });
 
   const backedUp = app.backedUpAt
     ? new Date(app.backedUpAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -165,42 +159,9 @@ export function AccountBackupScreen() {
         />
         <ReadOnlyRow
           title={t('account.export')}
+          last
           onPress={() => nav.push({ name: 'backup', id: '' })}
         />
-        <ReadOnlyRow
-          title={t('account.sync')}
-          sub={app.syncState.enabled ? t('account.syncOn') : t('account.syncOff')}
-          action="—"
-          last={!app.syncAvailable}
-        />
-        {app.syncAvailable ? (
-          <>
-            <Choice<'off' | 'on'>
-              dense
-              options={[
-                { value: 'off', label: t('account.freqNever') },
-                { value: 'on', label: t('account.syncAuto') },
-              ]}
-              value={app.syncState.enabled ? 'on' : 'off'}
-              onChange={(v) => {
-                app.setSyncEnabled(v === 'on');
-                if (v === 'on') runSync();
-              }}
-            />
-            <Text style={[s.para, { color: p.text2, marginTop: 10 }]}>{t('account.syncPara')}</Text>
-            <TextField
-              value={syncPass}
-              onChangeText={setSyncPass}
-              placeholder={t('account.syncPass')}
-              autoCapitalize="none"
-              secureTextEntry
-              onSubmit={runSync}
-            />
-            {app.syncError ? <Notice message={app.syncError} /> : null}
-          </>
-        ) : (
-          <Text style={[s.para, { color: p.text2 }]}>{t('account.syncNoServer')}</Text>
-        )}
       </Card>
 
       <SectionHead title={t('account.startOver')} />

@@ -72,8 +72,15 @@ says "today".
   own credential (fingerprint, face, or the device PIN).
 - **Backup:** the user can back their data up to **their own Google Drive or
   Dropbox**.
-- **Sync:** user-selectable in Settings — **auto-sync** (push on change, pull on
-  open) **or never sync**. Zero-knowledge E2EE when it is on.
+- **Sync:** user-selectable — **auto-sync** (push on change, pull on open) **or
+  never sync**. Zero-knowledge E2EE when it is on. **The choice has no screen:**
+  the Sync block (row, Off/Automatic chips, passphrase field) was removed from
+  Settings › Account at the owner's request, 2026-12-06 — the engine
+  (`logic/sync.ts`, `syncClient.ts`, `syncRun.ts`), its three test files, the
+  store wiring and the `allfold.syncState` / `allfold.syncPassphrase` keys are
+  all intact, so an install that already had it on keeps syncing and one that
+  never did stays off. **Do not delete those modules**, and do not describe
+  sync as removed: it is unreachable from the UI, not gone.
 - **Notifications:** the app notifies on a budget turning **amber**, again when it
   turns **red**, and for **upcoming planned payments**. The user sets the lead
   time per notification (e.g. a day before, an hour before, 30 minutes before).
