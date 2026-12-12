@@ -218,14 +218,6 @@ function CurrencyPicker({ mode }: { mode: 'add' | 'primary' }) {
         <Text style={[s.count, { color: p.text3 }]}>
           {matches.length} of {CURRENCY_CODES.length} currencies
         </Text>
-        {/* Each row shows a sample amount, so the symbol, its placement and the
-            currency's own decimal count are all visible before choosing. */}
-        <Text style={[s.explainer, { color: p.text3 }]}>
-          The amount under each name is a sample. Currencies differ: most use two
-          decimals, the yen and won use none, and the dinar uses three. A currency
-          is stored and shown in its own units — it is never rounded to match
-          another.
-        </Text>
         <Card>
           {matches.map((c, i) => {
             const info = currencyInfo(c);
@@ -286,7 +278,7 @@ const s = StyleSheet.create({
   primaryNote: { fontSize: type.label, textAlign: 'center', paddingVertical: 14, paddingHorizontal: 12 },
   removeBtn: { alignItems: 'center', paddingVertical: 14 },
   removeText: { fontSize: type.body, fontFamily: font.bold },
-  searchWrap: { paddingHorizontal: metric.pad, paddingTop: 8 },
+  searchWrap: { paddingHorizontal: metric.pad, paddingTop: 20 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -299,5 +291,4 @@ const s = StyleSheet.create({
   },
   searchInput: { flex: 1, fontSize: type.body, outlineStyle: 'none' } as never,
   count: { fontSize: type.tiny, marginBottom: 6, paddingHorizontal: 2 },
-  explainer: { fontSize: type.tiny, lineHeight: 16, marginBottom: 10, paddingHorizontal: 2 },
 });
