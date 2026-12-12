@@ -30,6 +30,7 @@ import { useEasedFraction } from './motion';
 import { useApp } from '../state/AppState';
 import { plural, sentenceCase } from '../logic/text';
 import { Text } from './Text';
+import { Icon, type IconName } from './Icon';
 
 /* ---------------- primitives ---------------- */
 
@@ -283,12 +284,16 @@ export function Avatar({ label, size = 40, mono }: { label: string; size?: numbe
 export function Chip({
   label,
   labelNode,
+  icon,
   on,
   onPress,
   compact,
   dense,
 }: {
   label: string;
+  /** A line glyph before the label, for a chip whose choice is a picture as
+      much as a word (the three themes). */
+  icon?: IconName;
   /** A tighter chip, for a row of short range labels that must not compete with
       the figure above them. Opt-in: every other chip keeps its size. */
   compact?: boolean;
@@ -316,9 +321,12 @@ export function Chip({
       ]}
     >
       {labelNode ?? (
-        <Text style={[s.chipText, compact ? s.chipTextCompact : null, { color: on ? p.accentInk : p.text2 }]}>
-          {label}
-        </Text>
+        <View style={s.chipBody}>
+          {icon ? <Icon name={icon} size={14} color={on ? p.accentInk : p.text2} /> : null}
+          <Text style={[s.chipText, compact ? s.chipTextCompact : null, { color: on ? p.accentInk : p.text2 }]}>
+            {label}
+          </Text>
+        </View>
       )}
     </Pressable>
   );
@@ -701,7 +709,10 @@ const s = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
   },
-  chipText: { fontSize: type.small, fontFamily: font.bold },
+  // Light, not bold: a chip is a label on a control, and bold made a row of
+  // three read as three headings.
+  chipText: { fontSize: type.small, fontFamily: font.regular },
+  chipBody: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // No outline: a short range label reads as a segment of one control, and a
   // ring around five of them turned the row into five buttons.
   chipCompact: { paddingHorizontal: 9, paddingVertical: 12, marginVertical: -7, borderWidth: 0 },

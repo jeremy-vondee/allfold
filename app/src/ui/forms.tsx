@@ -39,6 +39,7 @@ import { useReducedMotion } from './a11y';
 import { useT } from './useT';
 import { Text, TextInput } from './Text';
 import { Chip, CappedList } from './components';
+import type { IconName } from './Icon';
 import { ICON_GROUPS, searchIcons, type IconGroup } from '../data/icons';
 import { ALL_CURRENCIES, currencyInfo } from '../data/currencies';
 import { capitalise, sentenceCase } from '../logic/text';
@@ -610,7 +611,7 @@ export function Choice<T extends string>({
   compact,
   dense,
 }: {
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; icon?: IconName }[];
   value: T;
   onChange: (v: T) => void;
   compact?: boolean;
@@ -622,6 +623,7 @@ export function Choice<T extends string>({
         <Chip
           key={o.value}
           label={o.label}
+          icon={o.icon}
           on={value === o.value}
           onPress={() => onChange(o.value)}
           compact={compact}
