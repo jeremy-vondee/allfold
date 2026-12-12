@@ -32,6 +32,7 @@ import {
   fromStored, parseStored, toStored,
   type LoadedData, type StoredData,
 } from './store.ts';
+import { BACKUP_PARAMS } from './argon2.ts';
 import {
   createVault, decrypt, encrypt, fromBase64, toBase64, unlockVault,
   type VaultRecord,
@@ -188,8 +189,8 @@ function backupAad(savedAt: string): Uint8Array {
   return new TextEncoder().encode(`allfold-backup-v2\n${savedAt}`);
 }
 
-/** Write an encrypted backup. Async because Argon2id derivation is; the screen
-    shows a spinner while it runs.
+/** Write an encrypted backup. Async because Argon2id derivation is, and slow
+    enough (~0.4s) that the screen keeps its button disabled while it runs.
 
     The payload sealed is the *plain* envelope, so `readEncryptedBackup` can hand
     the decrypted bytes straight to `readBackup`. One validator, two formats. */
@@ -197,10 +198,10 @@ export async function buildEncryptedBackup(
   data: BackupSource,
   passphrase: string,
   savedAt: Date = new Date(),
-  /** KDF cost overrides. Exists for tests, which would otherwise pay the full
-      ~2s derivation per case; a screen passes nothing and gets the real cost.
-      Same shape and same purpose as `createVault`'s own overrides. */
-  kdfOverrides: Partial<Omit<VaultRecord['kdfParams'], 'salt'>> = {},
+  /** KDF cost overrides. Defaults to `BACKUP_PARAMS` (8 MiB x 1, ~0.4s) rather
+      than Argon2's full cost, because a backup is a tap the user waits on; tests
+      override it further so a case costs nothing. */
+  kdfOverrides: Partial<Omit<VaultRecord['kdfParams'], 'salt'>> = BACKUP_PARAMS,
 ): Promise<string> {
   const at = savedAt.toISOString();
   // The plain envelope, built by the same function that writes format 1, so the

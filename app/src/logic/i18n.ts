@@ -287,7 +287,6 @@ const en = {
   'account.lastBackedUp': 'Last backed up — {when}',
   'account.signInToBackUp': 'Sign in to keep a copy in your own Drive',
   'account.signIn': 'Sign in with Google',
-  'account.signingIn': 'Signing in…',
   'account.sealPara':
     'A passphrase seals the backup before it is uploaded, so Google holds ciphertext it cannot read.',
   'account.passphrasePlaceholder': 'Backup passphrase',
@@ -990,7 +989,6 @@ const fr: Record<Key, string> = {
   'account.lastBackedUp': 'Dernière sauvegarde — {when}',
   'account.signInToBackUp': 'Connectez-vous pour garder une copie dans votre Drive',
   'account.signIn': 'Se connecter avec Google',
-  'account.signingIn': 'Connexion…',
   'account.sealPara':
     'Une phrase secrète scelle la sauvegarde avant l’envoi : Google ne détient qu’un texte chiffré qu’il ne peut pas lire.',
   'account.passphrasePlaceholder': 'Phrase secrète de sauvegarde',
@@ -1691,7 +1689,6 @@ const es: Record<Key, string> = {
   'account.lastBackedUp': 'Última copia — {when}',
   'account.signInToBackUp': 'Inicia sesión para guardar una copia en tu Drive',
   'account.signIn': 'Iniciar sesión con Google',
-  'account.signingIn': 'Iniciando sesión…',
   'account.sealPara':
     'Una frase secreta sella la copia antes de subirla, así Google solo guarda texto cifrado que no puede leer.',
   'account.passphrasePlaceholder': 'Frase secreta de la copia',
@@ -2393,7 +2390,6 @@ const de: Record<Key, string> = {
   'account.lastBackedUp': 'Zuletzt gesichert — {when}',
   'account.signInToBackUp': 'Melde dich an, um eine Kopie in deinem eigenen Drive zu halten',
   'account.signIn': 'Mit Google anmelden',
-  'account.signingIn': 'Anmeldung…',
   'account.sealPara':
     'Eine Passphrase versiegelt die Sicherung vor dem Hochladen, sodass Google nur Chiffrat hält, das es nicht lesen kann.',
   'account.passphrasePlaceholder': 'Passphrase für die Sicherung',
@@ -3096,7 +3092,6 @@ const it: Record<Key, string> = {
   'account.lastBackedUp': 'Ultimo backup — {when}',
   'account.signInToBackUp': 'Accedi per tenere una copia nel tuo Drive',
   'account.signIn': 'Accedi con Google',
-  'account.signingIn': 'Accesso in corso…',
   'account.sealPara':
     'Una frase segreta sigilla il backup prima del caricamento, così Google conserva solo testo cifrato che non può leggere.',
   'account.passphrasePlaceholder': 'Frase segreta del backup',
@@ -3799,7 +3794,6 @@ const pt: Record<Key, string> = {
   'account.lastBackedUp': 'Última cópia — {when}',
   'account.signInToBackUp': 'Inicia sessão para guardar uma cópia no teu Drive',
   'account.signIn': 'Iniciar sessão com o Google',
-  'account.signingIn': 'A iniciar sessão…',
   'account.sealPara':
     'Uma frase-passe sela a cópia antes do envio, por isso a Google guarda apenas texto cifrado que não consegue ler.',
   'account.passphrasePlaceholder': 'Frase-passe da cópia',
@@ -4501,7 +4495,6 @@ const nl: Record<Key, string> = {
   'account.lastBackedUp': 'Laatste back-up — {when}',
   'account.signInToBackUp': 'Log in om een kopie in je eigen Drive te bewaren',
   'account.signIn': 'Inloggen met Google',
-  'account.signingIn': 'Inloggen…',
   'account.sealPara':
     'Een wachtwoordzin verzegelt de back-up voordat die wordt geüpload, zodat Google alleen versleutelde tekst heeft die het niet kan lezen.',
   'account.passphrasePlaceholder': 'Wachtwoordzin voor de back-up',
@@ -5202,7 +5195,6 @@ const ja: Record<Key, string> = {
   'account.lastBackedUp': '最終バックアップ — {when}',
   'account.signInToBackUp': 'ログインすると自分の Drive に控えを置けます',
   'account.signIn': 'Google でログイン',
-  'account.signingIn': 'ログイン中…',
   'account.sealPara':
     'パスフレーズがあるとアップロード前に封印されるため、Google は読めない暗号文しか持ちません。',
   'account.passphrasePlaceholder': 'バックアップのパスフレーズ',

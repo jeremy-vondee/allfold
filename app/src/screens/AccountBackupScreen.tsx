@@ -85,7 +85,7 @@ export function AccountBackupScreen() {
         {!app.signedIn ? (
           <>
             <Button
-              label={busy ? t('account.signingIn') : t('account.signIn')}
+              label={t('account.signIn')}
               onPress={() => run(app.signIn, t('bk.signedIn'))}
               disabled={busy}
             />
@@ -213,6 +213,7 @@ export function AccountBackupScreen() {
         />
         <DangerRow
           title={t('account.reset')}
+          last
           confirmLabel={t('account.resetConfirm')}
           done={t('account.restored')}
           onConfirm={app.resetData}

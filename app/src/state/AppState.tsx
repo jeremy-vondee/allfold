@@ -131,6 +131,7 @@ import {
 } from '../logic/mutate';
 import { landingFor, type SetupChoice } from '../logic/firstRun';
 import { buildBackup, buildEncryptedBackup, inspectBackup, readBackup, readEncryptedBackup } from '../logic/backup';
+import { BACKUP_PARAMS } from '../logic/argon2';
 import { EXPIRED_SIGN_IN, downloadBackup, latestBackup, uploadBackup } from '../logic/driveBackup';
 import { backupDue, parseBackupFrequency, type BackupFrequency } from '../logic/autoBackup';
 import { appendBlob, readBlobs, readVault, syncConfigured, writeVault } from '../logic/syncClient';
@@ -1553,7 +1554,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
             writeVault: (v) => writeVault(call, v),
             readBlobs: (since) => readBlobs(call, since),
             appendBlob: (b) => appendBlob(call, b),
-            createVault: (p) => makeSyncVault(p),
+            createVault: (p) => makeSyncVault(p, BACKUP_PARAMS),
             unlockVault: openSyncVault,
             sealBlob,
             openBlob,

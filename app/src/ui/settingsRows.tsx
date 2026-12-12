@@ -150,12 +150,14 @@ export function ReadOnlyRow({
 export function DangerRow({
   title,
   sub,
+  last,
   confirmLabel,
   done,
   onConfirm,
 }: {
   title: string;
   sub?: string;
+  last?: boolean;
   confirmLabel: string;
   /** Said in a toast once it has worked. An empty ledger and a sample dataset
       both leave a screen that looks much the same as before, so the action
@@ -208,18 +210,12 @@ export function DangerRow({
       }}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={[
-        s.pickRow,
-        // A row with no sub-text would collapse to one tight line, so it takes
-        // the height the missing line used to give it.
-        !sub && s.pickRowBare,
-        { backgroundColor: p.surface2, borderColor: p.border, marginTop: 12 },
-      ]}
+      style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}
     >
-      <View style={s.pickMeta}>
-        <Text style={[s.pickTitle, { color: p.neg }]}>{title}</Text>
+      <View style={s.statMeta}>
+        <Text style={[s.title, { color: p.neg }]}>{title}</Text>
         {sub ? (
-          <Text style={[s.pickSub, { color: p.text2 }]} numberOfLines={3}>
+          <Text style={[s.sub, { color: p.text2 }]} numberOfLines={3}>
             {sub}
           </Text>
         ) : null}
@@ -235,19 +231,6 @@ export const settingsRowStyles = StyleSheet.create({
   content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 96 },
   title: { fontSize: type.small, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
-  pickRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginTop: 12,
-  },
-  pickRowBare: { paddingVertical: 16 },
-  pickMeta: { flex: 1, minWidth: 0 },
-  pickTitle: { fontSize: type.body, fontFamily: font.bold },
   pickSub: { fontSize: type.label, marginTop: 1 },
   dangerRow: {
     gap: 10,
