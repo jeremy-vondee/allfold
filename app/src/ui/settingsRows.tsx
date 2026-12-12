@@ -304,7 +304,7 @@ export const settingsRowStyles = StyleSheet.create({
   statMeta: { flex: 1, minWidth: 0 },
   accordionBody: { paddingBottom: 16 },
   statValue: { fontSize: type.small, fontFamily: font.bold },
-  iconTile: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  iconTile: { width: 38, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   chevron: { fontSize: 18 },
   note: { fontSize: type.tiny, marginTop: 10 },
 });
