@@ -15,7 +15,7 @@ and what to do next**. Read this first, then `AGENTS.md`.
 | Tests | **1521 pass, 0 fail** (`cd app && npm test`); worker suite **21 pass** (`cd worker && node --test test/*.test.mjs`) |
 | Types | clean, including `--noUnusedLocals --noUnusedParameters` |
 | Workers | `allfold-yahoo-quotes` and `allfold-fx-proxy`, both **deployed** |
-| Phone | OTA update group `49775fff-28de-4624-b37c-73841c80d60b`, channel `preview`, runtime `0.2.2`, commit `b86490e` — sealed backup 2.3s → 0.6s; danger rows are dividers |
+| Phone | OTA update group `eef6c2ca-a75e-44a1-9599-9f3fc6fec995`, channel `preview`, runtime `0.2.2`, commit `f0a5ec4` — Settings order + Theme/Shorten accordions; Google renewal through the worker |
 | Preview | app on **12000** |
 
 Both Cloudflare Workers are live, so two long-standing blockers are gone:
