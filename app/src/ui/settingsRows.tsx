@@ -84,6 +84,50 @@ export function ToggleRow({
   );
 }
 
+/** A row that opens in place instead of pushing a page.
+
+    Used where the control is one tap's worth of choice (three theme chips, one
+    switch) and a whole screen to hold it costs the user a navigation each way.
+    The chevron turns down when open, which is the only thing that says the row
+    is a disclosure rather than a door. */
+export function AccordionRow({
+  title,
+  sub,
+  open,
+  onToggle,
+  last,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  open: boolean;
+  onToggle: () => void;
+  last?: boolean;
+  children: React.ReactNode;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={!last && { borderBottomWidth: 1, borderBottomColor: p.border }}>
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ expanded: open }}
+        style={s.statRow}
+      >
+        <View style={s.statMeta}>
+          <Text style={[s.title, { color: p.text }]}>{title}</Text>
+          {sub ? <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text> : null}
+        </View>
+        <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
+          <Icon name="chevronRight" color={p.text3} size={18} />
+        </View>
+      </Pressable>
+      {open ? <View style={s.accordionBody}>{children}</View> : null}
+    </View>
+  );
+}
+
 export function ReadOnlyRow({
   title,
   sub,
@@ -249,6 +293,7 @@ export const settingsRowStyles = StyleSheet.create({
     paddingVertical: 15,
   },
   statMeta: { flex: 1, minWidth: 0 },
+  accordionBody: { paddingBottom: 16 },
   statValue: { fontSize: type.small, fontFamily: font.bold },
   iconTile: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   chevron: { fontSize: 18 },

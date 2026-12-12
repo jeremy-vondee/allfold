@@ -18,15 +18,15 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useState } from 'react';
 
 
-import { font, metric, type } from '../ui/theme';
+import { font, metric, type, type ThemeName } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { languageName, themeModeKey, type Key, type Lang } from '../logic/i18n';
 import { Avatar, Card, Row, SectionHead } from '../ui/components';
-import { Button, ListPicker, Notice, Sheet, TextField } from '../ui/forms';
+import { Button, Choice, ListPicker, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { readPinRecord } from '../logic/pin';
-import { ReadOnlyRow, ToggleRow, settingsRowStyles as row } from '../ui/settingsRows';
+import { AccordionRow, ReadOnlyRow, ToggleRow, settingsRowStyles as row } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { currencyInfo } from '../data/currencies';
 import { applyUpdate, checkForUpdate, runningUpdateDetail } from '../ui/updates';
@@ -49,10 +49,13 @@ const LOCK_LABEL: Record<AutoLockChoice, Key> = {
   '15 min': 'security.lock.15min',
 };
 
+const THEMES: ThemeName[] = ['light', 'dark', 'system'];
+
 export function SettingsScreen() {
   const app = useApp();
   const nav = useNav();
-  const { palette: p, name, resolved } = useTheme();
+  const { palette: p, name, resolved, setTheme } = useTheme();
+  const [openAccordion, setOpenAccordion] = useState<'theme' | 'shorten' | null>(null);
   const t = useT();
   const { data } = app;
 
@@ -92,6 +95,72 @@ export function SettingsScreen() {
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <SectionHead title={t('settings.preferences')} />
+      <Card>
+        {/* Theme and Shorten figures are a tap's worth of choice, so they open
+            in place instead of pushing a page to hold three chips or one
+            switch. Notifications and Language are real pages and stay rows. */}
+        <AccordionRow
+          title={t('settings.theme')}
+          sub={
+            name === 'system'
+              ? t('settings.themeSystem', { mode: t(themeModeKey(resolved)) })
+              : t('settings.themeAlways', { mode: t(themeModeKey(name)) })
+          }
+          open={openAccordion === 'theme'}
+          onToggle={() => setOpenAccordion(openAccordion === 'theme' ? null : 'theme')}
+        >
+          <Choice
+            options={THEMES.map((id) => ({ value: id, label: t(themeModeKey(id)) }))}
+            value={name}
+            onChange={(v) => setTheme(v)}
+          />
+        </AccordionRow>
+        <ReadOnlyRow
+          title={t('settings.notifications')}
+          sub={t('settings.notificationsSub')}
+          icon="bell"
+          onPress={() => nav.push({ name: 'notifications', id: '' })}
+        />
+        <ReadOnlyRow
+          title={t('settings.language')}
+          sub={languageName(app.settings.language, app.settings.language as Lang)}
+          icon="globe"
+          onPress={() => nav.push({ name: 'languages', id: '' })}
+        />
+        <AccordionRow
+          title={t('settings.shorten')}
+          sub={t('settings.shortenSub')}
+          open={openAccordion === 'shorten'}
+          onToggle={() => setOpenAccordion(openAccordion === 'shorten' ? null : 'shorten')}
+          last
+        >
+          <Choice
+            options={[
+              { value: 'off', label: t('common.off') },
+              { value: 'on', label: t('common.on') },
+            ]}
+            value={app.settings.shortNumbers ? 'on' : 'off'}
+            onChange={(v) => app.setSetting('shortNumbers', v === 'on')}
+          />
+        </AccordionRow>
+      </Card>
+
+      {/* Security is not a preference like the theme or the language: it
+          describes how the data is stored, and there is nothing to choose. It
+          gets its own section so it reads as a fact about the app rather than
+          as one more switch. */}
+      <SectionHead title={t('settings.privacy')} />
+      <Card>
+        <ToggleRow
+          title={t('settings.flipTitle')}
+          sub={t('settings.flipSub')}
+          value={app.settings.flipHide}
+          onChange={(v) => app.setSetting('flipHide', v)}
+          last
+        />
+      </Card>
+
       <SectionHead
         title={t('settings.currencies')}
         action={t('settings.addCurrency')}
@@ -135,57 +204,17 @@ export function SettingsScreen() {
         />
       </Card>
 
-      <SectionHead title={t('settings.privacy')} />
+      <SectionHead title={t('settings.accountSection')} />
       <Card>
-        <ToggleRow
-          title={t('settings.flipTitle')}
-          sub={t('settings.flipSub')}
-          value={app.settings.flipHide}
-          onChange={(v) => app.setSetting('flipHide', v)}
+        <ReadOnlyRow
+          title={t('settings.account')}
+          sub={t('settings.accountSub')}
+          icon="user"
+          onPress={() => nav.push({ name: 'accountBackup', id: '' })}
           last
         />
       </Card>
 
-      {/* Settings is an index. Each of these opens a page of its own, so the
-          controls — a switch, a passphrase, a wipe — are one tap away instead of
-          stacked under the thing that explains them. */}
-      <SectionHead title={t('settings.preferences')} />
-      <Card>
-        <ReadOnlyRow
-          title={t('settings.theme')}
-          sub={
-            name === 'system'
-              ? t('settings.themeSystem', { mode: t(themeModeKey(resolved)) })
-              : t('settings.themeAlways', { mode: t(themeModeKey(name)) })
-          }
-          icon="sun"
-          onPress={() => nav.push({ name: 'theme', id: '' })}
-        />
-        <ReadOnlyRow
-          title={t('settings.notifications')}
-          sub={t('settings.notificationsSub')}
-          icon="bell"
-          onPress={() => nav.push({ name: 'notifications', id: '' })}
-        />
-        <ReadOnlyRow
-          title={t('settings.language')}
-          sub={languageName(app.settings.language, app.settings.language as Lang)}
-          icon="globe"
-          onPress={() => nav.push({ name: 'languages', id: '' })}
-        />
-        <ReadOnlyRow
-          title={t('settings.shorten')}
-          sub={t('settings.shortenSub')}
-          icon="hash"
-          onPress={() => nav.push({ name: 'shortNumbers', id: '' })}
-          last
-        />
-      </Card>
-
-      {/* Security is not a preference like the theme or the language: it
-          describes how the data is stored, and there is nothing to choose. It
-          gets its own section so it reads as a fact about the app rather than
-          as one more switch. */}
       <SectionHead title={t('settings.security')} />
       <Card>
         <Text style={[row.title, { color: p.text }]}>{t('security.autoLock')}</Text>
@@ -228,21 +257,6 @@ export function SettingsScreen() {
           last
         />
       </Card>
-
-      <SectionHead title={t('settings.accountSection')} />
-      <Card>
-        <ReadOnlyRow
-          title={t('settings.account')}
-          sub={t('settings.accountSub')}
-          icon="user"
-          onPress={() => nav.push({ name: 'accountBackup', id: '' })}
-          last
-        />
-      </Card>
-
-      <SectionHead title={t('settings.diagnostics')} />
-      <DiagnosticsCard />
-
 
       <SectionHead title={t('settings.rates')} />
       <Card>
@@ -340,6 +354,10 @@ export function SettingsScreen() {
           {DELAY_NOTE} {t('st.delayBody')}
         </Text>
       </Card>
+
+      <SectionHead title={t('settings.diagnostics')} />
+      <DiagnosticsCard />
+
 
       <SectionHead title={t('update.section')} />
       <Card>

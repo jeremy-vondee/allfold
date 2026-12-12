@@ -805,15 +805,26 @@ From `app/`, with `EXPO_TOKEN` set:
   language, `lock` security, `hash` shorten figures, `user` account). A row that
   only reports a state has none, because a tile reads as "this opens". The icons
   are drawn in the same 1.8px line style as the tab bar's, not emoji.
-- **Settings is an index, and each section is a page.** Theme, Notifications,
-  Language, Security and Account are five rows with a title and one line saying
-  what is behind them, and each ends in a `›` rather than the word "Open" — a
-  chevron is what says "this opens", and the word is what a button says. The
-  controls live on the pushed pages (`screens/ThemeScreen.tsx`,
-  `NotificationsScreen.tsx`, `LanguagesScreen.tsx`,
+- **Settings is an index, and most sections are a page.** Notifications, Language,
+  Security and Account are rows with a title and one line saying what is behind
+  them, and each ends in a `›` rather than the word "Open" — a chevron is what
+  says "this opens", and the word is what a button says. The controls live on the
+  pushed pages (`screens/NotificationsScreen.tsx`, `LanguagesScreen.tsx`,
   `SecuritySettingsScreen.tsx`, `AccountBackupScreen.tsx`, routes of the same
-  names), plus **Short numbers**, which is its own page and not part of Theme: it
-  changes how a figure is written, not how the app looks. **Account has its own
+  names).
+- **Two of the preferences open in place, and their pages are gone.** Theme and
+  Shorten figures are `AccordionRow`s (`ui/settingsRows.tsx`): the row carries the
+  title and the current value, the chevron turns down when open, and the control —
+  three theme chips, or an Off/On pair — appears under it. Three chips and one
+  switch did not earn a navigation each way, and `ThemeScreen.tsx` /
+  `ShortNumbersScreen.tsx` were deleted with their routes, their `PUSHED_TITLES`
+  entries and the `theme.title` / `short.*` strings. Do not reintroduce a page for
+  either; `AccordionRow` is the shape for any future setting that is one tap's
+  worth of choice.
+- **The order of the sections is the owner's, and it is a reading order, not a
+  priority list:** Preference, Privacy, Currencies, Categories, Account,
+  Security, Rate, Conversion, Live prices, Diagnostics, This build. The build
+  section is last on purpose — it is the technical footnote of the page. **Account has its own
   section and card** on the index, not a row inside PREFERENCES, and the page is
   one: the Google sign-in and Drive backup, then Data (import, export, sync) and
   Start over (clear, reset) beneath it. There is no separate Data page, no "Your

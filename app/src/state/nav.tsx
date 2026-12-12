@@ -37,8 +37,6 @@ export type Route =
   /** Set the passphrase that encrypts the ledger at rest. Its id is unused. */
   /** The settings pages: Settings is an index, and each of these is one of its
       rows opened. Ids are unused, kept so every route stays a plain pair. */
-  | { name: 'theme'; id: string }
-  | { name: 'shortNumbers'; id: string }
   | { name: 'notifications'; id: string }
   | { name: 'languages'; id: string }
   /** Create or change the app's own PIN. Its id is unused. */
