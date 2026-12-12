@@ -72,8 +72,15 @@ says "today".
   own credential (fingerprint, face, or the device PIN).
 - **Backup:** the user can back their data up to **their own Google Drive or
   Dropbox**.
-- **Sync:** user-selectable in Settings — **auto-sync** (push on change, pull on
-  open) **or never sync**. Zero-knowledge E2EE when it is on.
+- **Sync:** user-selectable — **auto-sync** (push on change, pull on open) **or
+  never sync**. Zero-knowledge E2EE when it is on. **The choice has no screen:**
+  the Sync block (row, Off/Automatic chips, passphrase field) was removed from
+  Settings › Account at the owner's request, 2026-12-06 — the engine
+  (`logic/sync.ts`, `syncClient.ts`, `syncRun.ts`), its three test files, the
+  store wiring and the `allfold.syncState` / `allfold.syncPassphrase` keys are
+  all intact, so an install that already had it on keeps syncing and one that
+  never did stays off. **Do not delete those modules**, and do not describe
+  sync as removed: it is unreachable from the UI, not gone.
 - **Notifications:** the app notifies on a budget turning **amber**, again when it
   turns **red**, and for **upcoming planned payments**. The user sets the lead
   time per notification (e.g. a day before, an hour before, 30 minutes before).
@@ -771,6 +778,28 @@ From `app/`, with `EXPO_TOKEN` set:
   ledger"); the owner removed them all, so `AppBar`/`Screen` take no `sub` and
   `TAB_TITLES`/`PUSHED_TITLES` map a route to a bare string. Do not reintroduce a
   subtitle prop — a one-line explanation belongs in the body, where it can wrap.
+- **A switch must carry `aria-checked`, because react-native-web ignores
+  `accessibilityState.checked`.** Every toggle announced itself as a switch with
+  no on/off state on the web build — `role="switch"` plus
+  `accessibilityState={{ checked }}` renders no `aria-checked` attribute, so a
+  screen reader read "Encrypt backups, switch" and stopped. Both switch
+  components (`ToggleRow` in `ui/settingsRows.tsx`, `Toggle` in
+  `ui/components.tsx`) now pass `aria-checked` as well; React Native reads that
+  prop too, so the device path is unchanged. Verified by ARIA snapshot:
+  `switch "Encrypt backups" [checked]`. `tests/a11y.test.mjs` has a sibling for
+  roles; check the snapshot, not the prop name, when adding a control.
+- **Settings › Account carries no sub-texts, and its chips are dense.** The
+  owner removed the line under Import, Export, Clear all data, Reset to demo
+  data and Automatic backup, and asked for the chips on that page to be shorter.
+  `Chip`/`Choice` take `dense` (36px instead of 48) for exactly that page; do not
+  make it the default — the chips in a form are the form's own controls and were
+  left alone. `ReadOnlyRow.sub` and `DangerRow.sub` are optional so a row can be
+  a title alone, and a `DangerRow` without one takes `pickRowBare`
+  (`paddingVertical: 16`) because otherwise it collapses to a single tight line
+  where the missing sub-text used to give it height. `autoTitle` carries
+  `marginBottom: 12`, because a chip's negative `marginVertical` otherwise pulls
+  it up over the title: measured, the gap was **−4px** before that margin and is
+  8px after.
 - **A settings row that opens a page carries a line icon in a tile.** `ReadOnlyRow`
   takes `icon` (`ui/Icon.tsx`: `sun` theme, `bell` notifications, `globe`
   language, `lock` security, `hash` shorten figures, `user` account). A row that
@@ -962,7 +991,11 @@ From `app/`, with `EXPO_TOKEN` set:
   a wipe that only rewrote the dataset left the four currencies the sample
   opened with on the Wallets tab — which reads as "the clear did not work". The
   primary survives because something has to price and lead everything; the rest
-  go with the records, and Settings says so in the row's own sentence.
+  go with the records. **The row no longer says so**: the owner had every
+  sub-text removed from Settings › Account (the Import, Export, Clear all data,
+  Reset to demo data rows and the Automatic backup block), so the trim is a
+  behaviour the screen does not announce. Keep the behaviour; do not re-add the
+  sentence without asking.
 
 ## Editing rules (Phase 3)
 
@@ -4044,6 +4077,36 @@ screen reader reads the placeholder, which is an example value and not a name.
 - **The sync passphrase is remembered, sealed, like the backup one.** A pull on
   open cannot ask for it. It is the same trade-off already made for the auto
   backup, and it is stated on the screen rather than implied away.
+- **Sync needs its own passphrase, and the device key cannot stand in for it.**
+  The ledger's key is in this phone's keystore and never leaves it, so a second
+  device could not open the ciphertext with it — and the server is not allowed to
+  hold it, because the vault is zero-knowledge. The passphrase is what unwraps
+  the vault key once per device, which is why the row asks for one even though
+  the ledger is already encrypted at rest. A Drive backup is a different thing:
+  it is sealed only if the user set a backup passphrase, and it is restored by
+  hand rather than merged.
+- **A row with no `action` shows nothing on the right.** `ReadOnlyRow` used to
+  fall back to "Not built", so stripping the em-dash from the Signed in and Drive
+  backup rows turned them into "Not Built" — a wrong answer, and a word the owner
+  never asked for. The fallback is gone (and `common.notBuilt` with it); a row
+  that only reports a state carries its answer in `sub`. The Back up button also
+  keeps its label while it runs — no "Working…" — and is disabled meanwhile so a
+  second tap cannot start a second upload.
+- **An expired Google grant is a toast, and it signs you out.** A 401 from Drive
+  throws one named message (`EXPIRED_SIGN_IN` in `logic/driveBackup.ts`) instead
+  of an inline `Notice`, because the fix is a different action, not a correction
+  to a field. The store compares that same constant and clears the stored tokens
+  as it returns the error: keeping them left the card reading "Signed in" while
+  the toast said "sign in again", with no Sign in button to act on. Verified
+  against a real 401 with a fake token — the toast appears, the card flips to
+  "Sign in with Google".
+- **Sync has no button.** It is automatic, so the two moments it can start are
+  enabling it and submitting the passphrase — `onSubmit` on the field (the
+  keyboard's own done key) runs it, and the switch runs it when it turns on. The
+  manual "Sync now" button was removed at the owner's request. A sync that
+  cannot run says why in the same block (`syncError`): it used to return
+  "Enter your sync passphrase" and set nothing, so a first run with automatic on
+  looked like a switch that did nothing.
 - **The server is zero-knowledge by construction.** It stores a `VaultRecord` and
   `EncryptedBlob`s and can open neither; identity is the Google `sub` from the
   caller's own token. `worker/src/vault.js` answers 503 without its KV binding,
@@ -4116,9 +4179,20 @@ screen reader reads the placeholder, which is an example value and not a name.
   optional passphrase: `createVault` derives a key with Argon2id, `encrypt` seals
   the payload with AES-GCM, `unlockVault`/`decrypt` open it. A plain file is the
   default (blank passphrase), so an existing habit and every backup already on
-  disk keep working; an encrypted one is the recommended choice and the screen
-  says so. Encryption is **optional, never mandatory** — making it required would
-  strand every format-1 file a user already has.
+  disk keep working. Encryption is **optional, never mandatory** — making it
+  required would strand every format-1 file a user already has.
+
+  **Plain is the default, and encryption is a switch the user turns on later.**
+  The Drive block is a `ToggleRow` ("Encrypt backups") over the passphrase field,
+  not a field that is always there: off means plain, and off is where a fresh
+  install starts. Turning it on reveals the field, and while it is on **a
+  passphrase is required** — `backUpNow('')` writes a plain file, so an empty
+  field under an "Encrypt backups" switch would be a lie; the button stays
+  disabled until `MIN_PASSPHRASE_LENGTH`, with that reason as its own hint.
+  Turning the switch off clears the remembered passphrase
+  (`setBackupPassphrase('')`), so the next backup — manual or automatic — is
+  plain, replacing the sealed copy with an open one. That downgrade is the
+  user's choice, which is why the switch has to say what it does.
 
   Three rules that must hold:
   - **The sealed payload is the plain envelope.** `readEncryptedBackup` decrypts

@@ -131,7 +131,8 @@ import {
 } from '../logic/mutate';
 import { landingFor, type SetupChoice } from '../logic/firstRun';
 import { buildBackup, buildEncryptedBackup, inspectBackup, readBackup, readEncryptedBackup } from '../logic/backup';
-import { downloadBackup, latestBackup, uploadBackup } from '../logic/driveBackup';
+import { BACKUP_PARAMS } from '../logic/argon2';
+import { EXPIRED_SIGN_IN, downloadBackup, latestBackup, uploadBackup } from '../logic/driveBackup';
 import { backupDue, parseBackupFrequency, type BackupFrequency } from '../logic/autoBackup';
 import { appendBlob, readBlobs, readVault, syncConfigured, writeVault } from '../logic/syncClient';
 import { runSync } from '../logic/syncRun';
@@ -531,6 +532,10 @@ interface AppState {
   /** The passphrase the last backup was sealed with, '' when it was plain. Read
       by the backup screen to say whether automatic copies are encrypted. */
   backupPassphrase: string;
+  /** Remember or forget the backup passphrase without backing up — the switch
+      that turns encryption off has to clear it, or the next automatic backup
+      would still be sealed. */
+  setBackupPassphrase: (passphrase: string) => void;
   restoreFromDrive: (passphrase: string) => Promise<OpResult>;
   /** End-to-end encrypted sync between the user's devices, through the sync
       server. `enabled` is the user's choice; a corrupt state falls back to off,
@@ -1510,6 +1515,10 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
        blank writes format 1, set writes format 2. */
     backupFrequency,
     backupPassphrase,
+    setBackupPassphrase: (passphrase) => {
+      kv.set(K.backupPassphrase, passphrase);
+      setBackupPassphrase(passphrase);
+    },
     setBackupFrequency: (frequency) => {
       setBackupFrequencyState(frequency);
       kv.set(K.backupFrequency, frequency);
@@ -1524,9 +1533,15 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       writeJson(kv, K.syncState, next);
     },
     syncNow: async (passphrase) => {
-      if (!syncConfigured()) return { ok: false, error: 'Sync is not set up in this build.' };
+      if (!syncConfigured()) {
+        setSyncError('Sync is not set up in this build.');
+        return { ok: false, error: 'Sync is not set up in this build.' };
+      }
       const token = await freshAccessToken();
-      if (!token) return { ok: false, error: 'Sign in with Google first.' };
+      if (!token) {
+        setSyncError('Sign in with Google first.');
+        return { ok: false, error: 'Sign in with Google first.' };
+      }
       const phrase = passphrase || syncPassphrase;
       setSyncing(true);
       setSyncError('');
@@ -1539,7 +1554,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
             writeVault: (v) => writeVault(call, v),
             readBlobs: (since) => readBlobs(call, since),
             appendBlob: (b) => appendBlob(call, b),
-            createVault: (p) => makeSyncVault(p),
+            createVault: (p) => makeSyncVault(p, BACKUP_PARAMS),
             unlockVault: openSyncVault,
             sealBlob,
             openBlob,
@@ -1548,6 +1563,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
           { passphrase: phrase || undefined },
         );
         if (out.type === 'needs-passphrase') {
+          setSyncError('Enter your sync passphrase to open this account.');
           return { ok: false, error: 'Enter your sync passphrase to open this account.' };
         }
         if (out.type === 'error') {
@@ -1602,6 +1618,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
         setBackupPassphrase(passphrase);
         return { ok: true };
       } catch (err) {
+        if (err instanceof Error && err.message === EXPIRED_SIGN_IN) {
+          // The toast tells the user to sign in again, so the card has to offer
+          // it: keeping the tokens would leave "signed in" on screen and no way
+          // to act on the message.
+          void forgetTokens();
+          setAccountEmail('');
+        }
         return { ok: false, error: err instanceof Error ? err.message : 'The backup did not upload.' };
       }
     },

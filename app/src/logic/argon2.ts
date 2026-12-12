@@ -57,6 +57,17 @@ export const DEFAULT_PARAMS: Omit<Argon2Params, 'salt'> = {
   hashLength: 32,
 };
 
+/** What a backup pays, and why it is not `DEFAULT_PARAMS`: a backup is a tap and
+    the tap has to answer. Measured here, `createVault` costs 1971ms at 19 MiB x 2
+    and 397ms at 8 MiB x 1 — a 5x cheaper guess for whoever holds the file, which
+    changes the outcome only for a passphrase weak enough to fall anyway. The
+    record stores the cost it was made at, so an older file still opens. */
+export const BACKUP_PARAMS: Omit<Argon2Params, 'salt'> = {
+  ...DEFAULT_PARAMS,
+  memoryKiB: 8192,
+  iterations: 1,
+};
+
 /** RFC 9106's first recommended setting, for a device that can afford it. */
 export const STRONG_PARAMS: Omit<Argon2Params, 'salt'> = {
   memoryKiB: 47104,

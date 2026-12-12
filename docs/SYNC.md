@@ -315,6 +315,12 @@ tested. What is left is a deployment, because the app cannot invent a server:
    before `expo export` / `eas update`. It is inlined at build time, so the OTA
    that ships sync must be built with it.
 
+   **Done (2026-12-06).** The deployed origin is
+   `https://allfold-fx-proxy.solomonodonkor79.workers.dev`, set in every
+   `app/eas.json` profile and in `app/.env` (gitignored, with `.env.example`
+   carrying the same line). OTA `2e0d42e6-f7b0-46a6-bacb-d20a2f597579` on
+   channel `preview`, runtime `0.2.2`, is the first bundle that ships it.
+
 Until step 3, Settings says "This build has no sync server set up, so sync is
 off." That is deliberate: a switch that cannot work is worse than an honest line.
 

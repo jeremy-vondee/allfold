@@ -15,9 +15,11 @@ import { Card, SectionHead } from '../ui/components';
 import { Button, Choice, Notice, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { Text } from '../ui/Text';
-import { DangerRow, ReadOnlyRow, SettingsPage } from '../ui/settingsRows';
+import { DangerRow, ReadOnlyRow, SettingsPage, ToggleRow } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
+import { EXPIRED_SIGN_IN } from '../logic/driveBackup';
+import { MIN_PASSPHRASE_LENGTH } from '../logic/vault';
 import { useT } from '../ui/useT';
 import { font, type } from '../ui/theme';
 import { BACKUP_FREQUENCIES, type BackupFrequency } from '../logic/autoBackup';
@@ -36,8 +38,11 @@ export function AccountBackupScreen() {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string } | null>(null);
-  const [passphrase, setPassphrase] = useState('');
-  const [syncPass, setSyncPass] = useState('');
+  const [passphrase, setPassphrase] = useState(app.backupPassphrase);
+  const [encrypt, setEncrypt] = useState(app.backupPassphrase !== '');
+  /* On means sealed, so a blank or short passphrase cannot save: `''` would
+     write a plain file while the switch reads "Encrypt backups". */
+  const passTooShort = encrypt && passphrase.length < MIN_PASSPHRASE_LENGTH;
 
   /* A success is a receipt, not a state: it says what just happened and has
      nothing left to act on, so it goes to the toast and clears itself. A
@@ -48,8 +53,10 @@ export function AccountBackupScreen() {
     const result = await op();
     setBusy(false);
     if (result.ok) app.showToast(done);
+    else if (result.error === EXPIRED_SIGN_IN) app.showToast(EXPIRED_SIGN_IN);
     else setMessage({ text: result.error ?? t('bk.notWorked') });
   };
+
 
   const backedUp = app.backedUpAt
     ? new Date(app.backedUpAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -62,43 +69,55 @@ export function AccountBackupScreen() {
         <ReadOnlyRow
           title={t('account.signedIn')}
           sub={app.signedIn ? app.accountEmail : t('account.noAccount')}
-          action="—"
         />
         <ReadOnlyRow
           title={t('account.drive')}
           sub={app.signedIn ? t('account.lastBackedUp', { when: backedUp }) : t('account.signInToBackUp')}
-          action="—"
-          last={!app.signedIn}
+          last
         />
 
         {!app.signedIn ? (
           <>
-            <Text style={[s.para, { color: p.text2 }]}>
-              {t('account.signInPara')}
-            </Text>
             <Button
-              label={busy ? t('account.signingIn') : t('account.signIn')}
+              label={t('account.signIn')}
               onPress={() => run(app.signIn, t('bk.signedIn'))}
               disabled={busy}
             />
           </>
         ) : (
           <>
-            <Text style={[s.para, { color: p.text2 }]}>
-              {t('account.sealPara')}
-            </Text>
-            <TextField
-              value={passphrase}
-              onChangeText={setPassphrase}
-              placeholder={t('account.passphrasePlaceholder')}
-              autoCapitalize="none"
-              secureTextEntry
+            <ToggleRow
+              title={t('account.encrypt')}
+              tight
+              value={encrypt}
+              onChange={(v) => {
+                setEncrypt(v);
+                if (!v) {
+                  setPassphrase('');
+                  app.setBackupPassphrase('');
+                }
+              }}
             />
+            {encrypt ? (
+              <>
+                <Text style={[s.para, { color: p.text2 }]}>
+                  {t('account.sealPara')}
+                </Text>
+                <TextField
+                  value={passphrase}
+                  onChangeText={setPassphrase}
+                  placeholder={t('account.passphrasePlaceholder')}
+                  autoCapitalize="none"
+                  secureTextEntry
+                />
+              </>
+            ) : null}
             <View style={s.row}>
               <Button
-                label={busy ? t('account.working') : t('account.backUpNow')}
-                onPress={() => run(() => app.backUpNow(passphrase), t('bk.backedUp'))}
-                disabled={busy}
+                label={t('account.backUpNow')}
+                onPress={() => run(() => app.backUpNow(encrypt ? passphrase : ''), t('bk.backedUp'))}
+                disabled={busy || passTooShort}
+                hint={passTooShort ? t('account.passShort', { n: MIN_PASSPHRASE_LENGTH }) : undefined}
               />
             </View>
             <View style={s.row}>
@@ -119,8 +138,8 @@ export function AccountBackupScreen() {
               period: a backup with no interval is either never or every save. */}
           <View style={[s.auto, { borderTopColor: p.border }]}>
             <Text style={[s.autoTitle, { color: p.text }]}>{t('account.autoBackup')}</Text>
-            <Text style={[s.autoSub, { color: p.text2 }]}>{t('account.autoBackupSub')}</Text>
             <Choice<BackupFrequency>
+              dense
               options={BACKUP_FREQUENCIES.map((f) => ({
                 value: f,
                 label: t(FREQ_LABEL[f]),
@@ -128,11 +147,6 @@ export function AccountBackupScreen() {
               value={app.backupFrequency}
               onChange={app.setBackupFrequency}
             />
-            {app.backupFrequency !== 'never' && !app.backupPassphrase ? (
-              <Text style={[s.autoSub, { color: p.text2, marginTop: 8 }]}>
-                {t('account.autoPlain')}
-              </Text>
-            ) : null}
         </View>
         {message ? <Notice message={message.text} /> : null}
       </Card>
@@ -141,66 +155,26 @@ export function AccountBackupScreen() {
       <Card>
         <ReadOnlyRow
           title={t('account.import')}
-          sub={t('account.importSub')}
           onPress={() => nav.push({ name: 'import', id: '' })}
         />
         <ReadOnlyRow
           title={t('account.export')}
-          sub={t('account.exportSub')}
+          last
           onPress={() => nav.push({ name: 'backup', id: '' })}
         />
-        <ReadOnlyRow
-          title={t('account.sync')}
-          sub={app.syncState.enabled ? t('account.syncOn') : t('account.syncOff')}
-          action="—"
-          last={!app.syncAvailable}
-        />
-        {app.syncAvailable ? (
-          <>
-            <Choice<'off' | 'on'>
-              options={[
-                { value: 'off', label: t('account.freqNever') },
-                { value: 'on', label: t('account.syncAuto') },
-              ]}
-              value={app.syncState.enabled ? 'on' : 'off'}
-              onChange={(v) => app.setSyncEnabled(v === 'on')}
-            />
-            <Text style={[s.para, { color: p.text2, marginTop: 10 }]}>{t('account.syncPara')}</Text>
-            <TextField
-              value={syncPass}
-              onChangeText={setSyncPass}
-              placeholder={t('account.syncPass')}
-              autoCapitalize="none"
-              secureTextEntry
-            />
-            <View style={s.row}>
-              <Button
-                label={app.syncing ? t('account.working') : t('account.syncNow')}
-                onPress={() => void app.syncNow(syncPass).then((r) => {
-                  if (r.ok) app.showToast(t('account.syncDone'));
-                })}
-                disabled={app.syncing}
-              />
-            </View>
-            {app.syncError ? <Notice message={app.syncError} /> : null}
-          </>
-        ) : (
-          <Text style={[s.para, { color: p.text2 }]}>{t('account.syncNoServer')}</Text>
-        )}
       </Card>
 
       <SectionHead title={t('account.startOver')} />
       <Card>
         <DangerRow
           title={t('account.clear')}
-          sub={t('account.clearSub')}
           confirmLabel={t('account.clearConfirm')}
           done={t('account.cleared')}
           onConfirm={app.startEmpty}
         />
         <DangerRow
           title={t('account.reset')}
-          sub={t('account.resetSub')}
+          last
           confirmLabel={t('account.resetConfirm')}
           done={t('account.restored')}
           onConfirm={app.resetData}
@@ -211,9 +185,8 @@ export function AccountBackupScreen() {
 }
 
 const s = StyleSheet.create({
-  auto: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 18, paddingTop: 16 },
-  autoTitle: { fontSize: type.body, fontFamily: font.bold },
-  autoSub: { fontSize: type.label, marginTop: 4, marginBottom: 12 },
+  auto: { marginTop: 6, paddingTop: 10 },
+  autoTitle: { fontSize: type.body, fontFamily: font.bold, marginBottom: 12 },
   para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
   row: { marginTop: 8 },
 });

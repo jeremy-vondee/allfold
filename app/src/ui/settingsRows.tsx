@@ -38,13 +38,18 @@ export function ToggleRow({
   onChange,
   note,
   last,
+  tight,
 }: {
   title: string;
-  sub: string;
+  sub?: string;
   value: boolean;
   onChange: (v: boolean) => void;
   note?: string;
   last?: boolean;
+  /** The row above already ends in the rule, so this one's own rule sits right
+      under it instead of 12px away — otherwise two rows draw two hairlines a few
+      pixels apart, which reads as a mistake rather than a divider. */
+  tight?: boolean;
 }) {
   const { palette: p } = useTheme();
   // The row is the control, not the 40x20 switch: a thumb aiming at a track that
@@ -56,12 +61,20 @@ export function ToggleRow({
       onPress={() => onChange(!value)}
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
+      /* react-native-web does not translate `accessibilityState.checked` into
+         `aria-checked`, so the row announced "Encrypt backups, switch" with no
+         on/off state. Both props are kept: `aria-checked` is what the web build
+         needs and React Native reads it too. */
+      aria-checked={value}
       accessibilityLabel={title}
-      style={[s.statRow, !last && { borderTopWidth: 1, borderTopColor: p.border, marginTop: 12 }]}
+      style={[
+        s.statRow,
+        !last && { borderTopWidth: 1, borderTopColor: p.border, marginTop: tight ? 0 : 12 },
+      ]}
     >
       <View style={s.statMeta}>
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
+        {sub ? <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text> : null}
         {note ? <Text style={[s.note, { color: p.accent }]}>{note}</Text> : null}
       </View>
       <View pointerEvents="none" aria-hidden>
@@ -80,7 +93,7 @@ export function ReadOnlyRow({
   icon,
 }: {
   title: string;
-  sub: string;
+  sub?: string;
   action?: string;
   last?: boolean;
   /** A line icon in a tile at the left, for a row that is a place rather than a
@@ -101,13 +114,15 @@ export function ReadOnlyRow({
       ) : null}
       <View style={s.statMeta}>
         <Text style={[s.title, { color: p.text }]}>{title}</Text>
-        <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text>
+        {sub ? <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text> : null}
       </View>
       {onPress ? (
         <Text style={[s.chevron, { color: p.text3 }]}>›</Text>
-      ) : (
-        <Text style={[s.statValue, { color: p.text3 }]}>{action ?? 'Not built'}</Text>
-      )}
+      ) : action ? (
+        // A row that only reports a state carries its answer in `sub`, so with
+        // no `action` there is nothing to put on the right.
+        <Text style={[s.statValue, { color: p.text3 }]}>{action}</Text>
+      ) : null}
     </>
   );
   if (onPress) {
@@ -135,12 +150,14 @@ export function ReadOnlyRow({
 export function DangerRow({
   title,
   sub,
+  last,
   confirmLabel,
   done,
   onConfirm,
 }: {
   title: string;
-  sub: string;
+  sub?: string;
+  last?: boolean;
   confirmLabel: string;
   /** Said in a toast once it has worked. An empty ledger and a sample dataset
       both leave a screen that looks much the same as before, so the action
@@ -193,13 +210,15 @@ export function DangerRow({
       }}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border, marginTop: 12 }]}
+      style={[s.statRow, !last && { borderBottomColor: p.border, borderBottomWidth: 1 }]}
     >
-      <View style={s.pickMeta}>
-        <Text style={[s.pickTitle, { color: p.neg }]}>{title}</Text>
-        <Text style={[s.pickSub, { color: p.text2 }]} numberOfLines={3}>
-          {sub}
-        </Text>
+      <View style={s.statMeta}>
+        <Text style={[s.title, { color: p.neg }]}>{title}</Text>
+        {sub ? (
+          <Text style={[s.sub, { color: p.text2 }]} numberOfLines={3}>
+            {sub}
+          </Text>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -212,18 +231,6 @@ export const settingsRowStyles = StyleSheet.create({
   content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 96 },
   title: { fontSize: type.small, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
-  pickRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginTop: 12,
-  },
-  pickMeta: { flex: 1, minWidth: 0 },
-  pickTitle: { fontSize: type.body, fontFamily: font.bold },
   pickSub: { fontSize: type.label, marginTop: 1 },
   dangerRow: {
     gap: 10,
