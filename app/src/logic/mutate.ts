@@ -830,6 +830,38 @@ export function deleteAccount(d: LoadedData, id: string): Result {
   });
 }
 
+/** Remove a currency and everything filed in it.
+
+    A ledger tab is the only door to its accounts, so a currency removed while it
+    still holds money has to take the money with it — leaving the records behind
+    would hide them and leave every total short. The confirm that guards this
+    lives in the screen; the cascade lives here, because a screen is not a guard.
+
+    Wallets go with the currency they are pinned to, unless another currency's
+    account still sits inside one (an investment wallet may hold several). Budgets
+    are per category and carry no currency, so they are untouched. */
+export function deleteCurrency(d: LoadedData, cur: CurrencyCode): Result {
+  const accounts = new Set(d.accounts.filter((a) => a.currency === cur).map((a) => a.id));
+  if (accounts.size === 0) return fail('That currency has no accounts.');
+  const holdings = new Set(d.holdings.filter((h) => accounts.has(h.accountId)).map((h) => h.id));
+  const goals = new Set((d.goals ?? []).filter((g) => g.currency === cur).map((g) => g.id));
+  const keepsOtherCurrency = (walletId: string) =>
+    d.accounts.some((a) => a.walletId === walletId && a.currency !== cur);
+  return done({
+    ...d,
+    wallets: d.wallets.filter((w) => w.currency !== cur || keepsOtherCurrency(w.id)),
+    accounts: d.accounts.filter((a) => !accounts.has(a.id)),
+    transactions: d.transactions.filter((t) => !accounts.has(t.accountId)),
+    holdings: d.holdings.filter((h) => !holdings.has(h.id)),
+    transfers: d.transfers.filter((t) => !accounts.has(t.fromAccountId) && !accounts.has(t.toAccountId)),
+    trades: d.trades.filter((t) => !holdings.has(t.holdingId)),
+    planned: (d.planned ?? []).filter((x) => x.currency !== cur),
+    invoices: (d.invoices ?? []).filter((x) => x.currency !== cur),
+    goals: (d.goals ?? []).filter((g) => !goals.has(g.id)),
+    goalContributions: (d.goalContributions ?? []).filter((c) => !goals.has(c.goalId)),
+  });
+}
+
 /* ---------------- holdings ---------------- */
 
 export interface HoldingInput {

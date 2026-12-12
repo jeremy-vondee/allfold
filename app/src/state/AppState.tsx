@@ -100,6 +100,7 @@ import {
   addPlanned as addPlannedOp,
   createPie as createPieOp,
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
+  deleteCurrency as deleteCurrencyOp,
   pauseBudget as pauseBudgetOp, resumeBudget as resumeBudgetOp,
   deleteHolding as deleteHoldingOp, deleteInvoice as deleteInvoiceOp, deletePlanned as deletePlannedOp, deleteTransaction as deleteTransactionOp, deleteTransfer as deleteTransferOp,
   recordTrade as recordTradeOp,
@@ -489,6 +490,9 @@ interface AppState {
   activeCurrencies: CurrencyCode[];
   addCurrency: (c: CurrencyCode) => void;
   removeCurrency: (c: CurrencyCode) => void;
+  /** Remove a currency *and* every record filed in it. The screen asks first;
+      this is the write. */
+  deleteCurrency: (c: CurrencyCode) => Result;
 
   /** False until the first-run screen is done. The app is not usable before
       then, because every figure needs a primary currency to be shown in. */
@@ -1797,6 +1801,18 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     activeCurrencies,
     addCurrency: ensureCurrency,
+    deleteCurrency: (c) => {
+      const result = apply((d) => deleteCurrencyOp(d, c));
+      if (result.ok) {
+        setActive((prev) => {
+          const next = prev.filter((x) => x !== c);
+          kv.set(K.active, next.join(','));
+          return next;
+        });
+      }
+      return result;
+    },
+
     removeCurrency: (c) => {
       // A currency that still holds accounts is not removable: the ledger tab is
       // the only way to reach them, so dropping it would hide real records

@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 
 import {
   addAccount, addAccountWithWallet, addCategory, addHolding, addInvoice, addPlanned, addTransaction, addTransfer, addWallet,
-  createPie, deleteAccount, deleteCategory, deleteHolding, deleteInvoice, deletePlanned, deleteTransaction, deleteTransfer, deleteWallet,
+  createPie, deleteAccount, deleteCategory, deleteCurrency, deleteHolding, deleteInvoice, deletePlanned, deleteTransaction, deleteTransfer, deleteWallet,
   editInvoice, editPlanned, editTrade, deleteTrade, editTransaction, editTransfer, recordTrade, restoreCategory, purgeCategory, pauseBudget, resumeBudget, setBudget, setPieTargets, setTransferToAmount, settleInvoice, updateAccount,
   updateCategory, updateHolding, updateWallet,
   postDueInterest,
@@ -286,6 +286,31 @@ test('deleting an account takes its transactions out of the ledger too', () => {
   const d = fixture();
   const next = ok(deleteAccount(d, 'a_gbp')).data;
   assert.equal(next.transactions.length, 0);
+});
+
+test('deleting a currency takes its accounts, transactions, holdings and trades', () => {
+  const d = fixture();
+  const next = ok(deleteCurrency(d, 'GBP')).data;
+  assert.equal(next.accounts.some((a) => a.currency === 'GBP'), false);
+  assert.equal(next.holdings.length, 0);
+  assert.equal(next.trades.length, 0);
+  assert.equal(next.transactions.length, 0);
+  // The wallets that only held GBP go with it; the others stay.
+  assert.equal(next.wallets.some((w) => w.currency === 'GBP'), false);
+  assert.ok(next.wallets.length > 0);
+});
+
+test('deleting a currency leaves every other currency untouched', () => {
+  const d = fixture();
+  const before = d.accounts.filter((a) => a.currency !== 'GBP').length;
+  const next = ok(deleteCurrency(d, 'GBP')).data;
+  assert.equal(next.accounts.length, before);
+});
+
+test('deleting a currency nothing is filed in is refused, not a silent no-op', () => {
+  const d = fixture();
+  const r = deleteCurrency(d, 'JPY');
+  assert.equal(r.ok, false);
 });
 
 /* ---------------- wallets ---------------- */

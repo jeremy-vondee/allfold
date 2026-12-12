@@ -28,6 +28,7 @@ import { useApp } from '../state/AppState';
 import { readPinRecord } from '../logic/pin';
 import { AccordionRow, ReadOnlyRow, ToggleRow, settingsRowStyles as row } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
+import type { CurrencyCode } from '../types';
 import { currencyInfo } from '../data/currencies';
 import { applyUpdate, checkForUpdate, runningUpdateDetail } from '../ui/updates';
 import { Text } from '../ui/Text';
@@ -65,6 +66,7 @@ export function SettingsScreen() {
 
   const primaryInfo = currencyInfo(app.primaryCurrency);
   const secondary = app.activeCurrencies.filter((c) => c !== app.primaryCurrency);
+  const [confirming, setConfirming] = useState<CurrencyCode | null>(null);
 
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
@@ -207,6 +209,34 @@ export function SettingsScreen() {
             <Text style={[s.title, { color: p.text }]}>{t('settings.secondaryCurrencies')}</Text>
             {secondary.map((c) => {
               const info = currencyInfo(c);
+              // A currency holding money is deleted, not hidden, so the ✕ asks
+              // first — and the ask is a red button, because it is the one
+              // action on this page that destroys records.
+              if (confirming === c) {
+                return (
+                  <View key={c} style={s.confirmBlock}>
+                    <Text style={[s.confirmAsk, { color: p.text }]}>
+                      {t('settings.deleteCurrencyAsk', { cur: c })}
+                    </Text>
+                    <View style={s.confirmBtns}>
+                      <View style={{ flex: 1 }}>
+                        <Button label={t('common.no')} variant="ghost" onPress={() => setConfirming(null)} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Button
+                          label={t('settings.deleteCurrencyYes')}
+                          variant="danger"
+                          onPress={() => {
+                            const result = app.deleteCurrency(c);
+                            setConfirming(null);
+                            if (!result.ok) app.showToast(result.error);
+                          }}
+                        />
+                      </View>
+                    </View>
+                  </View>
+                );
+              }
               return (
                 <View key={c} style={s.secRow}>
                   <Text style={{ fontSize: 20 }}>{info?.flag ?? '🏳️'}</Text>
@@ -217,7 +247,11 @@ export function SettingsScreen() {
                     </Text>
                   </View>
                   <Pressable
-                    onPress={() => app.removeCurrency(c)}
+                    onPress={() => {
+                      // Nothing filed in it: no confirm, nothing to lose.
+                      if (data.accounts.some((a) => a.currency === c)) setConfirming(c);
+                      else app.removeCurrency(c);
+                    }}
                     accessibilityRole="button"
                     accessibilityLabel={t('settings.removeCurrency', { cur: c })}
                     hitSlop={10}
@@ -559,6 +593,9 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
   secRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  confirmBlock: { gap: 10, paddingVertical: 12 },
+  confirmAsk: { fontSize: type.label, fontFamily: font.bold },
+  confirmBtns: { flexDirection: 'row', gap: 10 },
   removeX: { paddingHorizontal: 4, paddingVertical: 4 },
   pickMeta: { flex: 1, minWidth: 0 },
   pickTitle: { fontSize: type.body, fontFamily: font.bold },
