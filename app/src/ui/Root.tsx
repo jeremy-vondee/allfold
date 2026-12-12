@@ -48,9 +48,7 @@ import {
   AccountEditor, HoldingEditor, TradeEditor, TransactionEditor, TransferEditor, WalletEditor,
 } from '../screens/Editors';
 import { CategoryEditor } from '../screens/CategoryEditor';
-import { ThemeScreen } from '../screens/ThemeScreen';
 import { PinScreen } from '../screens/PinScreen';
-import { ShortNumbersScreen } from '../screens/ShortNumbersScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { LanguagesScreen } from '../screens/LanguagesScreen';
 import { AccountBackupScreen } from '../screens/AccountBackupScreen';
@@ -463,10 +461,6 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <ImportScreen />;
     case 'backup':
       return <BackupScreen />;
-    case 'theme':
-      return <ThemeScreen />;
-    case 'shortNumbers':
-      return <ShortNumbersScreen />;
     case 'pin':
       return <PinScreen />;
     case 'notifications':

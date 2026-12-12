@@ -239,7 +239,6 @@ const en = {
     'Allfold tracks the stocks, ETFs and crypto you hold. There is nothing to switch on — it needs a price feed, and it sends your symbols to one.',
 
   // Theme page
-  'theme.title': 'Theme',
   'theme.system': 'Following your device · {mode}',
   'theme.always': 'Always {mode}',
   'theme.light': 'Light',
@@ -247,10 +246,6 @@ const en = {
   'theme.systemOption': 'System',
 
   // Shorten figures page
-  'short.title': 'Shorten figures',
-  'short.sub':
-    'Shorten the length of your figures: 24.5m rather than 24,479,442.31. Amounts under 10,000 stay exact.',
-
   // Notifications page
   'notif.webNote': 'Notices appear while Allfold is open.',
   'notif.nativeNote': 'A reminder with a date arrives even when Allfold is closed.',
@@ -951,16 +946,11 @@ const fr: Record<Key, string> = {
   'settings.livePricesTitle': 'Les cours de marché sont toujours actifs',
   'settings.livePricesSub':
     'Allfold suit les actions, ETF et cryptos que vous détenez. Il n’y a rien à activer — il faut un flux de cours, et vos symboles lui sont envoyés.',
-  'theme.title': 'Thème',
   'theme.system': 'Suit votre appareil · {mode}',
   'theme.always': 'Toujours {mode}',
   'theme.light': 'Clair',
   'theme.dark': 'Sombre',
-  'theme.systemOption': 'Système',
-  'short.title': 'Chiffres abrégés',
-  'short.sub':
-    'Raccourcir vos montants : 24,5 M plutôt que 24 479 442,31. Les montants sous 10 000 restent exacts.',
-  'notif.webNote': 'Les avis apparaissent lorsque Allfold est ouvert.',
+  'theme.systemOption': 'Système',  'notif.webNote': 'Les avis apparaissent lorsque Allfold est ouvert.',
   'notif.nativeNote': 'Un rappel avec une date arrive même quand Allfold est fermé.',
   'notif.switch': 'Recevoir des notifications',
   'notif.switchSub':
@@ -1651,16 +1641,11 @@ const es: Record<Key, string> = {
   'settings.livePricesTitle': 'Los precios de mercado siempre están activos',
   'settings.livePricesSub':
     'Allfold sigue las acciones, ETF y cripto que tienes. No hay nada que activar — necesita un flujo de precios, y tus símbolos se le envían.',
-  'theme.title': 'Tema',
   'theme.system': 'Sigue tu dispositivo · {mode}',
   'theme.always': 'Siempre {mode}',
   'theme.light': 'Claro',
   'theme.dark': 'Oscuro',
-  'theme.systemOption': 'Sistema',
-  'short.title': 'Cifras abreviadas',
-  'short.sub':
-    'Acortar la longitud de tus cifras: 24,5 M en vez de 24.479.442,31. Las cantidades menores de 10.000 se mantienen exactas.',
-  'notif.webNote': 'Los avisos aparecen mientras Allfold está abierto.',
+  'theme.systemOption': 'Sistema',  'notif.webNote': 'Los avisos aparecen mientras Allfold está abierto.',
   'notif.nativeNote': 'Un recordatorio con fecha llega incluso con Allfold cerrado.',
   'notif.switch': 'Recibir notificaciones',
   'notif.switchSub':
@@ -2352,16 +2337,11 @@ const de: Record<Key, string> = {
   'settings.livePricesTitle': 'Marktpreise sind immer an',
   'settings.livePricesSub':
     'Allfold verfolgt die Aktien, ETFs und Kryptos, die du hältst. Es gibt nichts einzuschalten — es braucht einen Kurs-Feed, und deine Symbole gehen an ihn.',
-  'theme.title': 'Design',
   'theme.system': 'Folgt deinem Gerät · {mode}',
   'theme.always': 'Immer {mode}',
   'theme.light': 'Hell',
   'theme.dark': 'Dunkel',
-  'theme.systemOption': 'System',
-  'short.title': 'Zahlen kürzen',
-  'short.sub':
-    'Kürze die Länge deiner Beträge: 24,5 Mio. statt 24.479.442,31. Beträge unter 10.000 bleiben exakt.',
-  'notif.webNote': 'Hinweise erscheinen, solange Allfold offen ist.',
+  'theme.systemOption': 'System',  'notif.webNote': 'Hinweise erscheinen, solange Allfold offen ist.',
   'notif.nativeNote': 'Eine Erinnerung mit Datum kommt auch, wenn Allfold geschlossen ist.',
   'notif.switch': 'Mitteilungen senden',
   'notif.switchSub':
@@ -3054,16 +3034,11 @@ const it: Record<Key, string> = {
   'settings.livePricesTitle': 'I prezzi di mercato sono sempre attivi',
   'settings.livePricesSub':
     'Allfold segue le azioni, gli ETF e le cripto che possiedi. Non c è nulla da attivare — serve un flusso di prezzi, e i tuoi simboli gli vengono inviati.',
-  'theme.title': 'Tema',
   'theme.system': 'Segue il dispositivo · {mode}',
   'theme.always': 'Sempre {mode}',
   'theme.light': 'Chiaro',
   'theme.dark': 'Scuro',
-  'theme.systemOption': 'Sistema',
-  'short.title': 'Cifre abbreviate',
-  'short.sub':
-    'Accorcia la lunghezza delle tue cifre: 24,5 M invece di 24.479.442,31. Gli importi sotto 10.000 restano esatti.',
-  'notif.webNote': 'Gli avvisi compaiono mentre Allfold è aperto.',
+  'theme.systemOption': 'Sistema',  'notif.webNote': 'Gli avvisi compaiono mentre Allfold è aperto.',
   'notif.nativeNote': 'Un promemoria con una data arriva anche con Allfold chiuso.',
   'notif.switch': 'Ricevi notifiche',
   'notif.switchSub':
@@ -3756,16 +3731,11 @@ const pt: Record<Key, string> = {
   'settings.livePricesTitle': 'Os preços de mercado estão sempre ligados',
   'settings.livePricesSub':
     'O Allfold segue as ações, ETFs e cripto que tens. Não há nada para ligar — precisa de um fluxo de preços, e os teus símbolos são-lhe enviados.',
-  'theme.title': 'Tema',
   'theme.system': 'Segue o dispositivo · {mode}',
   'theme.always': 'Sempre {mode}',
   'theme.light': 'Claro',
   'theme.dark': 'Escuro',
-  'theme.systemOption': 'Sistema',
-  'short.title': 'Abreviar números',
-  'short.sub':
-    'Encurtar o comprimento dos teus valores: 24,5 M em vez de 24 479 442,31. Valores abaixo de 10 000 ficam exatos.',
-  'notif.webNote': 'Os avisos aparecem enquanto o Allfold está aberto.',
+  'theme.systemOption': 'Sistema',  'notif.webNote': 'Os avisos aparecem enquanto o Allfold está aberto.',
   'notif.nativeNote': 'Um lembrete com data chega mesmo com o Allfold fechado.',
   'notif.switch': 'Receber notificações',
   'notif.switchSub':
@@ -4457,16 +4427,11 @@ const nl: Record<Key, string> = {
   'settings.livePricesTitle': 'Marktprijzen staan altijd aan',
   'settings.livePricesSub':
     'Allfold volgt de aandelen, ETFs en crypto die je hebt. Er is niets aan te zetten — het heeft een prijsfeed nodig, en je symbolen gaan daarnaartoe.',
-  'theme.title': 'Thema',
   'theme.system': 'Volgt je toestel · {mode}',
   'theme.always': 'Altijd {mode}',
   'theme.light': 'Licht',
   'theme.dark': 'Donker',
-  'theme.systemOption': 'Systeem',
-  'short.title': 'Cijfers inkorten',
-  'short.sub':
-    'Kort je bedragen in: 24,5 mln in plaats van 24.479.442,31. Bedragen onder 10.000 blijven exact.',
-  'notif.webNote': 'Meldingen verschijnen terwijl Allfold open is.',
+  'theme.systemOption': 'Systeem',  'notif.webNote': 'Meldingen verschijnen terwijl Allfold open is.',
   'notif.nativeNote': 'Een herinnering met een datum komt ook als Allfold dicht is.',
   'notif.switch': 'Meldingen sturen',
   'notif.switchSub':
@@ -5157,16 +5122,11 @@ const ja: Record<Key, string> = {
   'settings.livePricesTitle': '市場価格は常に取得します',
   'settings.livePricesSub':
     'Allfold は保有している株式、ETF、暗号資産を追跡します。オンにするものはありません — 価格の配信が必要で、銘柄コードがそこに送られます。',
-  'theme.title': 'テーマ',
   'theme.system': '端末に合わせる · {mode}',
   'theme.always': '常に {mode}',
   'theme.light': 'ライト',
   'theme.dark': 'ダーク',
-  'theme.systemOption': 'システム',
-  'short.title': '数字を短く',
-  'short.sub':
-    '金額の桁を短くします。24,479,442.31 を 24.5m のように表示します。10,000 未満はそのまま表示します。',
-  'notif.webNote': 'Allfold を開いている間に通知が出ます。',
+  'theme.systemOption': 'システム',  'notif.webNote': 'Allfold を開いている間に通知が出ます。',
   'notif.nativeNote': '日付のあるリマインダーは Allfold を閉じていても届きます。',
   'notif.switch': '通知を受け取る',
   'notif.switchSub':
