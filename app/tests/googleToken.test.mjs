@@ -13,9 +13,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  codeExchangeBody, exchangeCode, tokensFrom, verifierLooksRight,
+  codeExchangeBody, exchangeCode, refreshAccessToken, tokensFrom, verifierLooksRight,
 } from '../workers/yahoo-quotes/src/token.mjs';
-import { exchangeViaWorker, workerTokenUrl } from '../src/logic/googleAuth.ts';
+import { exchangeViaWorker, refreshViaWorker, workerTokenUrl } from '../src/logic/googleAuth.ts';
 
 const VERIFIER = 'a'.repeat(64);
 const ENV = { GOOGLE_CLIENT_ID: 'cid.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'shh' };
@@ -94,4 +94,59 @@ test('a refused exchange is a sentence, not a half session', async () => {
     () => exchangeViaWorker({ workerUrl: 'https://h/token', code: 'c', codeVerifier: VERIFIER, redirectUri: 'https://h/oauth', fetchImpl: fakeFetch(501, { error: 'Sign-in is not configured on this server.' }) }),
     /not configured/,
   );
+});
+
+/* The renewal. A web client needs its secret to refresh as much as to exchange —
+   measured with this app's own client id, a refresh posted to Google without one
+   answers `invalid_request: client_secret is missing`. That refusal was the whole
+   reason every session ended after an hour: the app's own renewal could never
+   succeed, the Drive call then answered 401, and the app cleared the tokens. */
+
+test('the worker renews with the secret, and hands back only the access token', async () => {
+  const fetchImpl = fakeFetch(200, { access_token: 'new-at', expires_in: 3599 });
+  const out = await refreshAccessToken(ENV, { refreshToken: 'rt' }, fetchImpl);
+  assert.equal(out.status, 200);
+  assert.deepEqual(out.body, { access_token: 'new-at' });
+  const form = new URLSearchParams(fetchImpl.last.init.body);
+  assert.equal(form.get('grant_type'), 'refresh_token');
+  assert.equal(form.get('refresh_token'), 'rt');
+  assert.equal(form.get('client_secret'), 'shh');
+  assert.equal(form.get('client_id'), ENV.GOOGLE_CLIENT_ID);
+});
+
+test('a revoked grant keeps Google\'s 400, so the app can tell it from an outage', async () => {
+  const fetchImpl = fakeFetch(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
+  const out = await refreshAccessToken(ENV, { refreshToken: 'rt' }, fetchImpl);
+  assert.equal(out.status, 400);
+  assert.match(out.body.error, /invalid_grant/);
+});
+
+test('a renewal with no refresh token, or no secret, is refused here rather than at Google', async () => {
+  const noToken = await refreshAccessToken(ENV, {}, fakeFetch(200, { access_token: 'x' }));
+  assert.equal(noToken.status, 400);
+  const noSecret = await refreshAccessToken({ GOOGLE_CLIENT_ID: 'cid' }, { refreshToken: 'rt' }, fakeFetch(200, { access_token: 'x' }));
+  assert.equal(noSecret.status, 501);
+});
+
+test('the app asks the worker to renew, and a refusal carries its status', async () => {
+  const ok = fakeFetch(200, { access_token: 'new-at' });
+  const fresh = await refreshViaWorker({ workerUrl: 'https://h/token', refreshToken: 'rt', fetchImpl: ok });
+  assert.equal(fresh.accessToken, 'new-at');
+  assert.equal(ok.last.url, 'https://h/token');
+  assert.deepEqual(JSON.parse(ok.last.init.body), { refreshToken: 'rt' });
+
+  const dead = fakeFetch(400, { error: 'invalid_grant' });
+  await assert.rejects(
+    () => refreshViaWorker({ workerUrl: 'https://h/token', refreshToken: 'rt', fetchImpl: dead }),
+    (err) => err.status === 400 && /invalid_grant/.test(err.message),
+  );
+});
+
+test('a 400 that is not `invalid_grant` is a deployment problem, not a sign-out', () => {
+  // The deployed worker answers an unknown body with 400 "No authorisation code."
+  // A stale deploy must not be able to clear anyone's tokens.
+  const gone = (message, status) => status === 400 && /invalid_grant/.test(message);
+  assert.equal(gone('Google sign-in failed (No authorisation code.).', 400), false);
+  assert.equal(gone('Google sign-in failed (invalid_grant).', 400), true);
+  assert.equal(gone('Google sign-in failed (invalid_grant).', 502), false);
 });

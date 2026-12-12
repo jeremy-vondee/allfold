@@ -4092,6 +4092,19 @@ screen reader reads the placeholder, which is an example value and not a name.
   that only reports a state carries its answer in `sub`. The Back up button also
   keeps its label while it runs — no "Working…" — and is disabled meanwhile so a
   second tap cannot start a second upload.
+- **The renewal goes through the worker too, and only `invalid_grant` signs
+  anyone out.** A web OAuth client needs its secret to *renew* as much as to
+  exchange — measured with this app's own client id, a refresh posted straight to
+  Google answers `invalid_request: client_secret is missing`. The app used to
+  refresh directly, so every renewal failed, the Drive call answered 401 an hour
+  after signing in and the tokens were cleared: the app "logged itself out".
+  `POST /token` now takes `{ refreshToken }` as well as a code, `refreshViaWorker`
+  is the app's door, and `freshAccessToken` clears the tokens **only** for a 400
+  whose body says `invalid_grant` — a 400 for any other reason (a worker that
+  predates the grant, so it answers "No authorisation code.") is a deployment
+  problem and must not force a sign-out. A 502 keeps the tokens, because being
+  offline is not being revoked. **The worker must be deployed with this route or
+  sessions still end at the hour** — the app change alone cannot fix it.
 - **An expired Google grant is a toast, and it signs you out.** A 401 from Drive
   throws one named message (`EXPIRED_SIGN_IN` in `logic/driveBackup.ts`) instead
   of an inline `Notice`, because the fix is a different action, not a correction
