@@ -102,6 +102,7 @@ export function SettingsScreen() {
             switch. Notifications and Language are real pages and stay rows. */}
         <AccordionRow
           title={t('settings.theme')}
+          icon="sun"
           sub={
             name === 'system'
               ? t('settings.themeSystem', { mode: t(themeModeKey(resolved)) })
@@ -130,6 +131,7 @@ export function SettingsScreen() {
         />
         <AccordionRow
           title={t('settings.shorten')}
+          icon="hash"
           sub={t('settings.shortenSub')}
           open={openAccordion === 'shorten'}
           onToggle={() => setOpenAccordion(openAccordion === 'shorten' ? null : 'shorten')}

@@ -815,7 +815,10 @@ From `app/`, with `EXPO_TOKEN` set:
 - **Two of the preferences open in place, and their pages are gone.** Theme and
   Shorten figures are `AccordionRow`s (`ui/settingsRows.tsx`): the row carries the
   title and the current value, the chevron turns down when open, and the control —
-  three theme chips, or an Off/On pair — appears under it. Three chips and one
+  three theme chips, or an Off/On pair — appears under it. It takes the same
+  `icon` tile a `ReadOnlyRow` does (sun, hash): a disclosure is still a place you
+  open, and losing the tile made the two rows read as a different kind of thing
+  from the two beside them. Three chips and one
   switch did not earn a navigation each way, and `ThemeScreen.tsx` /
   `ShortNumbersScreen.tsx` were deleted with their routes, their `PUSHED_TITLES`
   entries and the `theme.title` / `short.*` strings. Do not reintroduce a page for
