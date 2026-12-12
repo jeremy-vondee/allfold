@@ -69,6 +69,12 @@ function symbolGoesAfter(code) {
 
 /** Flag shown beside a currency. Several currencies share a territory and the
     euro is not a country, so this cannot be derived from the code. */
+/* A flag for every currency, including the ones no single country owns. The
+   five shared currencies borrow the flag of the union's seat or its largest
+   member — the CFA francs Cameroon (XAF) and Côte d'Ivoire (XOF), the CFP franc
+   French Polynesia (XPF), the East Caribbean dollar Antigua (XCD) — because a
+   globe or a bank glyph read as "no flag" rather than "no single country". The
+   IMF's Special Drawing Right takes the UN flag for the same reason. */
 const FLAGS = {
   AED: '🇦🇪', AFN: '🇦🇫', ALL: '🇦🇱', AMD: '🇦🇲', ANG: '🇨🇼', AOA: '🇦🇴', ARS: '🇦🇷', AUD: '🇦🇺',
   AWG: '🇦🇼', AZN: '🇦🇿', BAM: '🇧🇦', BBD: '🇧🇧', BDT: '🇧🇩', BGN: '🇧🇬', BHD: '🇧🇭', BIF: '🇧🇮',
@@ -89,8 +95,8 @@ const FLAGS = {
   SLE: '🇸🇱', SLL: '🇸🇱', SOS: '🇸🇴', SRD: '🇸🇷', SSP: '🇸🇸', STN: '🇸🇹', SYP: '🇸🇾', SZL: '🇸🇿',
   THB: '🇹🇭', TJS: '🇹🇯', TMT: '🇹🇲', TND: '🇹🇳', TOP: '🇹🇴', TRY: '🇹🇷', TTD: '🇹🇹', TVD: '🇹🇻',
   TWD: '🇹🇼', TZS: '🇹🇿', UAH: '🇺🇦', UGX: '🇺🇬', USD: '🇺🇸', UYU: '🇺🇾', UZS: '🇺🇿', VES: '🇻🇪',
-  VND: '🇻🇳', VUV: '🇻🇺', WST: '🇼🇸', XAF: '🌍', XCD: '🌎', XCG: '🇨🇼', XDR: '🏦', XOF: '🌍',
-  XPF: '🌏', YER: '🇾🇪', ZAR: '🇿🇦', ZMW: '🇿🇲', ZWG: '🇿🇼', ZWL: '🇿🇼',
+  VND: '🇻🇳', VUV: '🇻🇺', WST: '🇼🇸', XAF: '🇨🇲', XCD: '🇦🇬', XCG: '🇨🇼', XDR: '🇺🇳', XOF: '🇨🇮',
+  XPF: '🇵🇫', YER: '🇾🇪', ZAR: '🇿🇦', ZMW: '🇿🇲', ZWG: '🇿🇼', ZWL: '🇿🇼',
 };
 
 const displayNames = new Intl.DisplayNames(['en'], { type: 'currency' });

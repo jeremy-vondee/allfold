@@ -149,9 +149,7 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
       onClose={() => nav.back()}
       title={title}
       subtitle={
-        fixedParent
-          ? `A subcategory under ${fixedParent.emoji} ${fixedParent.name}.`
-          : t('ce.categoriesHint')
+        fixedParent ? `A subcategory under ${fixedParent.emoji} ${fixedParent.name}.` : undefined
       }
     >
       <Field label="Name" error={errorFor(error, 'name')}>
@@ -230,6 +228,9 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
 const s = StyleSheet.create({
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingVertical: 2 },
   swatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 2 },
-  children: { borderWidth: 1, borderRadius: 12, overflow: 'hidden', marginBottom: 10 },
+  // The rows' avatars were touching the box: `Row` has no horizontal padding of
+  // its own (the screen's inset is what normally gives it air), so the border
+  // needs to hold the inset itself.
+  children: { borderWidth: 1, borderRadius: 12, overflow: 'hidden', paddingHorizontal: 12, marginBottom: 10 },
   hint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
 });

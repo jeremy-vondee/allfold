@@ -91,11 +91,6 @@ export function CategoriesScreen() {
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
-      <Text style={[s.lede, { color: p.text2 }]}>
-        Categories group transactions, and budgets are set against them. Tap one to rename it,
-        change its icon, add a subcategory or delete it.
-      </Text>
-
       <SectionHead
         title={t('cg.title')}
         action="+ Add category"
@@ -114,19 +109,9 @@ export function CategoriesScreen() {
         </Card>
       )}
 
-      <Text style={[s.note, { color: p.text3 }]}>
-        A category that still has subcategories cannot be deleted — remove those first. Deleting
-        a category that transactions use keeps the transactions and keeps the label: they stay
-        filed under it, and it is marked deleted here so it can be brought back.
-      </Text>
-
       {deleted.length > 0 ? (
         <>
           <SectionHead title={t('cg.deletedSection')} />
-          <Text style={[s.lede, { color: p.text2 }]}>
-            These labels are gone from every picker, but the transactions filed under them still
-            name them. Tap one to bring it back or remove it for good.
-          </Text>
           <Card>
             <CappedList
               items={deleted}
@@ -154,7 +139,5 @@ export function CategoriesScreen() {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
-  lede: { fontSize: type.label, lineHeight: 18, marginBottom: 12 },
   chevron: { fontSize: 20 },
-  note: { fontSize: type.tiny, marginTop: 12, lineHeight: 16 },
 });

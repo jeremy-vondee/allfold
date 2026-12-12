@@ -835,16 +835,39 @@ From `app/`, with `EXPO_TOKEN` set:
   `Secondary` block lists every other active ledger, each with a `✕`. The ✕ is
   the only control on a secondary row (the row itself is not pressable; a ledger
   is opened from Wallets), so there is no pressable-inside-pressable.
-  **A currency that still holds accounts cannot be removed.** `removeCurrency`
-  in `AppState` refuses with `settings.currencyInUse` when `data.accounts` names
-  it: the ledger tab is the only way to reach those accounts, so dropping it
-  would hide real records. The primary and the last ledger stay refused too, as
-  before.
+  **A currency holding money asks before it goes, and the ask destroys.** The ✕
+  is one tap when nothing is filed in that currency (`removeCurrency`, the tab
+  only). When accounts exist it swaps the row for `settings.deleteCurrencyAsk`
+  with a ghost **No** and a **danger** *Yes, delete*, and yes runs
+  `deleteCurrency` — the cascade in `logic/mutate.ts`, not a tab removal. A
+  ledger tab is the only door to its accounts, so removing one without its
+  records would hide them and leave every total short; the confirm is the guard,
+  the mutation is the enforcement. It deletes that currency's accounts,
+  transactions, holdings, trades, transfers with a leg in them, planned
+  payments, invoices and goals (and their contributions), plus every wallet
+  pinned to it that holds nothing else. Budgets carry no currency and stay. The
+  primary and the last ledger are still refused, silently — the ✕ is not drawn
+  for the primary at all.
+  **Every currency has a flag, including the five no country owns.** XAF 🇨🇲,
+  XOF 🇨🇮, XPF 🇵🇫, XCD 🇦🇬 and XDR 🇺🇳 borrow the union's seat or largest
+  member in `scripts/gen-currencies.mjs`'s `FLAGS`; a globe or a bank glyph read
+  as "this currency has no flag" rather than "no single country", which is what
+  it was reported as.
   **The add-currency page is a search box and a list, and nothing else.** The
   paragraph explaining decimals was removed — it described three currencies the
   user could see for themselves — and the search bar sits `20` below the app bar
   (`searchWrap.paddingTop`) rather than `8`. The count line ("166 of 166
   currencies") stays: it is a label, not a paragraph.
+  **The Categories page is a heading and a list.** The opening paragraph, the
+  note at its foot and the deleted section's paragraph are gone, and the
+  category editor carries no subtitle for a main category (only "A subcategory
+  under X" when one is being made), because the page had already explained what
+  categories are and the sheet repeated it.
+  **A bordered list of rows holds the inset itself.** `CategoryEditor`'s
+  Subcategories box is a `borderWidth: 1` frame around `Row`s, and `Row` has no
+  horizontal padding — the screen's inset normally gives it air — so the avatars
+  sat against the border. The box carries `paddingHorizontal: 12`; the rows'
+  dividers are inset with it, which reads as deliberate.
   **A chip's label is `Satoshi_400Regular`.** Bold made a row of three read as
   three headings, so `chipText` in `ui/components.tsx` is the light face, and
   every chip in the app — range rows, kind rows, settings choices — follows it. Three chips and one
