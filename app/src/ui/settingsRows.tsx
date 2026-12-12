@@ -132,7 +132,9 @@ export function AccordionRow({
           <Icon name="chevronRight" color={p.text3} size={18} />
         </View>
       </Pressable>
-      {open ? <View style={s.accordionBody}>{children}</View> : null}
+      {open ? (
+        <View style={[s.accordionBody, { borderTopColor: p.border }]}>{children}</View>
+      ) : null}
     </View>
   );
 }
@@ -302,7 +304,10 @@ export const settingsRowStyles = StyleSheet.create({
     paddingVertical: 15,
   },
   statMeta: { flex: 1, minWidth: 0 },
-  accordionBody: { paddingBottom: 16 },
+  // The hairline separates the row from its panel, and the padding is what the
+  // open state owes the next row: a control sitting flush against the divider
+  // below reads as part of the row above it.
+  accordionBody: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, paddingBottom: 18 },
   statValue: { fontSize: type.small, fontFamily: font.bold },
   iconTile: { width: 38, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   chevron: { fontSize: 18 },

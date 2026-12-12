@@ -823,6 +823,28 @@ From `app/`, with `EXPO_TOKEN` set:
   `Choice` take an optional `icon`), and both accordions use `dense` — the same
   36px chip the Account page's Automatic backup uses. Circles were tried and the
   owner asked for the word back: a glyph alone leaves three unlabelled marks.
+  **An open accordion owes the next row two things: a hairline and air.**
+  `AccordionRow`'s panel carries `borderTopWidth: hairline` in `p.border`, plus
+  `paddingTop: 14` / `paddingBottom: 18`, so the control sits in its own band
+  between two rules instead of butting against the row above or the divider
+  below. Both were reported as one thing ("add spacing down when open and there
+  should be a thin divider").
+  **The Currencies card is primary → hairline → secondary.** The primary row is
+  a `surface2` tile with **no border** — an outline read as a selected choice
+  rather than a label — and beneath a `StyleSheet.hairlineWidth` rule the
+  `Secondary` block lists every other active ledger, each with a `✕`. The ✕ is
+  the only control on a secondary row (the row itself is not pressable; a ledger
+  is opened from Wallets), so there is no pressable-inside-pressable.
+  **A currency that still holds accounts cannot be removed.** `removeCurrency`
+  in `AppState` refuses with `settings.currencyInUse` when `data.accounts` names
+  it: the ledger tab is the only way to reach those accounts, so dropping it
+  would hide real records. The primary and the last ledger stay refused too, as
+  before.
+  **The add-currency page is a search box and a list, and nothing else.** The
+  paragraph explaining decimals was removed — it described three currencies the
+  user could see for themselves — and the search bar sits `20` below the app bar
+  (`searchWrap.paddingTop`) rather than `8`. The count line ("166 of 166
+  currencies") stays: it is a label, not a paragraph.
   **A chip's label is `Satoshi_400Regular`.** Bold made a row of three read as
   three headings, so `chipText` in `ui/components.tsx` is the light face, and
   every chip in the app — range rows, kind rows, settings choices — follows it. Three chips and one

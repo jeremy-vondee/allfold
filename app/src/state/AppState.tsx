@@ -15,7 +15,7 @@ import { AppState as NativeAppState, Platform } from 'react-native';
 import type { CurrencyCode } from '../types';
 import { isKnownCurrency } from '../data/currencies';
 import { setDefaultShortNumbers } from '../logic/money';
-import { setAmbientLanguage } from '../logic/i18n';
+import { setAmbientLanguage, tAmbient } from '../logic/i18n';
 import { attachDiagnosticsStore, logDiagnostic, technicalDetail } from '../logic/diagnostics';
 import {
   ALL_SPAN,
@@ -1798,6 +1798,14 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     activeCurrencies,
     addCurrency: ensureCurrency,
     removeCurrency: (c) => {
+      // A currency that still holds accounts is not removable: the ledger tab is
+      // the only way to reach them, so dropping it would hide real records
+      // rather than tidy the list. The money is not deleted — the tab stays and
+      // the row says why.
+      if (data.accounts.some((a) => a.currency === c)) {
+        showToast(tAmbient('settings.currencyInUse', { cur: c }));
+        return;
+      }
       setActive((prev) => {
         // Removing the last ledger is not allowed, and neither is removing the
         // primary: the app always needs one currency it can lead with.

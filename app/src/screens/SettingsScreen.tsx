@@ -64,6 +64,7 @@ export function SettingsScreen() {
   const { data } = app;
 
   const primaryInfo = currencyInfo(app.primaryCurrency);
+  const secondary = app.activeCurrencies.filter((c) => c !== app.primaryCurrency);
 
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
@@ -179,15 +180,16 @@ export function SettingsScreen() {
         onAction={() => nav.push({ name: 'currency', id: '__add__' })}
       />
       <Card>
-        {/* One row, not a chip per currency: exactly one currency is the primary,
-            and a row of chips makes it look like several can be. Tapping opens
-            the picker. */}
+        {/* One row for the primary, then a hairline, then the rest as secondary
+            ledgers — each removable. A chip per currency made it look as though
+            several could be primary, and the outlined box read as a selected
+            choice rather than a label. */}
         <Text style={[s.title, { color: p.text }]}>{t('settings.primaryCurrency')}</Text>
         <Pressable
           onPress={() => nav.push({ name: 'currency', id: '__primary__' })}
           accessibilityRole="button"
           accessibilityLabel={t('st.primaryCurrency', { cur: app.primaryCurrency })}
-          style={[s.pickRow, { backgroundColor: p.surface2, borderColor: p.border }]}
+          style={[s.pickRow, { backgroundColor: p.surface2 }]}
         >
           <Text style={{ fontSize: 20 }}>{primaryInfo?.flag ?? '🏳️'}</Text>
           <View style={s.pickMeta}>
@@ -198,6 +200,36 @@ export function SettingsScreen() {
           </View>
           <Text style={{ color: p.text3, fontSize: 16 }}>›</Text>
         </Pressable>
+
+        {secondary.length ? (
+          <>
+            <View style={[s.rule, { backgroundColor: p.border }]} />
+            <Text style={[s.title, { color: p.text }]}>{t('settings.secondaryCurrencies')}</Text>
+            {secondary.map((c) => {
+              const info = currencyInfo(c);
+              return (
+                <View key={c} style={s.secRow}>
+                  <Text style={{ fontSize: 20 }}>{info?.flag ?? '🏳️'}</Text>
+                  <View style={s.pickMeta}>
+                    <Text style={[s.pickTitle, { color: p.text }]}>{c}</Text>
+                    <Text style={[s.pickSub, { color: p.text2 }]} numberOfLines={1}>
+                      {info?.name ?? c}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => app.removeCurrency(c)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('settings.removeCurrency', { cur: c })}
+                    hitSlop={10}
+                    style={s.removeX}
+                  >
+                    <Text style={{ color: p.text3, fontSize: 17 }}>✕</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </>
+        ) : null}
       </Card>
 
       <SectionHead
@@ -522,11 +554,12 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderRadius: 12,
-    borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 12,
     marginTop: 12,
   },
+  secRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  removeX: { paddingHorizontal: 4, paddingVertical: 4 },
   pickMeta: { flex: 1, minWidth: 0 },
   pickTitle: { fontSize: type.body, fontFamily: font.bold },
   pickSub: { fontSize: type.label, marginTop: 1 },
