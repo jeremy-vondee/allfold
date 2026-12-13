@@ -612,6 +612,7 @@ export function Choice<T extends string>({
   compact,
   dense,
   gap,
+  rowGap,
 }: {
   options: readonly { value: T; label: string; icon?: IconName }[];
   value: T;
@@ -621,9 +622,12 @@ export function Choice<T extends string>({
   /** The space between the chips, for a row whose labels need room to read as
       separate choices. Defaults to the shared 8. */
   gap?: number;
+  /** The space between wrapped lines, when that needs to differ from the space
+      along one. */
+  rowGap?: number;
 }) {
   return (
-    <View style={[s.chips, gap !== undefined ? { gap } : null]}>
+    <View style={[s.chips, gap !== undefined ? { gap } : null, rowGap !== undefined ? { rowGap } : null]}>
       {options.map((o) => (
         <Chip
           key={o.value}
