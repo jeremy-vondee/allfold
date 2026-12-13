@@ -2777,20 +2777,34 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
   }
   const split = withdrawSplit(term, day, penaltyPct, postedInterest(d, holding.id));
 
-  const interestCat = d.categories.find((c) => !c.deleted && /^interest$/i.test(c.name.trim()))?.id
-    ?? d.categories.find((c) => !c.deleted)?.id
-    ?? 'uncategorised';
+  const catFor = (re: RegExp) => d.categories.find((c) => !c.deleted && re.test(c.name.trim()))?.id;
+  const interestCat = catFor(/^interest$/i) ?? d.categories.find((c) => !c.deleted)?.id ?? 'uncategorised';
+  // A penalty is a charge, not a smaller gain: it gets its own entry under the
+  // fees category, so the ledger shows the interest earned and the charge paid
+  // rather than one netted figure that hides both.
+  const penaltyCat = catFor(/^investment fees?$/i) ?? catFor(/\bfees?\b/i) ?? interestCat;
 
   const entries: Transaction[] = [];
-  if (split.interest !== 0) {
+  if (split.held !== 0) {
     entries.push({
       id: newId('t'),
       accountId: account.id,
       date: day,
-      amount: split.interest,
+      amount: split.held,
       cat: interestCat,
       payee: `${holding.name} interest`,
       auto: `withdrawal:${holding.id}`,
+    });
+  }
+  if (split.penalty !== 0) {
+    entries.push({
+      id: newId('t'),
+      accountId: account.id,
+      date: day,
+      amount: -split.penalty,
+      cat: penaltyCat,
+      payee: `${holding.name} penalty`,
+      auto: `withdrawal:${holding.id}:penalty`,
     });
   }
 

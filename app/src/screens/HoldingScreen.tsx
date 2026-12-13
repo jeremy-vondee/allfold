@@ -841,7 +841,7 @@ function WithdrawCard({ holding }: { holding: Holding }) {
                 figures together run past a phone's width, and the headline above
                 is the result of exactly this subtraction. */}
             {split.penalty > 0 ? (
-              <Text style={[s.splitLine, { color: p.text2 }]}>
+              <Text style={[s.splitLine, { color: p.neg }]}>
                 {`− ${figure(split.penalty, holding.currency, ROW_ROOM)} penalty`}
               </Text>
             ) : null}
