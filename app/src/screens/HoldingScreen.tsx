@@ -827,11 +827,24 @@ function WithdrawCard({ holding }: { holding: Holding }) {
             ) : null}
             <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>{sentenceCase('PAYS BACK')}</Text>
             <Figure text={figure(split.total, holding.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} />
+            {/* The headline is what lands in the account, so the line under it
+                has to add up to it: the interest shown is what was earned, and
+                the penalty is its own term, taken off. Netting the two made the
+                charge invisible — the figure above moved and nothing said why. */}
             <Text style={[s.splitLine, { color: p.text2 }]}>
-              {figure(split.principal, holding.currency, ROW_ROOM)} back in your own money
+              {figure(split.principal, holding.currency, ROW_ROOM)} your money
               {' · '}
-              {figure(split.interest, holding.currency, ROW_ROOM)} interest
+              {figure(split.held, holding.currency, ROW_ROOM)} interest
             </Text>
+            {/* A receipt: the two things that make up what you earned, then the
+                charge taken off them. It sits on its own line because the three
+                figures together run past a phone's width, and the headline above
+                is the result of exactly this subtraction. */}
+            {split.penalty > 0 ? (
+              <Text style={[s.splitLine, { color: p.text2 }]}>
+                {`− ${figure(split.penalty, holding.currency, ROW_ROOM)} penalty`}
+              </Text>
+            ) : null}
             {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}
           </View>
           <View style={s.confirmActions}>
