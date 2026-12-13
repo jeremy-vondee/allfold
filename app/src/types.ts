@@ -132,6 +132,11 @@ export interface Term {
       what lets the term the user now holds say it is a renewal. Absent on a term
       that was bought outright. */
   rolledFrom?: string;
+  /** What an early withdrawal kept back, in the term's own currency. Its
+      presence is what marks a redemption as a withdrawal before maturity, so a
+      closed term can say which of the two happened. Absent on a term that ran to
+      maturity. */
+  penalty?: number;
 }
 
 /** How often a term's interest is posted as a transaction. `never` is not a

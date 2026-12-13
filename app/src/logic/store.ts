@@ -137,6 +137,9 @@ interface StoredTerm {
   rolledInto?: string;
   /** Id of the term this one rolled from. Absent means it was bought outright. */
   rolledFrom?: string;
+  /** What an early withdrawal kept back, in minor units. Absent means the term
+      ran to maturity. */
+  penaltyMinor?: number;
 }
 
 /** A rate that took effect from a date, as stored. The rate is a plain percent,
@@ -365,7 +368,8 @@ const okTerm = (v: unknown): boolean => {
     (t.autoPost === undefined || AUTO_POST_FREQUENCIES.includes(t.autoPost as AutoPostFrequency)) &&
     (t.redeemed === undefined || isStr(t.redeemed)) &&
     (t.rolledInto === undefined || isStr(t.rolledInto)) &&
-    (t.rolledFrom === undefined || isStr(t.rolledFrom))
+    (t.rolledFrom === undefined || isStr(t.rolledFrom)) &&
+    (t.penaltyMinor === undefined || isNum(t.penaltyMinor))
   );
 };
 
@@ -768,6 +772,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
               ...(h.term.redeemed !== undefined ? { redeemed: h.term.redeemed } : {}),
               ...(h.term.rolledInto !== undefined ? { rolledInto: h.term.rolledInto } : {}),
               ...(h.term.rolledFrom !== undefined ? { rolledFrom: h.term.rolledFrom } : {}),
+              ...(h.term.penalty !== undefined ? { penaltyMinor: toMinor(h.term.penalty, h.currency) } : {}),
             },
           }
         : {}),
@@ -954,6 +959,7 @@ export function fromStored(s: StoredData): LoadedData {
               ...(h.term.redeemed !== undefined ? { redeemed: h.term.redeemed } : {}),
               ...(h.term.rolledInto !== undefined ? { rolledInto: h.term.rolledInto } : {}),
               ...(h.term.rolledFrom !== undefined ? { rolledFrom: h.term.rolledFrom } : {}),
+              ...(h.term.penaltyMinor !== undefined ? { penalty: fromMinor(h.term.penaltyMinor, h.currency) } : {}),
             },
           }
         : {}),

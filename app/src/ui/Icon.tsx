@@ -151,11 +151,16 @@ export function Icon({
         <Path d="M8 5.6v12.8l10-6.4z" {...common} />
       ) : null}
 
+      {/* Three tiles and a plus: the "more things live here" mark, drawn as the
+          same 1.8px line glyph the rest of the set uses rather than a bitmap, so
+          it carries the theme's colour and stays crisp at any size. */}
       {name === 'more' ? (
         <>
-          <Circle cx="12" cy="5.5" r="1.5" {...common} fill={color} stroke="none" />
-          <Circle cx="12" cy="12" r="1.5" {...common} fill={color} stroke="none" />
-          <Circle cx="12" cy="18.5" r="1.5" {...common} fill={color} stroke="none" />
+          <Rect x="3" y="3" width="7.5" height="7.5" rx="2.2" {...common} />
+          <Rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2" {...common} />
+          <Rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2" {...common} />
+          <Path d="M17.25 4v6" {...common} />
+          <Path d="M14.25 7h6" {...common} />
         </>
       ) : null}
 

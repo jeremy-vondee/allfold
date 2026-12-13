@@ -23,7 +23,7 @@ import {
   updateCategory, updateHolding, updateWallet,
   postDueInterest,
   importTransactions,
-  redeemTerm, rolloverTermInto,
+  redeemTerm, rolloverTermInto, withdrawTerm,
   shareGoal, editGoal, joinGoal, ensureGoalInvite,
 } from '../src/logic/mutate.ts';
 import {
@@ -2250,6 +2250,107 @@ test('a share cannot be redeemed', () => {
   const r = redeemTerm(fixture(), 'h_1', '2026-10-01');
   assert.equal(r.ok, false);
   assert.match(r.error, /not a fixed term/);
+});
+
+/* ---------------------- early withdrawal ---------------------- */
+
+/* A running deposit: £10,000 in on 1 Oct 2025, £10,450 due 1 Oct 2026, withdrawn
+   half way through. */
+function runningTerm() {
+  const d = termFixture();
+  const h = d.holdings.find((x) => x.id === 'h_dep');
+  h.term = { principal: 10000, faceValue: 10450, start: '2025-10-01', maturity: '2026-10-01', rate: 4.5 };
+  return d;
+}
+
+test('withdrawing early pays the principal plus the interest earned so far', () => {
+  const d = runningTerm();
+  const before = d.accounts.find((a) => a.id === 'a_inv').balance;
+  // 182 of the term's 365 days: £450 × 182/365 = £224.38, not the whole £450.
+  const r = withdrawTerm(d, 'h_dep', '2026-04-01', 0);
+  assert.equal(r.ok, true, r.error);
+  const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
+  assert.equal(Math.round((after - before) * 100), 1022438, '£10,000 + £224.38, not the £10,450 face value');
+});
+
+test('the penalty is taken from the interest, never from the principal', () => {
+  const d = runningTerm();
+  const before = d.accounts.find((a) => a.id === 'a_inv').balance;
+  // 20% of the £224.38 accrued is £44.88.
+  const r = withdrawTerm(d, 'h_dep', '2026-04-01', 20);
+  assert.equal(r.ok, true, r.error);
+  const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
+  assert.equal(Math.round((after - before) * 100), 1017950, '£10,000 + £179.50 net interest');
+  const h = r.data.holdings.find((x) => x.id === 'h_dep');
+  assert.equal(h.term.penalty, 44.88, 'the penalty is stored so the record can say what it cost');
+});
+
+test('a penalty of 100% returns the principal and no interest', () => {
+  const d = runningTerm();
+  const r = withdrawTerm(d, 'h_dep', '2026-04-01', 100);
+  assert.equal(r.ok, true, r.error);
+  const h = r.data.holdings.find((x) => x.id === 'h_dep');
+  assert.equal(h.term.penalty, 224.38, 'the whole of the interest earned');
+  const entry = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep');
+  assert.equal(entry, undefined, 'no interest left to book, so no income entry');
+});
+
+test('an early withdrawal books only the net interest as income', () => {
+  const r = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', 20);
+  const entry = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep');
+  assert.equal(Math.round(entry.amount * 100), 17950, '£224.38 earned less a £44.88 penalty');
+  assert.equal(entry.cat, 'c_int');
+});
+
+test('a withdrawn term is closed and cannot be withdrawn twice', () => {
+  const r = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', 0);
+  const h = r.data.holdings.find((x) => x.id === 'h_dep');
+  assert.equal(h.term.redeemed, '2026-04-01');
+  assert.equal(countedHoldings(r.data).some((x) => x.id === 'h_dep'), false, 'a closed term is not a position');
+  const again = withdrawTerm(r.data, 'h_dep', '2026-04-02', 0);
+  assert.equal(again.ok, false);
+  assert.match(again.error, /already been closed/);
+});
+
+test('a matured term is cashed out, not withdrawn early', () => {
+  const r = withdrawTerm(termFixture(), 'h_dep', '2026-10-01', 0);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /has matured/);
+});
+
+test('a withdrawal cannot be dated before the term started', () => {
+  const r = withdrawTerm(runningTerm(), 'h_dep', '2025-09-01', 0);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /on or after the term started/);
+});
+
+test('a penalty outside 0–100 is refused by name', () => {
+  const r = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', 120);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /between 0 and 100/);
+});
+
+test('a share cannot be withdrawn from', () => {
+  const r = withdrawTerm(fixture(), 'h_1', '2026-04-01', 0);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /not a fixed term/);
+});
+
+test('withdrawing early with no penalty keeps net worth whole', () => {
+  const d = runningTerm();
+  const day = new Date('2026-04-01T00:00:00Z');
+  const before = netWorth(withContext(d, 'GBP', undefined, day));
+  const after = netWorth(withContext(withdrawTerm(d, 'h_dep', '2026-04-01', 0).data, 'GBP', undefined, day));
+  assert.equal(Math.round(after * 100), Math.round(before * 100),
+    'cash replaces the holding, so the money has not moved');
+});
+
+test('a penalty is a real loss, and net worth falls by exactly that', () => {
+  const d = runningTerm();
+  const day = new Date('2026-04-01T00:00:00Z');
+  const before = netWorth(withContext(d, 'GBP', undefined, day));
+  const after = netWorth(withContext(withdrawTerm(d, 'h_dep', '2026-04-01', 20).data, 'GBP', undefined, day));
+  assert.equal(Math.round((before - after) * 100), 4488, 'the £44.88 charge is money gone, not moved');
 });
 
 test('a rollover compounds the interest when asked', () => {

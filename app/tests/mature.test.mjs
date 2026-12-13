@@ -12,7 +12,7 @@ import {
   redeemSplit, rolloverTerm, termIsDue, termIsActive, hasMatured, addYears,
   addDaysIso, termDaysName, termLengthDays, ROLLOVER_CHOICES, rolloverChoiceLabel,
   rolloverChoices,
-  termChains, termListRows,
+  termChains, termListRows, withdrawSplit,
 } from '../src/logic/mature.ts';
 
 const deposit = {
@@ -373,4 +373,41 @@ test('two separate chains each get a row', () => {
     t('a'), t('x'),
   ]);
   assert.deepEqual(rows.map((h) => h.id), ['a', 'x']);
+});
+
+/* ---------------------- early withdrawal ---------------------- */
+
+test('an early withdrawal pays the interest accrued to that day, not the face value', () => {
+  const s = withdrawSplit(deposit, '2026-09-01');
+  // 184 of the term's 365 days, so £450 x 184/365 = £226.85.
+  assert.equal(s.principal, 10000, 'the principal always comes back whole');
+  assert.equal(s.held, 226.85);
+  assert.equal(s.penalty, 0);
+  assert.equal(s.total, 10226.85, 'not the £10,450 the term would have paid at maturity');
+});
+
+test('the penalty is a share of the interest and is settled to the penny', () => {
+  const s = withdrawSplit(deposit, '2026-09-01', 20);
+  assert.equal(s.penalty, 45.37, '20% of £226.85');
+  assert.equal(s.interest, 181.48);
+  assert.equal(s.total, 10181.48);
+  assert.equal(s.total, s.principal + s.interest, 'the split always sums');
+});
+
+test('a 100% penalty leaves the principal and nothing else', () => {
+  const s = withdrawSplit(deposit, '2026-09-01', 100);
+  assert.equal(s.interest, 0, 'no interest to book, so no income entry');
+  assert.equal(s.total, 10000, 'a penalty never reaches the principal');
+});
+
+test('the penalty is clamped to 0–100 however it is passed in', () => {
+  assert.equal(withdrawSplit(deposit, '2026-09-01', -5).penalty, 0);
+  assert.equal(withdrawSplit(deposit, '2026-09-01', 500).penalty, withdrawSplit(deposit, '2026-09-01', 100).penalty);
+});
+
+test('interest already credited to cash is neither paid twice nor penalised', () => {
+  // £100 of the £226.85 accrued has already been posted to the account.
+  const s = withdrawSplit(deposit, '2026-09-01', 0, 100);
+  assert.equal(s.held, 126.85, 'only what the term still holds is owed');
+  assert.equal(s.total, 10126.85);
 });
