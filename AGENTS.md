@@ -3863,7 +3863,11 @@ has earned so far.
 - **The UI is `WithdrawCard` on `HoldingScreen`, and it is two steps.** A red
   outline *Withdraw* button opens the question — *Is there a penalty?* No/Yes,
   then a `%` when Yes — and only **Withdraw now** (filled red) moves money. It
-  shows *Pays back*, the split line and, while the term is running only. Its
+  shows *Pays back* — what actually lands in the account — over a receipt line
+  (`$4,900.00 your money · $72.83 interest`) and, when a penalty is charged, a
+  second line (`− $14.57 penalty`) so the headline is visibly that subtraction.
+  Netting the penalty into the interest hid the charge: the figure moved and
+  nothing said why. The card appears while the term is running only. Its
   block spacing is the rollover form's (`s.rolloverBody`): a label carrying
   `blockLabel`'s -8 margin needs that 18px gap around it, or the chips land on
   top of it.
