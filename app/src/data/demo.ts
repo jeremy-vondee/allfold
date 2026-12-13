@@ -161,6 +161,13 @@ export const HOLDINGS: Holding[] = [
   // which is an equity (no sector), a dividend payer (none) or a pie slice (a
   // pie is a stock mix). Gold is held in the sterling account and the oil in the
   // dollar one, so the multi-currency conversion has a commodity to convert.
+  // A fourth term, and the only one already **cashed out**. h16 above shows the
+  // decision still to be made; this one shows what the answer looks like, so the
+  // ledger on a fresh install carries the two rows a redemption writes — the
+  // principal as a movement and the interest as income — without anyone having
+  // to close a term to see them. Its money is in `a_stocks`'s cash already.
+  { id: 'h19', accountId: 'a_stocks', type: 'Fixed deposit', symbol: 'FD-91', name: '91 day Fixed deposit', qty: 1, avg: 2000, price: 2020.22, currency: 'GBP',
+    term: { principal: 2000, faceValue: 2020.22, start: '2026-04-01', maturity: '2026-06-30', rate: 4.1, redeemed: '2026-06-30' } },
   { id: 'h17', accountId: 'a_stocks', type: 'Commodity', symbol: 'GOLD', name: 'Gold (per oz)', qty: 2, avg: 1490, price: 1620, currency: 'GBP', exchange: 'Commodity' },
   { id: 'h18', accountId: 'a_us', type: 'Commodity', symbol: 'WTI', name: 'Brent Crude Oil', qty: 10, avg: 68, price: 74, currency: 'USD', exchange: 'Commodity' },
 ];
@@ -425,7 +432,25 @@ function buildInterestPostings(): Transaction[] {
 
 const INTEREST_POSTINGS: Transaction[] = buildInterestPostings();
 
-export const TRANSACTIONS: Transaction[] = [...TX_BASE, ...INTEREST_POSTINGS];
+/** What cashing out the 91 day Fixed deposit (`h19`) left in the ledger: the
+    principal as an internal movement — it is the user's own money coming back,
+    so it is neither income nor spending — and the interest as the one entry that
+    is new money. Exactly the two rows `redeemTerm` writes, so the demo and the
+    mutation cannot show two different pictures of a redemption. */
+const TERM_CASHOUTS: Transaction[] = [
+  {
+    id: 'tx_fd91_principal', accountId: 'a_stocks', date: '2026-06-30', amount: 2000,
+    cat: categoryId('Investments'), payee: '91 day Fixed deposit — cashed out',
+    auto: 'maturity:h19:principal', internal: true,
+  },
+  {
+    id: 'tx_fd91_interest', accountId: 'a_stocks', date: '2026-06-30', amount: 20.22,
+    cat: categoryId('Interest'), payee: '91 day Fixed deposit interest',
+    auto: 'maturity:h19',
+  },
+];
+
+export const TRANSACTIONS: Transaction[] = [...TX_BASE, ...INTEREST_POSTINGS, ...TERM_CASHOUTS];
 
 /** The accounts, with the posted interest credited to the investment account's
     balance. `postDueInterest` moves the balance when it posts, so the seed has to

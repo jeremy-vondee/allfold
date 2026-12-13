@@ -28,6 +28,7 @@ import {
   allocationBySector,
   categoryById,
   chosenCurrencies,
+  countedHoldings,
   compareRange,
   currenciesPresent,
   currencyTotals,
@@ -250,7 +251,9 @@ test('an investment wallet\'s slices sum to the same money its hero shows', () =
   const cash = data.accounts
     .filter((a) => a.walletId === 'w_invest')
     .reduce((s, a) => s + conv(a.balance, a.currency, wallet.currency, data.rates.gbpPerUnit), 0);
-  const holdingsValue = data.holdings
+  // The counted set: a closed term (the demo's cashed-out 91 day deposit) is
+  // still listed as a holding but is no longer part of the wallet's worth.
+  const holdingsValue = countedHoldings(data)
     .filter((h) => data.accounts.some((a) => a.id === h.accountId && a.walletId === 'w_invest'))
     .reduce((s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit), 0);
   assert.ok(Math.abs(sliceSum - (cash + holdingsValue)) < 0.01, 'the arcs must close against the hero');
@@ -335,7 +338,7 @@ test('walletValue counts an investment wallet\'s cash and its holdings', () => {
   // currency into the wallet's.
   const wallet = data.wallets.find((w) => w.id === 'w_invest');
   const cash = walletTotal(data, wallet);
-  const holdings = data.holdings
+  const holdings = countedHoldings(data)
     .filter((h) => data.accounts.some((a) => a.id === h.accountId && a.walletId === wallet.id))
     .reduce((s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit), 0);
   assert.ok(Math.abs(walletValue(data, wallet) - (cash + holdings)) < 0.01);
@@ -393,7 +396,10 @@ test('accountValue is cash plus holdings, not the cash balance alone', () => {
   assert.ok(holdings.length > 0, 'the account has positions, so the two figures differ');
   const value = accountValue(data, acct);
   assert.ok(value > acct.balance * 10, 'the holdings dominate; the balance alone is not the account');
-  const expected = acct.balance + holdings.reduce(
+  // `holdingsOf` lists every position including a closed term; the worth counts
+  // only the live ones, so the hand-sum below reads the same set.
+  const live = new Set(countedHoldings(data).map((h) => h.id));
+  const expected = acct.balance + holdings.filter((h) => live.has(h.id)).reduce(
     (s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, acct.currency, data.rates.gbpPerUnit),
     0,
   );
@@ -1201,9 +1207,13 @@ test('holdingsByType groups by type, largest group first, with no empty group', 
   // Sorted by value, biggest first.
   const values = groups.map((g) => g.value);
   assert.deepEqual(values, [...values].sort((a, b) => b - a));
-  // The group's value is the sum of its holdings' display value.
+  // The group's value is the sum of its *counted* holdings' display value: a
+  // closed term is listed under its type but is not part of the total.
+  const live = new Set(countedHoldings(data).map((h) => h.id));
   for (const g of groups) {
-    const sum = g.holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0);
+    const sum = g.holdings
+      .filter((h) => live.has(h.id))
+      .reduce((n, h) => n + holdingValueInDisplay(data, h), 0);
     assert.ok(Math.abs(g.value - sum) < 1e-6, `${g.type} total matches its rows`);
   }
 });
@@ -1279,12 +1289,37 @@ test('the demo income holdings carry a rate history, so a rate move is visible',
   }
 });
 
+test('the demo ships one term already cashed out, with its two ledger rows', () => {
+  // The example a user needs in order to see what a redemption looks like
+  // without doing one: a closed term, the principal as an internal movement and
+  // the interest as income — exactly the pair `redeemTerm` writes.
+  const closed = data.holdings.filter((h) => h.term?.redeemed);
+  assert.equal(closed.length, 1, 'one closed term, so the demo shows the finished state');
+  const term = closed[0].term;
+  const rows = data.transactions.filter((t) => (t.auto ?? '').startsWith(`maturity:${closed[0].id}`));
+  assert.equal(rows.length, 2, 'the principal and the interest, nothing else');
+  const principal = rows.find((t) => t.internal);
+  const interest = rows.find((t) => !t.internal);
+  assert.ok(principal, 'the principal is in the ledger');
+  assert.equal(principal.amount, term.principal, 'the principal, not the face value');
+  assert.equal(interest.amount, Math.round((term.faceValue - term.principal) * 100) / 100,
+    'the interest is the gain the term made');
+  assert.equal(Math.round((principal.amount + interest.amount) * 100), Math.round(term.faceValue * 100),
+    'the two rows add up to the face value that landed in cash');
+  // And a closed term is not a live position, so it cannot double-count against
+  // that cash.
+  assert.equal(countedHoldings(data).some((h) => h.id === closed[0].id), false);
+});
+
 test('the demo posts interest, so the holding screen is not empty', () => {
   // The posted-interest section only fills when there are entries the app wrote
   // itself (they carry an `auto` key). The demo generates them from the same
   // arithmetic the app posts with, so this pins both that they exist and that
   // they are keyed the way the poster keys them.
-  const posted = data.transactions.filter((t) => t.auto);
+  // The poster's own key is `<holdingId>:<date>`. A redemption writes its own
+  // `maturity:`/`withdrawal:` keys, which are app-written too but are not the
+  // monthly interest this test is about.
+  const posted = data.transactions.filter((t) => t.auto && !/^(maturity|withdrawal):/.test(t.auto));
   assert.ok(posted.length > 0, 'the demo has posted some interest');
   const incomeIds = new Set(
     data.holdings.filter((h) => h.autoPost && !h.term).map((h) => h.id),
@@ -1302,7 +1337,9 @@ test('the demo cash account balance includes the interest it has posted', () => 
   // money, or the demo's cash would be short by exactly what it has paid out and
   // its own figures would not add up.
   const account = data.accounts.find((a) => a.id === 'a_stocks');
-  const posted = data.transactions.filter((t) => t.auto && t.accountId === account.id);
+  const posted = data.transactions.filter(
+    (t) => t.auto && !/^(maturity|withdrawal):/.test(t.auto) && t.accountId === account.id,
+  );
   const credited = posted.reduce((s, t) => s + t.amount, 0);
   assert.ok(credited > 0, 'the investment account has posted interest');
   // The balance is the base plus that interest; the base is a clean figure, so the
