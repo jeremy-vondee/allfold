@@ -23,7 +23,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { languageName, themeModeKey, type Key, type Lang } from '../logic/i18n';
 import { Avatar, Card, Row, SectionHead } from '../ui/components';
-import { Button, Choice, ListPicker, Notice, Sheet, TextField } from '../ui/forms';
+import { Button, Choice, Notice, Sheet, TextField } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { readPinRecord } from '../logic/pin';
 import { AccordionRow, ReadOnlyRow, ToggleRow, settingsRowStyles as row } from '../ui/settingsRows';
@@ -295,15 +295,17 @@ export function SettingsScreen() {
 
       <SectionHead title={t('settings.security')} />
       <Card>
+        {/* A choice of six, not a field: a dropdown box with a search box behind
+            it read as a form input in a page of switches. */}
         <Text style={[row.title, { color: p.text }]}>{t('security.autoLock')}</Text>
-        <ListPicker
-          options={AUTO_LOCK_CHOICES.map((v) => ({ value: v, label: t(LOCK_LABEL[v]) }))}
-          value={app.settings.autoLock}
-          onChange={(v) => app.setSetting('autoLock', v)}
-          placeholder={t('security.autoLock')}
-          searchPlaceholder={t('security.autoLock')}
-          accessibilityLabel={t('security.autoLock')}
-        />
+        <View style={s.lockChoices}>
+          <Choice
+            dense
+            options={AUTO_LOCK_CHOICES.map((v) => ({ value: v, label: t(LOCK_LABEL[v]) }))}
+            value={app.settings.autoLock}
+            onChange={(v) => app.setSetting('autoLock', v)}
+          />
+        </View>
         {/* Two doors, one switch. The PIN is the app's own; biometrics is the
             phone's, and covers a fingerprint and a face alike — one toggle,
             because they are one thing to the person using them. Turning
@@ -593,6 +595,7 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
   secRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  lockChoices: { marginTop: 10 },
   confirmBlock: { gap: 10, paddingVertical: 12 },
   confirmAsk: { fontSize: type.label, fontFamily: font.bold },
   confirmBtns: { flexDirection: 'row', gap: 10 },
