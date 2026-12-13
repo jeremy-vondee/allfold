@@ -161,6 +161,8 @@ interface StoredTransaction {
   /** The idempotency key on an entry the app posted by itself. Absent on every
       transaction the user entered. */
   auto?: string;
+  /** Set on a movement between the user's own pots — see `Transaction.internal`. */
+  internal?: boolean;
 }
 
 /** A transfer as stored: each leg is minor units of its own account's currency,
@@ -436,7 +438,8 @@ const okTransaction = (v: unknown): boolean => {
   return (
     !!t && isStr(t.id) && isStr(t.accountId) && isStr(t.date) && isStr(t.cat) &&
     isStr(t.payee) && isNum(t.amountMinor) &&
-    (t.auto === undefined || isStr(t.auto))
+    (t.auto === undefined || isStr(t.auto)) &&
+    (t.internal === undefined || typeof t.internal === 'boolean')
   );
 };
 
@@ -799,6 +802,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
           id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
           amountMinor: toMinor(t.amount, currency),
           ...(t.auto ? { auto: t.auto } : {}),
+          ...(t.internal ? { internal: true } : {}),
         };
       }),
     transfers: (data.transfers ?? [])
@@ -980,6 +984,7 @@ export function fromStored(s: StoredData): LoadedData {
         id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
         amount: fromMinor(t.amountMinor, byId.get(t.accountId)!.currency),
         ...(t.auto ? { auto: t.auto } : {}),
+        ...(t.internal ? { internal: true } : {}),
       })),
     transfers: (s.transfers ?? [])
       .filter((t) => byId.has(t.fromAccountId) && byId.has(t.toAccountId))

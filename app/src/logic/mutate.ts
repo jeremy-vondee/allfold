@@ -2721,7 +2721,27 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
     ?? d.categories.find((c) => !c.deleted)?.id
     ?? 'uncategorised';
 
+  // The principal is the user's own money coming back, so it is not income —
+  // but it *is* a movement, and a balance that jumps £10,000 with nothing in
+  // the ledger explaining it reads as a bug. It is booked as an internal
+  // entry: shown in the account's list, excluded from every income and
+  // spending figure. The interest above is the only part that is new money.
+  const principalCat = d.categories.find((c) => !c.deleted && /^investments?$/i.test(c.name.trim()))?.id
+    ?? '';
+
   const entries: Transaction[] = [];
+  if (split.principal !== 0) {
+    entries.push({
+      id: newId('t'),
+      accountId: account.id,
+      date: date.trim(),
+      amount: split.principal,
+      cat: principalCat,
+      payee: `${holding.name} — cashed out`,
+      auto: `maturity:${holding.id}:principal`,
+      internal: true,
+    });
+  }
   if (split.interest !== 0) {
     entries.push({
       id: newId('t'),
@@ -2784,7 +2804,23 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
   // rather than one netted figure that hides both.
   const penaltyCat = catFor(/^investment fees?$/i) ?? catFor(/\bfees?\b/i) ?? interestCat;
 
+  // The principal comes back as the user's own cash, so it is an internal
+  // movement like the maturity one: in the ledger, out of the totals.
+  const principalCat = catFor(/^investments?$/i) ?? '';
+
   const entries: Transaction[] = [];
+  if (split.principal !== 0) {
+    entries.push({
+      id: newId('t'),
+      accountId: account.id,
+      date: day,
+      amount: split.principal,
+      cat: principalCat,
+      payee: `${holding.name} — withdrawn`,
+      auto: `withdrawal:${holding.id}:principal`,
+      internal: true,
+    });
+  }
   if (split.held !== 0) {
     entries.push({
       id: newId('t'),

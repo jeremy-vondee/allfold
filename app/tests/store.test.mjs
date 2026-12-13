@@ -328,6 +328,21 @@ test('toStored and fromStored round-trip the seed exactly', () => {
   assert.deepEqual(back.planned, seed.planned);
 });
 
+test('an internal movement round-trips, and a plain entry stores no flag', () => {
+  const seed = seedData();
+  const acct = seed.accounts[0];
+  seed.transactions = [
+    { id: 't_move', accountId: acct.id, date: '2026-11-02', amount: 5000, cat: '', payee: 'FD — cashed out', internal: true },
+    { id: 't_plain', accountId: acct.id, date: '2026-11-03', amount: -5, cat: '', payee: 'Coffee' },
+  ];
+  const stored = toStored(seed).transactions;
+  assert.equal(stored.find((t) => t.id === 't_move').internal, true);
+  assert.equal('internal' in stored.find((t) => t.id === 't_plain'), false, 'absent, not false');
+  const back = fromStored(toStored(seed)).transactions;
+  assert.equal(back.find((t) => t.id === 't_move').internal, true);
+  assert.equal(back.find((t) => t.id === 't_plain').internal, undefined);
+});
+
 test('a fixed-term holding round-trips its terms through minor units', () => {
   // The seed carries fixed-term holdings, so the exact round-trip above already
   // covers the happy path. This pins the shape directly: the two money figures

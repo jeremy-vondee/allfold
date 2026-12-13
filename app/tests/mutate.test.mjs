@@ -37,7 +37,7 @@ import {
 } from '../src/logic/store.ts';
 import { demoData } from '../src/data/demo.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
-import { countedHoldings, fxBetween, netWorth, portfolioValue } from '../src/logic/finance.ts';
+import { countedHoldings, fxBetween, netWorth, portfolioValue, totalsByCurrency } from '../src/logic/finance.ts';
 import { memoryStore } from '../src/logic/storage.ts';
 
 /* ---------------- a small, exact fixture ---------------- */
@@ -2215,6 +2215,31 @@ test('redeeming books only the interest as income, never the principal', () => {
   assert.equal(interest[0].accountId, 'a_inv');
 });
 
+test('redeeming shows the principal moving into cash, marked as not income', () => {
+  // The balance jumps by the whole face value, so the ledger has to say where
+  // the £10,000 came from: an internal movement the account list draws, which
+  // no income or spending figure counts.
+  const r = redeemTerm(termFixture(), 'h_dep', '2026-10-01');
+  const move = r.data.transactions.find((t) => t.auto === 'maturity:h_dep:principal');
+  assert.ok(move, 'the principal is in the ledger');
+  assert.equal(move.amount, 10000, 'the principal, not the interest');
+  assert.equal(move.internal, true, 'marked as a movement between the user\'s own pots');
+  assert.equal(move.accountId, 'a_inv');
+  const interest = r.data.transactions.find((t) => t.auto === 'maturity:h_dep');
+  assert.equal(Math.round((move.amount + interest.amount) * 100), 1045000,
+    'the two entries add up to what the balance moved');
+});
+
+test('the principal movement is not counted as income for the month', () => {
+  const d = termFixture();
+  const r = redeemTerm(d, 'h_dep', '2026-10-01');
+  const range = { start: '2026-10-01', end: '2026-10-31', label: 'This month' };
+  const totals = totalsByCurrency(r.data, range);
+  const gbp = totals.find((c) => c.currency === 'GBP');
+  assert.equal(Math.round(gbp.income * 100), 45000, '£450 of interest, not £10,450');
+  assert.equal(Math.round(gbp.net * 100), 45000, 'and the net says the same');
+});
+
 test('redeeming marks the term closed and it cannot be redeemed twice', () => {
   const r = redeemTerm(termFixture(), 'h_dep', '2026-10-01');
   const h = r.data.holdings.find((x) => x.id === 'h_dep');
@@ -2299,6 +2324,14 @@ test('a penalty of 100% returns the principal and nothing else', () => {
   const penalty = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:penalty');
   assert.equal(interest.amount, 224.38);
   assert.equal(penalty.amount, -224.38);
+});
+
+test('an early withdrawal shows the principal coming back, marked as not income', () => {
+  const r = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', 20);
+  const move = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:principal');
+  assert.ok(move, 'the principal is in the ledger');
+  assert.equal(move.amount, 10000);
+  assert.equal(move.internal, true);
 });
 
 test('an early withdrawal records the interest and the penalty as two entries', () => {

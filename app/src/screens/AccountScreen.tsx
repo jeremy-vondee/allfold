@@ -257,7 +257,10 @@ export function AccountScreen({ id }: { id: string }) {
                       style={{
                         fontSize: type.body,
                         fontFamily: font.bold,
-                        color: t.amount < 0 ? p.neg : p.pos,
+                        // A movement between the user's own pots is neither a
+                        // gain nor a loss, so it takes the plain ink rather
+                        // than the green that means income.
+                        color: t.internal ? p.text : t.amount < 0 ? p.neg : p.pos,
                         fontVariant: ['tabular-nums'],
                       }}
                      />

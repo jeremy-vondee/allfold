@@ -349,6 +349,12 @@ export interface Transaction {
       reopening it never double-pays. Absent on every transaction the user
       entered, so nothing else is mistaken for an automatic one. */
   auto?: string;
+  /** Set on money that moved between two of the user's own pots — a fixed term
+      paying its principal into cash. It is in the ledger so the balance change
+      is traceable, and it is **neither income nor spending**: the money was
+      already the user's, and counting it either way reports a figure that never
+      happened. The interest half of the same movement is a normal entry. */
+  internal?: boolean;
 }
 
 /** A move between two accounts, and the one place currency is allowed to change.

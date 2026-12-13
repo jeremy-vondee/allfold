@@ -3901,6 +3901,20 @@ go somewhere. `logic/mature.ts` holds the two answers:
   money that went into the term and came back out; booking the whole face value
   would report a £10,450 gain on a £10,000 deposit. This is the one figure a
   maturity screen can get wrong in a way that silently misreports a year.
+- **The principal is a movement, and it is in the ledger — marked `internal`.**
+  Booking only the interest left the account's balance jumping £10,000 with
+  nothing explaining it, which read as a bug ("I don't see the withdrawal for
+  the FD"). So `redeemTerm` and `withdrawTerm` book a second entry for the
+  principal: payee "… — cashed out" (or "… — withdrawn"), filed under
+  **Investments**, with `Transaction.internal: true`. That flag means *money
+  moved between the user's own pots*: the row is drawn in the account's list, in
+  plain ink rather than the green that means income, and it is **excluded from
+  every income and spending figure** — `totalsByCurrency`, `monthlyTrend` and
+  `spendByCat` skip it. Two entries, and they add up to exactly what the balance
+  moved. Do not "simplify" this back to one entry: without the principal the
+  ledger cannot explain the balance, and with it counted as income the month
+  reports a gain that never happened. Any new sum over `transactions` must skip
+  `internal`.
 - **Roll over** — `rolloverTerm` builds the successor. `principal+interest`
   compounds everything into it; `principal` pays the interest out first and
   carries the principal. A term that lost money has negative interest, so the
