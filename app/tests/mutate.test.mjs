@@ -2285,21 +2285,34 @@ test('the penalty is taken from the interest, never from the principal', () => {
   assert.equal(h.term.penalty, 44.88, 'the penalty is stored so the record can say what it cost');
 });
 
-test('a penalty of 100% returns the principal and no interest', () => {
+test('a penalty of 100% returns the principal and nothing else', () => {
   const d = runningTerm();
+  const before = d.accounts.find((a) => a.id === 'a_inv').balance;
   const r = withdrawTerm(d, 'h_dep', '2026-04-01', 100);
   assert.equal(r.ok, true, r.error);
   const h = r.data.holdings.find((x) => x.id === 'h_dep');
   assert.equal(h.term.penalty, 224.38, 'the whole of the interest earned');
-  const entry = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep');
-  assert.equal(entry, undefined, 'no interest left to book, so no income entry');
+  const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
+  assert.equal(Math.round((after - before) * 100), 1000000, 'the principal, and no more');
+  // The interest was earned and the charge took it all: two entries that cancel.
+  const interest = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep');
+  const penalty = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:penalty');
+  assert.equal(interest.amount, 224.38);
+  assert.equal(penalty.amount, -224.38);
 });
 
-test('an early withdrawal books only the net interest as income', () => {
-  const r = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', 20);
-  const entry = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep');
-  assert.equal(Math.round(entry.amount * 100), 17950, '£224.38 earned less a £44.88 penalty');
-  assert.equal(entry.cat, 'c_int');
+test('an early withdrawal records the interest and the penalty as two entries', () => {
+  const d = runningTerm();
+  d.categories.push({ id: 'c_fee', name: 'Investment Fees', emoji: '📊', color: '#e5484d' });
+  const r = withdrawTerm(d, 'h_dep', '2026-04-01', 20);
+  const interest = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep');
+  const penalty = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:penalty');
+  assert.equal(Math.round(interest.amount * 100), 22438, 'the interest earned is the whole £224.38');
+  assert.equal(interest.cat, 'c_int', 'filed under Interest');
+  assert.equal(Math.round(penalty.amount * 100), -4488, 'the charge is a negative entry of its own');
+  assert.equal(penalty.cat, 'c_fee', 'filed under the fees category, not as a smaller gain');
+  assert.match(penalty.payee, /penalty$/);
+  assert.equal(Math.round((interest.amount + penalty.amount) * 100), 17950, 'net of the charge');
 });
 
 test('a withdrawn term is closed and cannot be withdrawn twice', () => {

@@ -3847,9 +3847,13 @@ has earned so far.
   penny, and it **can never reach the principal** — the principal is the user's
   own money, so a charge that ate into it would be a loss, not a fee, and the
   screen offers no such thing. A 100% penalty returns exactly the principal.
-- **Only the net interest is income.** One entry, `auto: withdrawal:<id>`, for
-  `interest` after the penalty; a penalty that uses it all books no entry rather
-  than a zero one. The account takes principal + net interest.
+- **The interest and the penalty are two entries, not one netted figure.** The
+  interest earned is booked in full (`auto: withdrawal:<id>`, the Interest
+  category); the charge is its own negative entry (`withdrawal:<id>:penalty`,
+  under **Investment Fees** where the ledger has it, else any fees category, else
+  the interest one). A ledger that showed only the difference could not say what
+  the exit cost. A 100% penalty therefore books two entries that cancel. The
+  account still takes principal + net interest.
 - **The term is closed by `redeemed`, and the penalty is stored on it**
   (`Term.penalty`, minor units as `penaltyMinor`). Its presence is what tells
   `ClosedTermCard` to say **WITHDRAWN EARLY** and name what the exit cost,
@@ -3865,9 +3869,9 @@ has earned so far.
   then a `%` when Yes — and only **Withdraw now** (filled red) moves money. It
   shows *Pays back* — what actually lands in the account — over a receipt line
   (`$4,900.00 your money · $72.83 interest`) and, when a penalty is charged, a
-  second line (`− $14.57 penalty`) so the headline is visibly that subtraction.
-  Netting the penalty into the interest hid the charge: the figure moved and
-  nothing said why. The card appears while the term is running only. Its
+  second line (`− $14.57 penalty`, in the loss colour) so the headline is visibly
+  that subtraction. Netting the penalty into the interest hid the charge: the
+  figure moved and nothing said why. The card appears while the term is running only. Its
   block spacing is the rollover form's (`s.rolloverBody`): a label carrying
   `blockLabel`'s -8 margin needs that 18px gap around it, or the chips land on
   top of it.
