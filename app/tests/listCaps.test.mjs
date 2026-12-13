@@ -30,6 +30,8 @@ const CAPPED_SCREENS = [
   'AccountScreen.tsx',
   'BudgetsScreen.tsx',
   'CategoriesScreen.tsx',
+  'GoalsScreen.tsx',
+  'InvoicesScreen.tsx',
   'CurrencyScreen.tsx',
   'HoldingScreen.tsx',
   'InsightsScreen.tsx',
@@ -48,30 +50,36 @@ test('screens with unbounded lists render them through CappedList', () => {
   assert.deepEqual(offenders, [], offenders.join('\n'));
 });
 
-/* The lists the perf review found uncapped in BudgetsScreen, by the variable
-   each is mapped over. A bare `.map` on any of these is the bug returning. */
-test('BudgetsScreen maps no user-data list with a bare .map', () => {
-  const text = read('BudgetsScreen.tsx');
-  // The invoice groups are rendered through their currency-filtered views
-  // (`owedShown`, `owedSettledShown`, `payableShown`, `payableSettledShown`), so
-  // the cap has to be asserted against those names — asserting the unfiltered
-  // ones would pass while the list on screen was something else.
-  const unbounded = [
-    'data.budgets', 'upcoming', 'goals',
-    'owed', 'settled', 'payable', 'payableSettled',
-    'owedShown', 'owedSettledShown', 'payableShown', 'payableSettledShown',
+/* The lists the perf review found uncapped, by the variable each is mapped
+   over. A bare `.map` on any of these is the bug returning. They live on three
+   screens since the Budgets tab was split: the caps and the payments stayed
+   there, the goals moved to GoalsScreen and the four invoice groups to
+   InvoicesScreen. */
+test('the plan screens map no user-data list with a bare .map', () => {
+  const cases = [
+    ['BudgetsScreen.tsx', ['data.budgets', 'upcoming'], [/items=\{data\.budgets\}/, /items=\{upcoming\}/]],
+    ['GoalsScreen.tsx', ['goals'], [/items=\{goals\}/]],
+    // The invoice groups are rendered through their currency-filtered views
+    // (`owedShown`, `owedSettledShown`, `payableShown`, `payableSettledShown`), so
+    // the cap has to be asserted against those names — asserting the unfiltered
+    // ones would pass while the list on screen was something else.
+    [
+      'InvoicesScreen.tsx',
+      ['owed', 'settled', 'payable', 'payableSettled', 'owedShown', 'owedSettledShown', 'payableShown', 'payableSettledShown'],
+      [/items=\{owedShown\}/, /items=\{owedSettledShown\}/, /items=\{payableShown\}/, /items=\{payableSettledShown\}/],
+    ],
   ];
-  const offenders = unbounded.filter((list) => new RegExp(`\\b${list.replace('.', '\\.')}\\.map\\(`).test(text));
-  assert.deepEqual(offenders, [], `bare .map over: ${offenders.join(', ')}`);
-  // And each of those lists is actually rendered through the cap, so the test
-  // above cannot pass by the list simply having been dropped.
-  assert.match(text, /items=\{data\.budgets\}/);
-  assert.match(text, /items=\{upcoming\}/);
-  assert.match(text, /items=\{goals\}/);
-  assert.match(text, /items=\{owedShown\}/);
-  assert.match(text, /items=\{owedSettledShown\}/);
-  assert.match(text, /items=\{payableShown\}/);
-  assert.match(text, /items=\{payableSettledShown\}/);
+  const offenders = [];
+  for (const [file, lists, capped] of cases) {
+    const text = read(file);
+    for (const list of lists) {
+      if (new RegExp(`\\b${list.replace('.', '\\.')}\\.map\\(`).test(text)) offenders.push(`${file}: bare .map over ${list}`);
+    }
+    // And each of those lists is actually rendered through the cap, so the test
+    // above cannot pass by the list simply having been dropped.
+    for (const pattern of capped) if (!pattern.test(text)) offenders.push(`${file}: missing ${pattern}`);
+  }
+  assert.deepEqual(offenders, [], offenders.join('\n'));
 });
 
 /* The lists the perf review found uncapped, by the variable each is mapped over.

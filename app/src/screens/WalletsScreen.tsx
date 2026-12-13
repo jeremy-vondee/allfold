@@ -180,7 +180,7 @@ export function WalletsScreen() {
           </Text>
           <View style={s.firstActions}>
             <Pressable
-              onPress={() => nav.setTab('settings')}
+              onPress={() => nav.push({ name: 'settings', id: '' })}
               accessibilityRole="button"
               accessibilityLabel={t('a.setupDrive')}
               style={[s.firstBtn, { backgroundColor: p.accent, borderColor: p.accent }]}

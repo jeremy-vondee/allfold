@@ -14,7 +14,7 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import React from 'react';
 
-export type Tab = 'wallets' | 'invest' | 'budgets' | 'insights' | 'settings';
+export type Tab = 'wallets' | 'invest' | 'budgets' | 'insights' | 'more';
 
 export type Route =
   | { name: 'wallet'; id: string }
@@ -70,6 +70,11 @@ export type Route =
   /** An invite link's destination. `id` is the link (or a code) as it arrived;
       empty means "ask for one", which is how a phone reaches it. */
   | { name: 'join'; id: string }
+  /** The three pages More opens. Ids are unused, kept so every route stays
+      a plain (name, id) pair. */
+  | { name: 'goals'; id: string }
+  | { name: 'invoices'; id: string }
+  | { name: 'settings'; id: string }
   | { name: 'budgetPauses'; id: string }
   | { name: 'goalPauses'; id: string }
   /** A move between two accounts. `id` is the transfer, or `new:<accountId>`

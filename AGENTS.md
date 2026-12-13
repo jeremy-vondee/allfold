@@ -812,6 +812,23 @@ From `app/`, with `EXPO_TOKEN` set:
   language, `lock` security, `hash` shorten figures, `user` account). A row that
   only reports a state has none, because a tile reads as "this opens". The icons
   are drawn in the same 1.8px line style as the tab bar's, not emoji.
+- **The fifth tab is More, and it is three doors: Goals, Invoices, Settings.**
+  `screens/MoreScreen.tsx` is a card of three `ReadOnlyRow`s — `target`,
+  `invoice` (added to `ui/Icon.tsx` for this), `settings` — each pushing its page
+  (`goals`, `invoices`, `settings`). The rows carry **no sub-text**: the page
+  behind each one says what is in it, and a sentence on the row would restate the
+  destination. More replaced the Settings tab, which was already an index; a
+  second index inside it would be a page of doors to doors.
+- **Goals and Invoices are pages of their own because Budgets was stacking
+  seven lists.** `screens/GoalsScreen.tsx` holds the goal cards, the pause
+  footer, the pause history links and the join-a-goal link;
+  `screens/InvoicesScreen.tsx` holds both halves — owed to you and you owe, with
+  their per-currency filter cards. The Budgets tab keeps the two things that
+  answer "how is this month going": the monthly caps and the planned payments.
+  Splitting them did not change a rule: invoices are still never netted, a
+  currency card still filters its own section only, and every list still renders
+  through `CappedList` (`tests/listCaps.test.mjs` asserts the caps against the
+  new screens by name).
 - **Settings is an index, and most sections are a page.** Notifications, Language,
   Security and Account are rows with a title and one line saying what is behind
   them, and each ends in a `›` rather than the word "Open" — a chevron is what
@@ -1802,8 +1819,9 @@ These have all bitten. Each cost real debugging time.
   moved rollover day has stranded. The rule lives in `logic/` because a screen is
   not a guard.
 - **`CappedList` caps *per list*, so a screen with many lists is not covered.**
-  Budgets stacks seven (budgets, planned payments, goals, and four invoice groups),
-  and at the default 50 each four populated lists mounted 200 rows — measured
+  Budgets stacked seven (budgets, planned payments, goals, and four invoice groups)
+  before goals and invoices moved to their own pages; at the default 50 each four
+  populated lists mounted 200 rows — measured
   2,088 DOM nodes and a 489ms freeze at 4x CPU throttle, over the 2,000 budget.
   The fix is a lower `initial` per list (20 live, 10 settled), not a new component:
   the cap is a view limit, so "Show more" still reveals everything. When you add a
@@ -3932,9 +3950,8 @@ measuring themselves against cannot be one they are failing to meet.
   link on the right — `Paused · see history` while paused, `Pause history` after
   a resume, so the record stays reachable in both states.
 - **The history is a pushed screen**, `BudgetPausesScreen` (route `budgetPauses`),
-  not an inline section: the Budgets tab already stacks seven capped lists, and a
-  section opening inside a row would push the planned payments and the invoices
-  down for something read occasionally. It is the hero and the list and nothing
+  not an inline section: a section opening inside a row would push the rest of
+  the tab down for something read occasionally. It is the hero and the list and nothing
   else — the paragraph explaining what pausing does was removed, and the way back
   is the app bar's own arrow. Its content needs `paddingHorizontal: metric.pad`
   like every other screen: without it the cards run edge to edge, which is what a
