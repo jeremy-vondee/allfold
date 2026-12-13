@@ -120,14 +120,30 @@ test('an encrypted backup round-trips to the same ledger', async () => {
 
 test('the file holds no plaintext of the ledger', async () => {
   const original = demoData();
-  const text = await buildEncryptedBackup(original, PASS, undefined, FAST);
-  // A wallet name and a figure are the things a reader would want; neither may
-  // appear anywhere in the file, because that is the whole point of the format.
-  const names = original.wallets.map((w) => w.name).filter((n) => n.length > 3);
-  for (const name of names) {
-    assert.ok(!text.includes(name), `the file leaks the wallet name "${name}"`);
+  // One date for both builds, so the two payloads are byte-identical: a whole-
+  // payload check against a payload stamped a millisecond later can never match
+  // and would pass over a file that sealed nothing.
+  const at = new Date('2026-11-06T10:00:00.000Z');
+  const text = await buildEncryptedBackup(original, PASS, at, FAST);
+  const env = JSON.parse(text);
+
+  // What the file says in clear is the envelope and nothing else: everything a
+  // reader needs before a passphrase is asked for, and no field that could carry
+  // the ledger's own.
+  assert.deepEqual(Object.keys(env).sort(), ['app', 'ciphertext', 'format', 'savedAt', 'type', 'vault']);
+
+  // The payload is bytes, so search the bytes. Searching the base64 text for a
+  // short word tests the alphabet, not the encryption: "Euro" is four letters,
+  // and 384k characters of base64 spell it roughly once in fifty files — this
+  // assertion failed on its own randomness about 1.5% of runs. A quoted name is
+  // six bytes and a byte match at that length cannot happen by chance.
+  const bytes = Buffer.from(env.ciphertext, 'base64');
+  const plain = Buffer.from(buildBackup(original, at), 'utf8');
+  assert.equal(bytes.includes(plain), false, 'the file holds the whole plain payload');
+  for (const { name } of original.wallets) {
+    assert.equal(bytes.includes(Buffer.from(`"${name}"`, 'utf8')), false, `the file leaks the wallet name "${name}"`);
   }
-  assert.ok(!text.includes('"balanceMinor"'), 'the file leaks the stored data shape');
+  assert.equal(bytes.includes(Buffer.from('"balanceMinor"', 'utf8')), false, 'the file leaks the stored data shape');
 });
 
 test('the envelope says it is encrypted, and names its format', async () => {

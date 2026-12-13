@@ -1872,6 +1872,17 @@ These have all bitten. Each cost real debugging time.
   reads the colour scheme through `useColorScheme`, not `useTheme`, because it
   sits *outside* `ThemeProvider` — a boundary that needed the theme to draw
   itself could never report a theme that threw. Do not remove it.
+- **A test that searches base64 for a short word is testing the alphabet.**
+  `backup.test.mjs` asserted an encrypted file contains no wallet name, and
+  "Euro" is four letters: 384k characters of base64 spell it about once in fifty
+  files, so the suite went red roughly 1.5% of runs for no reason — measured
+  6/400. Search the **decoded bytes** for a *quoted* name (six bytes; a chance
+  match cannot happen), and build the plain payload with the **same `savedAt`**
+  as the sealed one, or the whole-payload check compares two payloads that
+  differ by a millisecond and passes over a file that sealed nothing. Prove it
+  catches a leak: hand the same assertions an envelope whose `ciphertext` is the
+  plain payload and watch all three fire.
+
 - **`tsc` is the guard against this class of bug; the bundler is not.** Expo
   bundles an undefined name happily — it is only resolved at runtime — so the
   failure appears as a black screen, not a build error. Two commits in a row on
