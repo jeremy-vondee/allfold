@@ -160,7 +160,6 @@ export function PinScreen() {
           label={busy ? t('pin.checking') : step === 'confirm' ? t('pin.save') : t('pin.continue')}
           onPress={() => void submit()}
           disabled={busy || !canContinue}
-          hint={!canContinue && step === 'choose' ? t('pin.tooShort', { min: PIN_MIN }) : undefined}
           style={s.button}
         />
         {existing ? (

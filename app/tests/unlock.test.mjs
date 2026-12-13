@@ -125,8 +125,7 @@ test('changing a PIN keeps its length', () => {
 });
 
 test('the Settings PIN row names the PIN the user has', () => {
-  // "Four to six digits" describes the range a new PIN may use; beside a 4-digit
-  // PIN it reads as though the app wants six.
+  // The row names the length the PIN actually has, never a range.
   const settings = source('src/screens/SettingsScreen.tsx');
   assert.match(settings, /t\('security\.pinLen', \{ n: readPinRecord\(app\.settings\.pin\)\?\.length \?\? 0 \}\)/);
 });

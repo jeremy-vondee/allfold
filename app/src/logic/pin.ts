@@ -3,8 +3,8 @@
 
    The phone's credential is the stronger check and stays the default: it is
    hardware-backed, and the key that opens the ledger never leaves the keystore.
-   A PIN of the app's own cannot be that — four to six digits are guessable in a
-   way a fingerprint is not — so it is a *gate in front of* the same keystore key,
+   A PIN of the app's own cannot be that — four digits are guessable in a way a
+   fingerprint is not — so it is a *gate in front of* the same keystore key,
    never a second encryption layer. Its job is the case the phone cannot serve: a
    shared handset, a phone whose biometrics are someone else's finger, a device
    with no lock screen at all.
@@ -19,7 +19,9 @@ import { randomBytes } from './random.ts';
 import { fromBase64, toBase64 } from './vault.ts';
 
 export const PIN_MIN = 4;
-export const PIN_MAX = 6;
+/** Four, and only four. A PIN is not a password: the length is fixed so the
+    screen, the pad and the record always agree on it. */
+export const PIN_MAX = 4;
 
 /** The cost a PIN is derived at — the floor, on purpose.
 

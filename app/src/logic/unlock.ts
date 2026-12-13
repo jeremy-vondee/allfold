@@ -5,7 +5,7 @@
    - **Biometrics** — the phone's own check, drawn by the OS. It covers a
      fingerprint and a face alike: the phone knows which it has, so the app asks
      once instead of offering a choice between two names for the same thing.
-   - **The app's PIN** — four to six digits, for a phone with nothing enrolled or
+   - **The app's PIN** — four digits, for a phone with nothing enrolled or
      for someone who would rather not raise a finger.
 
    The gate locks only when at least one door is open (`locksWith`). A phone with
