@@ -610,17 +610,19 @@ export function Choice<T extends string>({
   value,
   onChange,
   compact,
-  dense,
 }: {
   options: readonly { value: T; label: string; icon?: IconName }[];
   value: T;
   onChange: (v: T) => void;
   compact?: boolean;
-  dense?: boolean;
 }) {
   return (
     <View style={s.chips}>
       {options.map((o) => (
+        /* Always the compact chip: a choice sits under a label inside a form, and
+           the full-size chip put 12px more air above its own text than the row
+           beside it. Auto-lock, Buy/Sell, the rollover rows and the Invest card's
+           switches all read as one control this way. */
         <Chip
           key={o.value}
           label={o.label}
@@ -628,7 +630,7 @@ export function Choice<T extends string>({
           on={value === o.value}
           onPress={() => onChange(o.value)}
           compact={compact}
-          dense={dense}
+          dense
         />
       ))}
     </View>
