@@ -301,8 +301,6 @@ export function SettingsScreen() {
         <View style={s.lockChoices}>
           <Choice
             dense
-            gap={12}
-            rowGap={20}
             options={AUTO_LOCK_CHOICES.map((v) => ({ value: v, label: t(LOCK_LABEL[v]) }))}
             value={app.settings.autoLock}
             onChange={(v) => app.setSetting('autoLock', v)}
