@@ -1953,6 +1953,13 @@ These have all bitten. Each cost real debugging time.
   `tests/listCaps.test.mjs` now asserts the **specific** list, not merely that the
   file uses the cap somewhere (a file-level check passed `CurrencyScreen` through
   its transactions while its accounts stayed uncapped).
+- **A closed term is not a position, and `holdingsByType` must not sort by one.**
+  A redeemed term still reports a face value through `holdingPrice`, so its
+  group's `sortValue` was inflated and the Invest list put a group showing £3,665
+  above one showing £5,534. `sortValue` skips `hasMatured` terms and keeps
+  excluded ones (that stability is what the "excluding a holding does not move its
+  group" test pins). Two groups disagreeing with their own figures is what a
+  demo-only regression looks like before it reaches a user's own ledger.
 - **A screen that lists accounts reads `accountValues(data)`, not `accountValue`
   per row.** `accountValue` rebuilds the counted-holdings set and rescans every
   holding on each call, so calling it once per row is O(accounts × holdings) — the
@@ -3925,14 +3932,26 @@ go somewhere. `logic/mature.ts` holds the two answers:
   payout is floored at zero and the principal is the face value — a rollover
   cannot conjure a loss back.
 
-**The demo ships one term already cashed out, so the example is visible.**
-`h19` (91 day Fixed deposit) is `redeemed` the day before `DEMO_TODAY`, with its
-two rows — principal as an `internal` movement, interest as income — and they sit
-**first** in `TRANSACTIONS`, because the account's list is in array order and a
-real redemption prepends. A redemption dated months back was a screen of scrolling
-away, and the example exists to be seen. `h16` stays the matured-and-unredeemed
-one: the demo must show both the question and the answer. Its money is in
-`a_stocks`'s cash already, so nothing in the totals moves.
+**The demo ships both endings, so neither has to be performed to be seen.**
+`h19` (91 day Fixed deposit, `a_stocks`) is `redeemed` on its maturity — two rows,
+no penalty. `h20` (182 day Fixed deposit, `a_us`) is `redeemed` three weeks early
+with a 20% charge — three rows, and `term.penalty` set so its page reads
+"WITHDRAWN EARLY … after a $17.25 penalty". Both are dated the day before
+`DEMO_TODAY` and sit **first** in `TRANSACTIONS`, because an account's list is in
+array order and a real redemption prepends; a redemption dated months back was a
+screen of scrolling away, and the example exists to be seen. `h20`'s three figures
+come from `withdrawSplit` at module load, never typed. `h16` stays the
+matured-and-unredeemed one: the demo shows the question as well as both answers.
+Their money is in the accounts' cash already, so nothing in the totals moves.
+
+**A closed term is a record, and its page says what came back.**
+`termCashBack` (`logic/mature.ts`) is principal + interest earned at the closing
+day − the charge, so a term broken early reads `$3,069.01` and "Withdrawn early ·
+$86.26 of $100.00 interest", not the `$3,100` face value the account never
+received. Its figures are measured to `term.redeemed`, not to today, and the
+"Interest this year" row is the term's own accrual — going through the interest
+plan's helper read `0.00` for a term with no annual rate stored. `AccountScreen`
+says "Withdrawn" or "Redeemed" by comparing the two dates.
 
 **A closed term is history, not a position.** The term stores `redeemed` (a date)
 or `rolledInto` (the successor's id) and `countedHoldings` drops it. Without that

@@ -10,13 +10,14 @@
    run. */
 
 import type {
-  Account, Budget, Category, Goal, GoalContribution, Holding, Instrument, Invoice, Planned, Trade, Transaction, Transfer, Wallet,
+  Account, Budget, Category, Goal, GoalContribution, Holding, Instrument, Invoice, Planned, Term, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { catalogueCategories, categoryId } from './categories.ts';
 import { seedRates } from '../logic/rates.ts';
 import type { Rates } from '../logic/rates.ts';
 import { DEMO_TODAY, ymd } from '../logic/finance.ts';
 import { isIncomeType, interestForPeriod, planForHolding, postingsDue } from '../logic/interest.ts';
+import { withdrawSplit } from '../logic/mature.ts';
 import { fromMinor, toMinor } from '../logic/money.ts';
 
 /* ---- Wallets: each holds one currency and shows one exact total ---- */
@@ -90,6 +91,19 @@ const ACCOUNTS_BASE: Account[] = [
    partly sold — so the deposit- and withdrawal-aware interest and the cost basis
    that follows the trades both have something real to show. See their trades
    below. ---- */
+/** The bill the demo broke early. Its terms live here rather than inline in
+    `HOLDINGS` because the ledger rows below are computed from them, and a second
+    copy of the dates would be a second thing to keep right. */
+const BROKEN_BILL_TERMS = {
+  principal: 3000, faceValue: 3100, start: '2026-06-01', maturity: '2026-11-30',
+  redeemed: '2026-11-05',
+};
+const BROKEN_SPLIT = withdrawSplit(BROKEN_BILL_TERMS, BROKEN_BILL_TERMS.redeemed, 20, 0);
+/** The term as the withdrawal leaves it: closed, and carrying the charge it paid
+    so its own card can say "withdrawn early, after a $17.25 penalty" rather than
+    reading as a clean redemption. */
+const BROKEN_BILL: Term = { ...BROKEN_BILL_TERMS, penalty: BROKEN_SPLIT.penalty };
+
 export const HOLDINGS: Holding[] = [
   { id: 'h1', accountId: 'a_stocks', type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
   { id: 'h2', accountId: 'a_stocks', type: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
@@ -173,6 +187,14 @@ export const HOLDINGS: Holding[] = [
   // are the interest the app has posted since.
   { id: 'h19', accountId: 'a_stocks', type: 'Fixed deposit', symbol: 'FD-91', name: '91 day Fixed deposit', qty: 1, avg: 2000, price: 2020.44, currency: 'GBP',
     term: { principal: 2000, faceValue: 2020.44, start: '2026-08-06', maturity: '2026-11-05', rate: 4.1, redeemed: '2026-11-05' } },
+  // The demo's second finished term, and the one that shows the **penalty**: a
+  // bill broken a few weeks early, so the ledger carries all three rows a
+  // withdrawal writes — the principal, the interest it had earned and the charge
+  // taken out of that interest. A clean maturity has no penalty at all, which is
+  // why one example of each is worth seeding. It sits in the dollar account, so
+  // the penalty is read in the currency it was charged in.
+  { id: 'h20', accountId: 'a_us', type: 'Fixed deposit', symbol: 'FD-182', name: '182 day Fixed deposit', qty: 1, avg: 3000, price: 3100, currency: 'USD',
+    term: BROKEN_BILL },
   { id: 'h17', accountId: 'a_stocks', type: 'Commodity', symbol: 'GOLD', name: 'Gold (per oz)', qty: 2, avg: 1490, price: 1620, currency: 'GBP', exchange: 'Commodity' },
   { id: 'h18', accountId: 'a_us', type: 'Commodity', symbol: 'WTI', name: 'Brent Crude Oil', qty: 10, avg: 68, price: 74, currency: 'USD', exchange: 'Commodity' },
 ];
@@ -455,10 +477,34 @@ const TERM_CASHOUTS: Transaction[] = [
   },
 ];
 
-// The cash-out rows come *first*: the account's list is in array order, and
-// `redeemTerm` puts a fresh redemption at the front — so the seed puts the
-// example where a real one would land, at the top of the account's Transactions.
-export const TRANSACTIONS: Transaction[] = [...TERM_CASHOUTS, ...TX_BASE, ...INTEREST_POSTINGS];
+/** The rows the broken bill left behind: the principal, the interest it had
+    earned and the charge taken out of that interest. Computed with
+    `withdrawSplit` — the function the withdrawal itself uses — rather than typed
+    out, so a seed and a real withdrawal cannot disagree about what a 20% penalty
+    costs. */
+const EARLY_WITHDRAWALS: Transaction[] = (() => {
+  const on = BROKEN_BILL.redeemed!;
+  const split = BROKEN_SPLIT;
+  const row = (
+    amount: number, cat: string, payee: string, auto: string, internal?: boolean,
+  ): Transaction => ({
+    id: `tx_tbill_${auto.split(':').pop()}`,
+    accountId: 'a_us', date: on, amount, cat, payee, auto,
+    ...(internal ? { internal: true } : {}),
+  });
+  return [
+    row(split.principal, categoryId('Investments'), 'Withdrawn — 182 day Fixed deposit', 'withdrawal:h20:principal', true),
+    row(split.held, categoryId('Interest'), 'Interest · 182 day Fixed deposit', 'withdrawal:h20'),
+    row(-split.penalty, investmentCat('Investment Fees'), 'Penalty · 182 day Fixed deposit', 'withdrawal:h20:penalty'),
+  ];
+})();
+
+// The term rows come *first*: an account's list is in array order, and
+// `redeemTerm` and `withdrawTerm` both put a fresh movement at the front — so the
+// seed puts the examples where a real one would land, at the top of each account.
+export const TRANSACTIONS: Transaction[] = [
+  ...TERM_CASHOUTS, ...EARLY_WITHDRAWALS, ...TX_BASE, ...INTEREST_POSTINGS,
+];
 
 /** The accounts, with the posted interest credited to the investment account's
     balance. `postDueInterest` moves the balance when it posts, so the seed has to

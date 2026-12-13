@@ -363,7 +363,13 @@ export function holdingsByType(data: FinanceData): HoldingGroup[] {
       label: typeLabel(type),
       holdings,
       value: holdings.filter((h) => counted.has(h.id)).reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
-      sortValue: holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
+      // Sorted by every *position*, excluded ones included, so excluding a row
+      // does not move its group out from under the finger. A closed term is not
+      // a position — it still reports a face value, and counting that here put a
+      // group showing £3,665 above one showing £5,534.
+      sortValue: holdings
+        .filter((h) => !hasMatured(h.term))
+        .reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
     }))
     .sort((a, b) => b.sortValue - a.sortValue);
 }

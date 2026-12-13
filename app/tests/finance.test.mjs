@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { demoData, stressDemo } from '../src/data/demo.ts';
+import { termCashBack } from '../src/logic/mature.ts';
 import { conv } from '../src/logic/money.ts';
 import {
   CUSTOM_MAX,
@@ -1289,26 +1290,65 @@ test('the demo income holdings carry a rate history, so a rate move is visible',
   }
 });
 
-test('the demo ships one term already cashed out, with its two ledger rows', () => {
-  // The example a user needs in order to see what a redemption looks like
-  // without doing one: a closed term, the principal as an internal movement and
-  // the interest as income — exactly the pair `redeemTerm` writes.
+test('the demo ships two finished terms, so both endings are in the ledger', () => {
+  // The examples a user needs in order to see what closing a term does without
+  // doing one: a clean maturity, which has no penalty, and a bill broken early,
+  // which has one. Every row is the pair or trio `redeemTerm`/`withdrawTerm`
+  // writes, so the demo cannot show a different picture of a redemption.
   const closed = data.holdings.filter((h) => h.term?.redeemed);
-  assert.equal(closed.length, 1, 'one closed term, so the demo shows the finished state');
-  const term = closed[0].term;
-  const rows = data.transactions.filter((t) => (t.auto ?? '').startsWith(`maturity:${closed[0].id}`));
-  assert.equal(rows.length, 2, 'the principal and the interest, nothing else');
-  const principal = rows.find((t) => t.internal);
-  const interest = rows.find((t) => !t.internal);
-  assert.ok(principal, 'the principal is in the ledger');
-  assert.equal(principal.amount, term.principal, 'the principal, not the face value');
-  assert.equal(interest.amount, Math.round((term.faceValue - term.principal) * 100) / 100,
+  assert.equal(closed.length, 2, 'one redeemed at maturity and one withdrawn early');
+
+  for (const h of closed) {
+    const rows = data.transactions.filter((t) => (t.auto ?? '').startsWith(`maturity:${h.id}`)
+      || (t.auto ?? '').startsWith(`withdrawal:${h.id}`));
+    const principal = rows.find((t) => t.internal);
+    assert.ok(principal, `${h.name}: the principal is in the ledger`);
+    assert.equal(principal.amount, h.term.principal, `${h.name}: the principal, not the face value`);
+    assert.equal(countedHoldings(data).some((x) => x.id === h.id), false,
+      `${h.name}: a closed term is not a live position, so it cannot double-count`);
+  }
+
+  const matured = closed.find((h) => h.term.redeemed === h.term.maturity);
+  assert.ok(matured, 'the deposit ran to its date');
+  const clean = data.transactions.filter((t) => (t.auto ?? '').startsWith(`maturity:${matured.id}`));
+  assert.equal(clean.length, 2, 'a maturity has no penalty row');
+  const gain = clean.find((t) => !t.internal);
+  assert.equal(gain.amount, Math.round((matured.term.faceValue - matured.term.principal) * 100) / 100,
     'the interest is the gain the term made');
-  assert.equal(Math.round((principal.amount + interest.amount) * 100), Math.round(term.faceValue * 100),
-    'the two rows add up to the face value that landed in cash');
-  // And a closed term is not a live position, so it cannot double-count against
-  // that cash.
-  assert.equal(countedHoldings(data).some((h) => h.id === closed[0].id), false);
+
+  const broken = closed.find((h) => h.term.redeemed < h.term.maturity);
+  assert.ok(broken, 'the bill was broken early');
+  const early = data.transactions.filter((t) => (t.auto ?? '').startsWith(`withdrawal:${broken.id}`));
+  assert.equal(early.length, 3, 'principal, interest and the penalty');
+  const penalty = early.find((t) => (t.auto ?? '').endsWith(':penalty'));
+  const held = early.find((t) => t.auto === `withdrawal:${broken.id}`);
+  assert.ok(penalty.amount < 0, 'the charge is a negative entry of its own');
+  assert.equal(Math.round(penalty.amount * 100), -Math.round(held.amount * 0.2 * 100),
+    'the demo charge is the 20% the row was written with');
+  assert.equal(
+    Math.round(early.reduce((n, t) => n + t.amount, 0) * 100),
+    Math.round((broken.term.principal + held.amount + penalty.amount) * 100),
+    'the three rows are exactly what the account received',
+  );
+});
+
+test('a closed term reports what came back, not the face value it never received', () => {
+  // A term broken early pays principal + interest earned − penalty. The page used
+  // to show the face value and today's accrual beside "WITHDRAWN EARLY", which is
+  // money the account never got.
+  const broken = data.holdings.find((h) => h.term?.penalty);
+  assert.ok(broken, 'the demo has a term that paid a penalty');
+  const term = broken.term;
+  const cash = termCashBack(term);
+  const rows = data.transactions.filter((t) => (t.auto ?? '').startsWith(`withdrawal:${broken.id}`));
+  assert.equal(
+    Math.round(rows.reduce((n, t) => n + t.amount, 0) * 100),
+    Math.round(cash * 100),
+    'the page figure and the three ledger rows are the same money',
+  );
+  assert.ok(cash < term.faceValue, 'early means less than the face value');
+  const running = data.holdings.find((h) => h.term && !h.term.redeemed && !h.term.rolledInto);
+  assert.equal(termCashBack(running.term), 0, 'a running term has paid nothing back');
 });
 
 test('the demo posts interest, so the holding screen is not empty', () => {

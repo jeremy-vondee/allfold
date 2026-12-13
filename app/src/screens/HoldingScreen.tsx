@@ -39,6 +39,7 @@ import {
   redeemSplit,
   rolloverChoices,
   rolloverChoiceLabel,
+  termCashBack,
   termChains,
   termLengthDays,
   withdrawSplit,
@@ -549,12 +550,25 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
   const { data } = app;
   const term = holding.term!;
   const today = ymd(data.today);
-  const value = termAccruedValue(term, today);
+  // A closed term is a record, not a position: it stopped accruing the day it was
+  // redeemed or withdrawn, so every figure here is measured to that day — the
+  // money moved then, and reporting today's accrual beside "WITHDRAWN EARLY"
+  // would put a face value on screen that the account never received.
+  const closed = hasMatured(term);
+  const withdrawnEarly = closed && term.redeemed !== undefined && term.redeemed < term.maturity;
+  const asOf = closed && term.redeemed ? term.redeemed : today;
+  const value = withdrawnEarly ? termCashBack(term) : termAccruedValue(term, asOf);
   const interest = termInterest(term);
-  const accrued = termAccruedInterest(term, today);
-  const matured = termMatured(term, today);
+  const accrued = termAccruedInterest(term, asOf);
+  const matured = closed || termMatured(term, today);
   const rate = termRate(term);
-  const ytd = ytdInterest(term, today);
+  // Measured on the term's own accrual rather than through the interest plan's:
+  // a term carries its figures as a principal, a face value and two dates, and a
+  // term entered without an annual rate (the demo's second deposit is one) had a
+  // plan rate of `undefined`, so this row read 0.00 for a deposit that had earned
+  // $86. The two arithmetic paths are identical wherever a rate is present.
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+  const ytd = Math.round((termAccruedInterest(term, asOf) - termAccruedInterest(term, yearStart)) * 100) / 100;
   const days = daysBetween(term.start, term.maturity);
   const daysToGo = daysBetween(today, term.maturity);
   const progress = days && days > 0 ? Math.min(1, Math.max(0, (days - (daysToGo ?? 0)) / days)) : 0;
@@ -567,7 +581,8 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         </Text>
         <Figure text={figure(value, holding.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
         <Text style={[s.pctline, { color: p.text2 }]}>
-          {matured ? 'Matured' : 'Accrued so far'} · {figure(accrued, holding.currency, ROW_ROOM)} of{' '}
+          {withdrawnEarly ? 'Withdrawn early' : matured ? 'Matured' : 'Accrued so far'} ·{' '}
+          {figure(accrued, holding.currency, ROW_ROOM)} of{' '}
           {figure(interest, holding.currency, ROW_ROOM)} interest
         </Text>
         <View style={[s.bar, { backgroundColor: p.surface3, marginTop: 10 }]}>
@@ -587,6 +602,12 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         <Stat title="Face value at maturity" value={figure(term.faceValue, holding.currency, ROW_ROOM)} />
         <Stat title="Total interest" value={figure(interest, holding.currency, ROW_ROOM)} valueColor={p.pos} />
         <Stat title="Accrued interest" value={figure(accrued, holding.currency, ROW_ROOM)} valueColor={p.pos} />
+        {/* The charge for leaving early is money that did not come back, so it is
+            a row of its own beside the interest it was taken out of — the same
+            pair the ledger carries. */}
+        {term.penalty ? (
+          <Stat title="Penalty" value={figure(-term.penalty, holding.currency, ROW_ROOM)} valueColor={p.neg} />
+        ) : null}
         {rate !== undefined ? (
           <Stat title="Annual rate" value={`${rate.toFixed(2)}%`} />
         ) : null}
@@ -601,8 +622,14 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
           valueColor={ytd > 0 ? p.pos : undefined}
         />
         <Stat
-          title={matured ? 'Matured on' : 'Matures in'}
-          value={matured ? term.maturity : daysToGo !== undefined ? `${daysToGo} days` : '—'}
+          title={withdrawnEarly ? 'Withdrawn on' : matured ? 'Matured on' : 'Matures in'}
+          value={
+            withdrawnEarly && term.redeemed
+              ? term.redeemed
+              : matured
+                ? term.maturity
+                : daysToGo !== undefined ? `${daysToGo} days` : '—'
+          }
         />
         {days !== undefined ? <Stat title="Term length" value={`${days} days`} /> : null}
         <Stat title="Account" value={accountName ?? '—'} last />

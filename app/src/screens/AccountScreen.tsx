@@ -168,7 +168,11 @@ export function AccountScreen({ id }: { id: string }) {
                     onPress={() => nav.push({ name: 'holding', id: h.id })}
                     avatar={<Avatar label="✅" />}
                     title={h.name}
-                    subtitle={h.term?.redeemed ? `Redeemed ${h.term.redeemed}` : 'Rolled into a new term'}
+                    subtitle={
+                      h.term?.redeemed
+                        ? `${h.term.redeemed < h.term.maturity ? 'Withdrawn' : 'Redeemed'} ${h.term.redeemed}`
+                        : 'Rolled into a new term'
+                    }
                     // No amount: the money is already counted, as cash in this
                     // account or as the successor term. A figure here would be a
                     // second copy of it.

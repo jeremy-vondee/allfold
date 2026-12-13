@@ -100,6 +100,19 @@ export function withdrawSplit(term: Term, asOf: string, penaltyPct = 0, paid = 0
   return { principal: term.principal, held, penalty, interest, total: term.principal + interest };
 }
 
+/** What a redeemed term actually paid back: the principal, the interest it had
+    accrued by the day it closed, less the charge for leaving early. The figure
+    the ledger shows (principal + interest − penalty), derived from the term
+    alone, so a closed term's own page cannot report a face value the account
+    never received. Zero for a term that is not closed — a running one has not
+    paid anything back yet. */
+export function termCashBack(term: Term): number {
+  if (!term.redeemed) return 0;
+  const penny = (v: number) => Math.round(v * 100) / 100;
+  const held = penny(termAccruedInterest(term, term.redeemed));
+  return penny(term.principal + held - (term.penalty ?? 0));
+}
+
 /** True when a term has matured on `asOf` and has not already been closed.
 
     A redeemed or rolled-over term is finished: it must not mature again, and it
