@@ -838,7 +838,10 @@ function WithdrawCard({ holding }: { holding: Holding }) {
             />
             {penalty === 'yes' ? (
               <>
-                <Text style={[s.noteLine, { color: p.text3 }]}>Penalty %</Text>
+                {/* The base is named because the charge is a share of the
+                    deposit, not of the interest: 20% of what went in is a very
+                    different number from 20% of what it earned. */}
+                <Text style={[s.noteLine, { color: p.text3 }]}>Penalty % of your money</Text>
                 <TextField
                   value={pct}
                   onChangeText={(v) => {

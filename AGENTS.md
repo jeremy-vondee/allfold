@@ -3935,14 +3935,37 @@ go somewhere. `logic/mature.ts` holds the two answers:
 **The demo ships both endings, so neither has to be performed to be seen.**
 `h19` (91 day Fixed deposit, `a_stocks`) is `redeemed` on its maturity — two rows,
 no penalty. `h20` (182 day Fixed deposit, `a_us`) is `redeemed` three weeks early
-with a 20% charge — three rows, and `term.penalty` set so its page reads
-"WITHDRAWN EARLY … after a $17.25 penalty". Both are dated the day before
+with a 3% charge on the deposit — $90 against the $86.26 it earned, so the demo
+shows the case where the charge is larger than the interest and the money that
+comes back is below what went in. Three rows, and `term.penalty` set so its page
+reads "WITHDRAWN EARLY … after a $90.00 penalty". Both are dated the day before
 `DEMO_TODAY` and sit **first** in `TRANSACTIONS`, because an account's list is in
 array order and a real redemption prepends; a redemption dated months back was a
 screen of scrolling away, and the example exists to be seen. `h20`'s three figures
 come from `withdrawSplit` at module load, never typed. `h16` stays the
 matured-and-unredeemed one: the demo shows the question as well as both answers.
 Their money is in the accounts' cash already, so nothing in the totals moves.
+
+**A penalty is a share of the deposit, and it can take capital.**
+`withdrawSplit` charges `principal × pct / 100` — a fee on the money the bank was
+holding, not a slice of the interest — so an early exit can return less than went
+in. That is the Ghanaian shape, checked against published terms rather than
+assumed: term deposits there pay interest **upfront (discounted) or at maturity**
+(GCB: "the principal and the interest are paid … at the end of the agreed fixed
+term"; "can be discounted (interest paid upfront)"; Republic Bank: "interest
+payable either upfront or back end of maturity"; FirstBank: "interest earned is
+paid at maturity"), so there is no pot of earned interest sitting in the term for
+a charge to come out of. First National Bank's published rules say it outright:
+"an early withdrawal will attract penalty fees … **These penalty fees may reduce
+your capital amount.**" Bank of Ghana's *Exposure Draft Guidelines on the
+Management and Measurement of Interest Rate Risk in the Banking Book* (Feb 2026)
+§30(b) sizes it the same way — "a significant penalty that at least compensates
+for the loss of interest between the date of withdrawal and the contractual
+maturity date and the economic cost of breaking the contract" — which is
+routinely more than the term has earned. So the interest is still paid in full as
+its own income entry, the charge is its own negative entry, and the two together
+are what lands in the account. The rate is capped at 100% of the deposit, because
+a fee cannot take more than was there.
 
 **A closed term is a record, and its page says what came back.**
 `termCashBack` (`logic/mature.ts`) is principal + interest earned at the closing

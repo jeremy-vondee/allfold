@@ -98,7 +98,10 @@ const BROKEN_BILL_TERMS = {
   principal: 3000, faceValue: 3100, start: '2026-06-01', maturity: '2026-11-30',
   redeemed: '2026-11-05',
 };
-const BROKEN_SPLIT = withdrawSplit(BROKEN_BILL_TERMS, BROKEN_BILL_TERMS.redeemed, 20, 0);
+// 3% of the deposit — $90 against the $86.26 the term earned — so the demo shows
+// the case where the charge is bigger than the interest and the money that comes
+// back is less than went in. A percentage of the interest could never do that.
+const BROKEN_SPLIT = withdrawSplit(BROKEN_BILL_TERMS, BROKEN_BILL_TERMS.redeemed, 3, 0);
 /** The term as the withdrawal leaves it: closed, and carrying the charge it paid
     so its own card can say "withdrawn early, after a $17.25 penalty" rather than
     reading as a clean redemption. */

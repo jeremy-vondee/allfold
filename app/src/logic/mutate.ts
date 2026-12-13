@@ -2774,11 +2774,12 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
     The mirror of `redeemTerm`, and deliberately a separate mutation: a matured
     term pays its whole face value, while breaking one early pays only what it has
     earned so far, less whatever penalty the product charges for leaving. The
-    penalty is a percentage of the interest accrued to the withdrawal day, never
-    of the principal, and it cannot exceed it — see `withdrawSplit`.
+    penalty is a percentage **of the deposit**, taken off the money that comes
+    back — a fee on the capital, which can be larger than the interest the term
+    earned, so an early exit can return less than went in. See `withdrawSplit`.
 
-    The account takes the principal plus the net interest; the net interest is
-    booked as income, because that is the only new money. The term is marked
+    The account takes the deposit plus the interest, less the charge; the interest
+    is booked as income, because that is the only new money. The term is marked
     redeemed, so it stops counting as a position and cannot be withdrawn twice,
     and it carries the penalty it paid so its own record can say what happened. */
 export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct = 0): Result {

@@ -386,18 +386,30 @@ test('an early withdrawal pays the interest accrued to that day, not the face va
   assert.equal(s.total, 10226.85, 'not the £10,450 the term would have paid at maturity');
 });
 
-test('the penalty is a share of the interest and is settled to the penny', () => {
+test('the penalty is a share of the deposit and is settled to the penny', () => {
+  // Ghanaian term deposits pay their interest upfront (discounted) or at
+  // maturity, so there is no pot of earned interest for a charge to come out of:
+  // the fee is levied on the money the bank was holding. Bank of Ghana's IRRB
+  // guidance says the charge should at least cover the interest lost between the
+  // withdrawal and maturity, which is routinely more than the term has earned.
   const s = withdrawSplit(deposit, '2026-09-01', 20);
-  assert.equal(s.penalty, 45.37, '20% of £226.85');
-  assert.equal(s.interest, 181.48);
-  assert.equal(s.total, 10181.48);
-  assert.equal(s.total, s.principal + s.interest, 'the split always sums');
+  assert.equal(s.penalty, 2000, '20% of the £10,000 deposit');
+  assert.equal(s.interest, 226.85, 'the interest earned is paid in full');
+  assert.equal(s.total, 8226.85);
+  assert.equal(s.total, s.principal + s.interest - s.penalty, 'the split always sums');
 });
 
-test('a 100% penalty leaves the principal and nothing else', () => {
+test('a charge larger than the interest comes off the capital', () => {
+  const s = withdrawSplit(deposit, '2026-09-01', 3);
+  assert.ok(s.penalty > s.held, '3% of £10,000 is £300, more than £226.85 earned');
+  assert.equal(s.total, 9926.85, 'so less comes back than went in');
+  assert.ok(s.total < s.principal, 'the deposit itself was touched');
+});
+
+test('a 100% charge returns the interest and nothing else', () => {
   const s = withdrawSplit(deposit, '2026-09-01', 100);
-  assert.equal(s.interest, 0, 'no interest to book, so no income entry');
-  assert.equal(s.total, 10000, 'a penalty never reaches the principal');
+  assert.equal(s.penalty, 10000, 'the whole deposit');
+  assert.equal(s.total, 226.85, 'and the interest earned is still paid');
 });
 
 test('the penalty is clamped to 0–100 however it is passed in', () => {

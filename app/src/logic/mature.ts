@@ -66,24 +66,30 @@ export function redeemSplit(term: Term, paid = 0): RedemptionSplit {
 /** What breaking a term early pays back.
 
     A term stops earning on the day the money leaves, so only the interest
-    accrued to that day exists — the rest of the face value was never earned. The
-    penalty is a share of that interest, and it can never reach the principal:
-    the principal is the user's own money, and a fee that ate into it would be a
-    loss rather than a charge, which is not what the screen offers to apply.
+    accrued to that day exists — the rest of the face value was never earned.
 
-    `held` is the interest the term still has in it. Interest the automatic
-    poster has already credited to cash has left the term, so it cannot be paid
-    twice and it cannot be penalised afterwards. */
+    **The charge is a share of the deposit, not of the interest.** A bank that
+    breaks a fixed rate charges a fee on the money it was holding, and the fee
+    does not shrink because the term was closed early in its life: three weeks in,
+    a 3% fee is larger than everything the term has earned. So the penalty is
+    `principal × pct / 100` and it *can* eat into the capital — what comes back is
+    then less than what went in, which is the truth the screen has to show. It is
+    capped at 100% of the deposit, because a fee cannot take more than was there.
+
+    `held` is the interest the term still has in it, and all of it is paid: the
+    interest is what the money earned, the fee is what leaving cost, and the two
+    are separate entries. Interest the automatic poster has already credited to
+    cash has left the term, so it cannot be paid twice. */
 export interface WithdrawalSplit {
-  /** The user's own money, which always comes back. */
+  /** The deposit, before the charge — the figure that went in. */
   principal: number;
   /** Interest accrued to the withdrawal day and still inside the term. */
   held: number;
-  /** What the penalty keeps back. */
+  /** What the charge keeps back, taken off the deposit. */
   penalty: number;
-  /** The interest actually paid out — the income. */
+  /** The interest actually paid out — the income. Equal to `held`. */
   interest: number;
-  /** What lands in the account. */
+  /** What lands in the account: the deposit, plus the interest, less the charge. */
   total: number;
 }
 
@@ -95,9 +101,8 @@ export function withdrawSplit(term: Term, asOf: string, penaltyPct = 0, paid = 0
   const penny = (v: number) => Math.round(v * 100) / 100;
   const held = penny(Math.max(0, termAccruedInterest(term, asOf) - paid));
   const pct = Math.min(100, Math.max(0, penaltyPct));
-  const penalty = penny((held * pct) / 100);
-  const interest = penny(held - penalty);
-  return { principal: term.principal, held, penalty, interest, total: term.principal + interest };
+  const penalty = penny((term.principal * pct) / 100);
+  return { principal: term.principal, held, penalty, interest: held, total: penny(term.principal + held - penalty) };
 }
 
 /** What a redeemed term actually paid back: the principal, the interest it had

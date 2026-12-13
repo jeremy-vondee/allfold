@@ -2298,32 +2298,33 @@ test('withdrawing early pays the principal plus the interest earned so far', () 
   assert.equal(Math.round((after - before) * 100), 1022438, '£10,000 + £224.38, not the £10,450 face value');
 });
 
-test('the penalty is taken from the interest, never from the principal', () => {
+test('the penalty is taken off the deposit, which is where a Ghanaian term deposit charges it', () => {
   const d = runningTerm();
   const before = d.accounts.find((a) => a.id === 'a_inv').balance;
-  // 20% of the £224.38 accrued is £44.88.
+  // 20% of the £10,000 deposit is £2,000 — the interest earned (£224.38) is paid
+  // in full beside it, so the account receives £8,224.38, less than went in.
   const r = withdrawTerm(d, 'h_dep', '2026-04-01', 20);
   assert.equal(r.ok, true, r.error);
   const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
-  assert.equal(Math.round((after - before) * 100), 1017950, '£10,000 + £179.50 net interest');
+  assert.equal(Math.round((after - before) * 100), 822438, '£10,000 + £224.38 − £2,000');
   const h = r.data.holdings.find((x) => x.id === 'h_dep');
-  assert.equal(h.term.penalty, 44.88, 'the penalty is stored so the record can say what it cost');
+  assert.equal(h.term.penalty, 2000, 'the penalty is stored so the record can say what it cost');
 });
 
-test('a penalty of 100% returns the principal and nothing else', () => {
+test('a penalty of 100% returns the interest and nothing else', () => {
   const d = runningTerm();
   const before = d.accounts.find((a) => a.id === 'a_inv').balance;
   const r = withdrawTerm(d, 'h_dep', '2026-04-01', 100);
   assert.equal(r.ok, true, r.error);
   const h = r.data.holdings.find((x) => x.id === 'h_dep');
-  assert.equal(h.term.penalty, 224.38, 'the whole of the interest earned');
+  assert.equal(h.term.penalty, 10000, 'the whole deposit, which is the cap');
   const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
-  assert.equal(Math.round((after - before) * 100), 1000000, 'the principal, and no more');
-  // The interest was earned and the charge took it all: two entries that cancel.
+  assert.equal(Math.round((after - before) * 100), 22438, 'only the interest comes back');
+  // Both figures are still booked: what was earned, and what the charge took.
   const interest = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep');
   const penalty = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:penalty');
   assert.equal(interest.amount, 224.38);
-  assert.equal(penalty.amount, -224.38);
+  assert.equal(penalty.amount, -10000);
 });
 
 test('an early withdrawal shows the principal coming back, marked as not income', () => {
@@ -2342,10 +2343,11 @@ test('an early withdrawal records the interest and the penalty as two entries', 
   const penalty = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:penalty');
   assert.equal(Math.round(interest.amount * 100), 22438, 'the interest earned is the whole £224.38');
   assert.equal(interest.cat, 'c_int', 'filed under Interest');
-  assert.equal(Math.round(penalty.amount * 100), -4488, 'the charge is a negative entry of its own');
+  assert.equal(Math.round(penalty.amount * 100), -200000, 'the charge is a negative entry of its own');
   assert.equal(penalty.cat, 'c_fee', 'filed under the fees category, not as a smaller gain');
   assert.match(penalty.payee, /^Penalty · /);
-  assert.equal(Math.round((interest.amount + penalty.amount) * 100), 17950, 'net of the charge');
+  assert.equal(Math.round((interest.amount + penalty.amount) * 100), -177562,
+    'what the two entries leave: the charge is bigger than the interest');
 });
 
 test('a withdrawn term is closed and cannot be withdrawn twice', () => {
@@ -2396,7 +2398,7 @@ test('a penalty is a real loss, and net worth falls by exactly that', () => {
   const day = new Date('2026-04-01T00:00:00Z');
   const before = netWorth(withContext(d, 'GBP', undefined, day));
   const after = netWorth(withContext(withdrawTerm(d, 'h_dep', '2026-04-01', 20).data, 'GBP', undefined, day));
-  assert.equal(Math.round((before - after) * 100), 4488, 'the £44.88 charge is money gone, not moved');
+  assert.equal(Math.round((before - after) * 100), 200000, 'the £2,000 charge is money gone, not moved');
 });
 
 test('a rollover compounds the interest when asked', () => {

@@ -1323,8 +1323,10 @@ test('the demo ships two finished terms, so both endings are in the ledger', () 
   const penalty = early.find((t) => (t.auto ?? '').endsWith(':penalty'));
   const held = early.find((t) => t.auto === `withdrawal:${broken.id}`);
   assert.ok(penalty.amount < 0, 'the charge is a negative entry of its own');
-  assert.equal(Math.round(penalty.amount * 100), -Math.round(held.amount * 0.2 * 100),
-    'the demo charge is the 20% the row was written with');
+  assert.equal(Math.round(penalty.amount * 100), -Math.round(broken.term.principal * 3),
+    'the demo charge is the 3% of the deposit the row was written with');
+  assert.ok(Math.abs(penalty.amount) > held.amount,
+    'and it is larger than the interest earned — the case where capital is touched');
   assert.equal(
     Math.round(early.reduce((n, t) => n + t.amount, 0) * 100),
     Math.round((broken.term.principal + held.amount + penalty.amount) * 100),
