@@ -105,7 +105,7 @@ says "today".
   is still the phone's keystore key; the PIN decides who may ask for it. So the
   record is a **verifier, never the digits**: Argon2id with a per-install salt and
   a constant-time compare, under its own key (`allfold.pin.v1`), in the store the
-  gate reads before the ledger is open. Four to six digits; a single repeated
+  gate reads before the ledger is open. Four digits, and only four; a single repeated
   digit is refused because 0000 and 1111 are the first guesses anyone makes.
   `pinProblem` returns a **code** (`digits`/`short`/`long`/`repeated`), not a
   sentence, so the screen translates it. Two rules that must hold: **the app locks
@@ -191,11 +191,13 @@ says "today".
   did, and the owner's answer was unambiguous: "why is turning the bio off asking
   for pin stop that". Do not reintroduce a refusal in `writeSettings` either; the
   gate is the place that decides, not the settings writer.
-- **A string about the user's PIN names the PIN they have.** `security.pinSub`
-  ("Four to six digits…") describes the range a *new* PIN may use and is shown
-  only while none is set; once one exists the row reads
-  `security.pinLen` ("4 digits to open the app."). Beside a 4-digit PIN the range
-  read as though the app wanted six.
+- **The PIN is four digits, and the copy says so.** `PIN_MIN` and `PIN_MAX` are
+  both 4, so the pad takes four and stops, the create screen draws four dots, and
+  `security.pinSub` / `pin.chooseSub` say "Four digits…". A range ("four to six")
+  was on screen twice — on the row and on the create screen — while the pad
+  offered six empty slots and accepted four, so the user could not tell what the
+  app wanted. `security.pinLen` ("4 digits to open the app.") still names the
+  length once one exists.
 - **The PIN's derivation is at the floor, and it runs on the calling thread.**
   `PIN_PARAMS` is 8 KiB × 1 — Argon2's own minimum, ~6 ms — rather than
   `DEFAULT_PARAMS` (19 MiB × 2: ~2.5 s here, several seconds on a phone, which

@@ -26,17 +26,16 @@ const CHEAP = { memoryKiB: 8, iterations: 1, parallelism: 1, hashLength: 32 };
 const here = dirname(fileURLToPath(import.meta.url));
 const source = (p) => readFileSync(join(here, '..', p), 'utf8');
 
-test('a PIN is four to six digits, and not one digit repeated', () => {
+test('a PIN is four digits, and not one digit repeated', () => {
   assert.equal(PIN_MIN, 4);
-  assert.equal(PIN_MAX, 6);
+  assert.equal(PIN_MAX, 4);
   assert.equal(pinProblem('1234'), null);
-  assert.equal(pinProblem('123456'), null);
+  assert.equal(pinProblem('12345'), 'long');
   assert.equal(pinProblem('123'), 'short');
-  assert.equal(pinProblem('1234567'), 'long');
   assert.equal(pinProblem('12a4'), 'digits');
   // 0000 and 1111 are the first guesses anyone makes.
   assert.equal(pinProblem('0000'), 'repeated');
-  assert.equal(pinProblem('999999'), 'repeated');
+  assert.equal(pinProblem('5555'), 'repeated');
   // Two pairs are not one repeated digit, and are allowed.
   assert.equal(pinProblem('1122'), null);
 });
