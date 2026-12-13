@@ -2859,7 +2859,7 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
       date: day,
       amount: -split.clawback,
       cat: penaltyCat,
-      payee: `Clawback · ${holding.name}`,
+      payee: `Interest taken back · ${holding.name}`,
       auto: `withdrawal:${holding.id}:clawback`,
     });
   }

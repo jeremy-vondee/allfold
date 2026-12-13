@@ -526,7 +526,7 @@ const EARLY_WITHDRAWALS: Transaction[] = (() => {
       ? [row(-split.penalty, investmentCat('Investment Fees'), 'Penalty · 182 day Fixed deposit', 'withdrawal:h20:penalty')]
       : []),
     ...(split.clawback !== 0
-      ? [row(-split.clawback, investmentCat('Investment Fees'), 'Clawback · 182 day Fixed deposit', 'withdrawal:h20:clawback')]
+      ? [row(-split.clawback, investmentCat('Investment Fees'), 'Interest taken back · 182 day Fixed deposit', 'withdrawal:h20:clawback')]
       : []),
   ];
 })();

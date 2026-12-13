@@ -758,10 +758,10 @@ function ClosedTermCard({ holding }: { holding: Holding }) {
         {term.redeemed
           ? term.penalty !== undefined
             ? term.clawback !== undefined
-              ? `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty and ${figure(term.clawback, holding.currency, ROW_ROOM)} of interest it had paid in advance.`
+              ? `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty and ${figure(term.clawback, holding.currency, ROW_ROOM)} of interest taken back.`
               : `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty.`
             : term.clawback !== undefined
-              ? `The money went back to your account on ${term.redeemed}, after ${figure(term.clawback, holding.currency, ROW_ROOM)} of interest it had paid in advance.`
+              ? `The money went back to your account on ${term.redeemed}, after ${figure(term.clawback, holding.currency, ROW_ROOM)} of interest taken back.`
               : `The money went back to your account on ${term.redeemed}.`
           : rolledInto?.term
             ? `Carried into a new term that started ${rolledInto.term.start} and matures ${rolledInto.term.maturity}.`
@@ -893,7 +893,7 @@ function WithdrawCard({ holding }: { holding: Holding }) {
             ) : null}
             {split.clawback > 0 ? (
               <Text style={[s.splitLine, { color: p.neg }]}>
-                {`− ${figure(split.clawback, holding.currency, ROW_ROOM)} interest paid in advance`}
+                {`− ${figure(split.clawback, holding.currency, ROW_ROOM)} interest taken back`}
               </Text>
             ) : null}
             {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}
