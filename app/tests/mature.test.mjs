@@ -417,6 +417,25 @@ test('the penalty is clamped to 0–100 however it is passed in', () => {
   assert.equal(withdrawSplit(deposit, '2026-09-01', 500).penalty, withdrawSplit(deposit, '2026-09-01', 100).penalty);
 });
 
+test('the charge can be a share of the interest, which never touches capital', () => {
+  // The US certificate of deposit: days of interest, capped at the interest
+  // earned. 100% is that cap, so the deposit comes back whole.
+  const s = withdrawSplit(deposit, '2026-09-01', { base: 'interest', value: 100 }, 0);
+  assert.equal(s.penalty, 226.85, 'the whole interest earned');
+  assert.equal(s.total, 10000, 'and the deposit is untouched');
+  const half = withdrawSplit(deposit, '2026-09-01', { base: 'interest', value: 50 }, 0);
+  assert.equal(half.penalty, 113.43, 'half of it is half the interest');
+});
+
+test('the charge can be a plain amount, and cannot exceed the money there is', () => {
+  const s = withdrawSplit(deposit, '2026-09-01', { base: 'amount', value: 35 }, 0);
+  assert.equal(s.penalty, 35, 'the fee as it is written on the statement');
+  assert.equal(s.total, 10191.85, 'the deposit, the interest, less the fee');
+  const absurd = withdrawSplit(deposit, '2026-09-01', { base: 'amount', value: 999999 }, 0);
+  assert.equal(absurd.penalty, 10226.85, 'capped at the money being given back');
+  assert.equal(absurd.total, 0);
+});
+
 test('interest paid in advance is taken back to the day the money leaves', () => {
   // A discounted deposit has had its whole interest paid up front. Closed before
   // the term earned it, the unearned part goes back with the deposit — otherwise

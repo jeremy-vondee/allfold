@@ -2350,6 +2350,20 @@ test('an early withdrawal records the interest and the penalty as two entries', 
     'what the two entries leave: the charge is bigger than the interest');
 });
 
+test('a charge stated as an amount or as a share of the interest is taken as written', () => {
+  const byAmount = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', { base: 'amount', value: 35 });
+  assert.equal(byAmount.ok, true, byAmount.error);
+  assert.equal(byAmount.data.holdings.find((h) => h.id === 'h_dep').term.penalty, 35,
+    'the fee is the figure on the statement');
+  const byInterest = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', { base: 'interest', value: 100 });
+  assert.equal(byInterest.ok, true, byInterest.error);
+  assert.equal(byInterest.data.holdings.find((h) => h.id === 'h_dep').term.penalty, 224.38,
+    'the whole interest, and not a penny of the deposit');
+  const bad = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', { base: 'amount', value: -5 });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.error, 'Enter the penalty as an amount.');
+});
+
 test('interest paid upfront is taken back as its own entry, and stored', () => {
   const d = runningTerm();
   // The whole interest credited on day one, the way a discounted deposit pays it.

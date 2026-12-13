@@ -63,6 +63,28 @@ export function redeemSplit(term: Term, paid = 0): RedemptionSplit {
   return { principal, interest: total - principal, total };
 }
 
+/** How the charge for breaking a term is stated.
+
+    Banks say it three different ways and the app has to take all three: a share
+    of the money deposited (a Ghanaian fixed deposit — the fee can exceed the
+    interest), a share of the interest earned (a US certificate of deposit, whose
+    penalty is days of interest and is capped at the interest), or a plain sum of
+    money (a fee quoted as a figure, the way a 1099-INT reports it). The number is
+    the same shape in every case; what changes is what it is a share of. */
+export type PenaltyBase = 'deposit' | 'interest' | 'amount';
+
+export interface Penalty {
+  base: PenaltyBase;
+  /** A percentage for `deposit` and `interest`, money for `amount`. */
+  value: number;
+}
+
+/** A bare number means the deposit — the app's first rule, and the shape every
+    stored term and every existing caller already carries. */
+function chargeOf(penalty: number | Penalty): Penalty {
+  return typeof penalty === 'number' ? { base: 'deposit', value: penalty } : penalty;
+}
+
 /** What breaking a term early pays back.
 
     A term stops earning on the day the money leaves, so only the interest
@@ -98,7 +120,7 @@ export interface WithdrawalSplit {
   total: number;
 }
 
-export function withdrawSplit(term: Term, asOf: string, penaltyPct = 0, paid = 0): WithdrawalSplit {
+export function withdrawSplit(term: Term, asOf: string, chargeIn: number | Penalty = 0, paid = 0): WithdrawalSplit {
   // Every figure here is money that moves, so each is settled to the penny before
   // it is used: a fraction left on the interest would travel into a balance, and
   // a penalty of 100% would otherwise leave a ha'penny of "interest" to book as
@@ -111,8 +133,14 @@ export function withdrawSplit(term: Term, asOf: string, penaltyPct = 0, paid = 0
   // going to run, so the unearned part comes back with the deposit. Without this
   // a discounted deposit closed a week in kept a year's interest as income.
   const clawback = penny(Math.max(0, paid - accrued));
-  const pct = Math.min(100, Math.max(0, penaltyPct));
-  const penalty = penny((term.principal * pct) / 100);
+  const charge = chargeOf(chargeIn);
+  const amount =
+    charge.base === 'amount'
+      ? Math.max(0, charge.value)
+      : (Math.min(100, Math.max(0, charge.value)) / 100) *
+        (charge.base === 'interest' ? held : term.principal);
+  // A charge cannot take more than the money there is to give back.
+  const penalty = penny(Math.min(Math.max(0, amount), term.principal + held - clawback));
   return {
     principal: term.principal,
     held,

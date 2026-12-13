@@ -1290,13 +1290,14 @@ test('the demo income holdings carry a rate history, so a rate move is visible',
   }
 });
 
-test('the demo ships two finished terms, so both endings are in the ledger', () => {
+test('the demo ships every ending a term can have, so each is in the ledger', () => {
   // The examples a user needs in order to see what closing a term does without
-  // doing one: a clean maturity, which has no penalty, and a bill broken early,
-  // which has one. Every row is the pair or trio `redeemTerm`/`withdrawTerm`
+  // doing one: a clean maturity, which has no penalty, and three early exits —
+  // one for each way a bank states the charge (a share of the money, a share of
+  // the interest, a flat fee). Every row is what `redeemTerm`/`withdrawTerm`
   // writes, so the demo cannot show a different picture of a redemption.
   const closed = data.holdings.filter((h) => h.term?.redeemed);
-  assert.equal(closed.length, 2, 'one redeemed at maturity and one withdrawn early');
+  assert.equal(closed.length, 4, 'one redeemed at maturity and three withdrawn early');
 
   for (const h of closed) {
     const rows = data.transactions.filter((t) => (t.auto ?? '').startsWith(`maturity:${h.id}`)

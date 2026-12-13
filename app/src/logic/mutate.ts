@@ -45,6 +45,7 @@ import {
   termIsDue,
   termLengthDays,
   withdrawSplit,
+  type Penalty,
   type RolloverBasis,
 } from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
@@ -2782,7 +2783,7 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
     is booked as income, because that is the only new money. The term is marked
     redeemed, so it stops counting as a position and cannot be withdrawn twice,
     and it carries the penalty it paid so its own record can say what happened. */
-export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct = 0): Result {
+export function withdrawTerm(d: LoadedData, id: string, date: string, penalty: number | Penalty = 0): Result {
   const found = termFor(d, id);
   if (typeof found === 'string') return fail(found);
   if (!isText(date)) return fail('Pick the date the money came back.');
@@ -2796,11 +2797,15 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
   if (elapsed === undefined || elapsed < 0) {
     return fail('Pick a date on or after the term started.');
   }
-  if (!isNum(penaltyPct) || penaltyPct < 0 || penaltyPct > 100) {
+  const charge = typeof penalty === 'number' ? { base: 'deposit' as const, value: penalty } : penalty;
+  if (!isNum(charge.value) || charge.value < 0) {
+    return fail(charge.base === 'amount' ? 'Enter the penalty as an amount.' : 'Enter the penalty as a percentage between 0 and 100.');
+  }
+  if (charge.base !== 'amount' && charge.value > 100) {
     return fail('Enter the penalty as a percentage between 0 and 100.');
   }
   const paid = postedInterest(d, holding.id);
-  const split = withdrawSplit(term, day, penaltyPct, paid);
+  const split = withdrawSplit(term, day, charge, paid);
 
   const catFor = (re: RegExp) => d.categories.find((c) => !c.deleted && re.test(c.name.trim()))?.id;
   const interestCat = catFor(/^interest$/i) ?? d.categories.find((c) => !c.deleted)?.id ?? 'uncategorised';

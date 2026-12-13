@@ -3946,10 +3946,26 @@ come from `withdrawSplit` at module load, never typed. `h16` stays the
 matured-and-unredeemed one: the demo shows the question as well as both answers.
 Their money is in the accounts' cash already, so nothing in the totals moves.
 
-**A penalty is a share of the deposit, and it can take capital.**
-`withdrawSplit` charges `principal × pct / 100` — a fee on the money the bank was
-holding, not a slice of the interest — so an early exit can return less than went
-in. That is the Ghanaian shape, checked against published terms rather than
+**A charge is stated three ways, and the app takes all three.**
+`withdrawSplit` takes a `Penalty` (`{ base, value }`, `logic/mature.ts`) and a bare
+number still means `{ base: 'deposit' }`, so every stored term and caller keeps
+working:
+
+- `deposit` — `principal × pct / 100`. A fee on the money the bank was holding, so
+  an early exit can return less than went in.
+- `interest` — `held × pct / 100`. Days of interest, capped at the interest earned
+  by the 100% ceiling, so capital is never touched.
+- `amount` — the fee as money, the figure a statement prints, capped at the money
+  being given back.
+
+The withdraw form is the same question in three chips — `% of money`,
+`% of interest`, `Amount` — and the chips use the same two words as the split line
+under them ("your money", "interest"), so the base and the receipt cannot drift.
+No note line sits above the field: the chip says what the figure is a share of,
+and the amount mode is the only one that formats as money.
+
+**Why all three:** the countries disagree, and the app is for anyone. Ghana charges
+a share of the **deposit**, and it can take capital. That is the Ghanaian shape, checked against published terms rather than
 assumed: term deposits there pay interest **upfront (discounted) or at maturity**
 (GCB: "the principal and the interest are paid … at the end of the agreed fixed
 term"; "can be discounted (interest paid upfront)"; Republic Bank: "interest
@@ -3966,6 +3982,25 @@ routinely more than the term has earned. So the interest is still paid in full a
 its own income entry, the charge is its own negative entry, and the two together
 are what lands in the account. The rate is capped at 100% of the deposit, because
 a fee cannot take more than was there.
+
+The US and the UK are the other two shapes, both read from published terms (Dec
+2026): a US certificate of deposit is charged in **days of interest** — Chase 90
+days under 6 months, 180 days from 6 to under 24 months, 365 beyond — and Chase's
+own wording caps it at "the total amount of interest earned during the current
+term", so the deposit comes back whole; the IRS reports it separately in Box 2 of
+a 1099-INT and it is deductible, which is exactly why the charge is its own row
+and not netted into the interest. Regulation D (12 CFR 204.2(i)) sets only a floor
+— seven days' simple interest for a withdrawal in the first six days. In the UK
+the fixed-rate bond usually **cannot be closed at all** (NS&I: "cannot be cashed
+in until the end of the term"; Barclays: "only … in exceptional circumstances"),
+and where it can, the fee is either the interest earned capped at 90 days (HSBC:
+"the interest earned on the account, or up to 90 days' interest — whichever is
+lower") or a flat figure. A bank's cap is applied on its statement, so the app
+records what was actually taken — it does not re-derive the cap.
+
+The demo carries one example of each, all computed with `withdrawSplit` at module
+load: `h20` a share of the money (and interest taken back), `h21` a share of the
+interest (the whole interest, deposit whole), `h22` a flat fee.
 
 **A closed term is a record, and its page says what came back.**
 `termCashBack` (`logic/mature.ts`) is principal + interest earned at the closing

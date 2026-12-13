@@ -43,6 +43,8 @@ import {
   termChains,
   termLengthDays,
   withdrawSplit,
+  type Penalty,
+  type PenaltyBase,
   type RolloverBasis,
 } from '../logic/mature';
 import { accruedInterest, dailyInterest, incomePlan, isIncomeType, ytdInterest } from '../logic/interest';
@@ -800,11 +802,14 @@ const CUSTOM = -1;
     sooner. Breaking one is a real cash movement, so it is a two-step action —
     the red button opens the question, and only the confirm moves money.
 
-    The penalty is asked as a yes/no and then a percentage, because that is how a
+    The penalty is asked as a yes/no and then a figure, because that is how a
     bank tells you: either there is a charge or there is not, and if there is, it
-    is a figure on the interest you have earned so far. The interest is what the
-    charge is taken from — never the principal — so the amount that comes back is
-    never less than the money that went in. */
+    is stated one of three ways. A Ghanaian fixed deposit charges a share of the
+    **deposit** (and the fee can exceed the interest). A US certificate of deposit
+    charges days of **interest**, capped at the interest earned. A fee quoted as
+    money — a 1099-INT figure, a bank's own charge — is an **amount**. The three
+    chips are those three statements; the same figure means a different sum in
+    each, so the field's label names the one in force. */
 function WithdrawCard({ holding }: { holding: Holding }) {
   const app = useApp();
   const { palette: p } = useTheme();
@@ -812,21 +817,30 @@ function WithdrawCard({ holding }: { holding: Holding }) {
   const today = ymd(app.data.today);
   const [asking, setAsking] = useState(false);
   const [penalty, setPenalty] = useState<'no' | 'yes'>('no');
-  const [pct, setPct] = useState('');
+  const [base, setBase] = useState<PenaltyBase>('deposit');
+  const [figureText, setFigureText] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const typed = Number(pct.trim());
-  const rate = penalty === 'yes' ? (Number.isFinite(typed) ? typed : 0) : 0;
+  const typed = Number(figureText.trim());
+  const value = penalty === 'yes' && Number.isFinite(typed) ? typed : 0;
+  const charge: Penalty = { base, value };
   // What the term has already credited, so the preview can show interest being
   // taken back rather than promising it again.
-  const split = withdrawSplit(term, today, rate, postedInterestFor(app.data, holding.id));
+  const split = withdrawSplit(term, today, charge, postedInterestFor(app.data, holding.id));
+  const pctBase = base !== 'amount';
 
   const run = () => {
-    if (penalty === 'yes' && (pct.trim() === '' || !Number.isFinite(typed) || typed < 0 || typed > 100)) {
-      setError('Enter the penalty as a percentage between 0 and 100.');
-      return;
+    if (penalty === 'yes') {
+      if (figureText.trim() === '' || !Number.isFinite(typed) || typed < 0) {
+        setError(pctBase ? 'Enter the penalty as a percentage between 0 and 100.' : 'Enter the penalty as an amount.');
+        return;
+      }
+      if (pctBase && typed > 100) {
+        setError('Enter the penalty as a percentage between 0 and 100.');
+        return;
+      }
     }
-    const r = app.withdrawTerm(holding.id, today, rate);
+    const r = app.withdrawTerm(holding.id, today, charge);
     if (!r.ok) setError(r.error);
     else setAsking(false);
   };
@@ -854,19 +868,32 @@ function WithdrawCard({ holding }: { holding: Holding }) {
             />
             {penalty === 'yes' ? (
               <>
-                {/* The base is named because the charge is a share of the
-                    deposit, not of the interest: 20% of what went in is a very
-                    different number from 20% of what it earned. */}
-                <Text style={[s.noteLine, { color: p.text3 }]}>Penalty % of your money</Text>
+                {/* What the figure is a share of. The three statements are the
+                    three ways a bank writes a charge down, and the same number
+                    means a different sum in each — so the choice comes before
+                    the field, not after it. */}
+                <Choice
+                  options={[
+                    { value: 'deposit', label: '% of money' },
+                    { value: 'interest', label: '% of interest' },
+                    { value: 'amount', label: 'Amount' },
+                  ]}
+                  value={base}
+                  onChange={(v) => {
+                    setBase(v as PenaltyBase);
+                    setError(null);
+                  }}
+                />
                 <TextField
-                  value={pct}
+                  value={figureText}
                   onChangeText={(v) => {
-                    setPct(v);
+                    setFigureText(v);
                     setError(null);
                   }}
                   keyboardType="decimal-pad"
                   placeholder="0"
-                  accessibilityLabel="Penalty percentage"
+                  money={base === 'amount' ? holding.currency : undefined}
+                  accessibilityLabel={pctBase ? 'Penalty percentage' : 'Penalty amount'}
                   invalid={!!error}
                 />
               </>

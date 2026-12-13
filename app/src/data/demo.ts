@@ -116,6 +116,27 @@ const BROKEN_BILL: Term = {
   paid: BROKEN_UPFRONT,
 };
 
+/** The second shape of a charge: a **share of the interest**. A US certificate of
+    deposit is charged in days of interest, capped at the interest earned — so
+    closed three months in, the 180-day charge is larger than everything it has
+    made and takes all of it. The deposit comes back whole: capital is never
+    touched, which is the opposite of the Ghanaian example beside it. */
+const CD_TERMS = {
+  principal: 5000, faceValue: 5177.53, start: '2026-01-10', maturity: '2026-10-07',
+  redeemed: '2026-04-10', rate: 4.8,
+};
+const CD_SPLIT = withdrawSplit(CD_TERMS, CD_TERMS.redeemed, { base: 'interest', value: 100 }, 0);
+const BROKEN_CD: Term = { ...CD_TERMS, penalty: CD_SPLIT.penalty };
+
+/** The third shape: a charge quoted as **money**. A UK fixed-rate bond closed
+    early is usually a flat fee on the statement, not a percentage of anything. */
+const BOND_TERMS = {
+  principal: 2500, faceValue: 2605, start: '2026-02-01', maturity: '2027-02-01',
+  redeemed: '2026-08-01', rate: 4.2,
+};
+const BOND_SPLIT = withdrawSplit(BOND_TERMS, BOND_TERMS.redeemed, { base: 'amount', value: 35 }, 0);
+const BROKEN_BOND: Term = { ...BOND_TERMS, penalty: BOND_SPLIT.penalty };
+
 export const HOLDINGS: Holding[] = [
   { id: 'h1', accountId: 'a_stocks', type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
   { id: 'h2', accountId: 'a_stocks', type: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
@@ -207,6 +228,13 @@ export const HOLDINGS: Holding[] = [
   // the penalty is read in the currency it was charged in.
   { id: 'h20', accountId: 'a_us', type: 'Fixed deposit', symbol: 'FD-182', name: '182 day Fixed deposit', qty: 1, avg: 3000, price: 3100, currency: 'USD',
     term: BROKEN_BILL },
+  // Two more finished terms, so a fresh install carries all three ways a bank
+  // states a charge: a share of the money (h20), a share of the interest (this
+  // one) and a flat fee (the bond below).
+  { id: 'h21', accountId: 'a_us', type: 'Fixed deposit', symbol: 'CD-270', name: '270 day Fixed deposit', qty: 1, avg: 5000, price: 5177.53, currency: 'USD',
+    term: BROKEN_CD },
+  { id: 'h22', accountId: 'a_stocks', type: 'Fixed deposit', symbol: 'BND-365', name: '365 day Bond', qty: 1, avg: 2500, price: 2605, currency: 'GBP',
+    term: BROKEN_BOND },
   { id: 'h17', accountId: 'a_stocks', type: 'Commodity', symbol: 'GOLD', name: 'Gold (per oz)', qty: 2, avg: 1490, price: 1620, currency: 'GBP', exchange: 'Commodity' },
   { id: 'h18', accountId: 'a_us', type: 'Commodity', symbol: 'WTI', name: 'Brent Crude Oil', qty: 10, avg: 68, price: 74, currency: 'USD', exchange: 'Commodity' },
 ];
@@ -502,32 +530,39 @@ const TERM_CASHOUTS: Transaction[] = [
   },
 ];
 
-/** The rows the broken bill left behind: the principal, the interest it had
-    earned and the charge taken out of that interest. Computed with
-    `withdrawSplit` — the function the withdrawal itself uses — rather than typed
-    out, so a seed and a real withdrawal cannot disagree about what a 20% penalty
-    costs. */
+/** The rows each early exit left behind: the principal, the interest it had
+    earned, the charge, and any interest taken back. Computed with `withdrawSplit`
+    — the function the withdrawal itself uses — rather than typed out, so a seed
+    and a real withdrawal cannot disagree about what a charge costs. */
 const EARLY_WITHDRAWALS: Transaction[] = (() => {
-  const on = BROKEN_BILL.redeemed!;
-  const split = BROKEN_SPLIT;
-  const row = (
-    amount: number, cat: string, payee: string, auto: string, internal?: boolean,
-  ): Transaction => ({
-    id: `tx_tbill_${auto.split(':').pop()}`,
-    accountId: 'a_us', date: on, amount, cat, payee, auto,
-    ...(internal ? { internal: true } : {}),
-  });
+  const rowsFor = (
+    holdingId: string, accountId: string, name: string,
+    terms: { redeemed: string }, split: ReturnType<typeof withdrawSplit>,
+  ): Transaction[] => {
+    const row = (
+      amount: number, cat: string, payee: string, auto: string, internal?: boolean,
+    ): Transaction => ({
+      id: `tx_${holdingId}_${auto.split(':').pop()}`,
+      accountId, date: terms.redeemed, amount, cat, payee, auto,
+      ...(internal ? { internal: true } : {}),
+    });
+    return [
+      row(split.principal, categoryId('Investments'), `Withdrawn — ${name}`, `withdrawal:${holdingId}:principal`, true),
+      ...(split.held !== 0
+        ? [row(split.held, categoryId('Interest'), `Interest · ${name}`, `withdrawal:${holdingId}`)]
+        : []),
+      ...(split.penalty !== 0
+        ? [row(-split.penalty, investmentCat('Investment Fees'), `Penalty · ${name}`, `withdrawal:${holdingId}:penalty`)]
+        : []),
+      ...(split.clawback !== 0
+        ? [row(-split.clawback, investmentCat('Investment Fees'), `Interest taken back · ${name}`, `withdrawal:${holdingId}:clawback`)]
+        : []),
+    ];
+  };
   return [
-    row(split.principal, categoryId('Investments'), 'Withdrawn — 182 day Fixed deposit', 'withdrawal:h20:principal', true),
-    ...(split.held !== 0
-      ? [row(split.held, categoryId('Interest'), 'Interest · 182 day Fixed deposit', 'withdrawal:h20')]
-      : []),
-    ...(split.penalty !== 0
-      ? [row(-split.penalty, investmentCat('Investment Fees'), 'Penalty · 182 day Fixed deposit', 'withdrawal:h20:penalty')]
-      : []),
-    ...(split.clawback !== 0
-      ? [row(-split.clawback, investmentCat('Investment Fees'), 'Interest taken back · 182 day Fixed deposit', 'withdrawal:h20:clawback')]
-      : []),
+    ...rowsFor('h20', 'a_us', '182 day Fixed deposit', BROKEN_BILL_TERMS, BROKEN_SPLIT),
+    ...rowsFor('h21', 'a_us', '270 day Fixed deposit', CD_TERMS, CD_SPLIT),
+    ...rowsFor('h22', 'a_stocks', '365 day Bond', BOND_TERMS, BOND_SPLIT),
   ];
 })();
 
