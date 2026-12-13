@@ -1693,6 +1693,7 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
           {!bill ? (
             <Field label={t('e.rateType')}>
               <Choice
+                dense
                 options={RATE_TYPES.map((t) => ({ value: t, label: t }))}
                 value={tRateType}
                 onChange={setTRateType}
@@ -1701,6 +1702,7 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
           ) : null}
           <Field label={t('e.autoPost')}>
             <Choice
+              dense
               options={[
                 { value: 'off', label: 'No' },
                 ...AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] })),
@@ -1783,6 +1785,7 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
           </Field>
           <Field label={t('e.rateType')}>
             <Choice
+              dense
               options={RATE_TYPES.map((t) => ({ value: t, label: t }))}
               value={incRateType}
               onChange={setIncRateType}
@@ -1799,6 +1802,7 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
           </Field>
           <Field label={t('e.autoPost')}>
             <Choice
+              dense
               options={AUTO_POST_FREQUENCIES.map((f) => ({ value: f, label: FREQ_LABELS[f] }))}
               value={incAutoPost}
               onChange={(v) => setIncAutoPost(v as AutoPostFrequency)}
@@ -2309,6 +2313,7 @@ export function TradeEditor({
     >
       <Field label={t('e.side')}>
         <Choice
+          dense
           options={[{ value: 'Buy', label: 'Buy' }, { value: 'Sell', label: 'Sell' }]}
           value={side}
           onChange={(v) => {
