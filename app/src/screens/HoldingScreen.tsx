@@ -41,6 +41,7 @@ import {
   rolloverChoiceLabel,
   termChains,
   termLengthDays,
+  withdrawSplit,
   type RolloverBasis,
 } from '../logic/mature';
 import { accruedInterest, dailyInterest, incomePlan, isIncomeType, ytdInterest } from '../logic/interest';
@@ -609,6 +610,10 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
 
       <TermChainCard holding={holding} />
 
+      {!hasMatured(term) && !matured && today >= term.start ? (
+        <WithdrawCard holding={holding} />
+      ) : null}
+
       {matured && !hasMatured(term) ? (
         <MaturityCard holding={holding} />
       ) : null}
@@ -710,11 +715,13 @@ function ClosedTermCard({ holding }: { holding: Holding }) {
   return (
     <Card>
       <Text style={[s.label, { color: p.text2 }]}>
-        {term.redeemed ? 'REDEEMED' : 'ROLLED OVER'}
+        {term.redeemed ? (term.penalty !== undefined ? 'WITHDRAWN EARLY' : 'REDEEMED') : 'ROLLED OVER'}
       </Text>
       <Text style={[s.pctline, { color: p.text2 }]}>
         {term.redeemed
-          ? `The money went back to your account on ${term.redeemed}.`
+          ? term.penalty !== undefined
+            ? `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty.`
+            : `The money went back to your account on ${term.redeemed}.`
           : rolledInto?.term
             ? `Carried into a new term that started ${rolledInto.term.start} and matures ${rolledInto.term.maturity}.`
             : 'Carried into a new term.'}
@@ -745,6 +752,118 @@ const CUSTOM = -1;
     own money coming back and only the interest is income — because that is the
     one thing a maturity screen can get wrong in a way that silently misreports
     a year's earnings. */
+/** Taking a term's money back before it matures.
+
+    A fixed deposit and a treasury bill are the two things here that can be
+    broken early: the money is in for a fixed span, and a saver may need it
+    sooner. Breaking one is a real cash movement, so it is a two-step action —
+    the red button opens the question, and only the confirm moves money.
+
+    The penalty is asked as a yes/no and then a percentage, because that is how a
+    bank tells you: either there is a charge or there is not, and if there is, it
+    is a figure on the interest you have earned so far. The interest is what the
+    charge is taken from — never the principal — so the amount that comes back is
+    never less than the money that went in. */
+function WithdrawCard({ holding }: { holding: Holding }) {
+  const app = useApp();
+  const { palette: p } = useTheme();
+  const term = holding.term!;
+  const today = ymd(app.data.today);
+  const [asking, setAsking] = useState(false);
+  const [penalty, setPenalty] = useState<'no' | 'yes'>('no');
+  const [pct, setPct] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const typed = Number(pct.trim());
+  const rate = penalty === 'yes' ? (Number.isFinite(typed) ? typed : 0) : 0;
+  const split = withdrawSplit(term, today, rate, 0);
+
+  const run = () => {
+    if (penalty === 'yes' && (pct.trim() === '' || !Number.isFinite(typed) || typed < 0 || typed > 100)) {
+      setError('Enter the penalty as a percentage between 0 and 100.');
+      return;
+    }
+    const r = app.withdrawTerm(holding.id, today, rate);
+    if (!r.ok) setError(r.error);
+    else setAsking(false);
+  };
+
+  return (
+    <Card>
+      <Text style={[s.label, { color: p.text2 }]}>{sentenceCase('BEFORE IT MATURES')}</Text>
+      {asking ? (
+        <>
+          {/* The block spacing is the rollover form's: an 18px gap with a label
+              that pulls 8 of it back, so a label sits 10px above its control.
+              Without the wrapper the label's -8 margin puts the chips on top. */}
+          <View style={s.rolloverBody}>
+            <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>{sentenceCase('IS THERE A PENALTY?')}</Text>
+            <Choice
+              options={[
+                { value: 'no', label: 'No' },
+                { value: 'yes', label: 'Yes' },
+              ]}
+              value={penalty}
+              onChange={(v) => {
+                setPenalty(v as 'no' | 'yes');
+                setError(null);
+              }}
+            />
+            {penalty === 'yes' ? (
+              <>
+                <Text style={[s.noteLine, { color: p.text3 }]}>Penalty %</Text>
+                <TextField
+                  value={pct}
+                  onChangeText={(v) => {
+                    setPct(v);
+                    setError(null);
+                  }}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  accessibilityLabel="Penalty percentage"
+                  invalid={!!error}
+                />
+              </>
+            ) : null}
+            <Text style={[s.label, s.blockLabel, { color: p.text3 }]}>{sentenceCase('PAYS BACK')}</Text>
+            <Figure text={figure(split.total, holding.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} />
+            <Text style={[s.splitLine, { color: p.text2 }]}>
+              {figure(split.principal, holding.currency, ROW_ROOM)} back in your own money
+              {' · '}
+              {figure(split.interest, holding.currency, ROW_ROOM)} interest
+            </Text>
+            {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}
+          </View>
+          <View style={s.confirmActions}>
+            <Button label="Withdraw now" variant="danger" style={s.confirmBtn} onPress={run} />
+            <Button
+              label="Cancel"
+              variant="dangerOutline"
+              style={s.cancelBtn}
+              onPress={() => {
+                setAsking(false);
+                setError(null);
+              }}
+            />
+          </View>
+        </>
+      ) : (
+        <View style={[s.actions, s.maturityActions]}>
+          <Button
+            label="Withdraw"
+            variant="dangerOutline"
+            style={s.actionBtn}
+            onPress={() => {
+              setAsking(true);
+              setError(null);
+            }}
+          />
+        </View>
+      )}
+    </Card>
+  );
+}
+
 function MaturityCard({ holding }: { holding: Holding }) {
   const t = useT();
   const app = useApp();

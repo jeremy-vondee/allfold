@@ -24,7 +24,7 @@
    layer applies the result; the screen shows it. */
 
 import type { Term } from '../types.ts';
-import { daysBetween } from './term.ts';
+import { daysBetween, termAccruedInterest } from './term.ts';
 import { typeTitleCase } from './instrumentFields.ts';
 
 /** Which money a rollover carries into the new term.
@@ -61,6 +61,43 @@ export function redeemSplit(term: Term, paid = 0): RedemptionSplit {
   // already net of it, so crediting the whole face value would pay it twice.
   const total = term.faceValue - paid;
   return { principal, interest: total - principal, total };
+}
+
+/** What breaking a term early pays back.
+
+    A term stops earning on the day the money leaves, so only the interest
+    accrued to that day exists — the rest of the face value was never earned. The
+    penalty is a share of that interest, and it can never reach the principal:
+    the principal is the user's own money, and a fee that ate into it would be a
+    loss rather than a charge, which is not what the screen offers to apply.
+
+    `held` is the interest the term still has in it. Interest the automatic
+    poster has already credited to cash has left the term, so it cannot be paid
+    twice and it cannot be penalised afterwards. */
+export interface WithdrawalSplit {
+  /** The user's own money, which always comes back. */
+  principal: number;
+  /** Interest accrued to the withdrawal day and still inside the term. */
+  held: number;
+  /** What the penalty keeps back. */
+  penalty: number;
+  /** The interest actually paid out — the income. */
+  interest: number;
+  /** What lands in the account. */
+  total: number;
+}
+
+export function withdrawSplit(term: Term, asOf: string, penaltyPct = 0, paid = 0): WithdrawalSplit {
+  // Every figure here is money that moves, so each is settled to the penny before
+  // it is used: a fraction left on the interest would travel into a balance, and
+  // a penalty of 100% would otherwise leave a ha'penny of "interest" to book as
+  // an income entry of nothing.
+  const penny = (v: number) => Math.round(v * 100) / 100;
+  const held = penny(Math.max(0, termAccruedInterest(term, asOf) - paid));
+  const pct = Math.min(100, Math.max(0, penaltyPct));
+  const penalty = penny((held * pct) / 100);
+  const interest = penny(held - penalty);
+  return { principal: term.principal, held, penalty, interest, total: term.principal + interest };
 }
 
 /** True when a term has matured on `asOf` and has not already been closed.

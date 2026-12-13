@@ -115,6 +115,7 @@ import {
   setPieTargets as setPieTargetsOp,
   settleInvoice as settleInvoiceOp,
   redeemTerm as redeemTermOp,
+  withdrawTerm as withdrawTermOp,
   rolloverTermInto as rolloverTermIntoOp,
   setTransferToAmount as setTransferToAmountOp,
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
@@ -425,6 +426,9 @@ interface AppState {
   /** Fixed-term maturity: cash a matured term back into its account, or roll it
       into a new one. */
   redeemTerm: (id: string, date: string) => Result;
+  /** Take a term's money back before it matures, less a penalty on the interest
+      accrued so far. `penaltyPct` is a percentage of that interest. */
+  withdrawTerm: (id: string, date: string, penaltyPct: number) => Result;
   /** `rate` is a rate the user renewed at; omitted, the old rate carries over. */
   /** Roll a matured term into a new one. `days` is the length the user chose for
       the new term; omitted repeats the old term's own length. */
@@ -1759,6 +1763,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     editInvoice: (id, patch) => apply((d) => editInvoiceOp(d, id, patch)),
     settleInvoice: (id, date) => apply((d) => settleInvoiceOp(d, id, date)),
     redeemTerm: (id, date) => apply((d) => redeemTermOp(d, id, date)),
+    withdrawTerm: (id, date, penaltyPct) => apply((d) => withdrawTermOp(d, id, date, penaltyPct)),
     rolloverTermInto: (id, date, basis, rate, days) =>
       apply((d) => rolloverTermIntoOp(d, id, date, basis, { asOf: ymd(data.today), rate, days })),
     deleteInvoice: (id) => apply((d) => deleteInvoiceOp(d, id)),

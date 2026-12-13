@@ -36,7 +36,7 @@ import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { isInviteCode, newInviteCode } from './invite.ts';
 import type { Invite } from './invite.ts';
 import { targetsBalanced, targetsSum } from './pie.ts';
-import { TERM_TYPES, faceValueFromRate, isTermType, termRate } from './term.ts';
+import { TERM_TYPES, daysBetween, faceValueFromRate, isTermType, termRate } from './term.ts';
 import {
   hasMatured,
   redeemSplit,
@@ -44,6 +44,7 @@ import {
   termDaysName,
   termIsDue,
   termLengthDays,
+  withdrawSplit,
   type RolloverBasis,
 } from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
@@ -2741,6 +2742,66 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
     transactions: [...entries, ...d.transactions],
     holdings: d.holdings.map((h) =>
       h.id === id ? { ...h, term: { ...term, redeemed: date.trim() } } : h,
+    ),
+  });
+}
+
+/** Take a term's money back before it matures.
+
+    The mirror of `redeemTerm`, and deliberately a separate mutation: a matured
+    term pays its whole face value, while breaking one early pays only what it has
+    earned so far, less whatever penalty the product charges for leaving. The
+    penalty is a percentage of the interest accrued to the withdrawal day, never
+    of the principal, and it cannot exceed it — see `withdrawSplit`.
+
+    The account takes the principal plus the net interest; the net interest is
+    booked as income, because that is the only new money. The term is marked
+    redeemed, so it stops counting as a position and cannot be withdrawn twice,
+    and it carries the penalty it paid so its own record can say what happened. */
+export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct = 0): Result {
+  const found = termFor(d, id);
+  if (typeof found === 'string') return fail(found);
+  if (!isText(date)) return fail('Pick the date the money came back.');
+  const { holding, account } = found;
+  const term = holding.term!;
+  const day = date.trim();
+  // Before maturity by definition — a matured term is cashed out, and that is
+  // the one path that pays the whole face value.
+  if (termIsDue(term, day)) return fail('That term has matured — cash it out instead.');
+  const elapsed = daysBetween(term.start, day);
+  if (elapsed === undefined || elapsed < 0) {
+    return fail('Pick a date on or after the term started.');
+  }
+  if (!isNum(penaltyPct) || penaltyPct < 0 || penaltyPct > 100) {
+    return fail('Enter the penalty as a percentage between 0 and 100.');
+  }
+  const split = withdrawSplit(term, day, penaltyPct, postedInterest(d, holding.id));
+
+  const interestCat = d.categories.find((c) => !c.deleted && /^interest$/i.test(c.name.trim()))?.id
+    ?? d.categories.find((c) => !c.deleted)?.id
+    ?? 'uncategorised';
+
+  const entries: Transaction[] = [];
+  if (split.interest !== 0) {
+    entries.push({
+      id: newId('t'),
+      accountId: account.id,
+      date: day,
+      amount: split.interest,
+      cat: interestCat,
+      payee: `${holding.name} interest`,
+      auto: `withdrawal:${holding.id}`,
+    });
+  }
+
+  return done({
+    ...d,
+    accounts: d.accounts.map((a) =>
+      a.id === account.id ? { ...a, balance: adjust(a.balance, split.total, a.currency) } : a,
+    ),
+    transactions: [...entries, ...d.transactions],
+    holdings: d.holdings.map((h) =>
+      h.id === id ? { ...h, term: { ...term, redeemed: day, penalty: split.penalty } } : h,
     ),
   });
 }

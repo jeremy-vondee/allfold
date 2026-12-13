@@ -35,7 +35,8 @@ export type FieldKey =
   | 'days'
   | 'principal'
   | 'face'
-  | 'weight';
+  | 'weight'
+  | 'penalty';
 
 /** A refusal about a record that is gone, or an action that is not allowed, is
     not about a box. These are tested **before** the field patterns: "That
@@ -58,6 +59,7 @@ const RULES: readonly [FieldKey, RegExp][] = [
   ['principal', /\bprincipal\b/i],
   ['face', /\bface value\b/i],
   ['rate', /\brate\b/i],
+  ['penalty', /^Enter the penalty/i],
   ['name', /^Give (the|a) .* a name|^Enter a name/i],
   ['name', /already exists/i],
   ['date', /^Pick (a|the) date|^That day is in the future/i],

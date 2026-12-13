@@ -815,7 +815,10 @@ From `app/`, with `EXPO_TOKEN` set:
 - **The fifth tab is More, and it is three doors: Goals, Invoices, Settings.**
   `screens/MoreScreen.tsx` is a card of three `ReadOnlyRow`s — `target`,
   `invoice` (added to `ui/Icon.tsx` for this), `settings` — each pushing its page
-  (`goals`, `invoices`, `settings`). The rows carry **no sub-text**: the page
+  (`goals`, `invoices`, `settings`). The tab's own glyph is **drawn**, three tiles
+  and a plus in the same 1.8px line style as the rest of the set: a third-party
+  PNG would be a network fetch in an offline-first finance app, a licence to
+  honour, and a colour the theme could not tint. The rows carry **no sub-text**: the page
   behind each one says what is in it, and a sentence on the row would restate the
   destination. More replaced the Settings tab, which was already an index; a
   second index inside it would be a page of doors to doors.
@@ -3828,6 +3831,45 @@ the cost basis exact, the same shape a fixed-term investment is stored in);
 (6) quantity and current price → average = the price. A blank current price falls
 back to the average, so a fresh position shows no invented gain. Anything less than
 an amount, or a quantity and a price, is refused by name.
+
+### A term can be broken early, and the penalty comes out of the interest
+
+A fixed deposit and a treasury bill run for a fixed span, and a saver may need
+the money sooner. `withdrawTerm(d, id, date, penaltyPct)` (`logic/mutate.ts`) is
+the early exit; `redeemTerm` remains the matured one, and the two must not be
+merged — a matured term pays its whole face value, an early one pays only what it
+has earned so far.
+
+- **The arithmetic is `withdrawSplit` (`logic/mature.ts`).** `held` is the
+  interest accrued to the withdrawal day, less anything the automatic poster has
+  already credited to cash (that money has left the term, so it can be neither
+  paid twice nor penalised). The penalty is a percentage of `held`, settled to the
+  penny, and it **can never reach the principal** — the principal is the user's
+  own money, so a charge that ate into it would be a loss, not a fee, and the
+  screen offers no such thing. A 100% penalty returns exactly the principal.
+- **Only the net interest is income.** One entry, `auto: withdrawal:<id>`, for
+  `interest` after the penalty; a penalty that uses it all books no entry rather
+  than a zero one. The account takes principal + net interest.
+- **The term is closed by `redeemed`, and the penalty is stored on it**
+  (`Term.penalty`, minor units as `penaltyMinor`). Its presence is what tells
+  `ClosedTermCard` to say **WITHDRAWN EARLY** and name what the exit cost,
+  instead of the plain REDEEMED. The field is optional and absent on a term that
+  ran to maturity, so an old blob still loads and round-trips byte for byte.
+- **It refuses a matured term** ("cash it out instead"), a day before the start,
+  a day after the end, a second withdrawal (`termFor` already refuses a closed
+  term), and a penalty outside 0–100. `fieldError.ts` maps the penalty refusal to
+  its own `penalty` field, so the box is marked rather than a sentence shown at
+  the foot.
+- **The UI is `WithdrawCard` on `HoldingScreen`, and it is two steps.** A red
+  outline *Withdraw* button opens the question — *Is there a penalty?* No/Yes,
+  then a `%` when Yes — and only **Withdraw now** (filled red) moves money. It
+  shows *Pays back*, the split line and, while the term is running only. Its
+  block spacing is the rollover form's (`s.rolloverBody`): a label carrying
+  `blockLabel`'s -8 margin needs that 18px gap around it, or the chips land on
+  top of it.
+- **A penalty is a real loss.** Net worth falls by exactly the penalty; with no
+  penalty the cash simply replaces the holding and net worth is unchanged. Both
+  are tested.
 
 ### A matured term is redeemed or rolled over, and only the interest is income
 
