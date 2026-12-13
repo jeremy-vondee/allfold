@@ -611,23 +611,15 @@ export function Choice<T extends string>({
   onChange,
   compact,
   dense,
-  gap,
-  rowGap,
 }: {
   options: readonly { value: T; label: string; icon?: IconName }[];
   value: T;
   onChange: (v: T) => void;
   compact?: boolean;
   dense?: boolean;
-  /** The space between the chips, for a row whose labels need room to read as
-      separate choices. Defaults to the shared 8. */
-  gap?: number;
-  /** The space between wrapped lines, when that needs to differ from the space
-      along one. */
-  rowGap?: number;
 }) {
   return (
-    <View style={[s.chips, gap !== undefined ? { gap } : null, rowGap !== undefined ? { rowGap } : null]}>
+    <View style={s.chips}>
       {options.map((o) => (
         <Chip
           key={o.value}
@@ -2037,7 +2029,9 @@ const s = StyleSheet.create({
     paddingTop: 10,
     textAlignVertical: 'top',
   },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 2 },
+  /* 12 across and 20 between wrapped lines: a Chip carries marginVertical -6 so
+     its 44px target does not inflate the layout, so 20 is what reads as 8. */
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, rowGap: 20, paddingVertical: 2 },
   pickerTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
