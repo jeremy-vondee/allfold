@@ -611,15 +611,19 @@ export function Choice<T extends string>({
   onChange,
   compact,
   dense,
+  gap,
 }: {
   options: readonly { value: T; label: string; icon?: IconName }[];
   value: T;
   onChange: (v: T) => void;
   compact?: boolean;
   dense?: boolean;
+  /** The space between the chips, for a row whose labels need room to read as
+      separate choices. Defaults to the shared 8. */
+  gap?: number;
 }) {
   return (
-    <View style={s.chips}>
+    <View style={[s.chips, gap !== undefined ? { gap } : null]}>
       {options.map((o) => (
         <Chip
           key={o.value}
