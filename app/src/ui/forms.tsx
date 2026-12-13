@@ -37,6 +37,7 @@ import { font, metric, motion, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
 import { useT } from './useT';
+import { tAmbient } from '../logic/i18n';
 import { Text, TextInput } from './Text';
 import { Chip, CappedList } from './components';
 import type { IconName } from './Icon';
@@ -1927,12 +1928,18 @@ export function DeleteButton({
   label = 'Delete',
   onConfirm,
   disabled,
+  ask,
 }: {
   label?: string;
   onConfirm: () => void;
   disabled?: boolean;
+  /** The question shown above the pair, for a delete that takes more than the
+      one record with it — the same shape the currency card uses. Its presence
+      is also what turns the way out from "Cancel" into "No". */
+  ask?: string;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const { palette: p } = useTheme();
 
   if (!confirming) {
     return (
@@ -1940,9 +1947,15 @@ export function DeleteButton({
     );
   }
   return (
-    <View style={s.confirmRow}>
+    <View style={s.confirmBlock}>
+      {ask ? <Text style={[s.confirmAsk, { color: p.text }]}>{ask}</Text> : null}
+      <View style={s.confirmRow}>
       <View style={{ flex: 1 }}>
-        <Button label="Cancel" variant="ghost" onPress={() => setConfirming(false)} />
+        <Button
+          label={ask ? tAmbient('common.no') : 'Cancel'}
+          variant="ghost"
+          onPress={() => setConfirming(false)}
+        />
       </View>
       <View style={{ flex: 1 }}>
         <Button
@@ -1953,6 +1966,7 @@ export function DeleteButton({
             onConfirm();
           }}
         />
+      </View>
       </View>
     </View>
   );
@@ -2117,4 +2131,6 @@ const s = StyleSheet.create({
   btnDisabled: { opacity: 0.4 },
   btnHint: { fontSize: type.small, marginTop: -4, marginBottom: 4, textAlign: 'center' },
   confirmRow: { flexDirection: 'row', gap: 8 },
+  confirmBlock: { gap: 10, marginTop: 12 },
+  confirmAsk: { fontSize: type.label, fontFamily: font.bold },
 } as Record<string, ViewStyle | object>);

@@ -194,7 +194,6 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
                   onPress={() => nav.push({ name: 'editCategory', id: k.id })}
                   avatar={<Avatar label={k.emoji} size={32} />}
                   title={k.name}
-                  subtitle={t('ce.tapToEdit')}
                   right={<Text style={[s.hint, { color: p.text3 }]}>›</Text>}
                 />
               ))}
@@ -217,6 +216,7 @@ export function CategoryEditor({ id, parentId }: { id?: string; parentId?: strin
       {existing ? (
         <DeleteButton
           label={existing.parentId ? t('ce.deleteSub') : t('ce.deleteCat')}
+          ask={children.length > 0 ? t('ce.deleteAsk', { name: existing.name }) : undefined}
           onConfirm={remove}
         />
       ) : null}
