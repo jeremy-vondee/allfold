@@ -2350,6 +2350,29 @@ test('an early withdrawal records the interest and the penalty as two entries', 
     'what the two entries leave: the charge is bigger than the interest');
 });
 
+test('interest paid upfront is taken back as its own entry, and stored', () => {
+  const d = runningTerm();
+  // The whole interest credited on day one, the way a discounted deposit pays it.
+  d.transactions.unshift({
+    id: 't_upfront', accountId: 'a_inv', date: '2025-09-01', amount: 300,
+    cat: 'c_int', payee: 'Interest', auto: 'h_dep:2025-09-01',
+  });
+  const before = d.accounts.find((a) => a.id === 'a_inv').balance;
+  const r = withdrawTerm(d, 'h_dep', '2026-04-01', 0);
+  assert.equal(r.ok, true, r.error);
+  const claw = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:clawback');
+  assert.ok(claw, 'the unearned interest is a row of its own');
+  assert.equal(Math.round(claw.amount * 100), -Math.round((300 - 224.38) * 100), '£75.62 goes back');
+  assert.equal(r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep'), undefined,
+    'and no interest is booked again at the exit');
+  const h = r.data.holdings.find((x) => x.id === 'h_dep');
+  assert.equal(h.term.clawback, 75.62, 'the record carries what was recovered');
+  assert.equal(h.term.paid, 300, 'and what had already been paid');
+  const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
+  assert.equal(Math.round((after - before) * 100), Math.round((10000 - 75.62) * 100),
+    'the deposit less the interest taken back');
+});
+
 test('a withdrawn term is closed and cannot be withdrawn twice', () => {
   const r = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', 0);
   const h = r.data.holdings.find((x) => x.id === 'h_dep');

@@ -25,7 +25,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { PortfolioCurve } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, perfWindowLabel, perfWindowStart, pickCurve, recordedSeries, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, perfWindowLabel, perfWindowStart, pickCurve, postedInterestFor, recordedSeries, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
 import { sentenceCase } from '../logic/text';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
@@ -608,6 +608,12 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         {term.penalty ? (
           <Stat title="Penalty" value={figure(-term.penalty, holding.currency, ROW_ROOM)} valueColor={p.neg} />
         ) : null}
+        {/* Interest the bank had already paid that the term had not earned by the
+            day it closed — the upfront deposit's other half. Its own row for the
+            same reason the penalty has one. */}
+        {term.clawback ? (
+          <Stat title="Interest taken back" value={figure(-term.clawback, holding.currency, ROW_ROOM)} valueColor={p.neg} />
+        ) : null}
         {rate !== undefined ? (
           <Stat title="Annual rate" value={`${rate.toFixed(2)}%`} />
         ) : null}
@@ -742,13 +748,21 @@ function ClosedTermCard({ holding }: { holding: Holding }) {
   return (
     <Card>
       <Text style={[s.label, { color: p.text2 }]}>
-        {term.redeemed ? (term.penalty !== undefined ? 'WITHDRAWN EARLY' : 'REDEEMED') : 'ROLLED OVER'}
+        {term.redeemed
+          ? term.penalty !== undefined || term.clawback !== undefined
+            ? 'WITHDRAWN EARLY'
+            : 'REDEEMED'
+          : 'ROLLED OVER'}
       </Text>
       <Text style={[s.pctline, { color: p.text2 }]}>
         {term.redeemed
           ? term.penalty !== undefined
-            ? `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty.`
-            : `The money went back to your account on ${term.redeemed}.`
+            ? term.clawback !== undefined
+              ? `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty and ${figure(term.clawback, holding.currency, ROW_ROOM)} of interest it had paid in advance.`
+              : `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty.`
+            : term.clawback !== undefined
+              ? `The money went back to your account on ${term.redeemed}, after ${figure(term.clawback, holding.currency, ROW_ROOM)} of interest it had paid in advance.`
+              : `The money went back to your account on ${term.redeemed}.`
           : rolledInto?.term
             ? `Carried into a new term that started ${rolledInto.term.start} and matures ${rolledInto.term.maturity}.`
             : 'Carried into a new term.'}
@@ -803,7 +817,9 @@ function WithdrawCard({ holding }: { holding: Holding }) {
 
   const typed = Number(pct.trim());
   const rate = penalty === 'yes' ? (Number.isFinite(typed) ? typed : 0) : 0;
-  const split = withdrawSplit(term, today, rate, 0);
+  // What the term has already credited, so the preview can show interest being
+  // taken back rather than promising it again.
+  const split = withdrawSplit(term, today, rate, postedInterestFor(app.data, holding.id));
 
   const run = () => {
     if (penalty === 'yes' && (pct.trim() === '' || !Number.isFinite(typed) || typed < 0 || typed > 100)) {
@@ -873,6 +889,11 @@ function WithdrawCard({ holding }: { holding: Holding }) {
             {split.penalty > 0 ? (
               <Text style={[s.splitLine, { color: p.neg }]}>
                 {`− ${figure(split.penalty, holding.currency, ROW_ROOM)} penalty`}
+              </Text>
+            ) : null}
+            {split.clawback > 0 ? (
+              <Text style={[s.splitLine, { color: p.neg }]}>
+                {`− ${figure(split.clawback, holding.currency, ROW_ROOM)} interest paid in advance`}
               </Text>
             ) : null}
             {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}

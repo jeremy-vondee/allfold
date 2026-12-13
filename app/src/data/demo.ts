@@ -98,14 +98,23 @@ const BROKEN_BILL_TERMS = {
   principal: 3000, faceValue: 3100, start: '2026-06-01', maturity: '2026-11-30',
   redeemed: '2026-11-05',
 };
+/** The whole interest was credited on the day the money went in — the upfront
+    (discounted) deposit a Ghanaian bank sells. It is what the clawback is for: at
+    an early exit the bank takes back the part of it the term had not earned. */
+const BROKEN_UPFRONT = BROKEN_BILL_TERMS.faceValue - BROKEN_BILL_TERMS.principal;
 // 3% of the deposit — $90 against the $86.26 the term earned — so the demo shows
 // the case where the charge is bigger than the interest and the money that comes
 // back is less than went in. A percentage of the interest could never do that.
-const BROKEN_SPLIT = withdrawSplit(BROKEN_BILL_TERMS, BROKEN_BILL_TERMS.redeemed, 3, 0);
-/** The term as the withdrawal leaves it: closed, and carrying the charge it paid
-    so its own card can say "withdrawn early, after a $17.25 penalty" rather than
-    reading as a clean redemption. */
-const BROKEN_BILL: Term = { ...BROKEN_BILL_TERMS, penalty: BROKEN_SPLIT.penalty };
+const BROKEN_SPLIT = withdrawSplit(BROKEN_BILL_TERMS, BROKEN_BILL_TERMS.redeemed, 3, BROKEN_UPFRONT);
+/** The term as the withdrawal leaves it: closed, carrying the charge it paid and
+    the interest it had already been paid, so its own card reads what happened
+    rather than looking like a clean redemption. */
+const BROKEN_BILL: Term = {
+  ...BROKEN_BILL_TERMS,
+  penalty: BROKEN_SPLIT.penalty,
+  clawback: BROKEN_SPLIT.clawback,
+  paid: BROKEN_UPFRONT,
+};
 
 export const HOLDINGS: Holding[] = [
   { id: 'h1', accountId: 'a_stocks', type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
@@ -460,7 +469,20 @@ function buildInterestPostings(): Transaction[] {
   return out;
 }
 
-const INTEREST_POSTINGS: Transaction[] = buildInterestPostings();
+/** The interest the withdrawn deposit was paid on day one, keyed
+    `${holdingId}:${date}` exactly as the poster writes it — so `postedInterestFor`
+    sees it and the withdrawal knows what has already been paid. */
+const UPFRONT_INTEREST: Transaction = {
+  id: 'tx_fd182_upfront',
+  accountId: 'a_us',
+  date: BROKEN_BILL_TERMS.start,
+  amount: BROKEN_UPFRONT,
+  cat: categoryId('Interest'),
+  payee: 'Interest · 182 day Fixed deposit',
+  auto: 'h20:2026-06-01',
+};
+
+const INTEREST_POSTINGS: Transaction[] = [UPFRONT_INTEREST, ...buildInterestPostings()];
 
 /** What cashing out the 91 day Fixed deposit (`h19`) left in the ledger: the
     principal as an internal movement — it is the user's own money coming back,
@@ -497,8 +519,15 @@ const EARLY_WITHDRAWALS: Transaction[] = (() => {
   });
   return [
     row(split.principal, categoryId('Investments'), 'Withdrawn — 182 day Fixed deposit', 'withdrawal:h20:principal', true),
-    row(split.held, categoryId('Interest'), 'Interest · 182 day Fixed deposit', 'withdrawal:h20'),
-    row(-split.penalty, investmentCat('Investment Fees'), 'Penalty · 182 day Fixed deposit', 'withdrawal:h20:penalty'),
+    ...(split.held !== 0
+      ? [row(split.held, categoryId('Interest'), 'Interest · 182 day Fixed deposit', 'withdrawal:h20')]
+      : []),
+    ...(split.penalty !== 0
+      ? [row(-split.penalty, investmentCat('Investment Fees'), 'Penalty · 182 day Fixed deposit', 'withdrawal:h20:penalty')]
+      : []),
+    ...(split.clawback !== 0
+      ? [row(-split.clawback, investmentCat('Investment Fees'), 'Clawback · 182 day Fixed deposit', 'withdrawal:h20:clawback')]
+      : []),
   ];
 })();
 

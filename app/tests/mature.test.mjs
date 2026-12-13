@@ -417,6 +417,17 @@ test('the penalty is clamped to 0–100 however it is passed in', () => {
   assert.equal(withdrawSplit(deposit, '2026-09-01', 500).penalty, withdrawSplit(deposit, '2026-09-01', 100).penalty);
 });
 
+test('interest paid in advance is taken back to the day the money leaves', () => {
+  // A discounted deposit has had its whole interest paid up front. Closed before
+  // the term earned it, the unearned part goes back with the deposit — otherwise
+  // a week-long holding would keep a year's interest as income.
+  const s = withdrawSplit(deposit, '2026-09-01', 0, 450);
+  assert.equal(s.held, 0, 'nothing is still held: it was all paid on day one');
+  assert.equal(s.clawback, 223.15, '£450 paid less the £226.85 earned');
+  assert.equal(s.total, 9776.85, 'the deposit less what goes back');
+  assert.equal(s.total, s.principal - s.clawback, 'and the split still sums');
+});
+
 test('interest already credited to cash is neither paid twice nor penalised', () => {
   // £100 of the £226.85 accrued has already been posted to the account.
   const s = withdrawSplit(deposit, '2026-09-01', 0, 100);

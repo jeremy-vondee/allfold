@@ -89,7 +89,12 @@ export interface WithdrawalSplit {
   penalty: number;
   /** The interest actually paid out — the income. Equal to `held`. */
   interest: number;
-  /** What lands in the account: the deposit, plus the interest, less the charge. */
+  /** Interest already credited that the term had not earned by the closing day,
+      and which therefore goes back. Zero unless interest was paid ahead of the
+      accrual — the upfront (discounted) deposit a Ghanaian bank sells. */
+  clawback: number;
+  /** What lands in the account: the deposit, plus the interest still held, less
+      the charge and less any interest taken back. */
   total: number;
 }
 
@@ -99,10 +104,23 @@ export function withdrawSplit(term: Term, asOf: string, penaltyPct = 0, paid = 0
   // a penalty of 100% would otherwise leave a ha'penny of "interest" to book as
   // an income entry of nothing.
   const penny = (v: number) => Math.round(v * 100) / 100;
-  const held = penny(Math.max(0, termAccruedInterest(term, asOf) - paid));
+  const accrued = penny(termAccruedInterest(term, asOf));
+  const held = penny(Math.max(0, accrued - paid));
+  // Interest paid ahead of the accrual — an upfront (discounted) deposit — is
+  // recovered to the day the money leaves: the bank paid for a term that is not
+  // going to run, so the unearned part comes back with the deposit. Without this
+  // a discounted deposit closed a week in kept a year's interest as income.
+  const clawback = penny(Math.max(0, paid - accrued));
   const pct = Math.min(100, Math.max(0, penaltyPct));
   const penalty = penny((term.principal * pct) / 100);
-  return { principal: term.principal, held, penalty, interest: held, total: penny(term.principal + held - penalty) };
+  return {
+    principal: term.principal,
+    held,
+    penalty,
+    interest: held,
+    clawback,
+    total: penny(term.principal + held - penalty - clawback),
+  };
 }
 
 /** What a redeemed term actually paid back: the principal, the interest it had
@@ -114,8 +132,13 @@ export function withdrawSplit(term: Term, asOf: string, penaltyPct = 0, paid = 0
 export function termCashBack(term: Term): number {
   if (!term.redeemed) return 0;
   const penny = (v: number) => Math.round(v * 100) / 100;
-  const held = penny(termAccruedInterest(term, term.redeemed));
-  return penny(term.principal + held - (term.penalty ?? 0));
+  const accrued = penny(termAccruedInterest(term, term.redeemed));
+  // Interest already credited has left the term: what it still holds is the
+  // accrual less that, and anything paid beyond the accrual went back.
+  const paid = term.paid ?? 0;
+  const held = Math.max(0, penny(accrued - paid));
+  const clawback = term.clawback ?? Math.max(0, penny(paid - accrued));
+  return penny(term.principal + held - (term.penalty ?? 0) - clawback);
 }
 
 /** True when a term has matured on `asOf` and has not already been closed.

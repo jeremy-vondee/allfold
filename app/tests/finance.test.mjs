@@ -1319,18 +1319,23 @@ test('the demo ships two finished terms, so both endings are in the ledger', () 
   const broken = closed.find((h) => h.term.redeemed < h.term.maturity);
   assert.ok(broken, 'the bill was broken early');
   const early = data.transactions.filter((t) => (t.auto ?? '').startsWith(`withdrawal:${broken.id}`));
-  assert.equal(early.length, 3, 'principal, interest and the penalty');
+  assert.equal(early.length, 3, 'principal, the penalty, and the interest taken back');
   const penalty = early.find((t) => (t.auto ?? '').endsWith(':penalty'));
-  const held = early.find((t) => t.auto === `withdrawal:${broken.id}`);
+  const clawback = early.find((t) => (t.auto ?? '').endsWith(':clawback'));
   assert.ok(penalty.amount < 0, 'the charge is a negative entry of its own');
   assert.equal(Math.round(penalty.amount * 100), -Math.round(broken.term.principal * 3),
     'the demo charge is the 3% of the deposit the row was written with');
-  assert.ok(Math.abs(penalty.amount) > held.amount,
-    'and it is larger than the interest earned — the case where capital is touched');
+  // The interest was paid upfront, so nothing of it is still held: the exit is
+  // the deposit, less the charge, less the part of that interest not yet earned.
+  assert.equal(early.find((t) => t.auto === `withdrawal:${broken.id}`), undefined,
+    'no interest row — it was paid on day one, not at the exit');
+  assert.ok(clawback.amount < 0, 'the unearned part of the upfront interest goes back');
+  assert.equal(Math.round(clawback.amount * 100), -Math.round(broken.term.clawback * 100),
+    'and it is the figure the term stores');
   assert.equal(
     Math.round(early.reduce((n, t) => n + t.amount, 0) * 100),
-    Math.round((broken.term.principal + held.amount + penalty.amount) * 100),
-    'the three rows are exactly what the account received',
+    Math.round(termCashBack(broken.term) * 100),
+    'the rows are exactly what the account received',
   );
 });
 
@@ -1363,8 +1368,11 @@ test('the demo posts interest, so the holding screen is not empty', () => {
   // monthly interest this test is about.
   const posted = data.transactions.filter((t) => t.auto && !/^(maturity|withdrawal):/.test(t.auto));
   assert.ok(posted.length > 0, 'the demo has posted some interest');
+  // A posting belongs either to a holding set to post as it accrues, or to a term
+  // whose whole interest was paid upfront — the discounted deposit, which has no
+  // schedule to post on because there is nothing left to accrue.
   const incomeIds = new Set(
-    data.holdings.filter((h) => h.autoPost && !h.term).map((h) => h.id),
+    data.holdings.filter((h) => (h.autoPost && !h.term) || h.term?.paid).map((h) => h.id),
   );
   assert.ok(incomeIds.size > 0, 'the demo has a holding set to post');
   for (const t of posted) {

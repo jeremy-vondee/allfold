@@ -2799,7 +2799,8 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
   if (!isNum(penaltyPct) || penaltyPct < 0 || penaltyPct > 100) {
     return fail('Enter the penalty as a percentage between 0 and 100.');
   }
-  const split = withdrawSplit(term, day, penaltyPct, postedInterest(d, holding.id));
+  const paid = postedInterest(d, holding.id);
+  const split = withdrawSplit(term, day, penaltyPct, paid);
 
   const catFor = (re: RegExp) => d.categories.find((c) => !c.deleted && re.test(c.name.trim()))?.id;
   const interestCat = catFor(/^interest$/i) ?? d.categories.find((c) => !c.deleted)?.id ?? 'uncategorised';
@@ -2847,6 +2848,21 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
       auto: `withdrawal:${holding.id}:penalty`,
     });
   }
+  // Interest already paid that the term had not earned by this day — an upfront
+  // (discounted) deposit — goes back as its own charge, so the ledger shows what
+  // was earned, what leaving cost, and what the bank recovered, never one netted
+  // figure that hides all three.
+  if (split.clawback !== 0) {
+    entries.push({
+      id: newId('t'),
+      accountId: account.id,
+      date: day,
+      amount: -split.clawback,
+      cat: penaltyCat,
+      payee: `Clawback · ${holding.name}`,
+      auto: `withdrawal:${holding.id}:clawback`,
+    });
+  }
 
   return done({
     ...d,
@@ -2855,7 +2871,18 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
     ),
     transactions: [...entries, ...d.transactions],
     holdings: d.holdings.map((h) =>
-      h.id === id ? { ...h, term: { ...term, redeemed: day, penalty: split.penalty } } : h,
+      h.id === id
+        ? {
+            ...h,
+            term: {
+              ...term,
+              redeemed: day,
+              penalty: split.penalty,
+              paid,
+              ...(split.clawback !== 0 ? { clawback: split.clawback } : {}),
+            },
+          }
+        : h,
     ),
   });
 }
