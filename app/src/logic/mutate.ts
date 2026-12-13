@@ -20,14 +20,15 @@
    half-applied. */
 
 import type {
-  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Goal, GoalContribution, GoalPerson, GoalShared, Holding, HoldingType,
+  Account, AccountType, AutoPostFrequency, Budget, Category, DebtTerms, DividendReminder, Goal, GoalContribution,
+  GoalPerson, GoalShared, Holding, HoldingType,
   Invoice, InvoiceDetails, InvoiceDirection,
   Planned,
   RateType,
   Term, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
-import { AUTO_POST_FREQUENCIES, RATE_TYPES } from '../types.ts';
+import { AUTO_POST_FREQUENCIES, DEBT_FREQUENCIES, RATE_TYPES } from '../types.ts';
 import { articleFor, flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
 import { descendantIds, categoryId } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
@@ -49,6 +50,7 @@ import {
 } from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
 import { hasSymbol } from './instrumentFields.ts';
+import { debtFigures, debtPayments } from './debt.ts';
 import { interestForPeriod, isIncomeType, planForHolding, postingsDue, recordRateChange } from './interest.ts';
 import type { LoadedData } from './store.ts';
 
@@ -111,6 +113,9 @@ export interface TransactionInput {
       no-op rather than a duplicate, so reopening the app never double-pays.
       Absent on every entry the user makes. */
   auto?: string;
+  /** Set on a payment recorded against a debt. The debt's "paid so far" is the
+      sum of the entries carrying its id, so this is what links the two. */
+  debtId?: string;
 }
 
 /** Book a transaction against an account and move that account's balance. */
@@ -134,6 +139,7 @@ export function addTransaction(d: LoadedData, input: TransactionInput): Result {
     cat: input.cat,
     payee: isText(input.payee) ? input.payee.trim() : 'Transaction',
     ...(isText(input.auto) ? { auto: input.auto } : {}),
+    ...(isText(input.debtId) ? { debtId: input.debtId } : {}),
   };
 
   return done({
@@ -2486,9 +2492,68 @@ export interface GoalInput {
       pin it. Defaults to the due date's year when absent is not offered: the
       caller always has "today". */
   created: string;
+  /** Present on a debt. Absent on a savings goal, which is every goal that is
+      not a debt. */
+  debt?: DebtTerms;
 }
 
 export interface GoalPatch extends Partial<Omit<GoalInput, 'created'>> {}
+
+export interface DebtPaymentInput {
+  debtId: string;
+  /** The account the money left. It must be in the debt's currency: a payment is
+      a real movement, and paying a GBP debt from a EUR account would need a rate
+      nobody entered. */
+  accountId: string;
+  date: string;
+  /** A positive amount. The transaction it books is negative. */
+  amount: number;
+}
+
+/** Record a payment against a debt.
+
+    The payment *is* the transaction: it is booked as an expense in the account
+    it came from, carrying `debtId`, and the debt's balance comes down because
+    the ledger says it did. One record, so the account and the debt cannot
+    disagree — and deleting the entry in the account puts the debt's balance back.
+
+    It is refused when it would pay more than is owed: the extra would vanish
+    (a debt cannot go negative) and the account would still be short of it, so
+    the figure is wrong and the app says so rather than swallowing the
+    difference. */
+export function recordDebtPayment(d: LoadedData, input: DebtPaymentInput): Result {
+  const goal = d.goals.find((g) => g.id === input.debtId);
+  if (!goal) return fail('That debt no longer exists.');
+  if (!goal.debt) return fail('That goal is not a debt.');
+  if (goal.pausedAt !== undefined) {
+    return fail('This debt is paused. Resume it before recording a payment.');
+  }
+  const account = d.accounts.find((a) => a.id === input.accountId);
+  if (!account) return fail('That account does not exist.');
+  if (account.currency !== goal.currency) {
+    return fail(`Pay this debt from a ${goal.currency} account.`);
+  }
+  if (!isNum(input.amount) || input.amount <= 0) {
+    return fail('Enter a payment greater than zero.');
+  }
+  if (!isText(input.date)) return fail('Pick a date for this payment.');
+  // The balance only counts payments from the day the debt was entered, so an
+  // earlier date would move the cash and leave the debt untouched.
+  if (input.date < goal.created) return fail('Pick a date on or after the debt started.');
+  const owed = debtFigures(goal, debtPayments(d.transactions, goal.id), input.date).owed;
+  if (input.amount > owed + 0.005) return fail('That is more than this debt owes.');
+
+  return addTransaction(d, {
+    accountId: account.id,
+    date: input.date,
+    amount: -input.amount,
+    // A payment has no budget category of its own, so it books as an
+    // uncategorised expense named after the debt. The debt is the label.
+    cat: '',
+    payee: goal.name,
+    debtId: goal.id,
+  });
+}
 
 /** A goal's fields, checked once for both add and edit.
 
@@ -2535,6 +2600,41 @@ function sharedFields(
     stored shape, so the two callers can build a `Goal` without re-cleaning. */
 type CleanGoalFields = Omit<GoalInput, 'shared' | 'note'> & { note: string; shared?: GoalShared };
 
+/** A debt's terms, checked once for both add and edit.
+
+    A rate is a percentage, so it may be zero (a debt that gains no interest is
+    a real thing the form offers) but not negative, and not above 1000 — a typo
+    of an extra digit is a wrong answer, not a rich debtor. The period is a day
+    count: zero means "never", and anything past a year is not a schedule anyone
+    means. The planned payment may be zero, because a debt entered with no plan
+    still tracks its balance; the frequency must be one the app knows, or the
+    schedule has no dates. */
+function debtFields(terms: DebtTerms): { ok: true; terms: DebtTerms } | { ok: false; error: string } {
+  if (!isNum(terms.rate) || terms.rate < 0 || terms.rate > 1000) {
+    return { ok: false, error: 'Enter a rate between 0 and 1000.' };
+  }
+  if (!RATE_TYPES.includes(terms.rateType)) return { ok: false, error: 'Pick a rate type.' };
+  if (!isNum(terms.everyDays) || terms.everyDays < 0 || terms.everyDays > 366) {
+    return { ok: false, error: 'Interest is added every 1 to 366 days.' };
+  }
+  if (!isNum(terms.payment) || terms.payment < 0) {
+    return { ok: false, error: 'Enter a payment of zero or more.' };
+  }
+  if (!(DEBT_FREQUENCIES as readonly string[]).includes(terms.frequency)) {
+    return { ok: false, error: 'Pick how often you pay.' };
+  }
+  return {
+    ok: true,
+    terms: {
+      rate: terms.rate,
+      rateType: terms.rateType,
+      everyDays: Math.round(terms.everyDays),
+      payment: terms.payment,
+      frequency: terms.frequency,
+    },
+  };
+}
+
 function goalFields(input: GoalInput): { ok: true; fields: CleanGoalFields } | { ok: false; error: string } {
   if (!isText(input.name)) return { ok: false, error: 'Give the goal a name.' };
   if (!isNum(input.target) || input.target <= 0) {
@@ -2545,10 +2645,13 @@ function goalFields(input: GoalInput): { ok: true; fields: CleanGoalFields } | {
   if (!isText(input.created)) return { ok: false, error: 'A start date is needed.' };
   const shared = sharedFields(input.shared);
   if (!shared.ok) return shared;
+  const debt = input.debt ? debtFields(input.debt) : undefined;
+  if (debt && !debt.ok) return debt;
   return {
     ok: true,
     fields: {
       shared: shared.shared,
+      ...(debt && debt.ok ? { debt: debt.terms } : {}),
       name: input.name.trim(),
       emoji: input.emoji && input.emoji.length > 0 ? input.emoji : '🎯',
       target: input.target,
@@ -2574,6 +2677,7 @@ export function addGoal(d: LoadedData, input: GoalInput): Result {
     created: checked.fields.created,
     ...(checked.fields.note ? { note: checked.fields.note } : {}),
     ...(checked.fields.shared ? { shared: checked.fields.shared } : {}),
+    ...(checked.fields.debt ? { debt: checked.fields.debt } : {}),
   };
   return done({ ...d, goals: [goal, ...d.goals] });
 }
@@ -2600,6 +2704,11 @@ export function editGoal(d: LoadedData, id: string, patch: GoalPatch): Result {
   // An edit corrects a figure; it must not un-pause a goal or drop its history.
   if (before.pauses !== undefined && before.pauses.length > 0) next.pauses = before.pauses;
   if (before.pausedAt !== undefined) next.pausedAt = before.pausedAt;
+  // A debt's terms are corrected, not invented: a patch that carries no debt
+  // leaves the terms as they were, so editing a name cannot turn a debt into a
+  // savings goal.
+  if (checked.fields.debt) next.debt = checked.fields.debt;
+  else if (before.debt) next.debt = before.debt;
   if (checked.fields.shared) {
     next.shared = checked.fields.shared;
     // A goal paused as a personal goal keeps *your* pause when it becomes shared:

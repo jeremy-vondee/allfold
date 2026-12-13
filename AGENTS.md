@@ -4168,6 +4168,64 @@ holding the device — so `people` holds only the others.
   saving and is already met. Their figures are sums of the contributions, as every
   demo goal's are — change one and the finance tests move.
 
+### A debt is a goal with terms on it
+
+A debt is the mirror of a savings goal and is stored as one: `Goal.target` is
+what is owed, `Goal.due` is the day the user wants it clear, and `Goal.debt`
+carries the terms — the rate, its type, how often the interest is added, the
+payment the user plans and its frequency. There is **no separate Debt record**,
+for the same reason a pie is an investment wallet: a parallel object would have
+to be kept in step with the goals it sits beside, and the goals list already has
+the pause, the history and the delete.
+
+- **The balance is derived, never stored.** `logic/debt.ts#debtOf` walks the debt
+  from `created` to a given day, applying every payment and every interest
+  addition in date order, so the figure on screen is always the record
+  recomputed rather than a number a mutation had to remember to move.
+- **A payment is a transaction.** `recordDebtPayment` books an expense in the
+  account the money left, carrying `debtId`, and refuses a payment from an
+  account in another currency, more than the debt owes, or on a paused debt.
+  One record means the cash and the balance cannot drift, and deleting the entry
+  in the account puts the money back on the debt.
+- **Interest is added, not charged continuously.** The user says how often it
+  lands; between additions it accrues and the card shows it, and at each
+  boundary it is folded in so the next stretch earns on the larger figure. A rate
+  labelled **Simple** never folds in — the label is a promise, the same rule a
+  fund's rate type follows (`periodInterest` uses `compoundOver`'s convention).
+- **The curve draws a plan only when the plan is being kept.** Projected payments
+  are drawn for a debt with a plan *and* at least one recorded payment; a debt
+  nobody has touched keeps climbing with the interest instead, which is what a
+  forgotten debt looks like. A series that never leaves its own value (no
+  interest, no payments) draws no chart at all — a straight rule says nothing.
+  The line's colour is its direction: falling is green, climbing is red.
+- **A paused debt is not being tracked**, so the next interest and the next
+  payment go with the pause (the same rule a paused budget and a paused goal
+  follow), and its notices stop. A cleared debt keeps its page, its figures and
+  its curve, and loses only the two dates and the pay button.
+- **Debt notices ride the goal switch.** `debtNotices` raises a missed scheduled
+  payment (keyed by the date it was due, so each is announced once), the user's
+  own date arriving, and — handed to the OS ahead of time — the next interest
+  addition and that date, so they arrive with the app shut. Settings shows one
+  Notifications switch, so there is no second toggle to add.
+- **The editor asks "Does it gain interest?" as chips**, because a zero rate and
+  "no interest" are the same fact and a rate box that may be left empty is the
+  ambiguity. Answering No hides the rate and the period, so a debt with no
+  interest cannot be half-entered. The period is chips (7/14/30/90 days) plus
+  **Other**, which swaps in the number field — one control, two shapes. The
+  clear-by date opens a year out: the wheel only commits when it is turned, and
+  an empty date is the one thing that stops the form saving.
+- **The screens**: `screens/DebtScreen.tsx` (route `debt` — hero, curve, the two
+  dates, record/pause/edit/delete), `screens/DebtEditor.tsx` (modal `editDebt`),
+  `screens/DebtPaymentSheet.tsx` (modal `debtPayment`, showing what the interest
+  has come to and the balance afterwards), and a **Debts** section under the
+  goals list on `GoalsScreen` — a debt is money owed, not money saved, so it is
+  never mixed into the savings rows.
+- **The demo ships three**, so a fresh install shows every state: `d1` Credit
+  card paid on plan, `d2` Store card with nothing ever paid, `d3` Overdraft
+  cleared. Their payments are transactions in `DEBT_PAYMENTS`, and `ACCOUNTS`
+  is short by what they paid — a balance that ignored the entries would not add
+  up.
+
 ### A currency card on Budgets is a filter, not just a figure
 
 The `OWED TO YOU · GBP` / `YOU OWE · GBP` cards above each invoice list are

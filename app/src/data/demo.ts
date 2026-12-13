@@ -425,7 +425,25 @@ function buildInterestPostings(): Transaction[] {
 
 const INTEREST_POSTINGS: Transaction[] = buildInterestPostings();
 
-export const TRANSACTIONS: Transaction[] = [...TX_BASE, ...INTEREST_POSTINGS];
+/** The payments behind the demo debts. They are ordinary expenses in the account
+    the money left, carrying the debt's id — that is how a debt knows what has
+    been paid, so the seed writes the same records a user's own payments do.
+
+    d1 is paid on plan every month; d2 has nothing against it, which is the
+    forgotten debt the reminders exist for; d3 is paid off, so it opens on its
+    completed state. */
+export const DEBT_PAYMENTS: Transaction[] = [
+  ...['2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-11-01'].map((date, i) => ({
+    id: `dp1_${i}`, accountId: 'a_monzo', date, amount: -150, cat: '',
+    payee: 'Credit card', debtId: 'd1',
+  })),
+  ...['2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01'].map((date, i) => ({
+    id: `dp3_${i}`, accountId: 'a_starling', date, amount: -100, cat: '',
+    payee: 'Overdraft', debtId: 'd3',
+  })),
+];
+
+export const TRANSACTIONS: Transaction[] = [...TX_BASE, ...INTEREST_POSTINGS, ...DEBT_PAYMENTS];
 
 /** The accounts, with the posted interest credited to the investment account's
     balance. `postDueInterest` moves the balance when it posts, so the seed has to
@@ -435,9 +453,15 @@ export const ACCOUNTS: Account[] = (() => {
   for (const t of INTEREST_POSTINGS) {
     credited.set(t.accountId, (credited.get(t.accountId) ?? 0) + t.amount);
   }
+  // A debt payment is an expense like any other, so the demo's cash has to be
+  // short by what it paid: a balance that ignored the entries would not add up.
+  const debited = new Map<string, number>();
+  for (const t of DEBT_PAYMENTS) {
+    debited.set(t.accountId, (debited.get(t.accountId) ?? 0) + t.amount);
+  }
   return ACCOUNTS_BASE.map((a) => {
-    const extra = credited.get(a.id);
-    return extra ? { ...a, balance: Math.round((a.balance + extra) * 100) / 100 } : a;
+    const delta = (credited.get(a.id) ?? 0) + (debited.get(a.id) ?? 0);
+    return delta ? { ...a, balance: Math.round((a.balance + delta) * 100) / 100 } : a;
   });
 })();
 
@@ -569,6 +593,26 @@ export const GOALS: Goal[] = [
     },
   },
   { id: 'g4', name: 'Wedding', emoji: '💍', target: 8000, currency: 'USD', due: '2026-10-01', created: '2026-01-15', note: 'Venue deposit first' },
+
+  // Three debts, so a fresh install shows every state the feature has: one
+  // being paid down on plan, one nobody has touched (the state the reminders
+  // exist for), and one already cleared. A debt is a goal with terms on it —
+  // `target` is what is owed, `due` the day the user wants it clear.
+  {
+    id: 'd1', name: 'Credit card', emoji: '💳', target: 1200, currency: 'GBP',
+    due: '2027-06-01', created: '2026-06-01',
+    debt: { rate: 21.9, rateType: 'APR', everyDays: 30, payment: 150, frequency: 'Monthly' },
+  },
+  {
+    id: 'd2', name: 'Store card', emoji: '🧾', target: 3000, currency: 'GBP',
+    due: '2027-05-01', created: '2026-05-01',
+    debt: { rate: 22.9, rateType: 'APR', everyDays: 30, payment: 250, frequency: 'Monthly' },
+  },
+  {
+    id: 'd3', name: 'Overdraft', emoji: '🏦', target: 500, currency: 'GBP',
+    due: '2026-12-01', created: '2026-01-01',
+    debt: { rate: 0, rateType: 'Simple', everyDays: 0, payment: 100, frequency: 'Monthly' },
+  },
 ];
 
 /** The top-ups behind the demo goals. The goal totals above are their sums: g1 is

@@ -9,14 +9,14 @@
    Pure and navigation-free on purpose — the shape of a route is a fact about
    the notice, and `ui/noticeTaps.ts` is what turns it into a pushed screen. */
 
-export type NoticeTargetType = 'budget' | 'planned' | 'goal' | 'holding';
+export type NoticeTargetType = 'budget' | 'planned' | 'goal' | 'holding' | 'debt';
 
 export interface NoticeTarget {
   type: NoticeTargetType;
   id: string;
 }
 
-const TYPES: readonly NoticeTargetType[] = ['budget', 'planned', 'goal', 'holding'];
+const TYPES: readonly NoticeTargetType[] = ['budget', 'planned', 'goal', 'holding', 'debt'];
 
 /** The route a notice carries. */
 export function noticeRoute(type: NoticeTargetType, id: string): string {

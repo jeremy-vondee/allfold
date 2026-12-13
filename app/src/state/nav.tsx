@@ -65,6 +65,13 @@ export type Route =
   | { name: 'editInvoice'; id: string }
   /** A savings goal: an amount to reach by a date. `id` is the goal, or `new`. */
   | { name: 'editGoal'; id: string }
+  /** A debt's terms — the rate, the period and the plan. `id` is the debt, or
+      `new`. A debt is a goal with terms on it, so it is a goal in the store. */
+  | { name: 'editDebt'; id: string }
+  /** Record a payment against a debt. `id` is the debt. */
+  | { name: 'debtPayment'; id: string }
+  /** One debt opened: what is owed, the curve, the next interest and payment. */
+  | { name: 'debt'; id: string }
   /** One goal opened: its progress, its monthly figure and its top-ups. */
   | { name: 'goal'; id: string }
   /** An invite link's destination. `id` is the link (or a code) as it arrived;

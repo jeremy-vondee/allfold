@@ -97,6 +97,33 @@ export type RateType = 'AER' | 'APY' | 'Gross' | 'APR' | 'Simple';
     because it is the headline figure a UK saver is shown. */
 export const RATE_TYPES: readonly RateType[] = ['AER', 'APY', 'Gross', 'APR', 'Simple'];
 
+/** How often the user plans to pay a debt down. A day count rather than a word,
+    so the schedule and the notification agree about what "monthly" means. */
+export type DebtFrequency = 'Weekly' | 'Every 2 weeks' | 'Monthly';
+
+export const DEBT_FREQUENCIES: readonly DebtFrequency[] = ['Weekly', 'Every 2 weeks', 'Monthly'];
+
+/** The terms of a debt — a goal read backwards.
+
+    A debt is a `Goal` whose `target` is what is *owed* and whose `due` is the day
+    the user wants it clear, plus this block: the rate, the rate type the fixed
+    term already uses, how often the interest is added, and what they plan to pay.
+    Reusing the goal record is deliberate — a debt needs the same pause, the same
+    delete and the same list, and a second record type would have to be kept in
+    step with the first. */
+export interface DebtTerms {
+  /** Percent a year. Zero means the debt does not gain interest, which is a
+      choice the form offers rather than a blank field. */
+  rate: number;
+  /** AER/APY are effective, Gross/APR nominal, Simple never compounds. */
+  rateType: RateType;
+  /** Days between interest additions. Zero means none are ever added. */
+  everyDays: number;
+  /** What the user plans to pay each period, in the goal's currency. */
+  payment: number;
+  frequency: DebtFrequency;
+}
+
 /** The terms of a fixed-term investment — a fixed deposit or a treasury bill.
     There is no market price to quote; what there is instead is an amount in, an
     amount out, and a start and maturity between which the money accrues. */
@@ -349,6 +376,10 @@ export interface Transaction {
       reopening it never double-pays. Absent on every transaction the user
       entered, so nothing else is mistaken for an automatic one. */
   auto?: string;
+  /** Set on a payment recorded against a debt. The debt's "paid so far" is the
+      sum of the transactions carrying its id, so the payment and the money
+      leaving the account are one record rather than two that can drift. */
+  debtId?: string;
 }
 
 /** A move between two accounts, and the one place currency is allowed to change.
@@ -448,6 +479,10 @@ export interface Goal {
   /** Present once a second person is saving toward it. Absent on a personal
       goal, which is every goal that has never been shared. */
   shared?: GoalShared;
+  /** Present on a debt and absent on a savings goal, so every goal written
+      before debts existed loads unchanged. On a debt, `target` is the amount
+      owed and `due` is the day the user wants it clear. */
+  debt?: DebtTerms;
 }
 
 /** A second person on a shared goal. The owner is not stored — the owner is you,
