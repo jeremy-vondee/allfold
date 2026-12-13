@@ -673,7 +673,7 @@ const s = StyleSheet.create({
   refreshLink: { fontSize: type.tiny, fontFamily: font.bold, marginTop: 8, flexShrink: 0 },
   divider: { height: StyleSheet.hairlineWidth, marginTop: 14 },
   donutWrap: { alignItems: 'center', marginTop: 12 },
-  donutSeg: { flexDirection: 'row', gap: 12, marginBottom: 10 },
+  donutSeg: { flexDirection: 'row', gap: 6, marginBottom: 10 },
   perfWrap: { marginTop: 14 },
   perfHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 2 },
   perfLabel: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
@@ -681,6 +681,6 @@ const s = StyleSheet.create({
   perfLegend: { flexDirection: 'row', gap: 12, marginTop: 6 },
   perfLegendItem: { fontSize: type.tiny },
   tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  seg: { flexDirection: 'row', gap: 12 },
+  seg: { flexDirection: 'row', gap: 6 },
   group: { marginBottom: 8 },
 });
