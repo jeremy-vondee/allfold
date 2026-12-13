@@ -139,7 +139,6 @@ export function AccountBackupScreen() {
           <View style={[s.auto, { borderTopColor: p.border }]}>
             <Text style={[s.autoTitle, { color: p.text }]}>{t('account.autoBackup')}</Text>
             <Choice<BackupFrequency>
-              dense
               options={BACKUP_FREQUENCIES.map((f) => ({
                 value: f,
                 label: t(FREQ_LABEL[f]),

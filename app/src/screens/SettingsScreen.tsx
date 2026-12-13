@@ -119,7 +119,6 @@ export function SettingsScreen() {
           onToggle={() => setOpenAccordion(openAccordion === 'theme' ? null : 'theme')}
         >
           <Choice
-            dense
             options={THEMES.map((id) => ({
               value: id,
               label: t(themeModeKey(id)),
@@ -150,7 +149,6 @@ export function SettingsScreen() {
           last
         >
           <Choice
-            dense
             options={[
               { value: 'off', label: t('common.off') },
               { value: 'on', label: t('common.on') },
@@ -300,7 +298,6 @@ export function SettingsScreen() {
         <Text style={[row.title, { color: p.text }]}>{t('security.autoLock')}</Text>
         <View style={s.lockChoices}>
           <Choice
-            dense
             options={AUTO_LOCK_CHOICES.map((v) => ({ value: v, label: t(LOCK_LABEL[v]) }))}
             value={app.settings.autoLock}
             onChange={(v) => app.setSetting('autoLock', v)}
