@@ -872,6 +872,9 @@ function WithdrawCard({ holding }: { holding: Holding }) {
                     three ways a bank writes a charge down, and the same number
                     means a different sum in each — so the choice comes before
                     the field, not after it. */}
+                <Text style={[s.noteLine, { color: p.text3 }]}>
+                  Banks charge a share of your money, a share of the interest, or a set amount.
+                </Text>
                 <Choice
                   options={[
                     { value: 'deposit', label: '% of money' },

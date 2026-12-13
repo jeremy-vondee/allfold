@@ -3961,8 +3961,10 @@ working:
 The withdraw form is the same question in three chips — `% of money`,
 `% of interest`, `Amount` — and the chips use the same two words as the split line
 under them ("your money", "interest"), so the base and the receipt cannot drift.
-No note line sits above the field: the chip says what the figure is a share of,
-and the amount mode is the only one that formats as money.
+One light line above them says what the three are — "Banks charge a share of your
+money, a share of the interest, or a set amount." — because three chips on their
+own ask the user to guess which one their bank means; the owner asked for that
+line, so it stays. The amount mode is the only one that formats as money.
 
 **Why all three:** the countries disagree, and the app is for anyone. Ghana charges
 a share of the **deposit**, and it can take capital. That is the Ghanaian shape, checked against published terms rather than
@@ -4001,6 +4003,15 @@ records what was actually taken — it does not re-derive the cap.
 The demo carries one example of each, all computed with `withdrawSplit` at module
 load: `h20` a share of the money (and interest taken back), `h21` a share of the
 interest (the whole interest, deposit whole), `h22` a flat fee.
+
+**Every money figure takes `moneyInk(amount, palette)`.** Money in is the gain
+colour, money out the loss one, in every list — the account, the currency ledger
+and Insight. A term's principal coming back used to take the plain ink in the
+account list ("a movement between the user's own pots"), while the currency ledger
+painted the same entry green: one figure, two colours, depending on which list you
+read it in, which the owner reported as a figure that did not follow the colour
+system. `internal` still keeps that principal out of the income and spending
+totals — that is arithmetic, not ink — so do not re-use it to change a colour.
 
 **A closed term is a record, and its page says what came back.**
 `termCashBack` (`logic/mature.ts`) is principal + interest earned at the closing
