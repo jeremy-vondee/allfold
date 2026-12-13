@@ -3961,8 +3961,8 @@ working:
 The withdraw form is the same question in three chips — `% of money`,
 `% of interest`, `Amount` — and the chips use the same two words as the split line
 under them ("your money", "interest"), so the base and the receipt cannot drift.
-One light line above them says what the three are — "Banks take a penalty from
-your money, from the interest, or as a set amount." — because three chips on their
+One light line above them names the thing and the three shapes — "Early
+withdrawal penalty — off your money, the interest, or a set amount." — because three
 own ask the user to guess which one their bank means; the owner asked for that
 line, so it stays. The amount mode is the only one that formats as money.
 
