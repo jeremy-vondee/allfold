@@ -1137,10 +1137,20 @@ They do no I/O and read no React state, so they are tested directly in
   shown greyed with a "Deleted" tag, so the row still reads what it was. It is
   restored with `restoreCategory` (clears the flag; nothing re-points), or removed
   for good with `purgeCategory`, which is the *only* path that re-points — to the
-  parent when there is one, else the first surviving *live* category. Refusal is
-  left for a subcategory still attached, a budget still pointing at it, or a purge
-  with nothing live to re-point to. If you change this, keep the tombstone and the
-  re-point inside the mutation layer: a screen that "cleans up" first is not a guard.
+  parent when there is one, else the first surviving *live* category. The only
+  refusal left is a purge with nothing live to re-point to. If you change this,
+  keep the tombstone and the re-point inside the mutation layer: a screen that
+  "cleans up" first is not a guard.
+  **A delete takes the subtree, and the sheet asks first.** `deleteCategory`
+  walks `descendantIds` and treats every category in it the same way (tombstone
+  when named, drop when not), and drops any budget that pointed at one of them.
+  It used to refuse when a subcategory was attached ("Delete or move it first"),
+  which made the user delete the children one at a time to reach the parent; the
+  confirm is now where the warning lives: `DeleteButton` takes an `ask` line
+  ("Delete {name} and everything under it?") and, when it has one, the way out
+  is **No** rather than Cancel — the same shape as deleting a currency. A
+  subcategory row on the sheet carries no subtitle; "Tap to edit or delete" was
+  a sentence telling the user what the chevron already said.
 - **Pull-to-refresh re-pulls rates and quotes, and lives on every scrollable
   screen but Settings.** Dragging down from the very top calls `refreshAll()`
   (AppState), which re-runs the rate and quote fetches and resolves when both

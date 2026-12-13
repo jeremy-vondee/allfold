@@ -1883,39 +1883,34 @@ export function updateCategory(d: LoadedData, id: string, patch: CategoryPatch):
     A category nothing refers to is simply removed, as before — there is no
     history to preserve, so a tombstone would only be clutter.
 
-    Refusal is left for the cases where deleting would lose something the user
-    cannot get back: a subcategory still attached, or a budget still pointing at
-    it. Both are things the user can resolve, and the message says how. */
+    Deleting a category takes its whole subtree, and any budget that pointed at
+    one of them: the sheet asks before it does ("Delete X and everything under
+    it?"), because the one thing this can cost is a limit the user set. */
 export function deleteCategory(d: LoadedData, id: string): Result {
   const cat = d.categories.find((c) => c.id === id);
   if (!cat) return fail('That category no longer exists.');
   if (cat.deleted) return fail('This category is already in the bin.');
 
-  const children = d.categories.filter((c) => c.parentId === id && !c.deleted);
-  if (children.length > 0) {
-    return fail(
-      children.length === 1
-        ? '1 subcategory still sits under this. Delete or move it first.'
-        : `${children.length} subcategories still sit under this. Delete or move them first.`,
-    );
-  }
-  if (d.budgets.some((b) => b.cat === id)) {
-    return fail('A budget still uses this category. Delete the budget first.');
-  }
+  // The whole subtree goes with it: a subcategory is a finer label for the same
+  // money, so leaving one behind under a deleted parent would leave a label
+  // nothing can reach. The confirm that says so lives on the sheet.
+  const tree = new Set([id, ...descendantIds(d.categories, id)]);
 
-  const stillUsed =
-    d.transactions.some((t) => t.cat === id) || d.planned.some((p) => p.cat === id);
+  // A budget is a limit on one label; when the label goes, so does the limit.
+  const budgets = d.budgets.filter((b) => !tree.has(b.cat));
 
-  // Nothing names it: drop the label outright.
-  if (!stillUsed) {
-    return done({ ...d, categories: d.categories.filter((c) => c.id !== id) });
-  }
+  const used = new Set<string>();
+  for (const t of d.transactions) if (tree.has(t.cat)) used.add(t.cat);
+  for (const p of d.planned) if (tree.has(p.cat)) used.add(p.cat);
 
-  // Something names it: keep it as a tombstone so the history still reads right.
-  return done({
-    ...d,
-    categories: d.categories.map((c) => (c.id === id ? { ...c, deleted: true } : c)),
+  const categories = d.categories.flatMap((c) => {
+    if (!tree.has(c.id)) return [c];
+    // Nothing names it: drop the label outright. Something does: keep it as a
+    // tombstone, so the history still reads what it was filed under.
+    return used.has(c.id) ? [{ ...c, deleted: true }] : [];
   });
+
+  return done({ ...d, categories, budgets });
 }
 
 /** Bring a deleted category back into use. Its transactions never moved, so

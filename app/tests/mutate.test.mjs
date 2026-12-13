@@ -905,12 +905,37 @@ test('a subcategory of a subcategory is allowed, to any depth', () => {
   assert.equal(three.categories.find((c) => c.name === 'Oat flat white').parentId, flat.id);
 });
 
-test('a category with a subcategory is not deleted', () => {
+test('deleting a category takes its subcategories with it', () => {
   const d = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
-  // Deleting the parent would leave the child pointing at a category that is
-  // gone, so the refusal names the children.
-  const r = deleteCategory(d, 'c_food');
-  assert.equal(r.ok, false);
+  const next = ok(deleteCategory(d, 'c_food')).data;
+  // A child left behind would point at a parent nothing can reach.
+  assert.equal(next.categories.some((c) => c.name === 'Coffee'), false);
+  // The fixture's transactions are filed under the parent, so the parent stays
+  // on as a tombstone rather than vanishing from the history.
+  assert.equal(next.categories.find((c) => c.id === 'c_food')?.deleted, true);
+});
+
+test('a subcategory its transactions still name is kept as a tombstone', () => {
+  const withChild = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  const child = withChild.categories.find((c) => c.name === 'Coffee');
+  const d = {
+    ...withChild,
+    transactions: withChild.transactions.map((t, i) => (i === 0 ? { ...t, cat: child.id } : t)),
+  };
+  const next = ok(deleteCategory(d, 'c_food')).data;
+  const kept = next.categories.find((c) => c.id === child.id);
+  assert.equal(kept?.deleted, true);
+  // The money never moved: the transaction still names the label it was filed under.
+  assert.equal(next.transactions[0].cat, child.id);
+});
+
+test('a budget on a subcategory goes with the subtree', () => {
+  const withChild = ok(addCategory(fixture(), { name: 'Coffee', emoji: '☕', color: '#8b5e3c', parentId: 'c_food' })).data;
+  const child = withChild.categories.find((c) => c.name === 'Coffee');
+  const d = ok(setBudget(withChild, child.id, 50)).data;
+  assert.ok(d.budgets.some((b) => b.cat === child.id));
+  const next = ok(deleteCategory(d, 'c_food')).data;
+  assert.equal(next.budgets.some((b) => b.cat === child.id), false);
 });
 
 test('a category cannot be moved under itself', () => {
