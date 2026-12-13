@@ -87,6 +87,11 @@ says "today".
 - **Auto-lock: OFF by default.** The user turns it on (Off / Immediately /
   30 sec / 1 min / 5 min / 15 min); it is their decision to make, because turning
   it on is what makes the app ask for their fingerprint, face or device PIN.
+  **The row is six chips under the word "Auto-lock", not a dropdown.** It was a
+  `ListPicker` — a bordered box with a search field behind it — which in a card
+  of switches read as a form to fill in. Six fixed choices are what `Choice` is
+  for (the same control Theme uses), and the filled chip is the state, so the
+  card needs no second line saying what is selected.
 - **Unlock: two doors — a PIN row and one biometrics switch** (`logic/unlock.ts`).
   Biometrics is the phone's own prompt and covers a fingerprint and a face alike
   (one toggle, because they are one thing to the person using them); the PIN is
