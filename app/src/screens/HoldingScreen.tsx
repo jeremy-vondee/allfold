@@ -873,7 +873,7 @@ function WithdrawCard({ holding }: { holding: Holding }) {
                     means a different sum in each — so the choice comes before
                     the field, not after it. */}
                 <Text style={[s.noteLine, { color: p.text3 }]}>
-                  Early withdrawal penalty — off your money, the interest, or a set amount.
+                  Early withdrawal penalty — money, interest, or amount.
                 </Text>
                 <Choice
                   options={[
