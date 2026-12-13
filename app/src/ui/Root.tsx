@@ -33,6 +33,9 @@ import { InvestScreen } from '../screens/InvestScreen';
 import { BudgetsScreen } from '../screens/BudgetsScreen';
 import { InsightsScreen } from '../screens/InsightsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
+import { MoreScreen } from '../screens/MoreScreen';
+import { GoalsScreen } from '../screens/GoalsScreen';
+import { InvoicesScreen } from '../screens/InvoicesScreen';
 import { WalletScreen } from '../screens/WalletScreen';
 import { AccountScreen } from '../screens/AccountScreen';
 import { HoldingScreen } from '../screens/HoldingScreen';
@@ -102,6 +105,9 @@ const PUSHED_TITLES: Record<string, Key> = {
   categories: 'title.categories',
   import: 'title.import',
   backup: 'title.backup',
+  goals: 'more.goals',
+  invoices: 'more.invoices',
+  settings: 'more.settings',
   theme: 'title.theme',
   shortNumbers: 'title.shortNumbers',
   notifications: 'title.notifications',
@@ -123,7 +129,7 @@ const TAB_TITLES: Record<string, Key> = {
   invest: 'tab.invest',
   budgets: 'tab.budgets',
   insights: 'tab.insights',
-  settings: 'tab.settings',
+  more: 'tab.more',
 };
 
 export function Root() {
@@ -354,7 +360,7 @@ const TAB_SCREENS: Record<Tab, React.ComponentType> = {
   invest: memo(InvestScreen),
   budgets: memo(BudgetsScreen),
   insights: memo(InsightsScreen),
-  settings: memo(SettingsScreen),
+  more: memo(MoreScreen),
 };
 
 function tabBody(tab: Tab) {
@@ -473,6 +479,12 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <GoalScreen id={route.id} />;
     case 'join':
       return <JoinScreen id={route.id} />;
+    case 'goals':
+      return <GoalsScreen />;
+    case 'invoices':
+      return <InvoicesScreen />;
+    case 'settings':
+      return <SettingsScreen />;
     case 'budgetPauses':
       return <BudgetPausesScreen id={route.id} />;
     case 'goalPauses':

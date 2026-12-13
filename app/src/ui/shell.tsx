@@ -108,7 +108,7 @@ const TABS: { id: Tab; label: Key; icon: IconName }[] = [
   { id: 'invest', label: 'tab.invest', icon: 'invest' },
   { id: 'budgets', label: 'tab.budgets', icon: 'target' },
   { id: 'insights', label: 'tab.insights', icon: 'insight' },
-  { id: 'settings', label: 'tab.settings', icon: 'settings' },
+  { id: 'more', label: 'tab.more', icon: 'more' },
 ];
 
 /** The bottom bar: five tabs, and a floating add button raised above the right
