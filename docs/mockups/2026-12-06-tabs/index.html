@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Allfold — where goals, invoices and bills live</title>
+<style>
+@font-face{font-family:Satoshi;src:url(fonts/satoshi-400.woff2) format("woff2");font-weight:400 500}
+@font-face{font-family:Satoshi;src:url(fonts/satoshi-700.woff2) format("woff2");font-weight:600 800}
+@font-face{font-family:Satoshi;src:url(fonts/satoshi-900.woff2) format("woff2");font-weight:900}
+:root{--bg:#f1f4fa;--surface:#fff;--surface3:#e8eefb;--line:#e4e9f2;--text:#0b0e14;--text2:#475467;--text3:#7b8798;--accent:#2f6bff;--pos:#12805c;--neg:#c8382f}
+*{box-sizing:border-box}
+body{margin:0;background:#e9edf5;font-family:Satoshi,system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
+header.top{padding:34px 28px 22px;max-width:1180px;margin:0 auto}
+header.top h1{margin:0 0 8px;font-size:30px;font-weight:900;letter-spacing:-.4px}
+header.top p{margin:0;color:var(--text2);font-size:15px;line-height:1.55;max-width:780px}
+nav.jump{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+nav.jump a{font-size:13px;font-weight:700;text-decoration:none;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 13px}
+nav.jump a:hover{border-color:var(--accent);color:var(--accent)}
+section{max-width:1180px;margin:0 auto;padding:26px 28px 8px;border-top:1px solid #dbe2ee}
+.vhead{display:flex;align-items:center;gap:12px}
+.badge{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--accent);color:#fff;font-weight:900;font-size:15px}
+.vhead h2{margin:0;font-size:21px;font-weight:700;letter-spacing:-.2px}
+p.change{margin:10px 0 20px;color:var(--text2);font-size:15px;max-width:840px;line-height:1.5}
+.frames{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+.notes{display:flex;gap:16px;margin:22px 0 34px;flex-wrap:wrap}
+.note{flex:1 1 320px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 15px;font-size:14px;line-height:1.5;color:var(--text2)}
+.note b{display:block;color:var(--text);font-size:12px;letter-spacing:.09em;text-transform:uppercase;margin-bottom:5px}
+.phone{width:340px;background:var(--bg);border-radius:30px;border:1px solid #d7deea;box-shadow:0 16px 40px rgba(20,32,60,.10);overflow:hidden;position:relative}
+.status{display:flex;justify-content:space-between;align-items:center;padding:10px 20px 2px;font-size:12px;font-weight:700}
+.status .dots{font-size:8px;letter-spacing:2px;color:var(--text3)}
+.appbar{display:flex;justify-content:space-between;align-items:center;padding:12px 18px 14px}
+.appbar h2{margin:0;font-size:22px;font-weight:900;letter-spacing:-.3px}
+.eye{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;color:var(--text2)}
+.eye svg{width:17px;height:17px}
+.body{padding:0 16px 92px;height:604px;overflow:hidden;position:relative}
+.body::after{content:"";position:absolute;left:0;right:0;bottom:0;height:64px;background:linear-gradient(to bottom,rgba(241,244,250,0),var(--bg))}
+.hero{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:15px 16px 13px;margin-bottom:16px}
+.hl{font-size:11px;font-weight:700;letter-spacing:.10em;color:var(--text3)}
+.ha{font-size:30px;font-weight:900;letter-spacing:-.8px;margin:4px 0 10px}
+.hrow{display:flex;gap:26px}
+.hrow .k{font-size:10.5px;font-weight:700;letter-spacing:.09em;color:var(--text3)}
+.hrow .v{font-size:14px;font-weight:700;margin-top:2px}
+.sechead{display:flex;justify-content:space-between;align-items:baseline;margin:18px 2px 9px}
+.sechead h3{margin:0;font-size:11.5px;font-weight:700;letter-spacing:.10em;color:var(--text2)}
+.act{font-size:13px;font-weight:700;color:var(--accent)}
+.row{display:flex;align-items:center;gap:11px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;margin-bottom:9px}
+.card .row{border:0;margin:0;padding:11px 12px 8px;background:transparent}
+.av{width:36px;height:36px;border-radius:11px;background:var(--surface3);display:grid;place-items:center;font-size:17px;flex:none}
+.meta{flex:1;min-width:0}
+.t{font-size:14.5px;font-weight:700}
+.s{font-size:12px;color:var(--text2);margin-top:2px}
+.amt{font-size:14px;font-weight:700;white-space:nowrap}
+.amt.pos{color:var(--pos)} .amt.neg{color:var(--neg)}
+.bar{height:5px;border-radius:3px;background:var(--surface3);margin-top:7px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.foot{display:flex;justify-content:space-between;padding:8px 12px 11px;border-top:1px solid var(--line);font-size:12.5px;font-weight:700;color:var(--text2)}
+.foot .link{color:var(--accent)}
+.pills{display:flex;gap:9px;margin:4px 0 9px}
+.pill{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:9px 11px}
+.pill .k{font-size:9.5px;font-weight:700;letter-spacing:.08em;color:var(--text3)}
+.pill .v{font-size:15px;font-weight:900;margin-top:3px}
+.srow{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-bottom:8px}
+.chev{color:var(--text3);font-size:19px;line-height:1}
+.hint{font-size:12px;color:var(--text3);padding:12px 4px;line-height:1.5}
+.fab{position:absolute;right:16px;bottom:84px;width:50px;height:50px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:26px;box-shadow:0 8px 18px rgba(47,107,255,.35)}
+.tabbar{position:absolute;left:0;right:0;bottom:0;display:flex;background:var(--surface);border-top:1px solid var(--line);padding:8px 4px 12px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--text3);font-size:10.5px;font-weight:700}
+.tab svg{width:19px;height:19px}
+.tab.on{color:var(--accent)}
+</style></head>
+<body>
+<header class="top">
+  <h1>Where goals, invoices and bills live</h1>
+  <p>Five arrangements, drawn with the app's own screens and the demo ledger. Each phone shows the tab bar as you would see it, and the page behind it that changes. Nothing here is built — this is the shape to pick from.</p>
+  <nav class="jump">
+    <a href="#A">A — More is just Settings</a>
+    <a href="#B">B — Goals and invoices move</a>
+    <a href="#C">C — Everything but budgets moves</a>
+    <a href="#D">D — Budgets becomes four doors</a>
+    <a href="#E">E — Four doors and More</a>
+  </nav>
+</header>
+
+<!-- ============ A ============ -->
+<section id="A">
+  <div class="vhead"><span class="badge">A</span><h2>More is just Settings, renamed</h2></div>
+  <p class="change">Nothing moves. The last tab is called More instead of Settings, and it opens the same index of settings sections. Goals, invoices and bills all stay where they are on Budgets.</p>
+  <div class="frames">
+
+    <!-- phone: Budgets (today) -->
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>Budgets</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="hero"><div class="hl">BUDGETED THIS MONTH</div><div class="ha">£1,842.60</div>
+          <div class="hrow"><div><div class="k">OF</div><div class="v">£2,500.00</div></div><div><div class="k">REMAINING</div><div class="v" style="color:var(--pos)">£657.40</div></div></div></div>
+
+        <div class="sechead"><h3>BUDGETS</h3><span class="act">Add</span></div>
+        <div class="row"><div class="av">🍽</div><div class="meta"><div class="t">Food &amp; Dining</div><div class="s">£420 of £500</div><div class="bar"><i style="width:84%"></i></div></div><div class="amt pos">£80 left</div></div>
+        <div class="row"><div class="av">📺</div><div class="meta"><div class="t">Subscriptions</div><div class="s">£78 of £60</div><div class="bar"><i style="width:100%;background:var(--neg)"></i></div></div><div class="amt neg">£18 over</div></div>
+        <div class="row"><div class="av">🚌</div><div class="meta"><div class="t">Transport</div><div class="s">£120 of £200</div><div class="bar"><i style="width:60%"></i></div></div><div class="amt pos">£80 left</div></div>
+
+        <div class="sechead"><h3>PLANNED PAYMENTS</h3><span class="act">Add</span></div>
+        <div class="row"><div class="av">🏠</div><div class="meta"><div class="t">Rent</div><div class="s">Home · monthly · 1 Jan</div></div><div class="amt neg">−£1,200.00</div></div>
+        <div class="row"><div class="av">🎵</div><div class="meta"><div class="t">Spotify</div><div class="s">Subscriptions · monthly · 12 Dec</div></div><div class="amt neg">−£11.99</div></div>
+      </div>
+      <div class="fab">+</div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg><span>More</span></div>
+      </div>
+    </div>
+
+    <!-- phone: More = settings index -->
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>More</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="sechead"><h3>ACCOUNT</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Account</div><div class="s">Google sign-in, backup, data</div></div><span class="chev">›</span></div>
+        <div class="sechead"><h3>PREFERENCES</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Preferences</div><div class="s">Theme, notifications, language</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="meta"><div class="t">Short numbers</div><div class="s">How big figures are written</div></div><span class="chev">›</span></div>
+        <div class="sechead"><h3>PRIVACY</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Privacy</div><div class="s">Security, auto-lock, hidden figures</div></div><span class="chev">›</span></div>
+        <div class="sechead"><h3>RATES &amp; PRICES</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Rates &amp; prices</div><div class="s">FX, conversion fee, live feed</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="meta"><div class="t">This build</div><div class="s">Updates, diagnostics</div></div><span class="chev">›</span></div>
+      </div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg><span>More</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note"><b>You gain</b><span>Five tabs, one door for the things you rarely open, and no restructuring at all.</span></div>
+    <div class="note"><b>It costs</b><span>Budgets stays the long page it is today — caps, bills, goals and invoices stacked in one scroll.</span></div>
+  </div>
+</section>
+
+<!-- ============ B ============ -->
+<section id="B">
+  <div class="vhead"><span class="badge">B</span><h2>More takes Goals and Invoices; bills stay with budgets</h2></div>
+  <p class="change">Goals (shared goals inside them) and invoices move behind More, above the settings sections. The bills stay on Budgets, so the page that says what this month costs still says all of it.</p>
+  <div class="frames">
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>Budgets</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="hero"><div class="hl">BUDGETED THIS MONTH</div><div class="ha">£1,842.60</div>
+          <div class="hrow"><div><div class="k">OF</div><div class="v">£2,500.00</div></div><div><div class="k">REMAINING</div><div class="v" style="color:var(--pos)">£657.40</div></div></div></div>
+        <div class="sechead"><h3>BUDGETS</h3><span class="act">Add</span></div>
+        <div class="row"><div class="av">🍽</div><div class="meta"><div class="t">Food &amp; Dining</div><div class="s">£420 of £500</div><div class="bar"><i style="width:84%"></i></div></div><div class="amt pos">£80 left</div></div>
+        <div class="row"><div class="av">📺</div><div class="meta"><div class="t">Subscriptions</div><div class="s">£78 of £60</div><div class="bar"><i style="width:100%;background:var(--neg)"></i></div></div><div class="amt neg">£18 over</div></div>
+        <div class="row"><div class="av">🚌</div><div class="meta"><div class="t">Transport</div><div class="s">£120 of £200</div><div class="bar"><i style="width:60%"></i></div></div><div class="amt pos">£80 left</div></div>
+        <div class="sechead"><h3>PLANNED PAYMENTS</h3><span class="act">Add</span></div>
+        <div class="row"><div class="av">🏠</div><div class="meta"><div class="t">Rent</div><div class="s">Home · monthly · 1 Jan</div></div><div class="amt neg">−£1,200.00</div></div>
+        <div class="row"><div class="av">🎵</div><div class="meta"><div class="t">Spotify</div><div class="s">Subscriptions · monthly · 12 Dec</div></div><div class="amt neg">−£11.99</div></div>
+        <div class="row"><div class="av">💼</div><div class="meta"><div class="t">Salary</div><div class="s">Work · monthly · 28 Dec</div></div><div class="amt pos">+£3,200.00</div></div>
+      </div>
+      <div class="fab">+</div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg><span>More</span></div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>More</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="sechead"><h3>GOALS</h3><span class="act">Add</span></div>
+        <div class="card"><div class="row"><div class="av">🇯🇵</div><div class="meta"><div class="t">Japan trip</div><div class="s">2 Nov 2026 · £45 a month</div><div class="bar"><i style="width:59%"></i></div></div></div>
+          <div class="foot"><span>Pause</span><span class="link">History</span></div></div>
+        <div class="card"><div class="row"><div class="av">🏖</div><div class="meta"><div class="t">Holiday fund</div><div class="s">Shared · 2 · £2,360 to go</div><div class="bar"><i style="width:41%"></i></div></div></div>
+          <div class="foot"><span>Pause my side</span><span class="link">History</span></div></div>
+        <div class="sechead"><h3>INVOICES</h3><span class="act">Add</span></div>
+        <div class="pills"><div class="pill"><div class="k">OWED TO YOU · GBP</div><div class="v">£2,340.00</div></div><div class="pill"><div class="k">YOU OWE · GBP</div><div class="v">£480.00</div></div></div>
+        <div class="row"><div class="av">🏢</div><div class="meta"><div class="t">Acme Ltd</div><div class="s">Due 12 Dec · outstanding</div></div><div class="amt pos">£1,200.00</div></div>
+        <div class="row"><div class="av">🎨</div><div class="meta"><div class="t">Studio rent</div><div class="s">Due 1 Jan · outstanding</div></div><div class="amt neg">−£480.00</div></div>
+        <div class="sechead"><h3>SETTINGS</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Account, Preferences, Privacy…</div></div><span class="chev">›</span></div>
+      </div>
+      <div class="fab">+</div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg><span>More</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note"><b>You gain</b><span>Budgets answers “how is this month going” — the caps and what is coming. Goals and invoices stop stretching it, and shared goals finally have a page of their own.</span></div>
+    <div class="note"><b>It costs</b><span>One extra tap for a goal or an invoice. The join-a-shared-goal link moves with the goals.</span></div>
+  </div>
+</section>
+
+<!-- ============ C ============ -->
+<section id="C">
+  <div class="vhead"><span class="badge">C</span><h2>Your proposal: bills, goals and invoices all move to More</h2></div>
+  <p class="change">Budgets keeps the budgets alone. Bills, goals, invoices and the settings sections all live in More, in that order.</p>
+  <div class="frames">
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>Budgets</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="hero"><div class="hl">BUDGETED THIS MONTH</div><div class="ha">£1,842.60</div>
+          <div class="hrow"><div><div class="k">OF</div><div class="v">£2,500.00</div></div><div><div class="k">REMAINING</div><div class="v" style="color:var(--pos)">£657.40</div></div></div></div>
+        <div class="sechead"><h3>BUDGETS</h3><span class="act">Add</span></div>
+        <div class="row"><div class="av">🍽</div><div class="meta"><div class="t">Food &amp; Dining</div><div class="s">£420 of £500</div><div class="bar"><i style="width:84%"></i></div></div><div class="amt pos">£80 left</div></div>
+        <div class="row"><div class="av">📺</div><div class="meta"><div class="t">Subscriptions</div><div class="s">£78 of £60</div><div class="bar"><i style="width:100%;background:var(--neg)"></i></div></div><div class="amt neg">£18 over</div></div>
+        <div class="row"><div class="av">🚌</div><div class="meta"><div class="t">Transport</div><div class="s">£120 of £200</div><div class="bar"><i style="width:60%"></i></div></div><div class="amt pos">£80 left</div></div>
+        <div class="row"><div class="av">✈️</div><div class="meta"><div class="t">Travel</div><div class="s">£240 of £400</div><div class="bar"><i style="width:60%"></i></div></div><div class="amt pos">£160 left</div></div>
+        <div class="hint">That is the whole page. Rent, the salary, the goals and the invoices are now two taps away, behind More.</div>
+      </div>
+      <div class="fab">+</div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg><span>More</span></div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>More</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="sechead"><h3>BILLS</h3><span class="act">Add</span></div>
+        <div class="row"><div class="av">🏠</div><div class="meta"><div class="t">Rent</div><div class="s">Home · monthly · 1 Jan</div></div><div class="amt neg">−£1,200.00</div></div>
+        <div class="row"><div class="av">🎵</div><div class="meta"><div class="t">Spotify</div><div class="s">Subscriptions · monthly · 12 Dec</div></div><div class="amt neg">−£11.99</div></div>
+        <div class="row"><div class="av">💼</div><div class="meta"><div class="t">Salary</div><div class="s">Work · monthly · 28 Dec</div></div><div class="amt pos">+£3,200.00</div></div>
+        <div class="sechead"><h3>GOALS</h3><span class="act">Add</span></div>
+        <div class="card"><div class="row"><div class="av">🇯🇵</div><div class="meta"><div class="t">Japan trip</div><div class="s">2 Nov 2026 · £45 a month</div><div class="bar"><i style="width:59%"></i></div></div></div>
+          <div class="foot"><span>Pause</span><span class="link">History</span></div></div>
+        <div class="card"><div class="row"><div class="av">🏖</div><div class="meta"><div class="t">Holiday fund</div><div class="s">Shared · 2 · £2,360 to go</div><div class="bar"><i style="width:41%"></i></div></div></div>
+          <div class="foot"><span>Pause my side</span><span class="link">History</span></div></div>
+        <div class="sechead"><h3>INVOICES</h3><span class="act">Add</span></div>
+        <div class="pills"><div class="pill"><div class="k">OWED TO YOU · GBP</div><div class="v">£2,340.00</div></div><div class="pill"><div class="k">YOU OWE · GBP</div><div class="v">£480.00</div></div></div>
+        <div class="sechead"><h3>SETTINGS</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Account, Preferences, Privacy…</div></div><span class="chev">›</span></div>
+      </div>
+      <div class="fab">+</div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg><span>More</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note"><b>You gain</b><span>The tidiest tab bar: each tab does one thing, and everything that is not a monthly cap sits behind one door.</span></div>
+    <div class="note"><b>It costs</b><span>Bills leave the page that says what this month costs, so “can I afford it” means two tabs. Budgets becomes a short page — four caps and a hero.</span></div>
+  </div>
+</section>
+
+<!-- ============ D ============ -->
+<section id="D">
+  <div class="vhead"><span class="badge">D</span><h2>No new tab: Budgets becomes a page of four doors</h2></div>
+  <p class="change">The Budgets tab opens on a short list — Budgets, Bills, Goals, Invoices — and each one opens its own full screen. Settings keeps its own tab, so the tab bar does not change at all.</p>
+  <div class="frames">
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>Budgets</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="hero"><div class="hl">BUDGETED THIS MONTH</div><div class="ha">£1,842.60</div>
+          <div class="hrow"><div><div class="k">OF</div><div class="v">£2,500.00</div></div><div><div class="k">REMAINING</div><div class="v" style="color:var(--pos)">£657.40</div></div></div></div>
+        <div class="sechead"><h3>PLAN</h3></div>
+        <div class="srow"><div class="av">🎯</div><div class="meta"><div class="t">Budgets</div><div class="s">4 caps · 1 over its limit</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="av">🧾</div><div class="meta"><div class="t">Bills</div><div class="s">3 upcoming · £1,211.99 this month</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="av">🇯🇵</div><div class="meta"><div class="t">Goals</div><div class="s">3 goals · £2,360 to go</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="av">📄</div><div class="meta"><div class="t">Invoices</div><div class="s">£2,340 owed to you · £480 you owe</div></div><span class="chev">›</span></div>
+      </div>
+      <div class="fab">+</div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2M4.6 4.6l1.4 1.4M14 14l1.4 1.4M15.4 4.6L14 6M6 14l-1.4 1.4"/></svg><span>Settings</span></div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>Budgets</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="sechead"><h3>BUDGETS</h3><span class="act">Add</span></div>
+        <div class="row"><div class="av">🍽</div><div class="meta"><div class="t">Food &amp; Dining</div><div class="s">£420 of £500</div><div class="bar"><i style="width:84%"></i></div></div><div class="amt pos">£80 left</div></div>
+        <div class="row"><div class="av">📺</div><div class="meta"><div class="t">Subscriptions</div><div class="s">£78 of £60</div><div class="bar"><i style="width:100%;background:var(--neg)"></i></div></div><div class="amt neg">£18 over</div></div>
+        <div class="row"><div class="av">🚌</div><div class="meta"><div class="t">Transport</div><div class="s">£120 of £200</div><div class="bar"><i style="width:60%"></i></div></div><div class="amt pos">£80 left</div></div>
+        <div class="row"><div class="av">✈️</div><div class="meta"><div class="t">Travel</div><div class="s">£240 of £400</div><div class="bar"><i style="width:60%"></i></div></div><div class="amt pos">£160 left</div></div>
+        <div class="hint">This is the Budgets screen, one tap in. Bills, Goals and Invoices each get a page like it.</div>
+      </div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2M4.6 4.6l1.4 1.4M14 14l1.4 1.4M15.4 4.6L14 6M6 14l-1.4 1.4"/></svg><span>Settings</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note"><b>You gain</b><span>Every list gets a full page instead of being stacked, the tab bar is untouched, and the hero stays where it is.</span></div>
+    <div class="note"><b>It costs</b><span>One extra tap for the budgets too, since they are now a door as well. The page you open most becomes an index.</span></div>
+  </div>
+</section>
+
+<!-- ============ E ============ -->
+<section id="E">
+  <div class="vhead"><span class="badge">E</span><h2>Four doors on Budgets, and More for Settings</h2></div>
+  <p class="change">Budgets becomes the list of four doors, and Settings moves behind a More tab — both ideas at once, in five tabs.</p>
+  <div class="frames">
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>Budgets</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="hero"><div class="hl">BUDGETED THIS MONTH</div><div class="ha">£1,842.60</div>
+          <div class="hrow"><div><div class="k">OF</div><div class="v">£2,500.00</div></div><div><div class="k">REMAINING</div><div class="v" style="color:var(--pos)">£657.40</div></div></div></div>
+        <div class="sechead"><h3>PLAN</h3></div>
+        <div class="srow"><div class="av">🎯</div><div class="meta"><div class="t">Budgets</div><div class="s">4 caps · 1 over its limit</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="av">🧾</div><div class="meta"><div class="t">Bills</div><div class="s">3 upcoming · £1,211.99 this month</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="av">🇯🇵</div><div class="meta"><div class="t">Goals</div><div class="s">3 goals · £2,360 to go</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="av">📄</div><div class="meta"><div class="t">Invoices</div><div class="s">£2,340 owed to you · £480 you owe</div></div><span class="chev">›</span></div>
+      </div>
+      <div class="fab">+</div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg><span>More</span></div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="status"><span>9:41</span><span class="dots">●●●</span></div>
+      <div class="appbar"><h2>More</h2><span class="eye"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg></span></div>
+      <div class="body">
+        <div class="sechead"><h3>ACCOUNT</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Account</div><div class="s">Google sign-in, backup, data</div></div><span class="chev">›</span></div>
+        <div class="sechead"><h3>PREFERENCES</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Preferences</div><div class="s">Theme, notifications, language</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="meta"><div class="t">Short numbers</div><div class="s">How big figures are written</div></div><span class="chev">›</span></div>
+        <div class="sechead"><h3>PRIVACY</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Privacy</div><div class="s">Security, auto-lock, hidden figures</div></div><span class="chev">›</span></div>
+        <div class="sechead"><h3>RATES &amp; PRICES</h3></div>
+        <div class="srow"><div class="meta"><div class="t">Rates &amp; prices</div><div class="s">FX, conversion fee, live feed</div></div><span class="chev">›</span></div>
+        <div class="srow"><div class="meta"><div class="t">This build</div><div class="s">Updates, diagnostics</div></div><span class="chev">›</span></div>
+      </div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="15" height="10" rx="2.2"/><path d="M2.5 8.5h15"/></svg><span>Wallets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13.5l4-4 3 3 5-5.5"/></svg><span>Invest</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="2.4"/></svg><span>Budgets</span></div>
+        <div class="tab"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.6a5 5 0 0 1 3 9v1.6H7v-1.6a5 5 0 0 1 3-9z"/><path d="M8 16h4"/></svg><span>Insight</span></div>
+        <div class="tab on"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg><span>More</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note"><b>You gain</b><span>The tab bar is about money and the occasional things have one door; each list has a page of its own.</span></div>
+    <div class="note"><b>It costs</b><span>Two taps to anything that is not a budget, and the most restructuring of the five — every section becomes a screen.</span></div>
+  </div>
+</section>
+
+<div style="max-width:1180px;margin:0 auto;padding:6px 28px 60px;color:var(--text2);font-size:14.5px;line-height:1.6">
+  <b style="color:var(--text)">My pick: B.</b> Bills belong on the page that says what the month costs; goals and invoices are things you look at now and then, which is what a More tab is for. C gives the tidiest tab bar and the worst answer to “can I afford this month”, because it puts the cap and the rent on two different pages. D is the best of them if you would rather not add a tab at all.
+</div>
+</body></html>
