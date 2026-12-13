@@ -2729,6 +2729,9 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
   const principalCat = d.categories.find((c) => !c.deleted && /^investments?$/i.test(c.name.trim()))?.id
     ?? '';
 
+  // The payee leads with what happened, not with the term's name: a row's label
+  // is one truncated line, and "91 day Fixed deposit — cashed out" cuts at
+  // "…deposit", which left the principal and the interest rows reading alike.
   const entries: Transaction[] = [];
   if (split.principal !== 0) {
     entries.push({
@@ -2737,7 +2740,7 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
       date: date.trim(),
       amount: split.principal,
       cat: principalCat,
-      payee: `${holding.name} — cashed out`,
+      payee: `Cashed out — ${holding.name}`,
       auto: `maturity:${holding.id}:principal`,
       internal: true,
     });
@@ -2749,7 +2752,7 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
       date: date.trim(),
       amount: split.interest,
       cat: interestCat,
-      payee: `${holding.name} interest`,
+      payee: `Interest · ${holding.name}`,
       auto: `maturity:${holding.id}`,
     });
   }
@@ -2816,7 +2819,7 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
       date: day,
       amount: split.principal,
       cat: principalCat,
-      payee: `${holding.name} — withdrawn`,
+      payee: `Withdrawn — ${holding.name}`,
       auto: `withdrawal:${holding.id}:principal`,
       internal: true,
     });
@@ -2828,7 +2831,7 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
       date: day,
       amount: split.held,
       cat: interestCat,
-      payee: `${holding.name} interest`,
+      payee: `Interest · ${holding.name}`,
       auto: `withdrawal:${holding.id}`,
     });
   }
@@ -2839,7 +2842,7 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
       date: day,
       amount: -split.penalty,
       cat: penaltyCat,
-      payee: `${holding.name} penalty`,
+      payee: `Penalty · ${holding.name}`,
       auto: `withdrawal:${holding.id}:penalty`,
     });
   }
@@ -2948,7 +2951,7 @@ export function rolloverTermInto(
         date: date.trim(),
         amount: roll.payout,
         cat: interestCat,
-        payee: `${holding.name} interest`,
+        payee: `Interest · ${holding.name}`,
         auto: `rollover:${holding.id}`,
       } satisfies Transaction]
     : [];

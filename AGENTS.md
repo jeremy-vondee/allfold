@@ -3905,8 +3905,12 @@ go somewhere. `logic/mature.ts` holds the two answers:
   Booking only the interest left the account's balance jumping £10,000 with
   nothing explaining it, which read as a bug ("I don't see the withdrawal for
   the FD"). So `redeemTerm` and `withdrawTerm` book a second entry for the
-  principal: payee "… — cashed out" (or "… — withdrawn"), filed under
-  **Investments**, with `Transaction.internal: true`. That flag means *money
+  principal: payee "Cashed out — …" (or "Withdrawn — …"), filed under
+  **Investments**, with `Transaction.internal: true`. **The verb leads**, because
+  a row's label is one truncated line: "91 day Fixed deposit — cashed out" cut at
+  "…deposit", so the principal and the interest rows read alike. The interest row
+  of the same movement is "Interest · …" and the penalty "Penalty · …", the same
+  shape the app's posted interest already uses. That flag means *money
   moved between the user's own pots*: the row is drawn in the account's list, in
   plain ink rather than the green that means income, and it is **excluded from
   every income and spending figure** — `totalsByCurrency`, `monthlyTrend` and
@@ -3920,6 +3924,15 @@ go somewhere. `logic/mature.ts` holds the two answers:
   carries the principal. A term that lost money has negative interest, so the
   payout is floored at zero and the principal is the face value — a rollover
   cannot conjure a loss back.
+
+**The demo ships one term already cashed out, so the example is visible.**
+`h19` (91 day Fixed deposit) is `redeemed` the day before `DEMO_TODAY`, with its
+two rows — principal as an `internal` movement, interest as income — and they sit
+**first** in `TRANSACTIONS`, because the account's list is in array order and a
+real redemption prepends. A redemption dated months back was a screen of scrolling
+away, and the example exists to be seen. `h16` stays the matured-and-unredeemed
+one: the demo must show both the question and the answer. Its money is in
+`a_stocks`'s cash already, so nothing in the totals moves.
 
 **A closed term is history, not a position.** The term stores `redeemed` (a date)
 or `rolledInto` (the successor's id) and `countedHoldings` drops it. Without that

@@ -2344,7 +2344,7 @@ test('an early withdrawal records the interest and the penalty as two entries', 
   assert.equal(interest.cat, 'c_int', 'filed under Interest');
   assert.equal(Math.round(penalty.amount * 100), -4488, 'the charge is a negative entry of its own');
   assert.equal(penalty.cat, 'c_fee', 'filed under the fees category, not as a smaller gain');
-  assert.match(penalty.payee, /penalty$/);
+  assert.match(penalty.payee, /^Penalty · /);
   assert.equal(Math.round((interest.amount + penalty.amount) * 100), 17950, 'net of the charge');
 });
 

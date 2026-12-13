@@ -166,8 +166,13 @@ export const HOLDINGS: Holding[] = [
   // ledger on a fresh install carries the two rows a redemption writes — the
   // principal as a movement and the interest as income — without anyone having
   // to close a term to see them. Its money is in `a_stocks`'s cash already.
-  { id: 'h19', accountId: 'a_stocks', type: 'Fixed deposit', symbol: 'FD-91', name: '91 day Fixed deposit', qty: 1, avg: 2000, price: 2020.22, currency: 'GBP',
-    term: { principal: 2000, faceValue: 2020.22, start: '2026-04-01', maturity: '2026-06-30', rate: 4.1, redeemed: '2026-06-30' } },
+  //
+  // Cashed out the day before DEMO_TODAY on purpose: the account's list is
+  // newest-first, so a redemption dated months back would be a screen of
+  // scrolling away — the example exists to be *seen*, and the only rows above it
+  // are the interest the app has posted since.
+  { id: 'h19', accountId: 'a_stocks', type: 'Fixed deposit', symbol: 'FD-91', name: '91 day Fixed deposit', qty: 1, avg: 2000, price: 2020.44, currency: 'GBP',
+    term: { principal: 2000, faceValue: 2020.44, start: '2026-08-06', maturity: '2026-11-05', rate: 4.1, redeemed: '2026-11-05' } },
   { id: 'h17', accountId: 'a_stocks', type: 'Commodity', symbol: 'GOLD', name: 'Gold (per oz)', qty: 2, avg: 1490, price: 1620, currency: 'GBP', exchange: 'Commodity' },
   { id: 'h18', accountId: 'a_us', type: 'Commodity', symbol: 'WTI', name: 'Brent Crude Oil', qty: 10, avg: 68, price: 74, currency: 'USD', exchange: 'Commodity' },
 ];
@@ -439,18 +444,21 @@ const INTEREST_POSTINGS: Transaction[] = buildInterestPostings();
     mutation cannot show two different pictures of a redemption. */
 const TERM_CASHOUTS: Transaction[] = [
   {
-    id: 'tx_fd91_principal', accountId: 'a_stocks', date: '2026-06-30', amount: 2000,
-    cat: categoryId('Investments'), payee: '91 day Fixed deposit — cashed out',
+    id: 'tx_fd91_principal', accountId: 'a_stocks', date: '2026-11-05', amount: 2000,
+    cat: categoryId('Investments'), payee: 'Cashed out — 91 day Fixed deposit',
     auto: 'maturity:h19:principal', internal: true,
   },
   {
-    id: 'tx_fd91_interest', accountId: 'a_stocks', date: '2026-06-30', amount: 20.22,
-    cat: categoryId('Interest'), payee: '91 day Fixed deposit interest',
+    id: 'tx_fd91_interest', accountId: 'a_stocks', date: '2026-11-05', amount: 20.44,
+    cat: categoryId('Interest'), payee: 'Interest · 91 day Fixed deposit',
     auto: 'maturity:h19',
   },
 ];
 
-export const TRANSACTIONS: Transaction[] = [...TX_BASE, ...INTEREST_POSTINGS, ...TERM_CASHOUTS];
+// The cash-out rows come *first*: the account's list is in array order, and
+// `redeemTerm` puts a fresh redemption at the front — so the seed puts the
+// example where a real one would land, at the top of the account's Transactions.
+export const TRANSACTIONS: Transaction[] = [...TERM_CASHOUTS, ...TX_BASE, ...INTEREST_POSTINGS];
 
 /** The accounts, with the posted interest credited to the investment account's
     balance. `postDueInterest` moves the balance when it posts, so the seed has to
