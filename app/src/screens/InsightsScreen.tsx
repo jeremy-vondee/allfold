@@ -1472,7 +1472,7 @@ const BalancePage = React.memo(function BalancePage({ currencies }: { currencies
           </Card>
         );
       })}
-      {total > 0 && biggest ? (
+      {total > 0 && biggest && currencies.length > 1 ? (
         <InsightNote>
           {`${biggest.c} is ${biggestShare}% of the total, converted.`}
         </InsightNote>
