@@ -17,6 +17,7 @@ import {
   CUSTOM_MAX,
   DEMO_TODAY,
   netWorthSeries,
+  dueLabel,
   UNCLASSIFIED_SECTOR,
   accountById,
   PERF_RANGES,
@@ -1615,4 +1616,24 @@ test('a one-day window still has a line to draw', () => {
   assert.equal(s[s.length - 1].date, '2026-11-06', 'the window still ends today');
   assert.equal(s[s.length - 1].value, netWorth(data), 'and ends on the hero figure');
   assert.ok(s[0].date < '2026-11-06', 'the opening point is the day before');
+});
+
+test('dueLabel writes a date that has passed as gone by, never "in -27 days"', () => {
+  assert.equal(dueLabel(0), 'today');
+  assert.equal(dueLabel(1), 'tomorrow');
+  assert.equal(dueLabel(3), 'in 3 days');
+  assert.equal(dueLabel(-1), 'yesterday');
+  assert.equal(dueLabel(-27), '27 days ago');
+});
+
+test('the net-worth line can be drawn for one currency or one wallet', () => {
+  const d = demoData();
+  const gbp = new Set(d.accounts.filter((a) => a.currency === 'GBP').map((a) => a.id));
+  const all = netWorthSeries(d, '2026-01-01', '2026-11-06');
+  const part = netWorthSeries(d, '2026-01-01', '2026-11-06', gbp);
+  assert.equal(part.length, all.length, 'the same days, so the two charts share an axis');
+  assert.ok(part[part.length - 1].value < all[all.length - 1].value, 'a currency is part of the whole');
+  const ids = new Set(d.accounts.filter((a) => a.walletId === d.wallets[0].id).map((a) => a.id));
+  const wallet = netWorthSeries(d, '2026-01-01', '2026-11-06', ids);
+  assert.ok(wallet[wallet.length - 1].value > 0);
 });

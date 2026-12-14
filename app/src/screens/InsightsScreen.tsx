@@ -1,68 +1,66 @@
 /* Allfold — Insight.
 
-   Six readings of the same money, one page at a time. The strip at the top names
-   them — Summary, Assets, Spending, Cashflow, Outlook, Balance — and the pages
-   sit in a horizontal pager: swipe sideways for the next, or tap a name to jump.
-   One page fills the screen, so each reads on its own instead of stacking into a
-   nine-screen scroll.
+   Six pages, one screen each: Summary, Assets, Spending, Cashflow, Outlook,
+   Balance. The design is `mockups/insight-v2.html`, and it sets four rules:
 
-   Every page shares the same currency, wallet and period filters, so the six are
-   six views of one question rather than six unrelated screens. The filters sit in
-   one quiet bar above the pager; the compare control lives on Summary, the one
-   page that shows a comparison.
+   - **No page scrolls.** One figure, one picture, three rows. A page that needs
+     a scroll is two pages.
+   - **Three rows, then a link.** Everything longer than three rows is a link to
+     its own page ("All 12 categories"), which opens as a real page with a way
+     back — never a sheet, and never a half-cut row.
+   - **The foot is the map.** The page before and the page after are named at the
+     foot of every page, so moving through the six is a tap rather than a swipe
+     nobody discovered. The pips at the top say where you are.
+   - **The filter row is the only chrome above the content.** Two pickers on one
+     line: the currency and the window.
 
-   The rule the whole screen is built around: currencies are reported separately.
-   Every block is per currency and nothing is ever added across them, because a
-   total of pounds and naira is not a number, it is an estimate — and an estimate
-   with no visible rate behind it. */
+   Currencies are still reported separately wherever a figure is exact: a row per
+   currency, never one sum. The one exception is the hero under "All currencies",
+   which is a converted estimate and says so. */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { useReducedMotion } from '../ui/a11y';
-import { Avatar, Card, Divider, Empty, Figure, Row, SectionHead } from '../ui/components';
-import { Sparkline } from '../ui/charts';
-import { PullToRefresh } from '../ui/PullToRefresh';
-import { Field, ListPicker, TextField, DateField } from '../ui/forms';
-import { currencyInfo } from '../data/currencies';
-import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
+import { Card, Figure, Row } from '../ui/components';
+import { AreaChart, CHART_COLORS, CompareChart, Donut, type Part } from '../ui/charts';
+import { ListPicker } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { samplePoints } from '../logic/history';
-import type { InsightListKind } from './InsightListScreen';
-import {
-  type Scope,
-  balanceOf, categoryById, categoryName, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, monthlyTrend, monthsSpanned, netWorth, parseYmd,
-  periodRange, previousSpan, plannedAmount, plannedCurrencies, plannedFor, plannedLater, plannedTotal, netWorthSeries, txInRange, totalsByCurrency,
-  txCurrency, walletValue, ymd, COMPARE_MODES, CUSTOM_UNITS, CUSTOM_MAX, PERIODS, FORECAST_DAYS,
-  type CompareMode, type CustomUnit, type PeriodName,
-} from '../logic/finance';
-import { conv, figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
-import { plannedNextDue, plannedOpen } from '../logic/planned';
-import { prettyDay } from '../logic/budgetPause';
-import { builtSlots } from '../logic/stripBand';
-import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
+import type { CurrencyCode, DateRange, PeriodRange } from '../types';
+import { conv, figure, fmt, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
+import { prettyDay } from '../logic/budgetPause';
+import {
+  MONTHS, PERIODS, addDays, categoryById, categoryName, dueLabel, compareRange, currenciesPresent, currencyTotals, daysUntil,
+  netWorth, netWorthSeries, parseYmd, pctChange, periodRange, plannedFor, plannedLater, plannedTotal,
+  totalsByCurrency, txCurrency, txInRange, walletValue, ymd,
+  type PeriodName,
+} from '../logic/finance';
+import { samplePoints } from '../logic/history';
 
-/** How many categories the spending donut and its legend draw before the rest
-    are folded into one "Other" slice. A donut past a handful of slices is
-    unreadable, and a legend past a screen is unread. */
-const TOP_CATEGORIES = 8;
-
-/** The six pages, in the order the strip shows them. One word each, Title Case,
-    so the strip reads as navigation rather than as six sentences. */
 const PAGES = ['Summary', 'Assets', 'Spending', 'Cashflow', 'Outlook', 'Balance'] as const;
 type PageName = (typeof PAGES)[number];
 
-/** The strip's words. The names stay identifiers — the pager compares them — so
-    only what is drawn goes through the catalogue. */
-const COMPARE_KEYS = {
-  'Previous period': 'c.previousPeriod',
-  'Previous year': 'c.previousYear',
-  'Past date': 'c.pastDate',
+/** The one-line question each page answers, in the mockup's words. */
+const PAGE_NOTES: Record<PageName, string> = {
+  Summary: 'What came in, what went out, and what was left.',
+  Assets: 'What have I got, and what is it made of?',
+  Spending: 'Where did the money go?',
+  Cashflow: 'How this window compares with the ones before it.',
+  Outlook: 'What is coming, and what will I have?',
+  Balance: 'What have I got, and where?',
+};
+
+const PAGE_KEYS = {
+  Summary: 'in.page.summary',
+  Assets: 'in.page.assets',
+  Spending: 'in.page.spending',
+  Cashflow: 'in.page.cashflow',
+  Outlook: 'in.page.outlook',
+  Balance: 'in.page.balance',
 } as const;
 
 const PERIOD_KEYS = {
@@ -78,1515 +76,935 @@ const PERIOD_KEYS = {
   'All time': 'p.allTime',
 } as const;
 
-/** The one-line note under each page's name: the question it answers. The
-    mockup's wording, kept in one map so a page cannot be added without one. */
-const PAGE_NOTES: Record<PageName, string> = {
-  Summary: 'What did this month leave me with?',
-  Assets: 'What have I got, and what is it made of?',
-  Spending: 'Where did the money go?',
-  Cashflow: 'What came in, what went out, and how it compares.',
-  Outlook: 'What is coming, and what will I have?',
-  Balance: 'What have I got, and where?',
-};
+/* ---------------- the arithmetic each page reads ---------------- */
 
-const PAGE_KEYS = {
-  Summary: 'in.page.summary',
-  Assets: 'in.page.assets',
-  Spending: 'in.page.spending',
-  Cashflow: 'in.page.cashflow',
-  Outlook: 'in.page.outlook',
-  Balance: 'in.page.balance',
-} as const;
+type Data = ReturnType<typeof useApp>['data'];
 
-/** How long after the last scroll event the pager is treated as settled. Longer
-    than react-native-web's own 100ms end-of-scroll timer, so the jump back to
-    Summary lands after the browser has stopped moving the row, not during it. */
-const SETTLE_MS = 160;
+/** Money in, money out and the net, for one currency — or, under "All
+    currencies", everything converted into the display currency once, so the hero
+    is a single estimate rather than a sum of unlike things presented as exact. */
+function flowIn(data: Data, range: DateRange, cur: CurrencyCode | null, display: CurrencyCode) {
+  let income = 0;
+  let expense = 0;
+  let count = 0;
+  for (const t of txInRange(data, range, cur)) {
+    if (t.internal) continue;
+    const v = cur ? t.amount : conv(t.amount, txCurrency(data, t), display, data.rates.gbpPerUnit);
+    if (v >= 0) income += v;
+    else expense += -v;
+    count += 1;
+  }
+  return { income, expense, net: income - expense, count };
+}
 
-/** How far apart the strip's titles sit, in px. One title's width of travel is
-    one page of the pager, so a drag converts to pages by dividing by this. */
+/** Spend per category in the window, biggest first, in one currency. */
+function spendIn(data: Data, range: DateRange, cur: CurrencyCode | null, display: CurrencyCode) {
+  const byCat: Record<string, number> = {};
+  for (const t of txInRange(data, range, cur)) {
+    if (t.internal || t.amount >= 0) continue;
+    const v = cur ? -t.amount : conv(-t.amount, txCurrency(data, t), display, data.rates.gbpPerUnit);
+    byCat[t.cat] = (byCat[t.cat] ?? 0) + v;
+  }
+  return Object.entries(byCat)
+    .map(([id, value]) => ({ id, name: categoryName(data, id), value }))
+    .sort((a, b) => b.value - a.value);
+}
 
-/** How long a tapped jump's scroll animation can still be running. Longer than
-    the ~690ms a six-page tap takes to settle, so the guard never expires while
-    its own animation is in flight. */
-const TAP_FLIGHT_MS = 800;
+/** One bucket per calendar month the window touches, clipped to it — so This
+    year is twelve months of this year, not the last twelve months. */
+function monthsOver(data: Data, range: DateRange, cur: CurrencyCode | null, display: CurrencyCode) {
+  const start = parseYmd(range.start);
+  const end = parseYmd(range.end);
+  const out: { key: string; income: number; expense: number }[] = [];
+  for (let y = start.getFullYear(), m = start.getMonth(); ; ) {
+    const first = new Date(y, m, 1);
+    if (first > end) break;
+    const last = new Date(y, m + 1, 0);
+    const r = { start: ymd(first < start ? start : first), end: ymd(last > end ? end : last), label: MONTHS[m] };
+    const f = flowIn(data, r, cur, display);
+    out.push({ key: MONTHS[m], income: f.income, expense: f.expense });
+    m += 1;
+    if (m > 11) {
+      m = 0;
+      y += 1;
+    }
+  }
+  return out;
+}
 
-export function InsightsScreen() {
-  const t = useT();
-  const app = useApp();
+/** The same day one year earlier, keeping the month and day. */
+function yearBefore(iso: string): string {
+  const d = parseYmd(iso);
+  d.setFullYear(d.getFullYear() - 1);
+  return ymd(d);
+}
+
+/* ---------------- the pieces every page is made of ---------------- */
+
+/** The two letters a row leads with. The mockup's glyph is a monogram, not an
+    icon: two letters read faster than a picture when the picture is one of 166
+    currencies. */
+function Glyph({ label }: { label: string }) {
   const { palette: p } = useTheme();
-  const { data } = app;
-
-  const [period, setPeriod] = useState<PeriodName | 'Custom'>('This month');
-  const [customCount, setCustomCount] = useState('4');
-  const [customUnit, setCustomUnit] = useState<CustomUnit>('Week');
-  const [compare, setCompare] = useState<CompareMode>('Previous period');
-  const [pastDate, setPastDate] = useState('');
-  const [scope, setScope] = useState<Scope>('all');
-  const [insightCurrency, setInsightCurrency] = useState<CurrencyCode | null>(null);
-  const [trendStyle, setTrendStyle] = useState<TrendStyle>('Curve');
-
-  const [page, setPage] = useState(0);
-  // The slots a tap is animating between when one of them is a copy. Both ends
-  // have to be built while the animation runs, or the row slides into (or out of)
-  // an empty slot. `page` moves to the destination immediately — the chip and the
-  // strip must show where the row is going — so the window jumps to the far end
-  // of the ring and neither end is necessarily inside it any more.
-  const [jumpSlot, setJumpSlot] = useState<number | null>(null);
-  // The slot the row is leaving. It is still on screen for the whole flight, so
-  // dropping it paints a blank page that slides away — measured on the Balance →
-  // Summary wrap, where the window moved to slots 0..2 while the row sat on slot 6.
-  const [fromSlot, setFromSlot] = useState<number | null>(null);
-  const reduced = useReducedMotion();
-  const [width, setWidth] = useState(0);
-  const [height, setHeight] = useState(0);
-  const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The SLOT a tap is scrolling to, or null when the row is at rest. A slot, not
-  // a page: a tap may land on a copy at either end, so the resting position is
-  // the only thing that can tell `onScroll` the animation has arrived.
-  const navSlot = useRef<number | null>(null);
-  // When the guard was armed. A tap's animation always ends — but a finger on
-  // the row cancels it, so the row never reaches `navSlot` and the guard would
-  // stay armed for ever, freezing the chip (measured: chip stuck on Outlook
-  // while the pager walked on to slots 2, 3, 4). So the guard expires.
-  const navAt = useRef(0);
-
-  // A named window carries its own baseline; a custom one has none, so its
-  // baseline is the same number of days immediately before it.
-  const range: PeriodRange = useMemo(
-    () => {
-      const custom = customRange(Number(customCount), customUnit, data.today);
-      return period === 'Custom'
-        ? { ...custom, prev: previousSpan(custom) }
-        : periodRange(period, data.today);
-    },
-    [period, customCount, customUnit, data.today],
-  );
-  // What the "vs" line compares against, which the mode decides.
-  const baseline = useMemo(() => compareRange(range, compare, pastDate), [range, compare, pastDate]);
-  const pastDateValid = /^\d{4}-\d{2}-\d{2}$/.test(pastDate) && !Number.isNaN(parseYmd(pastDate).getTime());
-  const isCustom = period === 'Custom';
-  // Currencies the user keeps, not just the ones with transactions this period.
-  // A currency added in Settings has no transactions yet, so reading only the
-  // ledger data made a brand-new ledger invisible here — it never appeared and
-  // there was no way to look at it.
-  const present = useMemo(
-    () => [...new Set([...currenciesPresent(data), ...app.activeCurrencies])],
-    [data, app.activeCurrencies],
-  );
-  const cur = insightCurrency && present.includes(insightCurrency) ? insightCurrency : null;
-
-  const perCurrency = useMemo(
-    () => totalsByCurrency(data, range, scope).filter((c) => !cur || c.currency === cur),
-    [data, range, scope, cur],
-  );
-
-
-  /* The chart follows the window, not a fixed six months. It used to read the
-     period *name* and default to 6, so "This week", "This month" and "This year"
-     all drew the same six months — the chips looked dead. Monthly bars are the
-     only granularity the trend has, so a short window draws the months it
-     touches (two at least, because a line needs two points) and a long one is
-     capped at two years. */
-  const monthCount = Math.max(2, Math.min(24, monthsSpanned(range.start, range.end)));
-  // The trend needs a currency to draw. Prefer the user's own: the insight
-  // currency, then the busiest ledger, then the first they keep, then their
-  // primary — never a hardcoded GBP, which would label a USD install as GBP.
-  const trendCur = cur ?? perCurrency[0]?.currency ?? present[0] ?? app.primaryCurrency;
-  const trend = useMemo(
-    () => monthlyTrend(data, trendCur, monthCount, scope),
-    [data, trendCur, monthCount, scope],
-  );
-  /* The same number of months immediately before the window, so the Curve style
-     has something to be compared with. One `today` shifted back is the whole
-     difference, which keeps the comparison the same length as the window and
-     honest about what it is: the months before, not a projection. */
-  const trendCompare = useMemo(() => {
-    const before = new Date(data.today.getFullYear(), data.today.getMonth() - monthCount, 1);
-    return monthlyTrend(data, trendCur, monthCount, scope, before);
-  }, [data, trendCur, monthCount, scope]);
-
-  /* The same months a year earlier — the third line the mockup draws. One
-     `today` shifted back a year is the whole difference, so the two comparison
-     lines are the same length as the window they sit against. */
-  const trendLastYear = useMemo(() => {
-    const before = new Date(data.today.getFullYear() - 1, data.today.getMonth(), 1);
-    return monthlyTrend(data, trendCur, monthCount, scope, before);
-  }, [data, trendCur, monthCount, scope]);
-
-  /** Where a page's "All N" link points: the same window, currency and scope,
-      carried in the route because a pushed screen cannot read this tab's state. */
-  const listId = useCallback(
-    (kind: InsightListKind, currency: CurrencyCode | null) =>
-      `${kind}|${currency ?? ''}|${range.start}|${range.end}|${scope}`,
-    [range.start, range.end, scope],
-  );
-
-  const txList = useMemo(
-    () =>
-      txInRange(data, range, cur, scope)
-        .slice()
-        .sort((a, b) => b.date.localeCompare(a.date))
-        .slice(0, 40),
-    [data, range, cur, scope],
-  );
-
-  /* `data.today`, not the helper's default: the default is the seed's demo day,
-     so the "next 30 days" window sat two months in the past while the day counts
-     beside it read from the real today — every row said "in -27 days". */
-  const forecast = useMemo(() => plannedFor(data, cur, data.today), [data, cur]);
-  const later = useMemo(() => plannedLater(data, cur, data.today), [data, cur]);
-  // The forecast is reported one currency at a time. When the filter is "All
-  // currencies" a single combined total would add pounds to naira and then label
-  // the sum with one sign — a converted estimate presented as a balance, which is
-  // the one thing this app exists not to do. So each currency gets its own block,
-  // with its own balance and its own total, in its own currency.
-  const forecastCurrencies = useMemo(() => plannedCurrencies(data, forecast), [data, forecast]);
-
-  // The balances page lists every ledger the user keeps, in its own currency.
-  const balanceCurrencies = useMemo(() => (cur ? [cur] : present), [cur, present]);
-
-  // The pager is circular, so the row carries a copy of the far page at each end:
-  //
-  //   [Balance] Summary Assets Spending Cashflow Outlook Balance [Summary]
-  //      0         1       2      3        4        5       6        7
-  //
-  // A swipe off either end would otherwise have nowhere to go — the row is at its
-  // limit, the browser clamps the gesture and emits no scroll event at all, so
-  // there is nothing to react to. The copies give each end somewhere to land, and
-  // once the pager settles on a copy the real page is shown without animation, so
-  // the row is never left parked on one. The six real pages start at `FIRST`, so
-  // page `p` rests at slot `p + FIRST`.
-  const slots = [PAGES[PAGES.length - 1], ...PAGES, PAGES[0]] as const;
-  const FIRST = 1;
-  const LAST_SLOT = slots.length - 1;
-
-  // The page the pager is at, as a float, for a tap to measure the shorter way
-  // round the ring. The menubar needs nothing from the scroll: its active chip is
-  // `page`, React state, so the two can never disagree.
-  const fracRef = useRef(FIRST);
-
-  // A finger taking the row cancels the tap's animation: the row will stop
-  // wherever the finger leaves it, so it will never reach `navSlot` and the
-  // guard would stay armed. Measured before this: the chip froze on the tapped
-  // page and ignored every later swipe until the guard's own expiry. This is the
-  // event that says the row is no longer the tap's to move.
-  const cancelJump = () => {
-    if (navSlot.current === null) return;
-    navSlot.current = null;
-    navAt.current = 0;
-    setJumpSlot(null);
-    setFromSlot(null);
-  };
-
-  const goTo = (i: number, animate = true) => {
-    // `page` is set here so the target slot is built before the row slides into
-    // it, and `navSlot` tells `onScroll` to leave it alone: the scroll events
-    // that follow are this tap's own animation, and they round to the page being
-    // LEFT for the first half of the travel. Without the guard those events
-    // re-committed the old page and the built window flipped back and forth,
-    // which cost three page rebuilds per tap.
-    setPage(i);
-    // A tap takes the shorter way round the ring. Each page is reachable at its
-    // own slot and at its two copies, and scrolling to the page's own slot made
-    // a one-step-back tap travel five steps forward: from Summary to Balance is
-    // one step anticlockwise, but its own slot is five slots clockwise. Picking
-    // the nearest candidate turns that into a single step, landing on the copy.
-    const from = fracRef.current;
-    const direct = i + FIRST;
-    let best = direct;
-    for (const c of [direct, direct + PAGES.length, direct - PAGES.length]) {
-      if (c < 0 || c > LAST_SLOT) continue;
-      if (Math.abs(c - from) < Math.abs(best - from)) best = c;
-    }
-    fracRef.current = best;
-    navSlot.current = best;
-    if (best !== direct) setJumpSlot(best);
-    // The row is still visibly on this slot for the whole flight. `setPage` has
-    // already moved the build window to the destination's end of the ring, so
-    // without pinning it here the page under the finger unmounts and slides away
-    // blank — the "chunky" wrap.
-    setFromSlot(Math.round(from));
-    // Already resting on that slot: no scroll events follow, so nothing would
-    // ever clear the guard.
-    if (Math.round(from) === best) {
-      navSlot.current = null;
-      setFromSlot(null);
-      return;
-    }
-    navAt.current = Date.now();
-    pager.current?.scrollTo({ x: best * width, animated: animate && !reduced });
-  };
-
-  // The active page follows the swipe. `onScroll` rather than `onMomentumScrollEnd`
-  // because a browser has no momentum phase — the end event never fires on web, so
-  // the strip would keep pointing at the page the user left.
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (!width) return;
-    const f = e.nativeEvent.contentOffset.x / width;
-    fracRef.current = f;
-    const i = Math.round(f);
-    if (i === 0 || i === LAST_SLOT) {
-      // A swipe ran off one end onto its copy. The swap back to the real page
-      // waits for the scroll to *settle*: jumping while the browser's fling is
-      // still animating just gets overridden by the rest of the fling, which
-      // carried the row on to another page instead. Every scroll event re-arms
-      // the timer, so it fires only once the movement has stopped
-      // (react-native-web emits a final event at rest, ~100ms later).
-      const wrapTo = i === 0 ? PAGES.length - 1 : 0;
-      // The copy IS that page, so commit it now: the chip and the page body are
-      // already showing it, and waiting for the timer left the chip on the page
-      // just left for the length of the delay.
-      setPage(wrapTo);
-      // `page` has moved to the far end of the ring, so the build window is now
-      // round the real page and this copy falls outside it — but the copy is what
-      // the user is looking at. Without this the slot unmounted under the finger
-      // and the screen went to bare background until the row jumped to the real
-      // page on settle (measured 35 frames, ~580ms of black on Summary->Balance).
-      setJumpSlot(i);
-      // And the slot the finger came *from* is still half on screen. A swipe
-      // reaches here without `goTo`, so it never recorded a departing slot: the
-      // window swung to the real page and the neighbour being dragged away
-      // unmounted, leaving a blank half sliding out (measured 35 frames of blank
-      // on a real touch swipe, while the tap path was already fixed).
-      setFromSlot(i === LAST_SLOT ? i - 1 : i + 1);
-      if (settle.current) clearTimeout(settle.current);
-      settle.current = setTimeout(() => {
-        settle.current = null;
-        // Only the row jumps, and only once it has stopped: the copy and the
-        // real page are identical, so the jump cannot be seen. Doing it mid-fling
-        // got overridden by the rest of the fling.
-        pager.current?.scrollTo({ x: (wrapTo + FIRST) * width, animated: false });
-        navSlot.current = null;
-        fracRef.current = wrapTo + FIRST;
-        setJumpSlot(null);
-        setFromSlot(null);
-      }, SETTLE_MS);
-      return;
-    }
-    if (settle.current) {
-      clearTimeout(settle.current);
-      settle.current = null;
-    }
-    const p = i - FIRST;
-    if (navSlot.current !== null) {
-      // A tap is still animating. Its own `setPage` already picked the page, so
-      // the scroll must not overwrite it with the page it is passing through.
-      // Clear the guard once the row reaches the target slot — or once the tap's
-      // animation can no longer be running, because a finger landing on the row
-      // during the flight cancels it and the row never arrives. Without the
-      // expiry the guard stayed armed for ever and every later swipe was
-      // ignored: the chip froze while the pages kept moving.
-      if (i === navSlot.current) {
-        navSlot.current = null;
-        navAt.current = 0;
-        setFromSlot(null);
-      } else if (Date.now() - navAt.current > TAP_FLIGHT_MS) {
-        // The tap was interrupted, so its copy is no longer needed.
-        navSlot.current = null;
-        navAt.current = 0;
-        setJumpSlot(null);
-        setFromSlot(null);
-      } else {
-        return;
-      }
-    }
-    if (p !== page && p >= 0 && p < PAGES.length) setPage(p);
-  };
-
-  useEffect(() => () => {
-    if (settle.current) clearTimeout(settle.current);
-  }, []);
-
-  // The row opens on the first real page, not on the leading copy, and returns
-  // there after a rotation changes the page width. `contentOffset` would be the
-  // obvious way to start the row off-centre, but react-native-web drops it, so
-  // the position is set once the width is known. It is a layout effect, so the
-  // row is placed before the first paint rather than flashing the copy.
-  useLayoutEffect(() => {
-    if (!width) return;
-    pager.current?.scrollTo({ x: (page + FIRST) * width, animated: false });
-    // Only a width change needs re-placing; a page change is the scroll's own job.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width]);
-
-  const onLayout = (e: LayoutChangeEvent) => {
-    const { width: w, height: h } = e.nativeEvent.layout;
-    setWidth(w);
-    setHeight(h);
-  };
-
-  /** One page's body, by name. Shared by the six pages and by the trailing copy
-      of Summary that makes the wrap work, so the copy cannot drift from the
-      page it copies. */
-  // `goTo` takes a PAGE index (it adds FIRST itself), not a slot, so the foot
-  // names its neighbours in PAGES and wraps them there. Passing a slot index
-  // looked right on Summary (slot 1 + 1 = 2 = Spending) and skipped Assets.
-  const pageIndex = (n: PageName) => PAGES.indexOf(n);
-  const pageBody = (name: PageName) => (
-    <PageShell
-      prev={PAGES[(pageIndex(name) - 1 + PAGES.length) % PAGES.length]}
-      next={PAGES[(pageIndex(name) + 1) % PAGES.length]}
-      onPrev={() => goTo((pageIndex(name) - 1 + PAGES.length) % PAGES.length)}
-      onNext={() => goTo((pageIndex(name) + 1) % PAGES.length)}
-    >
-      {name === 'Summary' ? (
-        <SummaryPage
-          perCurrency={perCurrency}
-          rangeLabel={range.label}
-          displayCurrency={app.displayCurrency}
-          onAllCurrencies={() => goTo(PAGES.indexOf('Balance'))}
-        />
-      ) : null}
-      {name === 'Assets' ? (
-        <AssetsPage
-          displayCurrency={app.displayCurrency}
-          rangeLabel={range.label}
-          range={range}
-          listId={listId}
-        />
-      ) : null}
-      {name === 'Spending' ? <SpendingPage perCurrency={perCurrency} scope={scope} range={range} /> : null}
-      {name === 'Cashflow' ? (
-        <CashflowPage
-          trend={trend}
-          trendCur={trendCur}
-          trendStyle={trendStyle}
-          setTrendStyle={setTrendStyle}
-          trendCompare={trendCompare}
-          trendLastYear={trendLastYear}
-          txList={txList}
-          compare={compare}
-          setCompare={setCompare}
-          pastDate={pastDate}
-          setPastDate={setPastDate}
-          pastDateValid={pastDateValid}
-          today={ymd(data.today)}
-          baseline={baseline}
-          listId={listId}
-        />
-      ) : null}
-      {name === 'Outlook' ? (
-        <OutlookPage
-          forecast={forecast}
-          forecastCurrencies={forecastCurrencies}
-          later={later}
-          cur={cur}
-          listId={listId}
-        />
-      ) : null}
-      {name === 'Balance' ? <BalancePage currencies={balanceCurrencies} listId={listId} /> : null}
-    </PageShell>
-  );
-
-  // Both ends of an in-flight move, pinned until it settles. `fromSlot` is what
-  // the user is looking at; `jumpSlot` is the copy being travelled to.
-  const pinned = [fromSlot, jumpSlot].filter((v): v is number => v !== null);
-  // While the row is in flight the window follows the slot it is actually on,
-  // not the page it is heading to. `page` moves to the destination the instant a
-  // tap starts (the strip and chip must show where it is going), so anchoring on
-  // it mounted three heavy page bodies at the far end of the ring in one commit —
-  // measured 55-107ms of blocking, which froze the first frames of the slide and
-  // then made the motion lurch (0, 2, 10, 22px then 49, 81px). Anchored on the
-  // departing slot, everything the flight needs is already mounted: at rest the
-  // window is [from-1, from, from+1], and a wrap's destination copy is one of
-  // those neighbours, so the slide costs no mounts at all. The window moves to
-  // the destination when the row settles and jumps — where the two slots show the
-  // same page, so that mount cannot be seen.
-  const windowActive = fromSlot === null ? page : Math.max(0, fromSlot - FIRST);
-  const builtSet = new Set(builtSlots(slots.length, windowActive, FIRST, pinned));
-
   return (
-    <View style={[s.screen, { backgroundColor: p.bg }]}>
-      <View style={s.phead}>
-        <Text style={[s.pname, { color: p.text }]}>{t(PAGE_KEYS[PAGES[page]])}</Text>
-        <Text style={[s.pcount, { color: p.text3 }]}>
-          {`${page + 1} / ${PAGES.length}`}
-        </Text>
-      </View>
-
-      <Text style={[s.pageNote, { color: p.text2 }]} accessibilityLiveRegion="polite">
-        {PAGE_NOTES[PAGES[page]]}
-      </Text>
-
-      {/* The pips are the whole map: six bars, the one you are on filled, and a
-          tap lands on any of them. A strip of names is the same information with
-          six words to read and a scroll to fight. */}
-      <View style={s.pips}>
-        {PAGES.map((name, i) => (
-          <Pressable
-            key={name}
-            onPress={() => goTo(i)}
-            accessibilityRole="button"
-            accessibilityLabel={t(PAGE_KEYS[name])}
-            accessibilityState={{ selected: i === page }}
-            style={s.pipHit}
-          >
-            <View style={[s.pip, { backgroundColor: i === page ? p.accent : p.separator }]} />
-          </Pressable>
-        ))}
-      </View>
-
-      <View style={s.filters}>
-        <View style={s.filterRow}>
-          <View style={s.filterCell}>
-            <ListPicker
-              options={[
-                { value: '', label: t('in.allCurrencies'), lead: '🌐' },
-                ...present.map((c) => ({ value: c, label: c, lead: currencyInfo(c)?.flag ?? '¤' })),
-              ]}
-              value={cur ?? ''}
-              onChange={(v) => setInsightCurrency(v ? (v as CurrencyCode) : null)}
-              placeholder={t('in.allCurrencies')}
-              searchPlaceholder="Search currencies"
-              accessibilityLabel={t('a.insightCurrency')}
-            />
-          </View>
-          <View style={s.filterCell}>
-            <ListPicker
-              options={[
-                ...PERIODS.map((pn) => ({ value: pn, label: t(PERIOD_KEYS[pn]) })),
-                { value: 'Custom', label: t('p.custom') },
-              ]}
-              value={period}
-              onChange={(v) => setPeriod(v as PeriodName | 'Custom')}
-              placeholder={t('in.thisMonth')}
-              accessibilityLabel={t('a.period')}
-            />
-          </View>
-        </View>
-
-        {data.wallets.length > 1 ? (
-          <View style={s.filterRow}>
-            <View style={s.filterCell}>
-              <ListPicker
-                options={[
-                  { value: 'all', label: t('in.allWallets'), lead: '🌐' },
-                  ...data.wallets.map((w) => ({ value: `w:${w.id}`, label: w.name, lead: w.emoji })),
-                ]}
-                value={scope}
-                onChange={(v) => setScope(v as Scope)}
-                placeholder={t('in.allWallets')}
-                searchPlaceholder="Search wallets"
-                accessibilityLabel={t('a.whichWallet')}
-              />
-            </View>
-          </View>
-        ) : null}
-
-        {isCustom ? (
-          <View style={s.filterRow}>
-            <View style={s.customCount}>
-              <TextField
-                value={customCount}
-                onChangeText={(v) => setCustomCount(v.replace(/[^0-9]/g, '').slice(0, 3))}
-                keyboardType="number-pad"
-                placeholder="4"
-              />
-            </View>
-            <View style={s.filterCell}>
-              <ListPicker
-                options={CUSTOM_UNITS.map((u) => ({
-                  value: u,
-                  label: t(
-                    u === 'Day' ? 'in.customDays' : u === 'Week' ? 'in.customWeeks' : u === 'Month' ? 'in.customMonths' : 'in.customYears',
-                  ),
-                }))}
-                value={customUnit}
-                onChange={(v) => setCustomUnit(v as CustomUnit)}
-                placeholder={t('in.weeks')}
-                accessibilityLabel={t('a.customUnit')}
-              />
-            </View>
-          </View>
-        ) : null}
-        {isCustom ? (
-          <Text style={[s.filterNote, { color: p.text3 }]}>
-            {range.label} — {range.start} to {range.end}. Up to {CUSTOM_MAX} days, weeks, months or years.
-          </Text>
-        ) : null}
-      </View>
-
-      <View style={s.pagerWrap} onLayout={onLayout}>
-        {width > 0 && height > 0 ? (
-          <ScrollView
-            ref={pager}
-            horizontal
-            pagingEnabled
-            keyboardShouldPersistTaps="handled"
-            snapToInterval={width}
-            decelerationRate="fast"
-            showsHorizontalScrollIndicator={false}
-            onScroll={onScroll}
-            onScrollBeginDrag={cancelJump}
-            scrollEventThrottle={16}
-          >
-            {slots.map((name, i) => {
-              // Only the active page, its immediate neighbours, and any slot a
-              // move is currently using are built. A horizontal pager maps every
-              // page into the row, so without this the Outlook page's forecast
-              // list was constructed on the first paint while the user was still
-              // looking at Summary — paying a multi-second freeze before any
-              // swipe. The slot is still rendered at full width so the paging
-              // geometry is unchanged; only the body is held back.
-              //
-              // The pinned slots matter as much as the window. `page` moves to the
-              // destination the moment a tap starts, which swings the window to
-              // the far end of the ring; the row is still visibly on the slot it
-              // is leaving and heading for the copy, so both are pinned until it
-              // settles. Dropping them painted a blank page that slid away, which
-              // is the chunky Balance → Summary wrap.
-              const built = builtSet.has(i);
-              return (
-                <View key={`${name}-${i}`} style={{ width, height }}>
-                  {built ? pageBody(name) : null}
-                </View>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-      </View>
+    <View style={[s.glyph, { backgroundColor: p.surface3 }]}>
+      <Text style={[s.glyphText, { color: p.text2 }]}>{label.slice(0, 2).toUpperCase()}</Text>
     </View>
   );
 }
 
-/** One page: a vertical scroller that can be pulled to refresh, inside the
-    horizontal pager. The pull re-pulls rates and quotes, as it does on every
-    other scrollable screen. */
-/** The way to the rest of a list: three rows on the page, then one row that
-    opens where the whole list lives. A page that simply stopped at three would
-    hide records with no way through. */
-function LinkCard({ title, more, onPress }: { title: string; more?: number; onPress: () => void }) {
+function CardHead({ title, question, meta }: { title: string; question?: string; meta?: string }) {
   const { palette: p } = useTheme();
   return (
-    <Card>
-      <Row
-        last
-        title={title}
-        onPress={onPress}
-        right={
-          <Text style={[s.linkRight, { color: p.text3 }]}>
-            {more && more > 0 ? `${more} more ›` : '›'}
-          </Text>
-        }
-      />
-    </Card>
-  );
-}
-
-/** One named line in a chart's key: a swatch and its name, never a colour alone. */
-function LegendKey({ color, label }: { color: string; label: string }) {
-  const { palette: p } = useTheme();
-  return (
-    <View style={s.legendKey}>
-      <View style={[s.legendSwatch, { backgroundColor: color }]} />
-      <Text style={[s.legendLabel, { color: p.text2 }]}>{label}</Text>
+    <View style={s.cardHead}>
+      <View style={s.cardHeadText}>
+        <Text style={[s.cardTitle, { color: p.text }]}>{title}</Text>
+        {question ? <Text style={[s.cardQ, { color: p.text2 }]}>{question}</Text> : null}
+      </View>
+      {meta ? <Text style={[s.cardMeta, { color: p.text3 }]}>{meta}</Text> : null}
     </View>
   );
 }
 
-/** The sentence at the foot of a card, marked by the accent rule: one reading
-    the figures above cannot state on their own. */
-function InsightNote({ children }: { children: React.ReactNode }) {
+/** The card that is itself a link: the whole list lives behind it. */
+function LinkCard({ title, more, onPress }: { title: string; more?: string; onPress: () => void }) {
   const { palette: p } = useTheme();
   return (
-    <View style={[s.noteBlock, { borderLeftColor: p.accent }]}>
-      <Text style={[s.noteBlockText, { color: p.text2 }]}>{children}</Text>
-    </View>
-  );
-}
-
-/** The foot of every page: the page before and the page after, so moving
-    through the six is a tap rather than a swipe. Pinned under the scroller, so
-    it says what is next wherever the page happens to be scrolled to. */
-function PageFoot({ prev, next, onPrev, onNext }: {
-  prev: PageName;
-  next: PageName;
-  onPrev: () => void;
-  onNext: () => void;
-}) {
-  const { palette: p } = useTheme();
-  const cell = (name: PageName, hint: string, onPress: () => void, right: boolean) => (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${name}, ${hint}`}
-      style={[s.footCard, { backgroundColor: p.surface2, borderColor: p.border }, right && s.footCardRight]}
+      accessibilityLabel={title}
+      style={({ pressed }) => [
+        s.linkCard,
+        { backgroundColor: p.surface, borderColor: p.border, opacity: pressed ? 0.7 : 1 },
+      ]}
     >
-      {!right ? <Text style={[s.footChev, { color: p.text3 }]}>‹</Text> : null}
-      <View style={right ? s.footTextRight : s.footText}>
-        <Text style={[s.footName, { color: p.text }]} numberOfLines={1}>{name}</Text>
-        <Text style={[s.footHint, { color: p.text3 }]}>{hint}</Text>
-      </View>
-      {right ? <Text style={[s.footChev, { color: p.text3 }]}>›</Text> : null}
+      <Text style={[s.linkTitle, { color: p.text }]}>{title}</Text>
+      {more ? <Text style={[s.linkMore, { color: p.text3 }]}>{more}</Text> : null}
+      <Text style={[s.chev, { color: p.text3 }]}>›</Text>
     </Pressable>
   );
-  return (
-    <View style={s.foot}>
-      {cell(prev, 'previous page', onPrev, false)}
-      {cell(next, 'next page', onNext, true)}
-    </View>
-  );
 }
 
-function PageShell({ prev, next, onPrev, onNext, children }: {
-  prev: PageName;
-  next: PageName;
-  onPrev: () => void;
-  onNext: () => void;
-  children: React.ReactNode;
-}) {
-  const app = useApp();
-  return (
-    <View style={s.pageCol}>
-      <PullToRefresh onRefresh={app.refreshAll} style={s.page} contentContainerStyle={s.content}>
-        {children}
-      </PullToRefresh>
-      <PageFoot prev={prev} next={next} onPrev={onPrev} onNext={onNext} />
-    </View>
-  );
-}
-
-/** Summary — income, expense and net for the window, per currency, each against
-    the chosen baseline. The compare control lives here because this is the one
-    page that compares. */
-/** Summary — what the period left, as one figure and one bar, then the
-    currencies that moved. The bar is the split the figure hides: money in on the
-    left, money out on the right. */
-const SummaryPage = React.memo(function SummaryPage({
-  perCurrency,
-  rangeLabel,
-  displayCurrency,
-  onAllCurrencies,
-}: {
-  perCurrency: ReturnType<typeof totalsByCurrency>;
-  rangeLabel: string;
-  displayCurrency: CurrencyCode;
-  onAllCurrencies: () => void;
-}) {
-  const t = useT();
+/** One true sentence under the figures: the reading a table cannot give. */
+function Insight({ children }: { children: React.ReactNode }) {
   const { palette: p } = useTheme();
+  return (
+    <View style={[s.insight, { backgroundColor: p.surface2, borderColor: p.border }]}>
+      <View style={[s.insightRule, { backgroundColor: p.accent }]} />
+      <Text style={[s.insightText, { color: p.text2 }]}>{children}</Text>
+    </View>
+  );
+}
+
+function Chevron() {
+  const { palette: p } = useTheme();
+  return <Text style={[s.chev, { color: p.text3 }]}>›</Text>;
+}
+
+/* ---------------- Summary ---------------- */
+
+function SummaryPage({ range, cur, periodLabel }: { range: PeriodRange; cur: CurrencyCode | null; periodLabel: string }) {
+  const { data } = useApp();
   const nav = useNav();
-  if (perCurrency.length === 0) {
-    return (
-      <Card>
-        <Text style={[s.note, { color: p.text2 }]}>{t('in.noTx')}</Text>
-      </Card>
-    );
-  }
-  // One figure cannot be a sum of currencies, so the hero is the display
-  // currency's month. The rows beneath carry the rest, each in its own.
-  const hero = perCurrency.find((c) => c.currency === displayCurrency) ?? perCurrency[0];
-  const flow = hero.income + hero.expense;
-  const inPct = flow > 0 ? (hero.income / flow) * 100 : 0;
-  const shown = perCurrency.slice(0, 3);
+  const { palette: p } = useTheme();
+  const money = cur ?? data.displayCurrency;
+  const flow = useMemo(() => flowIn(data, range, cur, data.displayCurrency), [data, range, cur]);
+  const per = useMemo(() => totalsByCurrency(data, range), [data, range]);
+  // Under a currency filter the card must not list the others: the page is
+  // about one ledger, so its rows are that ledger's.
+  const rows = useMemo(
+    () =>
+      per
+        .filter((r) => !cur || r.currency === cur)
+        .slice()
+        .sort((a, b) => Math.abs(b.net) - Math.abs(a.net))
+        .slice(0, 3),
+    [per, cur],
+  );
+  const total = flow.income + flow.expense;
+  const inShare = total > 0 ? (flow.income / total) * 100 : 50;
+  const kept = flow.income > 0 ? Math.round((flow.net / flow.income) * 100) : 0;
   return (
     <>
       <Card>
-        <Text style={[s.heroLabel, { color: p.text3 }]}>{`Net ${rangeLabel.toLowerCase()}`}</Text>
-        <Figure text={figure(hero.net, hero.currency, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
+        <Text style={[s.heroLabel, { color: p.text3 }]}>{`Net ${periodLabel.toLowerCase()}`}</Text>
+        <Figure text={figure(flow.net, money, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
         <Text style={[s.heroSub, { color: p.text2 }]}>
-          {`In ${figure(hero.income, hero.currency, ROW_ROOM)} · out ${figure(hero.expense, hero.currency, ROW_ROOM)}`}
+          {`In ${fmt(flow.income, money)} · out ${fmt(flow.expense, money)}`}
         </Text>
-        <View style={s.splitBar}>
-          <View style={[s.splitSeg, { width: `${inPct}%`, backgroundColor: p.pos }]} />
-          <View style={[s.splitSeg, { width: `${100 - inPct}%`, backgroundColor: p.neg }]} />
+        <View style={[s.split, { backgroundColor: p.surface3 }]}>
+          {total > 0 ? (
+            <>
+              <View style={{ flex: Math.max(0.0001, inShare), backgroundColor: p.pos }} />
+              <View style={{ flex: Math.max(0.0001, 100 - inShare), backgroundColor: p.neg }} />
+            </>
+          ) : null}
         </View>
         <View style={s.splitLabels}>
           <View style={s.splitKey}>
-            <View style={[s.splitSwatch, { backgroundColor: p.pos }]} />
-            <Text style={[s.splitText, { color: p.text2 }]}>{`in ${figure(hero.income, hero.currency, ROW_ROOM)}`}</Text>
+            <View style={[s.swatch, { backgroundColor: p.pos }]} />
+            <Text style={[s.splitText, { color: p.text2 }]}>in </Text>
+            <Figure text={fmt(flow.income, money)} style={[s.splitValue, { color: p.text }]} />
           </View>
           <View style={s.splitKey}>
-            <View style={[s.splitSwatch, { backgroundColor: p.neg }]} />
-            <Text style={[s.splitText, { color: p.text2 }]}>{`out ${figure(hero.expense, hero.currency, ROW_ROOM)}`}</Text>
+            <View style={[s.swatch, { backgroundColor: p.neg }]} />
+            <Text style={[s.splitText, { color: p.text2 }]}>out </Text>
+            <Figure text={fmt(flow.expense, money)} style={[s.splitValue, { color: p.text }]} />
           </View>
         </View>
       </Card>
 
       <Card>
-        <View style={s.cardHead}>
-          <Text style={[s.cardTitle, { color: p.text }]}>By currency</Text>
-          <Text style={[s.cardMeta, { color: p.text3 }]}>{rangeLabel}</Text>
-        </View>
-        <Text style={[s.cardQ, { color: p.text2 }]}>Which currency moved, and by how much?</Text>
-        {shown.map((c, i) => (
+        <CardHead title="By currency" question="Which currency moved, and by how much?" meta={periodLabel} />
+        {rows.map((r, i) => (
           <Row
-            key={c.currency}
-            last={i === shown.length - 1}
-            onPress={() => nav.push({ name: 'currency', id: c.currency })}
-            avatar={<Avatar label={currencyInfo(c.currency)?.flag ?? c.currency.slice(0, 2)} />}
-            title={c.currency}
-            subtitle={`in ${figure(c.income, c.currency, 7)} · out ${figure(c.expense, c.currency, 7)}`}
+            key={r.currency}
+            avatar={<Glyph label={r.currency} />}
+            title={r.currency}
+            subtitle={`in ${figure(r.income, r.currency, ROW_ROOM)} · out ${figure(r.expense, r.currency, ROW_ROOM)}`}
             amount={
               <Figure
-                text={signFmt(c.net, c.currency)}
-                style={{ fontFamily: font.bold, fontSize: type.body, color: c.net < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }}
+                text={`${r.net > 0 ? '+' : ''}${fmt(r.net, r.currency)}`}
+                style={[s.amt, { color: moneyInk(r.net, p) }]}
               />
             }
-            right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+            right={<Chevron />}
+            last={i === rows.length - 1}
+            onPress={() =>
+              nav.push({ name: 'insightDetail', id: `currency|${r.currency}|${range.start}|${range.end}|${range.label}` })
+            }
+            accessibilityLabel={`${r.currency}, net ${fmt(r.net, r.currency)}`}
           />
         ))}
       </Card>
-
-      {perCurrency.length > shown.length ? (
+      {per.length > 3 ? (
         <LinkCard
-          title={`All ${perCurrency.length} currencies`}
-          more={perCurrency.length - shown.length}
-          onPress={onAllCurrencies}
+          title={`All ${per.length} currencies`}
+          more={`${per.length - 3} more`}
+          onPress={() => nav.push({ name: 'insightList', id: `currencies||${range.start}|${range.end}|all` })}
         />
       ) : null}
-
-      <InsightNote>
-        {hero.income > 0
-          ? `You kept ${Math.round((hero.net / hero.income) * 100)}% of what came in.`
-          : `Nothing came in to ${hero.currency} this period.`}
-      </InsightNote>
+      <Insight>
+        {flow.income > 0 ? (
+          <>
+            You kept <Text style={[s.insightBold, { color: p.text }]}>{`${kept}%`}</Text> of what came in.
+          </>
+        ) : (
+          'Nothing came in this window.'
+        )}
+      </Insight>
     </>
   );
-});
+}
 
-/** Assets — what the money is worth: the combined figure, then each wallet in
-    its own currency. The combined total is the display currency's converted
-    estimate; the wallet rows are exact. */
-const AssetsPage = React.memo(function AssetsPage({
-  displayCurrency,
-  rangeLabel,
-  range,
-  listId,
-}: {
-  displayCurrency: CurrencyCode;
-  rangeLabel: string;
-  range: PeriodRange;
-  listId: (kind: InsightListKind, currency: CurrencyCode | null) => string;
-}) {
-  const t = useT();
-  const { palette: p } = useTheme();
+/* ---------------- Assets ---------------- */
+
+function AssetsPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | null }) {
   const { data } = useApp();
   const nav = useNav();
-  // Converted before it is sorted: a naira wallet is not "bigger" than a
-  // sterling one, and ordering on the nominal figure put 1,850,000 NGN first.
-  const worth = (w: (typeof data.wallets)[number]) =>
-    conv(walletValue(data, w), w.currency, displayCurrency, data.rates.gbpPerUnit);
-  const wallets = data.wallets.slice().sort((a, b) => worth(b) - worth(a));
-  const total = netWorth(data);
-  const shown = wallets.slice(0, 3);
-  // The one reading the wallets cannot state: how much of the figure is not
-  // cash. An investment wallet's balance is its uninvested cash, so the
-  // difference between what the accounts hold and what they are worth is the
-  // portfolio.
-  const cash = data.accounts.reduce((n, a) => n + conv(a.balance, a.currency, displayCurrency, data.rates.gbpPerUnit), 0);
-  // The line the figure came along: cash rebuilt from the ledger, the portfolio
-  // marked at its trades. Two points is the least a chart can draw.
-  //
-  // "All time" starts in 2000, so the series is trimmed to the first thing the
-  // ledger actually records — a flat line at zero for two decades before the
-  // first entry says nothing — and sampled to 60 points, because one per month
-  // for 26 years is a 23,000-character path for a phone-width chart.
+  const { palette: p } = useTheme();
+  const money = cur ?? data.displayCurrency;
+  const only = useMemo(
+    () => (cur ? new Set(data.accounts.filter((a) => a.currency === cur).map((a) => a.id)) : undefined),
+    [data.accounts, cur],
+  );
   const series = useMemo(() => {
     const firstDay = data.transactions.reduce((m, tx) => (tx.date < m ? tx.date : m), range.end);
     const from = range.start < firstDay ? firstDay : range.start;
-    return samplePoints(netWorthSeries(data, from, range.end), 60);
-  }, [data, range.start, range.end]);
+    return samplePoints(netWorthSeries(data, from, range.end, only), 60);
+  }, [data, range.start, range.end, only]);
   const first = series[0]?.value ?? 0;
   const last = series[series.length - 1]?.value ?? 0;
-  const changePct = first > 0 ? ((last - first) / first) * 100 : 0;
-  const investedShare = total > 0 ? Math.round((Math.max(0, total - cash) / total) * 100) : 0;
+  const change = pctChange(last, first);
+  const wallets = useMemo(
+    () =>
+      data.wallets
+        .slice()
+        .sort(
+          (a, b) =>
+            conv(walletValue(data, b), b.currency, money, data.rates.gbpPerUnit) -
+            conv(walletValue(data, a), a.currency, money, data.rates.gbpPerUnit),
+        )
+        .slice(0, 3),
+    [data, money],
+  );
+  const total = netWorth(data);
+  const cash = data.accounts.reduce((n, a) => n + conv(a.balance, a.currency, money, data.rates.gbpPerUnit), 0);
+  const invested = total > 0 ? Math.round((Math.max(0, total - cash) / total) * 100) : 0;
+  const wide =
+    series.length > 2 &&
+    parseYmd(series[0].date).getTime() + 100 * 86_400_000 <
+      parseYmd(series[series.length - 1].date).getTime();
   return (
     <>
       <Card>
-        <View style={s.cardHead}>
-          <Text style={[s.cardTitle, { color: p.text }]}>{t('in.netWorth')}</Text>
-          <Text style={[s.cardMeta, { color: p.text3 }]}>{rangeLabel}</Text>
-        </View>
-        <Text style={[s.cardQ, { color: p.text2 }]}>Am I worth more than before?</Text>
-        <Text style={[s.note, { color: p.text3 }]}>
-          Every account, converted into {displayCurrency} — an estimate.
-        </Text>
-        <View style={s.trendHead}>
+        <CardHead title="Net worth trend" question="Am I worth more than before?" meta={range.label} />
+        <Text style={[s.cardSub, { color: p.text2 }]}>{`Every account, converted into ${money} — an estimate.`}</Text>
+        <View style={s.trendTop}>
           <View>
-            <Text style={[s.heroLabel, { color: p.text3 }]}>Today</Text>
-            <Figure text={figure(total, displayCurrency, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
+            <Text style={[s.today, { color: p.text3 }]}>Today</Text>
+            <Figure text={figure(last, money, HERO_ROOM)} style={[s.todayValue, { color: p.text }]} />
           </View>
           {series.length > 1 ? (
-            <View style={s.trendVs}>
-              <Text style={[s.trendVsLabel, { color: p.text2 }]}>vs past period</Text>
-              <Text style={[s.trendVsValue, { color: changePct < 0 ? p.neg : p.pos }]}>
-                {`${changePct < 0 ? '−' : '+'}${Math.abs(Math.round(changePct))}%`}
+            <View>
+              <Text style={[s.vs, { color: p.text2 }]}>vs past period</Text>
+              <Text style={[s.vsValue, { color: change < 0 ? p.neg : p.pos }]}>
+                {`${change < 0 ? '−' : '+'}${Math.abs(Math.round(change))}%`}
               </Text>
             </View>
           ) : null}
         </View>
         {series.length > 1 ? (
-          <View style={s.trendChart}>
-            <Sparkline points={series.map((pt) => pt.value)} height={150} color={p.accent} />
+          <View style={s.chart}>
+            <AreaChart
+              points={series.map((pt) => pt.value)}
+              labels={series.map((pt) => {
+                const d = parseYmd(pt.date);
+                return wide ? MONTHS[d.getMonth()] : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+              })}
+              height={130}
+              color={p.accent}
+            />
           </View>
         ) : null}
       </Card>
 
       <Card>
-        <View style={s.cardHead}>
-          <Text style={[s.cardTitle, { color: p.text }]}>By wallet</Text>
-          <Text style={[s.cardMeta, { color: p.text3 }]}>{`${wallets.length} ${wallets.length === 1 ? 'wallet' : 'wallets'}`}</Text>
-        </View>
-        <Text style={[s.cardQ, { color: p.text2 }]}>Where is the money held?</Text>
-        {wallets.length === 0 ? (
-          <Text style={[s.note, { color: p.text2 }]}>{t('in.noWallets')}</Text>
-        ) : (
-          shown.map((w, i) => (
-            <Row
-              key={w.id}
-              last={i === shown.length - 1}
-              avatar={<Text style={s.walletGlyph}>{w.emoji}</Text>}
-              title={w.name}
-              subtitle={`${w.currency}${w.investment ? ' · investments' : ''}`}
-              amount={
-                <Figure
-                  text={figure(walletValue(data, w), w.currency, ROW_ROOM)}
-                  style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }}
-                />
-              }
-            />
-          ))
-        )}
+        <CardHead title="By wallet" question="Where is the money held?" meta={`${data.wallets.length} wallets`} />
+        {wallets.map((w, i) => (
+          <Row
+            key={w.id}
+            avatar={<Glyph label={w.name} />}
+            title={w.name}
+            subtitle={w.investment ? `${w.currency} · investments` : w.currency}
+            amount={
+              <Figure text={figure(walletValue(data, w), w.currency, ROW_ROOM)} style={[s.amt, { color: p.text }]} />
+            }
+            right={<Chevron />}
+            last={i === wallets.length - 1}
+            onPress={() => nav.push({ name: 'insightDetail', id: `wallet|${w.id}|${range.start}|${range.end}|${range.label}` })}
+            accessibilityLabel={`${w.name}, ${fmt(walletValue(data, w), w.currency)}`}
+          />
+        ))}
       </Card>
-      {wallets.length > shown.length ? (
+      {data.wallets.length > 3 ? (
         <LinkCard
-          title={`All ${wallets.length} wallets`}
-          more={wallets.length - shown.length}
-          onPress={() => nav.push({ name: 'insightList', id: listId('wallets', null) })}
+          title={`All ${data.wallets.length} wallets`}
+          more={`${data.wallets.length - 3} more`}
+          onPress={() => nav.push({ name: 'insightList', id: `wallets||${range.start}|${range.end}|all` })}
         />
       ) : null}
-      {total > 0 ? (
-        <InsightNote>{`${investedShare}% of your worth is invested.`}</InsightNote>
-      ) : null}
+      <Insight>
+        <Text style={[s.insightBold, { color: p.text }]}>{`${invested}%`}</Text> of your worth is invested.
+      </Insight>
     </>
   );
-});
+}
 
-/** Spending — what the money went on, as one donut per currency. The donut is
-    the page's single moment; everything around it stays quiet. */
-const SpendingPage = React.memo(function SpendingPage({
-  perCurrency,
-  scope,
-  range,
-}: {
-  perCurrency: ReturnType<typeof totalsByCurrency>;
-  scope: Scope;
-  range: PeriodRange;
-}) {
-  const { palette: p } = useTheme();
+/* ---------------- Spending ---------------- */
+
+function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | null }) {
   const { data } = useApp();
-  const t = useT();
   const nav = useNav();
-  if (perCurrency.length === 0) {
-    return (
-      <Card>
-        <Text style={[s.note, { color: p.text2 }]}>{t('in.nothingSpent')}</Text>
-      </Card>
-    );
-  }
-  return (
-    <>
-      {perCurrency.map((c) => {
-        const spend: Record<string, number> = {};
-        txInRange(data, range, c.currency, scope)
-          .filter((t) => t.amount < 0)
-          .forEach((t) => {
-            spend[t.cat] = (spend[t.cat] ?? 0) + Math.abs(t.amount);
-          });
-        // A ledger an import has filled can hold hundreds of categories, and a
-        // donut cannot show them — nor a legend list them. The spend is ranked
-        // and only the largest few are drawn; everything past them is summed
-        // into one "Other" slice, so the ring still adds up to the whole while
-        // the number of rows stays fixed. The rest is a view fold, never a data
-        // one: every category is still counted in the total.
-        const rankedRows = Object.entries(spend).sort((a, b) => b[1] - a[1]);
-        const ranked: Part[] = rankedRows.map(([id, v]) => {
-          const cat = categoryById(data, id);
-          return { name: categoryName(data, id), value: v, color: cat.color };
-        });
-        const rest = ranked.slice(TOP_CATEGORIES);
-        const parts: Part[] =
-          rest.length > 0
-            ? [
-                ...ranked.slice(0, TOP_CATEGORIES),
-                { name: `Other (${rest.length})`, value: rest.reduce((sum, x) => sum + x.value, 0), color: p.text3 },
-              ]
-            : ranked;
-        const totalSpend = parts.reduce((sum, x) => sum + x.value, 0);
-        if (parts.length === 0) {
-          return (
-            <Card key={c.currency}>
-              <Text style={[s.note, { color: p.text2 }]}>Nothing spent in {c.currency} this period.</Text>
-            </Card>
-          );
-        }
-        // The rows are the way in: a slice you can see but not open is a dead
-        // end, so the legend and the "All categories" row both push the list of
-        // every category in the window and the payments behind it.
-        const openAll = () => nav.push({
-          name: 'spendDetail',
-          id: `${c.currency}|${range.start}|${range.end}`,
-        });
-        const top = ranked[0];
-        const topShare = top && totalSpend > 0 ? Math.round((top.value / totalSpend) * 100) : 0;
-        // The sentence under the card is a comparison, not a restatement: the
-        // same category last period, so "up" is a fact the ledger holds. A
-        // custom window has no named predecessor, so it simply says nothing.
-        const topId = rankedRows[0]?.[0];
-        const prevTop = range.prev && topId
-          ? txInRange(data, range.prev, c.currency, scope)
-              .filter((x) => x.amount < 0 && x.cat === topId)
-              .reduce((n, x) => n + Math.abs(x.amount), 0)
-          : undefined;
-        const delta = top && prevTop !== undefined && prevTop > 0 ? top.value - prevTop : undefined;
-        const categories = `All ${ranked.length} ${ranked.length === 1 ? 'category' : 'categories'}`;
-        return (
-          <React.Fragment key={c.currency}>
-            <Card>
-              <View style={s.cardHead}>
-                <Text style={[s.cardTitle, { color: p.text }]}>{t('in.byCategory')}</Text>
-                <Text style={[s.cardMeta, { color: p.text3 }]}>{c.currency}</Text>
-              </View>
-              <Text style={[s.cardQ, { color: p.text2 }]}>What took the most?</Text>
-              <View style={s.donutWrap}>
-                <Donut parts={parts} centerValue={figure(totalSpend, c.currency, HERO_ROOM)} centerLabel="spent" />
-              </View>
-              <Legend
-                parts={parts}
-                stacked
-                onPress={() => openAll()}
-                formatValue={(x) => figure(x.value, c.currency, ROW_ROOM)}
-                chevron
-              />
-            </Card>
-            {delta !== undefined && top ? (
-              <Text style={[s.below, { color: p.text2 }]}>
-                {`${top.name} is ${figure(Math.abs(delta), c.currency, ROW_ROOM)} ${
-                  delta >= 0 ? 'more' : 'less'
-                } than ${range.prev?.label ?? 'the period before'}.`}
-              </Text>
-            ) : null}
-            <Card>
-              <Row
-                last
-                title={categories}
-                onPress={openAll}
-                right={
-                  <Text style={[s.linkRight, { color: p.text3 }]}>
-                    {ranked.length > TOP_CATEGORIES ? `${ranked.length - TOP_CATEGORIES} more ›` : '›'}
-                  </Text>
-                }
-              />
-            </Card>
-            {top ? (
-              <View style={[s.noteBlock, { borderLeftColor: p.accent }]}>
-                <Text style={[s.noteBlockText, { color: p.text2 }]}>
-                  {`${top.name} alone is ${topShare}% of the month.`}
-                </Text>
-              </View>
-            ) : null}
-          </React.Fragment>
-        );
-      })}
-    </>
+  const { palette: p } = useTheme();
+  const money = cur ?? data.displayCurrency;
+  const rows = useMemo(() => spendIn(data, range, cur, data.displayCurrency), [data, range, cur]);
+  const total = rows.reduce((n, r) => n + r.value, 0);
+  const prev = useMemo(
+    () => spendIn(data, compareRange(range, 'Previous period'), cur, data.displayCurrency),
+    [data, range, cur],
   );
-});
-
-/** Cashflow — money in and out over time, then the transactions behind it. The
-    chart answers "what is the shape", the list answers "what made it". */
-/** Cashflow — what came in, what went out, and how the period compares. The
-    comparison mode lives here because this is the page it changes: Summary states
-    the month, Cashflow measures it against another. */
-const CashflowPage = React.memo(function CashflowPage({
-  trend,
-  trendCompare,
-  trendLastYear,
-  trendCur,
-  trendStyle,
-  setTrendStyle,
-  txList,
-  compare,
-  setCompare,
-  pastDate,
-  setPastDate,
-  pastDateValid,
-  today,
-  baseline,
-  listId,
-}: {
-  trend: ReturnType<typeof monthlyTrend>;
-  trendCompare: ReturnType<typeof monthlyTrend>;
-  trendLastYear: ReturnType<typeof monthlyTrend>;
-  trendCur: CurrencyCode;
-  trendStyle: TrendStyle;
-  setTrendStyle: (v: TrendStyle) => void;
-  txList: ReturnType<typeof txInRange>;
-  compare: CompareMode;
-  setCompare: (c: CompareMode) => void;
-  pastDate: string;
-  setPastDate: (v: string) => void;
-  pastDateValid: boolean;
-  today: string;
-  baseline: ReturnType<typeof compareRange>;
-  listId: (kind: InsightListKind, currency: CurrencyCode | null) => string;
-}) {
-  const t = useT();
-  const { palette: p } = useTheme();
-  const nav = useNav();
-  const { data } = useApp();
-  const net = trend.reduce((n, m) => n + m.income - m.expense, 0);
+  const top = rows[0];
+  const topPrev = prev.find((r) => r.id === top?.id)?.value ?? 0;
+  const topShare = total > 0 && top ? Math.round((top.value / total) * 100) : 0;
+  const parts: Part[] = rows.slice(0, 8).map((r, i) => ({
+    name: r.name,
+    value: r.value,
+    color: CHART_COLORS[i % CHART_COLORS.length],
+  }));
+  const listId = `categories|${cur ?? ''}|${range.start}|${range.end}|all`;
   return (
     <>
       <Card>
-        <View style={s.cardHead}>
-          <Text style={[s.cardTitle, { color: p.text }]}>Period to period comparison</Text>
-          <Text style={[s.cardMeta, { color: p.text3 }]}>{trendCur}</Text>
-        </View>
-        <Text style={[s.cardQ, { color: p.text2 }]}>
-          How am I doing against the period before?
-        </Text>
-        <Text style={[s.heroLabel, { color: p.text3, marginTop: 8 }]}>Today</Text>
-        <Figure
-          text={signFmt(net, trendCur)}
-          style={[s.todayValue, { color: net < 0 ? p.neg : p.pos }]}
-        />
-        <View style={s.fieldGap}>
-          <ListPicker
-            options={TREND_STYLES.map((ts) => ({ value: ts, label: ts }))}
-            value={trendStyle}
-            onChange={(v) => setTrendStyle(v as TrendStyle)}
-            placeholder={t('in.curve')}
-            accessibilityLabel={t('a.trendStyle')}
-          />
-        </View>
-        <TrendChart data={trend} compare={trendCompare} lastYear={trendLastYear} style={trendStyle} currency={trendCur} />
-        {trendStyle === 'Curve' ? (
-          <View style={s.legend3}>
-            <LegendKey color={net >= 0 ? p.pos : p.neg} label="Current period" />
-            <LegendKey color={p.text3} label="Previous period" />
-            <LegendKey color={p.accent} label="Same period last year" />
+        <CardHead title="By category" question="What took the most?" meta={money} />
+        {total > 0 ? (
+          <View style={s.donut}>
+            <Donut parts={parts} centerValue={figure(total, money, HERO_ROOM)} centerLabel="spent" size={150} />
           </View>
-        ) : null}
-        <Text style={[s.note, { color: p.text3, marginTop: 8 }]}>
-          {`${trendCur} only — currencies are not mixed.`}
-        </Text>
-      </Card>
-
-      <Card>
-        <Text style={[s.cardTitle, { color: p.text }]}>{t('in.compareWith')}</Text>
-        <View style={s.fieldGap}>
-          <ListPicker
-            options={COMPARE_MODES.map((cm) => ({ value: cm, label: t(COMPARE_KEYS[cm]) }))}
-            value={compare}
-            onChange={(v) => setCompare(v as CompareMode)}
-            placeholder={t('in.previousPeriod')}
-            accessibilityLabel={t('a.compareWith')}
-          />
-        </View>
-        {compare === 'Past date' ? (
-          <Field label={t('in.compareEnding')}>
-            <DateField
-              value={pastDate}
-              onChange={setPastDate}
-              placeholder={t('in.pastDate')}
-              accessibilityLabel={t('c.pastDate')}
-              maxDate={today}
-            />
-            <Text style={[s.note, { color: p.text2, marginTop: 8 }]}>
-              {pastDateValid
-                ? `The same length of window, ending ${pastDate} — ${baseline.start} to ${baseline.end}.`
-                : 'Enter a past date to compare against. Until then, the previous period is shown.'}
+        ) : (
+          <Text style={[s.empty, { color: p.text2 }]}>Nothing was spent in this window.</Text>
+        )}
+        {rows.slice(0, 3).map((r, i) => (
+          <Pressable
+            key={r.id}
+            onPress={() => nav.push({ name: 'insightList', id: listId })}
+            accessibilityRole="button"
+            accessibilityLabel={`${r.name}, ${fmt(r.value, money)}`}
+            style={[s.legendRow, i === 0 ? null : { borderTopColor: p.separator, borderTopWidth: 1 }]}
+          >
+            <View style={[s.swatch, { backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }]} />
+            <Text style={[s.legendName, { color: p.text }]} numberOfLines={1}>
+              {r.name}
             </Text>
-          </Field>
-        ) : null}
+            <Figure text={fmt(r.value, money)} style={[s.legendValue, { color: p.text }]} />
+            <Text style={[s.legendPct, { color: p.text3 }]}>
+              {`${total > 0 ? Math.round((r.value / total) * 100) : 0}%`}
+            </Text>
+            <Chevron />
+          </Pressable>
+        ))}
       </Card>
-
-      <SectionHead title={t('in.transactions')} />
-      <Card>
-        {txList.length === 0 ? (
-          <Text style={[s.note, { color: p.text2 }]}>{t('in.nothingPeriod')}</Text>
-        ) : (
-          <>
-          {txList.slice(0, 3).map((tx, i, shown) => {
-              const a = data.accounts.find((x) => x.id === tx.accountId);
-              const c = categoryById(data, tx.cat);
-              return (
-                <Row
-                  key={tx.id}
-                  last={i === shown.length - 1}
-                  onPress={() => nav.push({ name: 'editTransaction', id: tx.id })}
-                  avatar={<Avatar label={c.emoji} />}
-                  title={tx.payee}
-                  subtitle={`${categoryName(data, tx.cat)} · ${a?.name ?? ''} · ${prettyDay(tx.date)}`}
-                  amount={
-                    <Figure
-                      text={figure(tx.amount, txCurrency(data, tx), ROW_ROOM)}
-                      style={{ fontFamily: font.bold, fontSize: type.body, color: moneyInk(tx.amount, p), fontVariant: ['tabular-nums'] }}
-                    />
-                  }
-                  amountSub={<Text style={{ fontSize: type.tiny, color: p.text2 }}>{a?.currency}</Text>}
-                />
-              );
-            })}
-          </>
-        )}
-      </Card>
-      {txList.length > 3 ? (
-        <LinkCard
-          title={`All ${txList.length} transactions`}
-          more={txList.length - 3}
-          onPress={() => nav.push({ name: 'insightList', id: listId('transactions', trendCur) })}
-        />
-      ) : null}
-    </>
-  );
-});
-
-/** Outlook — what is coming: the planned payments inside the forecast window,
-    each currency with its own total and its own projected balance. */
-const OutlookPage = React.memo(function OutlookPage({
-  forecast,
-  forecastCurrencies,
-  later,
-  cur,
-  listId,
-}: {
-  forecast: ReturnType<typeof plannedFor>;
-  forecastCurrencies: ReturnType<typeof plannedCurrencies>;
-  later: ReturnType<typeof plannedLater>;
-  cur: CurrencyCode | null;
-  listId: (kind: InsightListKind, currency: CurrencyCode | null) => string;
-}) {
-  const t = useT();
-  const { palette: p } = useTheme();
-  const { data } = useApp();
-  const nav = useNav();
-  if (forecast.length === 0) {
-    return (
-      <Card>
-        <Empty
-          title="Nothing due"
-          hint={`No planned payments in ${cur ?? 'any currency'} in the next ${FORECAST_DAYS} days.`}
-        />
-      </Card>
-    );
-  }
-  return (
-    <>
-      {forecastCurrencies.map((fc, gi) => {
-        const rows = forecast.filter((pl) => pl.currency === fc);
-        // The card states the split, not only the net: a positive "upcoming" over
-        // a list of bills read as money coming in, when it is the salary landing
-        // and the rent leaving on the same day.
-        const out = plannedTotal(data, rows.filter((pl) => pl.amount < 0), true);
-        const inn = plannedTotal(data, rows.filter((pl) => pl.amount > 0), true);
-        const net = out + inn;
-        const nOut = rows.filter((pl) => pl.amount < 0).length;
-        const nIn = rows.filter((pl) => pl.amount > 0).length;
-        const projected = balanceOf(data, fc) + net;
-        return (
-          <React.Fragment key={fc}>
-            {gi > 0 ? <Divider /> : null}
-            <Card>
-              <View style={s.cardHead}>
-                <Text style={[s.cardTitle, { color: p.text }]}>Next {FORECAST_DAYS} days</Text>
-                <Text style={[s.cardMeta, { color: p.text3 }]}>{fc}</Text>
-              </View>
-              <Text style={[s.cardQ, { color: p.text2 }]}>What is coming out, and what will be left?</Text>
-              {nOut > 0 ? (
-                <Row
-                  title="Out"
-                  subtitle={`${nOut} ${nOut === 1 ? 'payment' : 'payments'}`}
-                  amount={
-                    <Figure text={signFmt(out, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.neg, fontVariant: ['tabular-nums'] }} />
-                  }
-                />
-              ) : null}
-              {nIn > 0 ? (
-                <Row
-                  title="In"
-                  subtitle={`${nIn} ${nIn === 1 ? 'payment' : 'payments'}`}
-                  amount={
-                    <Figure text={signFmt(inn, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.pos, fontVariant: ['tabular-nums'] }} />
-                  }
-                />
-              ) : null}
-              <Row
-                title="Net"
-                subtitle={`${rows.length} planned ${rows.length === 1 ? 'payment' : 'payments'}`}
-                amount={
-                  <Figure text={signFmt(net, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: net < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
-                }
-              />
-              <Row
-                last
-                title={t('in.projected')}
-                subtitle="after planned payments"
-                amount={
-                  <Figure text={signFmt(projected, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: projected < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
-                }
-              />
-            </Card>
-
-            <SectionHead title={t('in.whatIsDue')} />
-            <Card>
-              {rows.slice(0, 3).map((pl, i, shown) => {
-                  // The plan's stored `next` is the oldest occurrence still owed,
-                  // which can be months back; the row is about the occurrence this
-                  // window is for. Printing the stored date read "104 days ago"
-                  // over a payment due in 18.
-                  const due = plannedNextDue(pl, ymd(data.today));
-                  const d = daysUntil(due, data.today);
-                  // Occurrences that went by with no record. The window is still
-                  // right — this is the next one it can show — but a plan three
-                  // months behind must not read as a single payment due.
-                  const late = plannedOpen(pl, ymd(data.today)).length;
-                  const amount = plannedAmount(data, pl, true);
-                  return (
-                    <Row
-                      key={pl.id}
-                      last={i === shown.length - 1}
-                      avatar={<Avatar label={pl.payee.slice(0, 2)} />}
-                      title={pl.payee}
-                      subtitle={
-                        late > 0
-                          ? `${late} overdue · ${pl.freq} · ${prettyDay(due)}`
-                          : `${categoryName(data, pl.cat)} · ${pl.freq} · ${prettyDay(due)}`
-                      }
-                      amount={
-                        <Figure text={signFmt(amount, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: amount < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
-                      }
-                      amountSub={
-                        <Text style={{ fontSize: type.tiny, color: p.text2, marginTop: 2 }}>
-                          {d === 0
-                            ? 'today'
-                            : d === 1
-                              ? 'tomorrow'
-                              : d < 0
-                                ? d === -1
-                                  ? 'yesterday'
-                                  : `${-d} days ago`
-                                : `in ${d} days`}
-                        </Text>
-                      }
-                    />
-                  );
-                })}
-            </Card>
-            {rows.length > 3 ? (
-              <LinkCard
-                title={`All ${rows.length} due`}
-                more={rows.length - 3}
-                onPress={() => nav.push({ name: 'insightList', id: listId('due', fc) })}
-              />
-            ) : null}
-            {(() => {
-              const soon = rows.filter((pl) => {
-                const d = daysUntil(plannedNextDue(pl, ymd(data.today)), data.today);
-                return d >= 0 && d <= 7 && pl.amount < 0;
-              });
-              if (soon.length === 0) return null;
-              const soonOut = plannedTotal(data, soon, true);
-              return (
-                <Text style={[s.note, { color: p.text2 }]}>
-                  {`Next 7 days: ${signFmt(soonOut, fc)} out.`}
-                </Text>
-              );
-            })()}
-          </React.Fragment>
-        );
-      })}
-      {later.length > 0 ? (
+      {top ? (
         <Text style={[s.note, { color: p.text2 }]}>
-          {`${later.length} more planned ${later.length === 1 ? 'payment' : 'payments'} after ${prettyDay(later[0].next)}, not counted here.`}
+          {topPrev > 0
+            ? `${top.name} is ${fmt(Math.abs(top.value - topPrev), money)} ${top.value >= topPrev ? 'more' : 'less'} than the period before.`
+            : `${top.name} is the biggest single cost in this window.`}
         </Text>
       ) : null}
-    </>
-  );
-});
-
-/** Balance — each ledger the user keeps, in its own currency: the cash, the
-    investments, and the two together. Nothing is summed across currencies. */
-const BalancePage = React.memo(function BalancePage({
-  currencies,
-  listId,
-}: {
-  currencies: CurrencyCode[];
-  listId: (kind: InsightListKind, currency: CurrencyCode | null) => string;
-}) {
-  const t = useT();
-  const { palette: p } = useTheme();
-  const { data } = useApp();
-  const nav = useNav();
-  if (currencies.length === 0) {
-    return (
-      <Card>
-        <Text style={[s.note, { color: p.text2 }]}>{t('in.noLedgers')}</Text>
-      </Card>
-    );
-  }
-  // The share of the whole that each ledger is — the reading one currency's
-  // card cannot give on its own. Converted, so the sentence is about the same
-  // total the Assets page leads with.
-  const values = currencies.map((c) => ({ c, v: conv(currencyTotals(data, c, data.today).value, c, data.displayCurrency, data.rates.gbpPerUnit) }));
-  const total = values.reduce((n, x) => n + x.v, 0);
-  const biggest = values.slice().sort((a, b) => b.v - a.v)[0];
-  const biggestShare = total > 0 && biggest ? Math.round((biggest.v / total) * 100) : 0;
-  return (
-    <>
-      <View style={s.countHead}>
-        <Text style={[s.cardTitle, { color: p.text }]}>Currencies</Text>
-        <Text style={[s.countValue, { color: p.text3 }]}>{currencies.length}</Text>
-      </View>
-      <Text style={[s.cardQ, { color: p.text2 }]}>What have I got, in each currency?</Text>
-      <Card>
-        {currencies.slice(0, 3).map((c, i, shown) => {
-            const tot = currencyTotals(data, c, data.today);
-            return (
-              <Row
-                key={c}
-                last={i === shown.length - 1}
-                onPress={() => nav.push({ name: 'currency', id: c })}
-                avatar={<Avatar label={currencyInfo(c)?.flag ?? c.slice(0, 2)} />}
-                title={c}
-                subtitle={`${tot.accounts} ${tot.accounts === 1 ? 'account' : 'accounts'}`}
-                amount={
-                  <Figure
-                    text={figure(tot.value, c, ROW_ROOM)}
-                    style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }}
-                  />
-                }
-                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-              />
-            );
-          })}
-      </Card>
-      {currencies.length > 3 ? (
+      {rows.length > 3 ? (
         <LinkCard
-          title={`All ${currencies.length} currencies`}
-          more={currencies.length - 3}
-          onPress={() => nav.push({ name: 'insightList', id: listId('currencies', null) })}
+          title={`All ${rows.length} categories`}
+          more={`${rows.length - 3} more`}
+          onPress={() => nav.push({ name: 'insightList', id: listId })}
         />
       ) : null}
-      {total > 0 && biggest && currencies.length > 1 ? (
-        <InsightNote>
-          {`${biggest.c} is ${biggestShare}% of the total, converted.`}
-        </InsightNote>
-      ) : null}
+      <Insight>
+        {top ? (
+          <>
+            <Text style={[s.insightBold, { color: p.text }]}>{`${top.name} alone is ${topShare}%`}</Text> of the
+            window.
+          </>
+        ) : (
+          'Nothing was spent in this window.'
+        )}
+      </Insight>
     </>
   );
-});
+}
 
-/** Income, expense and net, each with the change against the previous period.
-    A percentage against a zero baseline is meaningless, so it is not shown. */
+/* ---------------- Cashflow ---------------- */
+
+/* The comparison is a colour of its own, not a faint copy of the line it is
+   compared with — the owner's rule for the period-before series. */
+const COMPARE_COLOR = '#7A5AF8';
+
+type Measure = 'Cash flow' | 'Expenses' | 'Income';
+const MEASURES: Measure[] = ['Cash flow', 'Expenses', 'Income'];
+
+function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: CurrencyCode | null; periodLabel: string }) {
+  const { data } = useApp();
+  const nav = useNav();
+  const { palette: p } = useTheme();
+  const money = cur ?? data.displayCurrency;
+  const [measure, setMeasure] = useState<Measure>('Cash flow');
+
+  const now = useMemo(() => monthsOver(data, range, cur, data.displayCurrency), [data, range, cur]);
+  const before = useMemo(() => {
+    const prev = range.prev ?? { start: yearBefore(range.start), end: yearBefore(range.end) };
+    return monthsOver(data, prev, cur, data.displayCurrency);
+  }, [data, range, cur]);
+  const lastYear = useMemo(
+    () =>
+      monthsOver(
+        data,
+        { start: yearBefore(range.start), end: yearBefore(range.end), label: range.label },
+        cur,
+        data.displayCurrency,
+      ),
+    [data, range, cur],
+  );
+  const pick = (m: { income: number; expense: number }[]) =>
+    m.map((pt) => (measure === 'Income' ? pt.income : measure === 'Expenses' ? pt.expense : pt.income - pt.expense));
+  // The three lines share x positions, so a comparison is read into the current
+  // window's own month count.
+  const fit = (vals: number[]) =>
+    vals.length === now.length
+      ? vals
+      : now.map(
+          (_, i) =>
+            vals[
+              Math.min(vals.length - 1, Math.round((i / Math.max(1, now.length - 1)) * (vals.length - 1)))
+            ] ?? 0,
+        );
+  const flow = useMemo(() => flowIn(data, range, cur, data.displayCurrency), [data, range, cur]);
+  const headline = measure === 'Income' ? flow.income : measure === 'Expenses' ? -flow.expense : flow.net;
+  const listId = `transactions|${cur ?? ''}|${range.start}|${range.end}|all`;
+  const worst = now.reduce<{ key: string; v: number } | null>((worstM, pt) => {
+    const v = pt.income - pt.expense;
+    return v < 0 && (!worstM || v < worstM.v) ? { key: pt.key, v } : worstM;
+  }, null);
+  return (
+    <>
+      <Card>
+        <CardHead
+          title="Period to period comparison"
+          question="How am I doing versus the period before, and the same period last year?"
+          meta={money}
+        />
+        <Text style={[s.today, { color: p.text3 }]}>
+          {measure === 'Cash flow'
+            ? `Net ${periodLabel.toLowerCase()}`
+            : measure === 'Expenses'
+              ? `Out ${periodLabel.toLowerCase()}`
+              : `In ${periodLabel.toLowerCase()}`}
+        </Text>
+        <Figure text={signFmt(headline, money)} style={[s.todayValue, { color: moneyInk(headline, p) }]} />
+        <View style={[s.seg, { borderColor: p.border }]}>
+          {MEASURES.map((m) => (
+            <Pressable
+              key={m}
+              onPress={() => setMeasure(m)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: measure === m }}
+              accessibilityLabel={m}
+              style={[s.segCell, measure === m ? { backgroundColor: p.accent } : null]}
+            >
+              <Text style={[s.segText, { color: measure === m ? p.accentInk : p.text2 }]}>{m}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={s.chart}>
+          <CompareChart
+            labels={now.map((pt) => pt.key)}
+            series={[
+              { label: 'Current period', color: p.accent, values: pick(now) },
+              { label: 'Previous period', color: COMPARE_COLOR, values: fit(pick(before)) },
+              { label: 'Same period last year', color: p.text2, dash: true, values: fit(pick(lastYear)) },
+            ]}
+            height={150}
+          />
+        </View>
+        <View style={s.legend3}>
+          {(
+            [
+              ['Current period', p.accent, false],
+              ['Previous period', COMPARE_COLOR, false],
+              ['Same period last year', p.text2, true],
+            ] as const
+          ).map(([label, color, dash]) => (
+            <View key={label} style={s.legend3Item}>
+              {dash ? (
+                <View style={s.legend3Dash}>
+                  <View style={[s.legend3Seg, { backgroundColor: color }]} />
+                  <View style={[s.legend3Seg, { backgroundColor: color }]} />
+                </View>
+              ) : (
+                <View style={[s.legend3Dot, { backgroundColor: color }]} />
+              )}
+              <Text style={[s.legend3Text, { color: p.text2 }]}>{label}</Text>
+            </View>
+          ))}
+        </View>
+      </Card>
+      {flow.count > 0 ? (
+        <LinkCard
+          title={`All ${flow.count} transactions`}
+          more="this window"
+          onPress={() => nav.push({ name: 'insightList', id: listId })}
+        />
+      ) : null}
+      <Insight>
+        {worst ? (
+          <Text style={[s.insightBold, { color: p.text }]}>
+            {`${worst.key} is the one month that went negative — ${fmt(worst.v, money)}.`}
+          </Text>
+        ) : (
+          'Every month in this window kept money.'
+        )}
+      </Insight>
+    </>
+  );
+}
+
+/* ---------------- Outlook ---------------- */
+
+function OutlookPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | null }) {
+  const { data } = useApp();
+  const nav = useNav();
+  const { palette: p } = useTheme();
+  const money = cur ?? data.displayCurrency;
+  const single = cur !== null;
+  const planned = useMemo(() => plannedFor(data, cur, data.today), [data, cur]);
+  const later = useMemo(() => plannedLater(data, cur, data.today), [data, cur]);
+  // A payment whose date has passed is still owed, but it is not "coming": it
+  // goes in the sentence below the list, not in a window titled the next 30 days.
+  const due = planned.filter((pl) => daysUntil(pl.next, data.today) >= 0);
+  const overdue = planned.filter((pl) => daysUntil(pl.next, data.today) < 0);
+  const upcoming = plannedTotal(data, due, single);
+  const base = single ? currencyTotals(data, money, data.today).value : netWorth(data);
+  const rows = due.slice(0, 3);
+  const sevenDays = due.filter((pl) => daysUntil(pl.next, data.today) <= 7);
+  const week = plannedTotal(data, sevenDays, single);
+  return (
+    <>
+      <Card>
+        <CardHead title="Next 30 days" question="What is coming out, and what will be left?" meta={money} />
+        <View style={[s.kv, { borderBottomColor: p.separator, borderBottomWidth: 1 }]}>
+          <Text style={[s.kvKey, { color: p.text2 }]}>Upcoming</Text>
+          <Figure text={signFmt(upcoming, money)} style={[s.kvValue, { color: moneyInk(upcoming, p) }]} />
+        </View>
+        <View style={s.kv}>
+          <Text style={[s.kvKey, { color: p.text2 }]}>Projected</Text>
+          <Figure text={fmt(base + upcoming, money)} style={[s.kvValue, { color: p.text }]} />
+        </View>
+        {rows.map((pl, i) => (
+          <Row
+            key={pl.id}
+            avatar={<Glyph label={categoryById(data, pl.cat).emoji} />}
+            title={pl.payee}
+            subtitle={`${categoryName(data, pl.cat)} · ${pl.freq}`}
+            amount={<Figure text={signFmt(pl.amount, pl.currency)} style={[s.amt, { color: moneyInk(pl.amount, p) }]} />}
+            amountSub={
+              <Text style={[s.amtSub, { color: p.text3 }]}>
+                {dueLabel(daysUntil(pl.next, data.today))}
+              </Text>
+            }
+            last={i === rows.length - 1}
+            onPress={() => nav.push({ name: 'editPlanned', id: pl.id })}
+            accessibilityLabel={`${pl.payee}, ${fmt(pl.amount, pl.currency)}`}
+          />
+        ))}
+      </Card>
+      {due.length > 3 ? (
+        <LinkCard
+          title={`All ${due.length} due`}
+          more={`${due.length - 3} more`}
+          onPress={() => nav.push({ name: 'insightList', id: `due|${cur ?? ''}|${range.start}|${range.end}|all` })}
+        />
+      ) : null}
+      {later.length > 0 ? (
+        <Text style={[s.note, { color: p.text3 }]}>
+          {`${later.length} more planned ${later.length === 1 ? 'payment' : 'payments'} after ${prettyDay(ymd(addDays(data.today, 30)))} — not counted here.`}
+        </Text>
+      ) : null}
+      <Insight>
+        {overdue.length > 0 ? (
+          <>
+            <Text style={[s.insightBold, { color: p.text }]}>
+              {`${overdue.length} ${overdue.length === 1 ? 'payment is' : 'payments are'} overdue`}
+            </Text>
+            {`. ${fmt(Math.abs(plannedTotal(data, overdue, single)), money)} net still to settle.`}
+          </>
+        ) : sevenDays.length > 0 ? (
+          <>
+            Next 7 days: <Text style={[s.insightBold, { color: p.text }]}>{fmt(week, money)}</Text> out.
+          </>
+        ) : (
+          'Nothing is due in the next week.'
+        )}
+      </Insight>
+    </>
+  );
+}
+
+/* ---------------- Balance ---------------- */
+
+function BalancePage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | null }) {
+  const app = useApp();
+  const { data } = app;
+  const nav = useNav();
+  const { palette: p } = useTheme();
+  const money = cur ?? data.displayCurrency;
+  // Every currency the user keeps, not only the ones with transactions: a
+  // currency with a balance and no activity is still part of the picture.
+  const present = useMemo(
+    () => [...new Set([...data.accounts.map((a) => a.currency), ...app.activeCurrencies])],
+    [data.accounts, app.activeCurrencies],
+  );
+  const ledgers = useMemo(
+    () =>
+      present
+        .map((c) => currencyTotals(data, c, data.today))
+        .sort(
+          (a, b) =>
+            conv(b.value, b.currency, money, data.rates.gbpPerUnit) -
+            conv(a.value, a.currency, money, data.rates.gbpPerUnit),
+        ),
+    [present, data, money],
+  );
+  const rows = ledgers.slice(0, 3);
+  const whole = ledgers.reduce((n, l) => n + conv(l.value, l.currency, money, data.rates.gbpPerUnit), 0);
+  const top = ledgers[0];
+  const share =
+    top && whole > 0
+      ? Math.round((conv(top.value, top.currency, money, data.rates.gbpPerUnit) / whole) * 100)
+      : 0;
+  return (
+    <>
+      <Card>
+        <CardHead title="Currencies" question="What have I got, in each currency?" meta={`${ledgers.length}`} />
+        {rows.map((l, i) => (
+          <Row
+            key={l.currency}
+            avatar={<Glyph label={l.currency} />}
+            title={l.currency}
+            subtitle={`${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
+            amount={<Figure text={figure(l.value, l.currency, ROW_ROOM)} style={[s.amt, { color: p.text }]} />}
+            right={<Chevron />}
+            last={i === rows.length - 1}
+            onPress={() =>
+              nav.push({ name: 'insightDetail', id: `currency|${l.currency}|${range.start}|${range.end}|${range.label}` })
+            }
+            accessibilityLabel={`${l.currency}, ${fmt(l.value, l.currency)}`}
+          />
+        ))}
+      </Card>
+      {ledgers.length > 3 ? (
+        <LinkCard
+          title={`All ${ledgers.length} currencies`}
+          more={`${ledgers.length - 3} more`}
+          onPress={() => nav.push({ name: 'insightList', id: `currencies||${range.start}|${range.end}|all` })}
+        />
+      ) : null}
+      <Insight>
+        {top ? (
+          <>
+            <Text style={[s.insightBold, { color: p.text }]}>{`${top.currency} is ${share}%`}</Text> of the total.
+          </>
+        ) : (
+          'No currency has a balance yet.'
+        )}
+      </Insight>
+    </>
+  );
+}
+
+/* ---------------- the screen ---------------- */
+
+export function InsightsScreen() {
+  const t = useT();
+  const app = useApp();
+  const { data } = app;
+  const { palette: p } = useTheme();
+  const [page, setPage] = useState(0);
+  const [period, setPeriod] = useState<PeriodName>('This month');
+  const [picked, setPicked] = useState<CurrencyCode | ''>('');
+
+  const range = useMemo(() => periodRange(period, data.today), [period, data.today]);
+  const present = useMemo(
+    () => [...new Set([...currenciesPresent(data), ...app.activeCurrencies])],
+    [data, app.activeCurrencies],
+  );
+  const cur = picked && present.includes(picked) ? picked : null;
+  const name = PAGES[page];
+  const periodLabel = t(PERIOD_KEYS[period]);
+
+  return (
+    <View style={s.root}>
+      <View style={s.head}>
+        <View style={s.headRow}>
+          <Text style={[s.pname, { color: p.text }]}>{t(PAGE_KEYS[name])}</Text>
+          <Text style={[s.pcount, { color: p.text3 }]}>{`${page + 1} / ${PAGES.length}`}</Text>
+        </View>
+        <Text style={[s.psub, { color: p.text2 }]}>{PAGE_NOTES[name]}</Text>
+        <View style={s.pips}>
+          {PAGES.map((pg, i) => (
+            <Pressable
+              key={pg}
+              onPress={() => setPage(i)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: i === page }}
+              accessibilityLabel={t(PAGE_KEYS[pg])}
+              style={s.pipHit}
+            >
+              <View style={[s.pip, { backgroundColor: i === page ? p.accent : p.separator }]} />
+            </Pressable>
+          ))}
+        </View>
+        <View style={s.filters}>
+          <View style={s.fcell}>
+            <ListPicker
+              options={[
+                { value: '', label: t('in.allCurrencies') },
+                ...present.map((c) => ({ value: c, label: c })),
+              ]}
+              value={picked}
+              onChange={(v) => setPicked(v as CurrencyCode | '')}
+              placeholder="All currencies"
+              accessibilityLabel="Currency"
+            />
+          </View>
+          <View style={s.fcell}>
+            <ListPicker
+              options={PERIODS.map((pn) => ({ value: pn, label: t(PERIOD_KEYS[pn]) }))}
+              value={period}
+              onChange={(v) => setPeriod(v as PeriodName)}
+              placeholder={t('p.thisMonth')}
+              accessibilityLabel="Period"
+            />
+          </View>
+        </View>
+      </View>
+
+      {/* The design targets one screen per page; a shorter phone still scrolls
+          rather than clipping the last card, and the foot stays pinned below. */}
+      <ScrollView
+        style={s.body}
+        contentContainerStyle={s.bodyIn}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {name === 'Summary' ? <SummaryPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
+        {name === 'Assets' ? <AssetsPage range={range} cur={cur} /> : null}
+        {name === 'Spending' ? <SpendingPage range={range} cur={cur} /> : null}
+        {name === 'Cashflow' ? <CashflowPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
+        {name === 'Outlook' ? <OutlookPage range={range} cur={cur} /> : null}
+        {name === 'Balance' ? <BalancePage range={range} cur={cur} /> : null}
+      </ScrollView>
+
+      <View style={[s.foot, { borderTopColor: p.separator }]}>
+        <FootLink
+          direction="prev"
+          label={t(PAGE_KEYS[PAGES[(page + PAGES.length - 1) % PAGES.length]])}
+          onPress={() => setPage((page + PAGES.length - 1) % PAGES.length)}
+        />
+        <FootLink
+          direction="next"
+          label={t(PAGE_KEYS[PAGES[(page + 1) % PAGES.length]])}
+          onPress={() => setPage((page + 1) % PAGES.length)}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** One end of the foot: the page it leads to, named, and the word that says
+    which way it goes. The arrow is the affordance; the name is the map. */
+function FootLink({ direction, label, onPress }: { direction: 'prev' | 'next'; label: string; onPress: () => void }) {
+  const { palette: p } = useTheme();
+  const next = direction === 'next';
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={next ? `${label}, next page` : `${label}, previous page`}
+      style={({ pressed }) => [
+        s.footLink,
+        { backgroundColor: p.surface, borderColor: p.border, opacity: pressed ? 0.7 : 1 },
+        next ? s.footNext : null,
+      ]}
+    >
+      {!next ? <Text style={[s.footArrow, { color: p.text3 }]}>‹</Text> : null}
+      <View style={next ? s.footTextNext : null}>
+        <Text style={[s.footName, { color: p.text }]}>{label}</Text>
+        <Text style={[s.footDir, { color: p.text3 }]}>{next ? 'next page' : 'previous page'}</Text>
+      </View>
+      {next ? <Text style={[s.footArrow, { color: p.text3 }]}>›</Text> : null}
+    </Pressable>
+  );
+}
 
 const s = StyleSheet.create({
-  screen: { flex: 1 },
-
-  // The page strip: quiet chrome, the active page as a filled chip. A chip needs
-  // no travelling rule: `on` is React state, so it moves with the page commit and
-  // cannot be mistimed by `onScroll`.
-  // A fixed-height stage, and `overflow: hidden` clips the tiled copies to it.
-  // Pinned to the bar's centre, outside the scroller, so the titles flow under
-  // it and nothing has to keep it in step with the scroll.
-
-  // Off-screen measurement pass: laid out (so it can be measured) but invisible.
-
-  /* The pill reads 33 tall; the target is 45. The padding and the negative
-     margin cancel, so the strip's own height does not move. */
-  // Centred in its cell so the ink sits on the cell's centre line — the line the
-  // chip is pinned to. Left-aligned, a short title sat visibly left of its chip.
-
-  // The shared filter bar, above the pager so it governs every page.
-  filters: { paddingHorizontal: metric.pad, paddingTop: 12, gap: 8 },
-  /* `flex-start`, not `center`: a picker's panel opens inside its cell, and
-     centring the row floated the picker beside it halfway down the screen. */
-  filterRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  filterCell: { flex: 1, minWidth: 0 },
-  customCount: { width: 88 },
-  filterNote: { fontSize: type.tiny, paddingTop: 2 },
-
-  // The pager: one page fills the width, each page scrolls vertically.
-  //
-  // The screen's side margin is **split in half** — `metric.pad / 2` on the pager
-  // and `metric.pad / 2` on the page content — so every horizontal gap is the
-  // same `metric.pad` at every point of a swipe. Both extremes were tried and
-  // both were wrong:
-  //   - all of it on the pages left a `2 x pad` channel of bare background
-  //     between two cards mid-slide (a near-black stripe in dark theme), which
-  //     read as the app breaking;
-  //   - all of it on the pager welded the two cards into one full-bleed slab
-  //     with no gutter and no side margin while the finger was down.
-  // Halved, a card is `metric.pad` from the frame at rest and `metric.pad` from
-  // the next card mid-slide, so nothing moves or changes width as the row turns.
-  pagerWrap: { flex: 1, marginHorizontal: metric.pad / 2 },
-  pageCol: { flex: 1 },
-  page: { flex: 1 },
-  content: { paddingTop: 16, paddingBottom: 24, paddingHorizontal: metric.pad / 2 },
-  foot: { flexDirection: 'row', gap: 10, paddingLeft: metric.pad, paddingRight: metric.pad + 66, paddingTop: 8, paddingBottom: 8 },
-  footCard: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingVertical: 9, paddingHorizontal: 12 },
-  footCardRight: { justifyContent: 'flex-end' },
-  footText: { flex: 1, minWidth: 0 },
-  footTextRight: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
-  footName: { fontSize: type.small, fontFamily: font.bold },
-  footHint: { fontSize: type.tiny },
-  footChev: { fontSize: 16 },
-
-  cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
-  cardTitle: { fontSize: type.body, fontFamily: font.bold },
-  cardMeta: { fontSize: type.label },
-  cardQ: { fontSize: type.label, marginTop: -4, marginBottom: 10 },
-  heroLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.8, textTransform: 'uppercase' },
-  heroSub: { fontSize: type.small, marginTop: 2 },
-  splitBar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 12 },
-  splitSeg: { height: 6 },
-  splitLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  splitKey: { flexDirection: 'row', alignItems: 'center' },
-  splitSwatch: { width: 9, height: 9, borderRadius: 2, marginRight: 6 },
-  splitText: { fontSize: type.tiny },
-  todayValue: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.4, marginTop: 2, fontVariant: ['tabular-nums'] },
-  chev: { fontSize: 20 },
-  trendHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 10 },
-  trendVs: { alignItems: 'flex-end' },
-  trendVsLabel: { fontSize: type.tiny },
-  trendVsValue: { fontSize: 20, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  trendChart: { marginTop: 10, marginHorizontal: -2 },
-  legend3: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
-  legendKey: { flexDirection: 'row', alignItems: 'center', marginRight: 14, marginTop: 4 },
-  legendSwatch: { width: 9, height: 9, borderRadius: 2, marginRight: 5 },
-  legendLabel: { fontSize: type.tiny },
-  countHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  countValue: { fontSize: 22, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  pageNote: { fontSize: type.small, paddingHorizontal: metric.pad, paddingTop: 4, paddingBottom: 10 },
-  phead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: metric.pad, paddingTop: 8 },
-  pname: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.4 },
-  pcount: { fontSize: 11, fontFamily: font.medium, paddingBottom: 6, fontVariant: ['tabular-nums'] },
-  pips: { flexDirection: 'row', paddingHorizontal: metric.pad, paddingTop: 8 },
-  pipHit: { flex: 1, paddingVertical: 14, marginVertical: -10, marginRight: 5 },
+  root: { flex: 1 },
+  head: { paddingTop: 6 },
+  headRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: metric.pad },
+  pname: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.5 },
+  pcount: { fontSize: type.tiny, fontFamily: font.medium, paddingBottom: 4, fontVariant: ['tabular-nums'] },
+  psub: { fontSize: type.small, fontFamily: font.regular, marginTop: 2, paddingHorizontal: metric.pad, lineHeight: 19 },
+  pips: { flexDirection: 'row', gap: 5, paddingHorizontal: metric.pad, paddingTop: 10 },
+  /* The bar is 3px; 14 of padding either side gives a 31px target without
+     moving the ink, and the negative margin keeps the row's own height. */
+  pipHit: { flex: 1, paddingVertical: 14, marginVertical: -13, justifyContent: 'center' },
   pip: { height: 3, borderRadius: 2 },
-  below: { fontSize: type.label, marginTop: 8, marginBottom: 10, paddingHorizontal: 2 },
-  linkRight: { fontSize: type.small },
-  noteBlock: { borderLeftWidth: 2, paddingLeft: 12, paddingVertical: 2, marginTop: 10 },
-  noteBlockText: { fontSize: type.small, lineHeight: 20 },
-  chevron: { fontSize: 20 },
-  note: { fontSize: type.label, marginTop: 6 },
-  fieldGap: { marginBottom: 14 },
+  filters: { flexDirection: 'row', gap: 8, paddingHorizontal: metric.pad, paddingTop: 12 },
+  fcell: { flex: 1, minWidth: 0 },
+  body: { flex: 1 },
+  bodyIn: { paddingHorizontal: metric.pad, paddingTop: 14, paddingBottom: 4 },
 
-  heroValue: { fontSize: type.beBig, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
+  cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 8 },
+  cardHeadText: { flex: 1, minWidth: 0 },
+  cardTitle: { fontSize: 15, fontFamily: font.bold, letterSpacing: -0.2 },
+  cardQ: { fontSize: type.label, fontFamily: font.regular, marginTop: 2, lineHeight: 17 },
+  cardMeta: { fontSize: type.tiny, fontFamily: font.medium },
+  cardSub: { fontSize: type.small, fontFamily: font.regular, marginTop: -4, lineHeight: 18 },
 
-  walletGlyph: { fontSize: 20 },
-  rowGlyph: { fontSize: 18 },
+  heroLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.8, textTransform: 'uppercase' },
+  heroValue: { fontSize: 31, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4, fontVariant: ['tabular-nums'] },
+  heroSub: { fontSize: type.small, fontFamily: font.regular, marginTop: 4 },
+  split: { flexDirection: 'row', height: 10, borderRadius: 6, overflow: 'hidden', marginTop: 12 },
+  splitLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 7 },
+  splitKey: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  splitText: { fontSize: type.small, fontFamily: font.regular },
+  splitValue: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+  swatch: { width: 8, height: 8, borderRadius: 3 },
 
-  donutWrap: { alignItems: 'center', marginTop: 6, marginBottom: 14 },
+  glyph: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  glyphText: { fontSize: 10.5, fontFamily: font.bold },
+  amt: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'], textAlign: 'right' },
+  amtSub: { fontSize: type.tiny, fontFamily: font.medium, marginTop: 2 },
+  chev: { fontSize: 15, fontFamily: font.regular, marginLeft: 2 },
 
-  compareWrap: { marginTop: 2 },
-  compareHead: { fontSize: type.tiny, marginBottom: 8 },
-  compareRow: { flexDirection: 'row', gap: 12 },
-  compareCell: { flex: 1, minWidth: 0 },
-  compareLabel: { fontSize: type.tiny },
-  compareValue: { fontSize: type.body, fontFamily: font.bold, marginTop: 2, fontVariant: ['tabular-nums'] },
-  compareChange: { fontSize: type.tiny, marginTop: 2, fontVariant: ['tabular-nums'] },
+  linkCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: metric.radius,
+    paddingVertical: 13,
+    paddingHorizontal: 15,
+    marginBottom: 12,
+  },
+  linkTitle: { fontSize: type.body, fontFamily: font.bold },
+  linkMore: { fontSize: type.small, fontFamily: font.medium, marginLeft: 'auto' },
+
+  insight: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'stretch',
+    borderWidth: 1,
+    borderRadius: 13,
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+  },
+  insightRule: { width: 3, borderRadius: 2 },
+  insightText: { flex: 1, fontSize: type.small, fontFamily: font.regular, lineHeight: 18 },
+  insightBold: { fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+
+  trendTop: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 10 },
+  today: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.8, textTransform: 'uppercase' },
+  todayValue: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.5, marginTop: 2, fontVariant: ['tabular-nums'] },
+  vs: { fontSize: type.tiny, fontFamily: font.regular, textAlign: 'right' },
+  vsValue: { fontSize: 20, fontFamily: font.bold, textAlign: 'right', marginTop: 2, fontVariant: ['tabular-nums'] },
+  chart: { marginTop: 8, marginHorizontal: -4 },
+
+  donut: { alignItems: 'center', marginVertical: 2 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7 },
+  legendName: { flex: 1, minWidth: 0, fontSize: type.small, fontFamily: font.medium },
+  legendValue: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+  legendPct: { fontSize: type.tiny, fontFamily: font.medium, width: 32, textAlign: 'right' },
+
+  empty: { fontSize: type.body, fontFamily: font.regular, paddingVertical: 18 },
+  note: { fontSize: type.small, fontFamily: font.regular, lineHeight: 18, marginBottom: 12 },
+
+  seg: { flexDirection: 'row', borderWidth: 1, borderRadius: 999, overflow: 'hidden', marginTop: 12, marginBottom: 6 },
+  segCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 9 },
+  segText: { fontSize: type.small, fontFamily: font.bold },
+  legend3: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 },
+  legend3Item: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legend3Dot: { width: 9, height: 9, borderRadius: 2 },
+  legend3Dash: { flexDirection: 'row', gap: 2, width: 13 },
+  legend3Seg: { width: 5, height: 2, borderRadius: 1 },
+  legend3Text: { fontSize: 10, fontFamily: font.regular },
+
+  kv: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8 },
+  kvKey: { fontSize: type.body, fontFamily: font.regular },
+  kvValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+
+  foot: { flexDirection: 'row', gap: 10, paddingHorizontal: metric.pad, paddingVertical: 10, borderTopWidth: 1 },
+  footLink: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  footNext: { justifyContent: 'flex-end' },
+  footTextNext: { alignItems: 'flex-end' },
+  footArrow: { fontSize: 16, fontFamily: font.regular },
+  footName: { fontSize: type.small, fontFamily: font.bold },
+  footDir: { fontSize: type.tiny, fontFamily: font.regular, marginTop: 1 },
 });

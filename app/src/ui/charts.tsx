@@ -9,7 +9,7 @@
 
 import React, { memo, useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
 import { directionRuns, pathLength, placeSeries, smoothPath } from '../logic/chartPath';
 import { donutFigureSize, figure } from '../logic/money';
@@ -684,3 +684,194 @@ const s = StyleSheet.create({
   legendValue: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   legendChev: { fontSize: 16, marginLeft: 2 },
 });
+
+
+/* ---------- the two Insight charts ---------- */
+
+/** A figure for a chart axis: no currency symbol, abbreviated, and a true minus
+    sign — "1.2k", "0", "−0.6k". The card names the currency, so repeating it on
+    every tick would cost the plot a third of its width. */
+function tickNum(v: number): string {
+  const a = Math.abs(v);
+  const sign = v < 0 ? '−' : '';
+  if (a >= 1e6) return `${sign}${(a / 1e6).toFixed(1)}m`;
+  if (a >= 1e3) return `${sign}${(a / 1e3).toFixed(1)}k`;
+  return `${sign}${Math.round(a)}`;
+}
+
+/** Five ticks through a range that crosses zero, three when it does not — the
+    zero line has to be one of them or a negative month has no reference. */
+function ticksFor(min: number, max: number): number[] {
+  if (min < 0 && max > 0) {
+    const top = Math.max(Math.abs(min), Math.abs(max));
+    return [top, top / 2, 0, -top / 2, -top];
+  }
+  return [max, (max + min) / 2, min];
+}
+
+const AXIS_W = 40;
+
+/** The axis is drawn in real text, not SVG text: an SVG scaled to the card's
+    width distorts its letters and clips the last label at the edge. */
+function AxisLabel({ text, style }: { text: string; style: object }) {
+  return <Text style={[axisStyles.label, style]}>{text}</Text>;
+}
+
+/** The net-worth line with a labelled axis: the value as a filled curve, three
+    gridlines with their figures, and the window's own dates under it. `Sparkline`
+    is the same drawing without the axis, for a chart that has no room for one. */
+export function AreaChart({
+  points,
+  labels,
+  height = 130,
+  color,
+}: {
+  points: number[];
+  labels: string[];
+  height?: number;
+  color: string;
+}) {
+  const { palette: p } = useTheme();
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const fillId = `area-${uid}`;
+  if (points.length < 2) return null;
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const top = 8;
+  const bottom = 2;
+  const vp = placeSeries(points, {
+    width: 320,
+    height: height - top - bottom,
+    min,
+    max,
+    top,
+    bottom,
+    pad: 3,
+  });
+  const ticks = ticksFor(min, max);
+  const yOf = (v: number) => top + (1 - (v - min) / (max - min || 1)) * (height - top - bottom);
+  // A month name repeats when a window starts mid-month; printing "Jul Jul"
+  // is noise, so a label identical to the one before it is skipped.
+  const every = Math.max(1, Math.ceil((labels.length - 1) / 6));
+  const shown = labels.filter(
+    (l, i) => (i % every === 0 && l !== labels[i - 1]) || i === labels.length - 1,
+  );
+  return (
+    <MaybeHidden>
+      <View style={axisStyles.row}>
+        <View style={{ width: AXIS_W, height }}>
+          {ticks.map((t) => (
+            <View key={t} style={[axisStyles.yTick, { top: yOf(t) - 7 }]}>
+              <AxisLabel text={tickNum(t)} style={{ color: p.text3 }} />
+            </View>
+          ))}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Svg viewBox={`0 0 320 ${height}`} width="100%" height={height} preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={color} stopOpacity={0.34} />
+                <Stop offset="1" stopColor={color} stopOpacity={0.02} />
+              </LinearGradient>
+            </Defs>
+            {ticks.map((t) => (
+              <Line key={t} x1={0} y1={yOf(t)} x2={320} y2={yOf(t)} stroke={p.separator} strokeWidth={1} />
+            ))}
+            <Path
+              d={`${smoothPath(vp)} L${vp[vp.length - 1][0]},${height} L${vp[0][0]},${height} Z`}
+              fill={`url(#${fillId})`}
+            />
+            <Path d={smoothPath(vp)} fill="none" stroke={color} strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
+            <Circle cx={vp[vp.length - 1][0]} cy={vp[vp.length - 1][1]} r={3} fill={color} />
+          </Svg>
+          <View style={axisStyles.xRow}>
+            {shown.map((l, i) => (
+              <AxisLabel key={`${l}-${i}`} text={l} style={{ color: p.text3 }} />
+            ))}
+          </View>
+        </View>
+      </View>
+    </MaybeHidden>
+  );
+}
+
+export type CompareSeries = { label: string; color: string; values: number[]; dash?: boolean };
+
+/** Several lines on one set of axes, which is what the Cashflow page is for: the
+    period against the one before it and against the same period last year. All
+    the series share one scale, so the comparison is a comparison and not three
+    shapes drawn to their own ranges. */
+export function CompareChart({
+  series,
+  labels,
+  height = 150,
+}: {
+  series: CompareSeries[];
+  labels: string[];
+  height?: number;
+}) {
+  const { palette: p } = useTheme();
+  const all = series.flatMap((s) => s.values);
+  if (!all.length || labels.length < 2) return null;
+  const min = Math.min(0, ...all);
+  const max = Math.max(0, ...all);
+  const top = 8;
+  const bottom = 2;
+  const n = labels.length;
+  const xAt = (i: number) => 2 + (i * (320 - 4)) / (n - 1);
+  const yOf = (v: number) => top + (1 - (v - min) / (max - min || 1)) * (height - top - bottom);
+  const ticks = ticksFor(min, max);
+  return (
+    <MaybeHidden>
+      <View style={axisStyles.row}>
+        <View style={{ width: AXIS_W, height }}>
+          {ticks.map((t) => (
+            <View key={t} style={[axisStyles.yTick, { top: yOf(t) - 7 }]}>
+              <AxisLabel text={tickNum(t)} style={{ color: p.text3 }} />
+            </View>
+          ))}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Svg viewBox={`0 0 320 ${height}`} width="100%" height={height} preserveAspectRatio="none">
+            {ticks.map((t) => (
+              <Line
+                key={t}
+                x1={0}
+                y1={yOf(t)}
+                x2={320}
+                y2={yOf(t)}
+                stroke={t === 0 ? p.border : p.separator}
+                strokeWidth={1}
+              />
+            ))}
+            {series.map((sr) => (
+              <Polyline
+                key={sr.label}
+                points={sr.values.map((v, i) => `${xAt(i)},${yOf(v)}`).join(' ')}
+                fill="none"
+                stroke={sr.color}
+                strokeWidth={2}
+                strokeDasharray={sr.dash ? '4 4' : undefined}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            ))}
+          </Svg>
+          <View style={axisStyles.xRow}>
+            {labels.map((l, i) => (
+              <AxisLabel key={`${l}-${i}`} text={l} style={{ color: p.text3 }} />
+            ))}
+          </View>
+        </View>
+      </View>
+    </MaybeHidden>
+  );
+}
+
+const axisStyles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 6 },
+  yTick: { position: 'absolute', right: 0 },
+  label: { fontSize: 9.5, fontFamily: font.regular },
+  xRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+});
+

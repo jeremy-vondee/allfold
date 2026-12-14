@@ -768,8 +768,13 @@ export function netWorthSeries(
   data: FinanceData,
   from: string,
   to: string,
+  /* The accounts to count. Omitted is the whole ledger, which is what the Assets
+     page draws; a currency or a wallet passes its own, so the same arithmetic
+     answers "how did this one move" without a second copy of it. */
+  only?: ReadonlySet<string>,
 ): { date: string; value: number }[] {
-  const perf = performanceSeries(data, countedHoldings(data));
+  const accounts = only ? countedAccounts(data).filter((a) => only.has(a.id)) : countedAccounts(data);
+  const perf = performanceSeries(data, countedHoldings(data).filter((h) => !only || only.has(h.accountId)));
   const ends: string[] = [];
   const start = parseYmd(from);
   let y = start.getFullYear();
@@ -803,9 +808,18 @@ export function netWorthSeries(
     // holding at the price its trades recorded, which can differ from the live
     // quote the hero uses, so the line would end beside the number rather than on
     // it — a chart that disagrees with its own headline.
-    if (date === to) return { date, value: netWorth(data) };
+    if (date === to) {
+      const values = accountValues(data);
+      return {
+        date,
+        value: accounts.reduce(
+          (n, a) => n + conv(values.get(a.id) ?? a.balance, a.currency, data.displayCurrency, data.rates.gbpPerUnit),
+          0,
+        ),
+      };
+    }
     let cash = 0;
-    for (const a of data.accounts) {
+    for (const a of accounts) {
       let after = 0;
       for (const tx of data.transactions) {
         if (tx.accountId === a.id && tx.date > date) after += tx.amount;
@@ -1672,6 +1686,15 @@ export function daysUntil(next: string, today: Date = DEMO_TODAY): number {
   const day = parseYmd(next).getTime();
   const now = parseYmd(ymd(today)).getTime();
   return Math.round((day - now) / 86_400_000);
+}
+
+/** How far away a dated payment is, in words. A date that has passed must not
+    read "in -27 days": the sign printed straight out is the bug this prevents. */
+export function dueLabel(days: number): string {
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  if (days === -1) return 'yesterday';
+  return days < 0 ? `${-days} days ago` : `in ${days} days`;
 }
 
 /** Planned payments due inside the forecast window, in their own currency. */

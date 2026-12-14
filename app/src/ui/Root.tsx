@@ -45,6 +45,7 @@ import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { SpendDetailScreen } from '../screens/SpendDetailScreen';
 import { InsightListScreen } from '../screens/InsightListScreen';
+import { InsightDetailScreen } from '../screens/InsightDetailScreen';
 import { ImportScreen } from '../screens/ImportScreen';
 import { BackupScreen } from '../screens/BackupScreen';
 import { AddSheet, modeFromRouteId } from '../screens/AddSheet';
@@ -121,6 +122,7 @@ const PUSHED_TITLES: Record<string, Key> = {
   categories: 'title.categories',
   spendDetail: 'title.spendDetail',
   insightList: 'title.insightList',
+  insightDetail: 'title.insightList',
   import: 'title.import',
   backup: 'title.backup',
   goals: 'more.goals',
@@ -298,6 +300,16 @@ export function Root() {
   // A plan is titled by the thing it pays, like a wallet or an account: "Rent —
   // Flat 12" says which plan this is, where "Planned payment" would fit all of
   // them. The name is data, so it is read here rather than mapped from a key.
+  // A currency or a wallet inside Insight names itself: "GBP", "Stocks &
+  // Shares". The name is data, so it is read here rather than mapped from a key.
+  const insightTitle =
+    pushed && baseRoute!.name === 'insightDetail'
+      ? (() => {
+          const [kind, key] = baseRoute!.id.split('|');
+          if (kind === 'wallet') return app.data.wallets.find((w) => w.id === key)?.name;
+          return key;
+        })()
+      : undefined;
   const plannedTitle =
     pushed && baseRoute!.name === 'plannedPayment'
       ? app.data.planned.find((x) => x.id === baseRoute!.id)?.payee
@@ -335,7 +347,7 @@ export function Root() {
       <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
         {/* Screen renders the app bar outside the hide-figures blur, so the eye
             stays tappable. See ui/shell.tsx. */}
-        <Screen title={plannedTitle ?? t(titleKey)} back={pushed}>
+        <Screen title={insightTitle ?? plannedTitle ?? t(titleKey)} back={pushed}>
           {/* A failed save is raised here, under the app bar (so the eye and Back
               stay tappable) and above the screen body, so it is seen whatever
               screen the change was made from. A sheet covers this frame, so the
@@ -361,7 +373,9 @@ export function Root() {
         </Screen>
         <TabBar
           onAdd={() => push({ name: 'add', id: '' })}
-          hideAdd={baseRoute?.name === 'plannedPayment'}
+          /* Insight has no "add": the button floated over the foot's next-page
+             link and covered it. The mockup draws the foot edge to edge. */
+          hideAdd={baseRoute?.name === 'plannedPayment' || tab === 'insights'}
         />
         {/* A confirmation of something that has no visible result, over the bar
             and under any sheet. */}
@@ -503,6 +517,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <SpendDetailScreen id={route.id} />;
     case 'insightList':
       return <InsightListScreen id={route.id} />;
+    case 'insightDetail':
+      return <InsightDetailScreen id={route.id} />;
     case 'import':
       return <ImportScreen />;
     case 'backup':

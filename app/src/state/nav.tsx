@@ -36,6 +36,10 @@ export type Route =
       currency, the window and the wallet scope (`kind|CUR|from|to|scope`),
       because they are the Insight tab's own state. */
   | { name: 'insightList'; id: string }
+  /** One currency or one wallet inside Insight: its trend and the accounts that
+      make it. The id is `kind|key|from|to`, where kind is `currency` or
+      `wallet`. */
+  | { name: 'insightDetail'; id: string }
   /** Import transactions from another app's CSV export. Its id is unused, kept
       so every route stays a plain (name, id) pair. */
   | { name: 'import'; id: string }

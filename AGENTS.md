@@ -1896,554 +1896,73 @@ These have all bitten. Each cost real debugging time.
 
 - **The Insight frame is the page's name, its count, its question and six pips.**
   `Summary · 1 / 6` in the header, the question under it, then six bars with the
-  one you are on filled. A tap on a bar lands on that page. This replaced the
-  scrolling title strip: the strip needed a tiled ring, a measured chip, a
-  pinned highlight and a rebase, all of it to answer "where am I" with six words
-  that do not fit a phone. The pips answer it in 3px and cannot be mistimed, so
-  `PageStrip`, its chip arithmetic and `logic/stripBand.ts`'s ring helpers are
-  gone; `builtSlots` stays, because the pager still builds only three pages.
-  A pip's target is the whole segment (`pipHit`, 31px with a cancelling negative
-  margin) — a 3px bar is not tappable.
-- **A swipe still moves the pages.** The mockup is tap-only; the app keeps the
-  pager, so a finger on the body still turns pages and the pips follow `page`.
-  That is a superset, not a mismatch: nothing the mockup draws is missing.
-
-- **A pager move must keep every slot it is using mounted — and a swipe is not a
-  tap.** The Insight pager builds the active page and its two neighbours. Two
-  separate bugs lived here, and fixing the first hid the second:
-  1. **The departing slot.** A tap sets `page` to the destination immediately (the
-     strip and chip must show where the row is going), which on a wrap swings the
-     build window to the far end of the ring — so the slot the row was still
-     visibly sitting on fell outside it, unmounted, and painted **blank for the
-     whole flight**. That blank page sliding away is what "chunky" meant; frame
-     timing was a clean 16.7ms throughout and the strip's title motion measured
-     identical on wrap and non-wrap, so it was never a stutter.
-  2. **The swipe path.** A swipe reaches `onScroll`'s wrap branch **without
-     `goTo`**, so it never recorded a departing slot. Pinning only in `goTo`
-     fixed every tap and left a real touch swipe blanking half the screen for 35
-     frames. Both paths must pin: `goTo` pins `Math.round(from)`, the wrap branch
-     pins the neighbour it came from (`i === LAST_SLOT ? i - 1 : i + 1`).
-  `builtSlots` in `logic/stripBand.ts` owns the mount set: the window **plus**
-  every pinned slot. Three rules, each of which was got wrong once here:
-  - **Pinning is additive**, never a replacement for the window.
-  - **Every path that clears `jumpSlot` must clear `fromSlot`**, or the pin leaks
-    and a fourth page stays mounted for ever.
-  - **During flight the window follows the slot the row is on, not the page it is
-    going to** (`windowActive = fromSlot === null ? page : fromSlot - FIRST`).
-    Anchoring on the destination mounted three heavy page bodies at the far end of
-    the ring in one commit — 55-107ms of blocking that stalled the first frames
-    and then made the motion lurch. Anchored on the departing slot, everything the
-    flight needs is already mounted, so a wrap costs **no mounts** (peak 3 pages).
-  The duplicate-looking build during a wrap is **correct**: one slot is the copy
-  being travelled to and the other is where it settles. Do not "de-duplicate"
-  them by page index — that blanks the screen.
-  **Verify with real touch input** (`Input.dispatchTouchEvent`), not `mouse` and
-  not only chip taps: the mouse path never exercises the swipe wrap, which is how
-  bug 2 survived a full tap-based sweep. A screencast (`Page.startScreencast`)
-  diffed frame to frame is the check that actually sees a blank page.
-- **Long lists render through `CappedList`, never a bare `.map`.** The app has no
-  `FlatList` (each screen is a `ScrollView`), so mapping a whole ledger mounted
-  every row: opening an account with a just-imported 3,000-row history built
-  ~30,000 nodes in one commit and froze the screen for seconds — taps that landed
-  during the freeze were swallowed, which is what "the buttons are slow" turned out
-  to be. `CappedList` (`ui/components.tsx`) paints the first 50 rows and reveals 50
-  more per "Show more", showing how many are held back. The cap is a *view* limit,
-  never a data one. Use it for any list that can grow without bound — account and
-  currency transactions, a holding's trades, a currency ledger's **accounts**, and
-  Insight's **"What is due" forecast** (a bare `.map` there built 27,250 nodes and
-  a 4.8 s freeze at 4× CPU with 3,000 planned payments). A list already bounded by
-  the logic (Insight caps its *transaction* list at 40; the import preview shows
-  8) needs no change — but a screen can hold one capped list and one bare one, so
-  `tests/listCaps.test.mjs` now asserts the **specific** list, not merely that the
-  file uses the cap somewhere (a file-level check passed `CurrencyScreen` through
-  its transactions while its accounts stayed uncapped).
-- **A closed term is not a position, and `holdingsByType` must not sort by one.**
-  A redeemed term still reports a face value through `holdingPrice`, so its
-  group's `sortValue` was inflated and the Invest list put a group showing £3,665
-  above one showing £5,534. `sortValue` skips `hasMatured` terms and keeps
-  excluded ones (that stability is what the "excluding a holding does not move its
-  group" test pins). Two groups disagreeing with their own figures is what a
-  demo-only regression looks like before it reaches a user's own ledger.
-- **A screen that lists accounts reads `accountValues(data)`, not `accountValue`
-  per row.** `accountValue` rebuilds the counted-holdings set and rescans every
-  holding on each call, so calling it once per row is O(accounts × holdings) — the
-  wallets screen froze ~1.8 s at 4× CPU with 3,000 rows while painting only 148
-  nodes, so the DOM budget could not see it. `accountValues` (`logic/finance.ts`)
-  groups once and returns a `Map<accountId, value>`; `accountValue` remains for the
-  single-account case and both share one arithmetic path, so a row and the
-  account's own screen cannot disagree.
-- **The Insight pager's side margin is split in half — and both extremes are
-  bugs.** Three states have shipped, so read this before touching it:
-  1. **All of it on the page content** (`paddingHorizontal: metric.pad`): at rest
-     fine, but mid-slide the outgoing page's right padding met the incoming
-     page's left padding and opened a `2 x pad` (36px) full-height channel of
-     bare `theme.bg` — near-black in dark theme, white in light. That is "a black
-     background between Summary and Balance", and it was measured on all six
-     swipes in both themes.
-  2. **All of it on the pager** (`marginHorizontal: metric.pad`, page content
-     with no inset): the channel closed and the cards **welded into one
-     full-bleed slab** — measured mid-swipe, card A ran `[-112, 242]` and card B
-     `[242, 596]` in a 420px viewport: no gutter, no side margin, and it read as
-     the spacing having been dropped entirely.
-  3. **Halved, which is what ships:** `marginHorizontal: metric.pad / 2` on
-     `pagerWrap` and `paddingHorizontal: metric.pad / 2` on the page content. A
-     card is `metric.pad` from the frame at rest *and* `metric.pad` from its
-     neighbour mid-slide — the same number at every point of the gesture, so
-     nothing changes width or loses its margin as the row turns. Verified
-     mid-swipe: card A `[-112, 242]`, card B `[260, 614]` — an 18px gutter.
-  `tests/insightPager.test.mjs` pins the halves; a whole `metric.pad` on either
-  one fails it, naming which fault comes back.
-
-- **The Insight pager builds only the active page and its neighbours.** A
-  horizontal `pagingEnabled` `ScrollView` maps every page into the row, so
-  without the guard the Outlook page's forecast list was constructed on the first
-  paint while the user was still on Summary — paying its multi-second freeze
-  before any swipe. The slot is still rendered at full width, so the paging
-  geometry is unchanged; only the body is held back (`Math.abs(i - page) <= 1`).
-- **A page inside the horizontal pager needs a measured height, or it cannot
-  scroll vertically.** A horizontal `ScrollView` sizes its children to their
-  *content* on the cross axis, so a page `View` given only `width` had no height
-  to constrain the vertical `ScrollView` inside it (`flex: 1` with nothing to
-  fill). The inner scroller grew to its full content height instead of capping at
-  the viewport: on the demo ledger Spending measured `scrollHeight 3296` against
-  `clientHeight 3296` inside a 500px window, so the page looked complete and
-  nothing scrolled — the wheel and the finger both did nothing, with no error to
-  show for it. `pagerWrap`'s `onLayout` now records **height as well as width**
-  and each page slot is `{ width, height }`, which caps the inner scroller at the
-  visible height (3296 / 500) and gives it something to scroll. The pager renders
-  only once both are known. This is a cross-axis layout fact, not a pager quirk:
-  any scroll view nested in a horizontal one needs the same treatment. Both axes
-  are verified together (touch swipe advances one page, wheel moves the page
-  below it), because a fix for one can silently disable the other.
-- **The pager is circular, by carrying a copy of the far page at each end.** The
-  row is `[Balance] Summary Assets … Balance [Summary]` — seven slots, the six real
-  pages at slots 1–6. Without the copies a swipe off either end produced no scroll
-  at all: the row is at its limit, the browser clamps the gesture, `onScroll` never
-  fires and there is nothing to react to. The copies give each end somewhere to
-  land; settling on one jumps to the real page at `(p + FIRST) * width` with no
-  animation, so the row is never left parked on a copy and the strip always names a
-  real page. `pageBody(name)` is shared by the pages and their copies, so a copy
-  cannot drift. **The jump must wait for the scroll to settle** (`SETTLE_MS`,
-  160ms — longer than react-native-web's own 100ms end-of-scroll timer): jumping
-  inside the first `onScroll` was overridden by the rest of the browser's fling,
-  which carried the row on to another page; the timer is re-armed by every scroll
-  event, so it fires only at rest.
-  **The lazy-build guard composes with the copies:** the neighbour rule is
-  `|i - (page + FIRST)| <= 1`, which at the two ends resolves to the copy, so a
-  wrap always has a real page to land on and a copy is only built while the page it
-  duplicates is off screen — the two are never mounted together.
-  **Opening off-centre needs a layout effect, not `contentOffset`:** the row must
-  start on Summary at slot 1, but react-native-web strips `contentOffset` (it is in
-  `ScrollViewBase`'s `_excluded`), so a `useLayoutEffect` keyed on `width` places
-  the row before the first paint. Sampled from the moment Insight opens, it never
-  flashes the leading copy. Do not "simplify" this back to `contentOffset`.
-- **Testing a swipe in headless Chrome needs a fresh context per case.** Chrome's
-  own swipe-to-go-back turns any rightward drag into a history navigation, so a
-  page that has one entry in its back stack leaves the app for `about:blank`
-  mid-test and every later read returns `null` — it looks exactly like a broken
-  pager. It is not app behaviour: a right swipe on the Wallets tab, which has no
-  pager at all, does the same. `overscroll-behavior-x: contain` on the scroller
-  does not prevent it. Give each swipe scenario its own `browser.newContext()`, or
-  the assertions after the first right swipe are meaningless.
-- **The Insight pager's `page` and its scroll must not both be authoritative.**
-  `goTo` sets `page` so the target slot is built before the row slides into it,
-  but the scroll events that follow are that same tap's animation: for the first
-  half of the travel they round to the page being *left*. Unguarded, `onScroll`
-  re-committed the old page on every one of those events, so a single tap built
-  its slot three times (`0,1,2 > 1,2,3 > 0,1,2 > 1,2,3`) and cost 232ms of script
-  at 4x CPU with 3,000 rows. The fix is `navSlot`: `goTo` records the **slot** it
-  is scrolling to (a slot, not a page — a tap may land on a copy at either end),
-  and `onScroll` returns early until the row actually reaches that slot. It must
-  be cleared in the wrap branch too, which returns before the normal path. Do not
-  "simplify" this by dropping the eager `setPage` instead: the target slot then
-  is not built yet and the row slides into an empty page on a multi-page tap.
-- **Memoise Insight's derived block, and only then `React.memo` the pages.**
-  `memo` alone does nothing here: `totalsByCurrency`, `txInRange`,
-  `monthlyTrend` and `plannedCurrencies` each return a fresh array, so every
-  render hands the pages new props. The `useMemo`s are what give the props stable
-  identity. Measured together with the `navSlot` fix: 232ms → 67ms per tab tap.
-- **Do not move `compare`/`pastDate` into `SummaryPage`, or `trendStyle` into
-  `CashflowPage`, to "scope" them.** They read as page-local, but the circular
-  pager unmounts a page when you leave it: Summary's real slot (1) is built only
-  for pages 0, 1 and 5, and leaving for Balance mounts the **copy** at slot 7
-  instead. Local state would be silently lost on that trip. They are screen state
-  for as long as the pager has wrap copies.
-- **The tab bar adds the device's bottom inset, and the floating button adds it
-  too.** A phone draws over the app along the bottom edge — the iOS home
-  indicator, the Android gesture pill, the three-button navigation bar — so a bar
-  of a fixed height has its labels underneath those buttons. `metric.tabbar` (74)
-  is now the *tab row's* height only: `TabBar` renders `height: metric.tabbar +
-  insets.bottom` with `paddingBottom: insets.bottom` on the row, and the floating
-  button's `bottom` is `metric.tabbar + insets.bottom + 12`, because it is
-  positioned inside the bar's box and would otherwise sink into the new padding.
-  The inset is padding on the **row**, not on the bar box, so the button's
-  `bottom` is measured from one unambiguous edge. Insets come from
-  `react-native-safe-area-context`, whose `SafeAreaProvider` wraps the app in
-  `App.tsx` **outside** `SecurityProvider` — the lock screen is drawn before any
-  other provider and needs the same figure. The web build needs this as much as a
-  device does: `public/index.html` sets `viewport-fit=cover`, so an installed PWA
-  paints under the home indicator. `tests/safeArea.test.mjs` pins the two figures
-  together, because the web preview measures a zero inset and cannot show the
-  fault.
-- **A screen with no tab bar adds the inset itself.** Onboarding is a wall with a
-  pinned footer — the primary button is the last thing on screen and has no bar
-  under it — so the footer reads the same inset: `paddingBottom: FOOTER_PAD +
-  useSafeAreaInsets().bottom`, with `FOOTER_PAD` shared by the style and the
-  render so the base air is written once. Without it the button sits under the
-  home indicator, which the browser cannot show because it measures zero. Any
-  future full-screen surface with a bottom-pinned control (a wizard, a player, a
-  full-bleed editor) needs the same line: the tab bar's fix does not travel to a
-  screen that is not inside it.
-- **The add button floats above the bar, not inside it.** It is a 56px circle
-  pinned to `bottom: metric.tabbar + insets.bottom + 12, right: metric.pad`, so
-  its underside sits 12px above the bar's top edge and it overlaps nothing. This
-  replaced the old design where
-  the button straddled the bar inside a painted notch and the two adjacent tabs
-  needed 64px gutters to clear it. Those gutters and the notch are gone: floating
-  it clear means no tab can ever be covered, at any button size, so there is
-  nothing to re-measure. **Do not reintroduce a notch or a tab gutter.**
-- **The phone's status bar is drawn *over* the app, so nothing may sit in its
-  band.** Android runs edge to edge: the window extends behind the status bar, and
-  the phone paints the clock, the battery and every app's notification icons on
-  top of whatever is in the first ~24–40px. The app bar's top gap was a constant
-  (`paddingTop: Platform.OS === 'web' ? 10 : 22`) — right on exactly the phone it
-  was tuned on, and wrong on a taller bar or one with a camera cut-out beside it,
-  where those icons landed on the title. It was reported as "social media icons on
-  top of the top bar" and the person who built it could not reproduce it, because
-  the icons are the *reporter's* notifications. `AppBar` reads
-  `useSafeAreaInsets().top` now and onboarding's `Page` takes the same inset; a
-  constant here is the bug. The bottom inset was always handled this way for the
-  tab bar — the top never was.
-- **The status bar icons' colour follows the app's theme, not the build's.**
-  `app.json`'s `userInterfaceStyle: "dark"` fixes it at build time, so white icons
-  sat invisible on the light theme's bar and, on the dark one, read as part of the
-  app bar. `ThemeProvider` renders
-  `<StatusBar barStyle={resolved === 'dark' ? 'light-content' : 'dark-content'} />`
-  from the resolved theme, so the lock screen gets it too. Do not set
-  `backgroundColor` — Android 15 ignores it. Measured by simulating a 32px inset
-  in the web build: the app bar title moved 54 → 86px, onboarding's welcome title
-  162 → 194px, and nothing else shifted.
-- **Font inheritance.** React Native has no font inheritance; the prototype sets
-  Satoshi once on `body` and everything inherits. In RN, text with no explicit
-  `fontFamily` falls back to the system face — which rendered half the app in Times
-  New Roman. Always import `Text`/`TextInput` from `src/ui/Text.tsx`, never from
-  `react-native`. It merges `{ fontFamily: Satoshi }` under the caller's style, so
-  a weight override still works. `defaultProps` does **not** fix this: a default is
-  only used when the prop is absent, so any caller passing `style` drops the font.
-- **No focus ring for a tap; a ring for a keyboard — and `ui/Text.tsx` must not
-  set `outlineStyle`.** The product owner asked for the ring gone, because a box
-  around the field just tapped reads as noise on a phone. That is a statement
-  about *taps*. With no ring at all, a keyboard user on the web build could not
-  see which field they were in (WCAG 2.4.7), and the wrapper's inline
-  `outlineStyle: 'none'` also beat any stylesheet, so a rule could never apply.
-  The ring now lives in `public/index.html` (`#focus-ring`) and is **gated on the
-  last input device**: a Tab or arrow key sets `html[data-kbd]`, any pointer press
-  clears it, and only the gated rule draws. Measured: tapping an input gives
-  `outline: none`, pressing Tab gives `solid 2px rgb(47,107,255)`, and a click
-  clears the gate. Do not move the rule back into the wrapper (an inline style
-  wins, silently), and do not drop the gate (that puts the box back on every tap,
-  which is the thing the product owner objected to).
-- **Motion is a hint, never a gate — and it always yields to reduced motion.**
-  Transitions live in `ui/motion.tsx` and read their durations from
-  `theme.motion` (the prototype's own `.18s` speed and `.22s` sheet rise). A
-  screen fades and lifts when the place changes (`ScreenFade` in `Root`), a
-  sheet rises, and a figure that changes *shape* eases to it (`Progress`'s fill).
-  Two rules: a transition must never delay a readable figure or block a tap, and
-  every animation is dropped under `useReducedMotion` (`ui/a11y.ts`) — the change
-  still lands in full, it just arrives without the movement. Do not add an
-  animation library; the built-in `Animated` API does all of this.
-- **`ui/Text` cannot be animated, and the ways round it are all worse than they
-  look.** It is a plain function component that applies the Satoshi font and does
-  **not** forward a ref, so `Animated.createAnimatedComponent(Text)` compiles and
-  then animates **nothing** — an animated component drives each frame through the
-  ref it is handed, so with no ref the value jumps to its end state. That reads as
-  "the transition is broken", not as a ref bug, and it is easy to ship. Three
-  repairs were tried on the Insights strip, and the third is what ships:
-  1. **Forward a ref from `ui/Text`.** Works, but changes a component used
-     app-wide for one screen's transition. Rejected.
-  2. **Stack two copies of the text and cross-fade an `Animated.View`.** Works
-     visually, but puts the name in the DOM twice, and the ARIA snapshot then
-     read `button "Summary": Summary Summary` — a screen reader announced it
-     twice. Rejected.
-  3. **`Animated.Text` with the font set explicitly** (`fontFamily: on ?
-     font.bold : font.medium`). This is what `StripName` does. It bypasses the
-     wrapper, so the font is the caller's job — that is the whole cost, and it is
-     one line. It is the only option that animates a single node.
-  Check the ARIA snapshot (`locator.ariaSnapshot()`), not just the DOM, whenever a
-  text node is duplicated for effect. Measure a tween by sampling
-  `getComputedStyle().color` across frames and counting distinct values: a snap
-  shows one or two, an ease shows a dozen.
-- **The strip follows the page that was *asked for*, not the page that has
-  settled.** `page` cannot move during a copy jump — it waits for the wrap, by
-  design, so the real page and its copy never mount together. But the strip and
-  the active name's colour were also driven by `page`, so they sat still through
-  the whole rotation and only began at the wrap: measured, the pages arrived at
-  106ms and the name did not start changing until 399ms, finishing at 566ms. The
-  user sees the rotation stop and *then* the name change — a delay after the
-  motion, which is what "there is still a delay after the rotation" was.
-  `shown` is the fix: a second value that moves the instant a page is asked for
-  (a tap knows its destination) and is written by the wrap and by a swipe as
-  well. The strip reads `shown`; the pager and the build window keep reading
-  `page`. A ref (`jumping`) mirrors `jumpSlot` because `onScroll` fires faster
-  than React re-renders — with the state alone a scroll event could still read
-  the pre-tap value and hand the strip back to the page the tap left.
-- **A tapped jump must not wait a swipe's settle.** The Insights pager wraps a
-  copy back to the real page after the scroll goes quiet. `SETTLE_MS` (160) is
-  sized for a *fling*, which the browser keeps moving after the last event. A tap
-  runs `scrollTo`, which has no momentum, so waiting the same 160 ms parked the
-  row on the copy for ~250 ms after it had visibly arrived — the pause that read
-  as a stutter before the snap. `TAP_SETTLE_MS` (40) is the tap's wait, chosen by
-  `jumpSlot === i`. Do not pick it with a "was the last movement a tap" boolean:
-  the tap's own scroll events pass through a real slot on the way and clear it,
-  so every tap measured as a swipe. Measured after the fix: arrival 328 ms, snap
-  396 ms (was 328 → 605).
-- **A refusal must mark the box, and a disabled Save must say why.** A save
-  that refuses showed one `Notice` at the foot of a sheet that can be several
-  screens tall, so the user had to work out which of a dozen inputs it meant;
-  a save gated on validity showed a greyed button and nothing else. Both are
-  the same dead end. `logic/fieldError.ts` reads the field back out of the
-  refusal sentence (`fieldFor` / `errorFor`), and every editor passes its
-  `error` through it so the label, the reason under the control and the input's
-  border come from the one string. `Button` takes an optional `hint`, drawn
-  only while `disabled`, and a validity-gated form names the missing thing.
-  **A message about a record that is gone is not a field error** — "That account
-  no longer exists." is tested *before* the field patterns, or it would paint a
-  box the user cannot fix. Short patterns need word boundaries: `fee` matched
-  the name "Coffee". A test reads every `fail(` message out of `mutate.ts`, so
-  a new "Enter the …" with no home fails the suite. **Do not reintroduce a
-  second local `Button`** — `AddSheet` had a copy identical to the shared one,
-  so the commonest path could not have shown a hint.
-- **The sheet's pan is on its header, so nothing in the form competes with it.**
-  With one pan over the whole surface, a drag that started anywhere in the body
-  became the sheet's, and it fought both the form's own scrolling and the wheel
-  inside it — which is why a column would not turn. The body now keeps its
-  scroll and the header owns the drag; a nested control needs no flag because no
-  ancestor is listening. `logic/gesture.ts` and its `nestedTouch` plumbing are
-  gone with it.
-- **The add sheet needs `flexShrink: 1` on its ScrollView.** The sheet is capped at
-  86% height, but React Native children default to `flexShrink: 0` (unlike the
-  web), so a taller form overran the cap instead of scrolling and the lower fields
-  were unreachable.
-- **A sheet's field must clear the keyboard, and the web build needs two
-  separate things.** Every editor is a bottom sheet anchored to the bottom edge —
-  which is exactly where the soft keyboard opens — so tapping a field near the
-  bottom of a form (the budget editor's amount) left it typing blind underneath.
-  **One measured number, not `KeyboardAvoidingView`.** The view was tried first
-  and covered only part of the cases: on the web react-native-web's copy is a stub
-  whose `onKeyboardChange` is empty, and inside a `Modal` on Android it does not
-  see the window resize. So `useKeyboardOverlap` measures instead, and `Sheet`
-  lifts the whole card by it. The two platforms report in different currencies,
-  which is why there are two rules in `logic/keyboard.ts`:
-  - **Native:** `Keyboard` events give the height, and `Sheet`'s host reports its
-    own height through `onLayout`. `nativeOverlap` subtracts whatever the host has
-    already given up — Android's `adjustResize` shrinks it, and padding that too
-    would lift the sheet twice and leave a keyboard-sized gap under it.
-  - **Web:** a soft keyboard does not change `innerHeight` — only
-    `visualViewport` shrinks — so `keyboardOverlap` reads the difference.
-  **The card is lifted, not padded from the inside, and its height is capped.**
-  `marginBottom: keyboard` puts the sheet's own bottom edge on the keyboard's top
-  edge, and `maxHeight` drops from 86% to `hostHeight - keyboard - 8`. Padding the
-  inside instead left the card running on underneath the keyboard while its 86%
-  cap stayed taller than the space left, so the form's **Save row** — the thing
-  the user opened the keyboard to reach — sat under it: the budget editor's Save
-  measured 798 with a 300px keyboard up. Lifted and capped, the same card ends at
-  600 and Save reads 498.
-  Lifting the sheet is only half of it: the focused field still has to be scrolled
-  into the part left visible. `useRevealFocusedField` does that with
-  `scrollDelta`, and it is installed **once in `App.tsx`**, not in a sheet — a
-  field can be under the keyboard on any screen (Settings' API-key field is
-  thousands of pixels down), and a sheet is merely where it is most likely. It
-  listens to both `focusin` and the viewport resize, because a field tapped
-  before the keyboard animates in fires only the second, and a field tapped after
-  it fires only the first.
-  **A desktop browser reports no keyboard at all**, so none of this is visible
-  there: to test it, stub `window.visualViewport` in `addInitScript` (height,
-  `offsetTop`, `addEventListener`) and fire its `resize` listeners with a shrunken
-  height. Measured that way, a 300px keyboard moved the budget editor's amount
-  field from 690 to 399, the add sheet's last field from 782 to 584, and a
-  Settings field parked at 4253 to 584 — all clear of the 600 line.
-  **There is one sheet shell.** `AddSheet` used to carry its own copy of the
-  scrim/grab/scroll chrome, which is how it would have missed this; it now renders
-  `Sheet` with a `header` (its three mode chips) instead. A second modal is a
-  second set of bugs.
-
-- **A date is picked on the wheel, never typed.** `DateField` (`ui/forms.tsx`)
-  opens three snapped columns under one centre band, and it is the only date
-  input the app has. Four fields still asked for `YYYY-MM-DD` by hand — a
-  transaction, a transfer, a trade and a planned payment's next due date — and
-  were converted; `tests/dateFields.test.mjs` fails on a new
-  `placeholder="YYYY-MM-DD"` and on any `Field` labelled a date that does not
-  render a `DateField`. **A forward-looking date must pass `maxYear`** (next due
-  +30, a maturity +30, a goal +30): the wheel's year column stops at this year
-  when it is not given one, so a future date would be unreachable rather than
-  merely awkward. A transaction, transfer or trade passes +1, so a post-dated
-  entry is still possible.
-
-- **A drag on a phone goes through the native gesture system, and nothing else
-  has worked.** Three mechanisms were tried in turn and each one worked in the
-  browser while doing nothing on the device: a `PanResponder`, then raw pointer
-  events (`onPointerDown`/`Move`/`Up`), then — this one ships —
-  `react-native-gesture-handler`'s `Gesture.Pan()` inside a `GestureDetector`,
-  with `runOnJS(true)` and a `GestureHandlerRootView` at the root of the app
-  **and** inside the sheet's own `Modal` (a modal is a separate native view
-  hierarchy; a detector in it with no root view above it receives nothing).
-  `index.js` also imports `react-native-gesture-handler` as its very first line.
-  So: **the wheel and the sheet are both RNGH pans, and neither may go back to
-  a responder or to pointer props.** `tests/gesture.test.mjs` and
-  `tests/wheel.test.mjs` fail if they do.
-  The lesson underneath is worth more than the API: a browser test proves the
-  *arithmetic*, never the *delivery*. Both failures looked like a broken wheel
-  and were a gesture that never arrived. The **Touch test** box that used to sit
-  in Settings › DIAGNOSTICS — an RNGH pan that counted what the phone delivered —
-  served its purpose and has been removed at the product owner's request; if a
-  gesture ever "does nothing" again, the diagnosis starts from the fact that
-  RNGH delivery is the suspect, not the arithmetic.
-- **A sheet drags by its header, and its body scrolls.** The header pan is the
-  dismiss affordance whatever the form's scroll position, and the body keeps its
-  own scroll — a drag that started on the form fought the form's scrolling,
-  which is what left the wheel unturnable inside the sheet. There is no shared
-  rule to consult any more: the header always claims, because it has nothing
-  else to do with the gesture.
-- **A `Pressable` must never wrap a sheet's `ScrollView`.** Both sheet shells
-  used to nest the form inside two of them: the backdrop, and a second whose only
-  job was `stopPropagation`. On Android a touchable ancestor captures the touch,
-  so the form's `ScrollView` does not scroll — the finger drags, nothing moves,
-  and only some gestures get through, reported as "it wasn't scrolling, but after
-  several attempts it worked". The browser cannot show it (react-native-web
-  dispatches DOM events, not native responders). Both shells now render
-  `<View style={s.host}>` with the backdrop as an absolutely-positioned **sibling**
-  drawn behind the sheet, so the sheet is inside no touchable at all; a tap on
-  the backdrop still closes it and the sheet no longer needs `stopPropagation`.
-  `tests/sheetScroll.test.mjs` pins the structure, because no renderer here can
-  feel the difference.
-- **A sheet's last button sits above the system navigation bar.** Android draws
-  its gesture/3-button bar over the bottom of the window, and a sheet's frame is
-  the whole window — so the bottom of every sheet (Save, Got it, Done) rendered
-  *under* the bar and was unreachable, which is what "the button is too low, I
-  have to swipe the sheet up to reach it" was. `Sheet` now adds
-  `useSafeAreaInsets().bottom` to its bottom padding, the same figure
-  `TabBar`/`FAB` already add. `tests/keyboard.test.mjs` pins it: a constant plus
-  the inset, and nothing else joining them.
-- **The phone's Back button walks the app's history.** `Root` binds
-  `BackHandler` on Android: the top of the stack first (a sheet is a route, so
-  it covers those), then the Wallets tab, and only from there does Back leave
-  the app. Without it Back closed the app from anywhere — reported as "it just
-  exits", which reads as a crash.
-- **The system notification is in addition to the sheet, not instead of it.**
-  `ui/notify.native.ts` (resolved by Metro on a device) raises each due notice
-  with `expo-notifications` and remembers what the OS was told in its own set,
-  `allfold.notified.system` — *not* the acknowledgement set `allfold.notified`
-  the web copy writes. That is what keeps the in-app sheet listing the reminder
-  until the user taps Got it, while the notification has already arrived; the
-  web copy records what it showed and stays quiet because the OS notification is
-  the only channel there. `expo-notifications` is imported lazily on first use,
-  never at module load, so a module that will not initialise costs the system
-  notification and nothing else. The config plugin is in `app.json`; Android
-  needs it for the channel and the POST_NOTIFICATIONS permission.
-- **A reminder with a date is scheduled with the OS, so it arrives with the app
-  shut.** `logic/notify.ts#scheduledFor` produces the *future* half of the same
-  rules — a planned payment at `due − lead`, a term's maturity, a dividend's
-  ex-date — and `syncScheduled` (`ui/notify.native.ts`) hands them to
-  `expo-notifications` as date triggers. It replaces the queue rather than adding
-  to it, because a payment's date and the lead time both move; the plan's
-  signature is remembered in `allfold.notified.scheduled.sig`, so a ledger edit
-  that changes no reminder costs nothing. This is what makes a reminder a
-  reminder: `noticesFor` can only speak while the app is open, so without
-  scheduling "1 day before" meant "the next time you happen to open it". The
-  **web copy is a no-op** — a browser has no scheduler without a server — and
-  Settings says so in its own words per platform.
-  The two halves must not overlap: `scheduledFor` skips anything whose time has
-  passed, so a reminder is either scheduled ahead or observed now, never both.
-  Exact-alarm permission is **not** required: expo-notifications checks
-  `canScheduleExactAlarms()` and falls back to `setAndAllowWhileIdle`, which can
-  be minutes late on Android 12+ and is the right trade for a reminder (declaring
-  `SCHEDULE_EXACT_ALARM` invites Play review and buys nothing here).
-- **The app must ask Android for notifications, or they are blocked for ever.**
-  Android 13+ treats notifications as a runtime permission, and an app that has
-  never asked shows as "not allowed" in the system app screen — which is exactly
-  what Jeremy reported ("in the app manager it shows notification to this app is
-  blocked"), and it was true: the switches default to on, and the only call to
-  `requestPermissionsAsync` sat in their `onChange`, so no code path ever asked.
-  Two rules now: **ask once on the first run that has a ledger** (guarded by
-  `allfold.notifyAsked`, so it is one prompt and not one per launch), and
-  **re-read the permission on mount and on returning to the foreground**
-  (`refreshPermission`), because the user can change it in Android's own settings
-  while the app is in the background — the first read happens before anyone was
-  asked, and nothing else would ever correct it. Once Android has recorded a
-  refusal, `requestPermissionsAsync` no longer shows a dialog, so the Settings
-  row offers **Open notification settings** (`Linking.openSettings()`) instead;
-  a "blocked" message with no way out is the dead end this replaces.
-- **Turning the phone back over while the flip sheet is up shows the figures
-  again — and the sheet says so.** One sensor subscription reports both
-  directions (`watchFlip` in `ui/flip.ts` / `.native.ts`), each firing only on a
-  change, and `flipNotice` is a mode (`'hidden' | 'shown'`) rather than a flag.
-  Only while the sheet is up: once it is dismissed, face up is just the phone in
-  your hand and the eye in the bar is the deliberate way back. A sheet that kept
-  saying "figures hidden" while they were on screen would be the screen
-  contradicting itself.
-- **The tab-bar lab is gone.** `ui/TabBarLab.tsx` and its Settings link were
-  deleted once a variant was chosen; do not reintroduce a `?lab=tabbar` route.
-- **A highlight pinned over a scroller must live outside it.** The Insight strip's
-  chip sits at the bar's centre and the titles flow past it, so its *screen*
-  position is the same at every scroll offset — `floatIndex(x) * SPACING - x` is a
-  constant. It used to compute that cancellation into an `Animated` value inside
-  the scrolling row, which was correct arithmetic and still flashed: the strip
-  rebases by a whole copy when it drifts far enough, and the scroll correction and
-  the `Animated` flush land in different frames, so the chip rendered a copy
-  (~580px) from the bar for one frame. Pinning it in the wrapper, outside the
-  `ScrollView`, leaves nothing to keep in step. The general rule: if an element
-  must look stationary while its neighbours scroll, do not scroll it and
-  counter-move it.
-- **The strip's three copies must be one band, not three.** `place`, the `follow`
-  listener and `onScroll` each computed their own rest offset, and two of them
-  rested in copy 0 while the bold style is keyed to `copy === 1`. After a
-  Summary → Balance wrap the bold title was drawn 576px off-screen and the title
-  under the chip stayed grey — a permanent bug in the same gesture as the flash.
-  The band is one copy wide and starts where `Math.round` still lands the centre
-  in the middle copy; a wider band leaves a stretch where `Math.round` tips into
-  the last copy and *no* title is highlighted.
-- **The ring arithmetic is in `logic/stripBand.ts`, not in the screen — test it
-  there.** It broke twice (a wrap resting in the wrong copy, a band wide enough
-  that rounding escaped the middle copy) and both times it was found in a browser.
-  The source-scan test that was here could only assert one helper called another,
-  so it passed through both bugs: a rounding error is invisible to a regex. The
-  module is pure (`rebase`, `restAt`, `centreIndex`, `pageOf`, `isInRestCopy`) and
-  `tests/stripBand.test.mjs` sweeps the whole band rather than sampling it.
-- **`rebase` is a modulo, not a one-copy comparison.** A fling moves the row
-  further than a copy between two scroll events; folding by one copy left the row
-  outside the band, where nothing is in the rest copy and no title goes bold. The
-  modulo also makes folding idempotent, which `onScroll` depends on because it
-  folds on every event.
-- **The chip is sized from the title's ink, not from its cell.** Cells are a fixed
-  `SPACING` because travel arithmetic needs them to be, but the titles are
-  per-word and their ink varies by a third — measured in the app's own face at
-  15px, `Assets` inks 44.4px and `Summary` 66.5px. A chip the width of the cell is
-  therefore 19.8px clear of one title's letters and 8.8px of another's, which reads
-  as the highlight not fitting the title. `chipWidthFor(ink)` in `logic/stripBand.ts`
-  adds a fixed `CHIP_PAD` and clamps to `CHIP_MIN`/`CHIP_MAX`; the screen measures
-  each title once and passes the ink in. Verified in the browser: every title now
-  clears its chip by 10.3–10.7px, ink centred to 0.0px.
-- **The chip is measured in the bold face, off-screen, once.** Measuring the
-  visible labels would measure the five grey ones in `Satoshi_500Medium` and the
-  active one in `Satoshi_700Bold`, so the chip would **resize as the strip turned**
-  — the chip is one width per title. A hidden `opacity: 0` row of bold titles is
-  laid out (invisible but measurable) and `aria-hidden` keeps it out of the a11y
-  tree so the titles are not announced twice. **Use `aria-hidden`, not
-  `accessibilityElementsHidden`** — the latter is native-only and
-  react-native-web drops it silently, so the layer stayed readable on the web
-  build while the code looked correct. `display: none` cannot be the hiding: an
-  unlaid-out node measures zero. Never re-measure on change: the `SPACING` note
-  below explains why a title whose width changes mid-gesture stalls the highlight
-  for a frame.
-- **`CHIP_PAD` is 10.5, not a rounder number, and the test says why.** It is the
-  largest pad at which all six titles fit under `CHIP_MAX` with none capped. At 11
-  the three longest titles hit the cap and their clearance drops to 10.8px, which
-  puts the unevenness back by the back door. `tests/stripBand.test.mjs` asserts
-  uniformity against the measured inks, so a pad that clips one title fails.
-- **The strip's labels are centre-aligned in their cells** (`textAlign: 'center'`).
-  The chip is pinned to the bar's centre, so the ink has to be centred in its cell
-  or a short title sits visibly left of its chip — left-aligned text in a fixed
-  cell is what made "Assets" look off-centre inside an 84px pill.
+  one you are on filled. A tap on a bar lands on that page. A pip's target is the
+  whole segment (`pipHit`, 14px of padding with a cancelling negative margin).
+- **The pager, the strip and the swipe are gone — do not rebuild them.** The six
+  pages were a horizontal ring with wrap copies, a scrolling title strip with a
+  pinned chip, `logic/stripBand.ts`, `tests/insightPager.test.mjs` and
+  `tests/stripBand.test.mjs`; all of it existed to answer "where am I" and move
+  one page sideways. The mockup answers it with six pips and a foot naming the
+  next and previous page, so `InsightsScreen` holds a plain `page` index, the
+  pips set it, and the foot moves one step each way. One page is mounted, which
+  is also why nothing has to be measured, pinned or pinned-additively.
+- **A page is a card head, one figure or one picture, three rows, a link and one
+  sentence.** `CardHead` draws the title, the question the card answers and the
+  count or period on the right. Everything longer than three rows is behind the
+  link, which opens `InsightListScreen` — a real page with a way back, never a
+  sheet and never a half-cut row. The sentence at the foot (`Insight`) is the
+  reading a table cannot give ("You kept 100% of what came in."), and it is the
+  one place a page states a conclusion.
+- **The page body scrolls, and the foot does not.** The design targets one screen
+  per page, and the chrome (app bar, the head, the foot, the tab bar) leaves a
+  420×900 preview about 540px of body — less than the mockup's own phone. A
+  `ScrollView` under a pinned foot means a shorter device scrolls instead of
+  clipping the last card, which is what a fixed `View` did. `keyboardShouldPersistTaps`
+  is required on it (`tests/scrollTaps.test.mjs`).
+- **The tab has no floating add button.** `TabBar`'s `hideAdd` is set for
+  `tab === 'insights'` as well as `plannedPayment`: the 56px circle sat exactly
+  over the foot's next-page link and covered it.
+- **The currency filter feeds every page, and a card must honour it.** `cur` is
+  the Insight tab's own state, passed into each page; a card that lists every
+  currency while one is selected (Summary's "By currency" did) is the bug. The
+  list of currencies to offer is the **accounts' currencies ∪ `activeCurrencies`**
+  — `currenciesPresent()` alone misses a currency that holds a balance but has
+  had no activity, and the Balance page was short one currency because of it.
+- **`netWorthSeries(data, from, to, only?)` is the one line.** Omitted, it is the
+  whole ledger; given a set of account ids it is that currency or that wallet.
+  It iterates `countedAccounts(data)` and reads `accountValues(data)` — reading
+  `data.accounts` counted uncounted accounts and produced a sum of 1,971,772
+  against a true ~68,527. A one-day window still has a line: the series repeats
+  the day's own value rather than returning a single point.
+- **A chart's axis is real `Text`, never SVG text.** An SVG is stretched to the
+  card's width (`preserveAspectRatio="none"`), so letters inside it are distorted
+  and the last label is clipped at the edge — measured as a cut "31 D" on Assets.
+  `AreaChart`/`CompareChart` draw gridlines, line and fill in the SVG and place
+  the y ticks and the x labels as `Text` around it. A series with fewer than two
+  points returns `null` (the same rule as `Sparkline`), and a label identical to
+  the one before it is skipped, because a window starting mid-month printed
+  "Jul Jul".
+- **The previous period is a colour of its own.** `COMPARE_COLOR` (`#7A5AF8`) on
+  Cashflow, with the same-period-last-year drawn dashed — the owner's rule that a
+  comparison must not be a faint copy of the line it is compared with. The key
+  names all three, and the dashed series gets a two-segment swatch so the key and
+  the line agree.
+- **A dated payment that has passed is not "coming".** `dueLabel(days)` words it
+  ("27 days ago", "yesterday", "tomorrow"), never "in -27 days", and Outlook
+  shows only payments due today or later in a card titled *Next 30 days*; the
+  overdue ones are counted in the sentence beneath ("14 payments are overdue.
+  £929.76 net still to settle."). The demo seed is older than the real day, so
+  without this every Outlook row read "104 days ago".
+- **The detail pages carry the window in the route.** `insightDetail` is
+  `kind|key|from|to|label` (one currency or one wallet: the trend, then the
+  accounts that make the figure) and `insightList` is `kind|CUR|from|to|scope`
+  (wallets, transactions, due, currencies, categories — one screen, five shapes).
+  A pushed screen cannot read the tab's own period, so it travels in the id; a
+  card that forgets the `label` renders an empty meta, which is how the Balance
+  page's rows shipped without a period.
+- **`AppBar`'s title for a detail page is data.** `insightTitle` in `Root.tsx`
+  reads the id — a wallet's name, or the currency code — because "GBP" is not a
+  translation key.
 
 ### Flip to hide, and reminders
 
