@@ -2425,7 +2425,10 @@ function settlePlan(
 ): Result {
   const p = d.planned.find((x) => x.id === id);
   if (!p) return fail('That planned payment no longer exists.');
-  const next = to ?? stepPlannedDate(date, p.freq);
+  // A one-off is finished by its single settlement: there is no next occurrence
+  // to step to, so the plan closes (`unused`) and stops appearing as due.
+  const once = p.freq === 'Once';
+  const next = to ?? (once ? date : stepPlannedDate(date, p.freq));
   return done({
     ...d,
     planned: d.planned.map((x) =>
@@ -2433,6 +2436,7 @@ function settlePlan(
         ? {
             ...x,
             next,
+            ...(once ? { unused: true } : {}),
             settled: [
               ...(x.settled ?? []),
               { date, status, amount, ...(to ? { to } : {}), ...(toAmount !== undefined ? { toAmount } : {}) },

@@ -24,7 +24,6 @@ import {
   amountChangesSince,
   plannedNextDue,
   plannedOpen,
-  previousAmount,
   stepPlannedDate,
 } from '../logic/planned';
 import { prettyDay } from '../logic/budgetPause';
@@ -97,7 +96,6 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
   const due = open[0] ?? { date: nextDue, amount: amountAt(plan, nextDue), count: 1 };
   const outstanding = open.reduce((sum, o) => sum + o.amount, 0);
   const changes = amountChangesSince(plan);
-  const raisedFrom = previousAmount(plan);
 
   const arriveValue = Number.parseFloat(arrive.replace(/[^0-9.]/g, ''));
   const suggested =
@@ -198,9 +196,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
       ? `${from?.name ?? 'Pick an account'}${from ? ` ${from.currency}` : ''} → ${
           to?.name ?? 'Pick an account'
         }${to ? ` ${to.currency}` : ''} · next ${prettyDay(nextDue)}`
-      : `${from?.name ?? 'No account yet'}${
-          raisedFrom !== undefined ? ` · raised from ${figure(Math.abs(raisedFrom), plan.currency, ROW_ROOM)}` : ''
-        } · next ${prettyDay(nextDue)}`;
+      : `${from?.name ?? 'No account yet'} · next ${prettyDay(nextDue)}`;
 
   const dotColour = (dot: Dot) => {
     if (dot === 'done') return { backgroundColor: p.pos, borderColor: p.pos };
@@ -240,7 +236,6 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
 
         <Card>
           <View style={s.rail}>
-            <View style={[s.railLine, { backgroundColor: p.border }]} />
             <CappedList
               items={stops}
               initial={20}
@@ -255,6 +250,11 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
                       : null,
                   ]}
                 >
+                  {/* The rail joins this dot to the next one, so it starts and
+                      ends on a dot's centre whatever the rows' heights are. */}
+                  {i < stops.length - 1 ? (
+                    <View style={[s.railLink, { backgroundColor: p.border }]} />
+                  ) : null}
                   <View style={[s.stopDot, dotColour(stop.dot)]} />
                   <View style={s.stopBody}>
                     <Text
@@ -499,7 +499,10 @@ const s = StyleSheet.create({
   menuSub: { fontFamily: font.regular, fontSize: 11, marginTop: 2 },
   menuSep: { height: 1, marginVertical: 4, marginHorizontal: 6 },
   rail: { position: 'relative', paddingLeft: 28 },
-  railLine: { position: 'absolute', left: 9, top: 10, bottom: 10, width: 2 },
+  /* A dot is 11px wide at -26 and its centre sits 22.5px down the row, so the
+     line is 2px at -21.5 running from that centre to the next row's — the two
+     numbers are derived from `stopDot` and must move with it. */
+  railLink: { position: 'absolute', left: -21.5, top: 22.5, bottom: -22.5, width: 2 },
   stop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
   stopDot: {
     position: 'absolute',

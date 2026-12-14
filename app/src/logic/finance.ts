@@ -1705,6 +1705,9 @@ export function plannedFor(data: FinanceData, currency?: CurrencyCode | null, to
   // months ago. What the forecast asks is when it is next *due*, so a plan that
   // fell behind still appears on the day it catches up to.
   return data.planned.filter((p) => {
+    // A closed plan (a settled one-off) and a template owe nothing, so neither
+    // belongs in a forecast of what is coming.
+    if (p.unused) return false;
     const due = plannedNextDue(p, day);
     return due >= w.start && due <= w.end && (!currency || p.currency === currency);
   });

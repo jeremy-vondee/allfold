@@ -72,7 +72,29 @@ test('a month keeps the day and clamps to the month it lands in', () => {
   assert.equal(stepPlannedDate('2026-01-01', 'Quarterly'), '2026-04-01');
   assert.equal(stepPlannedDate('2028-02-29', 'Yearly'), '2029-02-28');
   assert.equal(stepPlannedDate('2026-01-01', 'Weekly'), '2026-01-08');
-  assert.equal(stepPlannedDate('2026-01-01', 'Fortnightly'), '2026-01-15');
+  assert.equal(stepPlannedDate('2026-01-01', 'Once'), '2026-01-01', 'a one-off has nothing after it');
+});
+
+test('a one-off owes exactly one occurrence, then nothing', () => {
+  const one = { ...plan(fixture()), freq: 'Once', next: '2026-10-01' };
+  assert.deepEqual(plannedOpen(one, TODAY).map((o) => o.date), ['2026-10-01']);
+  assert.equal(plannedNextDue(one, TODAY), '2026-10-01', 'it does not step, so it never moves on its own');
+  // Once settled it is closed, so it stops being owed.
+  const closed = { ...one, unused: true };
+  assert.deepEqual(plannedOpen(closed, TODAY), []);
+});
+
+test('settling a one-off closes the plan', () => {
+  const d = fixture();
+  const one = ok(addPlanned(d, {
+    payee: 'Car insurance', amount: -24000, currency: 'GBP', accountId: 'a_gbp',
+    kind: 'out', cat: 'c_home', freq: 'Once', next: '2026-11-20',
+  }));
+  const id = one.planned.find((p) => p.payee === 'Car insurance').id;
+  const after = ok(confirmPlanned(one, id, '2026-11-20'));
+  const closed = after.planned.find((p) => p.id === id);
+  assert.equal(closed.unused, true);
+  assert.deepEqual(plannedOpen(closed, new Date(2026, 11, 20)), []);
 });
 
 test('an unknown frequency leaves the date alone rather than guessing a period', () => {

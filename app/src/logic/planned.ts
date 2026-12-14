@@ -21,8 +21,14 @@
 import { addDaysIso } from './mature.ts';
 import type { Planned } from '../types';
 
-/** The frequencies a plan may repeat at, in the order the picker offers them. */
-export const PLANNED_FREQS = ['Weekly', 'Fortnightly', 'Monthly', 'Quarterly', 'Yearly'] as const;
+/** The frequencies a plan may repeat at, in the order the picker offers them.
+
+    `Once` is a bill that happens one time: it is due on its date, and settling it
+    closes the plan (`settlePlan` sets `unused`) rather than stepping to another
+    occurrence. There is no fortnightly option — a fortnight is a week plus a
+    week, and a bill that falls every two weeks is rare enough that the user can
+    set two weekly ones or one monthly one. */
+export const PLANNED_FREQS = ['Once', 'Weekly', 'Monthly', 'Quarterly', 'Yearly'] as const;
 
 /** A safety stop, not a rule: a weekly plan left open for decades would loop
     for ever, and no real ledger has 400 open occurrences of one bill. */
@@ -45,14 +51,14 @@ function addMonthsIso(iso: string, months: number): string {
   return `${String(first.getUTCFullYear()).padStart(4, '0')}-${pad(first.getUTCMonth() + 1)}-${pad(day)}`;
 }
 
-/** The next occurrence after `day`. An unknown frequency returns the day
-    unchanged rather than guessing a period. */
+/** The next occurrence after `day`. A one-off has no next occurrence, so it
+    returns the day it was given; `plannedOpen`/`plannedNextDue` read that as
+    "there is nothing after this one". An unknown frequency is treated the same
+    way rather than guessing a period. */
 export function stepPlannedDate(day: string, freq: string): string {
   switch (freq) {
     case 'Weekly':
       return addDaysIso(day, 7);
-    case 'Fortnightly':
-      return addDaysIso(day, 14);
     case 'Monthly':
       return addMonthsIso(day, 1);
     case 'Quarterly':
@@ -92,6 +98,8 @@ export interface PlannedOccurrence {
     overdue — it is due — so the walk stops at `>= today` and `plannedNextDue`
     names that one. */
 export function plannedOpen(plan: Planned, today: string): PlannedOccurrence[] {
+  // A closed plan (a settled one-off, or a template) owes nothing.
+  if (plan.unused) return [];
   const movedIn = (plan.settled ?? []).filter((s) => s.status === 'moved' && s.to);
   const out: PlannedOccurrence[] = [];
   let day = plan.next;
@@ -102,6 +110,8 @@ export function plannedOpen(plan: Planned, today: string): PlannedOccurrence[] {
       amount: amountAt(plan, day) + parts.reduce((sum, m) => sum + m.amount, 0),
       count: 1 + parts.length,
     });
+    // A one-off has exactly one occurrence, so the walk stops on it.
+    if (plan.freq === 'Once') break;
     day = stepPlannedDate(day, plan.freq);
   }
   return out;
@@ -109,6 +119,7 @@ export function plannedOpen(plan: Planned, today: string): PlannedOccurrence[] {
 
 /** The first occurrence that is not yet overdue — the plan's "next due". */
 export function plannedNextDue(plan: Planned, today: string): string {
+  if (plan.freq === 'Once') return plan.next;
   let day = plan.next;
   for (let i = 0; i < MAX_OCCURRENCES && day < today; i++) day = stepPlannedDate(day, plan.freq);
   return day;

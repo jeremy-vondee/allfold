@@ -119,14 +119,10 @@ export function MoreScreen() {
           icon="flame"
           title={t('more.badges')}
           sub={t('more.badgesSub')}
+          last
           onPress={() => nav.push({ name: 'badges', id: '' })}
         />
-        <ReadOnlyRow
-          icon="eye"
-          title={t('more.designs')}
-          last
-          onPress={() => nav.push({ name: 'designs', id: '' })}
-        />
+
       </Card>
 
       <SectionHead title={t('more.app')} />

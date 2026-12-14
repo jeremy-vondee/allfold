@@ -19,9 +19,10 @@ import { useNav } from '../state/nav';
 import { useT } from '../ui/useT';
 import { Button, CategoryField, Choice, DateField, DeleteButton, Field, ListPicker, Notice, Sheet, TextField, currencyOptions } from '../ui/forms';
 import { ymd } from '../logic/finance';
+import { PLANNED_FREQS } from '../logic/planned';
 import type { CurrencyCode } from '../types';
 
-const FREQUENCIES = ['Weekly', 'Fortnightly', 'Monthly', 'Quarterly', 'Yearly'] as const;
+
 
 export function PlannedEditor({ id }: { id?: string }) {
   const t = useT();
@@ -186,9 +187,9 @@ export function PlannedEditor({ id }: { id?: string }) {
 
       <Field label="Repeats">
         <ListPicker
-          options={FREQUENCIES.map((f) => ({ value: f, label: f }))}
+          options={PLANNED_FREQS.map((f) => ({ value: f, label: f }))}
           value={freq}
-          onChange={(v) => setFreq(v as typeof freq)}
+          onChange={(v) => setFreq(v)}
           placeholder="Pick how often"
           searchPlaceholder="Search"
           accessibilityLabel={t('a.repeats')}

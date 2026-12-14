@@ -882,15 +882,28 @@ From `app/`, with `EXPO_TOKEN` set:
   minute apart is the bug that rule exists to prevent. The key carries the day
   **and** the length: keyed on the day alone, a plan rebuilt later the same
   evening would post the same reminder twice.
-  **The alternative layouts are a page in the app.** More › *Badge designs*
-  (`screens/DesignScreen.tsx`, route `designs`) shows ten layouts of this screen
-  so they are compared on a phone, not in a browser tab; it changes nothing, and
-  `BadgesScreen` is still the one that ships. The drawings are inline SVG strings
-  in `data/badgeDesigns.ts`, **generated** by `mockups/make-badges-svg.py` (which
-  also writes `mockups/svg/*.svg`) — edit the script, never the module.
-  `SvgXml` **does not decode XML entities**, so the in-app copy carries a bare `&`
-  where the `.svg` file carries `&amp;`; the generator does that swap, and a title
-  typed into the module by hand would print `&amp;` on screen.
+- **A planned payment can be a one-off, and there is no fortnightly option.**
+  `PLANNED_FREQS` is `Once · Weekly · Monthly · Quarterly · Yearly`, and the
+  editor reads that list rather than keeping a second copy (the copy is how
+  Fortnightly survived one edit). `Once` does not step: `stepPlannedDate` returns
+  the day it was given, `plannedOpen` stops after the single occurrence and
+  `plannedNextDue` returns `next` as it stands, so a settled one-off closes
+  itself — `settlePlan` sets `unused`, which `plannedFor` and `plannedOpen` now
+  read as "owes nothing". Without that, a settled one-off stayed due for ever.
+- **A changed amount never rewrites what is already owed, so the page must say
+  which figure is which.** `editPlanned` writes a dated `amountChanges` entry and
+  leaves past occurrences at their own figure. The planned-payment hero therefore
+  shows the plan's current amount (it moves the moment the edit lands) and the
+  confirm button and the overdue rows show what that occurrence was owed — which
+  can differ, and is correct. The hero used to print `raised from £10.99` under
+  the new figure, so the old amount was still on the card after an edit; it is
+  gone, and the rail's `Amount changed to £X` carries the change with its date.
+- **The rail is drawn dot to dot, one segment per stop.** A single absolute line
+  with guessed `top`/`bottom` ran above the first dot and past the last one, and
+  sat 2.5px right of the dot centres. Each stop now draws the segment to the next
+  one (`left: -21.5, top: 22.5, bottom: -22.5`, derived from `stopDot`'s
+  `left: -26` / `top: 17` / 11px box), so it starts and ends on a dot's centre
+  whatever the rows' heights are, and the last stop draws nothing.
 - **Goals and Invoices are pages of their own because Budgets was stacking
   seven lists.** `screens/GoalsScreen.tsx` holds the goal cards, the pause
   footer, the pause history links and the join-a-goal link;

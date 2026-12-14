@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8">
+<title>Allfold — 10 badge card treatments</title>
+<style>
+  :root{--bg:#0b0e14;--surface:#141922;--surface2:#1a212c;--surface3:#222b38;--text:#e9eef7;--text2:#a7b1c2;--text3:#7b8698;--accent:#5b8cff;--accentSoft:#1b2942;--pos:#3ddc97;--border:#232c3a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px}
+  h1{font-size:20px;margin:0 0 4px}
+  p.lead{color:var(--text2);font-size:13px;margin:0 0 22px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:920px}
+  .wrap{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px}
+  .tag{font-size:10px;letter-spacing:.09em;color:var(--text3);text-transform:uppercase;margin-bottom:10px}
+  .name{font-size:15px;font-weight:700;margin:10px 0 2px}
+  .sub{font-size:12px;color:var(--text2);line-height:1.35;min-height:32px}
+  .earned{color:var(--pos)}
+  /* 1 — number in a ring */
+  .v1 .ring{width:52px;height:52px;border-radius:50%;border:2px solid var(--surface3);display:grid;place-items:center;font-weight:700;font-size:20px;color:var(--text3)}
+  .v1.on .ring{border-color:var(--pos);color:var(--pos)}
+  /* 2 — glyph tile + progress bar */
+  .v2 .tile{width:46px;height:46px;border-radius:14px;background:var(--surface2);display:grid;place-items:center;font-size:20px;color:var(--text3)}
+  .bar{height:5px;border-radius:3px;background:var(--surface3);margin-top:12px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:var(--accent);border-radius:3px}
+  .row{display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-top:6px}
+  /* 3 — big faint glyph behind */
+  .v3{position:relative;overflow:hidden}
+  .v3 .ghost{position:absolute;right:-6px;bottom:-14px;font-size:86px;font-weight:700;color:var(--surface2)}
+  /* 4 — medal ribbon */
+  .v4 .medal{width:54px;height:54px;border-radius:50%;background:linear-gradient(160deg,var(--surface3),var(--surface2));display:grid;place-items:center;font-size:22px}
+  .v4.on .medal{background:linear-gradient(160deg,#1f6b4d,#164a37);color:var(--pos)}
+  /* 5 — segmented ticks */
+  .v5 .ticks{display:flex;gap:3px;margin-top:12px}
+  .v5 .ticks i{flex:1;height:5px;border-radius:2px;background:var(--surface3)}
+  .v5 .ticks i.f{background:var(--accent)}
+  /* 6 — left accent rail */
+  .v6{border-left:3px solid var(--surface3)}
+  .v6.on{border-left-color:var(--pos)}
+  /* 7 — lock chip */
+  .v7 .chip{display:inline-flex;align-items:center;gap:6px;font-size:10px;padding:3px 8px;border-radius:999px;background:var(--surface2);color:var(--text3)}
+  /* 8 — two-up compact, no bar */
+  .v8 .name{margin-top:8px;font-size:14px}
+  /* 9 — outlined card, dashed until earned */
+  .v9{border-style:dashed}
+  .v9.on{border-style:solid;border-color:#2b5a45}
+  /* 10 — pill progress on the name line */
+  .v10 .line{display:flex;align-items:center;gap:10px}
+  .v10 .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface2);color:var(--text3);margin-left:auto}
+  .legend{max-width:920px;color:var(--text3);font-size:12px;margin-top:18px}
+</style>
+<h1>Badges — 10 card treatments</h1>
+<p class="lead">Same badge (7-Day Tracker, 3 of 7), dark theme. Pick a number; the page ships the chosen one.</p>
+<div class="grid">
+  <div class="wrap v1"><div class="tag">01 · number in a ring</div><div class="ring">7</div><div class="name">7-Day Tracker</div><div class="sub">Log seven days straight</div><div class="row"><span></span><span>3/7</span></div></div>
+  <div class="wrap v2"><div class="tag">02 · glyph tile + bar</div><div class="tile">🗓</div><div class="name">7-Day Tracker</div><div class="sub">Log seven days straight</div><div class="bar"><i style="width:43%"></i></div><div class="row"><span>3 of 7</span><span>43%</span></div></div>
+  <div class="wrap v3"><div class="tag">03 · ghost numeral</div><div class="ghost">7</div><div class="name">7-Day Tracker</div><div class="sub">Log seven days straight</div><div class="bar"><i style="width:43%"></i></div><div class="row"><span></span><span>3/7</span></div></div>
+  <div class="wrap v4 on"><div class="tag">04 · medal (earned)</div><div class="medal">🏅</div><div class="name">7-Day Tracker</div><div class="sub">Log seven days straight</div><div class="row"><span class="earned">Earned</span><span>7/7</span></div></div>
+  <div class="wrap v5"><div class="tag">05 · segmented ticks</div><div class="name" style="margin-top:0">7-Day Tracker</div><div class="sub">Log seven days straight</div><div class="ticks"><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i><i></i><i></i></div><div class="row"><span></span><span>3/7</span></div></div>
+  <div class="wrap v6"><div class="tag">06 · left rail</div><div class="name" style="margin-top:0">7-Day Tracker</div><div class="sub">Log seven days straight</div><div class="bar"><i style="width:43%"></i></div><div class="row"><span></span><span>3/7</span></div></div>
+  <div class="wrap v7"><div class="tag">07 · state chip</div><div class="chip">🔒 Not yet</div><div class="name">7-Day Tracker</div><div class="sub">Log seven days straight</div><div class="row"><span></span><span>3/7</span></div></div>
+  <div class="wrap v8"><div class="tag">08 · compact, no bar</div><div class="name" style="margin-top:0">7-Day Tracker</div><div class="sub">Log seven days straight · 3/7</div></div>
+  <div class="wrap v9"><div class="tag">09 · dashed until earned</div><div class="name" style="margin-top:0">7-Day Tracker</div><div class="sub">Log seven days straight</div><div class="bar"><i style="width:43%"></i></div><div class="row"><span></span><span>3/7</span></div></div>
+  <div class="wrap v10"><div class="tag">10 · pill on the name line</div><div class="line"><span class="name" style="margin:0">7-Day Tracker</span><span class="pill">3/7</span></div><div class="sub">Log seven days straight</div><div class="bar"><i style="width:43%"></i></div></div>
+</div>
+<p class="legend">01 and 05 are closest to the guide. 02 is the house shape (tile + bar). 03 is the cheapest to scan at 22 cards. 10 fits the most information in the least height.</p>
