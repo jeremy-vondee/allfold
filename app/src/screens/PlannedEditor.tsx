@@ -41,6 +41,14 @@ export function PlannedEditor({ id }: { id?: string }) {
   const [cat, setCat] = useState(existing?.cat ?? app.data.categories.find((c) => !c.deleted)?.id ?? '');
   const [accountId, setAccountId] = useState(existing?.accountId ?? '');
   const [toAccountId, setToAccountId] = useState(existing?.toAccountId ?? '');
+  // A transfer plan may cross currencies: the plan is denominated in the money
+  // that leaves, and the arriving side is its own currency, the same shape the
+  // transaction transfer editor uses.
+  const [toCurrency, setToCurrency] = useState<CurrencyCode>(
+    existing?.toAccountId
+      ? (app.data.accounts.find((a) => a.id === existing.toAccountId)?.currency ?? existing.currency)
+      : (existing?.currency ?? app.primaryCurrency),
+  );
   const [next, setNext] = useState(existing?.next ?? ymd(app.data.today));
   const [freq, setFreq] = useState<string>(existing?.freq ?? 'Monthly');
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +60,11 @@ export function PlannedEditor({ id }: { id?: string }) {
   // booked against a naira account. A transfer may cross currencies, so it
   // lists every account and the plan takes the source's currency.
   const accountOptions = app.data.accounts
-    .filter((a) => kind === 'transfer' || a.currency === currency)
-    .map((a) => ({ value: a.id, label: `${a.name} · ${a.currency}` }));
+    .filter((a) => a.currency === currency)
+    .map((a) => ({ value: a.id, label: a.name }));
+  const toOptions = app.data.accounts
+    .filter((a) => a.currency === toCurrency && a.id !== accountId)
+    .map((a) => ({ value: a.id, label: a.name }));
   const pickFrom = (id: string) => {
     setAccountId(id);
     const picked = app.data.accounts.find((a) => a.id === id);
@@ -152,20 +163,32 @@ export function PlannedEditor({ id }: { id?: string }) {
               value={accountId}
               onChange={pickFrom}
               placeholder="Pick an account"
-              searchPlaceholder="Search accounts"
               accessibilityLabel="From account"
+              searchable={false}
             />
           </Field>
-          <Field label="To">
+          <Field label="To currency">
             <ListPicker
-              options={app.data.accounts
-                .filter((a) => a.id !== accountId)
-                .map((a) => ({ value: a.id, label: `${a.name} · ${a.currency}` }))}
+              options={currencyOptions()}
+              value={toCurrency}
+              onChange={(v) => {
+                setToCurrency(v as CurrencyCode);
+                const kept = app.data.accounts.find((a) => a.id === toAccountId);
+                if (kept && kept.currency !== v) setToAccountId('');
+              }}
+              placeholder="Pick a currency"
+              searchPlaceholder="Search currencies"
+              accessibilityLabel="To currency"
+            />
+          </Field>
+          <Field label="To account">
+            <ListPicker
+              options={toOptions}
               value={toAccountId}
               onChange={setToAccountId}
               placeholder="Pick an account"
-              searchPlaceholder="Search accounts"
               accessibilityLabel="To account"
+              searchable={false}
             />
           </Field>
         </>
@@ -177,8 +200,8 @@ export function PlannedEditor({ id }: { id?: string }) {
               value={accountId}
               onChange={setAccountId}
               placeholder="Pick an account"
-              searchPlaceholder="Search accounts"
               accessibilityLabel={kind === 'out' ? 'Paid from account' : 'Paid into account'}
+              searchable={false}
             />
           </Field>
           <CategoryField categories={app.data.categories} value={cat} onChange={setCat} />

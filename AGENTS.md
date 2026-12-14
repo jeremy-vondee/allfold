@@ -882,6 +882,22 @@ From `app/`, with `EXPO_TOKEN` set:
   minute apart is the bug that rule exists to prevent. The key carries the day
   **and** the length: keyed on the day alone, a plan rebuilt later the same
   evening would post the same reminder twice.
+- **A planned transfer picks its destination currency, then the account in it.**
+  The plan is denominated in the money that leaves (`currency`, from the source
+  account), and a cross-currency one carries its own `toCurrency` field in the
+  editor: To currency → To account, the same two steps the transaction transfer
+  form uses. Without it the To list was every account at once, with the currency
+  only in each row's label and nothing on the form saying the plan could cross at
+  all. The arrival is not stored on the plan — a monthly transfer's rate moves —
+  so the plan page asks for it when the payment is confirmed
+  (`Confirm 30 Dec · £200.00 → €239.19`).
+- **An account dropdown does not search; a currency dropdown does.** Accounts are
+  a handful of names the user chose, so a search box is a field to fill in before
+  reading six rows; the currency list is 166 codes nobody scrolls. `ListPicker`
+  defaults `searchable` to true, so every account picker must pass
+  `searchable={false}` — the planned editor's From/To were the ones that had it
+  back. `tests/pickers.test.mjs` scans every `ListPicker` and fails, naming file
+  and line, on an account list that searches or a currency list that does not.
 - **A planned payment can be a one-off, and there is no fortnightly option.**
   `PLANNED_FREQS` is `Once · Weekly · Monthly · Quarterly · Yearly`, and the
   editor reads that list rather than keeping a second copy (the copy is how

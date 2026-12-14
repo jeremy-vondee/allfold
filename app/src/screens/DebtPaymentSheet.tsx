@@ -85,11 +85,11 @@ export function DebtPaymentSheet({ debtId }: { debtId: string }) {
 
       <Field label="From">
         <ListPicker
+          searchable={false}
           options={accounts.map((a) => ({ value: a.id, label: a.name }))}
           value={accountId}
           onChange={setAccountId}
           placeholder={accounts.length ? 'Pick an account' : `No ${debt.currency} account yet`}
-          searchPlaceholder="Search accounts"
           accessibilityLabel="Paid from"
         />
       </Field>

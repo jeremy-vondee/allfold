@@ -299,6 +299,7 @@ function TransactionForm({
 
       <Field label={t('s.account')}>
         <ListPicker
+          searchable={false}
           options={accounts.map((a) => ({ value: a.id, label: a.name, lead: a.emoji, hint: a.currency }))}
           value={chosen?.id ?? ''}
           onChange={(v) => setAccountId(v)}
@@ -547,6 +548,7 @@ function TransferForm({
           </Text>
         ) : (
           <ListPicker
+            searchable={false}
             options={data.accounts.map((a) => ({ value: a.id, label: a.name, lead: a.emoji, hint: a.currency }))}
             value={from}
             onChange={(id) => {
@@ -600,6 +602,7 @@ function TransferForm({
       {destCurrencyHasWallet ? (
         <Field label={t('s.toWallet')}>
           <ListPicker
+            searchable={false}
             options={walletChoices.map((w) => ({ value: w.id, label: w.name, lead: w.emoji, hint: currenciesIn(w.id) }))}
             value={toWallet}
             onChange={(id) => {
@@ -625,6 +628,7 @@ function TransferForm({
           </Text>
         ) : (
           <ListPicker
+            searchable={false}
             options={toAccountChoices.map((a) => ({ value: a.id, label: a.name, lead: a.emoji, hint: a.currency }))}
             value={to}
             onChange={(id) => {

@@ -515,9 +515,9 @@ export function ImportScreen() {
                   <ListPicker
                     options={accountOptionsFor(f.currency)}
                     value={f.accountId}
+                    searchable={false}
                     onChange={(v) => patchFile(i, { accountId: v })}
                     placeholder={accountOptionsFor(f.currency).length === 0 ? `New ${f.currency} account will be created` : 'Pick an account'}
-                    searchPlaceholder="Search accounts"
                     accessibilityLabel={`Account for ${f.name}`}
                   />
                 </Field>

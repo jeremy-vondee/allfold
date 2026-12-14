@@ -873,6 +873,7 @@ export function TransferEditor({
               <ListPicker
                 options={walletChoices}
                 value={toWallet}
+                searchable={false}
                 onChange={(v) => {
                   setToWallet(v);
                   setArrivesTouched(false);
@@ -890,6 +891,7 @@ export function TransferEditor({
             <ListPicker
               options={toAccountChoices}
               value={to}
+              searchable={false}
               onChange={(v) => {
                 setTo(v);
                 setArrivesTouched(false);
