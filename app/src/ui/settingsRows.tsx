@@ -293,7 +293,10 @@ export const settingsRowStyles = StyleSheet.create({
   page: { flex: 1 },
   /* A page that opens with a `Card` has nothing above it, so the top gap
      belongs here — `SectionHead` brings its own, a bare card does not. */
-  content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 96 },
+  /* Deep enough that the last row clears the floating add button (74 bar + 12
+     gap + 56 button), which is drawn over every tab and every pushed page. At 96
+     the final row ended underneath it. */
+  content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 150 },
   title: { fontSize: type.small, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
   pickSub: { fontSize: type.label, marginTop: 1 },

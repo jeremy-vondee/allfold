@@ -208,6 +208,7 @@ export function InvoiceForm({
           placeholder={t('v.moneyInOut')}
           searchPlaceholder="Search"
           accessibilityLabel={t('a.invoiceDirection')}
+          searchable={false}
         />
       </Field>
 

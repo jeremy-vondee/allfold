@@ -125,6 +125,7 @@ function TypePicker({ value, onChange, types = HOLDING_TYPES }: {
       placeholder={t('e.pickType')}
       searchPlaceholder={t('q.searchTypes')}
       accessibilityLabel={t('a.instrumentType')}
+      searchable={false}
     />
   );
 }
@@ -254,6 +255,7 @@ export function AccountEditor({
           onChange={(v) => setAccType(v as AccountType)}
           placeholder={t('e.pickType')}
           accessibilityLabel={t('a.accountType')}
+          searchable={false}
         />
       </Field>
 
@@ -426,8 +428,8 @@ export function WalletEditor({ id, type, currency: currencyPrefill }: { id?: str
               setInvestment(!!t.investment);
             }}
             placeholder={t('e.chooseTemplate')}
-            searchPlaceholder={t('q.searchTemplates')}
             accessibilityLabel={t('a.startFromTemplate')}
+            searchable={false}
           />
         </Field>
       ) : null}

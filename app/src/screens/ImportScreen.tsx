@@ -398,8 +398,8 @@ export function ImportScreen() {
                   value={String(f.sheetIndex)}
                   onChange={(v) => pickSheet(i, Number(v))}
                   placeholder="Pick a sheet"
-                  searchPlaceholder="Search sheets"
                   accessibilityLabel={`Sheet of ${f.name}`}
+                  searchable={false}
                 />
               </Field>
             ) : null}

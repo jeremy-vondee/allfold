@@ -856,10 +856,24 @@ From `app/`, with `EXPO_TOKEN` set:
   money" is a different question from "which wallet holds it".
 - **Badges are counted, never bought.** `logic/badges.ts` is pure and tested:
   `entryDays` (one key per day with an entry), `currentStreak` (days in a row,
-  alive while today is still empty), `longestStreak`, and `badgesFor`, whose
-  milestones count entries, days and firsts. **Nothing counts money** — a badge
-  for spending a lot would be a badge for the wrong thing. `screens/BadgesScreen`
-  is the streak and the catalogue; an unearned badge says what it takes.
+  alive while today is still empty), `longestStreak`, `lastDays` (the hero's ten
+  dots), `badgeStats` (every figure once, money converted into the display
+  currency so a pound goal and a naira goal compare at all) and `badgesFor` —
+  **22 badges in five groups** (Tracking 5, Saving 6, Spending 6, Debt 2,
+  Order 3), each with a target, a `have`/`need` and a `note` for a card whose
+  foot is not a count ("Set a cap", "Log income", "Start tracking").
+  `groupTally` is the section head's `2/5`; `nextUp` is the card above them.
+  `screens/BadgesScreen` is the owner's shape from a guide app: a tinted streak
+  hero with a ten-day strip and one button that logs today, three stat cards, the
+  next badge, then the groups two-up.
+  **Nothing counts money spent** — a badge for spending a lot would be a badge
+  for the wrong thing. Two rules learned by getting them wrong:
+  - **A no-spend run cannot predate the ledger.** Counting back from today with
+    no floor reported a *ten-year* run on an empty ledger, so the loop stops at
+    the first entry and returns 0 when there is nothing recorded.
+  - **Debt Destroyer needs a debt to have existed.** "Owe nothing" is true of
+    every ledger that never borrowed; the card says "Start tracking" until one
+    does.
 - **Goals and Invoices are pages of their own because Budgets was stacking
   seven lists.** `screens/GoalsScreen.tsx` holds the goal cards, the pause
   footer, the pause history links and the join-a-goal link;
@@ -2227,6 +2241,17 @@ audit: `docs/reviews/ios-hig-2026-11-29.md`.
   currency helpers keep the rows identical wherever a currency is picked:
   `currencyOptions()` for every ISO code, `currencyChoiceOptions(codes)` for the
   user's short list.
+- **A dropdown's search box is for a list that can grow, not a decoration.**
+  `ListPicker` searches by default and there is no threshold, so a two-item list
+  got a field that filtered nothing. These eight opt out with
+  `searchable={false}` because the list is short **and fixed**: invoice direction
+  (2), planned-payment *Repeats* (5), dividend lead time (6), the wallet *Start
+  from* template (4, only shrinks), account type (9), instrument kind (8, both
+  the editor's `TypePicker` and the add sheet), and the import workbook's sheet
+  picker. Everything else keeps its search — currencies, accounts, wallets,
+  categories, holdings, symbols, the CSV column mapping — because those grow with
+  the user's data. The test is "can this list grow or does it run past a handful",
+  which is the same test that decides `ListPicker` over `Choice`.
 - **Icons are a dropdown, not a chip row.** `IconPicker` (`src/ui/forms.tsx`)
   expands **in place** — the sheet is already a modal, and a modal-on-modal is
   fiddly on a phone — with a search box, one tab per group (the first being

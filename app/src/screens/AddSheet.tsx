@@ -775,8 +775,8 @@ function InstrumentPicker({ onClose, onPick, onOpen, onOffMarket }: {
         value={chosenType}
         onChange={setChosenType}
         placeholder={t('s.chooseInvestment')}
-        searchPlaceholder={t('q.searchInvestments')}
         accessibilityLabel={t('s.chooseInvestment')}
+        searchable={false}
       />
 
       {term ? (

@@ -192,6 +192,7 @@ export function PlannedEditor({ id }: { id?: string }) {
           placeholder="Pick how often"
           searchPlaceholder="Search"
           accessibilityLabel={t('a.repeats')}
+          searchable={false}
         />
       </Field>
 

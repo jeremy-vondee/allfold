@@ -1275,6 +1275,7 @@ function DividendCard({ holding }: { holding: Holding }) {
             placeholder="How early to remind you"
             searchPlaceholder="Search lead times"
             accessibilityLabel={t('a.dividendLead')}
+            searchable={false}
           />
         </View>
       ) : null}
