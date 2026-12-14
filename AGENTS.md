@@ -3207,7 +3207,11 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     the period before, the line and its fill) and then the accounts that make the
     figure; an Assets row opens the same page for its wallet. The mockup says
     **currency**, never "ledger", which is the app's internal word for the same
-    thing.
+    thing. **Assets carries the same trend over the year** — its period picker
+    says *This year*, so the line is twelve months, and a currency's picker says
+    *This month*, so its line is thirty-one days: the picker is the span, and the
+    card names the span beside its title. **Short numbers has its own frame**
+    (Assets with the setting on: `£46.9k`, with the exact figure under the hero).
   - `insight-styles.html` — five alternative directions (Statement, Bento,
     Focus, Timeline, Chart), three pages each.
   - `insight-styles-2.html` — ten more (Flip, Gauge, Two panes, Feed, Calendar,
