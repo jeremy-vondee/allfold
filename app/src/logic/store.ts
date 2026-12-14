@@ -27,7 +27,7 @@ import type {
   InvoiceDetails,
   InvoiceDirection, Planned, PlannedKind, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
-import type { CurrencyCode } from '../types.ts';
+import type { CurrencyCode, DebtFrequency, RateType } from '../types.ts';
 import { AUTO_POST_FREQUENCIES, DEBT_FREQUENCIES, RATE_TYPES, type AutoPostFrequency } from '../types.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
 import { catalogueCategories } from '../data/categories.ts';
@@ -165,6 +165,9 @@ interface StoredTransaction {
   auto?: string;
   /** Set on a payment recorded against a debt — see `Transaction.debtId`. */
   debtId?: string;
+  /** Set on a movement inside the app — see `Transaction.internal`. Written only
+      when true, so an ordinary entry keeps its byte-for-byte shape. */
+  internal?: boolean;
 }
 
 /** A transfer as stored: each leg is minor units of its own account's currency,
@@ -467,7 +470,8 @@ const okTransaction = (v: unknown): boolean => {
     !!t && isStr(t.id) && isStr(t.accountId) && isStr(t.date) && isStr(t.cat) &&
     isStr(t.payee) && isNum(t.amountMinor) &&
     (t.auto === undefined || isStr(t.auto)) &&
-    (t.debtId === undefined || isStr(t.debtId))
+    (t.debtId === undefined || isStr(t.debtId)) &&
+    (t.internal === undefined || typeof t.internal === 'boolean')
   );
 };
 
@@ -873,6 +877,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
           amountMinor: toMinor(t.amount, currency),
           ...(t.auto ? { auto: t.auto } : {}),
           ...(t.debtId ? { debtId: t.debtId } : {}),
+          ...(t.internal ? { internal: true } : {}),
         };
       }),
     transfers: (data.transfers ?? [])
@@ -1085,6 +1090,7 @@ export function fromStored(s: StoredData): LoadedData {
         amount: fromMinor(t.amountMinor, byId.get(t.accountId)!.currency),
         ...(t.auto ? { auto: t.auto } : {}),
         ...(t.debtId ? { debtId: t.debtId } : {}),
+        ...(t.internal ? { internal: true } : {}),
       })),
     transfers: (s.transfers ?? [])
       .filter((t) => byId.has(t.fromAccountId) && byId.has(t.toAccountId))

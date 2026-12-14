@@ -512,22 +512,75 @@ const UPFRONT_INTEREST: Transaction = {
 
 const INTEREST_POSTINGS: Transaction[] = [UPFRONT_INTEREST, ...buildInterestPostings()];
 
-/** What cashing out the 91 day Fixed deposit (`h19`) left in the ledger: the
-    principal as an internal movement — it is the user's own money coming back,
-    so it is neither income nor spending — and the interest as the one entry that
-    is new money. Exactly the two rows `redeemTerm` writes, so the demo and the
-    mutation cannot show two different pictures of a redemption. */
+/** The rows `redeemTerm`/`withdrawTerm` write, built from the same splits the
+    mutations use — so the seed and the mutation cannot show two different
+    pictures of a close. The principal is an *internal* movement (the user's own
+    money coming back), the interest is the only new money, and a charge is its
+    own negative row. */
+function closeRows(opts: {
+  id: string; name: string; accountId: string; date: string;
+  principal: number; interest: number; penalty?: number; clawback?: number;
+  atMaturity: boolean;
+}): Transaction[] {
+  const { id, name, accountId, date, principal, interest } = opts;
+  const penalty = opts.penalty ?? 0;
+  const clawback = opts.clawback ?? 0;
+  const key = opts.atMaturity ? `maturity:${id}` : `withdrawal:${id}`;
+  const rows: Transaction[] = [
+    {
+      id: `tx_${id}_principal`, accountId, date, amount: principal,
+      cat: categoryId('Investments'),
+      payee: `${opts.atMaturity ? 'Cashed out' : 'Withdrawn'} — ${name}`,
+      auto: `${key}:principal`, internal: true,
+    },
+  ];
+  if (interest > 0) {
+    rows.push({
+      id: `tx_${id}_interest`, accountId, date, amount: interest,
+      cat: categoryId('Interest'), payee: `Interest · ${name}`, auto: key,
+    });
+  }
+  if (penalty > 0) {
+    rows.push({
+      id: `tx_${id}_penalty`, accountId, date, amount: -penalty,
+      cat: investmentCat('Investment Fees'), payee: `Penalty · ${name}`, auto: `${key}:penalty`,
+    });
+  }
+  if (clawback > 0) {
+    rows.push({
+      id: `tx_${id}_clawback`, accountId, date, amount: -clawback,
+      cat: investmentCat('Investment Fees'), payee: `Interest taken back · ${name}`,
+      auto: `${key}:clawback`,
+    });
+  }
+  return rows;
+}
+
+/** The demo's four closed terms, each with the rows its close wrote: one matured
+    cleanly (h19), and three early exits covering the three ways a bank states a
+    charge — a share of the money (h20), a share of the interest (h21) and a flat
+    fee (h22). A fresh install therefore shows what closing a term does without
+    anyone having to close one. */
 const TERM_CASHOUTS: Transaction[] = [
-  {
-    id: 'tx_fd91_principal', accountId: 'a_stocks', date: '2026-11-05', amount: 2000,
-    cat: categoryId('Investments'), payee: 'Cashed out — 91 day Fixed deposit',
-    auto: 'maturity:h19:principal', internal: true,
-  },
-  {
-    id: 'tx_fd91_interest', accountId: 'a_stocks', date: '2026-11-05', amount: 20.44,
-    cat: categoryId('Interest'), payee: 'Interest · 91 day Fixed deposit',
-    auto: 'maturity:h19',
-  },
+  ...closeRows({
+    id: 'h19', name: '91 day Fixed deposit', accountId: 'a_stocks', date: '2026-11-05',
+    principal: 2000, interest: 20.44, atMaturity: true,
+  }),
+  ...closeRows({
+    id: 'h20', name: '182 day Fixed deposit', accountId: 'a_us', date: BROKEN_BILL.redeemed!,
+    principal: BROKEN_SPLIT.principal, interest: BROKEN_SPLIT.held,
+    penalty: BROKEN_SPLIT.penalty, clawback: BROKEN_SPLIT.clawback, atMaturity: false,
+  }),
+  ...closeRows({
+    id: 'h21', name: '270 day Fixed deposit', accountId: 'a_us', date: CD_TERMS.redeemed,
+    principal: CD_SPLIT.principal, interest: CD_SPLIT.held,
+    penalty: CD_SPLIT.penalty, atMaturity: false,
+  }),
+  ...closeRows({
+    id: 'h22', name: '365 day Bond', accountId: 'a_stocks', date: BOND_TERMS.redeemed,
+    principal: BOND_SPLIT.principal, interest: BOND_SPLIT.held,
+    penalty: BOND_SPLIT.penalty, atMaturity: false,
+  }),
 ];
 
 /** The payments behind the demo debts. They are ordinary expenses in the account
@@ -548,7 +601,9 @@ export const DEBT_PAYMENTS: Transaction[] = [
   })),
 ];
 
-export const TRANSACTIONS: Transaction[] = [...TX_BASE, ...INTEREST_POSTINGS, ...DEBT_PAYMENTS];
+export const TRANSACTIONS: Transaction[] = [
+  ...TX_BASE, ...INTEREST_POSTINGS, ...DEBT_PAYMENTS, ...TERM_CASHOUTS,
+];
 
 /** The accounts, with the posted interest credited to the investment account's
     balance. `postDueInterest` moves the balance when it posts, so the seed has to

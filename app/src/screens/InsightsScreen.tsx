@@ -72,6 +72,17 @@ const PERIOD_KEYS = {
   'All time': 'p.allTime',
 } as const;
 
+/** The one-line note under each page's name: the question it answers. The
+    mockup's wording, kept in one map so a page cannot be added without one. */
+const PAGE_NOTES: Record<PageName, string> = {
+  Summary: 'What did this month leave me with?',
+  Assets: 'What have I got, and what is it made of?',
+  Spending: 'Where did the money go?',
+  Cashflow: 'What came in, what went out, and how it compares.',
+  Outlook: 'What is coming up, and when?',
+  Balance: 'How much is there, and where?',
+};
+
 const PAGE_KEYS = {
   Summary: 'in.page.summary',
   Assets: 'in.page.assets',
@@ -474,6 +485,10 @@ export function InsightsScreen() {
         onSettle={stripSettle}
         follow={frac}
       />
+
+      <Text style={[s.pageNote, { color: p.text2 }]} accessibilityLiveRegion="polite">
+        {PAGE_NOTES[PAGES[page]]}
+      </Text>
 
       <View style={s.filters}>
         <View style={s.filterRow}>
@@ -993,6 +1008,7 @@ const SpendingPage = React.memo(function SpendingPage({
   const { palette: p } = useTheme();
   const { data } = useApp();
   const t = useT();
+  const nav = useNav();
   if (perCurrency.length === 0) {
     return (
       <Card>
@@ -1015,12 +1031,11 @@ const SpendingPage = React.memo(function SpendingPage({
         // into one "Other" slice, so the ring still adds up to the whole while
         // the number of rows stays fixed. The rest is a view fold, never a data
         // one: every category is still counted in the total.
-        const ranked: Part[] = Object.entries(spend)
-          .sort((a, b) => b[1] - a[1])
-          .map(([id, v]) => {
-            const cat = categoryById(data, id);
-            return { name: categoryName(data, id), value: v, color: cat.color };
-          });
+        const rankedRows = Object.entries(spend).sort((a, b) => b[1] - a[1]);
+        const ranked: Part[] = rankedRows.map(([id, v]) => {
+          const cat = categoryById(data, id);
+          return { name: categoryName(data, id), value: v, color: cat.color };
+        });
         const rest = ranked.slice(TOP_CATEGORIES);
         const parts: Part[] =
           rest.length > 0
@@ -1037,17 +1052,72 @@ const SpendingPage = React.memo(function SpendingPage({
             </Card>
           );
         }
+        // The rows are the way in: a slice you can see but not open is a dead
+        // end, so the legend and the "All categories" row both push the list of
+        // every category in the window and the payments behind it.
+        const openAll = () => nav.push({
+          name: 'spendDetail',
+          id: `${c.currency}|${range.start}|${range.end}`,
+        });
+        const top = ranked[0];
+        const topShare = top && totalSpend > 0 ? Math.round((top.value / totalSpend) * 100) : 0;
+        // The sentence under the card is a comparison, not a restatement: the
+        // same category last period, so "up" is a fact the ledger holds. A
+        // custom window has no named predecessor, so it simply says nothing.
+        const topId = rankedRows[0]?.[0];
+        const prevTop = range.prev && topId
+          ? txInRange(data, range.prev, c.currency, scope)
+              .filter((x) => x.amount < 0 && x.cat === topId)
+              .reduce((n, x) => n + Math.abs(x.amount), 0)
+          : undefined;
+        const delta = top && prevTop !== undefined && prevTop > 0 ? top.value - prevTop : undefined;
+        const categories = `All ${ranked.length} ${ranked.length === 1 ? 'category' : 'categories'}`;
         return (
-          <Card key={c.currency}>
-            <View style={s.cardHead}>
-              <Text style={[s.cardTitle, { color: p.text }]}>{t('in.byCategory')}</Text>
-              <Text style={[s.cardMeta, { color: p.text3 }]}>{c.currency}</Text>
-            </View>
-            <View style={s.donutWrap}>
-              <Donut parts={parts} centerValue={figure(totalSpend, c.currency, HERO_ROOM)} centerLabel="spent" />
-            </View>
-            <Legend parts={parts} stacked />
-          </Card>
+          <React.Fragment key={c.currency}>
+            <Card>
+              <View style={s.cardHead}>
+                <Text style={[s.cardTitle, { color: p.text }]}>{t('in.byCategory')}</Text>
+                <Text style={[s.cardMeta, { color: p.text3 }]}>{c.currency}</Text>
+              </View>
+              <Text style={[s.cardQ, { color: p.text2 }]}>What took the most?</Text>
+              <View style={s.donutWrap}>
+                <Donut parts={parts} centerValue={figure(totalSpend, c.currency, HERO_ROOM)} centerLabel="spent" />
+              </View>
+              <Legend
+                parts={parts}
+                stacked
+                onPress={() => openAll()}
+                formatValue={(x) => figure(x.value, c.currency, ROW_ROOM)}
+                chevron
+              />
+            </Card>
+            {delta !== undefined && top ? (
+              <Text style={[s.below, { color: p.text2 }]}>
+                {`${top.name} is ${figure(Math.abs(delta), c.currency, ROW_ROOM)} ${
+                  delta >= 0 ? 'more' : 'less'
+                } than ${range.prev?.label ?? 'the period before'}.`}
+              </Text>
+            ) : null}
+            <Card>
+              <Row
+                last
+                title={categories}
+                onPress={openAll}
+                right={
+                  <Text style={[s.linkRight, { color: p.text3 }]}>
+                    {ranked.length > TOP_CATEGORIES ? `${ranked.length - TOP_CATEGORIES} more ›` : '›'}
+                  </Text>
+                }
+              />
+            </Card>
+            {top ? (
+              <View style={[s.noteBlock, { borderLeftColor: p.accent }]}>
+                <Text style={[s.noteBlockText, { color: p.text2 }]}>
+                  {`${top.name} alone is ${topShare}% of the month.`}
+                </Text>
+              </View>
+            ) : null}
+          </React.Fragment>
         );
       })}
     </>
@@ -1395,6 +1465,13 @@ const s = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
   cardTitle: { fontSize: type.body, fontFamily: font.bold },
   cardMeta: { fontSize: type.label },
+  cardQ: { fontSize: type.label, marginTop: -4, marginBottom: 10 },
+  pageNote: { fontSize: type.small, paddingHorizontal: metric.pad, paddingTop: 2, paddingBottom: 10 },
+  below: { fontSize: type.label, marginTop: 8, marginBottom: 10, paddingHorizontal: 2 },
+  linkRight: { fontSize: type.small },
+  noteBlock: { borderLeftWidth: 2, paddingLeft: 12, paddingVertical: 2, marginTop: 10 },
+  noteBlockText: { fontSize: type.small, lineHeight: 20 },
+  chevron: { fontSize: 20 },
   note: { fontSize: type.label, marginTop: 6 },
   fieldGap: { marginBottom: 14 },
 

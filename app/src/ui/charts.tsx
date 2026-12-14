@@ -8,7 +8,7 @@
    no chart library is needed. */
 
 import React, { memo, useEffect, useRef } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
 import { directionRuns, pathLength, placeSeries, smoothPath } from '../logic/chartPath';
@@ -129,26 +129,47 @@ export function Donut({
   );
 }
 
-export function Legend({ parts, stacked = false }: { parts: Part[]; stacked?: boolean }) {
+export function Legend({ parts, stacked = false, onPress, formatValue, chevron }: {
+  parts: Part[];
+  stacked?: boolean;
+  /** A legend row that opens something. The name stays the accessible label, so
+      a screen reader reads the category rather than the shape. */
+  onPress?: (index: number) => void;
+  /** The figure beside the weight. A ring that only says "77%" leaves the user
+      to work the money out; the row carries both, as a statement does. */
+  formatValue?: (part: Part) => string;
+  chevron?: boolean;
+}) {
   const { palette: p } = useTheme();
   const total = parts.reduce((s, x) => s + x.value, 0) || 1;
+  const Row = onPress ? Pressable : View;
   return (
     <View style={[s.legend, stacked && s.legendStacked]}>
       {parts.map((part, i) => (
-        <View key={i} style={s.legendRow}>
+        <Row
+          key={i}
+          style={s.legendRow}
+          {...(onPress ? { onPress: () => onPress(i), accessibilityRole: 'button' as const } : {})}
+        >
           <View style={[s.legendDot, { backgroundColor: part.color }]} />
           <Text style={[s.legendName, { color: p.text }]} numberOfLines={1}>
             {part.name}
           </Text>
           <MaybeHidden>
+            {formatValue ? (
+              <Text style={[s.legendValue, { color: p.text }]} numberOfLines={1}>
+                {formatValue(part)}
+              </Text>
+            ) : null}
             {/* Stacked is the Trading 212 layout: the ring on top, the weights
                 listed underneath, with the percentage carrying the weight the
                 muted side-by-side legend does not. */}
-            <Text style={[s.legendPct, stacked && s.legendPctStrong, { color: stacked ? p.text : p.text2 }]}>
+            <Text style={[s.legendPct, stacked && !formatValue && s.legendPctStrong, { color: stacked && !formatValue ? p.text : p.text2 }]}>
               {((part.value / total) * 100).toFixed(0)}%
             </Text>
+            {chevron ? <Text style={[s.legendChev, { color: p.text3 }]}>›</Text> : null}
           </MaybeHidden>
-        </View>
+        </Row>
       ))}
     </View>
   );
@@ -596,4 +617,6 @@ const s = StyleSheet.create({
   legendName: { flex: 1, fontSize: type.small },
   legendPct: { fontSize: type.small, fontVariant: ['tabular-nums'] },
   legendPctStrong: { fontFamily: font.bold },
+  legendValue: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+  legendChev: { fontSize: 16, marginLeft: 2 },
 });

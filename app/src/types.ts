@@ -388,6 +388,11 @@ export interface Transaction {
       sum of the transactions carrying its id, so the payment and the money
       leaving the account are one record rather than two that can drift. */
   debtId?: string;
+  /** Set on an entry that moves money *inside* the app rather than in or out of
+      it — the principal half of a term's cash-out, which is the user's own money
+      coming back. It is counted in the account's balance (the money did move)
+      and excluded from income and spending (it is neither). */
+  internal?: boolean;
 }
 
 /** A move between two accounts, and the one place currency is allowed to change.

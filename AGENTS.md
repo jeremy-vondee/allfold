@@ -3229,6 +3229,50 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   than scrolled past. Keep that property when editing one: a footer link whose
   target has no id is a dead control, and it reads as a broken design.
 
+- **Every Insight page carries its question under its name.** `PAGE_NOTES` in
+  `InsightScreen.tsx` is one map from a page to the sentence it answers
+  ("Where did the money go?", "What is coming up, and when?"), drawn once under
+  the strip, so a page cannot be added without one and the note cannot disagree
+  with the page it sits under. It is read from `page` (the pager's own index), so
+  it changes with the page the user is on rather than with a separate state.
+- **The Spending page is a statement, not just a ring.** The card is titled
+  *By category* with the question *What took the most?* under it (period-neutral:
+  the chip above already names the window, and a card that said "this month" over
+  "Last month" contradicts itself). Its legend rows carry **the amount, the share
+  and a chevron** — `Legend`'s `formatValue` and `chevron` — because a ring that
+  only says "57%" leaves the user to work the money out. When a row carries its
+  figure the percentage drops to the quiet face: one of the two is the weight, and
+  two bold figures side by side read as one number split in half.
+- **The rows are the way in.** A slice you can see and not open is a dead end, so
+  the legend rows and the *All N categories* card both push `spendDetail`
+  (`screens/SpendDetailScreen.tsx`), which lists every category in the window with
+  the payments behind it; a payment row opens the transaction editor. The route's
+  id is `currency|start|end`, so the page reports the window the user was looking
+  at rather than the window of the day it was opened.
+- **The sentence under the card is a comparison, not a restatement.** It reads the
+  same category in `range.prev` and says how much more or less it was ("Bills &
+  Utilities is £1,246.09 more than Nov 2026."). A custom window has no named
+  predecessor, so the sentence is simply absent rather than inventing a baseline.
+  The share ("Bills & Utilities alone is 57% of the month.") is the separate note
+  block with the accent rule, because the two answer different questions.
+- **What the mockup shows and the app deliberately does not.** `insight-v2.html`'s
+  Spending frame draws a "3 / 6" pip bar, a big page title and a foot of
+  previous/next cards; the app keeps the chip strip as the navigation (it is one
+  control, and the note under it now names the page), so the pips and the foot are
+  not built. The mockup's ring also draws three slices against a centre figure
+  that is the whole month's spend — a ring that does not add up to its own centre.
+  The app keeps `TOP_CATEGORIES` slices plus an *Other* slice so the ring always
+  totals the figure in the middle; the *All N categories* card is what opens the
+  rest.
+- **A closed term's ledger rows are generated from its own split.** `demo.ts`'s
+  `closeRows` builds the principal (an `internal` movement), the interest, the
+  penalty and the clawback from the same `redeemSplit`/`withdrawSplit` the
+  mutations use, for all four closed terms — so the seed and a real close cannot
+  show two pictures of the same thing, and `termCashBack` reconciles with the rows
+  the demo carries. `Transaction.internal` is the flag that makes the principal
+  neither income nor spending: it moves the balance and nothing else, and it
+  round-trips through `store.ts` only when true.
+
 - **Insight's currency list is the user's currencies, not just the ones with
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
   Settings but not yet used had no chip and could not be reported on. Union it with

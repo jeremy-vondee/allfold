@@ -33,6 +33,7 @@ import { termIsDue } from './mature.ts';
 import { noticeRoute } from './noticeRoute.ts';
 import { tAmbient } from './i18n.ts';
 import { termInterest } from './term.ts';
+import { debtOf, paymentSchedule } from './debt.ts';
 import { amountAt, plannedNextDue, plannedOpen } from './planned.ts';
 
 /** The share of a budget at which the bar turns amber, matching the Budgets

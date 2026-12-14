@@ -43,6 +43,7 @@ import { PieScreen } from '../screens/PieScreen';
 import { PieEditor } from '../screens/PieEditor';
 import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
+import { SpendDetailScreen } from '../screens/SpendDetailScreen';
 import { ImportScreen } from '../screens/ImportScreen';
 import { BackupScreen } from '../screens/BackupScreen';
 import { AddSheet, modeFromRouteId } from '../screens/AddSheet';
@@ -109,6 +110,7 @@ const PUSHED_TITLES: Record<string, Key> = {
   debt: 'title.debt',
   join: 'title.join',
   categories: 'title.categories',
+  spendDetail: 'title.spendDetail',
   import: 'title.import',
   backup: 'title.backup',
   goals: 'more.goals',
@@ -485,6 +487,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <CurrencyScreen id={route.id} />;
     case 'categories':
       return <CategoriesScreen />;
+    case 'spendDetail':
+      return <SpendDetailScreen id={route.id} />;
     case 'import':
       return <ImportScreen />;
     case 'backup':
