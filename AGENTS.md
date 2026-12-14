@@ -3210,8 +3210,13 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     thing. **Assets carries the same trend over the year** — its period picker
     says *This year*, so the line is twelve months, and a currency's picker says
     *This month*, so its line is thirty-one days: the picker is the span, and the
-    card names the span beside its title. **Short numbers has its own frame**
-    (Assets with the setting on: `£46.9k`, with the exact figure under the hero).
+    card names the span beside its title. **The net worth says it is an
+    estimate** — "Every account, converted into GBP — an estimate" — because it
+    sums accounts held in several currencies. **Short numbers has its own frame**
+    (Assets with the setting on: `£46.9k`, with the exact figure under the hero),
+    and the mockup shortens **above 1,000** — the owner's number. Note that the
+    app still uses `BIG` = 10,000 in `logic/money.ts`, pinned by a test; the
+    mockup is ahead of it until he says to move the app.
   - `insight-styles.html` — five alternative directions (Statement, Bento,
     Focus, Timeline, Chart), three pages each.
   - `insight-styles-2.html` — ten more (Flip, Gauge, Two panes, Feed, Calendar,
