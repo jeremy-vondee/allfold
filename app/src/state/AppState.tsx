@@ -97,8 +97,10 @@ import {
   leaveGoal as leaveGoalOp, pauseMySide as pauseMySideOp, rejoinGoal as rejoinGoalOp,
   resumeMySide as resumeMySideOp, setMyMonthly as setMyMonthlyOp,
   editGoal as editGoalOp,
+  recordDebtPayment as recordDebtPaymentOp,
   addInvoice as addInvoiceOp,
   addPlanned as addPlannedOp,
+  confirmPlanned as confirmPlannedOp, dismissPlanned as dismissPlannedOp, postponePlanned as postponePlannedOp,
   createPie as createPieOp,
   deleteAccount as deleteAccountOp, deleteBudget as deleteBudgetOp, deleteCategory as deleteCategoryOp,
   deleteCurrency as deleteCurrencyOp,
@@ -122,7 +124,7 @@ import {
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
-  type GoalContributionInput, type GoalInput, type GoalPatch,
+  type DebtPaymentInput, type GoalContributionInput, type GoalInput, type GoalPatch,
   type InvoiceInput, type InvoicePatch,
   type PieInput,
   type PlannedInput, type PlannedPatch,
@@ -416,6 +418,13 @@ interface AppState {
   addPlanned: (input: PlannedInput) => Result;
   editPlanned: (id: string, patch: PlannedPatch) => Result;
   deletePlanned: (id: string) => Result;
+  /** Record the oldest open occurrence. `arrive` is what landed, for a
+      cross-currency transfer — the plan's own figure is what left. */
+  confirmPlanned: (id: string, arrive?: number) => Result;
+  /** Close the oldest overdue occurrence, or every one of them. */
+  dismissPlanned: (id: string, all?: boolean) => Result;
+  /** Move the oldest occurrence to the plan's next date. */
+  postponePlanned: (id: string) => Result;
 
   /** Invoices: money someone owes you, with a due date. */
   addInvoice: (input: InvoiceInput) => Result;
@@ -442,6 +451,9 @@ interface AppState {
   deleteGoal: (id: string) => Result;
   /** Add a top-up to a goal — the only thing that moves a goal's saved total. */
   addGoalContribution: (input: GoalContributionInput) => Result;
+  /** Record a payment against a debt. It books an expense in the account the
+      money left, carrying the debt's id, so the balance and the ledger agree. */
+  recordDebtPayment: (input: DebtPaymentInput) => Result;
   /** Turn a personal goal into a shared one: the same goal, with people on it. */
   shareGoal: (id: string) => Result;
   /** Join a goal from the link someone sent. */
@@ -1757,8 +1769,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     resumeBudget: (id) => apply((d) => resumeBudgetOp(d, id, ymd(data.today))),
 
     addPlanned: (input) => apply((d) => addPlannedOp(d, input)),
-    editPlanned: (id, patch) => apply((d) => editPlannedOp(d, id, patch)),
+    // The day is the store's, not the caller's: a changed amount starts from
+    // today, so a screen cannot date history by passing its own.
+    editPlanned: (id, patch) => apply((d) => editPlannedOp(d, id, patch, ymd(data.today))),
     deletePlanned: (id) => apply((d) => deletePlannedOp(d, id)),
+    confirmPlanned: (id, arrive) => apply((d) => confirmPlannedOp(d, id, ymd(data.today), arrive)),
+    dismissPlanned: (id, all) => apply((d) => dismissPlannedOp(d, id, ymd(data.today), all)),
+    postponePlanned: (id) => apply((d) => postponePlannedOp(d, id, ymd(data.today))),
 
     addInvoice: (input) => apply((d) => addInvoiceOp(d, input)),
     editInvoice: (id, patch) => apply((d) => editInvoiceOp(d, id, patch)),
@@ -1773,6 +1790,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     editGoal: (id, patch) => apply((d) => editGoalOp(d, id, patch)),
     deleteGoal: (id) => apply((d) => deleteGoalOp(d, id)),
     addGoalContribution: (input) => apply((d) => addGoalContributionOp(d, input)),
+    recordDebtPayment: (input) => apply((d) => recordDebtPaymentOp(d, input)),
     shareGoal: (id) => apply((d) => shareGoalOp(d, id)),
     joinGoal: (invite) => apply((d) => joinGoalOp(d, invite, ymd(data.today))),
     ensureGoalInvite: (id) => apply((d) => ensureGoalInviteOp(d, id)),

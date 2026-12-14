@@ -97,6 +97,33 @@ export type RateType = 'AER' | 'APY' | 'Gross' | 'APR' | 'Simple';
     because it is the headline figure a UK saver is shown. */
 export const RATE_TYPES: readonly RateType[] = ['AER', 'APY', 'Gross', 'APR', 'Simple'];
 
+/** How often the user plans to pay a debt down. A day count rather than a word,
+    so the schedule and the notification agree about what "monthly" means. */
+export type DebtFrequency = 'Weekly' | 'Every 2 weeks' | 'Monthly';
+
+export const DEBT_FREQUENCIES: readonly DebtFrequency[] = ['Weekly', 'Every 2 weeks', 'Monthly'];
+
+/** The terms of a debt — a goal read backwards.
+
+    A debt is a `Goal` whose `target` is what is *owed* and whose `due` is the day
+    the user wants it clear, plus this block: the rate, the rate type the fixed
+    term already uses, how often the interest is added, and what they plan to pay.
+    Reusing the goal record is deliberate — a debt needs the same pause, the same
+    delete and the same list, and a second record type would have to be kept in
+    step with the first. */
+export interface DebtTerms {
+  /** Percent a year. Zero means the debt does not gain interest, which is a
+      choice the form offers rather than a blank field. */
+  rate: number;
+  /** AER/APY are effective, Gross/APR nominal, Simple never compounds. */
+  rateType: RateType;
+  /** Days between interest additions. Zero means none are ever added. */
+  everyDays: number;
+  /** What the user plans to pay each period, in the goal's currency. */
+  payment: number;
+  frequency: DebtFrequency;
+}
+
 /** The terms of a fixed-term investment — a fixed deposit or a treasury bill.
     There is no market price to quote; what there is instead is an amount in, an
     amount out, and a start and maturity between which the money accrues. */
@@ -357,12 +384,10 @@ export interface Transaction {
       reopening it never double-pays. Absent on every transaction the user
       entered, so nothing else is mistaken for an automatic one. */
   auto?: string;
-  /** Set on money that moved between two of the user's own pots — a fixed term
-      paying its principal into cash. It is in the ledger so the balance change
-      is traceable, and it is **neither income nor spending**: the money was
-      already the user's, and counting it either way reports a figure that never
-      happened. The interest half of the same movement is a normal entry. */
-  internal?: boolean;
+  /** Set on a payment recorded against a debt. The debt's "paid so far" is the
+      sum of the transactions carrying its id, so the payment and the money
+      leaving the account are one record rather than two that can drift. */
+  debtId?: string;
 }
 
 /** A move between two accounts, and the one place currency is allowed to change.
@@ -462,6 +487,10 @@ export interface Goal {
   /** Present once a second person is saving toward it. Absent on a personal
       goal, which is every goal that has never been shared. */
   shared?: GoalShared;
+  /** Present on a debt and absent on a savings goal, so every goal written
+      before debts existed loads unchanged. On a debt, `target` is the amount
+      owed and `due` is the day the user wants it clear. */
+  debt?: DebtTerms;
 }
 
 /** A second person on a shared goal. The owner is not stored — the owner is you,
@@ -519,6 +548,34 @@ export interface GoalContribution {
   by?: string;
 }
 
+/** Which way a plan moves money. `out` is a bill, `in` is income, `transfer`
+    moves money between two of the user's own accounts — so it is neither. */
+export type PlannedKind = 'out' | 'in' | 'transfer';
+
+/** An occurrence that has been dealt with, kept so history cannot be rewritten.
+
+    `date` is the occurrence's own due date, not the day the user acted: a rent
+    confirmed three weeks late was still owed on the 1st. `amount` is what that
+    occurrence carried, so raising the plan's amount later cannot restate a month
+    already settled. `to` is where a postponed occurrence moved to. */
+export interface PlannedSettled {
+  date: string;
+  status: 'confirmed' | 'dismissed' | 'moved';
+  to?: string;
+  amount: number;
+  /** What actually arrived, in the destination account's currency. A
+      cross-currency transfer moves two figures and the arriving one is the fact
+      the user accepted, so it is kept beside the one that left. */
+  toAmount?: number;
+}
+
+/** A dated change to the amount, so past occurrences keep the figure they were
+    due at. `amount` is in the plan's currency. */
+export interface PlannedAmountChange {
+  on: string;
+  amount: number;
+}
+
 /** A recurring payment, either upcoming or a template for one. */
 export interface Planned {
   id: string;
@@ -526,9 +583,19 @@ export interface Planned {
   amount: number;
   currency: CurrencyCode;
   cat: string;
-  /** ISO date of the next occurrence. */
+  /** ISO date of the **oldest open** occurrence — the next one to deal with. */
   next: string;
   freq: string;
+  /** Absent on a plan written before kinds existed: the sign of `amount` then
+      decides, exactly as it did before. */
+  kind?: PlannedKind;
+  /** Where the money posts: the account it leaves (`out`), arrives in (`in`), or
+      the source of a `transfer`. Absent until the user picks one. */
+  accountId?: string;
+  /** A transfer's destination. */
+  toAccountId?: string;
+  amountChanges?: PlannedAmountChange[];
+  settled?: PlannedSettled[];
   /** True when this payment is scheduled but not yet used in a forecast. */
   unused?: boolean;
 }

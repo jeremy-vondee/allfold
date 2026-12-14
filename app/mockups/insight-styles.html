@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Insight — five more ways it could look</title>
+<style>
+:root{
+  --bg:#F2F4F7; --surface:#FFFFFF; --surface2:#F9FAFB; --surface3:#EEF2F6;
+  --text:#101828; --text2:#475467; --text3:#98A2B3; --sep:#EAECF0;
+  --accent:#2F6BFF; --accentSoft:#EAF0FF; --pos:#0B7A3C; --neg:#C62A2F;
+  --border:#EAECF0; --r:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#DDE3EC;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;color:#101828;padding:28px 20px 60px}
+h1{font-size:19px;letter-spacing:-.01em}
+h2.sec{font-size:15px;margin:40px 0 2px;color:#1D2939}
+h2.sec em{font-style:normal;color:#667085;font-weight:500}
+p.lede{color:#475467;font-size:13px;margin-top:6px;max-width:1040px;line-height:1.55}
+p.lede b{color:#101828}
+.grid{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start;margin-top:16px}
+figure{width:420px}
+figcaption{font-size:12.5px;color:#344054;margin-top:10px;line-height:1.5}
+figcaption b{display:block;font-size:13px;color:#101828;margin-bottom:2px}
+.phone{width:420px;height:900px;background:var(--bg);border-radius:26px;overflow:hidden;position:relative;
+  border:1px solid #C8D0DC;box-shadow:0 10px 30px rgba(16,24,40,.10);display:flex;flex-direction:column;color:var(--text)}
+.bar{padding:20px 18px 8px;display:flex;align-items:center;gap:12px}
+.bar .t{font-size:17px;font-weight:600;flex:1}
+.bar .i{width:36px;height:36px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;font-size:15px;color:var(--text2)}
+.body{flex:1;overflow:hidden;display:flex;flex-direction:column}
+html{scroll-behavior:smooth}
+
+.p-a .body{padding:6px 18px 0}
+.a-kicker{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.a-period{font-size:12.5px;color:var(--text2);margin-top:6px}
+.a-table{width:100%;border-collapse:collapse;margin-top:18px}
+.a-table th{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:700;
+  text-align:right;padding:0 0 8px;border-bottom:1.5px solid var(--text)}
+.a-table th:first-child{text-align:left}
+.a-table td{font-size:13.5px;font-variant-numeric:tabular-nums;text-align:right;padding:9px 0;border-bottom:1px solid var(--sep)}
+.a-table td:first-child{text-align:left;font-weight:600;letter-spacing:.02em}
+.a-table td .c{font-size:9.5px;color:var(--text3);display:block;letter-spacing:.06em}
+.a-net{font-weight:700}
+.a-total{margin-top:2px;border-top:2px solid var(--text);padding-top:10px;display:flex;justify-content:space-between;
+  font-size:13px;font-variant-numeric:tabular-nums}
+.a-total .k{color:var(--text2)}
+.a-total .v{font-weight:700}
+.a-foot{margin-top:auto;padding:16px 18px 18px;border-top:1px solid var(--sep);display:flex;justify-content:space-between;align-items:center}
+.a-foot a{font-size:12.5px;font-weight:600;color:var(--text);text-decoration:none;letter-spacing:.02em}
+.a-foot a span{color:var(--text3);font-weight:500}
+.a-bar{display:block;height:5px;background:var(--surface3);border-radius:3px;overflow:hidden;margin-top:5px}
+.a-bar i{display:block;height:100%;background:var(--accent)}
+
+.p-b .body{padding:4px 18px 0}
+.b-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.b-tile{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--text)}
+.b-tile.wide{grid-column:span 2}
+.b-tile .l{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.b-tile .v{font-size:21px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:2px}
+.b-tile.wide .v{font-size:30px}
+.b-tile .s{font-size:10.5px;color:var(--text2);margin-top:1px}
+.b-tile .spark{margin-top:6px}
+.b-tile.acc{background:var(--accent);border-color:var(--accent);color:#fff}
+.b-tile.acc .l,.b-tile.acc .s{color:rgba(255,255,255,.78)}
+.b-split{display:flex;height:8px;border-radius:5px;overflow:hidden;margin-top:10px;background:rgba(255,255,255,.22)}
+.b-split i{display:block;height:100%;background:#fff}
+.b-foot{margin-top:auto;padding:12px 18px 16px;display:flex;justify-content:space-between;font-size:12px}
+.b-foot a{color:var(--accent);font-weight:600;text-decoration:none}
+.b-ring{display:grid;place-items:center;padding:4px 0}
+.b-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:10.5px;color:var(--text2);margin-top:6px}
+.b-legend span{display:flex;align-items:center;gap:5px}
+.b-legend i{width:8px;height:8px;border-radius:3px;display:block}
+
+.p-c .body{padding:18px 22px 0;justify-content:flex-start;gap:0}
+.c-q{font-size:23px;line-height:1.22;letter-spacing:-.02em;font-weight:700;margin-top:26px}
+.c-a{font-size:52px;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-top:18px}
+.c-sub{font-size:12.5px;color:var(--text2);margin-top:8px}
+.c-chips{display:flex;gap:8px;margin-top:26px}
+.c-chips a{flex:1;text-align:center;text-decoration:none;color:var(--text);font-size:12.5px;font-weight:600;padding:11px 0;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
+.c-chips a.on{background:var(--text);border-color:var(--text);color:#fff}
+.c-note{margin-top:22px;padding:14px 0 0;font-size:12.5px;color:var(--text2);line-height:1.55;border-top:1px solid var(--sep)}
+.c-spark{margin-top:auto;padding-bottom:8px;opacity:.55}
+.c-foot{padding:0 0 18px;display:flex;justify-content:space-between;font-size:12.5px}
+.c-foot a{color:var(--accent);font-weight:600;text-decoration:none}
+
+.p-d .body{padding:6px 18px 0}
+.d-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.d-head .m{font-size:19px;font-weight:700;letter-spacing:-.02em}
+.d-head .b{font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums}
+.d-list{position:relative;padding-left:52px}
+.d-list:before{content:"";position:absolute;left:34px;top:6px;bottom:6px;width:1.5px;background:var(--sep)}
+.d-item{position:relative;padding:9px 0}
+.d-item:before{content:"";position:absolute;left:-21px;top:15px;width:9px;height:9px;border-radius:50%;background:var(--surface);border:2px solid var(--text3)}
+.d-item.pos:before{border-color:var(--pos);background:var(--pos)}
+.d-item.neg:before{border-color:var(--neg);background:var(--neg)}
+.d-item .date{position:absolute;left:-52px;top:11px;font-size:10px;color:var(--text3);width:26px;text-align:right;font-variant-numeric:tabular-nums}
+.d-item .t{font-size:13px;font-weight:600}
+.d-item .s{font-size:10.5px;color:var(--text2);margin-top:1px}
+.d-item .a{float:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.d-item .a .r{display:block;font-size:9.5px;color:var(--text3);font-weight:500;margin-top:2px}
+.d-sep{margin:6px 0 2px;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.d-foot{margin-top:auto;padding:14px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.d-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.d-foot a span{color:var(--text3);font-weight:500}
+
+.p-e .body{padding:6px 18px 0}
+.e-top{display:flex;align-items:baseline;justify-content:space-between}
+.e-top .v{font-size:29px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.e-top .l{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.e-seg{display:flex;gap:4px;margin-top:12px;background:var(--surface3);padding:3px;border-radius:10px}
+.e-seg a{flex:1;text-align:center;text-decoration:none;font-size:11px;font-weight:600;color:var(--text2);padding:6px 0;border-radius:8px}
+.e-seg a.on{background:var(--surface);color:var(--text)}
+.e-chart{margin-top:12px;margin-bottom:2px}
+.e-kpis{display:flex;gap:8px;margin-top:12px}
+.e-kpi{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:9px 10px}
+.e-kpi .l{font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.e-kpi .v{font-size:14px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+.e-next{margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:10px}
+.e-next .g{width:28px;height:28px;border-radius:9px;background:var(--surface3);display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--text2)}
+.e-next .t{font-size:12.5px;font-weight:600}
+.e-next .s{font-size:10.5px;color:var(--text2)}
+.e-next .a{font-size:12.5px;font-weight:700;margin-left:auto;font-variant-numeric:tabular-nums}
+.e-link{margin-top:auto;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;text-decoration:none;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:12px 14px;font-size:12.5px;font-weight:600}
+.e-link span{color:var(--text3);font-size:15px}
+.e-foot{margin-top:auto;padding:14px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.e-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.e-foot a span{color:var(--text3);font-weight:500}
+</style></head><body>
+
+<h1>Insight — five more ways it could look</h1>
+<p class="lede">Five separate directions, each with three pages (Summary, Spending, Outlook) so the idea is shown carrying, not just posed. Every footer link is real: <b>tap "next" and the next page of that style opens</b>, in the same file, with the previous one a tap back. Nothing here is a restyle of the current tab — the structures are different on purpose.</p>
+
+<h2 class="sec">A · Statement <em>— set like a bank statement: rules, not cards</em></h2>
+<div class="grid"><figure id="a-summary">
+<div class="phone p-a">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body">
+<div class="a-kicker">Statement</div>
+<div class="a-period">November 2026 · GBP</div>
+<table class="a-table">
+  <tr><th></th><th>in</th><th>out</th><th>net</th></tr>
+  <tr><td>GBP</td><td>3,120.00</td><td>2,004.61</td><td class="a-net">+1,115.39</td></tr>
+  <tr><td>USD</td><td>2,410.00</td><td>812.40</td><td class="a-net">+1,597.60</td></tr>
+  <tr><td>NGN</td><td>600,000.00</td><td>214,500.00</td><td class="a-net">+385,500.00</td></tr>
+  <tr><td>EUR</td><td>980.00</td><td>415.20</td><td class="a-net">+564.80</td></tr>
+  <tr><td>JPY</td><td>0</td><td>12,400</td><td class="a-net">−12,400</td></tr>
+</table>
+<div class="a-total"><span class="k">Kept this month</span><span class="v">36%</span></div>
+<div class="a-total" style="border-top:1px solid var(--sep);padding-top:8px"><span class="k">Net worth, converted</span><span class="v">£46,856.20</span></div>
+</div>
+  <div class="a-foot"><a href="#a-outlook">‹ <span>previous</span></a><a href="#a-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>A1 · Statement — the month as a table</b>No cards, no rings: a page set like a bank statement. Figures right-aligned and tabular, a rule under the header and a double rule under the total. The accent is used for nothing here — a statement does not need to point.</figcaption>
+</figure><figure id="a-spending">
+<div class="phone p-a">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body">
+<div class="a-kicker">Statement · where it went</div>
+<div class="a-period">November 2026 · GBP · £2,004.61</div>
+<table class="a-table">
+  <tr><th>category</th><th>amount</th><th>share</th></tr>
+  <tr><td>Housing<span class="c">1 payment</span></td><td>1,250.00</td><td>62%</td></tr>
+  <tr><td>Food &amp; dining<span class="c">9 payments</span></td><td>214.60</td><td>11%</td></tr>
+  <tr><td>Groceries<span class="c">7 payments</span></td><td>168.20</td><td>8%</td></tr>
+  <tr><td>Transport<span class="c">12 payments</span></td><td>96.40</td><td>5%</td></tr>
+  <tr><td>Shopping<span class="c">3 payments</span></td><td>89.99</td><td>4%</td></tr>
+  <tr><td>Subscriptions<span class="c">4 payments</span></td><td>42.97</td><td>2%</td></tr>
+  <tr><td>Other<span class="c">7 categories</span></td><td>142.45</td><td>7%</td></tr>
+</table>
+<div class="a-total" style="border-top:2px solid var(--text)"><span class="k">Total out</span><span class="v">£2,004.61</span></div>
+</div>
+  <div class="a-foot"><a href="#a-summary">‹ <span>previous</span></a><a href="#a-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>A2 · Statement — where it went</b>The same page continues as a table of categories with their share, and one bar for the largest. Payment counts sit under each name, because "£214.60" means something different across 9 payments and 1.</figcaption>
+</figure><figure id="a-outlook">
+<div class="phone p-a">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body">
+<div class="a-kicker">Statement · what is coming</div>
+<div class="a-period">Next 30 days · GBP</div>
+<table class="a-table">
+  <tr><th>date</th><th>payee</th><th>amount</th></tr>
+  <tr><td>9 Dec<span class="c">in 3 days</span></td><td>Rent — Flat 12</td><td>−1,550.00</td></tr>
+  <tr><td>12 Dec<span class="c">in 6 days</span></td><td>Gym — PureGym</td><td>−24.99</td></tr>
+  <tr><td>14 Dec<span class="c">in 8 days</span></td><td>Spotify</td><td>−10.99</td></tr>
+  <tr><td>18 Dec<span class="c">in 12 days</span></td><td>Salary</td><td>+3,120.00</td></tr>
+  <tr><td>21 Dec<span class="c">in 15 days</span></td><td>Netflix</td><td>−12.99</td></tr>
+  <tr><td>26 Dec<span class="c">in 20 days</span></td><td>iCloud+</td><td>−2.99</td></tr>
+</table>
+<div class="a-total" style="border-top:2px solid var(--text)"><span class="k">Projected balance</span><span class="v">£13,106.09</span></div>
+</div>
+  <div class="a-foot"><a href="#a-spending">‹ <span>previous</span></a><a href="#a-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>A3 · Statement — what is coming</b>The forward half of the same document: date, payee, amount, and how many days away in the date cell. A projection is a row, not a chart.</figcaption>
+</figure></div>
+
+<h2 class="sec">B · Bento <em>— the month as a grid of tiles you can tap</em></h2>
+<div class="grid"><figure id="b-summary">
+<div class="phone p-b">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="b-grid"><div class="b-tile wide acc"><div class="l">net this month</div><div class="v">£1,115.39</div><div class="s">in £3,120.00 · out £2,004.61</div><div class="b-split"><i style="width:61%"></i></div></div><div class="b-tile "><div class="l">in</div><div class="v">£3,120.00</div><div class="s">4 payments</div></div><div class="b-tile "><div class="l">out</div><div class="v">£2,004.61</div><div class="s">42 payments</div></div><div class="b-tile "><div class="l">kept</div><div class="v">36%</div><div class="s">of what came in</div></div><div class="b-tile "><div class="l">top category</div><div class="v">Housing</div><div class="s">£1,250.00 · 62%</div></div><div class="b-tile "><div class="l">next due</div><div class="v">£1,550.00</div><div class="s">Rent · in 3 days</div></div><div class="b-tile "><div class="l">net worth</div><div class="v">£46,856.20</div><div class="s">5 ledgers</div></div><div class="b-tile "><div class="l">next 7 days</div><div class="v">−£1,585.98</div><div class="s">3 payments</div></div><div class="b-tile "><div class="l">busiest day</div><div class="v">1 Dec</div><div class="s">£1,250.00 out</div></div><div class="b-tile "><div class="l">vs last month</div><div class="v">+£180.00</div><div class="s">kept more</div></div><div class="b-tile "><div class="l">avg a day</div><div class="v">£66.82</div><div class="s">spent</div></div></div></div>
+  <div class="b-foot"><a href="#b-outlook">‹ previous</a><a href="#b-spending">Spending ›</a></div>
+</div>
+<figcaption><b>B1 · Bento — the month as tiles</b>Every figure is a tile you can tap, and the grid is the page: no scrolling, no order to follow. The one accent tile is the answer; the rest are the pieces it is made of.</figcaption>
+</figure><figure id="b-spending">
+<div class="phone p-b">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="b-grid"><div class="b-tile wide"><div class="l">spent · GBP</div><div class="v">£2,004.61</div><div class="b-ring"><svg viewBox="0 0 120 120" width="118" height="118"><circle cx="60" cy="60" r="46" fill="none" stroke="#EEF2F6" stroke-width="16"/><circle cx="60" cy="60" r="46" fill="none" stroke="#2F6BFF" stroke-width="16" stroke-dasharray="179 289" transform="rotate(-90 60 60)"/><circle cx="60" cy="60" r="46" fill="none" stroke="#F79009" stroke-width="16" stroke-dasharray="31 289" stroke-dashoffset="-179" transform="rotate(-90 60 60)"/><circle cx="60" cy="60" r="46" fill="none" stroke="#12B76A" stroke-width="16" stroke-dasharray="24 289" stroke-dashoffset="-210" transform="rotate(-90 60 60)"/></svg></div><div class="b-legend"><span><i style="background:#2F6BFF"></i>Housing 62%</span><span><i style="background:#F79009"></i>Food 11%</span><span><i style="background:#12B76A"></i>Groceries 8%</span></div></div><div class="b-tile "><div class="l">housing</div><div class="v">£1,250.00</div><div class="s">62%</div></div><div class="b-tile "><div class="l">food & dining</div><div class="v">£214.60</div><div class="s">11%</div></div><div class="b-tile "><div class="l">groceries</div><div class="v">£168.20</div><div class="s">8%</div></div><div class="b-tile "><div class="l">all categories</div><div class="v">12</div><div class="s">9 more ›</div></div><div class="b-tile "><div class="l">avg a day</div><div class="v">£66.82</div><div class="s">spent</div></div><div class="b-tile "><div class="l">biggest</div><div class="v">£64.20</div><div class="s">Tesco</div></div></div></div>
+  <div class="b-foot"><a href="#b-summary">‹ previous</a><a href="#b-outlook">Outlook ›</a></div>
+</div>
+<figcaption><b>B2 · Bento — spending as tiles</b>The ring gets a wide tile of its own, and the categories that made it become tiles with their own share. A tile is a doorway, so the grid is also the navigation.</figcaption>
+</figure><figure id="b-outlook">
+<div class="phone p-b">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="b-grid"><div class="b-tile wide acc"><div class="l">projected · 30 days</div><div class="v">£13,106.09</div><div class="s">after 8 planned payments</div></div><div class="b-tile "><div class="l">upcoming</div><div class="v">+£1,504.04</div><div class="s">8 payments</div></div><div class="b-tile "><div class="l">next 7 days</div><div class="v">−£1,585.98</div><div class="s">3 payments</div></div><div class="b-tile "><div class="l">rent</div><div class="v">−£1,550.00</div><div class="s">in 3 days</div></div><div class="b-tile "><div class="l">gym</div><div class="v">−£24.99</div><div class="s">in 6 days</div></div><div class="b-tile "><div class="l">spotify</div><div class="v">−£10.99</div><div class="s">in 8 days</div></div><div class="b-tile "><div class="l">all due</div><div class="v">8</div><div class="s">5 more ›</div></div><div class="b-tile "><div class="l">salary</div><div class="v">+£3,120.00</div><div class="s">in 12 days</div></div><div class="b-tile "><div class="l">rent share</div><div class="v">97%</div><div class="s">of what is due</div></div></div></div>
+  <div class="b-foot"><a href="#b-spending">‹ previous</a><a href="#b-summary">Summary ›</a></div>
+</div>
+<figcaption><b>B3 · Bento — what is coming</b>Projected balance in the accent tile, then the pieces: upcoming, the next seven days, and the first three payments. Same grid, different question.</figcaption>
+</figure></div>
+
+<h2 class="sec">C · Focus <em>— one question, one figure, three chips</em></h2>
+<div class="grid"><figure id="c-summary">
+<div class="phone p-c">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="c-q">How much did you keep this month?</div><div class="c-a">£1,115.39</div><div class="c-sub">36% of what came in</div><div class="c-chips"><a class="" href="#">In</a><a class="" href="#">Out</a><a class="on" href="#">Net</a></div><div class="c-note">£3,120.00 came in and £2,004.61 went out. You kept more than a third, and more than last month.</div><div class="c-spark"><svg viewBox="0 0 360 56" width="100%" height="56" preserveAspectRatio="none"><polyline points="8,40 60,34 112,42 164,26 216,30 268,18 320,24 352,14" fill="none" stroke="#2F6BFF" stroke-width="2" stroke-linejoin="round"/></svg></div><div class="c-foot"><a href="#c-outlook">‹ previous</a><a href="#c-spending">Spending ›</a></div></div>
+  
+</div>
+<figcaption><b>C1 · Focus — one question, one answer</b>The page asks a question and answers it in one figure. The chips switch which figure the question is about, in place — no second screen, no chart to read.</figcaption>
+</figure><figure id="c-spending">
+<div class="phone p-c">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="c-q">Where did it go?</div><div class="c-a">£2,004.61</div><div class="c-sub">12 categories · 42 payments</div><div class="c-chips"><a class="on" href="#">Housing</a><a class="" href="#">Food</a><a class="" href="#">Groceries</a></div><div class="c-note">Housing is 62% of the month. Everything else fits in the remaining third.</div><div class="c-spark"><svg viewBox="0 0 360 56" width="100%" height="56" preserveAspectRatio="none"><polyline points="8,48 60,44 112,40 164,34 216,30 268,22 320,14 352,8" fill="none" stroke="#2F6BFF" stroke-width="2" stroke-linejoin="round"/></svg></div><div class="c-foot"><a href="#c-summary">‹ previous</a><a href="#c-outlook">Outlook ›</a></div></div>
+  
+</div>
+<figcaption><b>C2 · Focus — where it went</b>The same shape for spending: the total, the three categories that matter, and one sentence. The ring is gone because the sentence already says what it said.</figcaption>
+</figure><figure id="c-outlook">
+<div class="phone p-c">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="c-q">What is coming?</div><div class="c-a">£13,106.09</div><div class="c-sub">projected balance in 30 days</div><div class="c-chips"><a class="" href="#">7 days</a><a class="on" href="#">30 days</a></div><div class="c-note">3 payments in the next 8 days, £1,585.98 out, before the salary lands on the 18th.</div><div class="c-spark"><svg viewBox="0 0 360 56" width="100%" height="56" preserveAspectRatio="none"><polyline points="8,14 60,20 112,18 164,26 216,24 268,32 320,36 352,42" fill="none" stroke="#2F6BFF" stroke-width="2" stroke-linejoin="round"/></svg></div><div class="c-foot"><a href="#c-spending">‹ previous</a><a href="#c-summary">Summary ›</a></div></div>
+  
+</div>
+<figcaption><b>C3 · Focus — what is coming</b>The forward question, answered with the balance you will have rather than the list of what will happen to it.</figcaption>
+</figure></div>
+
+<h2 class="sec">D · Timeline <em>— read the month in the order it happened</em></h2>
+<div class="grid"><figure id="d-summary">
+<div class="phone p-d">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="d-head"><span class="m">November</span><span class="b">kept £1,115.39</span></div><div class="d-list"><div class="d-item pos"><span class="date">1</span><span class="a">+£3,120.00<span class="r">£3,120.00</span></span><div class="t">Salary</div><div class="s">Income · Monzo</div></div><div class="d-item neg"><span class="date">1</span><span class="a">−£1,250.00<span class="r">£1,870.00</span></span><div class="t">Rent — Deansgate</div><div class="s">Housing · Starling</div></div><div class="d-item neg"><span class="date">3</span><span class="a">−£3.20<span class="r">£1,866.80</span></span><div class="t">TfL</div><div class="s">Transport · Monzo</div></div><div class="d-item neg"><span class="date">4</span><span class="a">−£64.20<span class="r">£1,802.60</span></span><div class="t">Tesco</div><div class="s">Groceries · Monzo</div></div><div class="d-item neg"><span class="date">9</span><span class="a">−£12.50<span class="r">£1,790.10</span></span><div class="t">Pret A Manger</div><div class="s">Food &amp; dining · Monzo</div></div><div class="d-item neg"><span class="date">17</span><span class="a">−£48.90<span class="r">£1,741.20</span></span><div class="t">Dishoom</div><div class="s">Food &amp; dining · Revolut</div></div><div class="d-item neg"><span class="date">27</span><span class="a">−£89.99<span class="r">£1,651.21</span></span><div class="t">Amazon</div><div class="s">Shopping · Chase</div></div></div></div>
+  <div class="d-foot"><a href="#d-outlook">‹ <span>previous</span></a><a href="#d-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>D1 · Timeline — the month, in the order it happened</b>Insight as a statement you read down the page: the day, what it was, and the balance after it. The running balance is the second line of every figure, so "how much did I have on the 17th" is a glance.</figcaption>
+</figure><figure id="d-spending">
+<div class="phone p-d">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="d-head"><span class="m">Where it went</span><span class="b">£2,004.61</span></div><div class="d-list"><div class="d-item neg"><span class="date">W1</span><span class="a">£1,482.60<span class="r">74%</span></span><div class="t">1 – 7 Nov</div><div class="s">9 payments · rent and the first week</div></div><div class="d-item neg"><span class="date">W2</span><span class="a">£268.40<span class="r">13%</span></span><div class="t">8 – 14 Nov</div><div class="s">8 payments</div></div><div class="d-item neg"><span class="date">W3</span><span class="a">£131.20<span class="r">7%</span></span><div class="t">15 – 21 Nov</div><div class="s">11 payments</div></div><div class="d-item neg"><span class="date">W4</span><span class="a">£122.41<span class="r">6%</span></span><div class="t">22 – 30 Nov</div><div class="s">14 payments</div></div></div></div>
+  <div class="d-foot"><a href="#d-summary">‹ <span>previous</span></a><a href="#d-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>D2 · Timeline — the month by week</b>Spending keeps the timeline and changes the unit: a week at a time, with its subtotal in the right column. Four groups instead of twelve categories, and the pattern of the month is visible.</figcaption>
+</figure><figure id="d-outlook">
+<div class="phone p-d">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="d-head"><span class="m">December</span><span class="b">projected £13,106.09</span></div><div class="d-list"><div class="d-item neg"><span class="date">9</span><span class="a">−£1,550.00<span class="r">in 3 days</span></span><div class="t">Rent — Flat 12</div><div class="s">Housing · Starling</div></div><div class="d-item neg"><span class="date">12</span><span class="a">−£24.99<span class="r">in 6 days</span></span><div class="t">Gym — PureGym</div><div class="s">Fitness · Starling</div></div><div class="d-item neg"><span class="date">14</span><span class="a">−£10.99<span class="r">in 8 days</span></span><div class="t">Spotify</div><div class="s">Subscriptions · Monzo</div></div><div class="d-item pos"><span class="date">18</span><span class="a">+£3,120.00<span class="r">in 12 days</span></span><div class="t">Salary</div><div class="s">Income · Monzo</div></div><div class="d-item neg"><span class="date">21</span><span class="a">−£12.99<span class="r">in 15 days</span></span><div class="t">Netflix</div><div class="s">Subscriptions · Monzo</div></div><div class="d-item neg"><span class="date">26</span><span class="a">−£2.99<span class="r">in 20 days</span></span><div class="t">iCloud+</div><div class="s">Subscriptions · Monzo</div></div></div></div>
+  <div class="d-foot"><a href="#d-spending">‹ <span>previous</span></a><a href="#d-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>D3 · Timeline — the month ahead</b>The same rail, running forward. A projection becomes a date you can count down to, not a total at the top of a list.</figcaption>
+</figure></div>
+
+<h2 class="sec">E · Chart <em>— the line is the page</em></h2>
+<div class="grid"><figure id="e-summary">
+<div class="phone p-e">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="e-top"><div><div class="l">balance · GBP</div><div class="v">£13,106.09</div></div></div><div class="e-seg"><a class="" href="#">1W</a><a class="on" href="#">1M</a><a class="" href="#">3M</a><a class="" href="#">YTD</a></div><div class="e-chart"><svg viewBox="0 0 384 330" width="100%" height="330" preserveAspectRatio="none"><polygon points="8.0,320.0 41.5,269.8 74.9,279.9 108.4,135.2 141.8,158.8 175.3,172.2 208.7,118.4 242.2,125.1 275.6,51.0 309.1,78.0 342.5,14.0 376.0,66.9 376,330 8,330" fill="var(--accent)" opacity=".10"/><polyline points="8.0,320.0 41.5,269.8 74.9,279.9 108.4,135.2 141.8,158.8 175.3,172.2 208.7,118.4 242.2,125.1 275.6,51.0 309.1,78.0 342.5,14.0 376.0,66.9" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round"/></svg></div><div class="e-kpis"><div class="e-kpi"><div class="l">in</div><div class="v pos">£3,120.00</div></div><div class="e-kpi"><div class="l">out</div><div class="v neg">£2,004.61</div></div><div class="e-kpi"><div class="l">net</div><div class="v pos">+£1,115.39</div></div></div><div class="e-next"><div class="g">Re</div><div><div class="t">Rent — Flat 12</div><div class="s">Housing · in 3 days</div></div><div class="a neg">−£1,550.00</div></div><a class="e-link" href="#e-spending">All 12 categories<span>›</span></a></div>
+  <div class="e-foot"><a href="#e-outlook">‹ <span>previous</span></a><a href="#e-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>E1 · Chart — the balance is the page</b>The line is the answer, and everything else is annotation: a window control above it, three figures under it, the next payment at the foot. It reads like a trading app because that is the question it answers.</figcaption>
+</figure><figure id="e-spending">
+<div class="phone p-e">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="e-top"><div><div class="l">spent · GBP</div><div class="v">£2,004.61</div></div></div><div class="e-seg"><a class="" href="#">1W</a><a class="on" href="#">1M</a><a class="" href="#">3M</a><a class="" href="#">YTD</a></div><div class="e-chart"><svg viewBox="0 0 384 330" width="100%" height="330" preserveAspectRatio="none"><polygon points="8.0,320.0 44.8,274.2 81.6,240.6 118.4,213.1 155.2,182.6 192.0,144.4 228.8,121.5 265.6,75.7 302.4,52.8 339.2,29.9 376.0,14.0 376,330 8,330" fill="var(--neg)" opacity=".10"/><polyline points="8.0,320.0 44.8,274.2 81.6,240.6 118.4,213.1 155.2,182.6 192.0,144.4 228.8,121.5 265.6,75.7 302.4,52.8 339.2,29.9 376.0,14.0" fill="none" stroke="var(--neg)" stroke-width="2.4" stroke-linejoin="round"/></svg></div><div class="e-kpis"><div class="e-kpi"><div class="l">housing</div><div class="v ">£1,250.00</div></div><div class="e-kpi"><div class="l">food</div><div class="v ">£214.60</div></div><div class="e-kpi"><div class="l">other</div><div class="v ">£540.01</div></div></div><div class="e-next"><div class="g">Ca</div><div><div class="t">12 categories</div><div class="s">Housing is 62% of the month</div></div><div class="a ">›</div></div><a class="e-link" href="#e-outlook">All 42 transactions<span>›</span></a></div>
+  <div class="e-foot"><a href="#e-summary">‹ <span>previous</span></a><a href="#e-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>E2 · Chart — spending as a cumulative line</b>The same chart-first idea for spending: the month accumulating, so "how fast did it go" is the shape. The three figures under it are the top of the list, not the whole of it.</figcaption>
+</figure><figure id="e-outlook">
+<div class="phone p-e">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="e-top"><div><div class="l">projected · GBP</div><div class="v">£13,106.09</div></div></div><div class="e-seg"><a class="" href="#">1W</a><a class="on" href="#">1M</a><a class="" href="#">3M</a><a class="" href="#">YTD</a></div><div class="e-chart"><svg viewBox="0 0 384 330" width="100%" height="330" preserveAspectRatio="none"><polygon points="8.0,157.7 41.5,167.0 74.9,65.0 108.4,102.1 141.8,14.0 175.3,86.8 208.7,86.8 242.2,134.5 275.6,204.1 309.1,262.0 342.5,296.8 376.0,320.0 376,330 8,330" fill="var(--accent)" opacity=".10"/><polyline points="8.0,157.7 41.5,167.0 74.9,65.0 108.4,102.1 141.8,14.0 175.3,86.8 208.7,86.8 242.2,134.5 275.6,204.1 309.1,262.0 342.5,296.8 376.0,320.0" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round"/></svg></div><div class="e-kpis"><div class="e-kpi"><div class="l">upcoming</div><div class="v pos">+£1,504.04</div></div><div class="e-kpi"><div class="l">in 7 days</div><div class="v neg">−£1,585.98</div></div><div class="e-kpi"><div class="l">due</div><div class="v ">8</div></div></div><div class="e-next"><div class="g">Sa</div><div><div class="t">Salary</div><div class="s">Income · in 12 days</div></div><div class="a pos">+£3,120.00</div></div><div class="e-link" style="color:var(--text2)">3 payments in the next 8 days<span>−£1,585.98</span></div></div>
+  <div class="e-foot"><a href="#e-spending">‹ <span>previous</span></a><a href="#e-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>E3 · Chart — the forecast line</b>The forward half of the same idea: the balance you have, the balance you are heading for, and the payments that move it. Nothing on the line is invented — it is the payments already in the plan.</figcaption>
+</figure></div>
+
+<h2 class="sec">How each one treats the other three pages</h2>
+<p class="lede">
+<b>A · Statement</b> — Assets becomes a valuation table (wallet, cash, invested, total); Cashflow a monthly table of in/out/net; Balance the same table with a total row.<br>
+<b>B · Bento</b> — Assets a grid of wallet tiles with a wide "net worth" tile; Cashflow a wide chart tile plus three figure tiles; Balance one tile per ledger.<br>
+<b>C · Focus</b> — Assets asks "what are you worth?"; Cashflow "what shape was the month?" with chips for 1W/1M/1Y; Balance "what have you got?" with a chip per ledger.<br>
+<b>D · Timeline</b> — Assets is a valuation at a date, with the change since the last one; Cashflow the month's rail with in and out on it; Balance the same rail at today.<br>
+<b>E · Chart</b> — Assets a line of net worth with the wallets under it; Cashflow the cumulative in/out pair; Balance the same line, per ledger.
+</p>
+
+</body></html>

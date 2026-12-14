@@ -122,7 +122,7 @@ const TABS: { id: Tab; label: Key; icon: IconName }[] = [
     It reads as an action rather than a tab because it is a filled accent circle
     with no label, against icon-plus-label tabs that are accent only when
     selected. */
-export function TabBar({ onAdd }: { onAdd: () => void }) {
+export function TabBar({ onAdd, hideAdd }: { onAdd: () => void; hideAdd?: boolean }) {
   const { palette: p } = useTheme();
   const t = useT();
   const { tab, route, setTab } = useNav();
@@ -178,6 +178,11 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
       <View style={[s.tabRow, { paddingBottom: bottom }]} accessibilityRole="tablist">
         {TABS.map((item) => renderTab(item))}
       </View>
+      {/* A pushed page that carries its own primary action owns the bottom of
+          the screen: the + sat over the last row of the plan's rail, and a
+          second "record something" button beside a pinned Confirm is two
+          answers to one question. Hidden only there, not on every pushed page. */}
+      {hideAdd ? null : (
       <Pressable
         onPress={onAdd}
         accessibilityLabel={t('common.addTransaction')}
@@ -193,6 +198,7 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
       >
         <Icon name="plus" size={26} color={p.accentInk} strokeWidth={2.6} />
       </Pressable>
+      )}
     </View>
   );
 }

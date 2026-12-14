@@ -530,48 +530,25 @@ const TERM_CASHOUTS: Transaction[] = [
   },
 ];
 
-/** The rows each early exit left behind: the principal, the interest it had
-    earned, the charge, and any interest taken back. Computed with `withdrawSplit`
-    — the function the withdrawal itself uses — rather than typed out, so a seed
-    and a real withdrawal cannot disagree about what a charge costs. */
-const EARLY_WITHDRAWALS: Transaction[] = (() => {
-  const rowsFor = (
-    holdingId: string, accountId: string, name: string,
-    terms: { redeemed: string }, split: ReturnType<typeof withdrawSplit>,
-  ): Transaction[] => {
-    const row = (
-      amount: number, cat: string, payee: string, auto: string, internal?: boolean,
-    ): Transaction => ({
-      id: `tx_${holdingId}_${auto.split(':').pop()}`,
-      accountId, date: terms.redeemed, amount, cat, payee, auto,
-      ...(internal ? { internal: true } : {}),
-    });
-    return [
-      row(split.principal, categoryId('Investments'), `Withdrawn — ${name}`, `withdrawal:${holdingId}:principal`, true),
-      ...(split.held !== 0
-        ? [row(split.held, categoryId('Interest'), `Interest · ${name}`, `withdrawal:${holdingId}`)]
-        : []),
-      ...(split.penalty !== 0
-        ? [row(-split.penalty, investmentCat('Investment Fees'), `Penalty · ${name}`, `withdrawal:${holdingId}:penalty`)]
-        : []),
-      ...(split.clawback !== 0
-        ? [row(-split.clawback, investmentCat('Investment Fees'), `Interest taken back · ${name}`, `withdrawal:${holdingId}:clawback`)]
-        : []),
-    ];
-  };
-  return [
-    ...rowsFor('h20', 'a_us', '182 day Fixed deposit', BROKEN_BILL_TERMS, BROKEN_SPLIT),
-    ...rowsFor('h21', 'a_us', '270 day Fixed deposit', CD_TERMS, CD_SPLIT),
-    ...rowsFor('h22', 'a_stocks', '365 day Bond', BOND_TERMS, BOND_SPLIT),
-  ];
-})();
+/** The payments behind the demo debts. They are ordinary expenses in the account
+    the money left, carrying the debt's id — that is how a debt knows what has
+    been paid, so the seed writes the same records a user's own payments do.
 
-// The term rows come *first*: an account's list is in array order, and
-// `redeemTerm` and `withdrawTerm` both put a fresh movement at the front — so the
-// seed puts the examples where a real one would land, at the top of each account.
-export const TRANSACTIONS: Transaction[] = [
-  ...TERM_CASHOUTS, ...EARLY_WITHDRAWALS, ...TX_BASE, ...INTEREST_POSTINGS,
+    d1 is paid on plan every month; d2 has nothing against it, which is the
+    forgotten debt the reminders exist for; d3 is paid off, so it opens on its
+    completed state. */
+export const DEBT_PAYMENTS: Transaction[] = [
+  ...['2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-11-01'].map((date, i) => ({
+    id: `dp1_${i}`, accountId: 'a_monzo', date, amount: -150, cat: '',
+    payee: 'Credit card', debtId: 'd1',
+  })),
+  ...['2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01'].map((date, i) => ({
+    id: `dp3_${i}`, accountId: 'a_starling', date, amount: -100, cat: '',
+    payee: 'Overdraft', debtId: 'd3',
+  })),
 ];
+
+export const TRANSACTIONS: Transaction[] = [...TX_BASE, ...INTEREST_POSTINGS, ...DEBT_PAYMENTS];
 
 /** The accounts, with the posted interest credited to the investment account's
     balance. `postDueInterest` moves the balance when it posts, so the seed has to
@@ -581,9 +558,15 @@ export const ACCOUNTS: Account[] = (() => {
   for (const t of INTEREST_POSTINGS) {
     credited.set(t.accountId, (credited.get(t.accountId) ?? 0) + t.amount);
   }
+  // A debt payment is an expense like any other, so the demo's cash has to be
+  // short by what it paid: a balance that ignored the entries would not add up.
+  const debited = new Map<string, number>();
+  for (const t of DEBT_PAYMENTS) {
+    debited.set(t.accountId, (debited.get(t.accountId) ?? 0) + t.amount);
+  }
   return ACCOUNTS_BASE.map((a) => {
-    const extra = credited.get(a.id);
-    return extra ? { ...a, balance: Math.round((a.balance + extra) * 100) / 100 } : a;
+    const delta = (credited.get(a.id) ?? 0) + (debited.get(a.id) ?? 0);
+    return delta ? { ...a, balance: Math.round((a.balance + delta) * 100) / 100 } : a;
   });
 })();
 
@@ -604,22 +587,40 @@ export const BUDGETS: Budget[] = [
 ];
 
 export const PLANNED: Planned[] = [
-  { id: 'p1', payee: 'Rent — Deansgate', amount: -1250.0, currency: 'GBP', cat: 'c_bills_utilities', next: '2026-11-10', freq: 'Monthly' },
-  { id: 'p2', payee: 'Netflix', amount: -12.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-12-04', freq: 'Monthly', unused: true },
-  { id: 'p3', payee: 'Spotify', amount: -10.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-11-30', freq: 'Monthly' },
-  { id: 'p4', payee: 'Gym — PureGym', amount: -24.99, currency: 'GBP', cat: 'c_health', next: '2026-11-15', freq: 'Monthly' },
-  { id: 'p5', payee: 'Salary', amount: 3120.0, currency: 'GBP', cat: 'c_income', next: '2026-12-05', freq: 'Monthly' },
-  { id: 'p6', payee: 'Rent — Lekki', amount: -450000.0, currency: 'NGN', cat: 'c_bills_utilities', next: '2026-11-08', freq: 'Monthly' },
-  { id: 'p7', payee: 'Airtime & data', amount: -15000.0, currency: 'NGN', cat: 'c_bills_utilities', next: '2026-11-12', freq: 'Monthly' },
-  { id: 'p8', payee: 'Salary — Lagos', amount: 600000.0, currency: 'NGN', cat: 'c_income', next: '2026-11-28', freq: 'Monthly' },
-  { id: 'p9', payee: 'Rent — Brooklyn', amount: -800.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-11-09', freq: 'Monthly' },
-  { id: 'p10', payee: 'iCloud+', amount: -2.99, currency: 'USD', cat: 'c_subscriptions', next: '2026-12-01', freq: 'Monthly', unused: true },
-  { id: 'p11', payee: 'Rent — Berlin', amount: -650.0, currency: 'EUR', cat: 'c_bills_utilities', next: '2026-11-11', freq: 'Monthly' },
-  { id: 'p12', payee: 'Rent — Osaka', amount: -85000.0, currency: 'JPY', cat: 'c_bills_utilities', next: '2026-11-07', freq: 'Monthly' },
+  // The plan a fresh install opens: three months behind, and its amount was
+  // raised part-way through — so the page shows overdue rows, a dated amount
+  // change, and history that kept the figure it was due at.
+  {
+    id: 'p16', payee: 'Rent — Flat 12', amount: -1550.0, currency: 'GBP', cat: 'c_bills_utilities',
+    next: '2026-09-01', freq: 'Monthly', kind: 'out', accountId: 'a_starling',
+    amountChanges: [{ on: '0000-01-01', amount: -1450.0 }, { on: '2026-09-15', amount: -1550.0 }],
+    settled: [
+      { date: '2026-07-01', status: 'dismissed', amount: -1450.0 },
+      { date: '2026-08-01', status: 'confirmed', amount: -1450.0 },
+    ],
+  },
+  // A transfer plan, and a cross-currency one: pounds out, euros in.
+  {
+    id: 'p17', payee: 'Savings top-up', amount: 300.0, currency: 'GBP', cat: '',
+    next: '2026-10-01', freq: 'Monthly', kind: 'transfer', accountId: 'a_starling', toAccountId: 'a_revolut',
+    settled: [{ date: '2026-09-01', status: 'confirmed', amount: 300.0 }],
+  },
+  { id: 'p1', payee: 'Rent — Deansgate', amount: -1250.0, currency: 'GBP', cat: 'c_bills_utilities', next: '2026-11-10', freq: 'Monthly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p2', payee: 'Netflix', amount: -12.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-12-04', freq: 'Monthly', kind: 'out', accountId: 'a_monzo', unused: true },
+  { id: 'p3', payee: 'Spotify', amount: -10.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-11-30', freq: 'Monthly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p4', payee: 'Gym — PureGym', amount: -24.99, currency: 'GBP', cat: 'c_health', next: '2026-11-15', freq: 'Monthly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p5', payee: 'Salary', amount: 3120.0, currency: 'GBP', cat: 'c_income', next: '2026-12-05', freq: 'Monthly', kind: 'in', accountId: 'a_monzo' },
+  { id: 'p6', payee: 'Rent — Lekki', amount: -450000.0, currency: 'NGN', cat: 'c_bills_utilities', next: '2026-11-08', freq: 'Monthly', kind: 'out', accountId: 'a_ngn' },
+  { id: 'p7', payee: 'Airtime & data', amount: -15000.0, currency: 'NGN', cat: 'c_bills_utilities', next: '2026-11-12', freq: 'Monthly', kind: 'out', accountId: 'a_ngn' },
+  { id: 'p8', payee: 'Salary — Lagos', amount: 600000.0, currency: 'NGN', cat: 'c_income', next: '2026-11-28', freq: 'Monthly', kind: 'in', accountId: 'a_ngn' },
+  { id: 'p9', payee: 'Rent — Brooklyn', amount: -800.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-11-09', freq: 'Monthly', kind: 'out', accountId: 'a_chase' },
+  { id: 'p10', payee: 'iCloud+', amount: -2.99, currency: 'USD', cat: 'c_subscriptions', next: '2026-12-01', freq: 'Monthly', kind: 'out', accountId: 'a_chase', unused: true },
+  { id: 'p11', payee: 'Rent — Berlin', amount: -650.0, currency: 'EUR', cat: 'c_bills_utilities', next: '2026-11-11', freq: 'Monthly', kind: 'out', accountId: 'a_revolut' },
+  { id: 'p12', payee: 'Rent — Osaka', amount: -85000.0, currency: 'JPY', cat: 'c_bills_utilities', next: '2026-11-07', freq: 'Monthly', kind: 'out', accountId: 'a_jpy' },
   // Beyond the 30-day window, so "next 30 days" means something.
-  { id: 'p13', payee: 'Car insurance', amount: -186.4, currency: 'GBP', cat: 'c_bills_utilities', next: '2027-01-15', freq: 'Quarterly' },
-  { id: 'p14', payee: 'Domain renewal', amount: -11.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-12-20', freq: 'Yearly' },
-  { id: 'p15', payee: 'Amex statement', amount: -640.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-12-28', freq: 'Monthly' },
+  { id: 'p13', payee: 'Car insurance', amount: -186.4, currency: 'GBP', cat: 'c_bills_utilities', next: '2027-01-15', freq: 'Quarterly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p14', payee: 'Domain renewal', amount: -11.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-12-20', freq: 'Yearly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p15', payee: 'Amex statement', amount: -640.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-12-28', freq: 'Monthly', kind: 'out', accountId: 'a_chase' },
 ];
 
 /** Money owed between the user and others, in the demo. A mix so the section
@@ -715,6 +716,26 @@ export const GOALS: Goal[] = [
     },
   },
   { id: 'g4', name: 'Wedding', emoji: '💍', target: 8000, currency: 'USD', due: '2026-10-01', created: '2026-01-15', note: 'Venue deposit first' },
+
+  // Three debts, so a fresh install shows every state the feature has: one
+  // being paid down on plan, one nobody has touched (the state the reminders
+  // exist for), and one already cleared. A debt is a goal with terms on it —
+  // `target` is what is owed, `due` the day the user wants it clear.
+  {
+    id: 'd1', name: 'Credit card', emoji: '💳', target: 1200, currency: 'GBP',
+    due: '2027-06-01', created: '2026-06-01',
+    debt: { rate: 21.9, rateType: 'APR', everyDays: 30, payment: 150, frequency: 'Monthly' },
+  },
+  {
+    id: 'd2', name: 'Store card', emoji: '🧾', target: 3000, currency: 'GBP',
+    due: '2027-05-01', created: '2026-05-01',
+    debt: { rate: 22.9, rateType: 'APR', everyDays: 30, payment: 250, frequency: 'Monthly' },
+  },
+  {
+    id: 'd3', name: 'Overdraft', emoji: '🏦', target: 500, currency: 'GBP',
+    due: '2026-12-01', created: '2026-01-01',
+    debt: { rate: 0, rateType: 'Simple', everyDays: 0, payment: 100, frequency: 'Monthly' },
+  },
 ];
 
 /** The top-ups behind the demo goals. The goal totals above are their sums: g1 is

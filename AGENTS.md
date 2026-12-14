@@ -3178,6 +3178,22 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
 
 ### Insight
 
+- **The tab is drawn three ways in `app/mockups/`**, and a change to it is
+  compared against one of them rather than described from memory:
+  - `insight.html` — the current layout: six pages, five frames each (the top,
+    the rest of the page, filtered to one wallet or currency, empty, and dark).
+    The five states are the ones every page has, so a page that cannot fill one
+    is a page with a gap.
+  - `insight-v2.html` — "one screen, one question": no page scrolls, three rows
+    then a link to the full list, the strip replaced by six pips, and the foot of
+    every page naming the page before and after.
+  - `insight-styles.html` — five alternative directions (Statement, Bento,
+    Focus, Timeline, Chart), three pages each.
+  **A mockup's links are real anchors** (`#<style>-<page>` on each frame), so
+  "next page" actually opens the next page and a design can be walked rather
+  than scrolled past. Keep that property when editing one: a footer link whose
+  target has no id is a dead control, and it reads as a broken design.
+
 - **Insight's currency list is the user's currencies, not just the ones with
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
   Settings but not yet used had no chip and could not be reported on. Union it with
@@ -4096,6 +4112,85 @@ matured term also raises a `maturity` notice (`logic/notify.ts`), riding the
 planned-payments switch; its key carries the maturity date, so it is announced
 once and not every day it waits.
 
+### A planned payment repeats, and its history does not move
+
+`Planned` used to carry a `freq` nothing acted on. It now repeats, and the rules
+live in `logic/planned.ts` (pure, tested) rather than in a screen:
+
+- **`next` is the oldest open occurrence, not "the next one".** Every occurrence
+  after it up to today is overdue, so three forgotten months are three rows and
+  confirming one leaves two. Settling advances `next` by one period **from the
+  occurrence's own date**, never from today, or a plan paid late drifts further
+  behind every month. `plannedOpen` / `plannedNextDue` are the whole arithmetic;
+  a forecast, a reminder and a list all read them, so they cannot disagree.
+- **An amount change applies forward only, and the first one writes a baseline.**
+  `amountChanges` is dated, and the first edit also stores what the figure was
+  before it (`on: '0000-01-01'`) — without that, every occurrence older than the
+  change would read at the new amount, which is the history the field exists to
+  protect. A settled occurrence also carries its own `amount`, so raising the
+  rent cannot restate a month already paid, and a month postponed across a change
+  carries the figure it was due at.
+- **Confirming posts the money on the day it was due**, at that day's amount, and
+  moves the balance through `addTransaction` — not by editing `next` alone.
+  Paying early is the same act done sooner, so a plan with nothing overdue
+  confirms its next occurrence rather than refusing.
+- **A transfer plan moves both legs** (`kind: 'transfer'`, `accountId` →
+  `toAccountId`) and is neither income nor spending, so it stays out of the
+  cash-flow totals. **Cross-currency is allowed** and the arriving figure is the
+  user's: it is pre-filled at the live rate on the page and stored as the fact,
+  exactly as the transfer form stores its achieved `rate`. `confirmPlanned`
+  refuses to guess it.
+- **Dismiss closes an occurrence without recording anything**; `all` closes every
+  overdue one and resumes at the first date that is not overdue. **Postpone folds
+  the oldest occurrence into the next date the plan already falls on** and keeps
+  its amount — it is not a date picker, because sending one month elsewhere would
+  leave a gap in the schedule.
+- **The page is a pushed route** (`plannedPayment`, `PlannedPaymentScreen`). The
+  Budgets rows and a notification tap open it. Its `⋯` menu sits on the hero, not
+  in the app bar: `Root` owns the one `AppBar` and a pushed screen cannot add to
+  it. The glyph is drawn (three dots) because the icon set's `more` is a grid of
+  tiles, which reads as "more sections".
+- **An overdue plan still reaches the forecast and the OS.** `plannedFor` /
+  `plannedLater` compare `plannedNextDue`, not `next`; a reminder is scheduled for
+  the first date that is not already overdue; and a plan with anything owed
+  raises one overdue notice keyed by the oldest date, so it is announced once per
+  month rather than every day.
+
+### A planned payment is drawn as a rail, and its design is a mockup on disk
+
+The plan page follows `app/mockups/planned.html` — ten frames covering the page,
+the `⋯` menu, a transfer plan and the editor. **The mockup is a repo file on
+purpose**: it was built in a session and deleted at the end of it, and the page
+then drifted into a plain list that had none of the design (no dots, no
+amount-change stop, no "raised from", no pinned Confirm). Compare against it
+before changing the page.
+
+- **The rail is the page.** One stop per date — confirmed (green dot), late (red),
+  next (blue ring), dismissed (grey, struck through, `Skipped` tag), amount
+  changed (amber) — joined by a vertical rule, oldest first, each carrying the
+  amount **that date was due at**. `amountChanges` is bookkeeping from the
+  beginning (`BASELINE_DAY`); `amountChangesSince` is what a screen may draw, and
+  `previousAmount` is the hero's "raised from" figure.
+- **Every figure is a magnitude, shortened to its room, and coloured by
+  direction.** A plan stores its direction in `kind`, so a stored amount may be
+  negative; printing `-£1,450.00` beside "Confirmed" reads as money going the
+  wrong way, so `Math.abs` at the point of display and `figure(v, cur, room)` —
+  never `fmt`, which cannot shorten. The colour is `moneyInk`'s: money in the
+  gain colour, money out the loss one, the same rule the Budgets list follows.
+  **A late stop is the one exception** — red whatever its direction, because "this
+  is overdue" is the louder fact — and a **skipped** stop is neutral grey, struck
+  through, never red. The amber "amount changed" dot is the palette's `warn`, not
+  a literal, so it follows the theme like everything else.
+- **Confirm is pinned to the foot of the screen**, above the tab bar, and the
+  floating `+` is hidden there (`TabBar`'s `hideAdd`, set from `Root` for this
+  route only): it sat on top of the rail's last row, and a second "record
+  something" button beside a Confirm is two answers to one question.
+- **The page is titled with the plan's name** ("Rent — Flat 12"), read in `Root`
+  from the data; every other pushed screen uses its static `PUSHED_TITLES` key.
+- **A `DateField` shows the date the way it is spoken** (`1 Jan 2027`), not the
+  ISO string it stores — `prettyDay` in the trigger, one place for every picker
+  in the app.
+
 ### A budget can be paused, and a pause is a span with two ends
 
 A paused budget is one the user has stepped away from: it keeps its limit, its
@@ -4282,6 +4377,64 @@ holding the device — so `people` holds only the others.
   `g1` (Japan 2027) has the other person paused, `g3` (New laptop) has both sides
   saving and is already met. Their figures are sums of the contributions, as every
   demo goal's are — change one and the finance tests move.
+
+### A debt is a goal with terms on it
+
+A debt is the mirror of a savings goal and is stored as one: `Goal.target` is
+what is owed, `Goal.due` is the day the user wants it clear, and `Goal.debt`
+carries the terms — the rate, its type, how often the interest is added, the
+payment the user plans and its frequency. There is **no separate Debt record**,
+for the same reason a pie is an investment wallet: a parallel object would have
+to be kept in step with the goals it sits beside, and the goals list already has
+the pause, the history and the delete.
+
+- **The balance is derived, never stored.** `logic/debt.ts#debtOf` walks the debt
+  from `created` to a given day, applying every payment and every interest
+  addition in date order, so the figure on screen is always the record
+  recomputed rather than a number a mutation had to remember to move.
+- **A payment is a transaction.** `recordDebtPayment` books an expense in the
+  account the money left, carrying `debtId`, and refuses a payment from an
+  account in another currency, more than the debt owes, or on a paused debt.
+  One record means the cash and the balance cannot drift, and deleting the entry
+  in the account puts the money back on the debt.
+- **Interest is added, not charged continuously.** The user says how often it
+  lands; between additions it accrues and the card shows it, and at each
+  boundary it is folded in so the next stretch earns on the larger figure. A rate
+  labelled **Simple** never folds in — the label is a promise, the same rule a
+  fund's rate type follows (`periodInterest` uses `compoundOver`'s convention).
+- **The curve draws a plan only when the plan is being kept.** Projected payments
+  are drawn for a debt with a plan *and* at least one recorded payment; a debt
+  nobody has touched keeps climbing with the interest instead, which is what a
+  forgotten debt looks like. A series that never leaves its own value (no
+  interest, no payments) draws no chart at all — a straight rule says nothing.
+  The line's colour is its direction: falling is green, climbing is red.
+- **A paused debt is not being tracked**, so the next interest and the next
+  payment go with the pause (the same rule a paused budget and a paused goal
+  follow), and its notices stop. A cleared debt keeps its page, its figures and
+  its curve, and loses only the two dates and the pay button.
+- **Debt notices ride the goal switch.** `debtNotices` raises a missed scheduled
+  payment (keyed by the date it was due, so each is announced once), the user's
+  own date arriving, and — handed to the OS ahead of time — the next interest
+  addition and that date, so they arrive with the app shut. Settings shows one
+  Notifications switch, so there is no second toggle to add.
+- **The editor asks "Does it gain interest?" as chips**, because a zero rate and
+  "no interest" are the same fact and a rate box that may be left empty is the
+  ambiguity. Answering No hides the rate and the period, so a debt with no
+  interest cannot be half-entered. The period is chips (7/14/30/90 days) plus
+  **Other**, which swaps in the number field — one control, two shapes. The
+  clear-by date opens a year out: the wheel only commits when it is turned, and
+  an empty date is the one thing that stops the form saving.
+- **The screens**: `screens/DebtScreen.tsx` (route `debt` — hero, curve, the two
+  dates, record/pause/edit/delete), `screens/DebtEditor.tsx` (modal `editDebt`),
+  `screens/DebtPaymentSheet.tsx` (modal `debtPayment`, showing what the interest
+  has come to and the balance afterwards), and a **Debts** section under the
+  goals list on `GoalsScreen` — a debt is money owed, not money saved, so it is
+  never mixed into the savings rows.
+- **The demo ships three**, so a fresh install shows every state: `d1` Credit
+  card paid on plan, `d2` Store card with nothing ever paid, `d3` Overdraft
+  cleared. Their payments are transactions in `DEBT_PAYMENTS`, and `ACCOUNTS`
+  is short by what they paid — a balance that ignored the entries would not add
+  up.
 
 ### A currency card on Budgets is a filter, not just a figure
 

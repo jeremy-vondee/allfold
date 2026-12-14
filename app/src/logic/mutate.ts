@@ -20,17 +20,20 @@
    half-applied. */
 
 import type {
-  Account, AccountType, AutoPostFrequency, Budget, Category, DividendReminder, Goal, GoalContribution, GoalPerson, GoalShared, Holding, HoldingType,
+  Account, AccountType, AutoPostFrequency, Budget, Category, DebtTerms, DividendReminder, Goal, GoalContribution,
+  GoalPerson, GoalShared, Holding, HoldingType,
   Invoice, InvoiceDetails, InvoiceDirection,
   Planned,
+  PlannedKind,
   RateType,
   Term, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
-import { AUTO_POST_FREQUENCIES, RATE_TYPES } from '../types.ts';
+import { AUTO_POST_FREQUENCIES, DEBT_FREQUENCIES, RATE_TYPES } from '../types.ts';
 import { articleFor, flagFor, isKnownCurrency, nameFor } from '../data/currencies.ts';
 import { descendantIds, categoryId } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
+import { PLANNED_FREQS, amountAt, plannedNextDue, plannedOpen, stepPlannedDate } from './planned.ts';
 import { replayTrades, tradesOldestFirst, unitsBeforeTrade, positionOpening } from './finance.ts';
 import { cleanInvoiceDetails } from './invoiceDetails.ts';
 import { isInviteCode, newInviteCode } from './invite.ts';
@@ -50,6 +53,7 @@ import {
 } from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
 import { hasSymbol } from './instrumentFields.ts';
+import { debtFigures, debtPayments } from './debt.ts';
 import { interestForPeriod, isIncomeType, planForHolding, postingsDue, recordRateChange } from './interest.ts';
 import type { LoadedData } from './store.ts';
 
@@ -112,6 +116,9 @@ export interface TransactionInput {
       no-op rather than a duplicate, so reopening the app never double-pays.
       Absent on every entry the user makes. */
   auto?: string;
+  /** Set on a payment recorded against a debt. The debt's "paid so far" is the
+      sum of the entries carrying its id, so this is what links the two. */
+  debtId?: string;
 }
 
 /** Book a transaction against an account and move that account's balance. */
@@ -135,6 +142,7 @@ export function addTransaction(d: LoadedData, input: TransactionInput): Result {
     cat: input.cat,
     payee: isText(input.payee) ? input.payee.trim() : 'Transaction',
     ...(isText(input.auto) ? { auto: input.auto } : {}),
+    ...(isText(input.debtId) ? { debtId: input.debtId } : {}),
   };
 
   return done({
@@ -2281,11 +2289,24 @@ export interface PlannedInput {
   cat: string;
   next: string;
   freq: string;
+  /** `out` (a bill), `in` (income) or `transfer` (between the user's accounts).
+      Absent on a plan written before kinds existed: the sign of `amount` then
+      says which, exactly as it did. */
+  kind?: PlannedKind;
+  /** The account the money leaves (`out`), lands in (`in`), or leaves for a
+      `transfer`. Optional so a plan can be recorded before an account exists —
+      confirming it is what insists on one. */
+  accountId?: string;
+  toAccountId?: string;
 }
 
 export interface PlannedPatch extends Partial<PlannedInput> {}
 
-const FREQS = ['Weekly', 'Fortnightly', 'Monthly', 'Quarterly', 'Yearly'];
+const FREQS: readonly string[] = PLANNED_FREQS;
+
+/** The date a plan's original amount is dated from — before any change could
+    have been made. */
+const EARLIEST_DAY = '0000-01-01';
 
 /** A planned payment's fields, checked once for both add and edit.
 
@@ -2294,21 +2315,44 @@ const FREQS = ['Weekly', 'Fortnightly', 'Monthly', 'Quarterly', 'Yearly'];
     app never reinterprets "when" — and the frequency must be one of the offered
     ones, so the forecast can reason about it. */
 function plannedFields(d: LoadedData, input: PlannedInput): { ok: true; fields: PlannedInput } | { ok: false; error: string } {
+  const kind: PlannedKind = input.kind ?? (input.amount < 0 ? 'out' : 'in');
   if (!isText(input.payee)) return { ok: false, error: 'A payee is needed.' };
+  // A transfer has no direction of its own, so its amount is a size: negative
+  // would say "the reverse transfer", which is the same move the other way.
+  if (kind === 'transfer' && (!isNum(input.amount) || input.amount <= 0)) {
+    return { ok: false, error: 'Enter an amount greater than zero.' };
+  }
   if (!isNum(input.amount) || input.amount === 0) return { ok: false, error: 'Enter an amount.' };
   if (!isKnownCurrency(input.currency)) return { ok: false, error: 'Pick a currency.' };
-  if (!d.categories.some((c) => c.id === input.cat)) return { ok: false, error: 'Pick a category.' };
+  // A transfer moves money between the user's own accounts; a category would
+  // label money that has not left their hands.
+  if (kind !== 'transfer' && !d.categories.some((c) => c.id === input.cat)) {
+    return { ok: false, error: 'Pick a category.' };
+  }
   if (!isText(input.next)) return { ok: false, error: 'A due date is needed.' };
   if (!FREQS.includes(input.freq)) return { ok: false, error: 'Pick how often it repeats.' };
+  if (input.kind && input.kind !== 'out' && input.kind !== 'in' && input.kind !== 'transfer') {
+    return { ok: false, error: 'Pick what this payment does.' };
+  }
+  const account = input.accountId ? d.accounts.find((a) => a.id === input.accountId) : undefined;
+  if (input.accountId && !account) return { ok: false, error: 'That account does not exist.' };
+  if (kind === 'transfer') {
+    const to = input.toAccountId ? d.accounts.find((a) => a.id === input.toAccountId) : undefined;
+    if (input.toAccountId && !to) return { ok: false, error: 'That account does not exist.' };
+    if (account && to && account.id === to.id) return { ok: false, error: 'Pick two different accounts.' };
+  }
   return {
     ok: true,
     fields: {
       payee: input.payee.trim(),
-      amount: input.amount,
+      amount: kind === 'transfer' ? Math.abs(input.amount) : input.amount,
       currency: input.currency,
-      cat: input.cat,
+      cat: kind === 'transfer' ? '' : input.cat,
       next: input.next.trim(),
       freq: input.freq,
+      kind,
+      ...(input.accountId ? { accountId: input.accountId } : {}),
+      ...(kind === 'transfer' && input.toAccountId ? { toAccountId: input.toAccountId } : {}),
     },
   };
 }
@@ -2322,14 +2366,39 @@ export function addPlanned(d: LoadedData, input: PlannedInput): Result {
 }
 
 /** Change a planned payment. */
-export function editPlanned(d: LoadedData, id: string, patch: PlannedPatch): Result {
+export function editPlanned(d: LoadedData, id: string, patch: PlannedPatch, on?: string): Result {
   const before = d.planned.find((p) => p.id === id);
   if (!before) return fail('That planned payment no longer exists.');
   const checked = plannedFields(d, { ...before, ...patch });
   if (!checked.ok) return fail(checked.error);
+  // A changed amount starts from the day it was changed. The old figure is
+  // written down so the months already owed keep it — rewriting `amount` alone
+  // would restate every past occurrence at the new price.
+  const changedAmount = checked.fields.amount !== before.amount;
+  const amountChanges =
+    changedAmount && on
+      ? before.amountChanges?.length
+        ? [...before.amountChanges, { on, amount: checked.fields.amount }]
+        : // The first change also writes down what the figure was *before* it,
+          // dated from the beginning: without a baseline, every occurrence older
+          // than the change would read at the new amount, which is exactly the
+          // history this field exists to protect.
+          [{ on: EARLIEST_DAY, amount: before.amount }, { on, amount: checked.fields.amount }]
+      : before.amountChanges;
   return done({
     ...d,
-    planned: d.planned.map((p) => (p.id === id ? { ...p, ...checked.fields } : p)),
+    planned: d.planned.map((p) =>
+      p.id === id
+        ? {
+            ...p,
+            ...checked.fields,
+            ...(amountChanges?.length ? { amountChanges } : {}),
+            // A plan that is no longer a transfer keeps no destination, and one
+            // that has just become one drops the category it no longer has.
+            ...(checked.fields.kind === 'transfer' ? { toAccountId: checked.fields.toAccountId } : { toAccountId: undefined }),
+          }
+        : p,
+    ),
   });
 }
 
@@ -2337,6 +2406,142 @@ export function editPlanned(d: LoadedData, id: string, patch: PlannedPatch): Res
 export function deletePlanned(d: LoadedData, id: string): Result {
   if (!d.planned.some((p) => p.id === id)) return fail('That planned payment no longer exists.');
   return done({ ...d, planned: d.planned.filter((p) => p.id !== id) });
+}
+
+/** Close one occurrence and move the plan on.
+
+    `next` advances by one period from the occurrence's own date, never from
+    today: a rent settled three weeks late still moves the schedule on by a
+    month from the 1st, or the plan would drift a little further behind every
+    time the user was slow. */
+function settlePlan(
+  d: LoadedData,
+  id: string,
+  date: string,
+  status: 'confirmed' | 'dismissed' | 'moved',
+  amount: number,
+  to?: string,
+  toAmount?: number,
+): Result {
+  const p = d.planned.find((x) => x.id === id);
+  if (!p) return fail('That planned payment no longer exists.');
+  const next = to ?? stepPlannedDate(date, p.freq);
+  return done({
+    ...d,
+    planned: d.planned.map((x) =>
+      x.id === id
+        ? {
+            ...x,
+            next,
+            settled: [
+              ...(x.settled ?? []),
+              { date, status, amount, ...(to ? { to } : {}), ...(toAmount !== undefined ? { toAmount } : {}) },
+            ],
+          }
+        : x,
+    ),
+  });
+}
+
+/** Record the oldest open occurrence as paid.
+
+    This is the whole point of a plan: the money really moved, so it becomes a
+    transaction (or a transfer, for a transfer plan) dated the day it was **due**
+    — not the day the user got round to tapping. A cross-currency transfer cannot
+    know what arrives until it does, so `arrive` is what the user accepted; it is
+    stored as the fact and never re-derived from the market rate. */
+export function confirmPlanned(d: LoadedData, id: string, on: string, arrive?: number): Result {
+  const p = d.planned.find((x) => x.id === id);
+  if (!p) return fail('That planned payment no longer exists.');
+  // Paying early is the same act, done sooner: with nothing overdue the page
+  // confirms the next occurrence rather than refusing.
+  const open = plannedOpen(p, on);
+  const nextDue = plannedNextDue(p, on);
+  const occ = open[0] ?? { date: nextDue, amount: amountAt(p, nextDue), count: 1 };
+  const kind: PlannedKind = p.kind ?? (p.amount < 0 ? 'out' : 'in');
+
+  if (kind === 'transfer') {
+    if (!p.accountId) return fail('Pick the account this pays from.');
+    if (!p.toAccountId) return fail('Pick the account this pays into.');
+    const from = d.accounts.find((a) => a.id === p.accountId);
+    const to = d.accounts.find((a) => a.id === p.toAccountId);
+    if (!from || !to) return fail('That account does not exist.');
+    const cross = from.currency !== to.currency;
+    if (cross && (!isNum(arrive) || arrive <= 0)) return fail('Enter what arrives.');
+    const posted = addTransfer(d, {
+      date: occ.date,
+      fromAccountId: from.id,
+      toAccountId: to.id,
+      fromAmount: Math.abs(occ.amount),
+      toAmount: cross ? (arrive as number) : occ.amount,
+      note: p.payee,
+    });
+    if (!posted.ok) return posted;
+    return settlePlan(posted.data, id, occ.date, 'confirmed', occ.amount, undefined, cross ? (arrive as number) : undefined);
+  }
+
+  if (!p.accountId) return fail(kind === 'out' ? 'Pick the account this pays from.' : 'Pick the account this pays into.');
+  const account = d.accounts.find((a) => a.id === p.accountId);
+  if (!account) return fail('That account does not exist.');
+  // The sign comes from the kind, not from the stored figure: a plan recorded
+  // before kinds existed may carry either sign, and an "out" must always leave.
+  const magnitude = Math.abs(occ.amount);
+  const posted = addTransaction(d, {
+    accountId: account.id,
+    date: occ.date,
+    amount: kind === 'out' ? -magnitude : magnitude,
+    cat: p.cat,
+    payee: p.payee,
+  });
+  if (!posted.ok) return posted;
+  return settlePlan(posted.data, id, occ.date, 'confirmed', occ.amount);
+}
+
+/** Close an occurrence nobody is going to pay.
+
+    `all` closes every overdue occurrence at once — the menu offers it exactly
+    when more than one is open, so clearing three forgotten months is one tap
+    rather than three. Nothing moves: a dismissed occurrence is a month that did
+    not happen, and inventing a transaction for it would put money in the ledger
+    that never left the account. */
+export function dismissPlanned(d: LoadedData, id: string, on: string, all = false): Result {
+  const p = d.planned.find((x) => x.id === id);
+  if (!p) return fail('That planned payment no longer exists.');
+  const open = plannedOpen(p, on);
+  if (!open.length) return fail('Nothing is overdue on this plan.');
+  if (!all) return settlePlan(d, id, open[0].date, 'dismissed', open[0].amount);
+  // Every open date closes, and the plan resumes at the first one that is not
+  // overdue — otherwise dismissing the backlog would leave `next` in the past.
+  const after = plannedNextDue(p, on);
+  return done({
+    ...d,
+    planned: d.planned.map((x) =>
+      x.id === id
+        ? {
+            ...x,
+            next: after,
+            settled: [
+              ...(x.settled ?? []),
+              ...open.map((o) => ({ date: o.date, status: 'dismissed' as const, amount: o.amount })),
+            ],
+          }
+        : x,
+    ),
+  });
+}
+
+/** Move the oldest open occurrence to the next date the plan already falls on.
+
+    Not a date picker: the choice the user is making is "this one belongs with
+    next month's", and sending it anywhere else would leave a gap in the
+    schedule. The occurrence keeps its own amount, so a month postponed across an
+    amount change still carries the figure it was due at. */
+export function postponePlanned(d: LoadedData, id: string, on: string): Result {
+  const p = d.planned.find((x) => x.id === id);
+  if (!p) return fail('That planned payment no longer exists.');
+  const open = plannedOpen(p, on);
+  const occ = open[0] ?? { date: p.next, amount: amountAt(p, p.next), count: 1 };
+  return settlePlan(d, id, occ.date, 'moved', occ.amount, stepPlannedDate(occ.date, p.freq));
 }
 
 /* ---------------- invoices ---------------- */
@@ -2487,9 +2692,68 @@ export interface GoalInput {
       pin it. Defaults to the due date's year when absent is not offered: the
       caller always has "today". */
   created: string;
+  /** Present on a debt. Absent on a savings goal, which is every goal that is
+      not a debt. */
+  debt?: DebtTerms;
 }
 
 export interface GoalPatch extends Partial<Omit<GoalInput, 'created'>> {}
+
+export interface DebtPaymentInput {
+  debtId: string;
+  /** The account the money left. It must be in the debt's currency: a payment is
+      a real movement, and paying a GBP debt from a EUR account would need a rate
+      nobody entered. */
+  accountId: string;
+  date: string;
+  /** A positive amount. The transaction it books is negative. */
+  amount: number;
+}
+
+/** Record a payment against a debt.
+
+    The payment *is* the transaction: it is booked as an expense in the account
+    it came from, carrying `debtId`, and the debt's balance comes down because
+    the ledger says it did. One record, so the account and the debt cannot
+    disagree — and deleting the entry in the account puts the debt's balance back.
+
+    It is refused when it would pay more than is owed: the extra would vanish
+    (a debt cannot go negative) and the account would still be short of it, so
+    the figure is wrong and the app says so rather than swallowing the
+    difference. */
+export function recordDebtPayment(d: LoadedData, input: DebtPaymentInput): Result {
+  const goal = d.goals.find((g) => g.id === input.debtId);
+  if (!goal) return fail('That debt no longer exists.');
+  if (!goal.debt) return fail('That goal is not a debt.');
+  if (goal.pausedAt !== undefined) {
+    return fail('This debt is paused. Resume it before recording a payment.');
+  }
+  const account = d.accounts.find((a) => a.id === input.accountId);
+  if (!account) return fail('That account does not exist.');
+  if (account.currency !== goal.currency) {
+    return fail(`Pay this debt from a ${goal.currency} account.`);
+  }
+  if (!isNum(input.amount) || input.amount <= 0) {
+    return fail('Enter a payment greater than zero.');
+  }
+  if (!isText(input.date)) return fail('Pick a date for this payment.');
+  // The balance only counts payments from the day the debt was entered, so an
+  // earlier date would move the cash and leave the debt untouched.
+  if (input.date < goal.created) return fail('Pick a date on or after the debt started.');
+  const owed = debtFigures(goal, debtPayments(d.transactions, goal.id), input.date).owed;
+  if (input.amount > owed + 0.005) return fail('That is more than this debt owes.');
+
+  return addTransaction(d, {
+    accountId: account.id,
+    date: input.date,
+    amount: -input.amount,
+    // A payment has no budget category of its own, so it books as an
+    // uncategorised expense named after the debt. The debt is the label.
+    cat: '',
+    payee: goal.name,
+    debtId: goal.id,
+  });
+}
 
 /** A goal's fields, checked once for both add and edit.
 
@@ -2536,6 +2800,41 @@ function sharedFields(
     stored shape, so the two callers can build a `Goal` without re-cleaning. */
 type CleanGoalFields = Omit<GoalInput, 'shared' | 'note'> & { note: string; shared?: GoalShared };
 
+/** A debt's terms, checked once for both add and edit.
+
+    A rate is a percentage, so it may be zero (a debt that gains no interest is
+    a real thing the form offers) but not negative, and not above 1000 — a typo
+    of an extra digit is a wrong answer, not a rich debtor. The period is a day
+    count: zero means "never", and anything past a year is not a schedule anyone
+    means. The planned payment may be zero, because a debt entered with no plan
+    still tracks its balance; the frequency must be one the app knows, or the
+    schedule has no dates. */
+function debtFields(terms: DebtTerms): { ok: true; terms: DebtTerms } | { ok: false; error: string } {
+  if (!isNum(terms.rate) || terms.rate < 0 || terms.rate > 1000) {
+    return { ok: false, error: 'Enter a rate between 0 and 1000.' };
+  }
+  if (!RATE_TYPES.includes(terms.rateType)) return { ok: false, error: 'Pick a rate type.' };
+  if (!isNum(terms.everyDays) || terms.everyDays < 0 || terms.everyDays > 366) {
+    return { ok: false, error: 'Interest is added every 1 to 366 days.' };
+  }
+  if (!isNum(terms.payment) || terms.payment < 0) {
+    return { ok: false, error: 'Enter a payment of zero or more.' };
+  }
+  if (!(DEBT_FREQUENCIES as readonly string[]).includes(terms.frequency)) {
+    return { ok: false, error: 'Pick how often you pay.' };
+  }
+  return {
+    ok: true,
+    terms: {
+      rate: terms.rate,
+      rateType: terms.rateType,
+      everyDays: Math.round(terms.everyDays),
+      payment: terms.payment,
+      frequency: terms.frequency,
+    },
+  };
+}
+
 function goalFields(input: GoalInput): { ok: true; fields: CleanGoalFields } | { ok: false; error: string } {
   if (!isText(input.name)) return { ok: false, error: 'Give the goal a name.' };
   if (!isNum(input.target) || input.target <= 0) {
@@ -2546,10 +2845,13 @@ function goalFields(input: GoalInput): { ok: true; fields: CleanGoalFields } | {
   if (!isText(input.created)) return { ok: false, error: 'A start date is needed.' };
   const shared = sharedFields(input.shared);
   if (!shared.ok) return shared;
+  const debt = input.debt ? debtFields(input.debt) : undefined;
+  if (debt && !debt.ok) return debt;
   return {
     ok: true,
     fields: {
       shared: shared.shared,
+      ...(debt && debt.ok ? { debt: debt.terms } : {}),
       name: input.name.trim(),
       emoji: input.emoji && input.emoji.length > 0 ? input.emoji : '🎯',
       target: input.target,
@@ -2575,6 +2877,7 @@ export function addGoal(d: LoadedData, input: GoalInput): Result {
     created: checked.fields.created,
     ...(checked.fields.note ? { note: checked.fields.note } : {}),
     ...(checked.fields.shared ? { shared: checked.fields.shared } : {}),
+    ...(checked.fields.debt ? { debt: checked.fields.debt } : {}),
   };
   return done({ ...d, goals: [goal, ...d.goals] });
 }
@@ -2601,6 +2904,11 @@ export function editGoal(d: LoadedData, id: string, patch: GoalPatch): Result {
   // An edit corrects a figure; it must not un-pause a goal or drop its history.
   if (before.pauses !== undefined && before.pauses.length > 0) next.pauses = before.pauses;
   if (before.pausedAt !== undefined) next.pausedAt = before.pausedAt;
+  // A debt's terms are corrected, not invented: a patch that carries no debt
+  // leaves the terms as they were, so editing a name cannot turn a debt into a
+  // savings goal.
+  if (checked.fields.debt) next.debt = checked.fields.debt;
+  else if (before.debt) next.debt = before.debt;
   if (checked.fields.shared) {
     next.shared = checked.fields.shared;
     // A goal paused as a personal goal keeps *your* pause when it becomes shared:
