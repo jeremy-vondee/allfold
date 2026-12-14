@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Insight — ten more ways it could look</title>
+<style>
+:root{
+  --bg:#F2F4F7; --surface:#FFFFFF; --surface2:#F9FAFB; --surface3:#EEF2F6;
+  --text:#101828; --text2:#475467; --text3:#98A2B3; --sep:#EAECF0;
+  --accent:#2F6BFF; --accentSoft:#EAF0FF; --pos:#0B7A3C; --neg:#C62A2F;
+  --border:#EAECF0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#DDE3EC;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;color:#101828;padding:28px 20px 300px}
+h1{font-size:19px;letter-spacing:-.01em}
+h2.sec{font-size:15px;margin:40px 0 2px;color:#1D2939}
+h2.sec em{font-style:normal;color:#667085;font-weight:500}
+p.lede{color:#475467;font-size:13px;margin-top:6px;max-width:1040px;line-height:1.55}
+p.lede b{color:#101828}
+.grid{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start;margin-top:16px}
+figure{width:420px}
+figcaption{font-size:12.5px;color:#344054;margin-top:10px;line-height:1.5}
+figcaption b{display:block;font-size:13px;color:#101828;margin-bottom:2px}
+.phone{width:420px;height:660px;background:var(--bg);border-radius:26px;overflow:hidden;position:relative;
+  border:1px solid #C8D0DC;box-shadow:0 10px 30px rgba(16,24,40,.10);display:flex;flex-direction:column;color:var(--text)}
+.bar{padding:20px 18px 8px;display:flex;align-items:center;gap:12px}
+.bar .t{font-size:17px;font-weight:600;flex:1}
+.bar .i{width:36px;height:36px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;font-size:15px;color:var(--text2)}
+.body{flex:1;overflow:hidden;display:flex;flex-direction:column}
+html{scroll-behavior:smooth}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.nav a{font-size:11.5px;background:#fff;border:1px solid #D6DDE8;border-radius:999px;padding:5px 10px;color:#344054;text-decoration:none}
+
+.p-f .body{padding:10px 18px 0}
+.f-deck{position:relative}
+.f-behind{position:absolute;left:12px;right:12px;bottom:0;height:52px;background:var(--surface);border:1px solid var(--border);border-radius:20px;opacity:.55}
+.f-card{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:16px;z-index:2}
+.f-tabs{display:flex;gap:4px;background:var(--surface3);padding:3px;border-radius:10px;width:max-content;margin-bottom:14px}
+.f-tabs a{font-size:11px;font-weight:600;padding:5px 10px;border-radius:8px;color:var(--text2);text-decoration:none}
+.f-tabs a.on{background:var(--surface);color:var(--text)}
+.f-lab{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.f-big{font-size:38px;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;margin-top:4px}
+.f-row{display:flex;justify-content:space-between;font-size:12.5px;padding:10px 0;border-top:1px solid var(--sep);margin-top:2px}
+.f-row .k{color:var(--text2)}
+.f-row .v{font-weight:700;font-variant-numeric:tabular-nums}
+.f-small{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 14px;margin-top:14px}
+.f-small .l{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.f-small .r{display:flex;justify-content:space-between;font-size:12px;padding-top:8px;margin-top:6px;border-top:1px solid var(--sep)}
+.f-small .r .v{font-weight:700;font-variant-numeric:tabular-nums}
+.f-corner{position:absolute;top:14px;right:14px;width:28px;height:28px;border-radius:9px;background:var(--surface2);display:grid;place-items:center;color:var(--text3);font-size:13px;z-index:3}
+.f-foot{margin-top:auto;padding:14px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.f-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.f-foot a span{color:var(--text3);font-weight:500}
+
+.p-g .body{padding:8px 18px 0}
+.g-wrap{position:relative;width:250px;height:150px;margin:0 auto}
+.g-mid{position:absolute;left:0;right:0;bottom:0;text-align:center}
+.g-mid b{font-size:27px;font-weight:700;display:block;letter-spacing:-.02em}
+.g-mid span{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.g-cap{text-align:center;margin-top:6px}
+.g-cap .v{font-size:26px;font-weight:700;letter-spacing:-.03em}
+.g-cap .l{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.g-meter{margin-top:14px}
+.g-meter .l{display:flex;justify-content:space-between;font-size:11px;color:var(--text2);margin-bottom:5px}
+.g-meter .l b{color:var(--text);font-variant-numeric:tabular-nums}
+.g-track{height:9px;border-radius:5px;background:var(--surface3);position:relative}
+.g-track i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+.g-track .mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.35}
+.g-tick{display:flex;justify-content:space-between;font-size:8.5px;color:var(--text3);margin-top:3px}
+.g-foot{margin-top:auto;padding:14px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.g-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.g-foot a span{color:var(--text3);font-weight:500}
+
+.p-h .body{padding:0}
+.h-chips{display:flex;gap:6px;padding:8px 18px 0}
+.h-chip{font-size:11px;padding:6px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--border);text-decoration:none;color:var(--text2);white-space:nowrap}
+.h-chip.on{background:var(--text);color:#fff;border-color:var(--text)}
+.h-top{padding:16px 18px 14px;border-bottom:10px solid var(--surface3)}
+.h-top .l{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.h-big{font-size:32px;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;margin-top:4px}
+.h-sub{font-size:11px;color:var(--text2);margin-top:5px}
+.h-bottom{padding:6px 18px}
+.h-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--sep)}
+.h-row:first-of-type{border-top:0}
+.h-row .t{font-size:12.5px;font-weight:600}
+.h-row .s{font-size:10px;color:var(--text2)}
+.h-row .a{margin-left:auto;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.h-foot{margin-top:auto;padding:12px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.h-foot a{color:var(--accent);font-weight:600;text-decoration:none}
+
+.p-i .body{padding:10px 18px 0}
+.i-day{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:700;margin:12px 0 7px}
+.i-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;margin-bottom:7px}
+.i-glyph{width:28px;height:28px;border-radius:9px;background:var(--surface3);display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--text2)}
+.i-card .t{font-size:12.5px;font-weight:600}
+.i-card .s{font-size:10px;color:var(--text2);margin-top:1px}
+.i-amt{margin-left:auto;font-weight:700;font-size:12.5px;font-variant-numeric:tabular-nums}
+.i-foot{margin-top:auto;padding:12px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.i-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.i-foot a span{color:var(--text3);font-weight:500}
+
+.p-j .body{padding:10px 18px 0}
+.j-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.j-head .m{font-size:17px;font-weight:700}
+.j-head .t{font-size:11px;color:var(--text2);font-variant-numeric:tabular-nums}
+.j-wd{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;font-size:8.5px;color:var(--text3);text-align:center;margin-bottom:5px}
+.j-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.j-cell{aspect-ratio:1;border-radius:9px;display:grid;place-items:center;font-size:9.5px;color:var(--text2);background:var(--surface);border:1px solid transparent}
+.j-cell.d1{background:#E4ECFF;color:#2A3E63}
+.j-cell.d2{background:#C6D6FF;color:#1B2C4A}
+.j-cell.d3{background:#8FAEFF;color:#0B1B3A}
+.j-cell.d4{background:#2F6BFF;color:#fff}
+.j-cell.sel{border-color:var(--text)}
+.j-sel{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 14px;margin-top:12px}
+.j-sel .d{font-size:11px;color:var(--text2)}
+.j-sel .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.j-foot{margin-top:auto;padding:12px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.j-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.j-foot a span{color:var(--text3);font-weight:500}
+
+.p-k .body{padding:10px 18px 0}
+.k-rings{display:grid;place-items:center;margin-top:2px;position:relative}
+.k-mid{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.k-mid b{font-size:20px;font-weight:700;display:block;font-variant-numeric:tabular-nums}
+.k-mid span{font-size:9.5px;color:var(--text3)}
+.k-leg{display:flex;gap:14px;justify-content:center;margin-top:8px;font-size:11px;color:var(--text2)}
+.k-leg span{display:flex;align-items:center;gap:5px}
+.k-leg i{width:9px;height:9px;border-radius:3px;display:block}
+.k-rows{margin-top:12px}
+.k-row{display:flex;justify-content:space-between;font-size:12.5px;padding:8px 0;border-top:1px solid var(--sep)}
+.k-row .v{font-weight:700;font-variant-numeric:tabular-nums}
+.k-foot{margin-top:auto;padding:12px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.k-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.k-foot a span{color:var(--text3);font-weight:500}
+
+.p-l .body{padding:26px 22px 0}
+.l-lab{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--text3);font-weight:700}
+.l-num{font-size:46px;font-weight:700;letter-spacing:-.045em;font-variant-numeric:tabular-nums;line-height:1.05;margin-top:4px}
+.l-num.sm{font-size:32px}
+.l-div{height:1px;background:var(--sep);margin:20px 0}
+.l-pct{font-size:62px;font-weight:700;letter-spacing:-.05em;line-height:1;color:transparent;-webkit-text-stroke:1.6px var(--text)}
+.l-note{font-size:11.5px;color:var(--text2);margin-top:8px}
+.l-list{margin-top:6px}
+.l-item{display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid var(--sep);font-size:13px}
+.l-item .n{font-size:10px;color:var(--text3);width:16px;font-variant-numeric:tabular-nums}
+.l-item .v{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.l-foot{margin-top:auto;padding:12px 22px 18px;display:flex;justify-content:space-between;font-size:12px}
+.l-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.l-foot a span{color:var(--text3);font-weight:500}
+
+.p-m .body{padding:10px 18px 0}
+.m-head{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:700;margin:6px 0 2px}
+.m-row{display:flex;align-items:center;gap:10px;padding:13px 0;border-top:1px solid var(--sep)}
+.m-k{font-size:11.5px;color:var(--text2);width:92px}
+.m-v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.m-d{margin-left:auto;font-size:10.5px;font-weight:700;display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.m-bars{display:flex;gap:2px;align-items:flex-end;height:24px}
+.m-bars i{width:5px;border-radius:2px;background:var(--surface3)}
+.m-bars i.on{background:var(--accent)}
+.m-foot{margin-top:auto;padding:12px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.m-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.m-foot a span{color:var(--text3);font-weight:500}
+
+.p-n .body{padding:18px 18px 0}
+.n-stage{position:relative;height:250px}
+.n-card{position:absolute;left:0;right:0;top:0;height:170px;border-radius:20px;padding:16px;background:var(--surface);border:1px solid var(--border)}
+.n-card.front{background:var(--accent);border-color:var(--accent);color:#fff;z-index:3;box-shadow:0 12px 26px rgba(47,107,255,.26)}
+.n-card.b1{transform:translateY(22px) scale(.96);z-index:2}
+.n-card.b2{transform:translateY(44px) scale(.92);z-index:1}
+.n-card .l{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;opacity:.75}
+.n-card .v{font-size:29px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:6px}
+.n-card .s{font-size:10.5px;margin-top:4px;opacity:.8}
+.n-dots{display:flex;gap:6px;justify-content:center;margin-top:8px}
+.n-dot{width:6px;height:6px;border-radius:3px;background:var(--sep)}
+.n-dot.on{width:16px;background:var(--text)}
+.n-rows{margin-top:16px}
+.n-row{display:flex;justify-content:space-between;font-size:12.5px;padding:9px 0;border-top:1px solid var(--sep)}
+.n-row .v{font-weight:700;font-variant-numeric:tabular-nums}
+.n-foot{margin-top:auto;padding:12px 18px 18px;display:flex;justify-content:space-between;font-size:12px}
+.n-foot a{color:var(--text);font-weight:600;text-decoration:none}
+.n-foot a span{color:var(--text3);font-weight:500}
+
+.p-o{background:#0E1116;border-color:#1B2129}
+.p-o .bar{background:#0E1116;border-bottom:1px solid #1B2129}
+.p-o .bar .t{color:#E6EDF3;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;letter-spacing:.02em}
+.p-o .bar .i{background:#151B23;border-color:#1B2129;color:#8B949E}
+.p-o .body{padding:8px 14px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#C9D1D9;line-height:1.5}
+.o-h{color:#58A6FF;font-size:9px;letter-spacing:.14em;text-transform:uppercase;margin:12px 0 4px}
+.o-line{display:flex;gap:6px;padding:2px 0}
+.o-key{color:#8B949E;width:96px;flex:0 0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.o-val{margin-left:auto;font-variant-numeric:tabular-nums}
+.o-pos{color:#3FB950}
+.o-neg{color:#F85149}
+.o-dim{color:#6E7681}
+.o-rule{height:1px;background:#21262D;margin:7px 0}
+.o-bar{display:inline-flex;gap:2px;align-items:center;margin-right:auto}
+.o-bar i{width:7px;height:9px;background:#21262D;border-radius:1px;display:block}
+.o-bar i.f{background:#2F6BFF}
+.o-foot{margin-top:auto;padding:10px 14px 18px;display:flex;justify-content:space-between;font-size:10.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.o-foot a{color:#58A6FF;text-decoration:none}
+.o-foot a span{color:#6E7681}
+</style></head><body>
+
+<h1>Insight — ten more ways it could look</h1>
+<p class="lede">Ten further directions, each with three pages (Summary · Spending · Outlook). Every footer link is real: <b>tap "next" and that style's next page opens</b>. The first five directions (Statement, Bento, Focus, Timeline, Chart) are in <a href="insight-styles.html">insight-styles.html</a>; these ten are F to O.</p>
+<div class="nav"><a href="#f-summary">F · Flip</a><a href="#g-summary">G · Gauge</a><a href="#h-summary">H · Two panes</a><a href="#i-summary">I · Feed</a><a href="#j-summary">J · Calendar</a><a href="#k-summary">K · Rings</a><a href="#l-summary">L · Typographic</a><a href="#m-summary">M · Delta</a><a href="#n-summary">N · Carousel</a><a href="#o-summary">O · Terminal</a></div>
+
+<h2 class="sec">F · Flip <em>— a deck of two cards — this month on top, last month behind</em></h2>
+<div class="grid"><figure id="f-summary">
+<div class="phone p-f">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="f-deck"><div class="f-card"><div class="f-corner">⟲</div><div class="f-tabs"><a class="on" href="#">This month</a><a class="" href="#">Last month</a></div><div class="f-lab">net</div><div class="f-big">£1,115.39</div><div class="f-row"><span class="k">In</span><span class="v pos">£3,120.00</span></div><div class="f-row"><span class="k">Out</span><span class="v neg">£2,004.61</span></div><div class="f-row"><span class="k">Kept</span><span class="v ">36%</span></div><div class="f-row"><span class="k">Net worth</span><span class="v ">£46,856.20</span></div><div class="f-row"><span class="k">Accounts</span><span class="v ">14</span></div></div></div><div class="f-small"><div class="l">The other side · October</div><div class="r"><span>Net</span><span class="v ">£935.39</span></div><div class="r"><span>In</span><span class="v pos">£3,000.00</span></div><div class="r"><span>Out</span><span class="v neg">£2,064.61</span></div></div></div>
+  <div class="f-foot"><a href="#f-outlook">‹ <span>previous</span></a><a href="#f-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>F1 · Flip — the card has two sides</b>Two cards, one on top of the other: this month, and the month it is being compared with. The tab names the side you are reading, so the same figure can never be mistaken for the other month.</figcaption>
+</figure><figure id="f-spending">
+<div class="phone p-f">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="f-deck"><div class="f-card"><div class="f-corner">⟲</div><div class="f-tabs"><a class="on" href="#">This month</a><a class="" href="#">Last month</a></div><div class="f-lab">spent · GBP</div><div class="f-big">£2,004.61</div><div class="f-row"><span class="k">Housing</span><span class="v ">£1,250.00</span></div><div class="f-row"><span class="k">Food &amp; dining</span><span class="v ">£214.60</span></div><div class="f-row"><span class="k">Groceries</span><span class="v ">£168.20</span></div><div class="f-row"><span class="k">Transport</span><span class="v ">£96.40</span></div><div class="f-row"><span class="k">Everything else</span><span class="v ">£275.41</span></div></div></div><div class="f-small"><div class="l">The other side · October</div><div class="r"><span>Spent</span><span class="v ">£2,064.61</span></div><div class="r"><span>Housing</span><span class="v ">£1,070.00</span></div><div class="r"><span>Food &amp; dining</span><span class="v ">£256.70</span></div></div></div>
+  <div class="f-foot"><a href="#f-summary">‹ <span>previous</span></a><a href="#f-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>F2 · Flip — spending, both sides</b>The same pair for spending: this month over last, so "is this worse than usual" is one glance rather than a second screen.</figcaption>
+</figure><figure id="f-outlook">
+<div class="phone p-f">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="f-deck"><div class="f-card"><div class="f-corner">⟲</div><div class="f-tabs"><a class="on" href="#">Next 30 days</a><a class="" href="#">Without extras</a></div><div class="f-lab">projected</div><div class="f-big">£13,106.09</div><div class="f-row"><span class="k">Upcoming</span><span class="v pos">+£1,504.04</span></div><div class="f-row"><span class="k">Due</span><span class="v ">8 payments</span></div><div class="f-row"><span class="k">Left after the plan</span><span class="v ">£13,106.09</span></div><div class="f-row"><span class="k">Next out</span><span class="v ">Rent · in 3 days</span></div></div></div><div class="f-small"><div class="l">Without the extras</div><div class="r"><span>Projected</span><span class="v ">£14,106.09</span></div><div class="r"><span>Skipped</span><span class="v ">2 payments</span></div><div class="r"><span>Back in</span><span class="v pos">+£1,000.00</span></div></div></div>
+  <div class="f-foot"><a href="#f-spending">‹ <span>previous</span></a><a href="#f-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>F3 · Flip — the plan, and without the extras</b>The forward card flips to the other version of the same question: the plan as it stands, and what it looks like if the optional payments go.</figcaption>
+</figure></div>
+<h2 class="sec">G · Gauge <em>— a dial and meters, each with a tick where last month ended</em></h2>
+<div class="grid"><figure id="g-summary">
+<div class="phone p-g">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="g-wrap"><svg viewBox="0 0 250 150" width="250" height="150"><polyline points="21.0,144.0 21.1,138.6 21.6,133.1 22.3,127.7 23.3,122.4 24.5,117.1 26.1,111.9 27.9,106.7 30.0,101.7 32.3,96.8 34.9,92.0 37.8,87.4 40.9,82.9 44.2,78.6 47.7,74.4 51.5,70.5 55.4,66.7 59.6,63.2 63.9,59.9 68.4,56.8 73.0,53.9 77.8,51.3 82.7,49.0 87.7,46.9 92.9,45.1 98.1,43.5 103.4,42.3 108.7,41.3 114.1,40.6 119.6,40.1 125.0,40.0 130.4,40.1 135.9,40.6 141.3,41.3 146.6,42.3 151.9,43.5 157.1,45.1 162.3,46.9 167.3,49.0 172.2,51.3 177.0,53.9 181.6,56.8 186.1,59.9 190.4,63.2 194.6,66.7 198.5,70.5 202.3,74.4 205.8,78.6 209.1,82.9 212.2,87.4 215.1,92.0 217.7,96.8 220.0,101.7 222.1,106.7 223.9,111.9 225.5,117.1 226.7,122.4 227.7,127.7 228.4,133.1 228.9,138.6 229.0,144.0" fill="none" stroke="#EEF2F6" stroke-width="14" stroke-linecap="round"/><polyline points="21.0,144.0 21.1,138.6 21.6,133.1 22.3,127.7 23.3,122.4 24.5,117.1 26.1,111.9 27.9,106.7 30.0,101.7 32.3,96.8 34.9,92.0 37.8,87.4 40.9,82.9 44.2,78.6 47.7,74.4 51.5,70.5 55.4,66.7 59.6,63.2 63.9,59.9 68.4,56.8 73.0,53.9 77.8,51.3" fill="none" stroke="#2F6BFF" stroke-width="14" stroke-linecap="round"/></svg><div class="g-mid"><b>36%</b><span>kept</span></div></div><div class="g-meter"><div class="l"><span>In</span><b>£3,120.00</b></div><div class="g-track"><i style="width:100%;background:#0B7A3C"></i></div></div><div class="g-meter"><div class="l"><span>Out</span><b>£2,004.61</b></div><div class="g-track"><i style="width:64%;background:#C62A2F"></i></div></div><div class="g-meter"><div class="l"><span>Kept</span><b>£1,115.39</b></div><div class="g-track"><i style="width:36%;background:#2F6BFF"></i></div></div><div class="g-meter"><div class="l"><span>Last month</span><b>£935.39 kept</b></div><div class="g-track"><i style="width:31%;background:#98A2B3"></i><span class="mark" style="left:31%"></span></div></div></div>
+  <div class="g-foot"><a href="#g-outlook">‹ <span>previous</span></a><a href="#g-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>G1 · Gauge — a dial, then three meters</b>The kept share is a dial you can read across a room; the three meters under it are the figures that made it, each on the same scale. No chart, no legend: an instrument panel.</figcaption>
+</figure><figure id="g-spending">
+<div class="phone p-g">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="g-cap" style="margin-top:8px"><div class="v">£2,004.61</div><div class="l">spent · GBP</div></div><div class="g-meter"><div class="l"><span>Housing</span><b>£1,250.00</b></div><div class="g-track"><i style="width:62%;background:#2F6BFF"></i><span class="mark" style="left:57%"></span></div></div><div class="g-meter"><div class="l"><span>Food &amp; dining</span><b>£214.60</b></div><div class="g-track"><i style="width:11%;background:#F79009"></i><span class="mark" style="left:14%"></span></div></div><div class="g-meter"><div class="l"><span>Groceries</span><b>£168.20</b></div><div class="g-track"><i style="width:8%;background:#12B76A"></i><span class="mark" style="left:7%"></span></div></div><div class="g-meter"><div class="l"><span>Transport</span><b>£96.40</b></div><div class="g-track"><i style="width:5%;background:#7A5AF8"></i><span class="mark" style="left:8%"></span></div></div><div class="g-meter"><div class="l"><span>Shopping</span><b>£89.99</b></div><div class="g-track"><i style="width:4%;background:#EE46BC"></i><span class="mark" style="left:6%"></span></div></div><div class="g-meter"><div class="l"><span>Subscriptions</span><b>£42.97</b></div><div class="g-track"><i style="width:2%;background:#0E9384"></i><span class="mark" style="left:2%"></span></div></div><div class="g-tick"><span>0%</span><span>100% of the month</span></div></div>
+  <div class="g-foot"><a href="#g-summary">‹ <span>previous</span></a><a href="#g-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>G2 · Gauge — each category against last month</b>Every meter carries a tick where last month ended, so the bar says both what this month is and whether it is worse. The tick is the whole idea: a bar alone cannot answer "more than usual?"</figcaption>
+</figure><figure id="g-outlook">
+<div class="phone p-g">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="g-wrap"><svg viewBox="0 0 250 150" width="250" height="150"><polyline points="21.0,144.0 21.1,138.6 21.6,133.1 22.3,127.7 23.3,122.4 24.5,117.1 26.1,111.9 27.9,106.7 30.0,101.7 32.3,96.8 34.9,92.0 37.8,87.4 40.9,82.9 44.2,78.6 47.7,74.4 51.5,70.5 55.4,66.7 59.6,63.2 63.9,59.9 68.4,56.8 73.0,53.9 77.8,51.3 82.7,49.0 87.7,46.9 92.9,45.1 98.1,43.5 103.4,42.3 108.7,41.3 114.1,40.6 119.6,40.1 125.0,40.0 130.4,40.1 135.9,40.6 141.3,41.3 146.6,42.3 151.9,43.5 157.1,45.1 162.3,46.9 167.3,49.0 172.2,51.3 177.0,53.9 181.6,56.8 186.1,59.9 190.4,63.2 194.6,66.7 198.5,70.5 202.3,74.4 205.8,78.6 209.1,82.9 212.2,87.4 215.1,92.0 217.7,96.8 220.0,101.7 222.1,106.7 223.9,111.9 225.5,117.1 226.7,122.4 227.7,127.7 228.4,133.1 228.9,138.6 229.0,144.0" fill="none" stroke="#EEF2F6" stroke-width="14" stroke-linecap="round"/><polyline points="21.0,144.0 21.1,138.6 21.6,133.1 22.3,127.7 23.3,122.4 24.5,117.1 26.1,111.9 27.9,106.7 30.0,101.7 32.3,96.8 34.9,92.0 37.8,87.4 40.9,82.9 44.2,78.6 47.7,74.4 51.5,70.5 55.4,66.7 59.6,63.2 63.9,59.9 68.4,56.8 73.0,53.9 77.8,51.3 82.7,49.0 87.7,46.9 92.9,45.1" fill="none" stroke="#8A5A00" stroke-width="14" stroke-linecap="round"/></svg><div class="g-mid"><b>12 days</b><span>to the salary</span></div></div><div class="g-meter"><div class="l"><span>Next 7 days</span><b>−£1,585.98</b></div><div class="g-track"><i style="width:12%;background:#C62A2F"></i></div></div><div class="g-meter"><div class="l"><span>Next 30 days</span><b>−£1,636.46</b></div><div class="g-track"><i style="width:13%;background:#C62A2F"></i></div></div><div class="g-meter"><div class="l"><span>Coming in</span><b>+£3,120.00</b></div><div class="g-track"><i style="width:24%;background:#0B7A3C"></i></div></div><div class="g-meter"><div class="l"><span>Left after</span><b>£13,106.09</b></div><div class="g-track"><i style="width:100%;background:#0B7A3C"></i></div></div></div>
+  <div class="g-foot"><a href="#g-spending">‹ <span>previous</span></a><a href="#g-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>G3 · Gauge — how long the money lasts</b>The forward page is a runway: the dial counts days to the next salary, and the meters show what the coming payments take out of the balance you have.</figcaption>
+</figure></div>
+<h2 class="sec">H · Two panes <em>— pick a ledger on top, read its detail below</em></h2>
+<div class="grid"><figure id="h-summary">
+<div class="phone p-h">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="h-chips"><a class="h-chip on" href="#">GBP</a><a class="h-chip " href="#">USD</a><a class="h-chip " href="#">EUR</a><a class="h-chip " href="#">NGN</a><a class="h-chip " href="#">JPY</a></div><div class="h-top"><div class="l">net this month · GBP</div><div class="h-big">£1,115.39</div><div class="h-sub">in £3,120.00 · out £2,004.61</div></div><div class="h-bottom"><div class="h-row"><div><div class="t">In</div><div class="s">4 payments</div></div><div class="a pos">£3,120.00</div></div><div class="h-row"><div><div class="t">Out</div><div class="s">42 payments</div></div><div class="a neg">£2,004.61</div></div><div class="h-row"><div><div class="t">Kept</div><div class="s">of what came in</div></div><div class="a ">36%</div></div><div class="h-row"><div><div class="t">Net worth</div><div class="s">converted</div></div><div class="a ">£46,856.20</div></div></div></div>
+  <div class="h-foot"><a href="#h-outlook">‹ <span>previous</span></a><a href="#h-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>H1 · Two panes — pick a ledger, read it below</b>The page is split: the ledger you picked owns the top half, its detail the bottom. Switching ledger redraws both, so the figure and the rows can never belong to different currencies.</figcaption>
+</figure><figure id="h-spending">
+<div class="phone p-h">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="h-chips"><a class="h-chip on" href="#">Housing</a><a class="h-chip " href="#">Food</a><a class="h-chip " href="#">Groceries</a><a class="h-chip " href="#">Transport</a><a class="h-chip " href="#">More</a></div><div class="h-top"><div class="l">spent · Housing</div><div class="h-big">£1,250.00</div><div class="h-sub">1 payment · 62% of the month</div></div><div class="h-bottom"><div class="h-row"><div><div class="t">Rent — Deansgate</div><div class="s">Starling · 1 Dec</div></div><div class="a neg">−£1,250.00</div></div><div class="h-row"><div><div class="t">Last month</div><div class="s">same category</div></div><div class="a dim">−£1,070.00</div></div><div class="h-row"><div><div class="t">Change</div><div class="s">vs last month</div></div><div class="a neg">+£180.00</div></div><div class="h-row"><div><div class="t">Share</div><div class="s">of all spending</div></div><div class="a ">62%</div></div></div></div>
+  <div class="h-foot"><a href="#h-summary">‹ <span>previous</span></a><a href="#h-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>H2 · Two panes — a category and its payments</b>The same split for spending: the category on top, its payments below. The chip row is the category list, so the ring becomes a control rather than a picture.</figcaption>
+</figure><figure id="h-outlook">
+<div class="phone p-h">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="h-chips"><a class="h-chip on" href="#">This week</a><a class="h-chip " href="#">Next week</a><a class="h-chip " href="#">Later</a></div><div class="h-top"><div class="l">due this week · GBP</div><div class="h-big">−£1,585.98</div><div class="h-sub">3 payments · 9 – 15 Dec</div></div><div class="h-bottom"><div class="h-row"><div><div class="t">Rent — Flat 12</div><div class="s">Housing · 9 Dec</div></div><div class="a neg">−£1,550.00</div></div><div class="h-row"><div><div class="t">Gym — PureGym</div><div class="s">Fitness · 12 Dec</div></div><div class="a neg">−£24.99</div></div><div class="h-row"><div><div class="t">Spotify</div><div class="s">Subscriptions · 14 Dec</div></div><div class="a neg">−£10.99</div></div><div class="h-row"><div><div class="t">Left after</div><div class="s">projected</div></div><div class="a pos">£11,520.11</div></div></div></div>
+  <div class="h-foot"><a href="#h-spending">‹ <span>previous</span></a><a href="#h-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>H3 · Two panes — a week and what falls in it</b>The forward page splits by week: the week on top with its total, the payments in it below. A month of due dates becomes seven rows you can plan against.</figcaption>
+</figure></div>
+<h2 class="sec">I · Feed <em>— the month as a stream of events, totals at the end</em></h2>
+<div class="grid"><figure id="i-summary">
+<div class="phone p-i">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="i-day">Today · 4 Dec</div><div class="i-card"><div class="i-glyph">Te</div><div><div class="t">Tesco</div><div class="s">Groceries · Monzo</div></div><div class="i-amt neg">−£64.20</div></div><div class="i-card"><div class="i-glyph">Pr</div><div><div class="t">Pret A Manger</div><div class="s">Food &amp; dining · Monzo</div></div><div class="i-amt neg">−£12.50</div></div><div class="i-day">1 Dec</div><div class="i-card"><div class="i-glyph">Sa</div><div><div class="t">Salary</div><div class="s">Income · Monzo</div></div><div class="i-amt pos">+£3,120.00</div></div><div class="i-card"><div class="i-glyph">Re</div><div><div class="t">Rent — Deansgate</div><div class="s">Housing · Starling</div></div><div class="i-amt neg">−£1,250.00</div></div><div class="i-day">End of the month</div><div class="i-card"><div class="i-glyph">£</div><div><div class="t">You kept 36%</div><div class="s">£1,115.39 of £3,120.00</div></div><div class="i-amt pos"></div></div></div>
+  <div class="i-foot"><a href="#i-outlook">‹ <span>previous</span></a><a href="#i-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>I1 · Feed — the month as it arrived</b>No totals on top: the month reads as a stream, newest first, each event a card. The two totals sit at the end of the feed, because that is where a month actually ends.</figcaption>
+</figure><figure id="i-spending">
+<div class="phone p-i">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="i-day">4 Dec</div><div class="i-card"><div class="i-glyph">Te</div><div><div class="t">Tesco</div><div class="s">Groceries · £64.20</div></div><div class="i-amt neg">−£64.20</div></div><div class="i-card"><div class="i-glyph">Pr</div><div><div class="t">Pret A Manger</div><div class="s">Food &amp; dining · £12.50</div></div><div class="i-amt neg">−£12.50</div></div><div class="i-day">3 Dec</div><div class="i-card"><div class="i-glyph">Tf</div><div><div class="t">TfL</div><div class="s">Transport · £3.20</div></div><div class="i-amt neg">−£3.20</div></div><div class="i-day">27 Nov</div><div class="i-card"><div class="i-glyph">Am</div><div><div class="t">Amazon</div><div class="s">Shopping · £89.99</div></div><div class="i-amt neg">−£89.99</div></div><div class="i-day">26 Nov</div><div class="i-card"><div class="i-glyph">Ne</div><div><div class="t">Netflix</div><div class="s">Subscriptions · £12.99</div></div><div class="i-amt neg">−£12.99</div></div></div>
+  <div class="i-foot"><a href="#i-summary">‹ <span>previous</span></a><a href="#i-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>I2 · Feed — spending only</b>Filtered to money out, the same stream becomes a spending diary: what you bought, where, on what day. A category total is a link at the foot, not a chart at the top.</figcaption>
+</figure><figure id="i-outlook">
+<div class="phone p-i">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="i-day">In 3 days · 9 Dec</div><div class="i-card"><div class="i-glyph">Re</div><div><div class="t">Rent — Flat 12</div><div class="s">Housing · Starling</div></div><div class="i-amt neg">−£1,550.00</div></div><div class="i-day">In 6 days · 12 Dec</div><div class="i-card"><div class="i-glyph">Gy</div><div><div class="t">Gym — PureGym</div><div class="s">Fitness · Starling</div></div><div class="i-amt neg">−£24.99</div></div><div class="i-day">In 8 days · 14 Dec</div><div class="i-card"><div class="i-glyph">Sp</div><div><div class="t">Spotify</div><div class="s">Subscriptions · Monzo</div></div><div class="i-amt neg">−£10.99</div></div><div class="i-day">In 12 days · 18 Dec</div><div class="i-card"><div class="i-glyph">Sa</div><div><div class="t">Salary</div><div class="s">Income · Monzo</div></div><div class="i-amt pos">+£3,120.00</div></div></div>
+  <div class="i-foot"><a href="#i-spending">‹ <span>previous</span></a><a href="#i-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>I3 · Feed — what is queued</b>The future as a queue: the next payment at the top, each with the day it lands. Nothing is a total until the foot, where the projection sits as the last card.</figcaption>
+</figure></div>
+<h2 class="sec">J · Calendar <em>— a grid of days, shaded by what left the account</em></h2>
+<div class="grid"><figure id="j-summary">
+<div class="phone p-j">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="j-head"><span class="m">November 2026</span><span class="t">£2,004.61 spent</span></div><div class="j-wd"><div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div></div><div class="j-grid"><div class="j-cell d4">1</div><div class="j-cell">2</div><div class="j-cell d1">3</div><div class="j-cell d1">4</div><div class="j-cell">5</div><div class="j-cell">6</div><div class="j-cell">7</div><div class="j-cell">8</div><div class="j-cell d1">9</div><div class="j-cell">10</div><div class="j-cell">11</div><div class="j-cell d1">12</div><div class="j-cell">13</div><div class="j-cell">14</div><div class="j-cell">15</div><div class="j-cell">16</div><div class="j-cell d2 sel">17</div><div class="j-cell">18</div><div class="j-cell">19</div><div class="j-cell">20</div><div class="j-cell d1">21</div><div class="j-cell">22</div><div class="j-cell">23</div><div class="j-cell">24</div><div class="j-cell">25</div><div class="j-cell d1">26</div><div class="j-cell d3">27</div><div class="j-cell">28</div><div class="j-cell d1">29</div><div class="j-cell">30</div></div><div class="j-sel"><div class="d">17 Nov · 2 payments</div><div class="v">−£61.40</div><div class="d" style="margin-top:4px">Dishoom £48.90 · TfL £12.50</div></div></div>
+  <div class="j-foot"><a href="#j-outlook">‹ <span>previous</span></a><a href="#j-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>J1 · Calendar — the month as a grid of days</b>A month is a shape before it is a number: every day is a square, and the darker it is the more left the account. The day you pick opens under the grid.</figcaption>
+</figure><figure id="j-spending">
+<div class="phone p-j">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="j-head"><span class="m">November 2026</span><span class="t">£2,004.61 spent</span></div><div class="j-wd"><div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div></div><div class="j-grid"><div class="j-cell d4 sel">1</div><div class="j-cell">2</div><div class="j-cell d1">3</div><div class="j-cell d1">4</div><div class="j-cell">5</div><div class="j-cell">6</div><div class="j-cell">7</div><div class="j-cell">8</div><div class="j-cell d1">9</div><div class="j-cell">10</div><div class="j-cell">11</div><div class="j-cell d1">12</div><div class="j-cell">13</div><div class="j-cell">14</div><div class="j-cell">15</div><div class="j-cell">16</div><div class="j-cell d2">17</div><div class="j-cell">18</div><div class="j-cell">19</div><div class="j-cell">20</div><div class="j-cell d1">21</div><div class="j-cell">22</div><div class="j-cell">23</div><div class="j-cell">24</div><div class="j-cell">25</div><div class="j-cell d1">26</div><div class="j-cell d3">27</div><div class="j-cell">28</div><div class="j-cell d1">29</div><div class="j-cell">30</div></div><div class="j-sel"><div class="d">1 Nov · 2 payments</div><div class="v">−£1,313.20</div><div class="d" style="margin-top:4px">Rent £1,250.00 · Tesco £63.20</div></div></div>
+  <div class="j-foot"><a href="#j-summary">‹ <span>previous</span></a><a href="#j-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>J2 · Calendar — where the dark days are</b>The same grid answers a different question: which days cost the most. Rent day is the one square you cannot miss, and tapping a square says what it was.</figcaption>
+</figure><figure id="j-outlook">
+<div class="phone p-j">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="j-head"><span class="m">December 2026</span><span class="t">£13,106.09 projected</span></div><div class="j-wd"><div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div></div><div class="j-grid"><div class="j-cell"></div><div class="j-cell"></div><div class="j-cell">1</div><div class="j-cell">2</div><div class="j-cell">3</div><div class="j-cell">4</div><div class="j-cell">5</div><div class="j-cell">6</div><div class="j-cell">7</div><div class="j-cell">8</div><div class="j-cell d3 sel">9</div><div class="j-cell">10</div><div class="j-cell">11</div><div class="j-cell d2">12</div><div class="j-cell">13</div><div class="j-cell d1">14</div><div class="j-cell">15</div><div class="j-cell">16</div><div class="j-cell">17</div><div class="j-cell d4">18</div><div class="j-cell">19</div><div class="j-cell">20</div><div class="j-cell d1">21</div><div class="j-cell">22</div><div class="j-cell">23</div><div class="j-cell">24</div><div class="j-cell">25</div><div class="j-cell d1">26</div><div class="j-cell">27</div><div class="j-cell">28</div><div class="j-cell">29</div><div class="j-cell">30</div></div><div class="j-sel"><div class="d">9 Dec · 1 payment</div><div class="v">−£1,550.00</div><div class="d" style="margin-top:4px">Rent — Flat 12</div></div></div>
+  <div class="j-foot"><a href="#j-spending">‹ <span>previous</span></a><a href="#j-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>J3 · Calendar — the month ahead, marked</b>Running forward, the grid marks the days a payment lands. A projection is easier to believe when you can see which squares it comes from.</figcaption>
+</figure></div>
+<h2 class="sec">K · Rings <em>— three nested rings, and one centre figure</em></h2>
+<div class="grid"><figure id="k-summary">
+<div class="phone p-k">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="k-rings"><svg viewBox="0 0 190 190" width="190" height="190"><circle cx="95.0" cy="95.0" r="85.0" fill="none" stroke="#EEF2F6" stroke-width="13"/><circle cx="95.0" cy="95.0" r="85.0" fill="none" stroke="#0B7A3C" stroke-width="13" stroke-dasharray="534.1 534.1" stroke-linecap="round" transform="rotate(-90 95.0 95.0)"/><circle cx="95.0" cy="95.0" r="65.0" fill="none" stroke="#EEF2F6" stroke-width="13"/><circle cx="95.0" cy="95.0" r="65.0" fill="none" stroke="#C62A2F" stroke-width="13" stroke-dasharray="261.4 408.4" stroke-linecap="round" transform="rotate(-90 95.0 95.0)"/><circle cx="95.0" cy="95.0" r="45.0" fill="none" stroke="#EEF2F6" stroke-width="13"/><circle cx="95.0" cy="95.0" r="45.0" fill="none" stroke="#2F6BFF" stroke-width="13" stroke-dasharray="101.8 282.7" stroke-linecap="round" transform="rotate(-90 95.0 95.0)"/></svg><div class="k-mid"><div><b>£1,115.39</b><span>kept</span></div></div></div><div class="k-leg"><span><i style="background:#0B7A3C"></i>in</span><span><i style="background:#C62A2F"></i>out</span><span><i style="background:#2F6BFF"></i>kept</span></div><div class="k-rows"><div class="k-row"><span>Money in</span><span class="v pos">£3,120.00</span></div><div class="k-row"><span>Money out</span><span class="v neg">£2,004.61</span></div><div class="k-row"><span>Kept</span><span class="v">36%</span></div></div></div>
+  <div class="k-foot"><a href="#k-outlook">‹ <span>previous</span></a><a href="#k-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>K1 · Rings — one circle, three answers</b>Three rings on one centre: what came in, what went out, what you kept. Reading them together is the whole month in one shape, and the legend names each ring.</figcaption>
+</figure><figure id="k-spending">
+<div class="phone p-k">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="k-rings"><svg viewBox="0 0 190 190" width="190" height="190"><circle cx="95.0" cy="95.0" r="85.0" fill="none" stroke="#EEF2F6" stroke-width="13"/><circle cx="95.0" cy="95.0" r="85.0" fill="none" stroke="#EEF2F6" stroke-width="13" stroke-dasharray="534.1 534.1" stroke-linecap="round" transform="rotate(-90 95.0 95.0)"/><circle cx="95.0" cy="95.0" r="65.0" fill="none" stroke="#EEF2F6" stroke-width="13"/><circle cx="95.0" cy="95.0" r="65.0" fill="none" stroke="#2F6BFF" stroke-width="13" stroke-dasharray="253.2 408.4" stroke-linecap="round" transform="rotate(-90 95.0 95.0)"/><circle cx="95.0" cy="95.0" r="45.0" fill="none" stroke="#EEF2F6" stroke-width="13"/><circle cx="95.0" cy="95.0" r="45.0" fill="none" stroke="#F79009" stroke-width="13" stroke-dasharray="31.1 282.7" stroke-linecap="round" transform="rotate(-90 95.0 95.0)"/></svg><div class="k-mid"><div><b>£2,004.61</b><span>spent</span></div></div></div><div class="k-leg"><span><i style="background:#2F6BFF"></i>Housing 62%</span><span><i style="background:#F79009"></i>Food 11%</span></div><div class="k-rows"><div class="k-row"><span>Housing</span><span class="v">£1,250.00</span></div><div class="k-row"><span>Food &amp; dining</span><span class="v">£214.60</span></div><div class="k-row"><span>Groceries</span><span class="v">£168.20</span></div></div></div>
+  <div class="k-foot"><a href="#k-summary">‹ <span>previous</span></a><a href="#k-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>K2 · Rings — the three biggest, nested</b>The same device for categories: the month is the outer ring, and the three largest sit inside it at their real share. The centre says what the rings add to.</figcaption>
+</figure><figure id="k-outlook">
+<div class="phone p-k">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="k-rings"><svg viewBox="0 0 190 190" width="190" height="190"><circle cx="95.0" cy="95.0" r="85.0" fill="none" stroke="#EEF2F6" stroke-width="13"/><circle cx="95.0" cy="95.0" r="85.0" fill="none" stroke="#0B7A3C" stroke-width="13" stroke-dasharray="534.1 534.1" stroke-linecap="round" transform="rotate(-90 95.0 95.0)"/><circle cx="95.0" cy="95.0" r="65.0" fill="none" stroke="#EEF2F6" stroke-width="13"/><circle cx="95.0" cy="95.0" r="65.0" fill="none" stroke="#8A5A00" stroke-width="13" stroke-dasharray="49.0 408.4" stroke-linecap="round" transform="rotate(-90 95.0 95.0)"/></svg><div class="k-mid"><div><b>£13,106.09</b><span>projected</span></div></div></div><div class="k-leg"><span><i style="background:#0B7A3C"></i>yours</span><span><i style="background:#8A5A00"></i>promised</span></div><div class="k-rows"><div class="k-row"><span>Next 30 days out</span><span class="v neg">−£1,636.46</span></div><div class="k-row"><span>Coming in</span><span class="v pos">+£3,120.00</span></div><div class="k-row"><span>Free after the plan</span><span class="v">£11,469.63</span></div></div></div>
+  <div class="k-foot"><a href="#k-spending">‹ <span>previous</span></a><a href="#k-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>K3 · Rings — what is spoken for</b>The forward ring is the balance you have, with the part already promised to planned payments drawn in: the gap is what is actually free.</figcaption>
+</figure></div>
+<h2 class="sec">L · Typographic <em>— three numbers set in the page’s own type</em></h2>
+<div class="grid"><figure id="l-summary">
+<div class="phone p-l">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="l-lab">Net this month</div><div class="l-num">£1,115.39</div><div class="l-div"></div><div class="l-lab">In</div><div class="l-num sm pos">£3,120.00</div><div class="l-div"></div><div class="l-lab">Out</div><div class="l-num sm neg">£2,004.61</div><div class="l-div"></div><div class="l-lab">Kept</div><div class="l-pct">36%</div><div class="l-note">of what came in, against 31% last month.</div></div>
+  <div class="l-foot"><a href="#l-outlook">‹ <span>previous</span></a><a href="#l-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>L1 · Typographic — three numbers, nothing else</b>The page is set, not drawn: the net in the largest type the screen has, the two halves under it, and the kept share as an outline numeral. No card, no chart, no colour except the sign.</figcaption>
+</figure><figure id="l-spending">
+<div class="phone p-l">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="l-lab">Spent · GBP</div><div class="l-num">£2,004.61</div><div class="l-list"><div class="l-item"><span class="n">1</span><span>Housing</span><span class="v">£1,250.00</span></div><div class="l-item"><span class="n">2</span><span>Food & dining</span><span class="v">£214.60</span></div><div class="l-item"><span class="n">3</span><span>Groceries</span><span class="v">£168.20</span></div><div class="l-item"><span class="n">4</span><span>Transport</span><span class="v">£96.40</span></div><div class="l-item"><span class="n">5</span><span>Shopping</span><span class="v">£89.99</span></div><div class="l-item"><span class="n">6</span><span>Everything else</span><span class="v">£185.42</span></div></div></div>
+  <div class="l-foot"><a href="#l-summary">‹ <span>previous</span></a><a href="#l-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>L2 · Typographic — a numbered list of categories</b>Spending is a ranked list in the page’s own type: number, name, amount, a rule between each. The total sits above it in the largest size, and the list is the chart.</figcaption>
+</figure><figure id="l-outlook">
+<div class="phone p-l">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="l-lab">Projected in 30 days</div><div class="l-num">£13,106.09</div><div class="l-div"></div><div class="l-lab">Leaves before then</div><div class="l-num sm neg">−£1,636.46</div><div class="l-div"></div><div class="l-lab">First out · in 3 days</div><div class="l-num sm">£1,550.00</div><div class="l-note">Rent — Flat 12 · 9 Dec</div></div>
+  <div class="l-foot"><a href="#l-spending">‹ <span>previous</span></a><a href="#l-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>L3 · Typographic — three dates, three numbers</b>The forward page in the same voice: what you will have, what leaves before then, and the first date it leaves. A projection read as a sentence, not a chart.</figcaption>
+</figure></div>
+<h2 class="sec">M · Delta <em>— every figure shown against last month</em></h2>
+<div class="grid"><figure id="m-summary">
+<div class="phone p-m">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="m-head">This month vs October</div><div class="m-row"><span class="m-k">Net</span><span class="m-v pos">£1,115.39</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d pos">↗ +£180.00</span></div><div class="m-row"><span class="m-k">In</span><span class="m-v pos">£3,120.00</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i></span><span class="m-d pos">↗ +£120.00</span></div><div class="m-row"><span class="m-k">Out</span><span class="m-v pos">£2,004.61</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d pos">↘ −£60.00</span></div><div class="m-row"><span class="m-k">Kept</span><span class="m-v pos">36%</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d pos">↗ +4 pts</span></div><div class="m-row"><span class="m-k">Biggest category</span><span class="m-v neg">Housing</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i></span><span class="m-d neg">↗ +£180.00</span></div></div>
+  <div class="m-foot"><a href="#m-outlook">‹ <span>previous</span></a><a href="#m-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>M1 · Delta — every figure against last month</b>The page leads with change, not level: each row is a figure and how far it moved, with a pair of bars for the two months. It answers "is this normal?" without a second screen.</figcaption>
+</figure><figure id="m-spending">
+<div class="phone p-m">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="m-head">Spent £2,004.61 · vs October</div><div class="m-row"><span class="m-k">Housing</span><span class="m-v neg">+£180.00</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i></span><span class="m-d neg">↗ +17%</span></div><div class="m-row"><span class="m-k">Food &amp; dining</span><span class="m-v pos">−£42.10</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="" style="height:8px"></i><i class="" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d pos">↘ −16%</span></div><div class="m-row"><span class="m-k">Groceries</span><span class="m-v neg">+£18.40</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d neg">↗ +12%</span></div><div class="m-row"><span class="m-k">Transport</span><span class="m-v pos">−£12.00</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="" style="height:8px"></i><i class="" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d pos">↘ −11%</span></div><div class="m-row"><span class="m-k">Subscriptions</span><span class="m-v ">£0.00</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d ">→ no change</span></div></div>
+  <div class="m-foot"><a href="#m-summary">‹ <span>previous</span></a><a href="#m-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>M2 · Delta — which categories moved</b>Spending as a list of movements: the categories that grew are red, the ones that fell are green, and the amount is the change rather than the total. The total is the header.</figcaption>
+</figure><figure id="m-outlook">
+<div class="phone p-m">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="m-head">Projected £13,106.09 · vs last month</div><div class="m-row"><span class="m-k">Projected</span><span class="m-v pos">£13,106.09</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d pos">↗ +£1,240.00</span></div><div class="m-row"><span class="m-k">Rent</span><span class="m-v neg">−£1,550.00</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i></span><span class="m-d neg">↗ +£100.00</span></div><div class="m-row"><span class="m-k">Gym</span><span class="m-v ">−£24.99</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d ">→ no change</span></div><div class="m-row"><span class="m-k">Spotify</span><span class="m-v pos">−£10.99</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="" style="height:8px"></i><i class="" style="height:14px"></i><i class="" style="height:20px"></i></span><span class="m-d pos">↘ −£2.00</span></div><div class="m-row"><span class="m-k">Salary</span><span class="m-v pos">+£3,120.00</span><span class="m-bars"><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i><i class="on" style="height:8px"></i><i class="on" style="height:14px"></i><i class="on" style="height:20px"></i></span><span class="m-d pos">↗ +£120.00</span></div></div>
+  <div class="m-foot"><a href="#m-spending">‹ <span>previous</span></a><a href="#m-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>M3 · Delta — the plan against the last one</b>The forward page as a set of deltas: the projection against last month’s, and each coming payment against what it was. A plan is easier to trust when you can see what changed in it.</figcaption>
+</figure></div>
+<h2 class="sec">N · Carousel <em>— a stack of cards you turn</em></h2>
+<div class="grid"><figure id="n-summary">
+<div class="phone p-n">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="n-stage"><div class="n-card b2"><div class="l">EUR · net</div><div class="v">+€564.80</div></div><div class="n-card b1"><div class="l">USD · net</div><div class="v">+$1,597.60</div></div><div class="n-card front"><div class="l">GBP · net this month</div><div class="v">£1,115.39</div><div class="s">in £3,120.00 · out £2,004.61</div></div></div><div class="n-dots"><span class="n-dot on"></span><span class="n-dot "></span><span class="n-dot "></span><span class="n-dot "></span><span class="n-dot "></span></div><div class="n-rows"><div class="n-row"><span>Kept</span><span class="v ">36%</span></div><div class="n-row"><span>Net worth</span><span class="v ">£46,856.20</span></div><div class="n-row"><span>Wallets</span><span class="v ">9</span></div></div></div>
+  <div class="n-foot"><a href="#n-outlook">‹ <span>previous</span></a><a href="#n-spending">Spending <span>next ›</span></a></div>
+</div>
+<figcaption><b>N1 · Carousel — a card per ledger</b>The ledgers are a stack of cards you turn: the front one is the ledger you are reading, the next two peek out behind it, and the dots say how many there are.</figcaption>
+</figure><figure id="n-spending">
+<div class="phone p-n">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="n-stage"><div class="n-card b2"><div class="l">Groceries</div><div class="v">£168.20</div></div><div class="n-card b1"><div class="l">Food &amp; dining</div><div class="v">£214.60</div></div><div class="n-card front"><div class="l">Housing</div><div class="v">£1,250.00</div><div class="s">62% of the month · 1 payment</div></div></div><div class="n-dots"><span class="n-dot on"></span><span class="n-dot "></span><span class="n-dot "></span><span class="n-dot "></span><span class="n-dot "></span></div><div class="n-rows"><div class="n-row"><span>Payee</span><span class="v ">Rent — Deansgate</span></div><div class="n-row"><span>Day</span><span class="v ">1 Dec</span></div><div class="n-row"><span>Last month</span><span class="v ">£1,070.00</span></div></div></div>
+  <div class="n-foot"><a href="#n-summary">‹ <span>previous</span></a><a href="#n-outlook">Outlook <span>next ›</span></a></div>
+</div>
+<figcaption><b>N2 · Carousel — a card per category</b>The same stack for spending: the category in hand, the next two behind. Turning the deck is how you browse, and the ring is replaced by the card itself.</figcaption>
+</figure><figure id="n-outlook">
+<div class="phone p-n">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="n-stage"><div class="n-card b2"><div class="l">In 8 days</div><div class="v">−£10.99</div></div><div class="n-card b1"><div class="l">In 6 days</div><div class="v">−£24.99</div></div><div class="n-card front"><div class="l">In 3 days · 9 Dec</div><div class="v">−£1,550.00</div><div class="s">Rent — Flat 12 · Housing</div></div></div><div class="n-dots"><span class="n-dot on"></span><span class="n-dot "></span><span class="n-dot "></span><span class="n-dot "></span><span class="n-dot "></span></div><div class="n-rows"><div class="n-row"><span>Projected</span><span class="v ">£13,106.09</span></div><div class="n-row"><span>Due</span><span class="v ">8 payments</span></div><div class="n-row"><span>Next in</span><span class="v pos">+£3,120.00</span></div></div></div>
+  <div class="n-foot"><a href="#n-spending">‹ <span>previous</span></a><a href="#n-summary">Summary <span>next ›</span></a></div>
+</div>
+<figcaption><b>N3 · Carousel — a card per payment</b>The future as a deck: the next payment in hand, the two after it behind, and the projection under the stack. A list you can turn rather than scroll.</figcaption>
+</figure></div>
+<h2 class="sec">O · Terminal <em>— a monospace readout with everything at once</em></h2>
+<div class="grid"><figure id="o-summary">
+<div class="phone p-o">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="o-h">month · 2026-11 · gbp</div><div class="o-line"><span class="o-key">in</span><span class="o-val o-pos">3,120.00</span></div><div class="o-line"><span class="o-key">out</span><span class="o-val o-neg">2,004.61</span></div><div class="o-rule"></div><div class="o-line"><span class="o-key">net</span><span class="o-val o-pos">+1,115.39</span></div><div class="o-line"><span class="o-key">kept</span><span class="o-val o-pos">36.0%</span></div><div class="o-line"><span class="o-key">vs oct</span><span class="o-val o-pos">+180.00</span></div><div class="o-h">ledgers</div><div class="o-line"><span class="o-key">gbp</span><span class="o-val o-pos">+1,115.39</span></div><div class="o-line"><span class="o-key">usd</span><span class="o-val o-pos">+1,597.60</span></div><div class="o-line"><span class="o-key">ngn</span><span class="o-val o-pos">+385,500.00</span></div><div class="o-line"><span class="o-key">eur</span><span class="o-val o-pos">+564.80</span></div><div class="o-line"><span class="o-key">jpy</span><span class="o-val o-neg">-12,400</span></div><div class="o-h">totals</div><div class="o-line"><span class="o-key">net worth</span><span class="o-val ">46,856.20</span></div><div class="o-line"><span class="o-key">accounts</span><span class="o-val o-dim">14</span></div></div>
+  <div class="o-foot"><a href="#o-outlook">‹ prev</a><a href="#o-spending">Spending <span>›</span></a></div>
+</div>
+<figcaption><b>O1 · Terminal — everything on one screen</b>A readout, not a layout: fixed columns, monospace, every figure the month has at once. It looks like a tool because that is what it is — the page you keep open.</figcaption>
+</figure><figure id="o-spending">
+<div class="phone p-o">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="o-h">spent · gbp · 2,004.61</div><div class="o-line"><span class="o-key">housing</span><span class="o-bar"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></span><span class="o-val">1,250.00</span></div><div class="o-line"><span class="o-key">food</span><span class="o-bar"><i class="f"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></span><span class="o-val">214.60</span></div><div class="o-line"><span class="o-key">groceries</span><span class="o-bar"><i class="f"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></span><span class="o-val">168.20</span></div><div class="o-line"><span class="o-key">transport</span><span class="o-bar"><i class="f"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></span><span class="o-val">96.40</span></div><div class="o-line"><span class="o-key">shopping</span><span class="o-bar"><i class="f"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></span><span class="o-val">89.99</span></div><div class="o-line"><span class="o-key">subs</span><span class="o-bar"><i class="f"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></span><span class="o-val">42.97</span></div><div class="o-line"><span class="o-key">other</span><span class="o-bar"><i class="f"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></span><span class="o-val">142.45</span></div><div class="o-rule"></div><div class="o-line"><span class="o-key">total</span><span class="o-val o-neg">2,004.61</span></div><div class="o-line"><span class="o-key">payments</span><span class="o-val o-dim">42</span></div><div class="o-line"><span class="o-key">avg / day</span><span class="o-val o-dim">66.82</span></div></div>
+  <div class="o-foot"><a href="#o-summary">‹ prev</a><a href="#o-outlook">Outlook <span>›</span></a></div>
+</div>
+<figcaption><b>O2 · Terminal — categories with block bars</b>The category table with a bar drawn in text: ten cells, filled to the share. It is dense on purpose — the whole month of spending fits above the fold.</figcaption>
+</figure><figure id="o-outlook">
+<div class="phone p-o">
+  <div class="bar"><div class="i">‹</div><div class="t">Insight</div><div class="i">◉</div></div>
+  <div class="body"><div class="o-h">due · next 30d · gbp</div><div class="o-line"><span class="o-key">12-09 d+3</span><span class="o-dim" style="width:74px;flex:0 0 auto">rent</span><span class="o-val o-neg">-1,550.00</span></div><div class="o-line"><span class="o-key">12-12 d+6</span><span class="o-dim" style="width:74px;flex:0 0 auto">gym</span><span class="o-val o-neg">-24.99</span></div><div class="o-line"><span class="o-key">12-14 d+8</span><span class="o-dim" style="width:74px;flex:0 0 auto">spotify</span><span class="o-val o-neg">-10.99</span></div><div class="o-line"><span class="o-key">12-18 d+12</span><span class="o-dim" style="width:74px;flex:0 0 auto">salary</span><span class="o-val o-pos">+3,120.00</span></div><div class="o-line"><span class="o-key">12-21 d+15</span><span class="o-dim" style="width:74px;flex:0 0 auto">netflix</span><span class="o-val o-neg">-12.99</span></div><div class="o-line"><span class="o-key">12-26 d+20</span><span class="o-dim" style="width:74px;flex:0 0 auto">icloud</span><span class="o-val o-neg">-2.99</span></div><div class="o-line"><span class="o-key">01-01 d+26</span><span class="o-dim" style="width:74px;flex:0 0 auto">domain</span><span class="o-val o-neg">-14.00</span></div><div class="o-rule"></div><div class="o-line"><span class="o-key">upcoming</span><span class="o-val o-pos">+1,504.04</span></div><div class="o-line"><span class="o-key">projected</span><span class="o-val ">13,106.09</span></div></div>
+  <div class="o-foot"><a href="#o-spending">‹ prev</a><a href="#o-summary">Summary <span>›</span></a></div>
+</div>
+<figcaption><b>O3 · Terminal — the queue, with days</b>The forward table: date, payee, amount, and days left as a column, so a month of commitments is a list you can scan rather than a timeline you follow.</figcaption>
+</figure></div>
+
+</body></html>

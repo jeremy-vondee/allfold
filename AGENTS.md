@@ -3189,6 +3189,9 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     every page naming the page before and after.
   - `insight-styles.html` — five alternative directions (Statement, Bento,
     Focus, Timeline, Chart), three pages each.
+  - `insight-styles-2.html` — ten more (Flip, Gauge, Two panes, Feed, Calendar,
+    Rings, Typographic, Delta, Carousel, Terminal), three pages each. The two
+    style files cross-link; the first covers A–E and the second F–O.
   **A mockup's links are real anchors** (`#<style>-<page>` on each frame), so
   "next page" actually opens the next page and a design can be walked rather
   than scrolled past. Keep that property when editing one: a footer link whose
