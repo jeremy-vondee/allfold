@@ -4025,6 +4025,34 @@ live in `logic/planned.ts` (pure, tested) rather than in a screen:
   raises one overdue notice keyed by the oldest date, so it is announced once per
   month rather than every day.
 
+### A planned payment is drawn as a rail, and its design is a mockup on disk
+
+The plan page follows `app/mockups/planned.html` — ten frames covering the page,
+the `⋯` menu, a transfer plan and the editor. **The mockup is a repo file on
+purpose**: it was built in a session and deleted at the end of it, and the page
+then drifted into a plain list that had none of the design (no dots, no
+amount-change stop, no "raised from", no pinned Confirm). Compare against it
+before changing the page.
+
+- **The rail is the page.** One stop per date — confirmed (green dot), late (red),
+  next (blue ring), dismissed (grey, struck through, `Skipped` tag), amount
+  changed (amber) — joined by a vertical rule, oldest first, each carrying the
+  amount **that date was due at**. `amountChanges` is bookkeeping from the
+  beginning (`BASELINE_DAY`); `amountChangesSince` is what a screen may draw, and
+  `previousAmount` is the hero's "raised from" figure.
+- **Every figure is a magnitude.** A plan stores its direction in `kind`, so a
+  stored amount may be negative; printing `-£1,450.00` beside "Confirmed" reads
+  as money going the wrong way. `Math.abs` at the point of display.
+- **Confirm is pinned to the foot of the screen**, above the tab bar, and the
+  floating `+` is hidden there (`TabBar`'s `hideAdd`, set from `Root` for this
+  route only): it sat on top of the rail's last row, and a second "record
+  something" button beside a Confirm is two answers to one question.
+- **The page is titled with the plan's name** ("Rent — Flat 12"), read in `Root`
+  from the data; every other pushed screen uses its static `PUSHED_TITLES` key.
+- **A `DateField` shows the date the way it is spoken** (`1 Jan 2027`), not the
+  ISO string it stores — `prettyDay` in the trigger, one place for every picker
+  in the app.
+
 ### A budget can be paused, and a pause is a span with two ends
 
 A paused budget is one the user has stepped away from: it keeps its limit, its

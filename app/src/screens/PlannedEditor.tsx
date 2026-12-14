@@ -99,20 +99,7 @@ export function PlannedEditor({ id }: { id?: string }) {
     <Sheet
       onClose={() => nav.back()}
       title={existing ? 'Edit planned payment' : 'Add planned payment'}
-      subtitle="Money you expect to move. It feeds the cash-flow forecast."
     >
-      <Field label="Type">
-        <Choice
-          options={[
-            { value: 'out', label: 'Money out' },
-            { value: 'in', label: 'Money in' },
-            { value: 'transfer', label: 'Transfer' },
-          ]}
-          value={kind}
-          onChange={(v) => setKind(v as typeof kind)}
-        />
-      </Field>
-
       <Field label="Payee" error={errorFor(error, 'name')}>
         <TextField
           value={payee}
@@ -130,6 +117,18 @@ export function PlannedEditor({ id }: { id?: string }) {
           money={currency}
           placeholder="0.00"
           invalid={Boolean(errorFor(error, 'amount'))}
+        />
+      </Field>
+
+      <Field label="Type">
+        <Choice
+          options={[
+            { value: 'out', label: 'Money out' },
+            { value: 'in', label: 'Money in' },
+            { value: 'transfer', label: 'Transfer' },
+          ]}
+          value={kind}
+          onChange={(v) => setKind(v as typeof kind)}
         />
       </Field>
 
@@ -185,16 +184,6 @@ export function PlannedEditor({ id }: { id?: string }) {
         </>
       )}
 
-      <Field label="Next due" error={errorFor(error, 'date')}>
-        <DateField
-          value={next}
-          onChange={setNext}
-          accessibilityLabel={t('a.nextDue')}
-          maxYear={app.data.today.getFullYear() + 30}
-          invalid={Boolean(errorFor(error, 'date'))}
-        />
-      </Field>
-
       <Field label="Repeats">
         <ListPicker
           options={FREQUENCIES.map((f) => ({ value: f, label: f }))}
@@ -203,6 +192,16 @@ export function PlannedEditor({ id }: { id?: string }) {
           placeholder="Pick how often"
           searchPlaceholder="Search"
           accessibilityLabel={t('a.repeats')}
+        />
+      </Field>
+
+      <Field label="Next due" error={errorFor(error, 'date')}>
+        <DateField
+          value={next}
+          onChange={setNext}
+          accessibilityLabel={t('a.nextDue')}
+          maxYear={app.data.today.getFullYear() + 30}
+          invalid={Boolean(errorFor(error, 'date'))}
         />
       </Field>
 

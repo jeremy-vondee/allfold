@@ -227,7 +227,11 @@ interface StoredPlanned {
   accountId?: string;
   toAccountId?: string;
   amountChanges?: { on: string; amountMinor: number }[];
-  settled?: { date: string; status: 'confirmed' | 'dismissed' | 'moved'; to?: string; amountMinor: number }[];
+  settled?: {
+    date: string; status: 'confirmed' | 'dismissed' | 'moved'; to?: string; amountMinor: number;
+    /** Minor units of the destination account's currency. */
+    toAmountMinor?: number;
+  }[];
   unused?: boolean;
 }
 
@@ -892,11 +896,17 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
         s.amountChanges = p.amountChanges.map((c) => ({ on: c.on, amountMinor: toMinor(c.amount, p.currency) }));
       }
       if (p.settled?.length) {
+        // The arriving figure is in the *destination* account's currency, so it
+        // is converted with that account's decimals, not the plan's.
+        const toCur = p.toAccountId
+          ? data.accounts.find((a) => a.id === p.toAccountId)?.currency
+          : undefined;
         s.settled = p.settled.map((r) => ({
           date: r.date,
           status: r.status,
           amountMinor: toMinor(r.amount, p.currency),
           ...(r.to ? { to: r.to } : {}),
+          ...(r.toAmount !== undefined && toCur ? { toAmountMinor: toMinor(r.toAmount, toCur) } : {}),
         }));
       }
       if (p.unused) s.unused = true;
@@ -1072,11 +1082,15 @@ export function fromStored(s: StoredData): LoadedData {
       if (changes) out.amountChanges = changes.map((c) => ({ on: c.on, amount: fromMinor(c.amountMinor, p.currency) }));
       const settled = keepSettled(p.settled);
       if (settled) {
+        const toCur = p.toAccountId ? byId.get(p.toAccountId)?.currency : undefined;
         out.settled = settled.map((r) => ({
           date: r.date,
           status: r.status,
           amount: fromMinor(r.amountMinor, p.currency),
           ...(r.to ? { to: r.to } : {}),
+          ...(r.toAmountMinor !== undefined && toCur
+            ? { toAmount: fromMinor(r.toAmountMinor, toCur) }
+            : {}),
         }));
       }
       if (p.unused) out.unused = true;

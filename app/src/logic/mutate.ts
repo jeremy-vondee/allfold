@@ -2414,6 +2414,7 @@ function settlePlan(
   status: 'confirmed' | 'dismissed' | 'moved',
   amount: number,
   to?: string,
+  toAmount?: number,
 ): Result {
   const p = d.planned.find((x) => x.id === id);
   if (!p) return fail('That planned payment no longer exists.');
@@ -2425,7 +2426,10 @@ function settlePlan(
         ? {
             ...x,
             next,
-            settled: [...(x.settled ?? []), { date, status, amount, ...(to ? { to } : {}) }],
+            settled: [
+              ...(x.settled ?? []),
+              { date, status, amount, ...(to ? { to } : {}), ...(toAmount !== undefined ? { toAmount } : {}) },
+            ],
           }
         : x,
     ),
@@ -2466,7 +2470,7 @@ export function confirmPlanned(d: LoadedData, id: string, on: string, arrive?: n
       note: p.payee,
     });
     if (!posted.ok) return posted;
-    return settlePlan(posted.data, id, occ.date, 'confirmed', occ.amount);
+    return settlePlan(posted.data, id, occ.date, 'confirmed', occ.amount, undefined, cross ? (arrive as number) : undefined);
   }
 
   if (!p.accountId) return fail(kind === 'out' ? 'Pick the account this pays from.' : 'Pick the account this pays into.');

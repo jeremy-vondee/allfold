@@ -2,31 +2,46 @@
 
    A plan is a repeating obligation, so the thing a user needs is not the
    record's fields but the answer to "what do I owe, and what happens next". The
-   page lists every occurrence still open, oldest first, and offers the three
-   things a plan can do with one: pay it, move it to the next date, or write it
-   off as a month that did not happen.
+   page draws the plan as a **rail**: one stop per date, oldest first, each with
+   a dot whose colour says what happened (paid, late, skipped, next), the amount
+   that date was due at, and a dated stop where the amount changed.
 
    Confirm is the only action that touches money, and it posts the amount that
    occurrence was **due at** — not the plan's current amount — so raising a bill
    today cannot silently restate a month owed at the old figure. For a
    cross-currency transfer the arriving side is pre-filled from the live rate and
-   stays editable, because what the bank delivered is the fact. */
+   stays editable, because what the bank delivered is the fact.
+
+   The design is `app/mockups/planned.html`; this file follows it. */
 
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { Planned } from '../types';
 import { daysUntil, ymd, MONTHS } from '../logic/finance';
-import { amountAt, plannedNextDue, plannedOpen, stepPlannedDate } from '../logic/planned';
-import { conv, fmt } from '../logic/money';
+import {
+  amountAt,
+  amountChangesSince,
+  plannedNextDue,
+  plannedOpen,
+  previousAmount,
+  stepPlannedDate,
+} from '../logic/planned';
+import { prettyDay } from '../logic/budgetPause';
+import { conv, figure, fmt, ROW_ROOM } from '../logic/money';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
-import { Card, CappedList, Figure, Hero, HeroAmount, HeroLabel } from '../ui/components';
+import { Card, CappedList, Figure, Hero, HeroAmount } from '../ui/components';
 import { Button, Notice, TextField } from '../ui/forms';
+import { Icon } from '../ui/Icon';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Text } from '../ui/Text';
 import { HERO_INK, font, metric, type } from '../ui/theme';
+
+/** The amber a changed amount is marked with. It is not a gain or a loss, so it
+    is neither of the palette's two money colours. */
+const CHANGED_INK = '#B54708';
 
 /** "1 Oct" — the day and the month, which is how a bill's date is spoken. */
 function dayLabel(iso: string): string {
@@ -38,13 +53,17 @@ function kindOf(plan: Planned): 'out' | 'in' | 'transfer' {
   return plan.kind ?? (plan.amount < 0 ? 'out' : 'in');
 }
 
-/** One line of the schedule: what it says, what it is worth, and how it reads. */
-interface Line {
+/** What a stop's dot says, which is the whole state of that occurrence. */
+type Dot = 'done' | 'late' | 'next' | 'skip' | 'changed';
+
+interface Stop {
   key: string;
   date: string;
-  label: string;
-  amount: number;
-  tone: 'pos' | 'neg' | undefined;
+  sub: string;
+  amount?: number;
+  tone?: 'pos' | 'neg';
+  dot: Dot;
+  strike?: boolean;
   tag?: string;
 }
 
@@ -54,6 +73,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
   const { palette: p } = useTheme();
   const [menu, setMenu] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [arrive, setArrive] = useState('');
   const plan = app.data.planned.find((x) => x.id === id);
 
   if (!plan) {
@@ -76,12 +96,14 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
   // the plan is up to date — paying early is the same act, done sooner.
   const due = open[0] ?? { date: nextDue, amount: amountAt(plan, nextDue), count: 1 };
   const outstanding = open.reduce((sum, o) => sum + o.amount, 0);
+  const changes = amountChangesSince(plan);
+  const raisedFrom = previousAmount(plan);
 
-  const [arrive, setArrive] = useState('');
   const arriveValue = Number.parseFloat(arrive.replace(/[^0-9.]/g, ''));
   const suggested =
     cross && to ? conv(due.amount, plan.currency, to.currency, app.data.rates.gbpPerUnit) : due.amount;
   const arrival = cross ? (Number.isFinite(arriveValue) && arriveValue > 0 ? arriveValue : suggested) : undefined;
+  const rate = cross && to ? conv(1, plan.currency, to.currency, app.data.rates.gbpPerUnit) : 1;
 
   const run = (result: { ok: boolean; error?: string }) => {
     setMenu(false);
@@ -89,39 +111,100 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
     else setError(null);
   };
 
-  const lines: Line[] = [];
+  const stops: Stop[] = [];
   for (const settled of plan.settled ?? []) {
-    if (settled.status === 'moved') continue; // the rail shows it where it landed
-    lines.push({
-      key: `s:${settled.date}`,
-      date: settled.date,
-      label: settled.status === 'confirmed' ? 'Confirmed' : 'Dismissed — not paid',
-      amount: settled.amount,
-      tone: settled.status === 'confirmed' ? 'pos' : undefined,
-      tag: settled.status === 'confirmed' ? undefined : 'Skipped',
+    if (settled.status === 'confirmed') {
+      stops.push({
+        key: `s:${settled.date}`,
+        date: settled.date,
+        sub:
+          settled.toAmount !== undefined && to
+            ? `Confirmed · arrived ${fmt(Math.abs(settled.toAmount), to.currency)}`
+            : 'Confirmed',
+        amount: settled.amount,
+        tone: 'pos',
+        dot: 'done',
+      });
+    } else if (settled.status === 'dismissed') {
+      stops.push({
+        key: `s:${settled.date}`,
+        date: settled.date,
+        sub: 'Dismissed — not paid',
+        dot: 'skip',
+        strike: true,
+        tag: 'Skipped',
+      });
+    } else {
+      stops.push({
+        key: `s:${settled.date}`,
+        date: settled.date,
+        sub: settled.to ? `Moved to ${dayLabel(settled.to)}` : 'Moved',
+        dot: 'skip',
+        strike: true,
+      });
+    }
+  }
+  for (const change of changes) {
+    stops.push({
+      key: `c:${change.on}`,
+      date: change.on,
+      sub: `Amount changed to ${fmt(Math.abs(change.amount), plan.currency)}`,
+      dot: 'changed',
     });
   }
-  for (const occ of open) {
+  open.forEach((occ, i) => {
     const late = -daysUntil(occ.date, app.data.today);
-    lines.push({
+    stops.push({
       key: `o:${occ.date}`,
       date: occ.date,
-      label: `${late} ${late === 1 ? 'day' : 'days'} late${occ.count > 1 ? ` · ${occ.count} payments` : ''}`,
+      sub: `${late} ${late === 1 ? 'day' : 'days'} late${i === 0 ? ' · oldest' : ''}`,
       amount: occ.amount,
       tone: 'neg',
+      dot: 'late',
     });
-  }
-  lines.push({
+  });
+  const wait = daysUntil(nextDue, app.data.today);
+  stops.push({
     key: `n:${nextDue}`,
     date: nextDue,
-    label: 'Next',
+    sub: wait <= 0 ? 'Next · today' : `Next · in ${wait} ${wait === 1 ? 'day' : 'days'}`,
     amount: amountAt(plan, nextDue),
-    tone: undefined,
-    tag: 'Next',
+    dot: 'next',
   });
+  stops.sort((a, b) => a.date.localeCompare(b.date));
+
+  const year = today.slice(0, 4);
+  const confirmedThisYear = (plan.settled ?? [])
+    .filter((r) => r.status === 'confirmed' && r.date.startsWith(year))
+    .reduce((sum, r) => sum + r.amount, 0);
 
   const dismissLabel =
-    open.length > 2 ? `Dismiss all ${open.length}` : open.length === 2 ? 'Dismiss both' : `Dismiss ${dayLabel(due.date)}`;
+    open.length > 2
+      ? `Dismiss all ${open.length}`
+      : open.length === 2
+        ? 'Dismiss both'
+        : 'Dismiss this payment';
+  const dismissSub =
+    open.length > 1
+      ? `Skip ${open.map((o) => dayLabel(o.date)).join(' and ')}. Nothing is recorded.`
+      : `Skip ${dayLabel(due.date)}. Nothing is recorded.`;
+
+  const meta =
+    kind === 'transfer'
+      ? `${from?.name ?? 'Pick an account'}${from ? ` ${from.currency}` : ''} → ${
+          to?.name ?? 'Pick an account'
+        }${to ? ` ${to.currency}` : ''} · next ${prettyDay(nextDue)}`
+      : `${from?.name ?? 'No account yet'}${
+          raisedFrom !== undefined ? ` · raised from ${fmt(Math.abs(raisedFrom), plan.currency)}` : ''
+        } · next ${prettyDay(nextDue)}`;
+
+  const dotColour = (dot: Dot) => {
+    if (dot === 'done') return { backgroundColor: p.pos, borderColor: p.pos };
+    if (dot === 'late') return { backgroundColor: p.neg, borderColor: p.neg };
+    if (dot === 'next') return { backgroundColor: p.surface, borderColor: p.accent };
+    if (dot === 'changed') return { backgroundColor: p.surface, borderColor: CHANGED_INK };
+    return { backgroundColor: p.surface3, borderColor: p.text3 };
+  };
 
   return (
     <View style={[s.screen, { backgroundColor: p.bg }]}>
@@ -141,48 +224,98 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
               ))}
             </View>
           </Pressable>
-          <HeroLabel>
+          <Text style={s.heroLabel}>
             {kind === 'transfer' ? 'Transfer' : kind === 'in' ? 'Money in' : 'Money out'} · {plan.freq}
-          </HeroLabel>
-          <HeroAmount text={fmt(Math.abs(plan.amount), plan.currency)} />
-          <Text style={[s.heroNote, { color: HERO_INK }]}>
-            {kind === 'transfer'
-              ? `${from?.name ?? 'Pick an account'} → ${to?.name ?? 'Pick an account'}`
-              : from?.name ?? 'No account yet'}
-            {` · next ${dayLabel(nextDue)}`}
           </Text>
+          <HeroAmount text={figure(Math.abs(plan.amount), plan.currency)} />
+          <View style={s.heroFoot}>
+            <Text style={[s.heroNote, { color: HERO_INK }]}>{meta}</Text>
+            {open.length > 0 ? <Text style={s.overdueTag}>{open.length} OVERDUE</Text> : null}
+          </View>
         </Hero>
 
         <Card>
-          <CappedList
-            items={lines}
-            initial={20}
-            moreLabel="date"
-            render={(line, i) => (
-              <View
-                key={line.key}
-                style={[s.line, i === lines.length - 1 && s.lineLast, { borderTopColor: p.border }]}
-              >
-                <View style={s.lineBody}>
-                  <Text style={[s.lineDate, { color: line.tone === 'neg' ? p.neg : p.text }]}>
-                    {dayLabel(line.date)}
-                  </Text>
-                  <Text style={[s.lineNote, { color: p.text2 }]}>{line.label}</Text>
-                </View>
-                {line.tag ? (
-                  <Text style={[s.tag, { color: p.text2, backgroundColor: p.surface3 }]}>{line.tag}</Text>
-                ) : null}
-                <Figure
-                  text={fmt(Math.abs(line.amount), plan.currency)}
+          <View style={s.rail}>
+            <View style={[s.railLine, { backgroundColor: p.border }]} />
+            <CappedList
+              items={stops}
+              initial={20}
+              moreLabel="date"
+              render={(stop, i) => (
+                <View
+                  key={stop.key}
                   style={[
-                    s.lineAmount,
-                    { color: line.tone === 'pos' ? p.pos : line.tone === 'neg' ? p.neg : p.text },
+                    s.stop,
+                    i > 0
+                      ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.border }
+                      : null,
                   ]}
+                >
+                  <View style={[s.stopDot, dotColour(stop.dot)]} />
+                  <View style={s.stopBody}>
+                    <Text
+                      style={[
+                        s.stopDate,
+                        { color: stop.strike ? p.text3 : stop.tone === 'neg' ? p.neg : p.text },
+                        stop.strike ? s.struck : null,
+                      ]}
+                    >
+                      {prettyDay(stop.date)}
+                    </Text>
+                    <Text style={[s.stopSub, { color: p.text2 }]}>{stop.sub}</Text>
+                  </View>
+                  {stop.tag ? (
+                    <Text style={[s.tag, { color: p.text2, backgroundColor: p.surface3 }]}>
+                      {stop.tag}
+                    </Text>
+                  ) : null}
+                  {stop.amount !== undefined ? (
+                    <Figure
+                      text={figure(Math.abs(stop.amount), plan.currency, ROW_ROOM)}
+                      style={[
+                        s.stopAmount,
+                        {
+                          color:
+                            stop.tone === 'pos' ? p.pos : stop.tone === 'neg' ? p.neg : p.text,
+                        },
+                      ]}
+                    />
+                  ) : null}
+                </View>
+              )}
+            />
+          </View>
+        </Card>
+
+        {cross ? (
+          <Card>
+            <Text style={[s.cardLabel, { color: p.text3 }]}>CONFIRMING {dayLabel(due.date)}</Text>
+            <View style={s.pair}>
+              <View style={s.pairCell}>
+                <Text style={[s.cardLabel, { color: p.text3 }]}>YOU SEND</Text>
+                <View style={[s.readOnly, { backgroundColor: p.surface3, borderColor: p.border }]}>
+                  <Figure
+                    text={fmt(Math.abs(due.amount), plan.currency)}
+                    style={[s.readOnlyText, { color: p.text }]}
+                  />
+                </View>
+              </View>
+              <View style={s.pairCell}>
+                <Text style={[s.cardLabel, { color: p.text3 }]}>ARRIVES</Text>
+                <TextField
+                  value={arrive}
+                  onChangeText={setArrive}
+                  money={to!.currency}
+                  placeholder={fmt(suggested, to!.currency).replace(/[^\d.,]/g, '')}
+                  accessibilityLabel={`What arrives in ${to?.currency}`}
                 />
               </View>
-            )}
-          />
-        </Card>
+            </View>
+            <Text style={[s.rateLine, { color: p.text2 }]}>
+              {`1 ${plan.currency} = ${rate.toFixed(4)} ${to?.currency} · today`}
+            </Text>
+          </Card>
+        ) : null}
 
         <Card>
           <View style={s.kv}>
@@ -192,34 +325,52 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
               style={[s.kvValue, { color: outstanding > 0 ? p.neg : p.text }]}
             />
           </View>
-          <View style={[s.kv, { borderTopColor: p.border }]}>
-            <Text style={[s.kvKey, { color: p.text2 }]}>Repeats</Text>
-            <Text style={[s.kvValue, { color: p.text }]}>{plan.freq}</Text>
+          {confirmedThisYear > 0 ? (
+            <View
+              style={[
+                s.kv,
+                { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.border },
+              ]}
+            >
+              <Text style={[s.kvKey, { color: p.text2 }]}>Confirmed this year</Text>
+              <Figure
+                text={fmt(Math.abs(confirmedThisYear), plan.currency)}
+                style={[s.kvValue, { color: p.text }]}
+              />
+            </View>
+          ) : null}
+          <View
+            style={[s.kv, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.border }]}
+          >
+            <Text style={[s.kvKey, { color: p.text2 }]}>
+              {kind === 'transfer'
+                ? 'Moves between your accounts'
+                : `Each month from ${dayLabel(nextDue)}`}
+            </Text>
+            {kind === 'transfer' ? (
+              <Text style={[s.kvValue, { color: p.text }]} numberOfLines={1}>
+                {`${from?.name ?? '—'} → ${to?.name ?? '—'}`}
+              </Text>
+            ) : (
+              <Figure
+                text={fmt(Math.abs(amountAt(plan, nextDue)), plan.currency)}
+                style={[s.kvValue, { color: p.text }]}
+              />
+            )}
           </View>
         </Card>
 
-        {cross ? (
-          <Card>
-            <Text style={[s.fieldLabel, { color: p.text3 }]}>ARRIVES IN {to?.currency}</Text>
-            <TextField
-              value={arrive}
-              onChangeText={setArrive}
-              money={to!.currency}
-              placeholder={fmt(suggested, to!.currency).replace(/[^\d.,]/g, '')}
-              accessibilityLabel={`What arrives in ${to?.currency}`}
-            />
-          </Card>
-        ) : null}
-
         {error ? <Notice message={error} /> : null}
+      </PullToRefresh>
 
+      <View style={[s.footer, { backgroundColor: p.bg }]}>
         <Button
-          label={`Confirm ${dayLabel(due.date)} · ${fmt(due.amount, plan.currency)}${
+          label={`Confirm ${dayLabel(due.date)} · ${fmt(Math.abs(due.amount), plan.currency)}${
             cross && arrival ? ` → ${fmt(arrival, to!.currency)}` : ''
           }`}
           onPress={() => run(app.confirmPlanned(plan.id, arrival))}
         />
-      </PullToRefresh>
+      </View>
 
       {menu ? (
         <View style={[s.menu, { backgroundColor: p.surface, borderColor: p.border }]}>
@@ -229,8 +380,11 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
               accessibilityRole="button"
               onPress={() => run(app.dismissPlanned(plan.id, open.length > 1))}
             >
-              <Text style={[s.menuLabel, { color: p.text }]}>{dismissLabel}</Text>
-              <Text style={[s.menuSub, { color: p.text3 }]}>Nothing is recorded.</Text>
+              <Icon name="close" size={17} color={p.text2} />
+              <View style={s.menuBody}>
+                <Text style={[s.menuLabel, { color: p.text }]}>{dismissLabel}</Text>
+                <Text style={[s.menuSub, { color: p.text3 }]}>{dismissSub}</Text>
+              </View>
             </Pressable>
           ) : null}
           <Pressable
@@ -238,10 +392,15 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
             accessibilityRole="button"
             onPress={() => run(app.postponePlanned(plan.id))}
           >
-            <Text style={[s.menuLabel, { color: p.text }]}>
-              Postpone to {dayLabel(stepPlannedDate(due.date, plan.freq))}
-            </Text>
-            <Text style={[s.menuSub, { color: p.text3 }]}>Moves {dayLabel(due.date)} to the next date.</Text>
+            <Icon name="arrowRight" size={17} color={p.text2} />
+            <View style={s.menuBody}>
+              <Text style={[s.menuLabel, { color: p.text }]}>
+                Postpone to {dayLabel(stepPlannedDate(due.date, plan.freq))}
+              </Text>
+              <Text style={[s.menuSub, { color: p.text3 }]}>
+                Moves {dayLabel(due.date)} to the next date.
+              </Text>
+            </View>
           </Pressable>
           <View style={[s.menuSep, { backgroundColor: p.border }]} />
           <Pressable
@@ -252,8 +411,11 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
               nav.push({ name: 'editPlanned', id: plan.id });
             }}
           >
-            <Text style={[s.menuLabel, { color: p.text }]}>Edit plan</Text>
-            <Text style={[s.menuSub, { color: p.text3 }]}>Amount, dates, account.</Text>
+            <Icon name="pencil" size={17} color={p.text2} />
+            <View style={s.menuBody}>
+              <Text style={[s.menuLabel, { color: p.text }]}>Edit plan</Text>
+              <Text style={[s.menuSub, { color: p.text3 }]}>Amount, dates, account.</Text>
+            </View>
           </Pressable>
         </View>
       ) : null}
@@ -263,42 +425,110 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingTop: metric.pad, gap: 14, paddingBottom: 96 },
-  heroNote: { fontFamily: font.medium, fontSize: type.small, marginTop: 6 },
+  content: {
+    paddingHorizontal: metric.pad,
+    paddingTop: metric.pad,
+    gap: 14,
+    paddingBottom: 16,
+  },
+  footer: { paddingHorizontal: metric.pad, paddingTop: 10, paddingBottom: 10 },
+  heroLabel: {
+    fontFamily: font.bold,
+    fontSize: type.label,
+    letterSpacing: 0.9,
+    textTransform: 'uppercase',
+    color: 'rgba(255,255,255,.82)',
+  },
+  heroFoot: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 6 },
+  heroNote: { fontFamily: font.medium, fontSize: type.small, flex: 1, minWidth: 0 },
+  overdueTag: {
+    fontFamily: font.bold,
+    fontSize: 10,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    overflow: 'hidden',
+    color: HERO_INK,
+    backgroundColor: 'rgba(255,255,255,.18)',
+  },
   menuButton: {
-    position: 'absolute', top: 10, right: 10, zIndex: 2,
-    width: 34, height: 34, borderRadius: 17,
-    alignItems: 'center', justifyContent: 'center',
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    zIndex: 2,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dots: { flexDirection: 'row', gap: 4, alignItems: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2 },
   menu: {
-    position: 'absolute', top: 132, right: metric.pad, width: 250,
-    borderWidth: 1, borderRadius: 14, padding: 6, zIndex: 20,
+    position: 'absolute',
+    top: 150,
+    right: metric.pad,
+    width: 268,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 6,
+    zIndex: 20,
   },
-  menuItem: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10 },
-  menuLabel: { fontFamily: font.bold, fontSize: type.body },
-  menuSub: { fontFamily: font.regular, fontSize: type.small, marginTop: 2 },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 11,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  menuBody: { flex: 1, minWidth: 0 },
+  menuLabel: { fontFamily: font.bold, fontSize: 13.5 },
+  menuSub: { fontFamily: font.regular, fontSize: 11, marginTop: 2 },
   menuSep: { height: 1, marginVertical: 4, marginHorizontal: 6 },
-  line: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'transparent',
+  rail: { position: 'relative', paddingLeft: 28 },
+  railLine: { position: 'absolute', left: 9, top: 10, bottom: 10, width: 2 },
+  stop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
+  stopDot: {
+    position: 'absolute',
+    left: -26,
+    top: 17,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    borderWidth: 2,
   },
-  lineLast: { borderBottomWidth: 0 },
-  lineBody: { flex: 1, minWidth: 0 },
-  lineDate: { fontFamily: font.bold, fontSize: type.body },
-  lineNote: { fontFamily: font.regular, fontSize: type.small, marginTop: 2 },
-  lineAmount: { fontFamily: font.bold, fontSize: type.body },
+  stopBody: { flex: 1, minWidth: 0 },
+  stopDate: { fontFamily: font.bold, fontSize: 13.5 },
+  struck: { textDecorationLine: 'line-through' },
+  stopSub: { fontFamily: font.regular, fontSize: 11.5, marginTop: 2 },
+  stopAmount: { fontFamily: font.bold, fontSize: 13.5 },
   tag: {
-    fontFamily: font.bold, fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase',
-    paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, overflow: 'hidden',
+    fontFamily: font.bold,
+    fontSize: 10,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    overflow: 'hidden',
   },
   kv: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'transparent',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 9,
   },
-  kvKey: { fontFamily: font.regular, fontSize: type.body },
-  kvValue: { fontFamily: font.bold, fontSize: type.body },
-  fieldLabel: { fontFamily: font.bold, fontSize: 10.5, letterSpacing: 0.8, marginBottom: 6 },
+  kvKey: { fontFamily: font.regular, fontSize: 13, flexShrink: 1 },
+  kvValue: { fontFamily: font.bold, fontSize: 13 },
+  cardLabel: { fontFamily: font.bold, fontSize: 10.5, letterSpacing: 0.8, marginBottom: 6 },
+  pair: { flexDirection: 'row', gap: 10 },
+  pairCell: { flex: 1, minWidth: 0 },
+  readOnly: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 14 },
+  readOnlyText: { fontFamily: font.bold, fontSize: 15 },
+  rateLine: { fontFamily: font.regular, fontSize: type.small, marginTop: 8 },
   missing: { fontFamily: font.regular, fontSize: type.body, padding: metric.pad },
 });

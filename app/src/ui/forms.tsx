@@ -47,6 +47,7 @@ import { capitalise, sentenceCase } from '../logic/text';
 import { amountDisplay, amountEdit, amountEditing } from '../logic/amountInput';
 import { revealElement, useKeyboardOverlap } from './keyboard';
 import { parseYmd, ymd } from '../logic/finance';
+import { prettyDay } from '../logic/budgetPause';
 import {
   clampDayToSpan,
   clampWheelDay,
@@ -1146,8 +1147,10 @@ export function DateField({
         ]}
       >
         <Text style={s.pickerValue}>📅</Text>
+        {/* The field shows the date the way it is spoken — "1 Jan 2027" — not
+            the ISO string it is stored as. */}
         <Text style={[s.pickerHint, { color: value ? p.text : p.text3 }]} numberOfLines={1}>
-          {value || placeholder}
+          {value ? prettyDay(value) : placeholder}
         </Text>
         <Text style={[s.pickerChevron, { color: p.text3 }]}>{open ? '▴' : '▾'}</Text>
       </Pressable>

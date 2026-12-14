@@ -520,6 +520,10 @@ export interface PlannedSettled {
   status: 'confirmed' | 'dismissed' | 'moved';
   to?: string;
   amount: number;
+  /** What actually arrived, in the destination account's currency. A
+      cross-currency transfer moves two figures and the arriving one is the fact
+      the user accepted, so it is kept beside the one that left. */
+  toAmount?: number;
 }
 
 /** A dated change to the amount, so past occurrences keep the figure they were

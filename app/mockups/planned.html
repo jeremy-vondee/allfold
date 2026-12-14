@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>B, chosen — rail, menu, edit sheet, and each tap</title>
+<style>
+:root{
+  --bg:#F2F4F7; --surface:#FFFFFF; --surface2:#F9FAFB; --surface3:#EEF2F6;
+  --text:#101828; --text2:#475467; --text3:#98A2B3;
+  --accent:#2F6BFF; --accentSoft:#EAF0FF; --pos:#0B7A3C; --neg:#C62A2F; --negSoft:#FDECEC;
+  --border:#EAECF0; --r:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#DDE3EC;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;color:var(--text);padding:28px 20px 60px}
+h1{font-size:19px;letter-spacing:-.01em}
+.lede{color:#475467;font-size:13px;margin-top:6px;max-width:980px;line-height:1.5}
+.grid{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start;margin-top:24px}
+figure{width:420px}
+figcaption{font-size:12.5px;color:#344054;margin-top:10px;line-height:1.5}
+figcaption b{display:block;font-size:13px;color:#101828;margin-bottom:2px}
+.phone{width:420px;height:900px;background:var(--bg);border-radius:26px;overflow:hidden;position:relative;border:1px solid #C8D0DC;box-shadow:0 10px 30px rgba(16,24,40,.10);display:flex;flex-direction:column}
+.bar{padding:20px 18px 12px;display:flex;align-items:center;gap:12px;background:var(--bg)}
+.iconbtn{width:38px;height:38px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;font-size:16px;color:#344054}
+.bartitle{font-size:17px;font-weight:600;flex:1}
+.body{flex:1;overflow:hidden;padding:0 18px 18px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px}
+.hero{padding:18px}
+.eyebrow{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--text3);font-weight:600}
+.big{font-size:34px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:4px}
+.meta{color:var(--text2);font-size:12.5px;margin-top:6px}
+.tag{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:6px}
+.tag.late{background:var(--negSoft);color:var(--neg)}
+.tag.next{background:var(--accentSoft);color:var(--accent)}
+.tag.moved{background:var(--surface3);color:#344054}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:15px;font-size:15px;font-weight:600;background:var(--accent);color:#fff;font-family:inherit}
+.btn.ghost{background:var(--surface);color:#344054;border:1px solid var(--border)}
+.btn.danger{background:var(--surface);color:var(--neg);border:1.5px solid var(--neg)}
+.menu{position:absolute;top:62px;right:16px;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 14px 34px rgba(16,24,40,.16);width:250px;padding:6px;z-index:6}
+.menu button{display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:10px;font-size:13.5px;font-family:inherit;color:#101828}
+.mi{width:17px;height:17px;flex:0 0 auto;margin-top:1px;color:#475467}
+.menu .sub{display:block;font-size:11px;color:var(--text3);margin-top:2px}
+.menu .sep{height:1px;background:var(--border);margin:4px 6px}
+.rail{position:relative;padding-left:28px}
+.rail:before{content:"";position:absolute;left:9px;top:10px;bottom:10px;width:2px;background:var(--border)}
+.stop{position:relative;padding:11px 0;border-top:1px solid var(--border)}
+.stop:first-of-type{border-top:0}
+.stop:before{content:"";position:absolute;left:-26px;top:17px;width:11px;height:11px;border-radius:50%;background:#fff;border:2px solid var(--border)}
+.stop.done:before{border-color:var(--pos);background:var(--pos)}
+.stop.late:before{border-color:var(--neg);background:var(--neg)}
+.stop.next:before{border-color:var(--accent);background:#fff}
+.stop.skip:before{border-color:var(--text3);background:var(--surface3)}
+.stop.changed:before{border-color:#B54708;background:#fff}
+.stop .line{display:flex;align-items:center;gap:10px}
+.stop .grow{flex:1;min-width:0}
+.stop .t{font-size:13.5px;font-weight:600}
+.stop .s{font-size:11.5px;color:var(--text2);margin-top:2px}
+.amt{font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.amt.neg{color:var(--neg)} .amt.pos{color:var(--pos)}
+.strike{text-decoration:line-through;color:var(--text3)}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:9px 0;border-top:1px solid var(--border)}
+.kv:first-child{border-top:0}
+.kv .k{color:var(--text2)} .kv .v{font-weight:600;font-variant-numeric:tabular-nums}
+.actionbar{margin-top:auto;background:var(--bg);padding:10px 0 4px;display:flex;gap:10px;align-items:center}
+.dim{position:absolute;inset:0;background:rgba(16,24,40,.38);z-index:5}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:88%;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -10px 34px rgba(16,24,40,.18);padding:10px 18px 22px;z-index:6;display:flex;flex-direction:column}
+.grab{width:38px;height:4px;border-radius:2px;background:#D0D5DD;margin:0 auto 12px;flex:0 0 auto}
+.sheethead{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.sheethead .h{font-size:17px;font-weight:700;flex:1}
+.sheetbody{overflow:auto;display:flex;flex-direction:column;gap:11px}
+.label{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);font-weight:600;margin-bottom:6px}
+.field{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 13px;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.field .chev{color:var(--text3)}
+.field .lead{display:flex;align-items:center;gap:8px}
+.field.money{font-variant-numeric:tabular-nums;font-weight:600}
+.glyph{width:22px;height:22px;border-radius:7px;background:var(--surface3);display:grid;place-items:center;font-size:12px;flex:0 0 auto}
+.chips{display:flex;gap:8px}
+.chip{font-size:12.5px;padding:8px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:#344054;font-weight:500}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.stack{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+</style></head><body>
+
+<h1>B, chosen — and the image-then-name order</h1>
+<p class="lede">Switched from A to <b>B</b>. Every occurrence leads with its marker, then the date, then the figure — image first, name second, the same order as every row in the app. The menu, the Edit plan sheet and the two after-states follow the same layout.</p>
+
+<div class="grid">
+
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Rent — Flat 12</div><div class="iconbtn on">⋯</div></div>
+  <div class="body">
+    <div class="card hero" style="display:flex;align-items:flex-end;gap:12px">
+      <div style="flex:1"><div class="eyebrow">Monthly · Housing</div><div class="big">£1,450.00</div><div class="meta">Starling · 1 Sep was the last one confirmed</div></div>
+      <span class="tag late">3 overdue</span>
+    </div>
+    <div class="card">
+      <div class="rail">
+        <div class="stop done"><div class="line"><div class="grow"><div class="t">1 Sep 2026</div><div class="s">Confirmed</div></div><div class="amt pos">£1,450.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Oct 2026</div><div class="s">68 days late · oldest</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Nov 2026</div><div class="s">37 days late</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Dec 2026</div><div class="s">7 days late</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop next"><div class="line"><div class="grow"><div class="t">1 Jan 2027</div><div class="s">Next · in 24 days</div></div><div class="amt">£1,450.00</div></div></div>
+      </div>
+    </div>
+    <div class="card"><div class="kv"><span class="k">Outstanding</span><span class="v" style="color:var(--neg)">£4,350.00</span></div>
+      <div class="kv"><span class="k">Confirmed this year</span><span class="v">£13,050.00</span></div></div>
+    <div class="actionbar"><button class="btn">Confirm 1 Oct · £1,450.00</button></div>
+  </div>
+  <div class="menu">
+    <button><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Dismiss this payment<span class="sub">Skip 1 Oct. Nothing is recorded.</span></span></button>
+    <button><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M14 7l5 5-5 5"/></svg><span>Postpone to 1 Nov<span class="sub">Moves 1 Oct to the next date.</span></span></button>
+    <div class="sep"></div>
+    <button><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16v4zM14 6l4 4"/></svg><span>Edit plan<span class="sub">Amount, dates, reminder.</span></span></button>
+  </div>
+</div>
+<figcaption><b>1 · The rail, with the menu</b>Marker, date, figure — image then name. The menu acts on the oldest occurrence, and each item names its exact result underneath.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Rent — Flat 12</div><div class="iconbtn">⋯</div></div>
+  <div class="body">
+    <div class="card hero">
+      <div class="eyebrow">Monthly · Housing</div>
+      <div class="big">£1,450.00</div>
+      <div class="meta">3 overdue · £4,350.00 · next 1 Jan 2027</div>
+    </div>
+  </div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="sheethead"><div class="h">Edit plan</div><div class="iconbtn">×</div></div>
+    <div class="sheetbody">
+      <div><div class="label">Name</div><div class="field"><span class="lead"><span class="glyph">🏠</span>Rent — Flat 12</span></div></div>
+      <div><div class="label">Amount</div><div class="field money">£1,450.00</div></div>
+      <div><div class="chips"><div class="chip on">Money out</div><div class="chip">Money in</div></div></div>
+      <div><div class="label">Category</div><div class="field"><span class="lead"><span class="glyph">🏠</span>Housing</span><span class="chev">›</span></div></div>
+      <div><div class="label">Account</div><div class="field"><span class="lead"><span class="glyph">🏦</span>Starling · GBP</span><span class="chev">›</span></div></div>
+      <div><div class="label">Repeats</div><div class="field">Monthly <span class="chev">›</span></div></div>
+      <div><div class="label">Next due</div><div class="field">1 Jan 2027 <span class="chev">›</span></div></div>
+      <div><div class="label">Reminder</div><div class="field">1 day before <span class="chev">›</span></div></div>
+      <div class="stack">
+        <button class="btn">Save changes</button>
+        <button class="btn danger">Delete plan</button>
+        <button class="btn ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+<figcaption><b>2 · Edit plan</b>Every row that has an image starts with it — the plan's own glyph on the name, the category's icon, the account's icon — then the name.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Rent — Flat 12</div><div class="iconbtn">⋯</div></div>
+  <div class="body">
+    <div class="card hero" style="display:flex;align-items:flex-end;gap:12px">
+      <div style="flex:1"><div class="eyebrow">Monthly · Housing</div><div class="big">£1,450.00</div><div class="meta">Starling · next due 1 Jan 2027</div></div>
+      <span class="tag late">2 overdue</span>
+    </div>
+    <div class="card">
+      <div class="rail">
+        <div class="stop done"><div class="line"><div class="grow"><div class="t">1 Sep 2026</div><div class="s">Confirmed</div></div><div class="amt pos">£1,450.00</div></div></div>
+        <div class="stop skip"><div class="line"><div class="grow"><div class="t strike">1 Oct 2026</div><div class="s">Postponed to 1 Nov</div></div><span class="tag moved">Moved</span></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Nov 2026</div><div class="s">37 days late · 2 payments</div></div><div class="amt neg">£2,900.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Dec 2026</div><div class="s">7 days late</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop next"><div class="line"><div class="grow"><div class="t">1 Jan 2027</div><div class="s">Next · in 24 days</div></div><div class="amt">£1,450.00</div></div></div>
+      </div>
+    </div>
+    <div class="card"><div class="kv"><span class="k">Outstanding</span><span class="v" style="color:var(--neg)">£2,900.00</span></div>
+      <div class="kv"><span class="k">Confirmed this year</span><span class="v">£13,050.00</span></div></div>
+    <div class="actionbar"><button class="btn">Confirm 1 Nov · £2,900.00</button></div>
+  </div>
+</div>
+<figcaption><b>3 · After "Postpone to 1 Nov"</b>1 Oct keeps its place in the rail, struck and tagged MOVED; 1 Nov now carries two payments, £2,900. Nothing lost, nothing double-counted.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Rent — Flat 12</div><div class="iconbtn">⋯</div></div>
+  <div class="body">
+    <div class="card hero" style="display:flex;align-items:flex-end;gap:12px">
+      <div style="flex:1"><div class="eyebrow">Monthly · Housing</div><div class="big">£1,450.00</div><div class="meta">Starling · next due 1 Jan 2027</div></div>
+      <span class="tag late">2 overdue</span>
+    </div>
+    <div class="card">
+      <div class="rail">
+        <div class="stop done"><div class="line"><div class="grow"><div class="t">1 Sep 2026</div><div class="s">Confirmed</div></div><div class="amt pos">£1,450.00</div></div></div>
+        <div class="stop skip"><div class="line"><div class="grow"><div class="t strike">1 Oct 2026</div><div class="s">Dismissed — not paid</div></div><span class="tag moved">Skipped</span></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Nov 2026</div><div class="s">37 days late</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Dec 2026</div><div class="s">7 days late</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop next"><div class="line"><div class="grow"><div class="t">1 Jan 2027</div><div class="s">Next · in 24 days</div></div><div class="amt">£1,450.00</div></div></div>
+      </div>
+    </div>
+    <div class="card"><div class="kv"><span class="k">Outstanding</span><span class="v" style="color:var(--neg)">£2,900.00</span></div>
+      <div class="kv"><span class="k">Confirmed this year</span><span class="v">£13,050.00</span></div></div>
+    <div class="actionbar"><button class="btn">Confirm 1 Nov · £1,450.00</button></div>
+  </div>
+</div>
+<figcaption><b>4 · After "Dismiss this payment"</b>The occurrence stays in the rail, struck and tagged SKIPPED — no transaction, no reminder, schedule not shifted.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Rent — Flat 12</div><div class="iconbtn on">⋯</div></div>
+  <div class="body">
+    <div class="card hero" style="display:flex;align-items:flex-end;gap:12px">
+      <div style="flex:1"><div class="eyebrow">Monthly · Housing</div><div class="big">£1,450.00</div><div class="meta">Starling · next due 1 Jan 2027</div></div>
+      <span class="tag late">2 overdue</span>
+    </div>
+    <div class="card">
+      <div class="rail">
+        <div class="stop skip"><div class="line"><div class="grow"><div class="t strike">1 Oct 2026</div><div class="s">Dismissed — not paid</div></div><span class="tag moved">Skipped</span></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Nov 2026</div><div class="s">37 days late · oldest</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Dec 2026</div><div class="s">7 days late</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop next"><div class="line"><div class="grow"><div class="t">1 Jan 2027</div><div class="s">Next · in 24 days</div></div><div class="amt">£1,450.00</div></div></div>
+      </div>
+    </div>
+    <div class="actionbar"><button class="btn">Confirm 1 Nov · £1,450.00</button></div>
+  </div>
+  <div class="menu">
+    <button><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Dismiss both<span class="sub">Skip 1 Nov and 1 Dec. Nothing is recorded.</span></span></button>
+    <button><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M14 7l5 5-5 5"/></svg><span>Postpone to 1 Dec<span class="sub">Moves 1 Nov to the next date.</span></span></button>
+    <div class="sep"></div>
+    <button><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16v4zM14 6l4 4"/></svg><span>Edit plan<span class="sub">Amount, dates, reminder.</span></span></button>
+  </div>
+</div>
+<figcaption><b>5 · After one dismiss, the menu retargets</b>1 Oct is closed, so the oldest is now 1 Nov and every item names it. Because more than one is still overdue, the dismiss row becomes <b>Dismiss both</b> — it replaces the single dismiss rather than sitting beside it, so three forgotten months take two taps, not six.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Rent — Flat 12</div><div class="iconbtn on">⋯</div></div>
+  <div class="body">
+    <div class="card hero" style="display:flex;align-items:flex-end;gap:12px">
+      <div style="flex:1"><div class="eyebrow">Monthly · Housing</div><div class="big">£1,450.00</div><div class="meta">Starling · next due 1 Jan 2027</div></div>
+      <span class="tag late">1 overdue</span>
+    </div>
+    <div class="card">
+      <div class="rail">
+        <div class="stop skip"><div class="line"><div class="grow"><div class="t strike">1 Oct 2026</div><div class="s">Dismissed — not paid</div></div><span class="tag moved">Skipped</span></div></div>
+        <div class="stop done"><div class="line"><div class="grow"><div class="t">1 Nov 2026</div><div class="s">Confirmed</div></div><div class="amt pos">£1,450.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Dec 2026</div><div class="s">7 days late · oldest</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop next"><div class="line"><div class="grow"><div class="t">1 Jan 2027</div><div class="s">Next · in 24 days</div></div><div class="amt">£1,450.00</div></div></div>
+      </div>
+    </div>
+    <div class="actionbar"><button class="btn">Confirm 1 Dec · £1,450.00</button></div>
+  </div>
+  <div class="menu">
+    <button><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Dismiss 1 Dec<span class="sub">Skip 1 Dec. Nothing is recorded.</span></span></button>
+    <button><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M14 7l5 5-5 5"/></svg><span>Postpone to 1 Jan<span class="sub">Moves 1 Dec to the next date.</span></span></button>
+    <div class="sep"></div>
+    <button><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16v4zM14 6l4 4"/></svg><span>Edit plan<span class="sub">Amount, dates, reminder.</span></span></button>
+  </div>
+</div>
+<figcaption><b>6 · One overdue left — the single returns</b>1 Oct skipped, 1 Nov confirmed, so 1 Dec is the only one open. The dismiss row names it and nothing else: there is no other overdue for a "both" to cover.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Rent — Flat 12</div><div class="iconbtn">⋯</div></div>
+  <div class="body">
+    <div class="card hero" style="display:flex;align-items:flex-end;gap:12px">
+      <div style="flex:1"><div class="eyebrow">Monthly · Housing</div><div class="big">£1,550.00</div><div class="meta">Starling · raised from £1,450.00 · next 1 Jan 2027</div></div>
+      <span class="tag late">3 overdue</span>
+    </div>
+    <div class="card">
+      <div class="rail">
+        <div class="stop done"><div class="line"><div class="grow"><div class="t">1 Sep 2026</div><div class="s">Confirmed</div></div><div class="amt pos">£1,450.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Oct 2026</div><div class="s">68 days late</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Nov 2026</div><div class="s">37 days late</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Dec 2026</div><div class="s">7 days late</div></div><div class="amt neg">£1,450.00</div></div></div>
+        <div class="stop changed"><div class="line"><div class="grow"><div class="t">8 Dec 2026</div><div class="s">Amount changed to £1,550.00</div></div></div></div>
+        <div class="stop next"><div class="line"><div class="grow"><div class="t">1 Jan 2027</div><div class="s">Next · in 24 days</div></div><div class="amt">£1,550.00</div></div></div>
+      </div>
+    </div>
+    <div class="card"><div class="kv"><span class="k">Outstanding</span><span class="v" style="color:var(--neg)">£4,350.00</span></div>
+      <div class="kv"><span class="k">Each month from 1 Jan</span><span class="v">£1,550.00</span></div></div>
+    <div class="actionbar"><button class="btn">Confirm 1 Oct · £1,450.00</button></div>
+  </div>
+</div>
+<figcaption><b>7 · The amount is raised, history is not</b>The plan now charges £1,550.00, and that starts at 1 Jan. The three months already owed stay at the £1,450.00 they were due at, so Outstanding is £4,350.00 — not £4,650.00. The change is recorded in the rail, dated.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Savings top-up</div><div class="iconbtn">⋯</div></div>
+  <div class="body">
+    <div class="card hero" style="display:flex;align-items:flex-end;gap:12px">
+      <div style="flex:1"><div class="eyebrow">Transfer · Monthly</div><div class="big">£300.00</div><div class="meta">Starling → Monzo Savings · next 1 Jan 2027</div></div>
+      <span class="tag late">1 overdue</span>
+    </div>
+    <div class="card">
+      <div class="rail">
+        <div class="stop done"><div class="line"><div class="grow"><div class="t">1 Nov 2026</div><div class="s">Confirmed</div></div><div class="amt pos">£300.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Dec 2026</div><div class="s">7 days late · oldest</div></div><div class="amt neg">£300.00</div></div></div>
+        <div class="stop next"><div class="line"><div class="grow"><div class="t">1 Jan 2027</div><div class="s">Next · in 24 days</div></div><div class="amt">£300.00</div></div></div>
+      </div>
+    </div>
+    <div class="card"><div class="kv"><span class="k">Outstanding</span><span class="v" style="color:var(--neg)">£300.00</span></div>
+      <div class="kv"><span class="k">Moves between your accounts</span><span class="v">Starling → Monzo Savings</span></div></div>
+    <div class="actionbar"><button class="btn">Confirm 1 Dec · £300.00</button></div>
+  </div>
+</div>
+<figcaption><b>8 · A transfer plan</b>No payee and no category — the two accounts are the record. Confirm moves both balances at once, exactly as the transfer form does, so the total across your accounts does not change.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Savings top-up</div><div class="iconbtn">⋯</div></div>
+  <div class="body">
+    <div class="card hero">
+      <div class="eyebrow">Transfer · Monthly</div>
+      <div class="big">£300.00</div>
+      <div class="meta">1 overdue · next 1 Jan 2027</div>
+    </div>
+  </div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="sheethead"><div class="h">Edit plan</div><div class="iconbtn">×</div></div>
+    <div class="sheetbody">
+      <div><div class="label">Name</div><div class="field"><span class="lead"><span class="glyph">🔁</span>Savings top-up</span></div></div>
+      <div><div class="label">Amount</div><div class="field money">£300.00</div></div>
+      <div><div class="chips"><div class="chip">Money out</div><div class="chip">Money in</div><div class="chip on">Transfer</div></div></div>
+      <div><div class="label">From</div><div class="field"><span class="lead"><span class="glyph">🏦</span>Starling · GBP</span><span class="chev">›</span></div></div>
+      <div><div class="label">To</div><div class="field"><span class="lead"><span class="glyph">🏦</span>Monzo Savings · EUR</span><span class="chev">›</span></div></div>
+      <div><div class="label">Repeats</div><div class="field">Monthly <span class="chev">›</span></div></div>
+      <div><div class="label">Next due</div><div class="field">1 Jan 2027 <span class="chev">›</span></div></div>
+      <div><div class="label">Reminder</div><div class="field">1 day before <span class="chev">›</span></div></div>
+      <div class="stack">
+        <button class="btn">Save changes</button>
+        <button class="btn danger">Delete plan</button>
+        <button class="btn ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+<figcaption><b>9 · Edit plan, transfer mode</b>A third chip beside Money out and Money in. Choosing it swaps Payee and Category for From and To. The two accounts may sit in different currencies — nothing is fixed here, because the rate belongs to the day the money moves.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Euro savings</div><div class="iconbtn">⋯</div></div>
+  <div class="body">
+    <div class="card hero" style="display:flex;align-items:flex-end;gap:12px">
+      <div style="flex:1"><div class="eyebrow">Transfer · Monthly</div><div class="big">£300.00</div><div class="meta">Starling GBP → Monzo EUR · next 1 Jan 2027</div></div>
+      <span class="tag late">1 overdue</span>
+    </div>
+    <div class="card">
+      <div class="rail">
+        <div class="stop done"><div class="line"><div class="grow"><div class="t">1 Nov 2026</div><div class="s">Confirmed · arrived €344.85</div></div><div class="amt pos">£300.00</div></div></div>
+        <div class="stop late"><div class="line"><div class="grow"><div class="t">1 Dec 2026</div><div class="s">7 days late · oldest</div></div><div class="amt neg">£300.00</div></div></div>
+        <div class="stop next"><div class="line"><div class="grow"><div class="t">1 Jan 2027</div><div class="s">Next · in 24 days</div></div><div class="amt">£300.00</div></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label">Confirming 1 Dec</div>
+      <div style="display:flex;gap:10px">
+        <div style="flex:1"><div class="label" style="margin-top:6px">You send</div><div class="field money">£300.00</div></div>
+        <div style="flex:1"><div class="label" style="margin-top:6px">Arrives</div><div class="field money" style="border-color:var(--accent)">€345.20</div></div>
+      </div>
+      <div class="meta">1 GBP = 1.1507 EUR · today</div>
+    </div>
+    <div class="actionbar"><button class="btn">Confirm 1 Dec · £300.00 → €345.20</button></div>
+  </div>
+</div>
+<figcaption><b>10 · Confirming a cross-currency transfer</b>The leaving side is the plan's figure; the arriving side is pre-filled at today's rate and editable, because what the bank delivers is the fact. Same-currency plans skip this card — there is nothing to ask.</figcaption>
+</figure>
+</div>
+</body></html>

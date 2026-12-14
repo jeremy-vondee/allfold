@@ -120,3 +120,24 @@ export function plannedNextDue(plan: Planned, today: string): string {
 export function postponeTarget(plan: Planned): string {
   return stepPlannedDate(plan.next, plan.freq);
 }
+
+/** The bookkeeping entry every change list starts with: the figure the plan
+    charged *before* anything changed, dated from the beginning so an occurrence
+    older than the first change still reads at the right amount. It is not a
+    change anyone made, so a screen must not draw it as one. */
+export const BASELINE_DAY = '0000-01-01';
+
+/** The changes a user actually made, oldest first. */
+export function amountChangesSince(plan: Planned): { on: string; amount: number }[] {
+  return (plan.amountChanges ?? []).filter((c) => c.on !== BASELINE_DAY);
+}
+
+/** What the plan charged before its most recent change — the figure the hero
+    reads "raised from". Absent when nothing has been changed. */
+export function previousAmount(plan: Planned): number | undefined {
+  const all = plan.amountChanges ?? [];
+  if (all.length < 2) return undefined;
+  const last = all[all.length - 1];
+  if (last.on === BASELINE_DAY) return undefined;
+  return all[all.length - 2].amount;
+}

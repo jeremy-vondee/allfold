@@ -19,7 +19,14 @@ import assert from 'node:assert/strict';
 import {
   addPlanned, confirmPlanned, deletePlanned, dismissPlanned, editPlanned, postponePlanned,
 } from '../src/logic/mutate.ts';
-import { amountAt, plannedNextDue, plannedOpen, stepPlannedDate } from '../src/logic/planned.ts';
+import {
+  amountAt,
+  amountChangesSince,
+  plannedNextDue,
+  plannedOpen,
+  previousAmount,
+  stepPlannedDate,
+} from '../src/logic/planned.ts';
 import { fromStored, toStored } from '../src/logic/store.ts';
 import { ymd } from '../src/logic/finance.ts';
 
@@ -212,7 +219,11 @@ test('kinds, dated changes and settled history round-trip through the store', ()
   const saved = back.planned.find((p) => p.id === 'p_save');
   assert.equal(saved.kind, 'transfer');
   assert.equal(saved.toAccountId, 'a_eur');
-  assert.deepEqual(saved.settled, [{ date: '2026-12-01', status: 'confirmed', amount: 300 }]);
+  // The arriving figure is kept in the *destination's* currency: a cross-currency
+  // transfer moves two amounts and the one that arrived is the fact.
+  assert.deepEqual(saved.settled, [
+    { date: '2026-12-01', status: 'confirmed', amount: 300, toAmount: 345.2 },
+  ]);
   const rent = back.planned.find((p) => p.id === 'p_rent');
   assert.deepEqual(rent.amountChanges, [
     { on: '0000-01-01', amount: -1450 },
@@ -253,4 +264,17 @@ test('a new plan takes its direction from the kind it was given', () => {
   assert.equal(added.kind, 'transfer');
   assert.equal(added.amount, 300);
   assert.equal(added.cat, '', 'a transfer carries no category');
+});
+
+test('the baseline entry is not a change, and the hero can name the figure it replaced', () => {
+  const d = fixture();
+  const rent = d.planned.find((p) => p.id === 'p_rent');
+  // A first change writes the old figure down, dated from the beginning, so a
+  // month older than the change still reads at the amount it was due at.
+  assert.deepEqual(amountChangesSince(rent), [{ on: '2026-11-15', amount: -1550 }]);
+  assert.equal(previousAmount(rent), -1450);
+  // A plan nobody has edited has neither.
+  const untouched = { ...rent, amountChanges: undefined };
+  assert.deepEqual(amountChangesSince(untouched), []);
+  assert.equal(previousAmount(untouched), undefined);
 });
