@@ -763,6 +763,7 @@ export function ListPicker({
   onChange,
   placeholder,
   searchPlaceholder = 'Search',
+  searchable = true,
   accessibilityLabel,
   invalid,
 }: {
@@ -771,6 +772,10 @@ export function ListPicker({
   onChange: (v: string) => void;
   placeholder: string;
   searchPlaceholder?: string;
+  /** A short fixed list (the Insight filters) needs no search box: five
+      currencies and six windows are one glance, and a field above them reads as
+      a step to take rather than a filter already answered. */
+  searchable?: boolean;
   accessibilityLabel?: string;
   /** Draws the trigger in the error colour. The reason belongs to the `Field`
       around it — a picker is as capable of being unanswered as a text box. */
@@ -838,13 +843,15 @@ export function ListPicker({
           style={[s.pickerPanel, { backgroundColor: p.surface2, borderColor: p.border }]}
           {...(Platform.OS === 'web' ? {} : nestedTouchStart)}
         >
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={searchPlaceholder}
-            placeholderTextColor={p.text3}
-            style={[s.input, { color: p.text, backgroundColor: p.surface, borderColor: p.border }]}
-          />
+          {searchable ? (
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={searchPlaceholder}
+              placeholderTextColor={p.text3}
+              style={[s.input, { color: p.text, backgroundColor: p.surface, borderColor: p.border }]}
+            />
+          ) : null}
           {shown.length === 0 ? (
             <Text style={[s.pickerEmpty, { color: p.text2 }]}>
               Nothing matches “{query.trim()}”.
@@ -874,7 +881,7 @@ export function ListPicker({
                         on && { backgroundColor: p.accentSoft },
                       ]}
                     >
-                      <Text style={s.pickerRowLead}>{o.lead ?? ''}</Text>
+                      {o.lead ? <Text style={s.pickerRowLead}>{o.lead}</Text> : null}
                       <View style={s.pickerRowMeta}>
                         <Text style={[s.pickerRowLabel, { color: p.text }]} numberOfLines={1}>
                           {o.label}

@@ -775,7 +775,16 @@ export function AreaChart({
               </LinearGradient>
             </Defs>
             {ticks.map((t) => (
-              <Line key={t} x1={0} y1={yOf(t)} x2={320} y2={yOf(t)} stroke={p.separator} strokeWidth={1} />
+              <Line
+                key={t}
+                x1={0}
+                y1={yOf(t)}
+                x2={320}
+                y2={yOf(t)}
+                stroke={p.separator}
+                strokeWidth={1}
+                strokeDasharray="3 3"
+              />
             ))}
             <Path
               d={`${smoothPath(vp)} L${vp[vp.length - 1][0]},${height} L${vp[0][0]},${height} Z`}
@@ -842,6 +851,7 @@ export function CompareChart({
                 y2={yOf(t)}
                 stroke={t === 0 ? p.border : p.separator}
                 strokeWidth={1}
+                strokeDasharray="3 3"
               />
             ))}
             {series.map((sr) => (
@@ -870,7 +880,7 @@ export function CompareChart({
 
 const axisStyles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 6 },
-  yTick: { position: 'absolute', right: 0 },
+  yTick: { position: 'absolute', left: 0 },
   label: { fontSize: 9.5, fontFamily: font.regular },
   xRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
 });

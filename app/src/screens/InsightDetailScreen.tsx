@@ -86,7 +86,7 @@ export function InsightDetailScreen({ id }: { id: string }) {
           </View>
           <View style={s.trendTop}>
             <View>
-              <Text style={[s.today, { color: p.text3 }]}>Today</Text>
+              <Text style={[s.today, { color: p.text3 }]}>Balance</Text>
               <Figure text={figure(last, money, HERO_ROOM)} style={[s.todayValue, { color: p.text }]} />
             </View>
             {series.length > 1 ? (

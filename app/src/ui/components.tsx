@@ -129,6 +129,7 @@ export function Row({
   avatar,
   title,
   subtitle,
+  subtitleNode,
   amount,
   amountSub,
   onPress,
@@ -140,6 +141,9 @@ export function Row({
   avatar?: React.ReactNode;
   title: string;
   subtitle?: string;
+  /** A sub-line that carries a figure has to be a node, so the figure can be a
+      `Figure` and hide with the rest — a string subtitle cannot hold one. */
+  subtitleNode?: React.ReactNode;
   amount?: React.ReactNode;
   amountSub?: React.ReactNode;
   onPress?: () => void;
@@ -162,7 +166,11 @@ export function Row({
           </Text>
           {titlePill}
         </View>
-        {subtitle ? (
+        {subtitleNode ? (
+          <Text style={[s.rowSub, { color: p.text2 }]} numberOfLines={1}>
+            {subtitleNode}
+          </Text>
+        ) : subtitle ? (
           <Text style={[s.rowSub, { color: p.text2 }]} numberOfLines={1}>
             {subtitle}
           </Text>

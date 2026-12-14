@@ -18,14 +18,15 @@
    currency, never one sum. The one exception is the hero under "All currencies",
    which is a converted estimate and says so. */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Card, Figure, Row } from '../ui/components';
-import { AreaChart, CHART_COLORS, CompareChart, Donut, type Part } from '../ui/charts';
+import { AreaChart, CompareChart } from '../ui/charts';
 import { ListPicker } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -34,7 +35,7 @@ import type { CurrencyCode, DateRange, PeriodRange } from '../types';
 import { conv, figure, fmt, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { prettyDay } from '../logic/budgetPause';
 import {
-  MONTHS, PERIODS, addDays, categoryById, categoryName, dueLabel, compareRange, currenciesPresent, currencyTotals, daysUntil,
+  MONTHS, PERIODS, addDays, categoryById, categoryName, dueLabel, currenciesPresent, currencyTotals, daysUntil,
   netWorth, netWorthSeries, parseYmd, pctChange, periodRange, plannedFor, plannedLater, plannedTotal,
   totalsByCurrency, txCurrency, txInRange, walletValue, ymd,
   type PeriodName,
@@ -262,7 +263,14 @@ function SummaryPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cur
             key={r.currency}
             avatar={<Glyph label={r.currency} />}
             title={r.currency}
-            subtitle={`in ${figure(r.income, r.currency, ROW_ROOM)} · out ${figure(r.expense, r.currency, ROW_ROOM)}`}
+            subtitleNode={
+              <>
+                {'in '}
+                <Figure text={figure(r.income, r.currency, 8)} style={{ color: p.text2 }} />
+                {' · out '}
+                <Figure text={figure(r.expense, r.currency, 8)} style={{ color: p.text2 }} />
+              </>
+            }
             amount={
               <Figure
                 text={`${r.net > 0 ? '+' : ''}${fmt(r.net, r.currency)}`}
@@ -343,7 +351,7 @@ function AssetsPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | nu
         <Text style={[s.cardSub, { color: p.text2 }]}>{`Every account, converted into ${money} — an estimate.`}</Text>
         <View style={s.trendTop}>
           <View>
-            <Text style={[s.today, { color: p.text3 }]}>Today</Text>
+            <Text style={[s.today, { color: p.text3 }]}>Net worth</Text>
             <Figure text={figure(last, money, HERO_ROOM)} style={[s.todayValue, { color: p.text }]} />
           </View>
           {series.length > 1 ? (
@@ -404,76 +412,130 @@ function AssetsPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | nu
 
 /* ---------------- Spending ---------------- */
 
+/* The chosen design is the **timeline**: the window read in the order it
+   happened, one rail row per month (or per week, when the window fits inside a
+   month), each with its total, its share and how many payments made it. The
+   unit follows the window because the question does: a month's pattern is its
+   weeks, three months' pattern is its months. */
+
+type SpendBucket = { key: string; lead: string; title: string; count: number; value: number };
+
+function spendBuckets(
+  data: ReturnType<typeof useApp>['data'],
+  range: PeriodRange,
+  cur: CurrencyCode | null,
+  money: CurrencyCode,
+): SpendBucket[] {
+  const curOf = new Map(data.accounts.map((a) => [a.id, a.currency]));
+  const from = parseYmd(range.start).getTime();
+  const days = Math.round((parseYmd(range.end).getTime() - from) / 86_400_000) + 1;
+  const byMonth = days > 31;
+  const buckets = new Map<string, SpendBucket>();
+  for (const tx of data.transactions) {
+    if (tx.amount >= 0) continue;
+    if (tx.date < range.start || tx.date > range.end) continue;
+    const own = curOf.get(tx.accountId);
+    if (!own || (cur && own !== cur)) continue;
+    const d = parseYmd(tx.date);
+    const index = Math.floor((d.getTime() - from) / 86_400_000 / 7);
+    const key = byMonth ? tx.date.slice(0, 7) : `w${index}`;
+    const b = buckets.get(key) ?? {
+      key,
+      lead: byMonth ? MONTHS[d.getMonth()] : `W${index + 1}`,
+      title: byMonth
+        ? `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+        : `${d.getDate()} ${MONTHS[d.getMonth()]}`,
+      count: 0,
+      value: 0,
+    };
+    if (!byMonth) {
+      const last = new Date(Math.min(parseYmd(range.end).getTime(), from + (index + 1) * 604_800_000 - 86_400_000));
+      const lastYmd = ymd(last);
+      b.title = `${d.getDate()} ${MONTHS[d.getMonth()]} – ${parseYmd(lastYmd).getDate()} ${MONTHS[parseYmd(lastYmd).getMonth()]}`;
+    }
+    b.count += 1;
+    b.value += conv(-tx.amount, own, money, data.rates.gbpPerUnit);
+    buckets.set(key, b);
+  }
+  return [...buckets.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
+}
+
 function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | null }) {
   const { data } = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
   const money = cur ?? data.displayCurrency;
-  const rows = useMemo(() => spendIn(data, range, cur, data.displayCurrency), [data, range, cur]);
-  const total = rows.reduce((n, r) => n + r.value, 0);
-  const prev = useMemo(
-    () => spendIn(data, compareRange(range, 'Previous period'), cur, data.displayCurrency),
-    [data, range, cur],
-  );
+  const buckets = useMemo(() => spendBuckets(data, range, cur, data.displayCurrency), [data, range, cur]);
+  const total = buckets.reduce((n, b) => n + b.value, 0);
+  const rows = useMemo(() => buckets.slice().sort((a, b) => b.value - a.value), [buckets]);
   const top = rows[0];
-  const topPrev = prev.find((r) => r.id === top?.id)?.value ?? 0;
   const topShare = total > 0 && top ? Math.round((top.value / total) * 100) : 0;
-  const parts: Part[] = rows.slice(0, 8).map((r, i) => ({
-    name: r.name,
-    value: r.value,
-    color: CHART_COLORS[i % CHART_COLORS.length],
-  }));
+  const categories = useMemo(() => spendIn(data, range, cur, data.displayCurrency), [data, range, cur]);
   const listId = `categories|${cur ?? ''}|${range.start}|${range.end}|all`;
+  const shown = rows.slice(0, 3);
+  const unit = buckets[0]?.lead.startsWith('W') ? 'week' : 'month';
   return (
     <>
       <Card>
-        <CardHead title="By category" question="What took the most?" meta={money} />
+        <CardHead
+          title="Where it went"
+          question={unit === 'week' ? 'Which week took the most?' : 'Which month took the most?'}
+          meta={money}
+        />
         {total > 0 ? (
-          <View style={s.donut}>
-            <Donut parts={parts} centerValue={figure(total, money, HERO_ROOM)} centerLabel="spent" size={150} />
-          </View>
+          <Figure text={figure(total, money, HERO_ROOM)} style={[s.spendTotal, { color: p.text }]} />
         ) : (
           <Text style={[s.empty, { color: p.text2 }]}>Nothing was spent in this window.</Text>
         )}
-        {rows.slice(0, 3).map((r, i) => (
+        {shown.map((b, i) => (
           <Pressable
-            key={r.id}
+            key={b.key}
             onPress={() => nav.push({ name: 'insightList', id: listId })}
             accessibilityRole="button"
-            accessibilityLabel={`${r.name}, ${fmt(r.value, money)}`}
-            style={[s.legendRow, i === 0 ? null : { borderTopColor: p.separator, borderTopWidth: 1 }]}
+            accessibilityLabel={`${b.title}, ${fmt(b.value, money)}, ${b.count} payments`}
+            style={[s.railRow, i === 0 ? { marginTop: 14 } : { borderTopColor: p.separator, borderTopWidth: 1 }]}
           >
-            <View style={[s.swatch, { backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }]} />
-            <Text style={[s.legendName, { color: p.text }]} numberOfLines={1}>
-              {r.name}
-            </Text>
-            <Figure text={fmt(r.value, money)} style={[s.legendValue, { color: p.text }]} />
-            <Text style={[s.legendPct, { color: p.text3 }]}>
-              {`${total > 0 ? Math.round((r.value / total) * 100) : 0}%`}
-            </Text>
+            <View style={[s.railLead, { backgroundColor: p.surface3 }]}>
+              <Text style={[s.railLeadText, { color: p.text2 }]}>{b.lead}</Text>
+            </View>
+            <View style={s.railGrow}>
+              <Text style={[s.railTitle, { color: p.text }]} numberOfLines={1}>
+                {b.title}
+              </Text>
+              <Text style={[s.railSub, { color: p.text2 }]} numberOfLines={1}>
+                {`${b.count} ${b.count === 1 ? 'payment' : 'payments'}`}
+              </Text>
+            </View>
+            <View style={s.railAmt}>
+              <Figure text={fmt(b.value, money)} style={[s.amt, { color: p.text }]} />
+              <Text style={[s.railPct, { color: p.text3 }]}>
+                {`${total > 0 ? Math.round((b.value / total) * 100) : 0}%`}
+              </Text>
+            </View>
             <Chevron />
           </Pressable>
         ))}
       </Card>
-      {top ? (
-        <Text style={[s.note, { color: p.text2 }]}>
-          {topPrev > 0
-            ? `${top.name} is ${fmt(Math.abs(top.value - topPrev), money)} ${top.value >= topPrev ? 'more' : 'less'} than the period before.`
-            : `${top.name} is the biggest single cost in this window.`}
-        </Text>
-      ) : null}
       {rows.length > 3 ? (
         <LinkCard
-          title={`All ${rows.length} categories`}
-          more={`${rows.length - 3} more`}
+          title={`All ${categories.length} categories`}
+          more={`${categories.length - 3} more`}
+          onPress={() => nav.push({ name: 'insightList', id: listId })}
+        />
+      ) : categories.length > 0 ? (
+        <LinkCard
+          title={`All ${categories.length} categories`}
+          more=""
           onPress={() => nav.push({ name: 'insightList', id: listId })}
         />
       ) : null}
       <Insight>
         {top ? (
           <>
-            <Text style={[s.insightBold, { color: p.text }]}>{`${top.name} alone is ${topShare}%`}</Text> of the
-            window.
+            <Text style={[s.insightBold, { color: p.text }]}>
+              {`${top.title} alone is ${topShare}%`}
+            </Text>
+            {` of everything that went out.`}
           </>
         ) : (
           'Nothing was spent in this window.'
@@ -485,9 +547,11 @@ function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | 
 
 /* ---------------- Cashflow ---------------- */
 
-/* The comparison is a colour of its own, not a faint copy of the line it is
-   compared with — the owner's rule for the period-before series. */
-const COMPARE_COLOR = '#7A5AF8';
+/* Each comparison line is a colour of its own, never a dashed or faint copy of
+   the one it is compared with: the mockup draws them pink and amber, and the
+   owner asked for solid strokes. */
+const COMPARE_COLOR = '#EE46BC';
+const LAST_YEAR_COLOR = '#F79009';
 
 type Measure = 'Cash flow' | 'Expenses' | 'Income';
 const MEASURES: Measure[] = ['Cash flow', 'Expenses', 'Income'];
@@ -570,7 +634,7 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
             series={[
               { label: 'Current period', color: p.accent, values: pick(now) },
               { label: 'Previous period', color: COMPARE_COLOR, values: fit(pick(before)) },
-              { label: 'Same period last year', color: p.text2, dash: true, values: fit(pick(lastYear)) },
+              { label: 'Same period last year', color: LAST_YEAR_COLOR, values: fit(pick(lastYear)) },
             ]}
             height={150}
           />
@@ -580,7 +644,7 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
             [
               ['Current period', p.accent, false],
               ['Previous period', COMPARE_COLOR, false],
-              ['Same period last year', p.text2, true],
+              ['Same period last year', LAST_YEAR_COLOR, false],
             ] as const
           ).map(([label, color, dash]) => (
             <View key={label} style={s.legend3Item}>
@@ -778,7 +842,7 @@ export function InsightsScreen() {
   const { data } = app;
   const { palette: p } = useTheme();
   const [page, setPage] = useState(0);
-  const [period, setPeriod] = useState<PeriodName>('This month');
+  const [period, setPeriod] = useState<PeriodName>('Last 3 months');
   const [picked, setPicked] = useState<CurrencyCode | ''>('');
 
   const range = useMemo(() => periodRange(period, data.today), [period, data.today]);
@@ -789,6 +853,28 @@ export function InsightsScreen() {
   const cur = picked && present.includes(picked) ? picked : null;
   const name = PAGES[page];
   const periodLabel = t(PERIOD_KEYS[period]);
+
+  const step = useCallback((dir: 1 | -1) => {
+    setPage((i) => Math.min(PAGES.length - 1, Math.max(0, i + dir)));
+  }, []);
+
+  /* A sideways swipe turns the page, which is the gesture the foot's links
+     imply. It is a native `Gesture.Pan` (the lesson the wheel and the sheet
+     learned: a browser-only mechanism does nothing on a phone), it claims only
+     a horizontal drag, and it fails on a vertical one — so the body still
+     scrolls on a short screen. */
+  const swipe = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([-18, 18])
+        .failOffsetY([-14, 14])
+        .onEnd((e) => {
+          if (Math.abs(e.translationX) < 56) return;
+          step(e.translationX < 0 ? 1 : -1);
+        }),
+    [step],
+  );
 
   return (
     <View style={s.root}>
@@ -822,6 +908,7 @@ export function InsightsScreen() {
               value={picked}
               onChange={(v) => setPicked(v as CurrencyCode | '')}
               placeholder="All currencies"
+              searchable={false}
               accessibilityLabel="Currency"
             />
           </View>
@@ -830,7 +917,8 @@ export function InsightsScreen() {
               options={PERIODS.map((pn) => ({ value: pn, label: t(PERIOD_KEYS[pn]) }))}
               value={period}
               onChange={(v) => setPeriod(v as PeriodName)}
-              placeholder={t('p.thisMonth')}
+              placeholder={t(PERIOD_KEYS['Last 3 months'])}
+              searchable={false}
               accessibilityLabel="Period"
             />
           </View>
@@ -839,19 +927,21 @@ export function InsightsScreen() {
 
       {/* The design targets one screen per page; a shorter phone still scrolls
           rather than clipping the last card, and the foot stays pinned below. */}
-      <ScrollView
-        style={s.body}
-        contentContainerStyle={s.bodyIn}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {name === 'Summary' ? <SummaryPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
-        {name === 'Assets' ? <AssetsPage range={range} cur={cur} /> : null}
-        {name === 'Spending' ? <SpendingPage range={range} cur={cur} /> : null}
-        {name === 'Cashflow' ? <CashflowPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
-        {name === 'Outlook' ? <OutlookPage range={range} cur={cur} /> : null}
-        {name === 'Balance' ? <BalancePage range={range} cur={cur} /> : null}
-      </ScrollView>
+      <GestureDetector gesture={swipe}>
+        <ScrollView
+          style={s.body}
+          contentContainerStyle={s.bodyIn}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {name === 'Summary' ? <SummaryPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
+          {name === 'Assets' ? <AssetsPage range={range} cur={cur} /> : null}
+          {name === 'Spending' ? <SpendingPage range={range} cur={cur} /> : null}
+          {name === 'Cashflow' ? <CashflowPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
+          {name === 'Outlook' ? <OutlookPage range={range} cur={cur} /> : null}
+          {name === 'Balance' ? <BalancePage range={range} cur={cur} /> : null}
+        </ScrollView>
+      </GestureDetector>
 
       <View style={[s.foot, { borderTopColor: p.separator }]}>
         <FootLink
@@ -963,6 +1053,15 @@ const s = StyleSheet.create({
 
   trendTop: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 10 },
   today: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.8, textTransform: 'uppercase' },
+  spendTotal: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.5, marginTop: 8, fontVariant: ['tabular-nums'] },
+  railRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
+  railLead: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  railLeadText: { fontSize: 10, fontFamily: font.bold },
+  railGrow: { flex: 1, minWidth: 0 },
+  railTitle: { fontSize: type.body, fontFamily: font.medium },
+  railSub: { fontSize: type.small, marginTop: 1 },
+  railAmt: { alignItems: 'flex-end' },
+  railPct: { fontSize: type.small, marginTop: 1 },
   todayValue: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.5, marginTop: 2, fontVariant: ['tabular-nums'] },
   vs: { fontSize: type.tiny, fontFamily: font.regular, textAlign: 'right' },
   vsValue: { fontSize: 20, fontFamily: font.bold, textAlign: 'right', marginTop: 2, fontVariant: ['tabular-nums'] },
