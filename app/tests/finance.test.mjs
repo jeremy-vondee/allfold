@@ -47,6 +47,7 @@ import {
   holdingValueInDisplay,
   holdingsByType,
   holdingsOf,
+  groupByDay,
   investPrerequisite,
   invoiceDirection,
   invoicesDue,
@@ -1636,4 +1637,34 @@ test('the net-worth line can be drawn for one currency or one wallet', () => {
   const ids = new Set(d.accounts.filter((a) => a.walletId === d.wallets[0].id).map((a) => a.id));
   const wallet = netWorthSeries(d, '2026-01-01', '2026-11-06', ids);
   assert.ok(wallet[wallet.length - 1].value > 0);
+});
+
+test('groupByDay keeps one group per day, newest first, with each day\'s net', () => {
+  const tx = [
+    { id: 'a', date: '2026-11-30', amount: -1000 },
+    { id: 'b', date: '2026-11-30', amount: 2500 },
+    { id: 'c', date: '2026-11-29', amount: -400 },
+    { id: 'd', date: '2026-11-27', amount: -900 },
+  ];
+  const groups = groupByDay(tx, (t) => t.amount);
+  assert.deepEqual(
+    groups.map((g) => g.day),
+    ['2026-11-30', '2026-11-29', '2026-11-27'],
+  );
+  assert.equal(groups[0].items.length, 2);
+  assert.equal(groups[0].net, 1500);
+  assert.equal(groups[1].net, -400);
+  assert.equal(groups[2].net, -900);
+  // The value is the caller's, not the raw amount: a converted figure under
+  // "All currencies" and the ledger's own when filtered.
+  const converted = groupByDay(tx, () => 7);
+  assert.equal(converted[0].net, 14);
+  assert.deepEqual(groupByDay([], (t) => t.amount), []);
+  // It sorts: an insertion-ordered list must not come back as one group per row
+  // in the order it happened to be stored.
+  const shuffled = [tx[3], tx[0], tx[2], tx[1]];
+  assert.deepEqual(
+    groupByDay(shuffled, (t) => t.amount).map((g) => g.day),
+    ['2026-11-30', '2026-11-29', '2026-11-27'],
+  );
 });

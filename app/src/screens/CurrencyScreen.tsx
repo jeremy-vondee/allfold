@@ -12,11 +12,13 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, CappedList, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
+import { RailGroup } from '../ui/SpendBars';
+import { prettyDay } from '../logic/budgetPause';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { currencyInfo, CURRENCY_CODES, currencyPickerOrder } from '../data/currencies';
-import { accountValues, categoryById, categoryName, currencyAccounts, currencyTotals, txInRange, periodRange } from '../logic/finance';
-import { figure, fmt, HERO_ROOM, ROW_ROOM } from '../logic/money';
+import { accountValues, categoryName, currencyAccounts, currencyTotals, groupByDay, txInRange, periodRange } from '../logic/finance';
+import { figure, fmt, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import type { CurrencyCode } from '../types';
 import { Text, TextInput } from '../ui/Text';
 
@@ -123,32 +125,28 @@ export function CurrencyScreen({ id }: { id: string }) {
           <Text style={[s.hint, { color: p.text2 }]}>Nothing in this currency this month.</Text>
         ) : (
           <CappedList
-            items={tx}
-            moreLabel="transaction"
-            render={(t, i) => {
-              const c = categoryById(data, t.cat);
-              return (
-                <Row
-                  key={t.id}
-                  last={i === tx.length - 1}
-                  onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
-                  avatar={<Avatar label={c.emoji} />}
-                  title={t.payee}
-                  subtitle={`${categoryName(data, t.cat)} · ${t.date}`}
-                  amount={
-                    <Figure text={figure(t.amount, cur, ROW_ROOM)}
-                      numberOfLines={1}
-                      style={{
-                        fontSize: type.body,
-                        fontFamily: font.bold,
-                        color: moneyInk(t.amount, p),
-                        fontVariant: ['tabular-nums'],
-                      }}
-                     />
-                  }
-                />
-              );
-            }}
+            items={groupByDay(tx, (t) => t.amount)}
+            initial={10}
+            step={10}
+            moreLabel="day"
+            render={(g) => (
+              <RailGroup
+                key={g.day}
+                day
+                square={false}
+                name={prettyDay(g.day).toUpperCase()}
+                color={p.text3}
+                total={signFmt(g.net, cur)}
+                payments={g.items.map((t) => ({
+                  id: t.id,
+                  title: t.payee,
+                  sub: `${categoryName(data, t.cat)} · ${data.accounts.find((a) => a.id === t.accountId)?.name ?? ''}`,
+                  amount: signFmt(t.amount, cur),
+                  ink: moneyInk(t.amount, p),
+                }))}
+                onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}
+              />
+            )}
           />
         )}
       </Card>

@@ -18,8 +18,8 @@
    currency, never one sum. The one exception is the hero under "All currencies",
    which is a converted estimate and says so. */
 
-import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { font, metric, moneyInk, type } from '../ui/theme';
@@ -28,6 +28,7 @@ import { useT } from '../ui/useT';
 import { Card, Figure, Row } from '../ui/components';
 import { AreaChart, CHART_COLORS, CompareChart } from '../ui/charts';
 import { RailGroup, SpendBarRow, type RailPayment } from '../ui/SpendBars';
+import { turnStyle, usePageTurn } from '../ui/motion';
 import { ListPicker } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -278,7 +279,7 @@ function SummaryPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cur
         <Text style={[s.heroLabel, { color: p.text3 }]}>{`Net ${periodLabel.toLowerCase()}`}</Text>
         <Figure text={figure(flow.net, money, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
         <Text style={[s.heroSub, { color: p.text2 }]}>
-          {`In ${fmt(flow.income, money)} · out ${fmt(flow.expense, money)}`}
+          {`In ${figure(flow.income, money, 10)} · out ${figure(flow.expense, money, 10)}`}
         </Text>
         <View style={[s.split, { backgroundColor: p.surface3 }]}>
           {total > 0 ? (
@@ -292,12 +293,12 @@ function SummaryPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cur
           <View style={s.splitKey}>
             <View style={[s.swatch, { backgroundColor: p.pos }]} />
             <Text style={[s.splitText, { color: p.text2 }]}>in </Text>
-            <Figure text={fmt(flow.income, money)} style={[s.splitValue, { color: p.text }]} />
+            <Figure text={figure(flow.income, money, 10)} style={[s.splitValue, { color: p.text }]} />
           </View>
           <View style={s.splitKey}>
             <View style={[s.swatch, { backgroundColor: p.neg }]} />
             <Text style={[s.splitText, { color: p.text2 }]}>out </Text>
-            <Figure text={fmt(flow.expense, money)} style={[s.splitValue, { color: p.text }]} />
+            <Figure text={figure(flow.expense, money, 10)} style={[s.splitValue, { color: p.text }]} />
           </View>
         </View>
       </Card>
@@ -319,7 +320,7 @@ function SummaryPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cur
             }
             amount={
               <Figure
-                text={`${r.net > 0 ? '+' : ''}${fmt(r.net, r.currency)}`}
+                text={`${r.net > 0 ? '+' : ''}${figure(r.net, r.currency, ROW_ROOM)}`}
                 style={[s.amt, { color: moneyInk(r.net, p) }]}
               />
             }
@@ -507,7 +508,7 @@ function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | 
         <CardHead
           title="Where it went"
           question="What took the most?"
-          meta={`${money} · ${fmt(total, money)}`}
+          meta={`${money} · ${figure(total, money, 10)}`}
         />
         {rows.length === 0 ? (
           <Text style={[s.empty, { color: p.text2 }]}>Nothing was spent in this window.</Text>
@@ -534,7 +535,7 @@ function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | 
               key={g.id}
               name={g.name}
               color={g.color}
-              total={fmt(g.value, money)}
+              total={figure(g.value, money, 10)}
               showName={false}
               payments={g.payments}
               onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}
@@ -709,7 +710,7 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
       <Insight>
         {worst ? (
           <Text style={[s.insightBold, { color: p.text }]}>
-            {`${worst.key} is the one ${unit} that went negative — ${fmt(worst.v, money)}.`}
+            {`${worst.key} is the one ${unit} that went negative — ${figure(worst.v, money, 10)}.`}
           </Text>
         ) : (
           `Every ${unit} in this window kept money.`
@@ -748,7 +749,7 @@ function OutlookPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | n
         </View>
         <View style={s.kv}>
           <Text style={[s.kvKey, { color: p.text2 }]}>Projected</Text>
-          <Figure text={fmt(base + upcoming, money)} style={[s.kvValue, { color: p.text }]} />
+          <Figure text={figure(base + upcoming, money, ROW_ROOM)} style={[s.kvValue, { color: p.text }]} />
         </View>
         {rows.map((pl, i) => (
           <Row
@@ -786,11 +787,11 @@ function OutlookPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | n
             <Text style={[s.insightBold, { color: p.text }]}>
               {`${overdue.length} ${overdue.length === 1 ? 'payment is' : 'payments are'} overdue`}
             </Text>
-            {`. ${fmt(Math.abs(plannedTotal(data, overdue, single)), money)} net still to settle.`}
+            {`. ${figure(Math.abs(plannedTotal(data, overdue, single)), money, 10)} net still to settle.`}
           </>
         ) : sevenDays.length > 0 ? (
           <>
-            Next 7 days: <Text style={[s.insightBold, { color: p.text }]}>{fmt(week, money)}</Text> out.
+            Next 7 days: <Text style={[s.insightBold, { color: p.text }]}>{figure(week, money, 10)}</Text> out.
           </>
         ) : (
           'Nothing is due in the next week.'
@@ -891,6 +892,16 @@ export function InsightsScreen() {
   const cur = picked && present.includes(picked) ? picked : null;
   const name = PAGES[page];
   const periodLabel = t(PERIOD_KEYS[period]);
+  /* A page turn: the name and the body both ride one value, so the title and
+     the content arrive together instead of the title snapping first. */
+  const turn = usePageTurn(page, PAGES.length);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  /* A turn starts at the top: a long page scrolled halfway through would hand
+     its offset to the next one, which reads as the new page opening in the
+     middle. */
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [page]);
 
   const step = useCallback((dir: 1 | -1) => {
     setPage((i) => Math.min(PAGES.length - 1, Math.max(0, i + dir)));
@@ -917,11 +928,13 @@ export function InsightsScreen() {
   return (
     <View style={s.root}>
       <View style={s.head}>
-        <View style={s.headRow}>
-          <Text style={[s.pname, { color: p.text }]}>{t(PAGE_KEYS[name])}</Text>
-          <Text style={[s.pcount, { color: p.text3 }]}>{`${page + 1} / ${PAGES.length}`}</Text>
-        </View>
-        <Text style={[s.psub, { color: p.text2 }]}>{PAGE_NOTES[name]}</Text>
+        <Animated.View style={turnStyle(turn)}>
+          <View style={s.headRow}>
+            <Text style={[s.pname, { color: p.text }]}>{t(PAGE_KEYS[name])}</Text>
+            <Text style={[s.pcount, { color: p.text3 }]}>{`${page + 1} / ${PAGES.length}`}</Text>
+          </View>
+          <Text style={[s.psub, { color: p.text2 }]}>{PAGE_NOTES[name]}</Text>
+        </Animated.View>
         <View style={s.pips}>
           {PAGES.map((pg, i) => (
             <Pressable
@@ -972,17 +985,20 @@ export function InsightsScreen() {
           horizontal flicks it was added for. */}
       <GestureDetector gesture={swipe} touchAction="pan-y">
         <ScrollView
+          ref={scrollRef}
           style={s.body}
           contentContainerStyle={s.bodyIn}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <Animated.View style={turnStyle(turn)}>
           {name === 'Summary' ? <SummaryPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
           {name === 'Assets' ? <AssetsPage range={range} cur={cur} /> : null}
           {name === 'Spending' ? <SpendingPage range={range} cur={cur} /> : null}
           {name === 'Cashflow' ? <CashflowPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
           {name === 'Outlook' ? <OutlookPage range={range} cur={cur} /> : null}
           {name === 'Balance' ? <BalancePage range={range} cur={cur} /> : null}
+          </Animated.View>
         </ScrollView>
       </GestureDetector>
 

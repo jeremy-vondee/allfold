@@ -16,7 +16,7 @@
    code then behaves identically on a device, which matters more here than the
    last few frames of smoothness on a 60fps list. */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { motion } from './theme';
@@ -89,6 +89,64 @@ export function ScreenFade({
       {children}
     </Animated.View>
   );
+}
+
+/** The value behind a page turn: 0 at the start of the move, 1 at rest.
+
+    A page turn is directional — the hint has to say which way the user went, so
+    a step forward enters from the right and a step back from the left, and a
+    wrap (last → first) counts as forward. `dir` is read during render, so the
+    first painted frame of the new page already leans the right way; the reset to
+    0 happens in a layout effect, before the browser paints, or the new page
+    would flash at rest and then jump back to slide in.
+
+    Returned as a hook rather than a wrapper because the page's name and its
+    body live in different parents — both need the same value or the title
+    arrives before the content. */
+export function usePageTurn(index: number, count: number): { value: Animated.Value; dir: 1 | -1 } {
+  const reduce = useReducedMotion();
+  const reduceRef = useRef(reduce);
+  reduceRef.current = reduce;
+
+  const value = useRef(new Animated.Value(1)).current;
+  const prev = useRef(index);
+  const dir = useRef<1 | -1>(1);
+
+  if (prev.current !== index) {
+    const forward = (index - prev.current + count) % count <= count / 2;
+    dir.current = forward ? 1 : -1;
+  }
+
+  useLayoutEffect(() => {
+    if (prev.current === index) return;
+    prev.current = index;
+    if (reduceRef.current) {
+      value.setValue(1);
+      return;
+    }
+    value.setValue(0);
+    const anim = Animated.timing(value, {
+      toValue: 1,
+      duration: motion.speed,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [index, value]);
+
+  return { value, dir: dir.current };
+}
+
+/** The style a page turn applies: a fade plus a short slide from the side the
+    page came from. */
+export function turnStyle(turn: { value: Animated.Value; dir: 1 | -1 }) {
+  return {
+    opacity: turn.value,
+    transform: [
+      { translateX: turn.value.interpolate({ inputRange: [0, 1], outputRange: [turn.dir * 26, 0] }) },
+    ],
+  };
 }
 
 /** A fraction (0–1) that eases to its new value when the value changes.

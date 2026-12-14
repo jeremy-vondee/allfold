@@ -355,3 +355,24 @@ and dark) instead of eyeballing single screenshots.
 
 **Temp artifacts** (untracked, safe to delete): `app/mockups/a-*.png`,
 `m-*.png`, `compare.html`.
+
+## Round 3 (6 Dec, evening)
+
+**Landed**
+- Figures now shorten everywhere they are displayed. `figure()` was already
+  wired to the setting (verified: £70,530.72 → £70.5k with it on), but ~10
+  display sites used `fmt()` instead — the Spending bars' amount column, the
+  Summary split line and its `In · out` sentence, the by-currency row amount,
+  the card meta totals, the rail totals and the Outlook sentences. `fmt` stays
+  for accessible names.
+- The rail is on **every** transaction list: All transactions, an account, a
+  currency ledger. `groupByDay` (logic, tested) + `RailGroup`'s new `day` /
+  `square={false}`. `groupByDay` sorts, which fixed the account page drawing
+  1 Nov 2026 then 10 May 2024.
+- Insight page turn: `usePageTurn` / `turnStyle` in `ui/motion.tsx`, applied to
+  the title block and the body; 26px slide + fade, 180ms, direction-aware, and
+  the body scrolls to top on a turn.
+
+**Gates**: `npm test` 1668 pass, `tsc --noEmit --noUnusedLocals
+--noUnusedParameters` clean, `build:web` exported. Console: no errors on the
+three rail pages and the Insight turn.

@@ -2762,6 +2762,32 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   broken build and the fixed one both measure 0 and the test proves nothing.
   Measured after: vertical touch drag scrolls 393px, horizontal touch swipe
   turns 3/6 → 4/6.
+- **Every transaction list is a rail, not a stack of rows.** All transactions,
+  an account's own screen and a currency ledger all draw the same thing: a day
+  header (`prettyDay(day).toUpperCase()` + that day's net) and a dot per payment
+  on one line. `groupByDay` (`logic/finance.ts`) does the grouping — and it
+  **sorts newest first itself**; trusting the caller's order grouped every row
+  into its own day and drew a rail running 1 Nov 2026, 10 May 2024, 8 May 2024.
+  The rail is `RailGroup` (`ui/SpendBars.tsx`) with `day` (small-caps header) and
+  `square={false}` (a day has no category, so no coloured marker). A row's
+  subtitle never repeats the date the header already names: category, plus the
+  account only where the list spans accounts.
+- **Every displayed figure goes through `figure(v, cur, room)`, never `fmt()`.**
+  `fmt()` is exact by definition, so a big number in a fixed-width column — the
+  Spending bars' amount, a hero's split line, a card's meta total — ran past its
+  column and never shortened whatever the setting said. `fmt` stays correct for
+  an accessible name (a screen reader should hear the exact figure) and for a
+  currency sample (`fmt(1234.5, c)` in the currency picker).
+- **A page turn is a short slide and a fade, and the title rides it.** `page`
+  changes from a swipe, a pip or the foot; `usePageTurn` + `turnStyle`
+  (`ui/motion.tsx`) give one `Animated` value to both the title block and the
+  body, so they arrive together instead of the title snapping first. Direction is
+  read during render (forward enters from the right, a wrap counts as forward)
+  and the reset to 0 happens in a **layout** effect — in a plain effect the new
+  page paints at rest for a frame and then jumps back to slide in. Measured: x
+  26 → 0 over ~12 frames, opacity 0 → 1, 180ms. The turn also scrolls the body to
+  the top, or a long page hands its offset to the next one. Dropped under reduced
+  motion like every other transition.
 - **The Cashflow chart is bucketed by the window's own span, and it is always
   drawn.** It was bucketed by calendar month for every window, so `This week`
   produced **one** bucket — and a line needs two, so the chart disappeared on

@@ -14,7 +14,7 @@ import { font, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { Text } from './Text';
 import { Figure } from './components';
-import { fmt } from '../logic/money';
+import { figure, fmt, ROW_ROOM } from '../logic/money';
 import type { CurrencyCode } from '../types';
 
 export function SpendBarRow({
@@ -46,7 +46,10 @@ export function SpendBarRow({
       <View style={[s.track, { backgroundColor: p.surface3 }]}>
         <View style={[s.fill, { width: `${share * 100}%`, backgroundColor: color }]} />
       </View>
-      <Figure text={fmt(value, money)} style={[s.amount, { color: p.text }]} />
+      {/* `figure`, not `fmt`: a bar's amount column is fixed width, so a
+          category at £12,345.67 has to shorten whether the setting is on or
+          not — a clipped figure is worse than a short one. */}
+      <Figure text={figure(value, money, ROW_ROOM)} style={[s.amount, { color: p.text }]} />
     </>
   );
   if (!onPress) return <View style={[s.row, last && s.rowLast]}>{body}</View>;
@@ -79,6 +82,8 @@ export function RailGroup({
   total,
   payments,
   showName = true,
+  day = false,
+  square = true,
   onPressPayment,
   onPressCategory,
 }: {
@@ -90,6 +95,12 @@ export function RailGroup({
       square alone marks where the group starts, and a second line repeating
       the name read as a duplicated row. */
   showName?: boolean;
+  /** A transaction list groups by day rather than by category, so the head is
+      a date in small caps and the total is that day's net. */
+  day?: boolean;
+  /** A day has no category, so it gets no coloured square — the line simply
+      starts at the header and runs through the dots. */
+  square?: boolean;
   onPressPayment?: (id: string) => void;
   onPressCategory?: () => void;
 }) {
@@ -115,14 +126,19 @@ export function RailGroup({
               ]}
             />
           ) : null}
-          <View style={[s.railSquare, { backgroundColor: color }]} />
+          {square ? <View style={[s.railSquare, { backgroundColor: color }]} /> : null}
         </View>
         {showName ? (
           <>
-            <Text style={[s.groupName, { color: p.text }]} numberOfLines={1}>
+            <Text
+              style={[day ? s.dayName : s.groupName, { color: day ? p.text3 : p.text }]}
+              numberOfLines={1}
+            >
               {name}
             </Text>
-            <Text style={[s.groupTotal, { color: p.text }]}>{total}</Text>
+            <Text style={[day ? s.dayTotal : s.groupTotal, { color: day ? p.text2 : p.text }]}>
+              {total}
+            </Text>
           </>
         ) : null}
       </Pressable>
@@ -178,6 +194,8 @@ const s = StyleSheet.create({
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   groupName: { flex: 1, minWidth: 0, fontSize: type.body, fontFamily: font.medium },
   groupTotal: { fontSize: type.body, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
+  dayName: { fontSize: 9.5, fontFamily: font.bold, letterSpacing: 1 },
+  dayTotal: { fontSize: type.tiny, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
   payRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   railCol: { width: 12, alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },
   railSquare: { width: 12, height: 12, borderRadius: 4 },

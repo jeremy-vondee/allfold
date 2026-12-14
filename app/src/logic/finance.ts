@@ -1833,3 +1833,34 @@ export function owedCurrencies(data: FinanceData, invoices: Invoice[]): Currency
     return a.localeCompare(b);
   });
 }
+
+/** Transactions in day groups, newest first, each with its own net.
+
+    Every transaction list draws the same rail — the day names the group, the
+    dots are the payments, the net is what the day came to — so the grouping is
+    one function rather than a copy in each screen. `items` must already be
+    newest first; `valueOf` decides the currency a row counts in, which is the
+    ledger's own when the list is filtered and the converted figure when it is
+    not.
+
+    It sorts, rather than trusting the caller. A list in insertion order grouped
+    every row into its own day and drew a rail that ran 1 Nov 2026, 10 May 2024,
+    8 May 2024 — the account's own screen did exactly that. */
+export type DayGroup<T> = { day: string; items: T[]; net: number };
+
+export function groupByDay<T extends { date: string }>(
+  items: readonly T[],
+  valueOf: (item: T) => number,
+): DayGroup<T>[] {
+  const out: DayGroup<T>[] = [];
+  for (const item of [...items].sort((a, b) => b.date.localeCompare(a.date))) {
+    const last = out[out.length - 1];
+    if (last && last.day === item.date) {
+      last.items.push(item);
+      last.net += valueOf(item);
+    } else {
+      out.push({ day: item.date, items: [item], net: valueOf(item) });
+    }
+  }
+  return out;
+}

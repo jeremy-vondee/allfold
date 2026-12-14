@@ -10,13 +10,15 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, CappedList, Card, Empty, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
+import { RailGroup } from '../ui/SpendBars';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, categoryName, countedHoldings, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, splitClosedHoldings, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
+import { categoryName, countedHoldings, groupByDay, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, splitClosedHoldings, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
+import { prettyDay } from '../logic/budgetPause';
 import { sentenceCase } from '../logic/text';
 import { typeLabel, holdingLabel } from '../logic/instrumentFields';
 import { TYPE_ICONS } from './Editors';
-import { conv, figure, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { conv, figure, ROW_ROOM, HERO_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
 
 export function AccountScreen({ id }: { id: string }) {
@@ -243,33 +245,28 @@ export function AccountScreen({ id }: { id: string }) {
           />
         ) : (
           <CappedList
-            items={tx}
-            moreLabel="transaction"
-            render={(t, i) => {
-              const c = categoryById(data, t.cat);
-              return (
-                <Row
-                  key={t.id}
-                  last={i === tx.length - 1}
-                  onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
-                  avatar={<Avatar label={c.emoji} />}
-                  title={t.payee}
-                  subtitle={`${categoryName(data, t.cat)} · ${t.date}`}
-                  amount={
-                    <Figure text={figure(t.amount, account.currency, ROW_ROOM)}
-                      numberOfLines={1}
-                      style={{
-                        fontSize: type.body,
-                        fontFamily: font.bold,
-                        color: moneyInk(t.amount, p),
-                        fontVariant: ['tabular-nums'],
-                      }}
-                     />
-                  }
-                  right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-                />
-              );
-            }}
+            items={groupByDay(tx, (t) => t.amount)}
+            initial={10}
+            step={10}
+            moreLabel="day"
+            render={(g) => (
+              <RailGroup
+                key={g.day}
+                day
+                square={false}
+                name={prettyDay(g.day).toUpperCase()}
+                color={p.text3}
+                total={signFmt(g.net, account.currency)}
+                payments={g.items.map((t) => ({
+                  id: t.id,
+                  title: t.payee,
+                  sub: categoryName(data, t.cat),
+                  amount: signFmt(t.amount, account.currency),
+                  ink: moneyInk(t.amount, p),
+                }))}
+                onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}
+              />
+            )}
           />
         )}
       </Card>

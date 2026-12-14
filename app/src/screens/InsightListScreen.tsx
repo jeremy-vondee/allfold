@@ -31,6 +31,7 @@ import {
   currencyTotals,
   daysUntil,
   dueLabel,
+  groupByDay,
   plannedFor,
   txCurrency,
   txInRange,
@@ -251,27 +252,20 @@ function TransactionsList({ cur, from, to, scope }: { cur: CurrencyCode | null; 
   const { data } = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
+  const money = cur ?? data.displayCurrency;
   const list = useMemo(() => {
     const range = { start: from, end: to, label: '' };
     return txInRange(data, range, cur, scope)
       .slice()
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [data, cur, from, to, scope]);
-  const days = useMemo(() => {
-    const out: { day: string; items: Transaction[]; net: number }[] = [];
-    for (const t of list) {
-      const last = out[out.length - 1];
-      const v = cur ? t.amount : conv(t.amount, txCurrency(data, t), data.displayCurrency, data.rates.gbpPerUnit);
-      if (last && last.day === t.date) {
-        last.items.push(t);
-        last.net += v;
-      } else {
-        out.push({ day: t.date, items: [t], net: v });
-      }
-    }
-    return out;
-  }, [list, cur, data]);
-  const money = cur ?? data.displayCurrency;
+  const days = useMemo(
+    () =>
+      groupByDay(list, (t) =>
+        cur ? t.amount : conv(t.amount, txCurrency(data, t), data.displayCurrency, data.rates.gbpPerUnit),
+      ),
+    [list, cur, data],
+  );
   return (
     <Card>
       <CardHead
@@ -279,47 +273,43 @@ function TransactionsList({ cur, from, to, scope }: { cur: CurrencyCode | null; 
         question="What happened, in order?"
         meta={`${money} · ${list.length} this window`}
       />
-      <CappedList
-        items={days}
-        initial={12}
-        step={12}
-        moreLabel="day"
-        render={(g, gi) => (
-          <View key={g.day}>
-            <View style={s.dayHead}>
-              <Text style={[s.dayName, { color: p.text3 }]}>{prettyDay(g.day).toUpperCase()}</Text>
-              <Text style={[s.dayNet, { color: p.text2 }]}>
-                {`${g.items.length} ${g.items.length === 1 ? 'payment' : 'payments'} · ${signFmt(g.net, money)}`}
-              </Text>
-            </View>
-            {g.items.map((t, i) => {
-              const a = data.accounts.find((x) => x.id === t.accountId);
-              const c = categoryById(data, t.cat);
-              return (
-                <Row
-                  key={t.id}
-                  avatar={
-                    <View style={[s.glyph, { backgroundColor: p.surface3 }]}>
-                      <Text style={[s.glyphText, { color: p.text2 }]}>{c.emoji}</Text>
-                    </View>
-                  }
-                  title={t.payee}
-                  subtitle={`${categoryName(data, t.cat)} · ${a?.name ?? ''}`}
-                  amount={
-                    <Figure
-                      text={signFmt(t.amount, txCurrency(data, t))}
-                      style={[s.amt, { color: moneyInk(t.amount, p) }]}
-                    />
-                  }
-                  last={i === g.items.length - 1 && gi === days.length - 1}
-                  onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
-                  accessibilityLabel={`${t.payee}, ${fmt(t.amount, txCurrency(data, t))}`}
-                />
-              );
-            })}
-          </View>
-        )}
-      />
+      {days.length === 0 ? (
+        <Text style={[s.sub, { color: p.text2 }]}>Nothing in this window.</Text>
+      ) : (
+        <CappedList
+          items={days}
+          initial={12}
+          step={12}
+          moreLabel="day"
+          render={(g) => (
+            <RailGroup
+              key={g.day}
+              day
+              square={false}
+              name={prettyDay(g.day).toUpperCase()}
+              color={p.text3}
+              total={signFmt(g.net, money)}
+              payments={g.items.map((t) => {
+                const a = data.accounts.find((x) => x.id === t.accountId);
+                const own = txCurrency(data, t);
+                /* Under "All currencies" the day's net is a converted figure,
+                   so a row in its own currency would not add up to it. */
+                const amount = cur
+                  ? signFmt(t.amount, own)
+                  : signFmt(conv(t.amount, own, data.displayCurrency, data.rates.gbpPerUnit), data.displayCurrency);
+                return {
+                  id: t.id,
+                  title: t.payee,
+                  sub: `${categoryName(data, t.cat)} · ${a?.name ?? ''}`,
+                  amount,
+                  ink: moneyInk(t.amount, p),
+                };
+              })}
+              onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}
+            />
+          )}
+        />
+      )}
     </Card>
   );
 }
