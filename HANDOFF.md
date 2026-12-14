@@ -180,3 +180,43 @@ Stop the preview watcher first if it is running (`pkill -f scripts/preview.mjs`)
 | `/home/openhands/build-page/` | hand-off page (12001) — **outside the repo, so a workspace restart wipes it**; rebuild it, do not assume it survived |
 | `design/shared-goal/` | wireframe of shared goals (proposal, not built) |
 | `docs/DEFERRED.md` | what is still open, with the reason |
+
+---
+
+## 9. This stretch — the Insight v2 mockup: Spending (6 Dec 2026)
+
+**Done and committed** (`86ed19c`, on `main`, tests 1700 pass / 0 fail, types and
+the unused pass clean):
+
+- **The Spending reading is a statement.** Card *By category* with *What took the
+  most?* under the title, the ring, then legend rows carrying **amount + share +
+  chevron**. A sentence under the card compares the top category with the same one
+  in the previous period; a note block with the accent rule states the share.
+- **Every row is a way in.** The legend and the *All N categories* card both push
+  the new `spendDetail` route (`screens/SpendDetailScreen.tsx`) — every category in
+  the window, each with its payments, a payment opening the transaction editor.
+  The route id is `currency|start|end`, so the page reports the window it was
+  opened from.
+- **Every Insight page carries its question under its name** (`PAGE_NOTES`, one
+  map, read from the pager's own index).
+- **The demo's four closed terms now carry their ledger rows**, built by
+  `closeRows` from the same `redeemSplit`/`withdrawSplit` the mutations use. This
+  closed two failing tests that `main` already had (`finance.test.mjs` — "every
+  ending a term can have", "a closed term reports what came back"): the splits
+  were computed in `demo.ts` but no rows were ever written for h20/h21/h22.
+  `Transaction.internal` marks the principal: balance yes, income/spend no.
+
+**Not built, on purpose** (see `AGENTS.md` › Insight): the mockup's "3 / 6" pip
+bar, its big page title and its foot of previous/next cards. The chip strip is the
+navigation and the note under it names the page. The mockup's ring also draws
+three slices against a centre that is the whole month, so it does not add up; the
+app keeps its slices plus an *Other* slice.
+
+**Next, in order**
+
+1. The same treatment for the other five readings — each one's card, its question
+   and its way in. The mockup is `app/mockups/insight-v2.html`, served at
+   `…/mockups/insight-v2.html#<Page>`.
+2. Decide whether the foot of previous/next cards is wanted; if it is, it belongs
+   in one component rendered by every page, not in each page body.
+3. `git push` — the commit is local; nothing has been pushed this stretch.
