@@ -1,0 +1,324 @@
+<!doctype html><meta charset="utf-8">
+<title>Allfold — 10 badges page designs</title>
+<style>
+  :root{--bg:#0b0e14;--surface:#141922;--s2:#1a212c;--s3:#222b38;--text:#e9eef7;--t2:#a7b1c2;--t3:#7b8698;--accent:#5b8cff;--soft:#1b2942;--pos:#3ddc97;--border:#232c3a}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#06080c;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;padding:28px;display:flex;flex-wrap:wrap;gap:26px;justify-content:center}
+  .frame{width:390px;height:844px;background:var(--bg);border-radius:26px;overflow:hidden;position:relative;border:1px solid #1d2431;color:var(--text);display:flex;flex-direction:column}
+  .cap{position:absolute;right:12px;top:10px;font-size:9px;letter-spacing:.1em;color:#55617a;text-transform:uppercase}
+  .bar{display:flex;align-items:center;gap:10px;padding:16px 18px 10px}
+  .back{width:36px;height:36px;border-radius:18px;background:var(--surface);display:grid;place-items:center;color:var(--t2);font-size:15px}
+  .ttl{font-size:20px;font-weight:700;letter-spacing:-.2px}
+  .eye{margin-left:auto;width:36px;height:36px;border-radius:18px;background:var(--surface);display:grid;place-items:center;color:var(--t2);font-size:13px}
+  .body{padding:0 18px 12px;flex:1;overflow:hidden;display:flex;flex-direction:column;gap:11px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:14px}
+  .label{font-size:9px;letter-spacing:.11em;font-weight:700;color:var(--t3);text-transform:uppercase}
+  .h2{font-size:14px;font-weight:700}
+  .sub{font-size:11px;color:var(--t2);line-height:1.35}
+  .tiny{font-size:10px;color:var(--t3)}
+  .track{height:5px;border-radius:3px;background:var(--s3);overflow:hidden}
+  .track>i{display:block;height:100%;background:var(--accent);border-radius:3px}
+  .green>i{background:var(--pos)}
+  .row{display:flex;align-items:center;gap:10px}
+  .between{display:flex;justify-content:space-between;align-items:baseline}
+  .on{color:var(--pos)}
+  .tabs{display:flex;justify-content:space-around;align-items:center;height:62px;background:var(--surface);border-top:1px solid var(--border);font-size:8px;color:var(--t3);flex-shrink:0}
+  .tabs b{display:block;font-size:14px;color:var(--t2);margin-bottom:3px}
+  .fab{position:absolute;right:16px;bottom:74px;width:52px;height:52px;border-radius:26px;background:#2f6bff;display:grid;place-items:center;color:#fff;font-size:26px}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
+  .ring{width:42px;height:42px;border-radius:21px;background:var(--s2);display:grid;place-items:center;font-weight:700;font-size:17px;color:var(--t3)}
+  .ring.e{background:var(--soft);color:var(--accent)}
+  .stat3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
+  .brow{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)}
+  .brow:last-child{border-bottom:0}
+  .num{width:34px;text-align:center;font-size:19px;font-weight:700;color:var(--t3);flex-shrink:0}
+  .tile{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 8px;text-align:center}
+  .tile .gl{font-size:21px;color:var(--t3)}
+  .tile .nm{font-size:10px;font-weight:700;margin-top:7px;line-height:1.2}
+  .tile .pc{font-size:9px;color:var(--t3);margin-top:3px}
+  .hero{background:linear-gradient(165deg,#14472f,#0f2e21 70%);border:1px solid #1d4b36;border-radius:20px;padding:16px}
+  .big{font-size:62px;font-weight:700;line-height:1}
+  .cal{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:12px}
+  .cal i{height:7px;border-radius:2px;background:#1f3a2c}
+  .cal i.on{background:var(--pos)}
+  .rail{display:flex;gap:10px;overflow:hidden}
+  .rail .tile{width:104px;flex-shrink:0}
+  .month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+  .month i{aspect-ratio:1;border-radius:4px;background:var(--s2)}
+  .month i.l1{background:#1d3557}.month i.l2{background:#2b5fa8}.month i.l3{background:var(--accent)}
+  .donut{border-radius:50%;background:conic-gradient(var(--accent) 0 74%,var(--s3) 74% 100%);display:grid;place-items:center}
+  .donut>span{border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:20px;font-weight:700}
+  .slide{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:22px 18px;text-align:center;flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px}
+  .dots{display:flex;gap:5px;justify-content:center}
+  .dots i{width:5px;height:5px;border-radius:3px;background:var(--s3)}
+  .dots i.on{background:var(--accent);width:14px}
+  .shelf{display:flex;gap:8px;background:var(--s2);border-radius:14px;padding:10px;overflow:hidden}
+  .medal{width:46px;height:46px;border-radius:23px;background:var(--soft);display:grid;place-items:center;color:var(--accent);font-weight:700;flex-shrink:0}
+  .idx{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);font-size:12px}
+  .idx .n{width:24px;font-size:11px;color:var(--t3);text-align:right}
+  .idx .t{flex:1}
+  .idx .v{font-size:10px;color:var(--t3)}
+  .quad{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .ghost{position:relative;overflow:hidden}
+  .ghost b{position:absolute;right:-4px;bottom:-16px;font-size:74px;color:var(--s2);font-weight:700}
+</style>
+
+<!-- 01 ring grid — what ships now -->
+<div class="frame">
+  <div class="cap">01 ring grid</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Badges &amp; streaks</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="card" style="background:var(--soft);border-color:#22375c">
+      <div class="label" style="color:var(--accent)">Current streak</div>
+      <div class="row" style="align-items:baseline;gap:8px"><div style="font-size:50px;font-weight:700;line-height:1.05">0</div><div class="h2">day tracking streak</div></div>
+      <div class="sub" style="margin-top:2px">Longest run: 15 days</div>
+      <div class="cal"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="between" style="margin-top:6px"><span class="tiny">10 days</span><span class="tiny">Today</span></div>
+      <div style="margin-top:12px;background:#2f6bff;border-radius:12px;text-align:center;padding:11px;font-size:13px;font-weight:700">Log today to make it 1</div>
+    </div>
+    <div class="stat3">
+      <div class="card" style="padding:11px"><div style="font-size:23px;font-weight:700">0<span class="tiny"> days</span></div><div class="h2" style="margin-top:5px;font-size:12px">Streak</div><div class="tiny" style="margin-top:2px">Days in a row</div></div>
+      <div class="card" style="padding:11px"><div style="font-size:23px;font-weight:700">14<span class="tiny"> days</span></div><div class="h2" style="margin-top:5px;font-size:12px">No-spend</div><div class="tiny" style="margin-top:2px">Nothing spent</div></div>
+      <div class="card" style="padding:11px"><div style="font-size:23px;font-weight:700">0<span class="tiny"> mo</span></div><div class="h2" style="margin-top:5px;font-size:12px">Saving</div><div class="tiny" style="margin-top:2px">Add to a goal</div></div>
+    </div>
+    <div class="card"><div class="between"><div class="h2">Next up · Category Captain</div><div class="tiny">4/5</div></div><div class="sub" style="margin:2px 0 9px">Five categories with a cap</div><div class="track"><i style="width:80%"></i></div></div>
+    <div class="between"><div class="h2">Tracking</div><div class="tiny">2/5</div></div>
+    <div class="g2">
+      <div class="card" style="border-color:var(--pos)"><div class="ring e">1</div><div class="h2" style="margin-top:8px">First Step</div><div class="sub" style="min-height:28px">Log your first entry</div><div class="track green" style="margin-top:8px"><i style="width:100%"></i></div><div class="tiny on" style="margin-top:5px">1/1</div></div>
+      <div class="card"><div class="ring">7</div><div class="h2" style="margin-top:8px">7-Day Tracker</div><div class="sub" style="min-height:28px">Log seven days straight</div><div class="track" style="margin-top:8px"><i style="width:0"></i></div><div class="tiny" style="margin-top:5px">0/7</div></div>
+    </div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
+
+<!-- 02 full-width rows -->
+<div class="frame">
+  <div class="cap">02 full-width rows</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Badges</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="card" style="display:flex;gap:14px;align-items:center">
+      <div class="donut" style="width:76px;height:76px;background:conic-gradient(var(--accent) 0 9%,var(--s3) 9% 100%)"><span style="width:58px;height:58px;font-size:18px">0</span></div>
+      <div><div class="label">Streak</div><div class="h2" style="margin-top:3px">Log today to start</div><div class="sub" style="margin-top:2px">2 of 22 earned · best 15 days</div></div>
+    </div>
+    <div class="between"><div class="h2">Tracking</div><div class="tiny">2/5</div></div>
+    <div class="card" style="padding:2px 14px">
+      <div class="brow"><div class="num on">1</div><div style="flex:1"><div class="h2">First Step</div><div class="sub">Log your first entry</div></div><div class="tiny on">done</div></div>
+      <div class="brow"><div class="num">7</div><div style="flex:1"><div class="h2">7-Day Tracker</div><div class="sub">Log seven days straight</div><div class="track" style="margin-top:6px"><i style="width:0"></i></div></div><div class="tiny">0/7</div></div>
+      <div class="brow"><div class="num">30</div><div style="flex:1"><div class="h2">Month of Rigour</div><div class="sub">Thirty days without a gap</div><div class="track" style="margin-top:6px"><i style="width:0"></i></div></div><div class="tiny">0/30</div></div>
+      <div class="brow"><div class="num">∞</div><div style="flex:1"><div class="h2">Hundred Days</div><div class="sub">A hundred-day logging run</div></div><div class="tiny">0/100</div></div>
+    </div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
+
+<!-- 03 3-up glyph tiles -->
+<div class="frame">
+  <div class="cap">03 3-up tiles</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Badges</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="card" style="background:var(--s2);border-color:var(--s3)">
+      <div class="between"><div class="label">Earned</div><div class="tiny">2 / 22</div></div>
+      <div class="row" style="margin-top:10px;gap:6px">
+        <div style="flex:1;height:5px;border-radius:3px;background:var(--pos)"></div>
+        <div style="flex:1;height:5px;border-radius:3px;background:var(--pos)"></div>
+        <div style="flex:5;height:5px;border-radius:3px;background:var(--s3)"></div>
+      </div>
+      <div class="sub" style="margin-top:8px">Best streak 15 days · next: Category Captain 4/5</div>
+    </div>
+    <div class="between"><div class="h2">Tracking</div><div class="tiny">2/5</div></div>
+    <div class="g3">
+      <div class="tile" style="border-color:var(--pos)"><div class="gl on">1</div><div class="nm">First Step</div><div class="pc on">1/1</div></div>
+      <div class="tile"><div class="gl">7</div><div class="nm">7-Day</div><div class="pc">0/7</div></div>
+      <div class="tile"><div class="gl">30</div><div class="nm">Rigour</div><div class="pc">0/30</div></div>
+      <div class="tile"><div class="gl">∞</div><div class="nm">Hundred</div><div class="pc">0/100</div></div>
+      <div class="tile" style="border-color:var(--pos)"><div class="gl on">C</div><div class="nm">Century</div><div class="pc on">100/100</div></div>
+      <div class="tile" style="border-style:dashed"><div class="gl">★</div><div class="nm">Fund</div><div class="pc">0/500</div></div>
+    </div>
+    <div class="between"><div class="h2">Saving</div><div class="tiny">3/6</div></div>
+    <div class="g3">
+      <div class="tile"><div class="gl">N</div><div class="nm">Nest</div><div class="pc">0/5k</div></div>
+      <div class="tile"><div class="gl">G</div><div class="nm">Crusher</div><div class="pc">1/1</div></div>
+      <div class="tile"><div class="gl">W</div><div class="nm">Crown</div><div class="pc">0/2</div></div>
+    </div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
+
+<!-- 04 streak hero + rail -->
+<div class="frame">
+  <div class="cap">04 hero + rail</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Streaks</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="hero">
+      <div class="label" style="color:#6ee7a8">Tracking streak</div>
+      <div style="display:flex;align-items:baseline;gap:8px"><div class="big">0</div><div class="h2" style="color:#c7f5dd">days</div></div>
+      <div class="cal"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div>
+      <div class="between" style="margin-top:7px"><span class="tiny" style="color:#7fae95">Best 15</span><span class="tiny" style="color:#7fae95">Today</span></div>
+    </div>
+    <div style="background:#2f6bff;border-radius:12px;text-align:center;padding:11px;font-size:13px;font-weight:700">Log today to make it 1</div>
+    <div class="between" style="margin-top:2px"><div class="h2">Closest</div><div class="tiny">4 near the line</div></div>
+    <div class="rail">
+      <div class="tile"><div class="gl">K</div><div class="nm">Captain</div><div class="pc">4/5</div></div>
+      <div class="tile"><div class="gl">7</div><div class="nm">Tracker</div><div class="pc">0/7</div></div>
+      <div class="tile"><div class="gl">H</div><div class="nm">Habit</div><div class="pc">1/3</div></div>
+      <div class="tile"><div class="gl">C</div><div class="nm">Chip</div><div class="pc">0/1</div></div>
+    </div>
+    <div class="card"><div class="between"><div class="h2">Saving</div><div class="tiny">3/6</div></div><div class="sub" style="margin:2px 0 8px">Earned by money that stayed put.</div><div class="track"><i style="width:50%"></i></div></div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
+
+<!-- 05 calendar heatmap -->
+<div class="frame">
+  <div class="cap">05 heatmap</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Your year</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="card">
+      <div class="between"><div class="label">November 2026</div><div class="tiny on">18 days logged</div></div>
+      <div class="month">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i class="l2"></i>
+        <i class="l2"></i><i class="l3"></i><i class="l1"></i><i class="l3"></i><i class="l1"></i><i class="l2"></i><i></i>
+        <i class="l3"></i><i class="l3"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l1"></i><i class="l2"></i>
+        <i class="l3"></i><i class="l2"></i><i class="l1"></i><i class="l3"></i><i class="l3"></i><i></i><i></i>
+        <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i></i><i></i><i></i>
+      </div>
+      <div class="between" style="margin-top:8px"><span class="tiny">Less</span><span class="tiny">More</span></div>
+    </div>
+    <div class="stat3">
+      <div class="card" style="padding:11px"><div style="font-size:20px;font-weight:700">0</div><div class="tiny">current</div></div>
+      <div class="card" style="padding:11px"><div style="font-size:20px;font-weight:700">15</div><div class="tiny">best</div></div>
+      <div class="card" style="padding:11px"><div style="font-size:20px;font-weight:700">18</div><div class="tiny">this month</div></div>
+    </div>
+    <div class="card"><div class="between"><div class="h2">Tracking</div><div class="tiny">2/5</div></div>
+      <div class="brow" style="padding:9px 0"><div class="num on">1</div><div style="flex:1"><div class="h2">First Step</div></div><div class="tiny on">done</div></div>
+      <div class="brow" style="padding:9px 0"><div class="num">7</div><div style="flex:1"><div class="h2">7-Day Tracker</div></div><div class="tiny">0/7</div></div>
+    </div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
+
+<!-- 06 next-up hero ring -->
+<div class="frame">
+  <div class="cap">06 next-up ring</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Badges</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="card" style="text-align:center;padding:18px">
+      <div class="label">Next up</div>
+      <div style="display:flex;justify-content:center;margin:10px 0">
+        <div class="donut" style="width:96px;height:96px"><span style="width:74px;height:74px">4/5</span></div>
+      </div>
+      <div class="h2" style="font-size:16px">Category Captain</div>
+      <div class="sub" style="margin-top:3px">Five categories with a cap — one to go</div>
+    </div>
+    <div class="between" style="margin-top:2px"><div class="h2">All badges</div><div class="tiny">2 of 22</div></div>
+    <div class="card" style="padding:2px 14px">
+      <div class="brow" style="padding:10px 0"><div style="width:26px;text-align:center" class="on">✓</div><div style="flex:1"><div class="h2">First Step</div></div><div class="tiny on">100%</div></div>
+      <div class="brow" style="padding:10px 0"><div style="width:26px;text-align:center">7</div><div style="flex:1"><div class="h2">7-Day Tracker</div></div><div class="tiny">0%</div></div>
+      <div class="brow" style="padding:10px 0"><div style="width:26px;text-align:center">30</div><div style="flex:1"><div class="h2">Month of Rigour</div></div><div class="tiny">0%</div></div>
+      <div class="brow" style="padding:10px 0"><div style="width:26px;text-align:center">∞</div><div style="flex:1"><div class="h2">Hundred Days</div></div><div class="tiny">0%</div></div>
+    </div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
+
+<!-- 07 one badge per card -->
+<div class="frame">
+  <div class="cap">07 one per card</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Badges</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="between"><div class="tiny">2 of 22 earned</div><div class="tiny">Swipe →</div></div>
+    <div class="slide">
+      <div style="width:64px;height:64px;border-radius:32px;background:var(--soft);color:var(--accent);display:grid;place-items:center;font-size:26px;font-weight:700;margin:0 auto">1</div>
+      <div class="h2" style="font-size:18px">First Step</div>
+      <div class="sub">Log your first entry</div>
+      <div class="track green" style="margin-top:6px"><i style="width:100%"></i></div>
+      <div class="tiny on">Earned · 4 Dec 2026</div>
+    </div>
+    <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+    <div class="card"><div class="between"><div class="h2">Up next</div><div class="tiny">4/5</div></div><div class="sub" style="margin-top:3px">Category Captain — five categories with a cap</div></div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
+
+<!-- 08 trophy shelf -->
+<div class="frame">
+  <div class="cap">08 trophy shelf</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Trophy shelf</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="label">Earned · 2 of 22</div>
+    <div class="shelf">
+      <div class="medal">1</div><div class="medal">C</div>
+      <div style="width:46px;height:46px;border-radius:23px;border:1px dashed var(--s3);display:grid;place-items:center;color:var(--s3)">+</div>
+      <div style="width:46px;height:46px;border-radius:23px;border:1px dashed var(--s3);display:grid;place-items:center;color:var(--s3)">+</div>
+      <div style="width:46px;height:46px;border-radius:23px;border:1px dashed var(--s3);display:grid;place-items:center;color:var(--s3)">+</div>
+    </div>
+    <div class="card"><div class="between"><div class="h2">Tracking</div><div class="tiny">2/5</div></div><div class="sub" style="margin-top:3px">Earned by showing up and logging it.</div></div>
+    <div class="g2">
+      <div class="card" style="opacity:.5"><div class="ring">7</div><div class="h2" style="margin-top:8px">7-Day Tracker</div><div class="tiny" style="margin-top:3px">0/7</div></div>
+      <div class="card" style="opacity:.5"><div class="ring">30</div><div class="h2" style="margin-top:8px">Month of Rigour</div><div class="tiny" style="margin-top:3px">0/30</div></div>
+      <div class="card" style="opacity:.5"><div class="ring">∞</div><div class="h2" style="margin-top:8px">Hundred Days</div><div class="tiny" style="margin-top:3px">0/100</div></div>
+      <div class="card" style="opacity:.5"><div class="ring">★</div><div class="h2" style="margin-top:8px">Fund Starter</div><div class="tiny" style="margin-top:3px">0/500</div></div>
+    </div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
+
+<!-- 09 dense index -->
+<div class="frame">
+  <div class="cap">09 dense index</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Badges</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px">
+      <div><div class="h2">2 of 22 earned</div><div class="tiny" style="margin-top:2px">Best streak 15 · 14 no-spend days</div></div>
+      <div style="font-size:11px;color:var(--accent);font-weight:700">Log today ›</div>
+    </div>
+    <div class="label" style="margin-top:2px">Tracking · 2/5</div>
+    <div class="card" style="padding:0 14px">
+      <div class="idx"><div class="n on">✓</div><div class="t">First Step</div><div class="v on">1/1</div></div>
+      <div class="idx"><div class="n">7</div><div class="t">7-Day Tracker</div><div class="v">0/7</div></div>
+      <div class="idx"><div class="n">30</div><div class="t">Month of Rigour</div><div class="v">0/30</div></div>
+      <div class="idx"><div class="n">∞</div><div class="t">Hundred Days</div><div class="v">0/100</div></div>
+      <div class="idx"><div class="n on">✓</div><div class="t">Century Club</div><div class="v on">100/100</div></div>
+    </div>
+    <div class="label">Saving · 3/6</div>
+    <div class="card" style="padding:0 14px">
+      <div class="idx"><div class="n on">✓</div><div class="t">Fund Starter</div><div class="v on">£642</div></div>
+      <div class="idx"><div class="n">N</div><div class="t">Nest Builder</div><div class="v">£642/5k</div></div>
+      <div class="idx"><div class="n on">✓</div><div class="t">Goal Crusher</div><div class="v on">1/1</div></div>
+    </div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
+
+<!-- 10 dashboard -->
+<div class="frame">
+  <div class="cap">10 dashboard</div>
+  <div class="bar"><div class="back">‹</div><div class="ttl">Your record</div><div class="eye">◉</div></div>
+  <div class="body">
+    <div class="quad">
+      <div class="card"><div class="tiny">Streak</div><div style="font-size:27px;font-weight:700;margin-top:2px">0<span class="tiny"> days</span></div></div>
+      <div class="card"><div class="tiny">Best</div><div style="font-size:27px;font-weight:700;margin-top:2px">15<span class="tiny"> days</span></div></div>
+      <div class="card"><div class="tiny">Earned</div><div style="font-size:27px;font-weight:700;margin-top:2px">2<span class="tiny">/22</span></div></div>
+      <div class="card"><div class="tiny">No-spend</div><div style="font-size:27px;font-weight:700;margin-top:2px">14<span class="tiny"> days</span></div></div>
+    </div>
+    <div class="between" style="margin-top:4px"><div class="h2">Closest three</div><div class="tiny">Saving 3/6</div></div>
+    <div class="g2">
+      <div class="card ghost" style="padding:12px"><div class="ring">K</div><div class="h2" style="margin-top:8px">Captain</div><div class="track" style="margin-top:8px"><i style="width:80%"></i></div><div class="tiny" style="margin-top:5px">4/5</div><b>5</b></div>
+      <div class="card ghost" style="padding:12px"><div class="ring">H</div><div class="h2" style="margin-top:8px">Saving Habit</div><div class="track" style="margin-top:8px"><i style="width:33%"></i></div><div class="tiny" style="margin-top:5px">1/3</div><b>3</b></div>
+      <div class="card ghost" style="padding:12px"><div class="ring">7</div><div class="h2" style="margin-top:8px">7-Day</div><div class="track" style="margin-top:8px"><i style="width:0"></i></div><div class="tiny" style="margin-top:5px">0/7</div><b>7</b></div>
+      <div class="card ghost" style="padding:12px"><div class="ring">30</div><div class="h2" style="margin-top:8px">Rigour</div><div class="track" style="margin-top:8px"><i style="width:0"></i></div><div class="tiny" style="margin-top:5px">0/30</div><b>30</b></div>
+    </div>
+  </div>
+  <div class="tabs"><span><b>▭</b>Wallets</span><span><b>↗</b>Invest</span><span><b>◎</b>Budgets</span><span><b>☀</b>Insight</span><span style="color:#5b8cff"><b>⊞</b>More</span></div>
+  <div class="fab">+</div>
+</div>
