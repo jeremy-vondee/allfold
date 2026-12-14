@@ -44,6 +44,7 @@ import { PieEditor } from '../screens/PieEditor';
 import { CurrencyScreen } from '../screens/CurrencyScreen';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { SpendDetailScreen } from '../screens/SpendDetailScreen';
+import { InsightListScreen } from '../screens/InsightListScreen';
 import { ImportScreen } from '../screens/ImportScreen';
 import { BackupScreen } from '../screens/BackupScreen';
 import { AddSheet, modeFromRouteId } from '../screens/AddSheet';
@@ -98,6 +99,14 @@ function editorTarget(id: string): { existing?: string; parent?: string; currenc
   return { existing: id };
 }
 
+/** The four lists one route serves, each titled by what it holds. */
+const LIST_TITLES: Record<string, Key> = {
+  wallets: 'title.insightWallets',
+  transactions: 'title.insightTransactions',
+  due: 'title.insightDue',
+  currencies: 'title.insightCurrencies',
+};
+
 /** Titles for the pushed screens, keyed by route name. */
 const PUSHED_TITLES: Record<string, Key> = {
   wallet: 'title.wallet',
@@ -111,6 +120,7 @@ const PUSHED_TITLES: Record<string, Key> = {
   join: 'title.join',
   categories: 'title.categories',
   spendDetail: 'title.spendDetail',
+  insightList: 'title.insightList',
   import: 'title.import',
   backup: 'title.backup',
   goals: 'more.goals',
@@ -297,7 +307,9 @@ export function Root() {
       ? 'title.addCurrency'
       : baseRoute!.name === 'currency' && baseRoute!.id === '__primary__'
         ? 'title.primaryCurrency'
-        : PUSHED_TITLES[baseRoute!.name]
+        : baseRoute!.name === 'insightList'
+          ? LIST_TITLES[baseRoute!.id.split('|')[0]] ?? 'title.insightList'
+          : PUSHED_TITLES[baseRoute!.name]
     : TAB_TITLES[tab];
 
   // First run replaces the app rather than sitting on top of it: there is no
@@ -489,6 +501,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <CategoriesScreen />;
     case 'spendDetail':
       return <SpendDetailScreen id={route.id} />;
+    case 'insightList':
+      return <InsightListScreen id={route.id} />;
     case 'import':
       return <ImportScreen />;
     case 'backup':

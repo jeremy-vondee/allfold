@@ -34,7 +34,7 @@ const CAPPED_SCREENS = [
   'InvoicesScreen.tsx',
   'CurrencyScreen.tsx',
   'HoldingScreen.tsx',
-  'InsightsScreen.tsx',
+  'InsightListScreen.tsx',
   'InvestScreen.tsx',
   'WalletScreen.tsx',
   'WalletsScreen.tsx',
@@ -89,7 +89,9 @@ test('the plan screens map no user-data list with a bare .map', () => {
    assert the specific list, not merely that the file uses the cap somewhere. */
 test('the lists the perf review found unbounded render through CappedList', () => {
   const cases = [
-    ['InsightsScreen.tsx', 'rows', /items=\{rows\}/], // the "What is due" forecast
+    // The Insight tab shows three rows and links out; the unbounded list itself
+    // lives on the pushed page, which is where the cap has to be.
+    ['InsightListScreen.tsx', 'rows', /items=\{rows\}/], // the "What is due" list
     ['CurrencyScreen.tsx', 'accounts', /items=\{accounts\}/], // accounts in the ledger
     ['WalletsScreen.tsx', 'wallets', /items=\{wallets\}/], // every wallet, each with its total
   ];

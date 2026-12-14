@@ -377,6 +377,8 @@ export interface TrendPoint {
 
 const TREND_W = 320;
 const TREND_LABEL_H = 18;
+/** The width a three-letter month needs, so labels are thinned to what fits. */
+const LABEL_W = 34;
 
 /** What the geometry of one trend needs, computed once by the parent so each
     style component is a plain function of it. */
@@ -444,13 +446,25 @@ export function TrendChart({
   return <CurveTrend data={data} compare={compare} lastYear={lastYear} g={g} currency={currency} />;
 }
 
+/* Month names, thinned to what fits. A year is twelve slots of ~22px and a
+   three-letter month is ~26px wide, so every label at once ran together as
+   "DecJanFebMar…". The step is the first spacing that clears a label, and the
+   last month is kept — a chart should always name where it ends — dropping the
+   neighbour it would have collided with. */
 function TrendLabels({ data, g }: { data: TrendPoint[]; g: TrendGeom }) {
   const { palette: p } = useTheme();
+  const step = Math.max(1, Math.ceil(LABEL_W / Math.max(1, g.slot)));
+  const shown = data.map((_, i) => i).filter((i) => i % step === 0);
+  const last = data.length - 1;
+  if (shown[shown.length - 1] !== last) {
+    if (last - shown[shown.length - 1] < step) shown.pop();
+    shown.push(last);
+  }
   return (
     <>
-      {data.map((d, i) => (
+      {shown.map((i) => (
         <SvgText key={i} x={g.xAt(i)} y={g.height - 4} fontSize={12} fill={p.text2} textAnchor="middle">
-          {d.key}
+          {data[i].key}
         </SvgText>
       ))}
     </>

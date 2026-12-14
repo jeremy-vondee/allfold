@@ -16,14 +16,14 @@
    total of pounds and naira is not a number, it is an estimate — and an estimate
    with no visible rate behind it. */
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { useReducedMotion } from '../ui/a11y';
-import { Avatar, Card, CappedList, Divider, Empty, Figure, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, Divider, Empty, Figure, Row, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Field, ListPicker, TextField, DateField } from '../ui/forms';
@@ -31,9 +31,11 @@ import { currencyInfo } from '../data/currencies';
 import { Donut, Legend, TrendChart, type Part, type TrendStyle, TREND_STYLES } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
+import { samplePoints } from '../logic/history';
+import type { InsightListKind } from './InsightListScreen';
 import {
   type Scope,
-  balanceOf, categoryById, categoryName, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, monthlyTrend, netWorth, parseYmd,
+  balanceOf, categoryById, categoryName, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, monthlyTrend, monthsSpanned, netWorth, parseYmd,
   periodRange, previousSpan, plannedAmount, plannedCurrencies, plannedFor, plannedLater, plannedTotal, netWorthSeries, txInRange, totalsByCurrency,
   txCurrency, walletValue, ymd, COMPARE_MODES, CUSTOM_UNITS, CUSTOM_MAX, PERIODS, FORECAST_DAYS,
   type CompareMode, type CustomUnit, type PeriodName,
@@ -64,6 +66,8 @@ const COMPARE_KEYS = {
 } as const;
 
 const PERIOD_KEYS = {
+  'This week': 'p.thisWeek',
+  'Last week': 'p.lastWeek',
   'This month': 'p.thisMonth',
   'Last month': 'p.lastMonth',
   'Last 3 months': 'p.last3m',
@@ -179,7 +183,13 @@ export function InsightsScreen() {
   );
 
 
-  const monthCount = { 'Last 3 months': 3, 'Last 6 months': 6, 'Last 12 months': 12 }[period as string] ?? 6;
+  /* The chart follows the window, not a fixed six months. It used to read the
+     period *name* and default to 6, so "This week", "This month" and "This year"
+     all drew the same six months — the chips looked dead. Monthly bars are the
+     only granularity the trend has, so a short window draws the months it
+     touches (two at least, because a line needs two points) and a long one is
+     capped at two years. */
+  const monthCount = Math.max(2, Math.min(24, monthsSpanned(range.start, range.end)));
   // The trend needs a currency to draw. Prefer the user's own: the insight
   // currency, then the busiest ledger, then the first they keep, then their
   // primary — never a hardcoded GBP, which would label a USD install as GBP.
@@ -204,6 +214,14 @@ export function InsightsScreen() {
     const before = new Date(data.today.getFullYear() - 1, data.today.getMonth(), 1);
     return monthlyTrend(data, trendCur, monthCount, scope, before);
   }, [data, trendCur, monthCount, scope]);
+
+  /** Where a page's "All N" link points: the same window, currency and scope,
+      carried in the route because a pushed screen cannot read this tab's state. */
+  const listId = useCallback(
+    (kind: InsightListKind, currency: CurrencyCode | null) =>
+      `${kind}|${currency ?? ''}|${range.start}|${range.end}|${scope}`,
+    [range.start, range.end, scope],
+  );
 
   const txList = useMemo(
     () =>
@@ -421,7 +439,14 @@ export function InsightsScreen() {
           onAllCurrencies={() => goTo(PAGES.indexOf('Balance'))}
         />
       ) : null}
-      {name === 'Assets' ? <AssetsPage displayCurrency={app.displayCurrency} rangeLabel={range.label} range={range} /> : null}
+      {name === 'Assets' ? (
+        <AssetsPage
+          displayCurrency={app.displayCurrency}
+          rangeLabel={range.label}
+          range={range}
+          listId={listId}
+        />
+      ) : null}
       {name === 'Spending' ? <SpendingPage perCurrency={perCurrency} scope={scope} range={range} /> : null}
       {name === 'Cashflow' ? (
         <CashflowPage
@@ -439,6 +464,7 @@ export function InsightsScreen() {
           pastDateValid={pastDateValid}
           today={ymd(data.today)}
           baseline={baseline}
+          listId={listId}
         />
       ) : null}
       {name === 'Outlook' ? (
@@ -447,9 +473,10 @@ export function InsightsScreen() {
           forecastCurrencies={forecastCurrencies}
           later={later}
           cur={cur}
+          listId={listId}
         />
       ) : null}
-      {name === 'Balance' ? <BalancePage currencies={balanceCurrencies} /> : null}
+      {name === 'Balance' ? <BalancePage currencies={balanceCurrencies} listId={listId} /> : null}
     </PageShell>
   );
 
@@ -744,7 +771,7 @@ const SummaryPage = React.memo(function SummaryPage({
   if (perCurrency.length === 0) {
     return (
       <Card>
-        <Text style={[s.note, { color: p.text2 }]}>{t('in.noTx', { scope: '' })}</Text>
+        <Text style={[s.note, { color: p.text2 }]}>{t('in.noTx')}</Text>
       </Card>
     );
   }
@@ -827,16 +854,22 @@ const AssetsPage = React.memo(function AssetsPage({
   displayCurrency,
   rangeLabel,
   range,
+  listId,
 }: {
   displayCurrency: CurrencyCode;
   rangeLabel: string;
   range: PeriodRange;
+  listId: (kind: InsightListKind, currency: CurrencyCode | null) => string;
 }) {
   const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
   const nav = useNav();
-  const wallets = data.wallets.slice().sort((a, b) => walletValue(data, b) - walletValue(data, a));
+  // Converted before it is sorted: a naira wallet is not "bigger" than a
+  // sterling one, and ordering on the nominal figure put 1,850,000 NGN first.
+  const worth = (w: (typeof data.wallets)[number]) =>
+    conv(walletValue(data, w), w.currency, displayCurrency, data.rates.gbpPerUnit);
+  const wallets = data.wallets.slice().sort((a, b) => worth(b) - worth(a));
   const total = netWorth(data);
   const shown = wallets.slice(0, 3);
   // The one reading the wallets cannot state: how much of the figure is not
@@ -846,7 +879,16 @@ const AssetsPage = React.memo(function AssetsPage({
   const cash = data.accounts.reduce((n, a) => n + conv(a.balance, a.currency, displayCurrency, data.rates.gbpPerUnit), 0);
   // The line the figure came along: cash rebuilt from the ledger, the portfolio
   // marked at its trades. Two points is the least a chart can draw.
-  const series = netWorthSeries(data, range.start, range.end);
+  //
+  // "All time" starts in 2000, so the series is trimmed to the first thing the
+  // ledger actually records — a flat line at zero for two decades before the
+  // first entry says nothing — and sampled to 60 points, because one per month
+  // for 26 years is a 23,000-character path for a phone-width chart.
+  const series = useMemo(() => {
+    const firstDay = data.transactions.reduce((m, tx) => (tx.date < m ? tx.date : m), range.end);
+    const from = range.start < firstDay ? firstDay : range.start;
+    return samplePoints(netWorthSeries(data, from, range.end), 60);
+  }, [data, range.start, range.end]);
   const first = series[0]?.value ?? 0;
   const last = series[series.length - 1]?.value ?? 0;
   const changePct = first > 0 ? ((last - first) / first) * 100 : 0;
@@ -885,7 +927,7 @@ const AssetsPage = React.memo(function AssetsPage({
 
       <Card>
         <View style={s.cardHead}>
-          <Text style={[s.cardTitle, { color: p.text }]}>{t('in.byWallet')}</Text>
+          <Text style={[s.cardTitle, { color: p.text }]}>By wallet</Text>
           <Text style={[s.cardMeta, { color: p.text3 }]}>{`${wallets.length} ${wallets.length === 1 ? 'wallet' : 'wallets'}`}</Text>
         </View>
         <Text style={[s.cardQ, { color: p.text2 }]}>Where is the money held?</Text>
@@ -913,7 +955,7 @@ const AssetsPage = React.memo(function AssetsPage({
         <LinkCard
           title={`All ${wallets.length} wallets`}
           more={wallets.length - shown.length}
-          onPress={() => nav.setTab('wallets')}
+          onPress={() => nav.push({ name: 'insightList', id: listId('wallets', null) })}
         />
       ) : null}
       {total > 0 ? (
@@ -1008,7 +1050,7 @@ const SpendingPage = React.memo(function SpendingPage({
                 <Text style={[s.cardTitle, { color: p.text }]}>{t('in.byCategory')}</Text>
                 <Text style={[s.cardMeta, { color: p.text3 }]}>{c.currency}</Text>
               </View>
-              <Text style={[s.cardQ, { color: p.text2 }]}>What took the most this month?</Text>
+              <Text style={[s.cardQ, { color: p.text2 }]}>What took the most?</Text>
               <View style={s.donutWrap}>
                 <Donut parts={parts} centerValue={figure(totalSpend, c.currency, HERO_ROOM)} centerLabel="spent" />
               </View>
@@ -1073,6 +1115,7 @@ const CashflowPage = React.memo(function CashflowPage({
   pastDateValid,
   today,
   baseline,
+  listId,
 }: {
   trend: ReturnType<typeof monthlyTrend>;
   trendCompare: ReturnType<typeof monthlyTrend>;
@@ -1088,6 +1131,7 @@ const CashflowPage = React.memo(function CashflowPage({
   pastDateValid: boolean;
   today: string;
   baseline: ReturnType<typeof compareRange>;
+  listId: (kind: InsightListKind, currency: CurrencyCode | null) => string;
 }) {
   const t = useT();
   const { palette: p } = useTheme();
@@ -1165,16 +1209,14 @@ const CashflowPage = React.memo(function CashflowPage({
         {txList.length === 0 ? (
           <Text style={[s.note, { color: p.text2 }]}>{t('in.nothingPeriod')}</Text>
         ) : (
-          <CappedList
-            items={txList}
-            moreLabel="transaction"
-            render={(tx, i) => {
+          <>
+          {txList.slice(0, 3).map((tx, i, shown) => {
               const a = data.accounts.find((x) => x.id === tx.accountId);
               const c = categoryById(data, tx.cat);
               return (
                 <Row
                   key={tx.id}
-                  last={i === txList.length - 1}
+                  last={i === shown.length - 1}
                   onPress={() => nav.push({ name: 'editTransaction', id: tx.id })}
                   avatar={<Avatar label={c.emoji} />}
                   title={tx.payee}
@@ -1188,10 +1230,17 @@ const CashflowPage = React.memo(function CashflowPage({
                   amountSub={<Text style={{ fontSize: type.tiny, color: p.text2 }}>{a?.currency}</Text>}
                 />
               );
-            }}
-          />
+            })}
+          </>
         )}
       </Card>
+      {txList.length > 3 ? (
+        <LinkCard
+          title={`All ${txList.length} transactions`}
+          more={txList.length - 3}
+          onPress={() => nav.push({ name: 'insightList', id: listId('transactions', trendCur) })}
+        />
+      ) : null}
     </>
   );
 });
@@ -1203,15 +1252,18 @@ const OutlookPage = React.memo(function OutlookPage({
   forecastCurrencies,
   later,
   cur,
+  listId,
 }: {
   forecast: ReturnType<typeof plannedFor>;
   forecastCurrencies: ReturnType<typeof plannedCurrencies>;
   later: ReturnType<typeof plannedLater>;
   cur: CurrencyCode | null;
+  listId: (kind: InsightListKind, currency: CurrencyCode | null) => string;
 }) {
   const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
+  const nav = useNav();
   if (forecast.length === 0) {
     return (
       <Card>
@@ -1281,11 +1333,7 @@ const OutlookPage = React.memo(function OutlookPage({
 
             <SectionHead title={t('in.whatIsDue')} />
             <Card>
-              <CappedList
-                items={rows}
-                initial={3}
-                moreLabel="payment"
-                render={(pl, i) => {
+              {rows.slice(0, 3).map((pl, i, shown) => {
                   // The plan's stored `next` is the oldest occurrence still owed,
                   // which can be months back; the row is about the occurrence this
                   // window is for. Printing the stored date read "104 days ago"
@@ -1300,7 +1348,7 @@ const OutlookPage = React.memo(function OutlookPage({
                   return (
                     <Row
                       key={pl.id}
-                      last={i === rows.length - 1}
+                      last={i === shown.length - 1}
                       avatar={<Avatar label={pl.payee.slice(0, 2)} />}
                       title={pl.payee}
                       subtitle={
@@ -1326,9 +1374,15 @@ const OutlookPage = React.memo(function OutlookPage({
                       }
                     />
                   );
-                }}
-              />
+                })}
             </Card>
+            {rows.length > 3 ? (
+              <LinkCard
+                title={`All ${rows.length} due`}
+                more={rows.length - 3}
+                onPress={() => nav.push({ name: 'insightList', id: listId('due', fc) })}
+              />
+            ) : null}
             {(() => {
               const soon = rows.filter((pl) => {
                 const d = daysUntil(plannedNextDue(pl, ymd(data.today)), data.today);
@@ -1356,7 +1410,13 @@ const OutlookPage = React.memo(function OutlookPage({
 
 /** Balance — each ledger the user keeps, in its own currency: the cash, the
     investments, and the two together. Nothing is summed across currencies. */
-const BalancePage = React.memo(function BalancePage({ currencies }: { currencies: CurrencyCode[] }) {
+const BalancePage = React.memo(function BalancePage({
+  currencies,
+  listId,
+}: {
+  currencies: CurrencyCode[];
+  listId: (kind: InsightListKind, currency: CurrencyCode | null) => string;
+}) {
   const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
@@ -1383,16 +1443,12 @@ const BalancePage = React.memo(function BalancePage({ currencies }: { currencies
       </View>
       <Text style={[s.cardQ, { color: p.text2 }]}>What have I got, in each currency?</Text>
       <Card>
-        <CappedList
-          items={currencies}
-          initial={3}
-          moreLabel="currency"
-          render={(c, i) => {
+        {currencies.slice(0, 3).map((c, i, shown) => {
             const tot = currencyTotals(data, c, data.today);
             return (
               <Row
                 key={c}
-                last={i === currencies.length - 1}
+                last={i === shown.length - 1}
                 onPress={() => nav.push({ name: 'currency', id: c })}
                 avatar={<Avatar label={currencyInfo(c)?.flag ?? c.slice(0, 2)} />}
                 title={c}
@@ -1406,9 +1462,15 @@ const BalancePage = React.memo(function BalancePage({ currencies }: { currencies
                 right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
               />
             );
-          }}
-        />
+          })}
       </Card>
+      {currencies.length > 3 ? (
+        <LinkCard
+          title={`All ${currencies.length} currencies`}
+          more={currencies.length - 3}
+          onPress={() => nav.push({ name: 'insightList', id: listId('currencies', null) })}
+        />
+      ) : null}
       {total > 0 && biggest && currencies.length > 1 ? (
         <InsightNote>
           {`${biggest.c} is ${biggestShare}% of the total, converted.`}

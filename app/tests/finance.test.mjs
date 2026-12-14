@@ -38,6 +38,7 @@ import {
   customRange,
   daysInMonth,
   daysUntil,
+  monthsSpanned,
   forecastWindow,
   holdingCost,
   holdingPrice,
@@ -724,13 +725,26 @@ test('a period carries the same span one step earlier for comparison', () => {
 });
 
 test('every named period produces a valid range', () => {
-  for (const name of ['This month', 'Last month', 'Last 3 months', 'Last 6 months',
-    'Last 12 months', 'This year', 'Last year', 'All time']) {
+  for (const name of ['This week', 'Last week', 'This month', 'Last month', 'Last 3 months',
+    'Last 6 months', 'Last 12 months', 'This year', 'Last year', 'All time']) {
     const p = periodRange(name);
     assert.match(p.start, /^\d{4}-\d{2}-\d{2}$/, `${name} start`);
     assert.match(p.end, /^\d{4}-\d{2}-\d{2}$/, `${name} end`);
     assert.ok(p.start <= p.end, `${name} must not end before it starts`);
   }
+});
+
+/* A week runs Monday to today, and last week is the seven days before it. The
+   chart's month count comes from the span, so a week is also the shortest
+   window the picker can offer without drawing a single point. */
+test('this week starts on Monday and ends today', () => {
+  const p = periodRange('This week', DEMO_TODAY); // a Friday
+  assert.equal(p.start, '2026-11-02', 'Monday of that week');
+  assert.equal(p.end, '2026-11-06', 'today, not the coming Sunday');
+  const last = periodRange('Last week', DEMO_TODAY);
+  assert.equal(last.start, '2026-10-26');
+  assert.equal(last.end, '2026-11-01');
+  assert.ok(last.end < p.start, 'last week ends before this week starts');
 });
 
 test('a year-long window finds history', () => {
@@ -1579,4 +1593,26 @@ test('the net-worth line is cash rebuilt from the ledger, plus the portfolio', (
   const week = netWorthSeries(d, '2026-11-01', '2026-11-06');
   assert.equal(week.length, 2, 'start and end');
   assert.equal(week[0].date, '2026-11-01');
+});
+
+/* The cash-flow chart's month count comes from the window, not its name. It
+   used to default to six for every period that was not "Last N months", so
+   This week, This month and This year all drew the same six bars. */
+test('monthsSpanned counts the months a window touches', () => {
+  assert.equal(monthsSpanned('2026-01-01', '2026-01-31'), 1, 'one calendar month');
+  assert.equal(monthsSpanned('2026-01-20', '2026-02-03'), 2, 'a window over two months');
+  assert.equal(monthsSpanned('2026-01-01', '2026-12-31'), 12, 'a whole year');
+  assert.equal(monthsSpanned('2025-06-15', '2026-06-14'), 13, 'a rolling year');
+  assert.equal(monthsSpanned('2026-12-06', '2026-12-06'), 1, 'a single day');
+});
+
+/* A window that begins today — "This week" on a Monday — has no span at all, and
+   the card drew no chart because a line needs two points. It now opens on the
+   day before, so the line runs flat across the day rather than vanishing. */
+test('a one-day window still has a line to draw', () => {
+  const s = netWorthSeries(data, '2026-11-06', '2026-11-06');
+  assert.ok(s.length >= 2, `expected two points, got ${s.length}`);
+  assert.equal(s[s.length - 1].date, '2026-11-06', 'the window still ends today');
+  assert.equal(s[s.length - 1].value, netWorth(data), 'and ends on the hero figure');
+  assert.ok(s[0].date < '2026-11-06', 'the opening point is the day before');
 });

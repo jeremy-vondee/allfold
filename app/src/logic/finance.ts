@@ -84,6 +84,18 @@ export function parseYmd(s: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** How many calendar months a window touches, both ends counted.
+
+    The cash-flow chart draws one bar per month, so it needs the count the
+    window itself implies: 1 Jan to 31 Jan is one month, 20 Jan to 3 Feb is two,
+    and a whole year is twelve. Reading it from the period's *name* left every
+    window that was not "Last N months" on the same six bars. */
+export function monthsSpanned(from: string, to: string): number {
+  const a = parseYmd(from);
+  const b = parseYmd(to);
+  return (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth()) + 1;
+}
+
 /** How many days a month has, leap years included.
 
     A date picker reads this so it never offers a day that does not exist — no
@@ -777,6 +789,15 @@ export function netWorthSeries(
   // chart needs two — so the card drew no line at all on the most-used range.
   if (ends[0] !== from) ends.unshift(from);
   if (ends[ends.length - 1] !== to) ends.push(to);
+  // A one-day window ("This week" on a Monday) has no span to draw, so it takes
+  // the day before as its opening point — the same rule a holding's window
+  // follows: a window opens on the value it had when it opened, and the line
+  // then runs flat across the day instead of vanishing.
+  if (ends.length < 2) {
+    const day = parseYmd(ends[0] ?? to);
+    day.setDate(day.getDate() - 1);
+    ends.unshift(ymd(day));
+  }
   return ends.map((date) => {
     // The last point IS the figure on the card. The reconstruction below marks a
     // holding at the price its trades recorded, which can differ from the live
@@ -1304,8 +1325,8 @@ export function spendByCat(data: FinanceData): Record<string, number> {
 
 /** The named windows the Insight screen offers. */
 export const PERIODS = [
-  'This month', 'Last month', 'Last 3 months', 'Last 6 months',
-  'Last 12 months', 'This year', 'Last year', 'All time',
+  'This week', 'Last week', 'This month', 'Last month', 'Last 3 months',
+  'Last 6 months', 'Last 12 months', 'This year', 'Last year', 'All time',
 ] as const;
 
 export type PeriodName = (typeof PERIODS)[number];
@@ -1335,7 +1356,23 @@ export function periodRange(name: PeriodName, today: Date = DEMO_TODAY): PeriodR
   const monthOf = (yy: number, mm: number) =>
     mk(new Date(yy, mm, 1), new Date(yy, mm + 1, 0), `${MONTHS[((mm % 12) + 12) % 12]} ${yy}`);
 
+  /* A week starts on Monday, which is the week the user means. `This week` ends
+     today rather than on Sunday: the days still to come hold nothing, and a
+     window that ran into the future would draw them on the net-worth chart. */
+  const weekOf = (offset: number, label: string, endToday: boolean): DateRange => {
+    const d = new Date(y, m, today.getDate() + offset * 7);
+    const start = new Date(d);
+    start.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const end = endToday ? new Date(today) : new Date(start);
+    if (!endToday) end.setDate(start.getDate() + 6);
+    return mk(start, end, label);
+  };
+
   switch (name) {
+    case 'This week':
+      return { ...weekOf(0, 'This week', true), prev: weekOf(-1, 'Last week', false) };
+    case 'Last week':
+      return { ...weekOf(-1, 'Last week', false), prev: weekOf(-2, 'Prev week', false) };
     case 'This month':
       return { ...monthOf(y, m), prev: monthOf(y, m - 1) };
     case 'Last month':

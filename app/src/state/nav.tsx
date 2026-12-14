@@ -32,6 +32,10 @@ export type Route =
       carries the window and the currency (`CUR|from|to`), because the period is
       the Insight tab's own state and a pushed screen cannot read it. */
   | { name: 'spendDetail'; id: string }
+  /** The list behind an Insight page's "All N" link. The id carries the kind, the
+      currency, the window and the wallet scope (`kind|CUR|from|to|scope`),
+      because they are the Insight tab's own state. */
+  | { name: 'insightList'; id: string }
   /** Import transactions from another app's CSV export. Its id is unused, kept
       so every route stays a plain (name, id) pair. */
   | { name: 'import'; id: string }
