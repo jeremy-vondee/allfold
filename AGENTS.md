@@ -1689,8 +1689,11 @@ These have all bitten. Each cost real debugging time.
 - **`figure()` makes two decisions, in order:** (1) if the full figure is wider
   than `room`, shorten it whatever the setting says — a clipped number is worse
   than a short one; (2) otherwise shorten only if "Short numbers" is on *and* the
-  amount is at least `BIG` (10,000). Below that, everyday amounts stay exact —
-  £1,850 is not "1.9k".
+  amount is at least `BIG` — **1,000**, which is the owner's number. A four-digit
+  figure already crowds a hero or a row on a narrow phone, so the floor is a
+  thousand, not ten thousand: £1,850 is "£1.9k", and only a figure below a
+  thousand stays exact (£950 is not "0.9k"). `tests/money.test.mjs` asserts
+  `BIG === 1000` and both halves of that, so raising it back is a red suite.
 - `room` is `HERO_ROOM` (12) for the big number on a card, `ROW_ROOM` (15) for a
   list row. `heroFigure()` is `figure()` plus the exact value in brackets, so a
   shortened hero total never hides the real number.
@@ -3214,9 +3217,8 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     estimate** — "Every account, converted into GBP — an estimate" — because it
     sums accounts held in several currencies. **Short numbers has its own frame**
     (Assets with the setting on: `£46.9k`, with the exact figure under the hero),
-    and the mockup shortens **above 1,000** — the owner's number. Note that the
-    app still uses `BIG` = 10,000 in `logic/money.ts`, pinned by a test; the
-    mockup is ahead of it until he says to move the app.
+    and the mockup shortens **above 1,000**, which is the app's own rule (`BIG`
+    in `logic/money.ts`, pinned at 1000 by `tests/money.test.mjs`).
   - `insight-styles.html` — five alternative directions (Statement, Bento,
     Focus, Timeline, Chart), three pages each.
   - `insight-styles-2.html` — ten more (Flip, Gauge, Two panes, Feed, Calendar,
