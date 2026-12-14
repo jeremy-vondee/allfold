@@ -4040,9 +4040,16 @@ before changing the page.
   amount **that date was due at**. `amountChanges` is bookkeeping from the
   beginning (`BASELINE_DAY`); `amountChangesSince` is what a screen may draw, and
   `previousAmount` is the hero's "raised from" figure.
-- **Every figure is a magnitude.** A plan stores its direction in `kind`, so a
-  stored amount may be negative; printing `-£1,450.00` beside "Confirmed" reads
-  as money going the wrong way. `Math.abs` at the point of display.
+- **Every figure is a magnitude, shortened to its room, and coloured by
+  direction.** A plan stores its direction in `kind`, so a stored amount may be
+  negative; printing `-£1,450.00` beside "Confirmed" reads as money going the
+  wrong way, so `Math.abs` at the point of display and `figure(v, cur, room)` —
+  never `fmt`, which cannot shorten. The colour is `moneyInk`'s: money in the
+  gain colour, money out the loss one, the same rule the Budgets list follows.
+  **A late stop is the one exception** — red whatever its direction, because "this
+  is overdue" is the louder fact — and a **skipped** stop is neutral grey, struck
+  through, never red. The amber "amount changed" dot is the palette's `warn`, not
+  a literal, so it follows the theme like everything else.
 - **Confirm is pinned to the foot of the screen**, above the tab bar, and the
   floating `+` is hidden there (`TabBar`'s `hideAdd`, set from `Root` for this
   route only): it sat on top of the rail's last row, and a second "record

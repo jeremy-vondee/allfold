@@ -28,7 +28,7 @@ import {
   stepPlannedDate,
 } from '../logic/planned';
 import { prettyDay } from '../logic/budgetPause';
-import { conv, figure, fmt, ROW_ROOM } from '../logic/money';
+import { conv, figure, HERO_ROOM, ROW_ROOM } from '../logic/money';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { useTheme } from '../ui/ThemeProvider';
@@ -37,11 +37,7 @@ import { Button, Notice, TextField } from '../ui/forms';
 import { Icon } from '../ui/Icon';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Text } from '../ui/Text';
-import { HERO_INK, font, metric, type } from '../ui/theme';
-
-/** The amber a changed amount is marked with. It is not a gain or a loss, so it
-    is neither of the palette's two money colours. */
-const CHANGED_INK = '#B54708';
+import { HERO_INK, font, metric, moneyInk, type } from '../ui/theme';
 
 /** "1 Oct" — the day and the month, which is how a bill's date is spoken. */
 function dayLabel(iso: string): string {
@@ -61,7 +57,11 @@ interface Stop {
   date: string;
   sub: string;
   amount?: number;
-  tone?: 'pos' | 'neg';
+  /** The figure's colour. It follows the money's direction — in is the gain
+      colour, out the loss one — because that is the rule every other ledger row
+      in the app follows. The one exception is a late stop: it is red whatever
+      its direction, because "this is overdue" is the louder fact. */
+  tone: 'pos' | 'neg' | 'plain';
   dot: Dot;
   strike?: boolean;
   tag?: string;
@@ -119,10 +119,10 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
         date: settled.date,
         sub:
           settled.toAmount !== undefined && to
-            ? `Confirmed · arrived ${fmt(Math.abs(settled.toAmount), to.currency)}`
+            ? `Confirmed · arrived ${figure(Math.abs(settled.toAmount), to.currency, ROW_ROOM)}`
             : 'Confirmed',
         amount: settled.amount,
-        tone: 'pos',
+        tone: settled.amount < 0 ? 'neg' : 'pos',
         dot: 'done',
       });
     } else if (settled.status === 'dismissed') {
@@ -130,6 +130,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
         key: `s:${settled.date}`,
         date: settled.date,
         sub: 'Dismissed — not paid',
+        tone: 'plain',
         dot: 'skip',
         strike: true,
         tag: 'Skipped',
@@ -139,6 +140,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
         key: `s:${settled.date}`,
         date: settled.date,
         sub: settled.to ? `Moved to ${dayLabel(settled.to)}` : 'Moved',
+        tone: 'plain',
         dot: 'skip',
         strike: true,
       });
@@ -148,7 +150,8 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
     stops.push({
       key: `c:${change.on}`,
       date: change.on,
-      sub: `Amount changed to ${fmt(Math.abs(change.amount), plan.currency)}`,
+      sub: `Amount changed to ${figure(Math.abs(change.amount), plan.currency, ROW_ROOM)}`,
+      tone: 'plain',
       dot: 'changed',
     });
   }
@@ -169,6 +172,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
     date: nextDue,
     sub: wait <= 0 ? 'Next · today' : `Next · in ${wait} ${wait === 1 ? 'day' : 'days'}`,
     amount: amountAt(plan, nextDue),
+    tone: 'plain',
     dot: 'next',
   });
   stops.sort((a, b) => a.date.localeCompare(b.date));
@@ -195,14 +199,14 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
           to?.name ?? 'Pick an account'
         }${to ? ` ${to.currency}` : ''} · next ${prettyDay(nextDue)}`
       : `${from?.name ?? 'No account yet'}${
-          raisedFrom !== undefined ? ` · raised from ${fmt(Math.abs(raisedFrom), plan.currency)}` : ''
+          raisedFrom !== undefined ? ` · raised from ${figure(Math.abs(raisedFrom), plan.currency, ROW_ROOM)}` : ''
         } · next ${prettyDay(nextDue)}`;
 
   const dotColour = (dot: Dot) => {
     if (dot === 'done') return { backgroundColor: p.pos, borderColor: p.pos };
     if (dot === 'late') return { backgroundColor: p.neg, borderColor: p.neg };
     if (dot === 'next') return { backgroundColor: p.surface, borderColor: p.accent };
-    if (dot === 'changed') return { backgroundColor: p.surface, borderColor: CHANGED_INK };
+    if (dot === 'changed') return { backgroundColor: p.surface, borderColor: p.warn };
     return { backgroundColor: p.surface3, borderColor: p.text3 };
   };
 
@@ -227,7 +231,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
           <Text style={s.heroLabel}>
             {kind === 'transfer' ? 'Transfer' : kind === 'in' ? 'Money in' : 'Money out'} · {plan.freq}
           </Text>
-          <HeroAmount text={figure(Math.abs(plan.amount), plan.currency)} />
+          <HeroAmount text={figure(Math.abs(plan.amount), plan.currency, HERO_ROOM)} />
           <View style={s.heroFoot}>
             <Text style={[s.heroNote, { color: HERO_INK }]}>{meta}</Text>
             {open.length > 0 ? <Text style={s.overdueTag}>{open.length} OVERDUE</Text> : null}
@@ -256,7 +260,13 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
                     <Text
                       style={[
                         s.stopDate,
-                        { color: stop.strike ? p.text3 : stop.tone === 'neg' ? p.neg : p.text },
+                        {
+                          color: stop.strike
+                            ? p.text3
+                            : stop.dot === 'late'
+                              ? p.neg
+                              : p.text,
+                        },
                         stop.strike ? s.struck : null,
                       ]}
                     >
@@ -295,7 +305,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
                 <Text style={[s.cardLabel, { color: p.text3 }]}>YOU SEND</Text>
                 <View style={[s.readOnly, { backgroundColor: p.surface3, borderColor: p.border }]}>
                   <Figure
-                    text={fmt(Math.abs(due.amount), plan.currency)}
+                    text={figure(Math.abs(due.amount), plan.currency, HERO_ROOM)}
                     style={[s.readOnlyText, { color: p.text }]}
                   />
                 </View>
@@ -306,7 +316,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
                   value={arrive}
                   onChangeText={setArrive}
                   money={to!.currency}
-                  placeholder={fmt(suggested, to!.currency).replace(/[^\d.,]/g, '')}
+                  placeholder={figure(suggested, to!.currency, HERO_ROOM).replace(/[^\d.,kKmM]/g, '')}
                   accessibilityLabel={`What arrives in ${to?.currency}`}
                 />
               </View>
@@ -321,8 +331,8 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
           <View style={s.kv}>
             <Text style={[s.kvKey, { color: p.text2 }]}>Outstanding</Text>
             <Figure
-              text={fmt(Math.abs(outstanding), plan.currency)}
-              style={[s.kvValue, { color: outstanding > 0 ? p.neg : p.text }]}
+              text={figure(Math.abs(outstanding), plan.currency, ROW_ROOM)}
+              style={[s.kvValue, { color: moneyInk(outstanding, p) }]}
             />
           </View>
           {confirmedThisYear > 0 ? (
@@ -334,8 +344,8 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
             >
               <Text style={[s.kvKey, { color: p.text2 }]}>Confirmed this year</Text>
               <Figure
-                text={fmt(Math.abs(confirmedThisYear), plan.currency)}
-                style={[s.kvValue, { color: p.text }]}
+                text={figure(Math.abs(confirmedThisYear), plan.currency, ROW_ROOM)}
+                style={[s.kvValue, { color: moneyInk(confirmedThisYear, p) }]}
               />
             </View>
           ) : null}
@@ -353,8 +363,8 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
               </Text>
             ) : (
               <Figure
-                text={fmt(Math.abs(amountAt(plan, nextDue)), plan.currency)}
-                style={[s.kvValue, { color: p.text }]}
+                text={figure(Math.abs(amountAt(plan, nextDue)), plan.currency, ROW_ROOM)}
+                style={[s.kvValue, { color: moneyInk(amountAt(plan, nextDue), p) }]}
               />
             )}
           </View>
@@ -365,8 +375,8 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
 
       <View style={[s.footer, { backgroundColor: p.bg }]}>
         <Button
-          label={`Confirm ${dayLabel(due.date)} · ${fmt(Math.abs(due.amount), plan.currency)}${
-            cross && arrival ? ` → ${fmt(arrival, to!.currency)}` : ''
+          label={`Confirm ${dayLabel(due.date)} · ${figure(Math.abs(due.amount), plan.currency, ROW_ROOM)}${
+            cross && arrival ? ` → ${figure(arrival, to!.currency, ROW_ROOM)}` : ''
           }`}
           onPress={() => run(app.confirmPlanned(plan.id, arrival))}
         />
