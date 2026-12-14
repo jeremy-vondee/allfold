@@ -28,7 +28,7 @@ import type {
   InvoiceDirection, Planned, PlannedKind, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
-import { AUTO_POST_FREQUENCIES, RATE_TYPES, type AutoPostFrequency, type RateType } from '../types.ts';
+import { AUTO_POST_FREQUENCIES, DEBT_FREQUENCIES, RATE_TYPES, type AutoPostFrequency } from '../types.ts';
 import { isKnownCurrency } from '../data/currencies.ts';
 import { catalogueCategories } from '../data/categories.ts';
 import { fromMinor, toMinor } from './money.ts';
@@ -161,6 +161,8 @@ interface StoredTransaction {
   /** The idempotency key on an entry the app posted by itself. Absent on every
       transaction the user entered. */
   auto?: string;
+  /** Set on a payment recorded against a debt — see `Transaction.debtId`. */
+  debtId?: string;
 }
 
 /** A transfer as stored: each leg is minor units of its own account's currency,
@@ -269,6 +271,19 @@ interface StoredGoal {
   /** Absent on a personal goal, so a goal that was never shared stores exactly
       what it always did. */
   shared?: StoredGoalShared;
+  /** Present on a debt and absent on a savings goal, so a goal stores exactly
+      what it always did unless it is a debt. */
+  debt?: StoredDebtTerms;
+}
+
+/** A debt's terms as stored. The payment is minor units like every other
+    amount; the rate and the day count are plain numbers. */
+interface StoredDebtTerms {
+  rate: number;
+  rateType: RateType;
+  everyDays: number;
+  paymentMinor: number;
+  frequency: DebtFrequency;
 }
 
 /** A second person on a shared goal, as stored. Their monthly amount is minor
@@ -447,7 +462,21 @@ const okTransaction = (v: unknown): boolean => {
   return (
     !!t && isStr(t.id) && isStr(t.accountId) && isStr(t.date) && isStr(t.cat) &&
     isStr(t.payee) && isNum(t.amountMinor) &&
-    (t.auto === undefined || isStr(t.auto))
+    (t.auto === undefined || isStr(t.auto)) &&
+    (t.debtId === undefined || isStr(t.debtId))
+  );
+};
+
+/** A debt's terms are readable only when the rate, the day count and the
+    payment are numbers and the rate type and frequency are ones the app knows.
+    A debt with a broken block is dropped rather than read as a savings goal,
+    which would show its target as an amount saved. */
+const okDebtTerms = (v: unknown): boolean => {
+  const d = v as StoredDebtTerms;
+  return (
+    !!d && isNum(d.rate) && isNum(d.everyDays) && isNum(d.paymentMinor) &&
+    RATE_TYPES.includes(d.rateType) &&
+    (DEBT_FREQUENCIES as readonly string[]).includes(d.frequency)
   );
 };
 
@@ -538,7 +567,8 @@ const okGoal = (v: unknown): boolean => {
     (g.pauses === undefined ||
       (Array.isArray(g.pauses) &&
         g.pauses.every((x) => !!x && isStr(x.from) && (x.to === undefined || isStr(x.to))))) &&
-    (g.shared === undefined || okGoalShared(g.shared))
+    (g.shared === undefined || okGoalShared(g.shared)) &&
+    (g.debt === undefined || okDebtTerms(g.debt))
   );
 };
 
@@ -836,6 +866,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
           id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
           amountMinor: toMinor(t.amount, currency),
           ...(t.auto ? { auto: t.auto } : {}),
+          ...(t.debtId ? { debtId: t.debtId } : {}),
         };
       }),
     transfers: (data.transfers ?? [])
@@ -938,6 +969,14 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       // A note is optional; written only when there is one, so a goal with no
       // note stores exactly what it always did.
       if (g.note && g.note.length > 0) s.note = g.note;
+      // The debt block is written only on a debt, so a savings goal stores
+      // exactly what it always did. The payment is minor units.
+      if (g.debt) {
+        s.debt = {
+          rate: g.debt.rate, rateType: g.debt.rateType, everyDays: g.debt.everyDays,
+          paymentMinor: toMinor(g.debt.payment, g.currency), frequency: g.debt.frequency,
+        };
+      }
       // The pause is written the same way a budget's is: the day, plus the spans
       // when there are any, and nothing at all for a goal that was never paused.
       if (g.pausedAt !== undefined) s.pausedAt = g.pausedAt;
@@ -1037,6 +1076,7 @@ export function fromStored(s: StoredData): LoadedData {
         id: t.id, accountId: t.accountId, date: t.date, cat: t.cat, payee: t.payee,
         amount: fromMinor(t.amountMinor, byId.get(t.accountId)!.currency),
         ...(t.auto ? { auto: t.auto } : {}),
+        ...(t.debtId ? { debtId: t.debtId } : {}),
       })),
     transfers: (s.transfers ?? [])
       .filter((t) => byId.has(t.fromAccountId) && byId.has(t.toAccountId))
@@ -1115,6 +1155,12 @@ export function fromStored(s: StoredData): LoadedData {
         due: g.due, created: g.created,
       };
       if (g.note && g.note.length > 0) out.note = g.note;
+      if (g.debt) {
+        out.debt = {
+          rate: g.debt.rate, rateType: g.debt.rateType, everyDays: g.debt.everyDays,
+          payment: fromMinor(g.debt.paymentMinor, g.currency), frequency: g.debt.frequency,
+        };
+      }
       if (g.pausedAt !== undefined) out.pausedAt = g.pausedAt;
       if (g.pauses !== undefined && g.pauses.length > 0) out.pauses = g.pauses;
       if (g.shared) {

@@ -104,7 +104,7 @@ export function duePlanned(data: FinanceData, lead: LeadTime, now: Date): Planne
     and body are what the user reads. */
 export interface Notice {
   key: string;
-  type: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity';
+  type: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity' | 'debt';
   title: string;
   body: string;
   /** Where tapping it should land, as `type:id` — see `noticeRoute.ts`. Carried
@@ -203,6 +203,53 @@ export function dueDividend(input: DividendNotifyInput, now: Date): Notice | und
     A goal already reached raises neither: there is nothing to nudge about, and
     neither does a **paused** one — a target the user has stepped away from is
     not one they are failing to meet, the same rule a paused budget follows. */
+/** A debt's notices: a scheduled payment that went by with nothing recorded, and
+    the day the user picked arriving.
+
+    They are the same three facts a debt screen shows — what is owed, what the
+    interest has come to, and whether the plan is being kept — put in words the
+    user can read with the app closed. A paused debt is not being tracked, so it
+    raises nothing: the same rule a paused budget and a paused goal follow. */
+function debtNotices(goal: Goal, data: FinanceData, now: Date): Notice[] {
+  const out: Notice[] = [];
+  if (goal.pausedAt) return out;
+  const today = ymd(now);
+  const figures = debtOf(goal, data.transactions, today);
+  if (figures.status === 'completed') return out;
+
+  // A payment that did not happen is the notice a forgotten debt needs; it is
+  // keyed by the date it was due, so each missed date is announced once.
+  const payments = data.transactions.filter((t) => t.debtId === goal.id);
+  const recent = paymentSchedule(goal, today).filter((d) => {
+    const days = daysUntil(d, now);
+    return days <= 0 && days > -14;
+  });
+  for (const d of recent) {
+    const met = payments.some((t) => Math.abs(daysUntil(t.date, now) - daysUntil(d, now)) <= 3);
+    if (met) continue;
+    out.push({
+      type: 'debt',
+      key: `debt:${goal.id}:missed:${d}`,
+      title: `${goal.name} — payment missed`,
+      route: noticeRoute('debt', goal.id),
+      body: `${fmt(goal.debt?.payment ?? 0, goal.currency)} was due on ${shortDate(d)}. You owe ${fmt(figures.owed, goal.currency)}.`,
+    });
+  }
+
+  // The day the user picked. Its key carries the date, so it is announced once
+  // and not every day the debt stays open.
+  if (goal.due <= today) {
+    out.push({
+      type: 'debt',
+      key: `debt:${goal.id}:due:${goal.due}`,
+      title: `${goal.name} — your date`,
+      route: noticeRoute('debt', goal.id),
+      body: `${fmt(figures.interest, goal.currency)} of interest since you started. ${fmt(figures.owed, goal.currency)} still owed.`,
+    });
+  }
+  return out;
+}
+
 export function goalNotices(goal: Goal, contributions: readonly GoalContribution[], now: Date): Notice[] {
   const out: Notice[] = [];
   if (goal.pausedAt) return out;
@@ -324,6 +371,45 @@ export function scheduledFor(
     }
   }
 
+  // A debt's next interest and the date the user picked are dated facts, so they
+  // are handed to the OS now and arrive with the app shut. The interest notice
+  // carries the amount it will add, because "interest is added" without a figure
+  // is a warning with nothing to act on.
+  if (settings.goalAlerts) {
+    for (const g of data.goals ?? []) {
+      if (!g.debt || g.pausedAt) continue;
+      const today = ymd(now);
+      const figures = debtOf(g, data.transactions, today);
+      if (figures.status === 'completed') continue;
+      if (figures.nextInterest) {
+        const at = parseYmd(figures.nextInterest.date).getTime();
+        if (at > nowMs) {
+          out.push({
+            type: 'debt',
+            key: `debt:${g.id}:interest:${figures.nextInterest.date}`,
+            at,
+            title: `${g.name} — interest added`,
+            route: noticeRoute('debt', g.id),
+            body: `${fmt(figures.nextInterest.amount, g.currency)} is added. You will owe ${fmt(figures.owed + figures.nextInterest.amount, g.currency)}.`,
+          });
+        }
+      }
+      if (g.due > today) {
+        const at = parseYmd(g.due).getTime();
+        if (at > nowMs) {
+          out.push({
+            type: 'debt',
+            key: `debt:${g.id}:due:${g.due}`,
+            at,
+            title: `${g.name} — your date`,
+            route: noticeRoute('debt', g.id),
+            body: `${fmt(figures.interest, g.currency)} of interest so far. You owe ${fmt(figures.owed, g.currency)}.`,
+          });
+        }
+      }
+    }
+  }
+
   // A dividend reminder carries its own lead time, so the presence of one is the
   // opt-in — the same rule `dueDividend` follows.
   for (const input of dividends) {
@@ -435,7 +521,8 @@ export function noticesFor(
   if (settings.goalAlerts) {
     const contributions = data.goalContributions ?? [];
     for (const g of data.goals ?? []) {
-      out.push(...goalNotices(g, contributions, now));
+      if (g.debt) out.push(...debtNotices(g, data, now));
+      else out.push(...goalNotices(g, contributions, now));
     }
   }
 

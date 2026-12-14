@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Allfold — a debt goal, five ways</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --surface:#fff; --surface2:#f7f9fc; --surface3:#eef2f8;
+    --text:#101828; --text2:#475467; --text3:#5c6b80; --border:#e4e8ef;
+    --accent:#1f4fd8; --accentSoft:#eaf0ff; --pos:#0b7a3c; --posSoft:#e6f7ed;
+    --neg:#c62a2f; --negSoft:#fdecec; --warn:#a35a00; --warnSoft:#fdf1e0;
+    --pad:18px; --radius:18px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:#e9edf4; color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  header.page{max-width:1240px;margin:0 auto;padding:36px 24px 8px}
+  header.page h1{margin:0 0 10px;font-size:28px;letter-spacing:-.01em}
+  header.page p{margin:0 0 6px;color:var(--text2);max-width:78ch;line-height:1.5}
+  header.page .shared{
+    margin:18px 0 0;padding:14px 16px;background:#fff;border:1px solid var(--border);
+    border-radius:14px;color:var(--text2);font-size:14px;line-height:1.55;max-width:96ch;
+  }
+  header.page .shared b{color:var(--text)}
+  nav.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 0}
+  nav.tabs button{
+    font:inherit;font-size:14px;padding:9px 14px;border-radius:999px;cursor:pointer;
+    border:1.5px solid var(--border);background:#fff;color:var(--text2);
+  }
+  nav.tabs button[aria-selected="true"]{
+    border-color:var(--accent);color:var(--accent);background:var(--accentSoft);font-weight:600;
+  }
+  main{max-width:1240px;margin:0 auto;padding:24px 24px 80px}
+  section.variant{display:none}
+  section.variant.on{display:block}
+  .why{max-width:96ch;margin:0 0 20px}
+  .why h2{margin:0 0 8px;font-size:21px}
+  .why p{margin:0 0 8px;color:var(--text2);line-height:1.55}
+  .why .trade{margin:0;color:var(--text3);font-size:14px}
+  .screens{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+
+  .phone{
+    width:392px;background:var(--bg);border:1px solid var(--border);border-radius:34px;
+    box-shadow:0 18px 40px rgba(16,24,40,.09);overflow:hidden;display:flex;flex-direction:column;
+    min-height:780px;
+  }
+  .bar{display:flex;align-items:center;gap:12px;padding:20px var(--pad) 14px}
+  .bar .back{
+    width:38px;height:38px;border-radius:13px;background:#fff;border:1px solid var(--border);
+    display:grid;place-items:center;font-size:17px;color:var(--text);
+  }
+  .bar h3{margin:0;font-size:19px;font-weight:700}
+  .body{padding:0 var(--pad) 22px;display:flex;flex-direction:column;gap:14px;flex:1}
+
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+  .card.tight{padding:0;overflow:hidden}
+  .lbl{font-size:12px;color:var(--text3);margin:0 0 8px}
+  .lbl.caps{letter-spacing:.06em;text-transform:uppercase;font-size:11px}
+  .field{
+    border:1px solid var(--border);border-radius:12px;padding:13px 14px;font-size:16px;
+    background:var(--surface);display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+  .field .cur{color:var(--text3);font-size:14px}
+  .field.dim{color:var(--text3)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{
+    padding:9px 14px;border-radius:999px;border:1.5px solid var(--border);background:var(--surface);
+    font-size:14px;color:var(--text2);white-space:nowrap;
+  }
+  .chip.on{border-color:var(--accent);color:var(--accent);background:var(--accentSoft)}
+  .chip.red.on{border-color:var(--neg);color:var(--neg);background:var(--negSoft)}
+  .btn{
+    border:0;border-radius:14px;padding:15px 18px;font:inherit;font-size:16px;font-weight:600;
+    background:var(--accent);color:#fff;text-align:center;
+  }
+  .btn.ghost{background:var(--surface);color:var(--text);border:1.5px solid var(--border)}
+  .btn.red{background:var(--neg);color:#fff}
+  .btn.outline{background:var(--surface);color:var(--neg);border:1.5px solid var(--neg)}
+
+  .hero{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px}
+  .hero .big{font-size:34px;font-weight:700;letter-spacing:-.01em;margin:2px 0 0}
+  .hero .sub{color:var(--text2);font-size:14px;margin:8px 0 0}
+
+  .rows{display:flex;flex-direction:column}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);font-size:15px}
+  .row:last-child{border-bottom:0}
+  .row .k{color:var(--text2)}
+  .row .v{font-weight:600}
+  .row .v.pos{color:var(--pos)}
+  .row .v.neg{color:var(--neg)}
+  .row .v.dim{color:var(--text3);font-weight:400}
+
+  .track{height:10px;border-radius:999px;background:var(--surface3);overflow:hidden}
+  .fill{height:100%;border-radius:999px;background:var(--accent)}
+
+  .note{font-size:13px;color:var(--text3);margin:0}
+
+  .tabbar{
+    display:flex;justify-content:space-between;align-items:center;padding:10px var(--pad) 16px;
+    border-top:1px solid var(--border);background:var(--surface);font-size:11px;color:var(--text3);
+  }
+  .tabbar .t{display:flex;flex-direction:column;align-items:center;gap:3px;width:52px}
+  .tabbar .t.on{color:var(--accent)}
+  .tabbar .glyph{font-size:17px;line-height:1}
+
+  .notif{
+    width:392px;background:rgba(255,255,255,.92);border:1px solid var(--border);
+    border-radius:18px;padding:14px 16px;box-shadow:0 10px 24px rgba(16,24,40,.10);
+  }
+  .notif .top{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text3);margin:0 0 6px}
+  .notif .mark{width:20px;height:20px;border-radius:6px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}
+  .notif .title{font-weight:600;font-size:14px;margin:0 0 3px}
+  .notif .body{font-size:14px;color:var(--text2);line-height:1.45;margin:0}
+
+  .caption{width:392px;margin:10px 0 0;font-size:13px;color:var(--text3);line-height:1.5}
+  .pair{display:flex;flex-direction:column;gap:14px}
+  .status{
+    margin-left:auto;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+    padding:4px 10px;border-radius:999px;border:1.5px solid var(--border);color:var(--text3);
+  }
+  .status.active{border-color:var(--accent);color:var(--accent);background:var(--accentSoft)}
+  .status.paused{border-color:#d9b26a;color:#8a5a00;background:var(--warnSoft)}
+  .status.done{border-color:var(--pos);color:var(--pos);background:var(--posSoft)}
+  .legend{display:flex;gap:16px;align-items:center;margin:16px 0 0;font-size:13px;color:var(--text3)}
+  .legend .dot{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px;vertical-align:middle}
+
+  .chart{display:block;width:100%;height:auto}
+  .axis{display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-top:6px}
+
+  @media (max-width:900px){ .phone,.notif,.caption{width:100%} }
+</style>
+</head>
+<body>
+
+<header class="page">
+  <h1>A debt goal — five ways</h1>
+  <p>What you asked for, in one shape: a debt you enter once (amount, rate, rate type), say whether it gains interest and how often that is added, the date you want it gone, and what you plan to pay regularly. The app tracks it and tells you on that date what the interest came to.</p>
+  <div class="shared">
+    <b>The entry form is the same in all five</b> — amount, rate, the rate-type chips the fixed term already uses (AER / APY / Gross / APR / Simple), a <b>Does it gain interest?</b> Yes/No pair, <b>Interest is added every N days</b>, <b>Clear it by</b>, and <b>Regular payment</b> with weekly / every two weeks / monthly. What differs is what the app <i>does</i> with those figures afterwards, and where the debt lives.
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-t="1">1 · Ledger</button>
+    <button role="tab" aria-selected="false" data-t="2">2 · Plan only</button>
+    <button role="tab" aria-selected="false" data-t="3">3 · Payoff focus</button>
+    <button role="tab" aria-selected="false" data-t="4">4 · Timeline</button>
+    <button role="tab" aria-selected="false" data-t="5">5 · Beside the goals</button>
+    <button role="tab" aria-selected="false" data-t="6">6 · Pay, pause, done</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ======================= 1 · LEDGER ======================= -->
+<section class="variant on" id="v1">
+  <div class="why">
+    <h2>1 · Ledger — the debt is a live balance</h2>
+    <p>Payments you record reduce it; interest is added on its own schedule, exactly the way a fixed term accrues today. The card always answers “what do I owe right now”, and the end-date reminder can say what the interest <i>actually</i> came to, not what was forecast.</p>
+    <p class="trade">Trade-off: it asks you to record each payment (two taps). That is the only way the figure stays true.</p>
+  </div>
+
+  <div class="screens">
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Add debt</h3></div>
+        <div class="body">
+          <div>
+            <p class="lbl">Name</p>
+            <div class="field">Credit card</div>
+          </div>
+          <div>
+            <p class="lbl">Amount owed</p>
+            <div class="field"><span>3,000.00</span><span class="cur">GBP</span></div>
+          </div>
+          <div>
+            <p class="lbl">Rate</p>
+            <div class="field"><span>22.9</span><span class="cur">%</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">AER</span><span class="chip">APY</span><span class="chip">Gross</span>
+              <span class="chip on">APR</span><span class="chip">Simple</span>
+            </div>
+          </div>
+          <div>
+            <p class="lbl">Does it gain interest?</p>
+            <div class="chips"><span class="chip on">Yes</span><span class="chip">No</span></div>
+          </div>
+          <div>
+            <p class="lbl">Interest is added every</p>
+            <div class="field"><span>30 days</span><span class="cur">Monthly</span></div>
+          </div>
+          <div>
+            <p class="lbl">Clear it by</p>
+            <div class="field">1 Dec 2027</div>
+          </div>
+          <div>
+            <p class="lbl">Regular payment</p>
+            <div class="field"><span>250.00</span><span class="cur">GBP</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">Weekly</span><span class="chip">Every 2 weeks</span><span class="chip on">Monthly</span>
+            </div>
+          </div>
+          <button class="btn">Add debt</button>
+        </div>
+      </figure>
+      <p class="caption">The form. Every field is a figure you already know; the rate-type chips are the fixed term's own.</p>
+    </div>
+
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Credit card</h3><span class="status active">Active</span></div>
+        <div class="body">
+          <div class="hero">
+            <p class="lbl caps">You owe</p>
+            <p class="big">£2,624.19</p>
+            <p class="sub">15% paid off · clear by 1 Dec 2027</p>
+          </div>
+          <div class="card">
+            <div class="track"><div class="fill" style="width:15%"></div></div>
+            <div class="rows" style="margin-top:6px">
+              <div class="row"><span class="k">Paid so far</span><span class="v pos">£500.00</span></div>
+              <div class="row"><span class="k">Interest so far</span><span class="v neg">£124.19</span></div>
+              <div class="row"><span class="k">Interest to come</span><span class="v dim">≈ £250.00</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">Next interest</span><span class="v">31 Dec</span></div>
+              <div class="row"><span class="k">Next payment</span><span class="v">1 Jan</span></div>
+            </div>
+          </div>
+          <button class="btn">Record a payment</button>
+          <div class="card tight">
+            <div class="rows">
+              <div class="row" style="padding:14px 16px"><span class="k">Pause</span><span class="v dim">›</span></div>
+              <div class="row" style="padding:14px 16px;border-top:1px solid var(--border)"><span style="color:var(--neg)">Delete this debt</span><span class="v dim" style="color:var(--neg)">›</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <span class="t"><span class="glyph">▭</span>Wallets</span>
+          <span class="t"><span class="glyph">◔</span>Invest</span>
+          <span class="t on"><span class="glyph">◎</span>Budgets</span>
+          <span class="t"><span class="glyph">◍</span>Insight</span>
+          <span class="t"><span class="glyph">▦</span>More</span>
+        </div>
+      </figure>
+      <p class="caption">The card. Two figures carry the truth: what you still owe, and what the debt has cost you so far.</p>
+      <div class="notif">
+        <p class="top"><span class="mark">A</span>Allfold · now</p>
+        <p class="title">Credit card — your date</p>
+        <p class="body">£374.12 of interest since you started, and £0.00 left to pay. You planned to be clear today.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 2 · PLAN ONLY ======================= -->
+<section class="variant" id="v2">
+  <div class="why">
+    <h2>2 · Plan only — nothing to record</h2>
+    <p>You enter the debt once and the app does the arithmetic: how long the payments take, what the interest will total, whether your date is reachable. No payments to record, so nothing to keep up to date.</p>
+    <p class="trade">Trade-off: the figure is a forecast from day one, so the end-date reminder can only report what the interest was <i>meant</i> to be.</p>
+  </div>
+
+  <div class="screens">
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Add debt</h3></div>
+        <div class="body">
+          <div><p class="lbl">Name</p><div class="field">Credit card</div></div>
+          <div><p class="lbl">Amount owed</p><div class="field"><span>3,000.00</span><span class="cur">GBP</span></div></div>
+          <div>
+            <p class="lbl">Rate</p>
+            <div class="field"><span>22.9</span><span class="cur">%</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">AER</span><span class="chip">APY</span><span class="chip">Gross</span>
+              <span class="chip on">APR</span><span class="chip">Simple</span>
+            </div>
+          </div>
+          <div><p class="lbl">Does it gain interest?</p><div class="chips"><span class="chip on">Yes</span><span class="chip">No</span></div></div>
+          <div><p class="lbl">Interest is added every</p><div class="field"><span>30 days</span><span class="cur">Monthly</span></div></div>
+          <div><p class="lbl">Clear it by</p><div class="field">1 Dec 2027</div></div>
+          <div>
+            <p class="lbl">Regular payment</p>
+            <div class="field"><span>250.00</span><span class="cur">GBP</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">Weekly</span><span class="chip">Every 2 weeks</span><span class="chip on">Monthly</span>
+            </div>
+          </div>
+          <button class="btn">Add debt</button>
+        </div>
+      </figure>
+      <p class="caption">Same form — and it is the whole setup. There is no second screen to fill in.</p>
+    </div>
+
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Credit card</h3></div>
+        <div class="body">
+          <div class="hero">
+            <p class="lbl caps">Debt-free</p>
+            <p class="big">12 Sep 2027</p>
+            <p class="sub" style="color:var(--pos)">2 months before your date</p>
+          </div>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">Owed today</span><span class="v">£3,000.00</span></div>
+              <div class="row"><span class="k">Paying</span><span class="v">£250.00 a month</span></div>
+              <div class="row"><span class="k">Payments left</span><span class="v">12</span></div>
+              <div class="row"><span class="k">Interest in total</span><span class="v neg">£374.12</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <p class="lbl caps">What the date costs you</p>
+            <div class="rows">
+              <div class="row"><span class="k">Pay £215 a month</span><span class="v">done on your date</span></div>
+              <div class="row"><span class="k">Pay £250 a month</span><span class="v pos">2 months early</span></div>
+            </div>
+          </div>
+          <button class="btn ghost">Edit the terms</button>
+        </div>
+        <div class="tabbar">
+          <span class="t"><span class="glyph">▭</span>Wallets</span>
+          <span class="t"><span class="glyph">◔</span>Invest</span>
+          <span class="t on"><span class="glyph">◎</span>Budgets</span>
+          <span class="t"><span class="glyph">◍</span>Insight</span>
+          <span class="t"><span class="glyph">▦</span>More</span>
+        </div>
+      </figure>
+      <p class="caption">The card is an answer, not a ledger: the date, what it costs, and the payment that meets it.</p>
+      <div class="notif">
+        <p class="top"><span class="mark">A</span>Allfold · now</p>
+        <p class="title">Credit card — your date</p>
+        <p class="body">£374.12 of interest was planned over this debt. Your payments said it would be clear two months ago.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 3 · PAYOFF FOCUS ======================= -->
+<section class="variant" id="v3">
+  <div class="why">
+    <h2>3 · Payoff focus — one number, one date</h2>
+    <p>Built around the question a debt actually asks: <i>when am I free?</i> The card leads with the date and the payment that reaches it, and offers the payment as a small ladder you can pick from.</p>
+    <p class="trade">Trade-off: the interest total is one tap away rather than on the card, and there is nowhere to record what you actually paid.</p>
+  </div>
+
+  <div class="screens">
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Add debt</h3></div>
+        <div class="body">
+          <div><p class="lbl">Name</p><div class="field">Credit card</div></div>
+          <div><p class="lbl">Amount owed</p><div class="field"><span>3,000.00</span><span class="cur">GBP</span></div></div>
+          <div>
+            <p class="lbl">Rate</p>
+            <div class="field"><span>22.9</span><span class="cur">%</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">AER</span><span class="chip">APY</span><span class="chip">Gross</span>
+              <span class="chip on">APR</span><span class="chip">Simple</span>
+            </div>
+          </div>
+          <div><p class="lbl">Does it gain interest?</p><div class="chips"><span class="chip on">Yes</span><span class="chip">No</span></div></div>
+          <div><p class="lbl">Interest is added every</p><div class="field"><span>30 days</span><span class="cur">Monthly</span></div></div>
+          <div><p class="lbl">Clear it by</p><div class="field">1 Dec 2027</div></div>
+          <div>
+            <p class="lbl">Regular payment</p>
+            <div class="field"><span>215.00</span><span class="cur">GBP</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">Weekly</span><span class="chip">Every 2 weeks</span><span class="chip on">Monthly</span>
+            </div>
+          </div>
+          <button class="btn">Add debt</button>
+        </div>
+      </figure>
+      <p class="caption">The form is unchanged — but the payment you type here is the one that meets the date, and the app says so as you type.</p>
+    </div>
+
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Credit card</h3></div>
+        <div class="body">
+          <div class="hero">
+            <p class="lbl caps">Debt-free</p>
+            <p class="big">1 Dec 2027</p>
+            <p class="sub">£215 a month · 14 payments</p>
+          </div>
+          <div class="card">
+            <p class="lbl">Pay a little more, finish sooner</p>
+            <div class="chips">
+              <span class="chip on">£215</span><span class="chip">£250</span><span class="chip">£300</span>
+            </div>
+            <div class="rows" style="margin-top:4px">
+              <div class="row"><span class="k">Interest you'll pay</span><span class="v neg">£311.40</span></div>
+              <div class="row"><span class="k">Saved by paying £250</span><span class="v pos">£62.72</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">Owed today</span><span class="v">£3,000.00</span></div>
+              <div class="row"><span class="k">Next payment</span><span class="v">1 Jan</span></div>
+              <div class="row"><span class="k">Interest so far</span><span class="v neg">£124.19</span></div>
+            </div>
+          </div>
+          <button class="btn ghost">Edit the terms</button>
+        </div>
+        <div class="tabbar">
+          <span class="t"><span class="glyph">▭</span>Wallets</span>
+          <span class="t"><span class="glyph">◔</span>Invest</span>
+          <span class="t on"><span class="glyph">◎</span>Budgets</span>
+          <span class="t"><span class="glyph">◍</span>Insight</span>
+          <span class="t"><span class="glyph">▦</span>More</span>
+        </div>
+      </figure>
+      <p class="caption">The date is the headline. The ladder answers the next question without a calculator.</p>
+      <div class="notif">
+        <p class="top"><span class="mark">A</span>Allfold · now</p>
+        <p class="title">Credit card — your date</p>
+        <p class="body">£311.40 of interest since you started. Today is the day you planned to be clear.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 4 · TIMELINE ======================= -->
+<section class="variant" id="v4">
+  <div class="why">
+    <h2>4 · Timeline — the shape of the payoff</h2>
+    <p>The same figures as one line: the balance from what you owe today down to nothing on the date you picked. The shape is the story — the first months barely move it, the last ones race. Under it, the next interest and the next payment; and the interest arriving is a notification of its own, with the amount.</p>
+    <p class="trade">Trade-off: a chart is the answer to “how does this feel”, not “what do I owe”, so the figure still has to sit above it.</p>
+  </div>
+
+  <div class="screens">
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Add debt</h3></div>
+        <div class="body">
+          <div><p class="lbl">Name</p><div class="field">Credit card</div></div>
+          <div><p class="lbl">Amount owed</p><div class="field"><span>3,000.00</span><span class="cur">GBP</span></div></div>
+          <div>
+            <p class="lbl">Rate</p>
+            <div class="field"><span>22.9</span><span class="cur">%</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">AER</span><span class="chip">APY</span><span class="chip">Gross</span>
+              <span class="chip on">APR</span><span class="chip">Simple</span>
+            </div>
+          </div>
+          <div><p class="lbl">Does it gain interest?</p><div class="chips"><span class="chip on">Yes</span><span class="chip">No</span></div></div>
+          <div><p class="lbl">Interest is added every</p><div class="field"><span>30 days</span><span class="cur">Monthly</span></div></div>
+          <div><p class="lbl">Clear it by</p><div class="field">1 Dec 2027</div></div>
+          <div>
+            <p class="lbl">Regular payment</p>
+            <div class="field"><span>250.00</span><span class="cur">GBP</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">Weekly</span><span class="chip">Every 2 weeks</span><span class="chip on">Monthly</span>
+            </div>
+          </div>
+          <button class="btn">Add debt</button>
+        </div>
+      </figure>
+      <p class="caption">Unchanged form.</p>
+    </div>
+
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Credit card</h3></div>
+        <div class="body">
+          <div class="hero">
+            <p class="lbl caps">You owe</p>
+            <p class="big">£2,624.19</p>
+            <p class="sub">Clear by 1 Dec 2027</p>
+          </div>
+          <div class="card">
+            <svg class="chart" viewBox="0 0 320 140" role="img" aria-label="Balance falling from 2,624 today to nothing in December 2027">
+              <defs>
+                <linearGradient id="under" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#1f4fd8" stop-opacity=".16"/>
+                  <stop offset="100%" stop-color="#1f4fd8" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <path d="M0 21.2 L26.7 29.1 L53.3 37.2 L80 45.5 L106.7 54 L133.3 62.6 L160 71.5 L186.7 80.5 L213.3 89.7 L240 99.1 L266.7 108.7 L293.3 118.5 L320 128.6 L320 140 L0 140 Z" fill="url(#under)"/>
+              <path d="M0 21.2 L26.7 29.1 L53.3 37.2 L80 45.5 L106.7 54 L133.3 62.6 L160 71.5 L186.7 80.5 L213.3 89.7 L240 99.1 L266.7 108.7 L293.3 118.5 L320 128.6"
+                    fill="none" stroke="#1f4fd8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="0" cy="21.2" r="3.5" fill="#fff" stroke="#1f4fd8" stroke-width="2.5"/>
+              <circle cx="320" cy="128.6" r="3.5" fill="#fff" stroke="#1f4fd8" stroke-width="2.5"/>
+            </svg>
+            <div class="axis"><span>Dec 26</span><span>Jun 27</span><span>Dec 27</span></div>
+          </div>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">Next interest</span><span class="v">31 Dec · £47.12</span></div>
+              <div class="row"><span class="k">Next payment</span><span class="v">1 Jan · £250.00</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">Interest so far</span><span class="v neg">£124.19</span></div>
+              <div class="row"><span class="k">Interest left</span><span class="v dim">≈ £250.00</span></div>
+              <div class="row"><span class="k">Paid so far</span><span class="v pos">£500.00</span></div>
+            </div>
+          </div>
+          <button class="btn">Record a payment</button>
+        </div>
+        <div class="tabbar">
+          <span class="t"><span class="glyph">▭</span>Wallets</span>
+          <span class="t"><span class="glyph">◔</span>Invest</span>
+          <span class="t on"><span class="glyph">◎</span>Budgets</span>
+          <span class="t"><span class="glyph">◍</span>Insight</span>
+          <span class="t"><span class="glyph">▦</span>More</span>
+        </div>
+      </figure>
+      <p class="caption">One line: the balance, month by month, down to nothing. The next interest and the next payment sit under it, and the interest arrival is its own notification.</p>
+      <div class="notif" style="margin-bottom:12px">
+        <p class="top"><span class="mark">A</span>Allfold · 31 Dec</p>
+        <p class="title">Credit card — interest added</p>
+        <p class="body">£47.12 was added. You owe £2,671.31. The next one is 31 Jan.</p>
+      </div>
+      <div class="notif">
+        <p class="top"><span class="mark">A</span>Allfold · 1 Dec 2027</p>
+        <p class="title">Credit card — your date</p>
+        <p class="body">£374.12 of interest since you started. The balance is £0.00 — 14 months of payments, done.</p>
+      </div>
+    </div>
+
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Store card</h3></div>
+        <div class="body">
+          <div class="hero">
+            <p class="lbl caps">You owe</p>
+            <p class="big">£3,425.10</p>
+            <p class="sub" style="color:var(--neg)">Date passed 1 Sep · 7 payments missed</p>
+          </div>
+          <div class="card">
+            <svg class="chart" viewBox="0 0 320 140" role="img" aria-label="The balance rising from 3,000 in May to 3,425 in December">
+              <defs>
+                <linearGradient id="under2" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#c62a2f" stop-opacity=".14"/>
+                  <stop offset="100%" stop-color="#c62a2f" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <path d="M0 46.2 L45.7 43.2 L91.4 40.2 L137.1 37.1 L182.9 33.9 L228.6 30.7 L274.3 27.5 L320 24.2 L320 140 L0 140 Z" fill="url(#under2)"/>
+              <path d="M0 46.2 L45.7 43.2 L91.4 40.2 L137.1 37.1 L182.9 33.9 L228.6 30.7 L274.3 27.5 L320 24.2"
+                    fill="none" stroke="#c62a2f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="320" cy="24.2" r="3.5" fill="#fff" stroke="#c62a2f" stroke-width="2.5"/>
+            </svg>
+            <div class="axis"><span>May 26</span><span>Aug 26</span><span>Dec 26</span></div>
+          </div>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">Next interest</span><span class="v">31 Dec · £64.95</span></div>
+              <div class="row"><span class="k">Interest so far</span><span class="v neg">£425.10</span></div>
+              <div class="row"><span class="k">Paid so far</span><span class="v dim">£0.00</span></div>
+            </div>
+          </div>
+          <button class="btn">Record a payment</button>
+          <button class="btn ghost">Change the payment</button>
+        </div>
+        <div class="tabbar">
+          <span class="t"><span class="glyph">▭</span>Wallets</span>
+          <span class="t"><span class="glyph">◔</span>Invest</span>
+          <span class="t on"><span class="glyph">◎</span>Budgets</span>
+          <span class="t"><span class="glyph">◍</span>Insight</span>
+          <span class="t"><span class="glyph">▦</span>More</span>
+        </div>
+      </figure>
+      <p class="caption">The same chart, on a debt nobody has touched: the line goes up instead of down, and the date is already behind you.</p>
+      <div class="notif">
+        <p class="top"><span class="mark">A</span>Allfold · 1 Jun</p>
+        <p class="title">Store card — payment missed</p>
+        <p class="body">£250.00 was due. You owe £3,425.10, and £425.10 of it is interest.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 5 · BESIDE THE GOALS ======================= -->
+<section class="variant" id="v5">
+  <div class="why">
+    <h2>5 · Beside the goals — a goal in reverse</h2>
+    <p>The debt is a goal whose bar fills as you pay it off, listed on Budgets next to the savings goals. Same vocabulary, same pause, same monthly figure, so there is one place for “money I am moving somewhere on purpose”.</p>
+    <p class="trade">Trade-off: a savings bar fills as money comes in, a debt bar fills as money goes out — the same control means opposite things in two rows.</p>
+  </div>
+
+  <div class="screens">
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Budgets</h3></div>
+        <div class="body">
+          <p class="lbl caps">Goals</p>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">🗾 Japan 2027</span><span class="v">£4,180 of £6,000</span></div>
+              <div class="row"><span class="k">🛟 Rainy day</span><span class="v">£900 of £2,000</span></div>
+            </div>
+          </div>
+          <p class="lbl caps" style="margin-top:4px">Debts</p>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <strong style="font-size:16px">💳 Credit card</strong>
+              <span style="color:var(--text2);font-size:14px">15% paid off</span>
+            </div>
+            <div class="track" style="margin:12px 0 10px"><div class="fill" style="width:15%;background:var(--pos)"></div></div>
+            <div class="rows">
+              <div class="row"><span class="k">£250 a month</span><span class="v">£2,624.19 left</span></div>
+              <div class="row"><span class="k">Clear by</span><span class="v">1 Dec 2027</span></div>
+            </div>
+          </div>
+          <div class="card" style="border-color:#f3c9c9">
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <strong style="font-size:16px">🛍 Store card</strong>
+              <span style="color:var(--neg);font-size:14px">7 payments missed</span>
+            </div>
+            <div class="track" style="margin:12px 0 10px"><div class="fill" style="width:0%"></div></div>
+            <div class="rows">
+              <div class="row"><span class="k">£250 a month</span><span class="v">£3,425.10 left</span></div>
+              <div class="row"><span class="k">Date passed</span><span class="v neg">1 Sep 2026</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">Pause</span><span class="v dim">›</span></div>
+            </div>
+          </div>
+          <button class="btn">Add a debt</button>
+        </div>
+        <div class="tabbar">
+          <span class="t"><span class="glyph">▭</span>Wallets</span>
+          <span class="t"><span class="glyph">◔</span>Invest</span>
+          <span class="t on"><span class="glyph">◎</span>Budgets</span>
+          <span class="t"><span class="glyph">◍</span>Insight</span>
+          <span class="t"><span class="glyph">▦</span>More</span>
+        </div>
+      </figure>
+      <p class="caption">One tab for everything you are paying down or saving up. The debt row is a goal row, read backwards.</p>
+    </div>
+
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Add a debt</h3></div>
+        <div class="body">
+          <div><p class="lbl">Name</p><div class="field">Credit card</div></div>
+          <div><p class="lbl">Emoji</p><div class="field">💳</div></div>
+          <div><p class="lbl">Amount owed</p><div class="field"><span>3,000.00</span><span class="cur">GBP</span></div></div>
+          <div>
+            <p class="lbl">Rate</p>
+            <div class="field"><span>22.9</span><span class="cur">%</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">AER</span><span class="chip">APY</span><span class="chip">Gross</span>
+              <span class="chip on">APR</span><span class="chip">Simple</span>
+            </div>
+          </div>
+          <div><p class="lbl">Does it gain interest?</p><div class="chips"><span class="chip on">Yes</span><span class="chip">No</span></div></div>
+          <div><p class="lbl">Interest is added every</p><div class="field"><span>30 days</span><span class="cur">Monthly</span></div></div>
+          <div><p class="lbl">Clear it by</p><div class="field">1 Dec 2027</div></div>
+          <div>
+            <p class="lbl">Regular payment</p>
+            <div class="field"><span>250.00</span><span class="cur">GBP</span></div>
+            <div class="chips" style="margin-top:10px">
+              <span class="chip">Weekly</span><span class="chip">Every 2 weeks</span><span class="chip on">Monthly</span>
+            </div>
+          </div>
+          <button class="btn">Add a debt</button>
+        </div>
+      </figure>
+      <p class="caption">The goal form with the debt's own fields added: a rate, a rate type, a compounding period.</p>
+      <div class="notif">
+        <p class="top"><span class="mark">A</span>Allfold · now</p>
+        <p class="title">Credit card — your date</p>
+        <p class="body">£374.12 of interest since you started. You planned to have this one gone today.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 6 · PAY, PAUSE, DONE ======================= -->
+<section class="variant" id="v6">
+  <div class="why">
+    <h2>6 · Pay, pause, done — the three states</h2>
+    <p><b>Where it lives:</b> Budgets has a <b>Debts</b> section under the goals, with <b>Add a debt</b> at its foot; the editor in tab 5 opens from there, and from a debt's own page you edit the terms, record a payment, pause it or delete it. A debt is always in one of three states, and the page says which in its top bar.</p>
+    <p class="trade">Recording a payment is a sheet over the debt, not a new screen: the figure you are changing stays visible behind it, and the sheet shows the balance it will leave.</p>
+  </div>
+
+  <div class="screens">
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">✕</span><h3>Record a payment</h3></div>
+        <div class="body">
+          <div><p class="lbl">Amount</p><div class="field"><span>250.00</span><span class="cur">GBP</span></div></div>
+          <div><p class="lbl">Date</p><div class="field">1 Jan 2027</div></div>
+          <div><p class="lbl">From</p><div class="field">Barclays current · GBP</div></div>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">Interest since the last payment</span><span class="v neg">£47.12</span></div>
+              <div class="row"><span class="k">Balance after this payment</span><span class="v">£2,421.31</span></div>
+            </div>
+          </div>
+          <button class="btn">Save payment</button>
+          <button class="btn ghost">Cancel</button>
+        </div>
+      </figure>
+      <p class="caption">Three fields. The balance it leaves is shown before you save, and the payment is a real transaction in the account it comes from.</p>
+    </div>
+
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Credit card</h3><span class="status paused">Paused</span></div>
+        <div class="body">
+          <div class="hero">
+            <p class="lbl caps">You owe</p>
+            <p class="big" style="color:var(--text2)">£2,624.19</p>
+            <p class="sub">Paused since 2 Nov 2026 · clear by 1 Dec 2027</p>
+          </div>
+          <div class="card">
+            <div class="track"><div class="fill" style="width:15%;background:var(--text3)"></div></div>
+            <div class="rows" style="margin-top:6px">
+              <div class="row"><span class="k">Paid so far</span><span class="v">£500.00</span></div>
+              <div class="row"><span class="k">Interest so far</span><span class="v">£124.19</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="rows">
+              <div class="row"><span class="k">Monthly figure</span><span class="v">Paused</span></div>
+              <div class="row"><span class="k">Reminders</span><span class="v">Off while paused</span></div>
+            </div>
+          </div>
+          <button class="btn">Resume</button>
+          <div class="card tight">
+            <div class="rows">
+              <div class="row" style="padding:14px 16px"><span style="color:var(--neg)">Delete this debt</span><span class="v dim" style="color:var(--neg)">›</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <span class="t"><span class="glyph">▭</span>Wallets</span>
+          <span class="t"><span class="glyph">◔</span>Invest</span>
+          <span class="t on"><span class="glyph">◎</span>Budgets</span>
+          <span class="t"><span class="glyph">◍</span>Insight</span>
+          <span class="t"><span class="glyph">▦</span>More</span>
+        </div>
+      </figure>
+      <p class="caption">Paused keeps every figure and stops asking: no monthly amount, no reminders, no interest posting. The bar and the numbers dim; nothing is hidden.</p>
+    </div>
+
+    <div class="pair">
+      <figure class="phone" style="margin:0">
+        <div class="bar"><span class="back">‹</span><h3>Credit card</h3><span class="status done">Completed</span></div>
+        <div class="body">
+          <div class="hero">
+            <p class="lbl caps">Paid off</p>
+            <p class="big" style="color:var(--pos)">£0.00</p>
+            <p class="sub">Done 1 Dec 2027 · 14 payments</p>
+          </div>
+          <div class="card">
+            <div class="track"><div class="fill" style="width:100%;background:var(--pos)"></div></div>
+            <div class="rows" style="margin-top:6px">
+              <div class="row"><span class="k">Paid in total</span><span class="v pos">£3,374.12</span></div>
+              <div class="row"><span class="k">Interest paid</span><span class="v">£374.12</span></div>
+            </div>
+          </div>
+          <div class="card tight">
+            <div class="rows">
+              <div class="row" style="padding:14px 16px"><span style="color:var(--neg)">Delete this debt</span><span class="v dim" style="color:var(--neg)">›</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <span class="t"><span class="glyph">▭</span>Wallets</span>
+          <span class="t"><span class="glyph">◔</span>Invest</span>
+          <span class="t on"><span class="glyph">◎</span>Budgets</span>
+          <span class="t"><span class="glyph">◍</span>Insight</span>
+          <span class="t"><span class="glyph">▦</span>More</span>
+        </div>
+      </figure>
+      <p class="caption">Completed is a fact, not a deletion: the debt stays on Budgets under <b>Paid off</b> with what it cost, and can be deleted from there.</p>
+    </div>
+  </div>
+</section>
+
+<div class="legend">
+  <span><span class="dot" style="background:var(--accent)"></span>accent — the app's action and selection colour</span>
+  <span><span class="dot" style="background:var(--neg)"></span>loss — interest, charges</span>
+  <span><span class="dot" style="background:var(--pos)"></span>gain — money paid off</span>
+</div>
+
+</main>
+
+<script>
+  const tabs = [...document.querySelectorAll('nav.tabs button')];
+  const show = (n) => {
+    tabs.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === n)));
+    document.querySelectorAll('section.variant').forEach((s) => s.classList.toggle('on', s.id === 'v' + n));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  tabs.forEach((b) => b.addEventListener('click', () => show(b.dataset.t)));
+</script>
+</body>
+</html>

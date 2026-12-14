@@ -96,6 +96,7 @@ import {
   leaveGoal as leaveGoalOp, pauseMySide as pauseMySideOp, rejoinGoal as rejoinGoalOp,
   resumeMySide as resumeMySideOp, setMyMonthly as setMyMonthlyOp,
   editGoal as editGoalOp,
+  recordDebtPayment as recordDebtPaymentOp,
   addInvoice as addInvoiceOp,
   addPlanned as addPlannedOp,
   confirmPlanned as confirmPlannedOp, dismissPlanned as dismissPlannedOp, postponePlanned as postponePlannedOp,
@@ -122,7 +123,7 @@ import {
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
-  type GoalContributionInput, type GoalInput, type GoalPatch,
+  type DebtPaymentInput, type GoalContributionInput, type GoalInput, type GoalPatch,
   type InvoiceInput, type InvoicePatch,
   type PieInput,
   type PlannedInput, type PlannedPatch,
@@ -449,6 +450,9 @@ interface AppState {
   deleteGoal: (id: string) => Result;
   /** Add a top-up to a goal — the only thing that moves a goal's saved total. */
   addGoalContribution: (input: GoalContributionInput) => Result;
+  /** Record a payment against a debt. It books an expense in the account the
+      money left, carrying the debt's id, so the balance and the ledger agree. */
+  recordDebtPayment: (input: DebtPaymentInput) => Result;
   /** Turn a personal goal into a shared one: the same goal, with people on it. */
   shareGoal: (id: string) => Result;
   /** Join a goal from the link someone sent. */
@@ -1785,6 +1789,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     editGoal: (id, patch) => apply((d) => editGoalOp(d, id, patch)),
     deleteGoal: (id) => apply((d) => deleteGoalOp(d, id)),
     addGoalContribution: (input) => apply((d) => addGoalContributionOp(d, input)),
+    recordDebtPayment: (input) => apply((d) => recordDebtPaymentOp(d, input)),
     shareGoal: (id) => apply((d) => shareGoalOp(d, id)),
     joinGoal: (invite) => apply((d) => joinGoalOp(d, invite, ymd(data.today))),
     ensureGoalInvite: (id) => apply((d) => ensureGoalInviteOp(d, id)),

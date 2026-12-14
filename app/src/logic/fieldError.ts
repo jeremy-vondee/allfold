@@ -69,7 +69,7 @@ const RULES: readonly [FieldKey, RegExp][] = [
   ['wallet', /wallet/i],
   ['instrument', /instrument/i],
   ['account', /account/i],
-  ['amount', /^Enter an amount|amount greater than zero/i],
+  ['amount', /^Enter an? (amount|payment)|amount greater than zero|payment greater than zero/i],
 ];
 
 /** The field a refusal sentence is about, or `null` when it is not about one

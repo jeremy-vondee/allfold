@@ -370,8 +370,9 @@ interface TrendGeom {
 /** Income against expense per month, in the styles the user picks between.
 
     `Curve` draws one line — what was kept (income less expense) — with the
-    period before it as a dashed line behind, so the card answers "is this month
-    better than the run before it" and not only "what happened". `Areas` keeps
+    period before it as a thin grey line behind, so the card answers "is this
+    month better than the run before it" and not only "what happened". No line
+    in this app is dashed: a dashed rule reads as a mark that belongs to nothing. `Areas` keeps
     both sides visible as two soft bands, `Bars` compares them side by side,
     `Lines` keeps the same two as thin rules, and `Stacked` adds them into one
     column per month.
@@ -459,8 +460,7 @@ function CurveTrend({ data, compare, g }: { data: TrendPoint[]; compare?: TrendP
               stroke={p.text3}
               strokeWidth={1.6}
               strokeLinecap="round"
-              strokeDasharray="4 4"
-              opacity={0.9}
+              opacity={0.55}
             />
           ) : null}
           <AnimatedPath d={smoothPath(vp)} fill="none" stroke={tone} strokeWidth={2.6} strokeLinecap="round" {...dashProps} />

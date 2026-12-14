@@ -61,6 +61,9 @@ import { PlannedPaymentScreen } from '../screens/PlannedPaymentScreen';
 import { InvoiceEditor } from '../screens/InvoiceEditor';
 import { GoalEditor } from '../screens/GoalEditor';
 import { GoalScreen } from '../screens/GoalScreen';
+import { DebtEditor } from '../screens/DebtEditor';
+import { DebtPaymentSheet } from '../screens/DebtPaymentSheet';
+import { DebtScreen } from '../screens/DebtScreen';
 import { JoinScreen } from '../screens/JoinScreen';
 import { BudgetPausesScreen, GoalPausesScreen } from '../screens/PauseHistoryScreen';
 
@@ -103,6 +106,7 @@ const PUSHED_TITLES: Record<string, Key> = {
   pie: 'title.pie',
   currency: 'title.currency',
   goal: 'title.goal',
+  debt: 'title.debt',
   join: 'title.join',
   categories: 'title.categories',
   import: 'title.import',
@@ -382,7 +386,7 @@ function tabBody(tab: Tab) {
 
 const EDITOR_ROUTES = [
   'editWallet', 'editAccount', 'editHolding', 'editPie', 'editTrade', 'editCategory', 'editTransaction', 'editTransfer',
-  'editBudget', 'editPlanned', 'editInvoice', 'editGoal',
+  'editBudget', 'editPlanned', 'editInvoice', 'editGoal', 'editDebt', 'debtPayment',
 ] as const;
 
 /** Routes that render as a modal sheet over the screen below them. The editors,
@@ -455,6 +459,10 @@ function renderEditor(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <InvoiceEditor id={existing} />;
     case 'editGoal':
       return <GoalEditor id={existing} />;
+    case 'editDebt':
+      return <DebtEditor id={existing} />;
+    case 'debtPayment':
+      return <DebtPaymentSheet debtId={route.id} />;
     default:
       return null;
   }
@@ -491,6 +499,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <AccountBackupScreen />;
     case 'goal':
       return <GoalScreen id={route.id} />;
+    case 'debt':
+      return <DebtScreen id={route.id} />;
     case 'join':
       return <JoinScreen id={route.id} />;
     case 'goals':
