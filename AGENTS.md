@@ -3186,7 +3186,13 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     is a page with a gap.
   - `insight-v2.html` — "one screen, one question": no page scrolls, three rows
     then a link to the full list, the strip replaced by six pips, and the foot of
-    every page naming the page before and after.
+    every page naming the page before and after. Its pushed pages carry the detail
+    the six cannot: categories **grounded** (each holds its own payments, newest
+    first, on one rail with the total at the top) and transactions read as a
+    **timeline** — a rail, a dot per entry, the balance after each one. Its frames
+    use plain ids (`#Spending`, `#categories`) so a pasted link works; a link to an
+    anchor *inside* a frame is not usable, because the jump cuts the frame's head
+    off — point at the frame.
   - `insight-styles.html` — five alternative directions (Statement, Bento,
     Focus, Timeline, Chart), three pages each.
   - `insight-styles-2.html` — ten more (Flip, Gauge, Two panes, Feed, Calendar,
