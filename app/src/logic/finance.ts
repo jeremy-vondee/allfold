@@ -12,6 +12,7 @@ import type {
   Account, Budget, Category, CurrencyCode, CurrencyTotals, DateRange, Goal, GoalContribution,
   Holding, Invoice, InvoiceDirection, LedgerTotals, PeriodRange, Planned, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
+import { plannedNextDue } from './planned.ts';
 import { conv } from './money.ts';
 import { typeLabel } from './instrumentFields.ts';
 import type { Rates } from './rates.ts';
@@ -1570,9 +1571,14 @@ export function daysUntil(next: string, today: Date = DEMO_TODAY): number {
 /** Planned payments due inside the forecast window, in their own currency. */
 export function plannedFor(data: FinanceData, currency?: CurrencyCode | null, today: Date = DEMO_TODAY): Planned[] {
   const w = forecastWindow(today);
-  return data.planned.filter(
-    (p) => p.next >= w.start && p.next <= w.end && (!currency || p.currency === currency),
-  );
+  const day = ymd(today);
+  // The plan's own `next` is the oldest occurrence still owed, which may be
+  // months ago. What the forecast asks is when it is next *due*, so a plan that
+  // fell behind still appears on the day it catches up to.
+  return data.planned.filter((p) => {
+    const due = plannedNextDue(p, day);
+    return due >= w.start && due <= w.end && (!currency || p.currency === currency);
+  });
 }
 
 /** A planned amount, converted only when a single figure is wanted. */
@@ -1609,9 +1615,10 @@ export function balanceOf(data: FinanceData, currency: CurrencyCode): number {
 /** Planned payments beyond the window — the "later" list. */
 export function plannedLater(data: FinanceData, currency?: CurrencyCode | null, today: Date = DEMO_TODAY): Planned[] {
   const w = forecastWindow(today);
+  const day = ymd(today);
   return data.planned
-    .filter((p) => p.next > w.end && (!currency || p.currency === currency))
-    .sort((a, b) => a.next.localeCompare(b.next));
+    .filter((p) => plannedNextDue(p, day) > w.end && (!currency || p.currency === currency))
+    .sort((a, b) => plannedNextDue(a, day).localeCompare(plannedNextDue(b, day)));
 }
 
 /** Every invoice on record, outstanding or settled. */

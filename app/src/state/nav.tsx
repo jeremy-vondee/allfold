@@ -61,6 +61,8 @@ export type Route =
   | { name: 'editBudget'; id: string }
   /** Money expected to move on a date. `id` is the payment, or `new`. */
   | { name: 'editPlanned'; id: string }
+  /** One planned payment opened: what is owed, and what happens next. */
+  | { name: 'plannedPayment'; id: string }
   /** Money someone owes you. `id` is the invoice, or `new`. */
   | { name: 'editInvoice'; id: string }
   /** A savings goal: an amount to reach by a date. `id` is the goal, or `new`. */

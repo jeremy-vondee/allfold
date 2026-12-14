@@ -3171,6 +3171,13 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
 
 ### Insight
 
+- **The whole tab is drawn in `app/mockups/insight.html`.** Six pages, five
+  frames each — the top, the rest of the page, filtered to one wallet or
+  currency, empty, and dark — so a change to any page is compared against the
+  file rather than described from memory. The five states are the ones every
+  page has, so a page that cannot fill one is a page with a gap (a page with no
+  empty state, or one that ignores the wallet filter).
+
 - **Insight's currency list is the user's currencies, not just the ones with
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
   Settings but not yet used had no chip and could not be reported on. Union it with
@@ -3980,6 +3987,85 @@ would be, because the money is already counted elsewhere. `splitClosedHoldings`
 matured term also raises a `maturity` notice (`logic/notify.ts`), riding the
 planned-payments switch; its key carries the maturity date, so it is announced
 once and not every day it waits.
+
+### A planned payment repeats, and its history does not move
+
+`Planned` used to carry a `freq` nothing acted on. It now repeats, and the rules
+live in `logic/planned.ts` (pure, tested) rather than in a screen:
+
+- **`next` is the oldest open occurrence, not "the next one".** Every occurrence
+  after it up to today is overdue, so three forgotten months are three rows and
+  confirming one leaves two. Settling advances `next` by one period **from the
+  occurrence's own date**, never from today, or a plan paid late drifts further
+  behind every month. `plannedOpen` / `plannedNextDue` are the whole arithmetic;
+  a forecast, a reminder and a list all read them, so they cannot disagree.
+- **An amount change applies forward only, and the first one writes a baseline.**
+  `amountChanges` is dated, and the first edit also stores what the figure was
+  before it (`on: '0000-01-01'`) — without that, every occurrence older than the
+  change would read at the new amount, which is the history the field exists to
+  protect. A settled occurrence also carries its own `amount`, so raising the
+  rent cannot restate a month already paid, and a month postponed across a change
+  carries the figure it was due at.
+- **Confirming posts the money on the day it was due**, at that day's amount, and
+  moves the balance through `addTransaction` — not by editing `next` alone.
+  Paying early is the same act done sooner, so a plan with nothing overdue
+  confirms its next occurrence rather than refusing.
+- **A transfer plan moves both legs** (`kind: 'transfer'`, `accountId` →
+  `toAccountId`) and is neither income nor spending, so it stays out of the
+  cash-flow totals. **Cross-currency is allowed** and the arriving figure is the
+  user's: it is pre-filled at the live rate on the page and stored as the fact,
+  exactly as the transfer form stores its achieved `rate`. `confirmPlanned`
+  refuses to guess it.
+- **Dismiss closes an occurrence without recording anything**; `all` closes every
+  overdue one and resumes at the first date that is not overdue. **Postpone folds
+  the oldest occurrence into the next date the plan already falls on** and keeps
+  its amount — it is not a date picker, because sending one month elsewhere would
+  leave a gap in the schedule.
+- **The page is a pushed route** (`plannedPayment`, `PlannedPaymentScreen`). The
+  Budgets rows and a notification tap open it. Its `⋯` menu sits on the hero, not
+  in the app bar: `Root` owns the one `AppBar` and a pushed screen cannot add to
+  it. The glyph is drawn (three dots) because the icon set's `more` is a grid of
+  tiles, which reads as "more sections".
+- **An overdue plan still reaches the forecast and the OS.** `plannedFor` /
+  `plannedLater` compare `plannedNextDue`, not `next`; a reminder is scheduled for
+  the first date that is not already overdue; and a plan with anything owed
+  raises one overdue notice keyed by the oldest date, so it is announced once per
+  month rather than every day.
+
+### A planned payment is drawn as a rail, and its design is a mockup on disk
+
+The plan page follows `app/mockups/planned.html` — ten frames covering the page,
+the `⋯` menu, a transfer plan and the editor. **The mockup is a repo file on
+purpose**: it was built in a session and deleted at the end of it, and the page
+then drifted into a plain list that had none of the design (no dots, no
+amount-change stop, no "raised from", no pinned Confirm). Compare against it
+before changing the page.
+
+- **The rail is the page.** One stop per date — confirmed (green dot), late (red),
+  next (blue ring), dismissed (grey, struck through, `Skipped` tag), amount
+  changed (amber) — joined by a vertical rule, oldest first, each carrying the
+  amount **that date was due at**. `amountChanges` is bookkeeping from the
+  beginning (`BASELINE_DAY`); `amountChangesSince` is what a screen may draw, and
+  `previousAmount` is the hero's "raised from" figure.
+- **Every figure is a magnitude, shortened to its room, and coloured by
+  direction.** A plan stores its direction in `kind`, so a stored amount may be
+  negative; printing `-£1,450.00` beside "Confirmed" reads as money going the
+  wrong way, so `Math.abs` at the point of display and `figure(v, cur, room)` —
+  never `fmt`, which cannot shorten. The colour is `moneyInk`'s: money in the
+  gain colour, money out the loss one, the same rule the Budgets list follows.
+  **A late stop is the one exception** — red whatever its direction, because "this
+  is overdue" is the louder fact — and a **skipped** stop is neutral grey, struck
+  through, never red. The amber "amount changed" dot is the palette's `warn`, not
+  a literal, so it follows the theme like everything else.
+- **Confirm is pinned to the foot of the screen**, above the tab bar, and the
+  floating `+` is hidden there (`TabBar`'s `hideAdd`, set from `Root` for this
+  route only): it sat on top of the rail's last row, and a second "record
+  something" button beside a Confirm is two answers to one question.
+- **The page is titled with the plan's name** ("Rent — Flat 12"), read in `Root`
+  from the data; every other pushed screen uses its static `PUSHED_TITLES` key.
+- **A `DateField` shows the date the way it is spoken** (`1 Jan 2027`), not the
+  ISO string it stores — `prettyDay` in the trigger, one place for every picker
+  in the app.
 
 ### A budget can be paused, and a pause is a span with two ends
 

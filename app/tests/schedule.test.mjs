@@ -57,9 +57,19 @@ test('a payment already inside its lead window is left to the open-app path', ()
   assert.equal(noticesFor(d, settings(), NOW).length, 1, 'and the open-app path does have it');
 });
 
-test('a payment in the past schedules nothing', () => {
+test('a payment that has fallen behind schedules its next date, and the overdue one is noticed now', () => {
+  // A past `next` means an occurrence is owed, not that the plan is finished:
+  // the overdue one belongs to the open-app path, and the OS is given the next
+  // date the plan falls on.
   const d = data({ planned: [payment('2026-10-01')] });
-  assert.equal(scheduledFor(d, settings(), NOW).length, 0);
+  const scheduled = scheduledFor(d, settings(), NOW);
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].key, 'planned:p1:2026-12-01', 'the first date not already overdue');
+  const notices = noticesFor(d, settings(), NOW);
+  assert.ok(
+    notices.some((n) => n.key === 'planned:p1:overdue:2026-10-01'),
+    'and the month that went past is raised now',
+  );
 });
 
 test('a template payment with no date schedules nothing', () => {

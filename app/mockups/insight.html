@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Insight — six pages, five frames each</title>
+<style>
+:root{
+  --bg:#F2F4F7; --surface:#FFFFFF; --surface2:#F9FAFB; --surface3:#EEF2F6;
+  --text:#101828; --text2:#475467; --text3:#98A2B3; --sep:#EAECF0;
+  --accent:#2F6BFF; --accentSoft:#EAF0FF; --pos:#0B7A3C; --neg:#C62A2F; --negSoft:#FDECEC;
+  --warn:#8A5A00; --warnSoft:#FDF3E1; --border:#EAECF0; --r:18px;
+}
+.phone.dark{
+  --bg:#0B0E14; --surface:#141A23; --surface2:#1A2130; --surface3:#222A38;
+  --text:#E7ECF3; --text2:#A8B2C1; --text3:#6E7A8C; --sep:#232B39;
+  --accent:#5B8CFF; --accentSoft:#1B2A4A; --pos:#4ADE80; --neg:#FF7A7A; --negSoft:#3A1D1F;
+  --warn:#FFB020; --warnSoft:#2E2412; --border:#232B39;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#DDE3EC;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;color:#101828;padding:28px 20px 60px}
+h1{font-size:19px;letter-spacing:-.01em}
+.lede{color:#475467;font-size:13px;margin-top:6px;max-width:1000px;line-height:1.55}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.legend span{font-size:11.5px;background:#fff;border:1px solid #D6DDE8;border-radius:999px;padding:5px 10px;color:#344054}
+h2.page{font-size:15px;letter-spacing:.02em;margin:34px 0 4px;color:#1D2939}
+h2.page em{font-style:normal;color:#667085;font-weight:500}
+.grid{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start;margin-top:16px}
+figure{width:420px}
+figcaption{font-size:12.5px;color:#344054;margin-top:10px;line-height:1.5}
+figcaption b{display:block;font-size:13px;color:#101828;margin-bottom:2px}
+.phone{width:420px;height:900px;background:var(--bg);border-radius:26px;overflow:hidden;position:relative;border:1px solid #C8D0DC;box-shadow:0 10px 30px rgba(16,24,40,.10);display:flex;flex-direction:column;color:var(--text)}
+.bar{padding:20px 18px 10px;display:flex;align-items:center;gap:12px;background:var(--bg)}
+.iconbtn{width:38px;height:38px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;font-size:16px;color:var(--text2)}
+.bartitle{font-size:17px;font-weight:600;flex:1}
+.strip{height:52px;display:flex;align-items:center;justify-content:center;gap:2px;border-bottom:1px solid var(--sep);overflow:hidden;position:relative}
+.strip .it{font-size:12.5px;color:var(--text2);padding:6px 5px;border-radius:999px;white-space:nowrap}
+.strip .it.on{background:var(--accentSoft);color:var(--accent);font-weight:700}
+.filters{padding:12px 18px 0;display:flex;flex-direction:column;gap:8px}
+.frow{display:flex;gap:8px}
+.fcell{flex:1;min-width:0}
+.picker{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:11px 12px;font-size:13px;display:flex;align-items:center;gap:8px;color:var(--text)}
+.picker .chev{margin-left:auto;color:var(--text3);font-size:11px}
+.ldot{width:14px;height:14px;border-radius:4px;display:inline-block;flex:0 0 auto}
+.glyph.mono{font-size:10.5px;font-weight:700;color:var(--text2);letter-spacing:.02em}
+.body{flex:1;overflow:hidden;padding:16px 9px 18px;display:flex;flex-direction:column;gap:14px}
+.body.mid{padding-top:0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px}
+.card.pressable{position:relative}
+.head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.ctitle{font-size:14px;font-weight:700}
+.cmeta{font-size:10.5px;color:var(--text3)}
+.section{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);font-weight:700;margin-top:2px}
+.row{display:flex;align-items:center;gap:11px;padding:11px 0;border-top:1px solid var(--sep)}
+.row:first-of-type{border-top:0}
+.glyph{width:32px;height:32px;border-radius:10px;background:var(--surface3);display:grid;place-items:center;font-size:16px;flex:0 0 auto}
+.grow{flex:1;min-width:0}
+.rt{font-size:13.5px;font-weight:600}
+.rs{font-size:11px;color:var(--text2);margin-top:2px}
+.amt{font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.amt .sub{display:block;font-size:9.5px;color:var(--text2);font-weight:500;margin-top:2px}
+.pos{color:var(--pos)} .neg{color:var(--neg)} .plain{color:var(--text)}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:9px 0;border-top:1px solid var(--sep)}
+.kv:first-of-type{border-top:0}
+.kv .k{color:var(--text2)} .kv .v{font-weight:700;font-variant-numeric:tabular-nums}
+.note{font-size:10.5px;color:var(--text3);line-height:1.45}
+.note2{font-size:10.5px;color:var(--text2);line-height:1.45}
+.hero{font-size:11px;color:var(--text2)}
+.hero .v{font-size:28px;font-weight:700;letter-spacing:-.02em;color:var(--text);margin-top:4px;font-variant-numeric:tabular-nums}
+.cmp{display:flex;gap:12px;margin-top:2px}
+.cmp .c{flex:1;min-width:0}
+.cmp .l{font-size:10.5px;color:var(--text2)}
+.cmp .v{font-size:13.5px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.cmp .d{font-size:10px;margin-top:2px;font-variant-numeric:tabular-nums}
+.cmp .h{font-size:10px;color:var(--text3);margin-bottom:8px}
+.donut{display:grid;place-items:center;margin:6px 0 14px}
+.donut .wrap{position:relative;width:168px;height:168px}
+.donut .mid{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.donut .mid b{font-size:15px;font-weight:700;display:block;font-variant-numeric:tabular-nums}
+.donut .mid span{font-size:10px;color:var(--text3)}
+.legendrow{display:flex;align-items:center;gap:8px;font-size:12px;padding:5px 0}
+.legendrow .sw{width:9px;height:9px;border-radius:3px;flex:0 0 auto}
+.legendrow .nm{flex:1;min-width:0;color:var(--text)}
+.legendrow .vl{font-weight:600;font-variant-numeric:tabular-nums}
+.legendrow .pc{color:var(--text3);font-size:10.5px;width:34px;text-align:right}
+.chart{width:100%;height:150px;margin-top:4px}
+.divider{height:1px;background:var(--sep);margin:2px 0}
+.fade{position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,var(--bg));pointer-events:none}
+</style></head><body>
+
+<h1>Insight — the six pages, five frames each</h1>
+<p class="lede">The whole Insight tab, drawn out. Six pages, and for each one five full-detail frames: <b>the top</b>, <b>the rest of the page</b>, <b>filtered to one wallet or currency</b>, <b>empty</b>, and <b>dark</b>. The strip, the two filter rows and the app bar are the same on every frame, because they are the screen's chrome and they govern all six pages at once.</p>
+<div class="legend"><span>1 · the top</span><span>2 · the rest</span><span>3 · filtered</span><span>4 · empty</span><span>5 · dark</span><span>six pages: Summary · Assets · Spending · Cashflow · Outlook · Balance</span></div>
+<h2 class="page">Summary — what came in and what went out, per ledger, against the window before <em>— five frames</em></h2>
+<div class="grid">
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it on">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">GBP</span><span class="cmeta">This month</span></div><div class="cmp"><div style="width:100%"><div class="h">vs previous period</div><div style="display:flex;gap:12px"><div class="c"><div class="l">In</div><div class="v">£3,120.00</div><div class="d pos">+12%</div></div><div class="c"><div class="l">Out</div><div class="v">£2,004.61</div><div class="d pos">−8%</div></div><div class="c"><div class="l">Net</div><div class="v">£1,115.39</div><div class="d pos">+27%</div></div></div></div></div></div><div class="card "><div class="head"><span class="ctitle">USD</span><span class="cmeta">This month</span></div><div class="cmp"><div style="width:100%"><div class="h">vs previous period</div><div style="display:flex;gap:12px"><div class="c"><div class="l">In</div><div class="v">$2,410.00</div></div><div class="c"><div class="l">Out</div><div class="v">$812.40</div><div class="d pos">−4%</div></div><div class="c"><div class="l">Net</div><div class="v">$1,597.60</div></div></div></div></div></div><div class="card "><div class="head"><span class="ctitle">NGN</span><span class="cmeta">This month</span></div><div class="cmp"><div style="width:100%"><div class="h">vs previous period</div><div style="display:flex;gap:12px"><div class="c"><div class="l">In</div><div class="v">₦600,000.00</div><div class="d pos">+9%</div></div><div class="c"><div class="l">Out</div><div class="v">₦214,500.00</div><div class="d neg">+3%</div></div><div class="c"><div class="l">Net</div><div class="v">₦385,500.00</div><div class="d pos">+14%</div></div></div></div></div></div></div>
+</div>
+<figcaption><b>1 · Summary — the top</b>One card per ledger, each in its own currency. In, Out and Net for the window, each against the same window before it. A percentage is left out where there was nothing to compare with — a rise from zero is not a percentage.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it on">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">EUR</span><span class="cmeta">This month</span></div><div class="cmp"><div style="width:100%"><div class="h">vs previous period</div><div style="display:flex;gap:12px"><div class="c"><div class="l">In</div><div class="v">€980.00</div><div class="d pos">+4%</div></div><div class="c"><div class="l">Out</div><div class="v">€415.20</div><div class="d pos">−2%</div></div><div class="c"><div class="l">Net</div><div class="v">€564.80</div><div class="d pos">+9%</div></div></div></div></div></div><div class="card "><div class="head"><span class="ctitle">JPY</span><span class="cmeta">This month</span></div><div class="cmp"><div style="width:100%"><div class="h">vs previous period</div><div style="display:flex;gap:12px"><div class="c"><div class="l">In</div><div class="v">¥0</div></div><div class="c"><div class="l">Out</div><div class="v">¥12,400</div><div class="d neg">+6%</div></div><div class="c"><div class="l">Net</div><div class="v">−¥12,400</div><div class="d neg">−6%</div></div></div></div></div></div><div class="section">Compare with</div><div style="margin-bottom:14px"><div class="picker"><span>Previous period</span><span class="chev">▾</span></div></div><div class="card "><div class="section" style="margin-top:0">Compare ending</div><div class="picker" style="margin-top:6px"><span class="ldot" style="background:#98A2B3"></span><span>30 Nov 2026</span><span class="chev">▾</span></div><div class="note" style="margin-top:8px">The same length of window, ending 30 Nov 2026 — 1 Nov 2026 to 30 Nov 2026.</div></div></div>
+</div>
+<figcaption><b>2 · Summary — the rest of the page</b>The last two ledgers, then the comparison control. "Past date" opens the wheel and says, in a sentence, exactly which window it will compare against — the boundary is a fact, not a guess.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it on">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">GBP</span><span class="cmeta">This month</span></div><div class="cmp"><div style="width:100%"><div class="h">vs previous period</div><div style="display:flex;gap:12px"><div class="c"><div class="l">In</div><div class="v">£3,120.00</div><div class="d pos">+12%</div></div><div class="c"><div class="l">Out</div><div class="v">£486.12</div><div class="d pos">−22%</div></div><div class="c"><div class="l">Net</div><div class="v">£2,633.88</div><div class="d pos">+31%</div></div></div></div></div></div><div class="card "><div class="note2">Scoped to Monzo. Every page follows the wallet picker — the strip does not change, only what is inside the cards.</div></div></div>
+</div>
+<figcaption><b>3 · Summary — one wallet</b>The wallet picker narrows every page at once, so the figures above and the pages either side are always the same slice of the ledger.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it on">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="note2">No transactions in this period.</div></div></div>
+</div>
+<figcaption><b>4 · Summary — nothing in the window</b>An empty window says so in one line. It does not show a row of zeros, which reads as a broken calculation.</figcaption>
+</figure>
+<figure>
+<div class="phone dark">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it on">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">GBP</span><span class="cmeta">This month</span></div><div class="cmp"><div style="width:100%"><div class="h">vs previous period</div><div style="display:flex;gap:12px"><div class="c"><div class="l">In</div><div class="v">£3,120.00</div><div class="d pos">+12%</div></div><div class="c"><div class="l">Out</div><div class="v">£2,004.61</div><div class="d pos">−8%</div></div><div class="c"><div class="l">Net</div><div class="v">£1,115.39</div><div class="d pos">+27%</div></div></div></div></div></div><div class="card "><div class="head"><span class="ctitle">USD</span><span class="cmeta">This month</span></div><div class="cmp"><div style="width:100%"><div class="h">vs previous period</div><div style="display:flex;gap:12px"><div class="c"><div class="l">In</div><div class="v">$2,410.00</div></div><div class="c"><div class="l">Out</div><div class="v">$812.40</div><div class="d pos">−4%</div></div><div class="c"><div class="l">Net</div><div class="v">$1,597.60</div></div></div></div></div></div></div>
+</div>
+<figcaption><b>5 · Summary — dark</b>The same page in the dark theme. Every colour is a token, so nothing needs a second design.</figcaption>
+</figure>
+</div>
+<h2 class="page">Assets — what the money is worth, and where it sits <em>— five frames</em></h2>
+<div class="grid">
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it on">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="hero">Net worth<div class="v">£46,856.20</div><div class="note" style="margin-top:4px">Every account, converted into GBP — an estimate, not a balance.</div></div></div><div class="section">By wallet</div><div class="card "><div class="row" style=""><div class="glyph mono">St</div><div class="grow"><div class="rt">Stocks &amp; Shares</div><div class="rs">GBP · investments</div></div><div class="amt plain">£30,131.69</div></div><div class="row" style=""><div class="glyph mono">St</div><div class="grow"><div class="rt">Starling</div><div class="rs">GBP</div></div><div class="amt plain">£6,482.10</div></div><div class="row" style=""><div class="glyph mono">Mo</div><div class="grow"><div class="rt">Monzo</div><div class="rs">GBP</div></div><div class="amt plain">£3,214.55</div></div><div class="row" style=""><div class="glyph mono">Ch</div><div class="grow"><div class="rt">Chase</div><div class="rs">GBP</div></div><div class="amt plain">£1,905.40</div></div></div></div>
+</div>
+<figcaption><b>1 · Assets — what it is worth</b>The converted total leads, and says in its own line that it is an estimate. Under it, each wallet in its own currency — exact figures, never summed with another currency.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it on">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="section">By wallet</div><div class="card "><div class="row" style=""><div class="glyph mono">GT</div><div class="grow"><div class="rt">GTBank Naira</div><div class="rs">NGN</div></div><div class="amt plain">₦1,240,000.00</div></div><div class="row" style=""><div class="glyph mono">Re</div><div class="grow"><div class="rt">Revolut</div><div class="rs">EUR</div></div><div class="amt plain">€1,120.00</div></div><div class="row" style=""><div class="glyph mono">So</div><div class="grow"><div class="rt">Sony Bank</div><div class="rs">JPY</div></div><div class="amt plain">¥84,000</div></div><div class="row" style=""><div class="glyph mono">N2</div><div class="grow"><div class="rt">N26</div><div class="rs">EUR</div></div><div class="amt plain">€640.00</div></div><div class="row" style=""><div class="glyph mono">Ch</div><div class="grow"><div class="rt">Chase USD</div><div class="rs">USD</div></div><div class="amt plain">$2,410.00</div></div></div></div>
+</div>
+<figcaption><b>2 · Assets — the rest of the list</b>The wallets past the fold. An investment wallet carries "investments" in its subtitle, and its figure is cash plus holdings.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it on">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="hero">Net worth<div class="v">$49,044.18</div><div class="note" style="margin-top:4px">Every account, converted into USD — an estimate, not a balance.</div></div></div><div class="section">By wallet</div><div class="card "><div class="row" style=""><div class="glyph mono">St</div><div class="grow"><div class="rt">Stocks &amp; Shares</div><div class="rs">GBP · investments</div></div><div class="amt plain">£30,131.69</div></div><div class="row" style=""><div class="glyph mono">St</div><div class="grow"><div class="rt">Starling</div><div class="rs">GBP</div></div><div class="amt plain">£6,482.10</div></div><div class="row" style=""><div class="glyph mono">Mo</div><div class="grow"><div class="rt">Monzo</div><div class="rs">GBP</div></div><div class="amt plain">£3,214.55</div></div><div class="row" style=""><div class="glyph mono">Ch</div><div class="grow"><div class="rt">Chase</div><div class="rs">GBP</div></div><div class="amt plain">£1,905.40</div></div><div class="row" style=""><div class="glyph mono">GT</div><div class="grow"><div class="rt">GTBank Naira</div><div class="rs">NGN</div></div><div class="amt plain">₦1,240,000.00</div></div></div></div>
+</div>
+<figcaption><b>3 · Assets — another primary currency</b>The same ledger with USD as the primary. Only the hero converts; the rows stay in their own currencies, so the number under each name is the one that ledger actually holds.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it on">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="hero">Net worth<div class="v">£0.00</div><div class="note" style="margin-top:4px">Every account, converted into GBP — an estimate, not a balance.</div></div></div><div class="section">By wallet</div><div class="card "><div class="note2">No wallets yet.</div></div></div>
+</div>
+<figcaption><b>4 · Assets — an empty ledger</b>Nothing to convert yet. The hero reads zero and the list says why, rather than drawing an empty card.</figcaption>
+</figure>
+<figure>
+<div class="phone dark">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it on">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="hero">Net worth<div class="v">£46,856.20</div><div class="note" style="margin-top:4px">Every account, converted into GBP — an estimate, not a balance.</div></div></div><div class="section">By wallet</div><div class="card "><div class="row" style=""><div class="glyph mono">St</div><div class="grow"><div class="rt">Stocks &amp; Shares</div><div class="rs">GBP · investments</div></div><div class="amt plain">£30,131.69</div></div><div class="row" style=""><div class="glyph mono">St</div><div class="grow"><div class="rt">Starling</div><div class="rs">GBP</div></div><div class="amt plain">£6,482.10</div></div><div class="row" style=""><div class="glyph mono">Mo</div><div class="grow"><div class="rt">Monzo</div><div class="rs">GBP</div></div><div class="amt plain">£3,214.55</div></div><div class="row" style=""><div class="glyph mono">Ch</div><div class="grow"><div class="rt">Chase</div><div class="rs">GBP</div></div><div class="amt plain">£1,905.40</div></div></div></div>
+</div>
+<figcaption><b>5 · Assets — dark</b>The same page in the dark theme.</figcaption>
+</figure>
+</div>
+<h2 class="page">Spending — what it went on, as one ring per ledger <em>— five frames</em></h2>
+<div class="grid">
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it on">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">By category</span><span class="cmeta">GBP</span></div><div class="donut"><div class="wrap"><svg viewBox="0 0 168 168" width="168" height="168"><circle cx="84" cy="84" r="66" fill="none" stroke="var(--surface3)" stroke-width="22"/><circle cx="84" cy="84" r="66" fill="none" stroke="#2F6BFF" stroke-width="22" stroke-dasharray="258.59 414.69" stroke-dashoffset="-0.00" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#F79009" stroke-width="22" stroke-dasharray="44.39 414.69" stroke-dashoffset="-258.59" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#12B76A" stroke-width="22" stroke-dasharray="34.80 414.69" stroke-dashoffset="-302.98" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#7A5AF8" stroke-width="22" stroke-dasharray="19.94 414.69" stroke-dashoffset="-337.77" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#EE46BC" stroke-width="22" stroke-dasharray="18.62 414.69" stroke-dashoffset="-357.72" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#98A2B3" stroke-width="22" stroke-dasharray="38.36 414.69" stroke-dashoffset="-376.33" transform="rotate(-90 84 84)"/></svg><div class="mid"><div><b>£2,004.61</b><span>spent</span></div></div></div></div><div class="legendrow"><span class="sw" style="background:#2F6BFF"></span><span class="nm">Housing</span><span class="vl">£1,250.00</span><span class="pc">62%</span></div><div class="legendrow"><span class="sw" style="background:#F79009"></span><span class="nm">Food &amp; dining</span><span class="vl">£214.60</span><span class="pc">11%</span></div><div class="legendrow"><span class="sw" style="background:#12B76A"></span><span class="nm">Groceries</span><span class="vl">£168.20</span><span class="pc">8%</span></div><div class="legendrow"><span class="sw" style="background:#7A5AF8"></span><span class="nm">Transport</span><span class="vl">£96.40</span><span class="pc">5%</span></div><div class="legendrow"><span class="sw" style="background:#EE46BC"></span><span class="nm">Shopping</span><span class="vl">£89.99</span><span class="pc">4%</span></div><div class="legendrow"><span class="sw" style="background:#98A2B3"></span><span class="nm">Other (7)</span><span class="vl">£185.42</span><span class="pc">9%</span></div></div></div>
+</div>
+<figcaption><b>1 · Spending — one donut per ledger</b>The ring is the page's one moment. Only the largest categories get a slice: everything past them is summed into one "Other (N)" slice, so the ring still adds to the whole and the legend keeps a fixed number of rows.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it on">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">By category</span><span class="cmeta">NGN</span></div><div class="donut"><div class="wrap"><svg viewBox="0 0 168 168" width="168" height="168"><circle cx="84" cy="84" r="66" fill="none" stroke="var(--surface3)" stroke-width="22"/><circle cx="84" cy="84" r="66" fill="none" stroke="#2F6BFF" stroke-width="22" stroke-dasharray="347.99 414.69" stroke-dashoffset="-0.00" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#F79009" stroke-width="22" stroke-dasharray="29.00 414.69" stroke-dashoffset="-347.99" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#12B76A" stroke-width="22" stroke-dasharray="24.17 414.69" stroke-dashoffset="-376.99" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#98A2B3" stroke-width="22" stroke-dasharray="13.53 414.69" stroke-dashoffset="-401.16" transform="rotate(-90 84 84)"/></svg><div class="mid"><div><b>₦214,500.00</b><span>spent</span></div></div></div></div><div class="legendrow"><span class="sw" style="background:#2F6BFF"></span><span class="nm">Rent</span><span class="vl">₦180,000.00</span><span class="pc">84%</span></div><div class="legendrow"><span class="sw" style="background:#F79009"></span><span class="nm">Airtime &amp; data</span><span class="vl">₦15,000.00</span><span class="pc">7%</span></div><div class="legendrow"><span class="sw" style="background:#12B76A"></span><span class="nm">Groceries</span><span class="vl">₦12,500.00</span><span class="pc">6%</span></div><div class="legendrow"><span class="sw" style="background:#98A2B3"></span><span class="nm">Other (3)</span><span class="vl">₦7,000.00</span><span class="pc">3%</span></div></div><div class="card "><div class="head"><span class="ctitle">By category</span><span class="cmeta">USD</span></div><div class="donut"><div class="wrap"><svg viewBox="0 0 168 168" width="168" height="168"><circle cx="84" cy="84" r="66" fill="none" stroke="var(--surface3)" stroke-width="22"/><circle cx="84" cy="84" r="66" fill="none" stroke="#2F6BFF" stroke-width="22" stroke-dasharray="408.36 414.69" stroke-dashoffset="-0.00" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#12B76A" stroke-width="22" stroke-dasharray="4.80 414.69" stroke-dashoffset="-408.36" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#EE46BC" stroke-width="22" stroke-dasharray="1.53 414.69" stroke-dashoffset="-413.16" transform="rotate(-90 84 84)"/></svg><div class="mid"><div><b>$812.40</b><span>spent</span></div></div></div></div><div class="legendrow"><span class="sw" style="background:#2F6BFF"></span><span class="nm">Rent</span><span class="vl">$800.00</span><span class="pc">98%</span></div><div class="legendrow"><span class="sw" style="background:#12B76A"></span><span class="nm">Groceries</span><span class="vl">$9.41</span><span class="pc">1%</span></div><div class="legendrow"><span class="sw" style="background:#EE46BC"></span><span class="nm">Subscriptions</span><span class="vl">$2.99</span><span class="pc">0%</span></div></div></div>
+</div>
+<figcaption><b>2 · Spending — every ledger, in turn</b>A second and third ledger, each with its own ring and its own currency. Two currencies are never drawn in one ring.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it on">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">By category</span><span class="cmeta">GBP</span></div><div class="donut"><div class="wrap"><svg viewBox="0 0 168 168" width="168" height="168"><circle cx="84" cy="84" r="66" fill="none" stroke="var(--surface3)" stroke-width="22"/><circle cx="84" cy="84" r="66" fill="none" stroke="#F79009" stroke-width="22" stroke-dasharray="183.07 414.69" stroke-dashoffset="-0.00" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#12B76A" stroke-width="22" stroke-dasharray="143.48 414.69" stroke-dashoffset="-183.07" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#7A5AF8" stroke-width="22" stroke-dasharray="82.24 414.69" stroke-dashoffset="-326.55" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#EE46BC" stroke-width="22" stroke-dasharray="5.90 414.69" stroke-dashoffset="-408.79" transform="rotate(-90 84 84)"/></svg><div class="mid"><div><b>£486.12</b><span>spent</span></div></div></div></div><div class="legendrow"><span class="sw" style="background:#F79009"></span><span class="nm">Food &amp; dining</span><span class="vl">£214.60</span><span class="pc">44%</span></div><div class="legendrow"><span class="sw" style="background:#12B76A"></span><span class="nm">Groceries</span><span class="vl">£168.20</span><span class="pc">35%</span></div><div class="legendrow"><span class="sw" style="background:#7A5AF8"></span><span class="nm">Transport</span><span class="vl">£96.40</span><span class="pc">20%</span></div><div class="legendrow"><span class="sw" style="background:#EE46BC"></span><span class="nm">Subscriptions</span><span class="vl">£6.92</span><span class="pc">1%</span></div></div><div class="card "><div class="note2">Scoped to Monzo. The ring is the same question over a smaller set of transactions.</div></div></div>
+</div>
+<figcaption><b>3 · Spending — one wallet</b>Filtered to a single wallet, the ring keeps its shape and drops the categories that wallet never touched.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it on">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="note2">Nothing spent in GBP this period.</div></div></div>
+</div>
+<figcaption><b>4 · Spending — nothing spent</b>No ring is drawn for an empty ledger: a ring with no slices is a spinner, and it reads as loading rather than "nothing here".</figcaption>
+</figure>
+<figure>
+<div class="phone dark">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it on">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">By category</span><span class="cmeta">GBP</span></div><div class="donut"><div class="wrap"><svg viewBox="0 0 168 168" width="168" height="168"><circle cx="84" cy="84" r="66" fill="none" stroke="var(--surface3)" stroke-width="22"/><circle cx="84" cy="84" r="66" fill="none" stroke="#2F6BFF" stroke-width="22" stroke-dasharray="258.59 414.69" stroke-dashoffset="-0.00" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#F79009" stroke-width="22" stroke-dasharray="44.39 414.69" stroke-dashoffset="-258.59" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#12B76A" stroke-width="22" stroke-dasharray="34.80 414.69" stroke-dashoffset="-302.98" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#7A5AF8" stroke-width="22" stroke-dasharray="19.94 414.69" stroke-dashoffset="-337.77" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#EE46BC" stroke-width="22" stroke-dasharray="18.62 414.69" stroke-dashoffset="-357.72" transform="rotate(-90 84 84)"/><circle cx="84" cy="84" r="66" fill="none" stroke="#98A2B3" stroke-width="22" stroke-dasharray="38.36 414.69" stroke-dashoffset="-376.33" transform="rotate(-90 84 84)"/></svg><div class="mid"><div><b>£2,004.61</b><span>spent</span></div></div></div></div><div class="legendrow"><span class="sw" style="background:#2F6BFF"></span><span class="nm">Housing</span><span class="vl">£1,250.00</span><span class="pc">62%</span></div><div class="legendrow"><span class="sw" style="background:#F79009"></span><span class="nm">Food &amp; dining</span><span class="vl">£214.60</span><span class="pc">11%</span></div><div class="legendrow"><span class="sw" style="background:#12B76A"></span><span class="nm">Groceries</span><span class="vl">£168.20</span><span class="pc">8%</span></div><div class="legendrow"><span class="sw" style="background:#7A5AF8"></span><span class="nm">Transport</span><span class="vl">£96.40</span><span class="pc">5%</span></div><div class="legendrow"><span class="sw" style="background:#EE46BC"></span><span class="nm">Shopping</span><span class="vl">£89.99</span><span class="pc">4%</span></div><div class="legendrow"><span class="sw" style="background:#98A2B3"></span><span class="nm">Other (7)</span><span class="vl">£185.42</span><span class="pc">9%</span></div></div></div>
+</div>
+<figcaption><b>5 · Spending — dark</b>The same page in the dark theme.</figcaption>
+</figure>
+</div>
+<h2 class="page">Cashflow — the shape of the month, and the transactions behind it <em>— five frames</em></h2>
+<div class="grid">
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it on">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">Money in &amp; out</span><span class="cmeta">GBP</span></div><div style="margin-bottom:12px"><div class="picker"><span>Curve</span><span class="chev">▾</span></div></div><svg class="chart" viewBox="0 0 380 150" preserveAspectRatio="none"><polyline points="12.0,93.4 83.2,72.0 154.4,111.8 225.6,64.4 296.8,42.9 368.0,59.8" fill="none" stroke="var(--text3)" stroke-width="1.6" stroke-dasharray="4 4"/><polyline points="12.0,79.7 83.2,44.5 154.4,131.0 225.6,30.7 296.8,20.0 368.0,48.2" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round"/></svg><div class="note" style="margin-top:8px">Dashed: the 6 months before. GBP only — currencies are not mixed.</div></div></div>
+</div>
+<figcaption><b>1 · Cashflow — the shape</b>One line for what was kept each month, with the six months before it dashed behind. The style is a dropdown because there are five of them, and the note says what the dashed line is so it is never read as a forecast.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it on">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="section">Transactions</div><div class="card "><div class="row" style=""><div class="glyph mono">Te</div><div class="grow"><div class="rt">Tesco</div><div class="rs">Groceries · Monzo · 2026-12-04</div></div><div class="amt neg">−£64.20<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Pr</div><div class="grow"><div class="rt">Pret A Manger</div><div class="rs">Food &amp; dining · Monzo · 2026-12-04</div></div><div class="amt neg">−£12.50<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Tf</div><div class="grow"><div class="rt">TfL</div><div class="rs">Transport · Monzo · 2026-12-03</div></div><div class="amt neg">−£3.20<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Re</div><div class="grow"><div class="rt">Rent — Deansgate</div><div class="rs">Housing · Starling · 2026-12-01</div></div><div class="amt neg">−£1,250.00<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Sa</div><div class="grow"><div class="rt">Salary</div><div class="rs">Income · Monzo · 2026-12-01</div></div><div class="amt pos">+£3,120.00<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Di</div><div class="grow"><div class="rt">Dishoom</div><div class="rs">Food &amp; dining · Revolut · 2026-11-29</div></div><div class="amt neg">−£48.90<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Am</div><div class="grow"><div class="rt">Amazon</div><div class="rs">Shopping · Chase · 2026-11-27</div></div><div class="amt neg">−£89.99<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Ne</div><div class="grow"><div class="rt">Netflix</div><div class="rs">Subscriptions · Monzo · 2026-11-26</div></div><div class="amt neg">−£12.99<span class="sub">GBP</span></div></div></div></div>
+</div>
+<figcaption><b>2 · Cashflow — what made the shape</b>The chart answers "what happened"; the list answers "to what". Every row is the app's own transaction row: category glyph, payee, category · account · date, the figure in the money's colour, and the currency beneath it. A tap opens the entry.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it on">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">Money in &amp; out</span><span class="cmeta">GBP</span></div><div style="margin-bottom:12px"><div class="picker"><span>Bars</span><span class="chev">▾</span></div></div><svg class="chart" viewBox="0 0 380 150" preserveAspectRatio="none"><rect x="12.0" y="34.0" width="19.8" height="102.0" rx="3" fill="var(--pos)"/><rect x="34.8" y="63.8" width="19.8" height="72.2" rx="3" fill="var(--neg)"/><rect x="71.3" y="34.0" width="19.8" height="102.0" rx="3" fill="var(--pos)"/><rect x="94.1" y="71.3" width="19.8" height="64.7" rx="3" fill="var(--neg)"/><rect x="130.7" y="38.6" width="19.8" height="97.4" rx="3" fill="var(--pos)"/><rect x="153.4" y="57.4" width="19.8" height="78.6" rx="3" fill="var(--neg)"/><rect x="190.0" y="34.0" width="19.8" height="102.0" rx="3" fill="var(--pos)"/><rect x="212.8" y="74.2" width="19.8" height="61.8" rx="3" fill="var(--neg)"/><rect x="249.3" y="24.9" width="19.8" height="111.1" rx="3" fill="var(--pos)"/><rect x="272.1" y="67.4" width="19.8" height="68.6" rx="3" fill="var(--neg)"/><rect x="308.7" y="34.0" width="19.8" height="102.0" rx="3" fill="var(--pos)"/><rect x="331.4" y="70.5" width="19.8" height="65.5" rx="3" fill="var(--neg)"/></svg><div class="note" style="margin-top:8px">GBP only — currencies are not mixed.</div></div><div class="section">Transactions</div><div class="card "><div class="row" style=""><div class="glyph mono">Te</div><div class="grow"><div class="rt">Tesco</div><div class="rs">Groceries · Monzo · 2026-12-04</div></div><div class="amt neg">−£64.20<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Pr</div><div class="grow"><div class="rt">Pret A Manger</div><div class="rs">Food &amp; dining · Monzo · 2026-12-04</div></div><div class="amt neg">−£12.50<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Tf</div><div class="grow"><div class="rt">TfL</div><div class="rs">Transport · Monzo · 2026-12-03</div></div><div class="amt neg">−£3.20<span class="sub">GBP</span></div></div><div class="row" style=""><div class="glyph mono">Re</div><div class="grow"><div class="rt">Rent — Deansgate</div><div class="rs">Housing · Starling · 2026-12-01</div></div><div class="amt neg">−£1,250.00<span class="sub">GBP</span></div></div></div></div>
+</div>
+<figcaption><b>3 · Cashflow — another style, one wallet</b>The five styles are views of the same two numbers: Curve, Areas, Bars, Lines, Stacked. Scoped to Monzo, both the chart and the list follow the filter.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it on">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">Money in &amp; out</span><span class="cmeta">GBP</span></div><div style="margin-bottom:12px"><div class="picker"><span>Curve</span><span class="chev">▾</span></div></div><svg class="chart" viewBox="0 0 380 150" preserveAspectRatio="none"><polyline points="12.0,75.0 83.2,75.0 154.4,75.0 225.6,75.0 296.8,75.0 368.0,75.0" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round"/></svg><div class="note" style="margin-top:8px">Dashed: the 6 months before. GBP only — currencies are not mixed.</div></div><div class="section">Transactions</div><div class="card "><div class="note2">Nothing in this period.</div></div></div>
+</div>
+<figcaption><b>4 · Cashflow — an empty window</b>The chart card stays, because the window is still a real question; only the list says there was nothing in it.</figcaption>
+</figure>
+<figure>
+<div class="phone dark">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it on">Cashflow</span><span class="it">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">Money in &amp; out</span><span class="cmeta">GBP</span></div><div style="margin-bottom:12px"><div class="picker"><span>Curve</span><span class="chev">▾</span></div></div><svg class="chart" viewBox="0 0 380 150" preserveAspectRatio="none"><polyline points="12.0,93.4 83.2,72.0 154.4,111.8 225.6,64.4 296.8,42.9 368.0,59.8" fill="none" stroke="var(--text3)" stroke-width="1.6" stroke-dasharray="4 4"/><polyline points="12.0,79.7 83.2,44.5 154.4,131.0 225.6,30.7 296.8,20.0 368.0,48.2" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round"/></svg><div class="note" style="margin-top:8px">Dashed: the 6 months before. GBP only — currencies are not mixed.</div></div></div>
+</div>
+<figcaption><b>5 · Cashflow — dark</b>The same page in the dark theme.</figcaption>
+</figure>
+</div>
+<h2 class="page">Outlook — what is coming in the next 30 days <em>— five frames</em></h2>
+<div class="grid">
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it on">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">Next 30 days</span><span class="cmeta">GBP</span></div><div class="kv"><span class="k">Upcoming</span><span class="v pos">+£1,504.04</span></div><div class="kv"><span class="k">Projected</span><span class="v pos">£13,106.09</span></div></div><div class="section">What is due</div><div class="card "><div class="row" style=""><div class="glyph mono">Re</div><div class="grow"><div class="rt">Rent — Flat 12</div><div class="rs">Housing · Monthly · 2026-12-09</div></div><div class="amt neg">−£1,550.00<span class="sub">in 3 days</span></div></div><div class="row" style=""><div class="glyph mono">Gy</div><div class="grow"><div class="rt">Gym — PureGym</div><div class="rs">Fitness · Monthly · 2026-12-12</div></div><div class="amt neg">−£24.99<span class="sub">in 6 days</span></div></div><div class="row" style=""><div class="glyph mono">Sp</div><div class="grow"><div class="rt">Spotify</div><div class="rs">Subscriptions · Monthly · 2026-12-14</div></div><div class="amt neg">−£10.99<span class="sub">in 8 days</span></div></div></div></div>
+</div>
+<figcaption><b>1 · Outlook — the next 30 days</b>Two figures per ledger: what the planned payments add up to, and the balance they leave behind. Under them, the payments themselves, each with how far away it is — "in 3 days", not a second date to subtract in your head.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it on">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="section">What is due</div><div class="card "><div class="row" style=""><div class="glyph mono">Sa</div><div class="grow"><div class="rt">Salary</div><div class="rs">Income · Monthly · 2026-12-18</div></div><div class="amt pos">+£3,120.00<span class="sub">in 12 days</span></div></div><div class="row" style=""><div class="glyph mono">Ne</div><div class="grow"><div class="rt">Netflix</div><div class="rs">Subscriptions · Monthly · 2026-12-21</div></div><div class="amt neg">−£12.99<span class="sub">in 15 days</span></div></div><div class="row" style=""><div class="glyph mono">iC</div><div class="grow"><div class="rt">iCloud+</div><div class="rs">Subscriptions · Monthly · 2026-12-26</div></div><div class="amt neg">−$2.99<span class="sub">in 20 days</span></div></div><div class="row" style=""><div class="glyph mono">Do</div><div class="grow"><div class="rt">Domain renewal</div><div class="rs">Bills · Yearly · 2027-01-01</div></div><div class="amt neg">−£14.00<span class="sub">in 26 days</span></div></div></div><div class="note2">3 more planned payments after that (4 Jan 2027 onwards), not counted here.</div><div class="divider"></div><div class="card "><div class="head"><span class="ctitle">Next 30 days</span><span class="cmeta">USD</span></div><div class="kv"><span class="k">Upcoming</span><span class="v neg">−$2.99</span></div><div class="kv"><span class="k">Projected</span><span class="v pos">$2,407.01</span></div></div></div>
+</div>
+<figcaption><b>2 · Outlook — the rest, and a second ledger</b>The 30-day window is a window, and it says what it leaves out. A second currency gets its own card, never a converted row.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it on">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:#2F6BFF"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:#7A5AF8"></span><span>Starling</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">Next 30 days</span><span class="cmeta">GBP</span></div><div class="kv"><span class="k">Upcoming</span><span class="v neg">−£1,564.00</span></div><div class="kv"><span class="k">Projected</span><span class="v pos">£4,918.10</span></div></div><div class="section">What is due</div><div class="card "><div class="row" style=""><div class="glyph mono">Re</div><div class="grow"><div class="rt">Rent — Flat 12</div><div class="rs">Housing · Monthly · 2026-12-09</div></div><div class="amt neg">−£1,550.00<span class="sub">in 3 days</span></div></div><div class="row" style=""><div class="glyph mono">Do</div><div class="grow"><div class="rt">Domain renewal</div><div class="rs">Bills · Yearly · 2027-01-01</div></div><div class="amt neg">−£14.00<span class="sub">in 26 days</span></div></div></div></div>
+</div>
+<figcaption><b>3 · Outlook — one wallet</b>Scoped to Starling, only the payments that leave that wallet are counted, and the projected balance is that wallet's.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it on">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div style="font-size:14px;font-weight:700">Nothing due</div><div class="note2" style="margin-top:6px">No planned payments in GBP in the next 30 days.</div></div></div>
+</div>
+<figcaption><b>4 · Outlook — nothing due</b>An empty forecast is good news, so it is stated plainly rather than left as a blank page.</figcaption>
+</figure>
+<figure>
+<div class="phone dark">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it on">Outlook</span><span class="it">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="head"><span class="ctitle">Next 30 days</span><span class="cmeta">GBP</span></div><div class="kv"><span class="k">Upcoming</span><span class="v pos">+£1,504.04</span></div><div class="kv"><span class="k">Projected</span><span class="v pos">£13,106.09</span></div></div><div class="section">What is due</div><div class="card "><div class="row" style=""><div class="glyph mono">Re</div><div class="grow"><div class="rt">Rent — Flat 12</div><div class="rs">Housing · Monthly · 2026-12-09</div></div><div class="amt neg">−£1,550.00<span class="sub">in 3 days</span></div></div><div class="row" style=""><div class="glyph mono">Gy</div><div class="grow"><div class="rt">Gym — PureGym</div><div class="rs">Fitness · Monthly · 2026-12-12</div></div><div class="amt neg">−£24.99<span class="sub">in 6 days</span></div></div><div class="row" style=""><div class="glyph mono">Sp</div><div class="grow"><div class="rt">Spotify</div><div class="rs">Subscriptions · Monthly · 2026-12-14</div></div><div class="amt neg">−£10.99<span class="sub">in 8 days</span></div></div></div></div>
+</div>
+<figcaption><b>5 · Outlook — dark</b>The same page in the dark theme.</figcaption>
+</figure>
+</div>
+<h2 class="page">Balance — cash and investments, per ledger <em>— five frames</em></h2>
+<div class="grid">
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it on">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card pressable"><div class="head"><span class="ctitle">GBP</span><span class="cmeta">5 accounts</span></div><div class="kv"><span class="k">Balance</span><span class="v plain">£11,602.05</span></div><div class="kv"><span class="k">Investments</span><span class="v plain">£30,131.69</span></div><div class="kv"><span class="k">Total</span><span class="v plain">£41,733.74</span></div></div><div class="card pressable"><div class="head"><span class="ctitle">USD</span><span class="cmeta">1 account</span></div><div class="kv"><span class="k">Balance</span><span class="v plain">$2,410.00</span></div><div class="kv"><span class="k">Investments</span><span class="v plain">$3,890.00</span></div><div class="kv"><span class="k">Total</span><span class="v plain">$6,300.00</span></div></div></div>
+</div>
+<figcaption><b>1 · Balance — cash, investments, and both</b>One card per ledger, and the three figures that make it up: what is in the accounts, what is invested inside them, and the two together. The card opens the ledger.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it on">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card pressable"><div class="head"><span class="ctitle">EUR</span><span class="cmeta">2 accounts</span></div><div class="kv"><span class="k">Balance</span><span class="v plain">€1,760.00</span></div><div class="kv"><span class="k">Investments</span><span class="v plain">€0.00</span></div><div class="kv"><span class="k">Total</span><span class="v plain">€1,760.00</span></div></div><div class="card pressable"><div class="head"><span class="ctitle">NGN</span><span class="cmeta">1 account</span></div><div class="kv"><span class="k">Balance</span><span class="v plain">₦1,240,000.00</span></div><div class="kv"><span class="k">Investments</span><span class="v plain">₦0.00</span></div><div class="kv"><span class="k">Total</span><span class="v plain">₦1,240,000.00</span></div></div><div class="card pressable"><div class="head"><span class="ctitle">JPY</span><span class="cmeta">1 account</span></div><div class="kv"><span class="k">Balance</span><span class="v plain">¥84,000</span></div><div class="kv"><span class="k">Investments</span><span class="v plain">¥0</span></div><div class="kv"><span class="k">Total</span><span class="v plain">¥84,000</span></div></div><div class="note">Every ledger you keep, each in its own currency.</div></div>
+</div>
+<figcaption><b>2 · Balance — the rest of the ledgers</b>The remaining currencies, each exact. The line at the foot says what the page is: a list of ledgers, never a sum across them.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it on">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card pressable"><div class="head"><span class="ctitle">GBP</span><span class="cmeta">1 account</span></div><div class="kv"><span class="k">Balance</span><span class="v plain">£3,214.55</span></div><div class="kv"><span class="k">Investments</span><span class="v plain">£0.00</span></div><div class="kv"><span class="k">Total</span><span class="v plain">£3,214.55</span></div></div><div class="note">Filtered to one wallet or account.</div></div>
+</div>
+<figcaption><b>3 · Balance — one wallet</b>Filtered, the page keeps one card and the note changes to say so. A total that quietly changed meaning would be worse than no total.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it on">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card "><div class="note2">No ledgers yet.</div></div></div>
+</div>
+<figcaption><b>4 · Balance — no ledgers</b>Nothing to report is one line. The page does not invent a zero-valued card per currency the user once opened.</figcaption>
+</figure>
+<figure>
+<div class="phone dark">
+  <div class="bar"><div class="iconbtn">‹</div><div class="bartitle">Insight</div><div class="iconbtn">◉</div></div>
+  <div class="strip"><span class="it">Summary</span><span class="it">Assets</span><span class="it">Spending</span><span class="it">Cashflow</span><span class="it">Outlook</span><span class="it on">Balance</span></div>
+  <div class="filters"><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All currencies</span><span class="chev">▾</span></div></div><div class="fcell"><div class="picker"><span>This month</span><span class="chev">▾</span></div></div></div><div class="frow"><div class="fcell"><div class="picker"><span class="ldot" style="background:🌐"></span><span>All wallets</span><span class="chev">▾</span></div></div></div></div>
+  <div class="body "><div class="card pressable"><div class="head"><span class="ctitle">GBP</span><span class="cmeta">5 accounts</span></div><div class="kv"><span class="k">Balance</span><span class="v plain">£11,602.05</span></div><div class="kv"><span class="k">Investments</span><span class="v plain">£30,131.69</span></div><div class="kv"><span class="k">Total</span><span class="v plain">£41,733.74</span></div></div><div class="card pressable"><div class="head"><span class="ctitle">USD</span><span class="cmeta">1 account</span></div><div class="kv"><span class="k">Balance</span><span class="v plain">$2,410.00</span></div><div class="kv"><span class="k">Investments</span><span class="v plain">$3,890.00</span></div><div class="kv"><span class="k">Total</span><span class="v plain">$6,300.00</span></div></div></div>
+</div>
+<figcaption><b>5 · Balance — dark</b>The same page in the dark theme.</figcaption>
+</figure>
+</div>
+</body></html>

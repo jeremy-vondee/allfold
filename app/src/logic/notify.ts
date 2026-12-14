@@ -33,7 +33,7 @@ import { termIsDue } from './mature.ts';
 import { noticeRoute } from './noticeRoute.ts';
 import { tAmbient } from './i18n.ts';
 import { termInterest } from './term.ts';
-import { debtOf, paymentSchedule } from './debt.ts';
+import { amountAt, plannedNextDue, plannedOpen } from './planned.ts';
 
 /** The share of a budget at which the bar turns amber, matching the Budgets
     screen (`Progress warnAt={0.85}`), so the notice and the bar never disagree
@@ -340,15 +340,19 @@ export function scheduledFor(
   if (settings.plannedAlerts) {
     for (const p of data.planned) {
       if (p.unused) continue;
-      const at = parseYmd(p.next).getTime() - leadMs(settings.leadTime);
+      // The date to hand the OS is the next one that is not already overdue. A
+      // plan whose `next` is months back would otherwise be skipped for ever,
+      // because a reminder for a past date is not worth scheduling.
+      const due = plannedNextDue(p, ymd(now));
+      const at = parseYmd(due).getTime() - leadMs(settings.leadTime);
       if (at <= nowMs) continue;
       out.push({
         type: 'planned',
-        key: `planned:${p.id}:${p.next}`,
+        key: `planned:${p.id}:${due}`,
         at,
-        title: t('n.plannedDueTitle', { payee: p.payee, when: shortDate(p.next) }),
+        title: t('n.plannedDueTitle', { payee: p.payee, when: shortDate(due) }),
         route: noticeRoute('planned', p.id),
-        body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
+        body: `${fmt(Math.abs(amountAt(p, due)), p.currency)} · ${p.freq}`,
       });
     }
     for (const h of data.holdings) {
@@ -474,7 +478,24 @@ export function noticesFor(
         key: `planned:${p.id}:${p.next}`,
         title: t('n.plannedDue', { payee: p.payee, when: describeDue(p.next, now) }),
         route: noticeRoute('planned', p.id),
-        body: `${fmt(Math.abs(p.amount), p.currency)} · ${p.freq}`,
+        body: `${fmt(Math.abs(amountAt(p, p.next)), p.currency)} · ${p.freq}`,
+      });
+    }
+    // An occurrence that has gone past its day is a fact the user has to deal
+    // with, not a reminder that expired. One notice per plan, keyed by the
+    // oldest date still owed, so it is raised once and raised again only when
+    // another month passes — the same rule the budget notices follow.
+    for (const p of data.planned) {
+      if (p.unused) continue;
+      const open = plannedOpen(p, ymd(now));
+      if (!open.length) continue;
+      const total = open.reduce((sum, o) => sum + o.amount, 0);
+      out.push({
+        type: 'planned',
+        key: `planned:${p.id}:overdue:${open[0].date}`,
+        title: t('n.plannedOverdue', { payee: p.payee }),
+        body: t('n.plannedOverdueBody', { amount: fmt(total, p.currency), n: open.length }),
+        route: noticeRoute('planned', p.id),
       });
     }
   }

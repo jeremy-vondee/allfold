@@ -57,6 +57,7 @@ import { LanguagesScreen } from '../screens/LanguagesScreen';
 import { AccountBackupScreen } from '../screens/AccountBackupScreen';
 import { BudgetEditor } from '../screens/BudgetEditor';
 import { PlannedEditor } from '../screens/PlannedEditor';
+import { PlannedPaymentScreen } from '../screens/PlannedPaymentScreen';
 import { InvoiceEditor } from '../screens/InvoiceEditor';
 import { GoalEditor } from '../screens/GoalEditor';
 import { GoalScreen } from '../screens/GoalScreen';
@@ -100,6 +101,7 @@ function editorTarget(id: string): { existing?: string; parent?: string; currenc
 const PUSHED_TITLES: Record<string, Key> = {
   wallet: 'title.wallet',
   account: 'title.account',
+  plannedPayment: 'title.plannedPayment',
   holding: 'title.holding',
   pie: 'title.pie',
   currency: 'title.currency',
@@ -281,6 +283,13 @@ export function Root() {
 
   // A pushed screen is titled after what it shows; a tab after the tab. An
   // editor is a sheet, so it carries its own title and needs none here.
+  // A plan is titled by the thing it pays, like a wallet or an account: "Rent —
+  // Flat 12" says which plan this is, where "Planned payment" would fit all of
+  // them. The name is data, so it is read here rather than mapped from a key.
+  const plannedTitle =
+    pushed && baseRoute!.name === 'plannedPayment'
+      ? app.data.planned.find((x) => x.id === baseRoute!.id)?.payee
+      : undefined;
   const titleKey = pushed
     ? baseRoute!.name === 'currency' && baseRoute!.id === '__add__'
       ? 'title.addCurrency'
@@ -312,7 +321,7 @@ export function Root() {
       <View style={[s.phone, { backgroundColor: p.surface, borderColor: p.border }]}>
         {/* Screen renders the app bar outside the hide-figures blur, so the eye
             stays tappable. See ui/shell.tsx. */}
-        <Screen title={t(titleKey)} back={pushed}>
+        <Screen title={plannedTitle ?? t(titleKey)} back={pushed}>
           {/* A failed save is raised here, under the app bar (so the eye and Back
               stay tappable) and above the screen body, so it is seen whatever
               screen the change was made from. A sheet covers this frame, so the
@@ -336,7 +345,10 @@ export function Root() {
             ))}
           </ScreenFade>
         </Screen>
-        <TabBar onAdd={() => push({ name: 'add', id: '' })} />
+        <TabBar
+          onAdd={() => push({ name: 'add', id: '' })}
+          hideAdd={baseRoute?.name === 'plannedPayment'}
+        />
         {/* A confirmation of something that has no visible result, over the bar
             and under any sheet. */}
         <Toast />
@@ -463,6 +475,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <WalletScreen id={route.id} />;
     case 'account':
       return <AccountScreen id={route.id} />;
+    case 'plannedPayment':
+      return <PlannedPaymentScreen id={route.id} />;
     case 'holding':
       return <HoldingScreen id={route.id} />;
     case 'pie':

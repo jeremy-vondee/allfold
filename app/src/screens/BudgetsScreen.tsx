@@ -19,7 +19,8 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryById, categoryName, plannedFor } from '../logic/finance';
+import { categoryById, categoryName, plannedFor, ymd } from '../logic/finance';
+import { plannedNextDue, plannedOpen } from '../logic/planned';
 import { prettyDay } from '../logic/budgetPause';
 import { figure, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import { Text } from '../ui/Text';
@@ -167,14 +168,21 @@ export function BudgetsScreen() {
             moreLabel="payment"
             render={(pl, i) => {
               const c = categoryById(data, pl.cat);
+              const today = ymd(data.today);
+              const late = plannedOpen(pl, today).length;
+              const transfer = pl.kind === 'transfer';
               return (
                 <Row
                   key={pl.id}
                   last={i === upcoming.length - 1}
-                  onPress={() => nav.push({ name: 'editPlanned', id: pl.id })}
-                  avatar={<Avatar label={c.emoji} />}
+                  onPress={() => nav.push({ name: 'plannedPayment', id: pl.id })}
+                  avatar={<Avatar label={transfer ? '🔁' : c.emoji} />}
                   title={pl.payee}
-                  subtitle={`${categoryName(data, pl.cat)} · ${pl.freq} · ${pl.next}`}
+                  subtitle={
+                    late > 0
+                      ? `${late} overdue · ${pl.freq}`
+                      : `${transfer ? 'Transfer' : categoryName(data, pl.cat)} · ${pl.freq} · ${plannedNextDue(pl, today)}`
+                  }
                   amount={
                     <Figure
                       text={signFmt(pl.amount, pl.currency)}

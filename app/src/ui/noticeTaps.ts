@@ -66,10 +66,8 @@ export function useNoticeTaps(): void {
           : target.type === 'budget'
             ? { name: 'editBudget', id: target.id }
             : target.type === 'planned'
-              ? { name: 'editPlanned', id: target.id }
-              : target.type === 'debt'
-                ? { name: 'debt', id: target.id }
-                : { name: 'editGoal', id: target.id };
+              ? { name: 'plannedPayment', id: target.id }
+              : { name: 'editGoal', id: target.id };
       n.setTab(tab);
       n.push(screen);
       logDiagnostic('notice-tap', `opened ${target.type}:${target.id}`);
