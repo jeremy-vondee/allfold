@@ -874,6 +874,15 @@ From `app/`, with `EXPO_TOKEN` set:
   - **Debt Destroyer needs a debt to have existed.** "Owe nothing" is true of
     every ledger that never borrowed; the card says "Start tracking" until one
     does.
+  **The alternative layouts are a page in the app.** More › *Badge designs*
+  (`screens/DesignScreen.tsx`, route `designs`) shows ten layouts of this screen
+  so they are compared on a phone, not in a browser tab; it changes nothing, and
+  `BadgesScreen` is still the one that ships. The drawings are inline SVG strings
+  in `data/badgeDesigns.ts`, **generated** by `mockups/make-badges-svg.py` (which
+  also writes `mockups/svg/*.svg`) — edit the script, never the module.
+  `SvgXml` **does not decode XML entities**, so the in-app copy carries a bare `&`
+  where the `.svg` file carries `&amp;`; the generator does that swap, and a title
+  typed into the module by hand would print `&amp;` on screen.
 - **Goals and Invoices are pages of their own because Budgets was stacking
   seven lists.** `screens/GoalsScreen.tsx` holds the goal cards, the pause
   footer, the pause history links and the join-a-goal link;

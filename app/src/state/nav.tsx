@@ -102,6 +102,8 @@ export type Route =
   | { name: 'accounts'; id: string }
   /** Streaks and milestones. */
   | { name: 'badges'; id: string }
+  /** The badge layouts, as a gallery. It shows alternatives and changes nothing. */
+  | { name: 'designs'; id: string }
   /** A feedback message, composed on the device and handed to the mail app. */
   | { name: 'feedback'; id: string }
   /** What the app stores, where it lives and how to remove it. */

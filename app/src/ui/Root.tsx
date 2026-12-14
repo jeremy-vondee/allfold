@@ -38,6 +38,7 @@ import { GoalsScreen } from '../screens/GoalsScreen';
 import { DebtsScreen } from '../screens/DebtsScreen';
 import { AccountsScreen } from '../screens/AccountsScreen';
 import { BadgesScreen } from '../screens/BadgesScreen';
+import { DesignScreen } from '../screens/DesignScreen';
 import { FeedbackScreen } from '../screens/FeedbackScreen';
 import { PrivacyScreen } from '../screens/PrivacyScreen';
 import { InvoicesScreen } from '../screens/InvoicesScreen';
@@ -135,6 +136,7 @@ const PUSHED_TITLES: Record<string, Key> = {
   debts: 'more.debt',
   accounts: 'more.accounts',
   badges: 'more.badges',
+  designs: 'more.designs',
   feedback: 'more.feedback',
   privacy: 'more.privacy',
   invoices: 'more.invoices',
@@ -556,6 +558,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <AccountsScreen />;
     case 'badges':
       return <BadgesScreen />;
+    case 'designs':
+      return <DesignScreen />;
     case 'feedback':
       return <FeedbackScreen />;
     case 'privacy':
