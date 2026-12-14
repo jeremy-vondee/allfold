@@ -3202,7 +3202,12 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     a caption. **Cashflow is a period-to-period comparison**, from a card the
     owner sent: the question, today's figure, a Cash flow / Expenses / Income
     control, three lines (current period, the period before, the same period last
-    year) over labelled gridlines, and a key naming all three.
+    year) over labelled gridlines, and a key naming all three. **A currency row
+    opens that currency** — the balance trend (today's figure, the change against
+    the period before, the line and its fill) and then the accounts that make the
+    figure; an Assets row opens the same page for its wallet. The mockup says
+    **currency**, never "ledger", which is the app's internal word for the same
+    thing.
   - `insight-styles.html` — five alternative directions (Statement, Bento,
     Focus, Timeline, Chart), three pages each.
   - `insight-styles-2.html` — ten more (Flip, Gauge, Two panes, Feed, Calendar,
