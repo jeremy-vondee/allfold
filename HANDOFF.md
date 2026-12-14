@@ -6,37 +6,40 @@ and what to do next**. Read this first, then `AGENTS.md`.
 
 ---
 
-## Insight — the mockup is the spec (6 Dec, later)
+## Insight — six pages, and the mockup is the spec (6 Dec)
 
-`app/mockups/insight-v2.html` is the design of record for the Insight tab. What
-matches it now:
+`app/mockups/insight-v2.html` is the design of record. The tab is now that
+design, and the horizontal ring pager, the scrolling title strip and
+`logic/stripBand.ts` are **gone** (with `tests/insightPager.test.mjs` and
+`tests/stripBand.test.mjs`). Do not rebuild them: the pips and the foot's
+next/previous links move one page at a time and only one page is mounted.
 
 | Element | State |
 |---|---|
-| Frame: page name, `N / 6`, the question, six pips | built (`phead` / `pips`); a pip is tappable; the swipe pager stays |
-| Summary: hero, in/out, split bar, By currency rows, All-N link, note | built |
-| Assets: "Net worth trend", range meta, TODAY, vs past period, the line | built (`netWorthSeries`) |
-| Spending: donut, three legend rows, "What took the most this month?", notes | built |
-| Cashflow: TODAY figure, chart, comparison picker, capped list | built |
-| Outlook: Out/In/Net + projected (the owner's own ask), initials glyphs, 7-day and after-date lines | built |
-| Balance: count, question, one row per currency with its account count | built |
+| Frame: page name, `N / 6`, the question, six tappable pips | built |
+| Summary: net figure, in/out, split bar, By-currency rows, All-N link, sentence | built |
+| Assets: net worth trend, range meta, TODAY, vs past period, the line, All-N link | built |
+| Spending: donut, three legend rows with %, All-categories link, sentence | built |
+| Cashflow: net figure, Cash flow/Expenses/Income, three lines + key, All-transactions link | built |
+| Outlook: Upcoming + Projected, three due rows, All-due link, 7-day or overdue sentence | built |
+| Balance: one row per currency (count + cash), All-currencies link, sentence | built |
+| Pushed detail: `insightDetail` — trend + the accounts that make the figure | built |
+| Pushed lists: `insightList` — wallets, transactions, due, currencies, categories | built |
 
-Still short of the mockup, in priority order:
+Rules that cost a round of screenshots each, all recorded in `AGENTS.md`:
 
-1. **Cashflow's third line** — the mockup draws the current period, the previous
-   one *and* the same months last year, with a named key and a labelled axis.
-   `TrendChart` takes one comparison series; a third is a `charts.tsx` change.
-2. **Axis labels on both charts.** The mockup labels three gridlines and the
-   months; `Sparkline`/`TrendChart` draw no labels.
-3. **The mockup's detail pages** — built 6 Dec: one screen,
-   `screens/InsightListScreen.tsx`, serves `#wallets`, `#transactions`, `#due`
-   and `#currencies`. The route id carries `kind|currency|from|to|scope`, so a
-   page shows exactly the window of the tab it was opened from. The tab lists
-   cap at three rows and every cap ends in "All N".
-4. **Spending's legend shows amounts, the mockup shows percentages.**
-
-The strip is gone: `PageStrip`, its chip arithmetic and `stripBand`'s ring
-helpers were deleted with it (`builtSlots` stays for the pager's mount window).
+- **A page's note must be period-neutral.** "What did this month leave me with?"
+  read wrong the moment the picker said Last 6 months.
+- **A card must honour the currency filter.** Summary's By-currency card listed
+  every currency while one was selected.
+- **The currency set is the accounts' currencies ∪ active**, not
+  `currenciesPresent()` — Balance was short EUR because EUR had no activity.
+- **Outlook shows only what is due from today on**, and the overdue ones go in
+  the sentence: the seed is older than the real day, so rows read "104 days ago".
+- **The previous period is violet (`COMPARE_COLOR`)**, last year is dashed.
+- **Axes are real `Text`**, never SVG text (a stretched SVG clips "31 D").
+- **The detail route carries the window** (`kind|key|from|to|label`); a card that
+  forgets `label` draws an empty meta.
 
 ## Chart windows (6 Dec) — four bugs behind "the chart disappeared"
 
@@ -62,11 +65,11 @@ outranks £47,878.
 | | |
 |---|---|
 | Repo | `jeremy-vondee/allfold`, branch `main` |
-| This stretch | branch `feat/intraday-fx` — deployed both workers, wired FX, wording pass |
-| Tests | **1682 pass, 0 fail** (`cd app && npm test`); worker suite **21 pass** (`cd worker && node --test test/*.test.mjs`) |
+| This stretch | `main` — the Insight tab rebuilt as six one-screen pages (commit `09d1ef5`) |
+| Tests | **1667 pass, 0 fail** (`cd app && npm test`); worker suite **21 pass** (`cd worker && node --test test/*.test.mjs`) |
 | Types | clean, including `--noUnusedLocals --noUnusedParameters` |
 | Workers | `allfold-yahoo-quotes` and `allfold-fx-proxy`, both **deployed** |
-| Phone | OTA update group `0a62893e-59fd-4072-b70b-040a23a41364`, channel `preview`, runtime `0.2.2`, commit `668de79` — the "All N" pages and the chart-window fixes |
+| Phone | OTA update `1c4766b9-b514-4036-b990-ab4c17d2e2f0`, channel `preview`, runtime `0.2.2`, commit `09d1ef5` — the six-page Insight tab |
 | Preview | app on **12000** |
 
 Both Cloudflare Workers are live, so two long-standing blockers are gone:
