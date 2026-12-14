@@ -57,6 +57,7 @@ import { LanguagesScreen } from '../screens/LanguagesScreen';
 import { AccountBackupScreen } from '../screens/AccountBackupScreen';
 import { BudgetEditor } from '../screens/BudgetEditor';
 import { PlannedEditor } from '../screens/PlannedEditor';
+import { PlannedPaymentScreen } from '../screens/PlannedPaymentScreen';
 import { InvoiceEditor } from '../screens/InvoiceEditor';
 import { GoalEditor } from '../screens/GoalEditor';
 import { GoalScreen } from '../screens/GoalScreen';
@@ -97,6 +98,7 @@ function editorTarget(id: string): { existing?: string; parent?: string; currenc
 const PUSHED_TITLES: Record<string, Key> = {
   wallet: 'title.wallet',
   account: 'title.account',
+  plannedPayment: 'title.plannedPayment',
   holding: 'title.holding',
   pie: 'title.pie',
   currency: 'title.currency',
@@ -455,6 +457,8 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <WalletScreen id={route.id} />;
     case 'account':
       return <AccountScreen id={route.id} />;
+    case 'plannedPayment':
+      return <PlannedPaymentScreen id={route.id} />;
     case 'holding':
       return <HoldingScreen id={route.id} />;
     case 'pie':

@@ -3981,6 +3981,50 @@ matured term also raises a `maturity` notice (`logic/notify.ts`), riding the
 planned-payments switch; its key carries the maturity date, so it is announced
 once and not every day it waits.
 
+### A planned payment repeats, and its history does not move
+
+`Planned` used to carry a `freq` nothing acted on. It now repeats, and the rules
+live in `logic/planned.ts` (pure, tested) rather than in a screen:
+
+- **`next` is the oldest open occurrence, not "the next one".** Every occurrence
+  after it up to today is overdue, so three forgotten months are three rows and
+  confirming one leaves two. Settling advances `next` by one period **from the
+  occurrence's own date**, never from today, or a plan paid late drifts further
+  behind every month. `plannedOpen` / `plannedNextDue` are the whole arithmetic;
+  a forecast, a reminder and a list all read them, so they cannot disagree.
+- **An amount change applies forward only, and the first one writes a baseline.**
+  `amountChanges` is dated, and the first edit also stores what the figure was
+  before it (`on: '0000-01-01'`) — without that, every occurrence older than the
+  change would read at the new amount, which is the history the field exists to
+  protect. A settled occurrence also carries its own `amount`, so raising the
+  rent cannot restate a month already paid, and a month postponed across a change
+  carries the figure it was due at.
+- **Confirming posts the money on the day it was due**, at that day's amount, and
+  moves the balance through `addTransaction` — not by editing `next` alone.
+  Paying early is the same act done sooner, so a plan with nothing overdue
+  confirms its next occurrence rather than refusing.
+- **A transfer plan moves both legs** (`kind: 'transfer'`, `accountId` →
+  `toAccountId`) and is neither income nor spending, so it stays out of the
+  cash-flow totals. **Cross-currency is allowed** and the arriving figure is the
+  user's: it is pre-filled at the live rate on the page and stored as the fact,
+  exactly as the transfer form stores its achieved `rate`. `confirmPlanned`
+  refuses to guess it.
+- **Dismiss closes an occurrence without recording anything**; `all` closes every
+  overdue one and resumes at the first date that is not overdue. **Postpone folds
+  the oldest occurrence into the next date the plan already falls on** and keeps
+  its amount — it is not a date picker, because sending one month elsewhere would
+  leave a gap in the schedule.
+- **The page is a pushed route** (`plannedPayment`, `PlannedPaymentScreen`). The
+  Budgets rows and a notification tap open it. Its `⋯` menu sits on the hero, not
+  in the app bar: `Root` owns the one `AppBar` and a pushed screen cannot add to
+  it. The glyph is drawn (three dots) because the icon set's `more` is a grid of
+  tiles, which reads as "more sections".
+- **An overdue plan still reaches the forecast and the OS.** `plannedFor` /
+  `plannedLater` compare `plannedNextDue`, not `next`; a reminder is scheduled for
+  the first date that is not already overdue; and a plan with anything owed
+  raises one overdue notice keyed by the oldest date, so it is announced once per
+  month rather than every day.
+
 ### A budget can be paused, and a pause is a span with two ends
 
 A paused budget is one the user has stepped away from: it keeps its limit, its

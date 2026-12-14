@@ -25,7 +25,7 @@
 import type {
   Account, AccountType, Budget, Pause, Category, Goal, GoalContribution, GoalPerson, GoalShared, Holding, HoldingType, Invoice,
   InvoiceDetails,
-  InvoiceDirection, Planned, Trade, TradeSide, Transaction, Transfer, Wallet,
+  InvoiceDirection, Planned, PlannedKind, Trade, TradeSide, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import type { CurrencyCode } from '../types.ts';
 import { AUTO_POST_FREQUENCIES, RATE_TYPES, type AutoPostFrequency, type RateType } from '../types.ts';
@@ -212,7 +212,9 @@ interface StoredBudget {
   pauses?: Pause[];
 }
 
-/** A planned payment as stored: minor units of its own currency. */
+/** A planned payment as stored: minor units of its own currency. Every field
+    added after the first shape is optional, so a blob written before plans could
+    repeat, transfer or change amount still loads as the plan it was. */
 interface StoredPlanned {
   id: string;
   payee: string;
@@ -221,6 +223,11 @@ interface StoredPlanned {
   cat: string;
   next: string;
   freq: string;
+  kind?: PlannedKind;
+  accountId?: string;
+  toAccountId?: string;
+  amountChanges?: { on: string; amountMinor: number }[];
+  settled?: { date: string; status: 'confirmed' | 'dismissed' | 'moved'; to?: string; amountMinor: number }[];
   unused?: boolean;
 }
 
@@ -453,10 +460,36 @@ const okBudget = (v: unknown): boolean => {
 
 const okPlanned = (v: unknown): boolean => {
   const p = v as StoredPlanned;
-  return (
-    !!p && isStr(p.id) && isStr(p.payee) && isNum(p.amountMinor) &&
-    isKnownCurrency(p.currency) && isStr(p.cat) && isStr(p.next) && isStr(p.freq)
+  if (
+    !p || !isStr(p.id) || !isStr(p.payee) || !isNum(p.amountMinor) ||
+    !isKnownCurrency(p.currency) || !isStr(p.cat) || !isStr(p.next) || !isStr(p.freq)
+  ) return false;
+  // A hand-edited blob with an unknown kind is a plan whose direction nobody can
+  // state; dropping it is the same rule as every other bad row.
+  if (p.kind !== undefined && p.kind !== 'out' && p.kind !== 'in' && p.kind !== 'transfer') return false;
+  return true;
+};
+
+/** The settled and amount-change lists are cleaned entry by entry rather than
+    dropping the whole plan: one unreadable row in a year of history costs that
+    row, not the plan and its reminders. */
+const keepSettled = (v: unknown): StoredPlanned['settled'] => {
+  if (!Array.isArray(v)) return undefined;
+  const rows = v.filter(
+    (r): r is NonNullable<StoredPlanned['settled']>[number] =>
+      !!r && isStr(r.date) && isNum(r.amountMinor) &&
+      (r.status === 'confirmed' || r.status === 'dismissed' || r.status === 'moved'),
   );
+  return rows.length ? rows : undefined;
+};
+
+const keepAmountChanges = (v: unknown): StoredPlanned['amountChanges'] => {
+  if (!Array.isArray(v)) return undefined;
+  const rows = v.filter(
+    (r): r is NonNullable<StoredPlanned['amountChanges']>[number] =>
+      !!r && isStr(r.on) && isNum(r.amountMinor),
+  );
+  return rows.length ? rows : undefined;
 };
 
 /** An invoice must name who owes, an amount and a due date. `paid` is optional —
@@ -852,6 +885,20 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       };
       // Omit rather than write `undefined`: a present-but-undefined key is not
       // the same as an absent one, and the round-trip is meant to be exact.
+      if (p.kind) s.kind = p.kind;
+      if (p.accountId) s.accountId = p.accountId;
+      if (p.toAccountId) s.toAccountId = p.toAccountId;
+      if (p.amountChanges?.length) {
+        s.amountChanges = p.amountChanges.map((c) => ({ on: c.on, amountMinor: toMinor(c.amount, p.currency) }));
+      }
+      if (p.settled?.length) {
+        s.settled = p.settled.map((r) => ({
+          date: r.date,
+          status: r.status,
+          amountMinor: toMinor(r.amount, p.currency),
+          ...(r.to ? { to: r.to } : {}),
+        }));
+      }
       if (p.unused) s.unused = true;
       return s;
     }),
@@ -1018,6 +1065,20 @@ export function fromStored(s: StoredData): LoadedData {
         id: p.id, payee: p.payee, amount: fromMinor(p.amountMinor, p.currency), currency: p.currency,
         cat: p.cat, next: p.next, freq: p.freq,
       };
+      if (p.kind) out.kind = p.kind;
+      if (p.accountId) out.accountId = p.accountId;
+      if (p.toAccountId) out.toAccountId = p.toAccountId;
+      const changes = keepAmountChanges(p.amountChanges);
+      if (changes) out.amountChanges = changes.map((c) => ({ on: c.on, amount: fromMinor(c.amountMinor, p.currency) }));
+      const settled = keepSettled(p.settled);
+      if (settled) {
+        out.settled = settled.map((r) => ({
+          date: r.date,
+          status: r.status,
+          amount: fromMinor(r.amountMinor, p.currency),
+          ...(r.to ? { to: r.to } : {}),
+        }));
+      }
       if (p.unused) out.unused = true;
       return out;
     }),

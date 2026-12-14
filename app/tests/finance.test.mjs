@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 
 import { demoData, stressDemo } from '../src/data/demo.ts';
 import { conv } from '../src/logic/money.ts';
+import { plannedNextDue } from '../src/logic/planned.ts';
 import {
   CUSTOM_MAX,
   DEMO_TODAY,
@@ -898,8 +899,11 @@ test('daysUntil counts days, not hours, when today carries a time', () => {
 test('plannedFor keeps only payments inside the window', () => {
   const due = plannedFor(data);
   assert.ok(due.length > 0);
-  assert.ok(due.every((p) => p.next >= '2026-11-06' && p.next <= '2026-12-06'));
+  // A plan's own `next` is the oldest occurrence still owed, which may be
+  // months back; the window is about when it is next *due*.
+  assert.ok(due.every((p) => plannedNextDue(p, '2026-11-06') <= '2026-12-06'));
   assert.ok(!due.some((p) => p.payee === 'Car insurance'));
+  assert.ok(due.some((p) => p.payee === 'Rent — Flat 12'), 'a plan that fell behind still appears');
 });
 
 test('plannedLater holds what falls beyond the window, soonest first', () => {

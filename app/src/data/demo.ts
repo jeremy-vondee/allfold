@@ -458,22 +458,40 @@ export const BUDGETS: Budget[] = [
 ];
 
 export const PLANNED: Planned[] = [
-  { id: 'p1', payee: 'Rent — Deansgate', amount: -1250.0, currency: 'GBP', cat: 'c_bills_utilities', next: '2026-11-10', freq: 'Monthly' },
-  { id: 'p2', payee: 'Netflix', amount: -12.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-12-04', freq: 'Monthly', unused: true },
-  { id: 'p3', payee: 'Spotify', amount: -10.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-11-30', freq: 'Monthly' },
-  { id: 'p4', payee: 'Gym — PureGym', amount: -24.99, currency: 'GBP', cat: 'c_health', next: '2026-11-15', freq: 'Monthly' },
-  { id: 'p5', payee: 'Salary', amount: 3120.0, currency: 'GBP', cat: 'c_income', next: '2026-12-05', freq: 'Monthly' },
-  { id: 'p6', payee: 'Rent — Lekki', amount: -450000.0, currency: 'NGN', cat: 'c_bills_utilities', next: '2026-11-08', freq: 'Monthly' },
-  { id: 'p7', payee: 'Airtime & data', amount: -15000.0, currency: 'NGN', cat: 'c_bills_utilities', next: '2026-11-12', freq: 'Monthly' },
-  { id: 'p8', payee: 'Salary — Lagos', amount: 600000.0, currency: 'NGN', cat: 'c_income', next: '2026-11-28', freq: 'Monthly' },
-  { id: 'p9', payee: 'Rent — Brooklyn', amount: -800.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-11-09', freq: 'Monthly' },
-  { id: 'p10', payee: 'iCloud+', amount: -2.99, currency: 'USD', cat: 'c_subscriptions', next: '2026-12-01', freq: 'Monthly', unused: true },
-  { id: 'p11', payee: 'Rent — Berlin', amount: -650.0, currency: 'EUR', cat: 'c_bills_utilities', next: '2026-11-11', freq: 'Monthly' },
-  { id: 'p12', payee: 'Rent — Osaka', amount: -85000.0, currency: 'JPY', cat: 'c_bills_utilities', next: '2026-11-07', freq: 'Monthly' },
+  // The plan a fresh install opens: three months behind, and its amount was
+  // raised part-way through — so the page shows overdue rows, a dated amount
+  // change, and history that kept the figure it was due at.
+  {
+    id: 'p16', payee: 'Rent — Flat 12', amount: -1550.0, currency: 'GBP', cat: 'c_bills_utilities',
+    next: '2026-09-01', freq: 'Monthly', kind: 'out', accountId: 'a_starling',
+    amountChanges: [{ on: '0000-01-01', amount: -1450.0 }, { on: '2026-09-15', amount: -1550.0 }],
+    settled: [
+      { date: '2026-07-01', status: 'dismissed', amount: -1450.0 },
+      { date: '2026-08-01', status: 'confirmed', amount: -1450.0 },
+    ],
+  },
+  // A transfer plan, and a cross-currency one: pounds out, euros in.
+  {
+    id: 'p17', payee: 'Savings top-up', amount: 300.0, currency: 'GBP', cat: '',
+    next: '2026-10-01', freq: 'Monthly', kind: 'transfer', accountId: 'a_starling', toAccountId: 'a_revolut',
+    settled: [{ date: '2026-09-01', status: 'confirmed', amount: 300.0 }],
+  },
+  { id: 'p1', payee: 'Rent — Deansgate', amount: -1250.0, currency: 'GBP', cat: 'c_bills_utilities', next: '2026-11-10', freq: 'Monthly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p2', payee: 'Netflix', amount: -12.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-12-04', freq: 'Monthly', kind: 'out', accountId: 'a_monzo', unused: true },
+  { id: 'p3', payee: 'Spotify', amount: -10.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-11-30', freq: 'Monthly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p4', payee: 'Gym — PureGym', amount: -24.99, currency: 'GBP', cat: 'c_health', next: '2026-11-15', freq: 'Monthly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p5', payee: 'Salary', amount: 3120.0, currency: 'GBP', cat: 'c_income', next: '2026-12-05', freq: 'Monthly', kind: 'in', accountId: 'a_monzo' },
+  { id: 'p6', payee: 'Rent — Lekki', amount: -450000.0, currency: 'NGN', cat: 'c_bills_utilities', next: '2026-11-08', freq: 'Monthly', kind: 'out', accountId: 'a_ngn' },
+  { id: 'p7', payee: 'Airtime & data', amount: -15000.0, currency: 'NGN', cat: 'c_bills_utilities', next: '2026-11-12', freq: 'Monthly', kind: 'out', accountId: 'a_ngn' },
+  { id: 'p8', payee: 'Salary — Lagos', amount: 600000.0, currency: 'NGN', cat: 'c_income', next: '2026-11-28', freq: 'Monthly', kind: 'in', accountId: 'a_ngn' },
+  { id: 'p9', payee: 'Rent — Brooklyn', amount: -800.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-11-09', freq: 'Monthly', kind: 'out', accountId: 'a_chase' },
+  { id: 'p10', payee: 'iCloud+', amount: -2.99, currency: 'USD', cat: 'c_subscriptions', next: '2026-12-01', freq: 'Monthly', kind: 'out', accountId: 'a_chase', unused: true },
+  { id: 'p11', payee: 'Rent — Berlin', amount: -650.0, currency: 'EUR', cat: 'c_bills_utilities', next: '2026-11-11', freq: 'Monthly', kind: 'out', accountId: 'a_revolut' },
+  { id: 'p12', payee: 'Rent — Osaka', amount: -85000.0, currency: 'JPY', cat: 'c_bills_utilities', next: '2026-11-07', freq: 'Monthly', kind: 'out', accountId: 'a_jpy' },
   // Beyond the 30-day window, so "next 30 days" means something.
-  { id: 'p13', payee: 'Car insurance', amount: -186.4, currency: 'GBP', cat: 'c_bills_utilities', next: '2027-01-15', freq: 'Quarterly' },
-  { id: 'p14', payee: 'Domain renewal', amount: -11.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-12-20', freq: 'Yearly' },
-  { id: 'p15', payee: 'Amex statement', amount: -640.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-12-28', freq: 'Monthly' },
+  { id: 'p13', payee: 'Car insurance', amount: -186.4, currency: 'GBP', cat: 'c_bills_utilities', next: '2027-01-15', freq: 'Quarterly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p14', payee: 'Domain renewal', amount: -11.99, currency: 'GBP', cat: 'c_subscriptions', next: '2026-12-20', freq: 'Yearly', kind: 'out', accountId: 'a_monzo' },
+  { id: 'p15', payee: 'Amex statement', amount: -640.0, currency: 'USD', cat: 'c_bills_utilities', next: '2026-12-28', freq: 'Monthly', kind: 'out', accountId: 'a_chase' },
 ];
 
 /** Money owed between the user and others, in the demo. A mix so the section
