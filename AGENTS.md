@@ -3171,12 +3171,21 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
 
 ### Insight
 
-- **The whole tab is drawn in `app/mockups/insight.html`.** Six pages, five
-  frames each — the top, the rest of the page, filtered to one wallet or
-  currency, empty, and dark — so a change to any page is compared against the
-  file rather than described from memory. The five states are the ones every
-  page has, so a page that cannot fill one is a page with a gap (a page with no
-  empty state, or one that ignores the wallet filter).
+- **The tab is drawn three ways in `app/mockups/`**, and a change to it is
+  compared against one of them rather than described from memory:
+  - `insight.html` — the current layout: six pages, five frames each (the top,
+    the rest of the page, filtered to one wallet or currency, empty, and dark).
+    The five states are the ones every page has, so a page that cannot fill one
+    is a page with a gap.
+  - `insight-v2.html` — "one screen, one question": no page scrolls, three rows
+    then a link to the full list, the strip replaced by six pips, and the foot of
+    every page naming the page before and after.
+  - `insight-styles.html` — five alternative directions (Statement, Bento,
+    Focus, Timeline, Chart), three pages each.
+  **A mockup's links are real anchors** (`#<style>-<page>` on each frame), so
+  "next page" actually opens the next page and a design can be walked rather
+  than scrolled past. Keep that property when editing one: a footer link whose
+  target has no id is a dead control, and it reads as a broken design.
 
 - **Insight's currency list is the user's currencies, not just the ones with
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
