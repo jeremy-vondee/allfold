@@ -2701,6 +2701,48 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
 
 ### Insight
 
+**Current shape (6 Dec).** Six one-screen pages — Summary, Assets, Spending,
+Cashflow, Outlook, Balance — with a name, `N / 6`, the page's question, six
+tappable pips, two filter pickers and a foot naming the page before and after.
+A sideways swipe turns the page. The ring pager, the scrolling title strip and
+`logic/stripBand.ts` are deleted; do not rebuild them. Where a paragraph below
+describes a strip, a pager ring, a "violet dashed comparison" or
+`screens/SpendDetailScreen.tsx`, it is superseded — the pushed screens are
+`InsightDetailScreen` (one currency or wallet: trend + its accounts) and
+`InsightListScreen` (wallets, transactions, due, currencies, categories).
+
+- **The two filter pickers take no search box** (`ListPicker`'s `searchable`):
+  five currencies and ten windows are one glance, and a field above a short list
+  reads as a step to take rather than a filter already answered. The picker row
+  also draws no lead cell when the option has no glyph — an empty `Text` plus its
+  gap truncated "All currencies" to "All currenc…".
+- **The window opens on Last 3 months.** A month is too short to see a shape and
+  a year is too long to fit one screen.
+- **The eyebrow above a hero names the figure, never "Today".** *Net worth* on
+  Assets, *Balance* on a currency or wallet, *Net last 3 months* on Summary.
+  "Today" sat on every card in the tab and said nothing the picker had not.
+- **Spending is the timeline, and it is the chosen design** (`insight-d` frames
+  in `insight-styles.html`): the window read in the order it happened, one rail
+  row per bucket with the bucket's total, its share and how many payments made
+  it. The unit follows the window — **months** when the window spans more than
+  one (the default), **weeks** when it fits inside a month — because a month's
+  pattern is its weeks and three months' pattern is its months. There is no
+  donut on this page; *All N categories* still opens the category list, which is
+  where a figure is traced to its payments.
+- **Cashflow draws three solid lines**, as the mockup does: current (accent),
+  previous period (`#EE46BC`), same period last year (`#F79009`). A dash on one
+  of them made it read as a weaker series rather than a different one — the
+  owner asked for solid. The key names all three with their own swatch.
+- **Chart gridlines are the mockup's `3 3` dashes, and the axis figures are
+  left-aligned.** A solid rule competes with the series; a dotted one is
+  furniture. `axisStyles.yTick` sits at `left: 0`, and the labels are real
+  `Text`, never SVG (a stretched SVG clips "31 D").
+- **A swipe is a native `Gesture.Pan`** on the body: `activeOffsetX` ±18,
+  `failOffsetY` ±14, and a 56px throw to turn. The fail-offset is what keeps a
+  vertical drag scrolling the page instead of turning it, and RNGH is what makes
+  it work on a phone (a pointer-event or responder version works in the browser
+  and does nothing on the device — the wheel's lesson).
+
 - **The tab is drawn three ways in `app/mockups/`**, and a change to it is
   compared against one of them rather than described from memory:
   - `insight.html` — the current layout: six pages, five frames each (the top,
@@ -2715,11 +2757,10 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     **timeline** — a rail, a dot per entry, the balance after each one. Its frames
     use plain ids (`#Spending`, `#categories`) so a pasted link works; a link to an
     anchor *inside* a frame is not usable, because the jump cuts the frame's head
-    off — point at the frame. Its Cashflow comparison series (and the same chart
-    in `insight.html`) is a **solid violet** (`#7A5AF8`), not a dashed grey: the
-    owner asked for the previous period to be a colour of its own rather than a
-    faint copy of the line it is compared with. The app's own rule — the
-    comparison drawn dashed behind the series — still stands in the app.
+    off — point at the frame. Its Cashflow comparison series is **three solid
+    colours** — accent, `#EE46BC` for the period before, `#F79009` for the same
+    period last year — not a dashed or faint copy: the owner asked for each line
+    to be a colour of its own, and a dash reads as a lesser series.
     **Every page carries a one-line note under its name** ("Where did the money
     go?"), the question the page answers, so a screen says what it is for without
     a caption. **Cashflow is a period-to-period comparison**, from a card the
@@ -2755,35 +2796,31 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   the strip, so a page cannot be added without one and the note cannot disagree
   with the page it sits under. It is read from `page` (the pager's own index), so
   it changes with the page the user is on rather than with a separate state.
-- **The Spending page is a statement, not just a ring.** The card is titled
-  *By category* with the question *What took the most?* under it (period-neutral:
-  the chip above already names the window, and a card that said "this month" over
-  "Last month" contradicts itself). Its legend rows carry **the amount, the share
-  and a chevron** — `Legend`'s `formatValue` and `chevron` — because a ring that
-  only says "57%" leaves the user to work the money out. When a row carries its
-  figure the percentage drops to the quiet face: one of the two is the weight, and
-  two bold figures side by side read as one number split in half.
-- **The rows are the way in.** A slice you can see and not open is a dead end, so
-  the legend rows and the *All N categories* card both push `spendDetail`
-  (`screens/SpendDetailScreen.tsx`), which lists every category in the window with
-  the payments behind it; a payment row opens the transaction editor. The route's
-  id is `currency|start|end`, so the page reports the window the user was looking
-  at rather than the window of the day it was opened.
+- **The Spending page is the timeline** (see *Current shape* above): *Where it
+  went*, the window's total, then the rail. The card's question is
+  period-neutral and follows the unit — *Which month took the most?* over
+  months, *Which week took the most?* over weeks — because the picker above
+  already names the window, and a card that said "this month" over "Last month"
+  contradicts itself. Each row carries **the amount, the share and a chevron**;
+  the percentage is the quiet face, because two bold figures side by side read as
+  one number split in half.
+- **The rows are the way in.** A bucket you can see and not open is a dead end,
+  so the rail rows and the *All N categories* card push `insightList`
+  (`screens/InsightListScreen.tsx`) with the window in the id
+  (`kind|currency|from|to|label`), so the page reports the window the user was
+  looking at rather than the window of the day it was opened.
 - **The sentence under the card is a comparison, not a restatement.** It reads the
   same category in `range.prev` and says how much more or less it was ("Bills &
   Utilities is £1,246.09 more than Nov 2026."). A custom window has no named
   predecessor, so the sentence is simply absent rather than inventing a baseline.
   The share ("Bills & Utilities alone is 57% of the month.") is the separate note
   block with the accent rule, because the two answer different questions.
-- **What the mockup shows and the app deliberately does not.** `insight-v2.html`'s
-  Spending frame draws a "3 / 6" pip bar, a big page title and a foot of
-  previous/next cards; the app keeps the chip strip as the navigation (it is one
-  control, and the note under it now names the page), so the pips and the foot are
-  not built. The mockup's ring also draws three slices against a centre figure
-  that is the whole month's spend — a ring that does not add up to its own centre.
-  The app keeps `TOP_CATEGORIES` slices plus an *Other* slice so the ring always
-  totals the figure in the middle; the *All N categories* card is what opens the
-  rest.
+- **The pips and the foot are built**, and the strip is gone. `insight-v2.html`'s
+  "3 / 6" bar, its page title and its previous/next foot cards are the
+  navigation now: a pip is tappable, the foot names both neighbours, and a swipe
+  does the same. `insight.html`'s ring, which drew three slices against a centre
+  that was the whole month's spend, is not on this tab at all — Spending is the
+  timeline.
 - **A closed term's ledger rows are generated from its own split.** `demo.ts`'s
   `closeRows` builds the principal (an `internal` movement), the interest, the
   penalty and the clawback from the same `redeemSplit`/`withdrawSplit` the

@@ -8,38 +8,39 @@ and what to do next**. Read this first, then `AGENTS.md`.
 
 ## Insight — six pages, and the mockup is the spec (6 Dec)
 
-`app/mockups/insight-v2.html` is the design of record. The tab is now that
+`app/mockups/insight-v2.html` is the design of record, plus the **Timeline**
+direction (D) in `insight-styles.html` for the Spending page. The tab is that
 design, and the horizontal ring pager, the scrolling title strip and
-`logic/stripBand.ts` are **gone** (with `tests/insightPager.test.mjs` and
-`tests/stripBand.test.mjs`). Do not rebuild them: the pips and the foot's
-next/previous links move one page at a time and only one page is mounted.
+`logic/stripBand.ts` are **gone**. Do not rebuild them: six tappable pips, a
+foot naming the page either side, and a native swipe.
 
 | Element | State |
 |---|---|
-| Frame: page name, `N / 6`, the question, six tappable pips | built |
-| Summary: net figure, in/out, split bar, By-currency rows, All-N link, sentence | built |
-| Assets: net worth trend, range meta, TODAY, vs past period, the line, All-N link | built |
-| Spending: donut, three legend rows with %, All-categories link, sentence | built |
-| Cashflow: net figure, Cash flow/Expenses/Income, three lines + key, All-transactions link | built |
-| Outlook: Upcoming + Projected, three due rows, All-due link, 7-day or overdue sentence | built |
+| Frame: name, `N / 6`, question, six pips, two pickers (no search box), foot | built |
+| Summary: net, in/out, split bar, By-currency rows, All-N link, sentence | built |
+| Assets: net worth trend, the figure under *Net worth*, vs past period, All-N | built |
+| Spending: **the timeline** — total, then a rail of months (or weeks), each with its share and payment count | built |
+| Cashflow: net, Cash flow/Expenses/Income, three **solid** lines + key, All-N | built |
+| Outlook: Upcoming + Projected, due rows, All-due link, overdue sentence | built |
 | Balance: one row per currency (count + cash), All-currencies link, sentence | built |
-| Pushed detail: `insightDetail` — trend + the accounts that make the figure | built |
-| Pushed lists: `insightList` — wallets, transactions, due, currencies, categories | built |
+| Pushed detail (`insightDetail`) and lists (`insightList`) | built |
 
-Rules that cost a round of screenshots each, all recorded in `AGENTS.md`:
+Rules that each cost a round of screenshots, all in `AGENTS.md`:
 
-- **A page's note must be period-neutral.** "What did this month leave me with?"
-  read wrong the moment the picker said Last 6 months.
-- **A card must honour the currency filter.** Summary's By-currency card listed
-  every currency while one was selected.
-- **The currency set is the accounts' currencies ∪ active**, not
-  `currenciesPresent()` — Balance was short EUR because EUR had no activity.
-- **Outlook shows only what is due from today on**, and the overdue ones go in
-  the sentence: the seed is older than the real day, so rows read "104 days ago".
-- **The previous period is violet (`COMPARE_COLOR`)**, last year is dashed.
-- **Axes are real `Text`**, never SVG text (a stretched SVG clips "31 D").
-- **The detail route carries the window** (`kind|key|from|to|label`); a card that
-  forgets `label` draws an empty meta.
+- **The window opens on Last 3 months**; a month is too short for a shape.
+- **The eyebrow names the figure** — *Net worth*, *Balance* — never "Today",
+  which sat on every card and said nothing the picker had not.
+- **Cashflow is three solid colours** (`#EE46BC`, `#F79009`), never a dash.
+- **Gridlines are `3 3` dashes, axis figures left-aligned**, both as the mockup.
+- **A page's note must be period-neutral**, and a card must honour the currency
+  filter; the currency set is accounts ∪ active, not `currenciesPresent()`.
+- **Outlook lists only what is due from today on**; overdue goes in the sentence
+  (the seed predates the real day, so rows read "104 days ago" otherwise).
+- **A detail route carries the window** (`kind|key|from|to|label`).
+- **A swipe is a native `Gesture.Pan`** with `failOffsetY`, so vertical drags
+  still scroll. Browser-only pointer handlers do nothing on a phone.
+- **`Row` takes `subtitleNode`** — a sub-line carrying figures must be able to
+  hide them, and a string subtitle cannot hold a `Figure`.
 
 ## Chart windows (6 Dec) — four bugs behind "the chart disappeared"
 
