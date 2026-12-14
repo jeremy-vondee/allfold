@@ -233,9 +233,21 @@ first):
   figures above it: "You kept 100% of what came in, in GBP", "N% of your worth is
   invested", "GBP is 90% of the total, converted".
 
+**Outlook and the category page** (same stretch):
+
+- **Outlook states the split** — *Out* −£2,860.96, *In* +£3,420.00, *Net*
+  +£559.04, then the projected balance. A side with no payments is not drawn.
+  Each due row prints the occurrence the window is about ("1 Jan 2027",
+  "in 18 days") and says how far behind the plan is ("4 overdue"), because
+  `Planned.next` is the oldest occurrence owed, not the next due date.
+- **The category page** (`spendDetail`) opens with its question, names the
+  account and day on every payment, marks a payment with a dot rather than its
+  category's glyph, and caps each group's rows separately (five open, twenty per
+  *Show more*) — the category cap could not bound a group.
+
 **Next, in order**
 
-1. `git push` — both commits are local; nothing has been pushed this stretch.
+1. `git push` — the commits are local; nothing has been pushed this stretch.
 2. The mockup's "no page scrolls" premise is **not** adopted: every page still
    scrolls, because Summary stacks one card per currency and Balance one per
    ledger. If it is wanted, the work is the detail pages, not the cards.
