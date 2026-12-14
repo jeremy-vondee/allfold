@@ -882,6 +882,12 @@ From `app/`, with `EXPO_TOKEN` set:
   minute apart is the bug that rule exists to prevent. The key carries the day
   **and** the length: keyed on the day alone, a plan rebuilt later the same
   evening would post the same reminder twice.
+- **The streak card says whether a plan is waiting.** Under the ten-day strip it
+  reads `Next: Gym — PureGym · £24.99 · 15 Dec 2026`, or `No planned payments yet`
+  on a ledger with none — the streak is only worth keeping if there is a reason
+  to open the app, and a settled one-off is not a reason. `nextPlan(plans, today)`
+  in `logic/planned.ts` is the one answer (soonest due date, payee breaking a tie,
+  `unused` skipped); the amount goes through `Figure` like every other figure.
 - **A planned transfer picks its destination currency, then the account in it.**
   The plan is denominated in the money that leaves (`currency`, from the source
   account), and a cross-currency one carries its own `toCurrency` field in the

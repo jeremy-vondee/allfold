@@ -125,6 +125,23 @@ export function plannedNextDue(plan: Planned, today: string): string {
   return day;
 }
 
+/** The plan that comes up first, and the day it is due.
+
+    The streak card says whether the user has a plan at all, so this is the one
+    place that answers "what is next" across every currency — the soonest date
+    wins, and two plans on the same day are ordered by payee so the answer never
+    flickers between renders. A closed plan (a settled one-off) owes nothing and
+    is skipped. */
+export function nextPlan(
+  plans: readonly Planned[],
+  today: string,
+): { plan: Planned; due: string } | undefined {
+  return plans
+    .filter((p) => !p.unused)
+    .map((p) => ({ plan: p, due: plannedNextDue(p, today) }))
+    .sort((a, b) => a.due.localeCompare(b.due) || a.plan.payee.localeCompare(b.plan.payee))[0];
+}
+
 /** Where postponing the oldest open occurrence sends it: the next date the plan
     already falls on, so a postponed month joins the next one rather than
     landing between two. */

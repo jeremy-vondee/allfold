@@ -22,6 +22,7 @@ import {
 import {
   amountAt,
   amountChangesSince,
+  nextPlan,
   plannedNextDue,
   plannedOpen,
   previousAmount,
@@ -299,4 +300,32 @@ test('the baseline entry is not a change, and the hero can name the figure it re
   const untouched = { ...rent, amountChanges: undefined };
   assert.deepEqual(amountChangesSince(untouched), []);
   assert.equal(previousAmount(untouched), undefined);
+});
+
+test('the streak card is told which plan comes first, and when', () => {
+  const d = fixture();
+  const soon = ok(addPlanned(d, {
+    payee: 'Gym', amount: -2499, currency: 'GBP', accountId: 'a_gbp', kind: 'out',
+    cat: 'c_home', freq: 'Monthly', next: '2026-11-10',
+  }));
+  const later = ok(addPlanned(soon, {
+    payee: 'Insurance', amount: -9900, currency: 'GBP', accountId: 'a_gbp', kind: 'out',
+    cat: 'c_home', freq: 'Yearly', next: '2027-02-01',
+  }));
+  const next = nextPlan(later.planned, TODAY);
+  assert.equal(next.plan.payee, 'Gym');
+  assert.equal(next.due, '2026-12-10');
+  // A settled one-off owes nothing, so it is never the next plan.
+  const one = ok(addPlanned(later, {
+    payee: 'Car insurance', amount: -24000, currency: 'GBP', accountId: 'a_gbp', kind: 'out',
+    cat: 'c_home', freq: 'Once', next: '2026-11-01',
+  }));
+  const id = one.planned.find((p) => p.payee === 'Car insurance').id;
+  assert.equal(nextPlan(one.planned, TODAY).plan.payee, 'Car insurance');
+  const closed = ok(confirmPlanned(one, id, '2026-11-01'));
+  assert.equal(nextPlan(closed.planned, TODAY).plan.payee, 'Gym');
+});
+
+test('no plan at all says so rather than inventing one', () => {
+  assert.equal(nextPlan([], TODAY), undefined);
 });

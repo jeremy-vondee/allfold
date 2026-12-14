@@ -35,6 +35,9 @@ import {
   type Badge,
 } from '../logic/badges';
 import { ymd } from '../logic/finance';
+import { amountAt, nextPlan } from '../logic/planned';
+import { prettyDay } from '../logic/budgetPause';
+import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 
 const STRIP_DAYS = 10;
@@ -51,6 +54,9 @@ export function BadgesScreen() {
   const today = ymd(data.today);
   const logged = new Set(entryDays(data.transactions.map((t) => t.date)));
   const strip = lastDays(today, STRIP_DAYS);
+  // A streak is only worth keeping if there is a reason to open the app, so the
+  // card says whether a planned payment is waiting — and when it is next due.
+  const next = nextPlan(data.planned, today);
 
   return (
     <PullToRefresh
@@ -90,6 +96,21 @@ export function BadgesScreen() {
           <Text style={[s.stripNote, { color: p.text2 }]}>{STRIP_DAYS} days</Text>
           <Text style={[s.stripNote, { color: p.text2 }]}>Today</Text>
         </View>
+
+        <Text style={[s.planNote, { color: p.text2 }]} numberOfLines={1}>
+          {next ? (
+            <>
+              {`Next: ${next.plan.payee} · `}
+              <Figure
+                text={figure(Math.abs(amountAt(next.plan, next.due)), next.plan.currency, ROW_ROOM)}
+                style={[s.planNote, { color: p.text2 }]}
+              />
+              {` · ${prettyDay(next.due)}`}
+            </>
+          ) : (
+            'No planned payments yet'
+          )}
+        </Text>
 
         {!logged.has(today) ? (
           <Button
@@ -192,6 +213,7 @@ const s = StyleSheet.create({
   heroRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 6 },
   heroFigure: { fontSize: 52, fontFamily: font.bold, lineHeight: 58 },
   heroUnit: { fontSize: type.body, fontFamily: font.bold, flexShrink: 1 },
+  planNote: { fontFamily: font.regular, fontSize: type.small, marginTop: 6 },
   heroSub: { fontSize: type.label, marginTop: 2 },
   strip: { flexDirection: 'row', gap: 5, marginTop: 14 },
   dot: { flex: 1, height: 9, borderRadius: 3, borderWidth: 1 },
