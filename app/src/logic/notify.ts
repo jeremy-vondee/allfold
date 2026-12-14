@@ -105,7 +105,7 @@ export function duePlanned(data: FinanceData, lead: LeadTime, now: Date): Planne
     and body are what the user reads. */
 export interface Notice {
   key: string;
-  type: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity' | 'debt';
+  type: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity' | 'debt' | 'comeback';
   title: string;
   body: string;
   /** Where tapping it should land, as `type:id` — see `noticeRoute.ts`. Carried
@@ -409,6 +409,44 @@ export function scheduledFor(
         }
       }
     }
+  }
+
+  /* Two nudges for an app that has gone quiet, both handed to the OS so they
+     arrive with it shut — neither can be observed while it is closed.
+
+     The evening one fires at 20:00 on a day with nothing recorded. The other
+     fires three days out, and it is replaced on every launch (the queue is
+     replaced, not added to), so by the time it arrives the app really has not
+     been opened — the reminder is not guessing at a fact it cannot see.
+
+     Both are gated on the one Notifications switch: the three alert flags are
+     set together by it, so "any of them on" is "the user asked for notices". */
+  if (settings.budgetAlerts || settings.plannedAlerts || settings.goalAlerts) {
+    const today = ymd(now);
+    const evening = new Date(now);
+    evening.setHours(20, 0, 0, 0);
+    const loggedToday = data.transactions.some((tx) => tx.date.slice(0, 10) === today);
+    if (!loggedToday && evening.getTime() > nowMs) {
+      out.push({
+        type: 'comeback',
+        key: `comeback:today:${today}`,
+        at: evening.getTime(),
+        title: 'Nothing logged today',
+        route: '',
+        body: 'A minute now keeps the month honest. Add what you spent today.',
+      });
+    }
+    const idle = new Date(now);
+    idle.setDate(idle.getDate() + 3);
+    idle.setHours(20, 0, 0, 0);
+    out.push({
+      type: 'comeback',
+      key: `comeback:idle:${ymd(idle)}`,
+      at: idle.getTime(),
+      title: 'Allfold is still here',
+      route: '',
+      body: 'It has been a few days. Your ledger is where you left it.',
+    });
   }
 
   // A dividend reminder carries its own lead time, so the presence of one is the

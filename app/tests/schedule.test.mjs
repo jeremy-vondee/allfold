@@ -40,9 +40,15 @@ const termHolding = (term, over = {}) => ({
 
 const NOW = new Date(2026, 10, 6, 9, 0);
 
+/* The two "come back" nudges are scheduled on every plan, so a test about
+   payments would otherwise have to name them in every assertion. They have their
+   own test at the foot of this file, which is where they belong: what is being
+   pinned here is the ledger's own reminders. */
+const dated = (plan) => plan.filter((n) => n.type !== 'comeback');
+
 test('a payment beyond its lead time is scheduled for the moment its lead starts', () => {
   const d = data({ planned: [payment('2026-11-20')] });
-  const [n] = scheduledFor(d, settings(), NOW);
+  const [n] = dated(scheduledFor(d, settings(), NOW));
   assert.equal(n.type, 'planned');
   assert.equal(n.at, new Date(2026, 10, 19).getTime(), 'one day before, at midnight');
   assert.match(n.title, /Rent is due 20 Nov/, 'the date travels in the text, not "in 14 days"');
@@ -53,7 +59,7 @@ test('a payment already inside its lead window is left to the open-app path', ()
   // Due tomorrow, lead is a day: the reminder is due *now*, so scheduling it
   // would deliver it a second time on top of `noticesFor`.
   const d = data({ planned: [payment('2026-11-07')] });
-  assert.equal(scheduledFor(d, settings(), NOW).length, 0);
+  assert.equal(dated(scheduledFor(d, settings(), NOW)).length, 0);
   assert.equal(noticesFor(d, settings(), NOW).length, 1, 'and the open-app path does have it');
 });
 
@@ -62,7 +68,7 @@ test('a payment that has fallen behind schedules its next date, and the overdue 
   // the overdue one belongs to the open-app path, and the OS is given the next
   // date the plan falls on.
   const d = data({ planned: [payment('2026-10-01')] });
-  const scheduled = scheduledFor(d, settings(), NOW);
+  const scheduled = dated(scheduledFor(d, settings(), NOW));
   assert.equal(scheduled.length, 1);
   assert.equal(scheduled[0].key, 'planned:p1:2026-12-01', 'the first date not already overdue');
   const notices = noticesFor(d, settings(), NOW);
@@ -74,26 +80,26 @@ test('a payment that has fallen behind schedules its next date, and the overdue 
 
 test('a template payment with no date schedules nothing', () => {
   const d = data({ planned: [payment('2026-12-01', { unused: true })] });
-  assert.equal(scheduledFor(d, settings(), NOW).length, 0);
+  assert.equal(dated(scheduledFor(d, settings(), NOW)).length, 0);
 });
 
 test('turning planned reminders off schedules nothing', () => {
   const d = data({ planned: [payment('2026-11-20')] });
-  assert.equal(scheduledFor(d, settings({ plannedAlerts: false }), NOW).length, 0);
+  assert.equal(dated(scheduledFor(d, settings({ plannedAlerts: false }), NOW)).length, 0);
 });
 
 test('a term that is still running gets a maturity reminder, a closed one does not', () => {
   const running = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2026-01-01', maturity: '2027-01-01' })] });
-  const [n] = scheduledFor(running, settings(), NOW);
+  const [n] = dated(scheduledFor(running, settings(), NOW));
   assert.equal(n.type, 'maturity');
   assert.equal(n.at, new Date(2026, 11, 31).getTime());
   assert.match(n.title, /matures 1 Jan/);
 
   const redeemed = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2026-01-01', maturity: '2027-01-01', redeemed: '2026-06-01' })] });
-  assert.equal(scheduledFor(redeemed, settings(), NOW).length, 0, 'the money already came back');
+  assert.equal(dated(scheduledFor(redeemed, settings(), NOW)).length, 0, 'the money already came back');
 
   const rolled = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2026-01-01', maturity: '2027-01-01', rolledInto: 'h_next' })] });
-  assert.equal(scheduledFor(rolled, settings(), NOW).length, 0);
+  assert.equal(dated(scheduledFor(rolled, settings(), NOW)).length, 0);
 });
 
 test('everything is ordered by when it will arrive', () => {
@@ -101,7 +107,7 @@ test('everything is ordered by when it will arrive', () => {
     planned: [payment('2026-12-01'), payment('2026-11-10', { id: 'p2', payee: 'Council' })],
     holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2026-01-01', maturity: '2027-01-01' })],
   });
-  const plan = scheduledFor(d, settings(), NOW);
+  const plan = dated(scheduledFor(d, settings(), NOW));
   assert.deepEqual(plan.map((n) => n.at), [...plan.map((n) => n.at)].sort((a, b) => a - b));
   assert.equal(plan[0].key, 'planned:p2:2026-11-10', 'the soonest first');
 });
@@ -110,21 +116,52 @@ test('a dividend reminder is scheduled only for the event it was set for', () =>
   const dividend = { exDate: '2026-11-20', amount: 0.42, currency: 'GBP' };
   const input = (reminder) => [{ holdingId: 'h1', name: 'Vodafone', dividend, reminder }];
 
-  const [n] = scheduledFor(data(), settings(), NOW, input({ exDate: '2026-11-20', lead: '1 week before' }));
+  const [n] = dated(scheduledFor(data(), settings(), NOW, input({ exDate: '2026-11-20', lead: '1 week before' })));
   assert.equal(n.type, 'dividend');
   assert.equal(n.at, new Date(2026, 10, 13).getTime());
   assert.equal(n.key, 'dividend:h1:2026-11-20:upcoming');
 
   // The reminder names a different event — the old one has gone ex — so the
   // user's choice no longer applies to what the feed now reports.
-  assert.equal(scheduledFor(data(), settings(), NOW, input({ exDate: '2026-08-01', lead: '1 week before' })).length, 0);
-  assert.equal(scheduledFor(data(), settings(), NOW, input(undefined)).length, 0);
+  assert.equal(dated(scheduledFor(data(), settings(), NOW, input({ exDate: '2026-08-01', lead: '1 week before' }))).length, 0);
+  assert.equal(dated(scheduledFor(data(), settings(), NOW, input(undefined))).length, 0);
 });
 
 test('the lead time a schedule uses is the same one the open-app path uses', () => {
   const d = data({ planned: [payment('2026-11-20')] });
   for (const lead of ['At the time', '1 hour before', '3 days before']) {
-    const [n] = scheduledFor(d, settings({ leadTime: lead }), NOW);
+    const [n] = dated(scheduledFor(d, settings({ leadTime: lead }), NOW));
     assert.equal(new Date(2026, 10, 20).getTime() - n.at, leadMs(lead), lead);
   }
+});
+
+test('an app gone quiet gets two nudges: this evening, and three days out', () => {
+  // 09:00 with nothing recorded: the evening nudge is for tonight, at 20:00.
+  const plan = scheduledFor(data(), settings(), NOW).filter((n) => n.type === 'comeback');
+  assert.deepEqual(plan.map((n) => n.key), ['comeback:today:2026-11-06', 'comeback:idle:2026-11-09']);
+  assert.equal(plan[0].at, new Date(2026, 10, 6, 20, 0).getTime());
+  assert.equal(plan[1].at, new Date(2026, 10, 9, 20, 0).getTime());
+
+  // Something recorded today: no evening nudge, because the app has nothing to
+  // ask for. The three-day one is still there — it is the "not opened" nudge.
+  const logged = data({ transactions: [{ id: 't1', accountId: 'a1', date: '2026-11-06', amount: -320, payee: 'Coffee', cat: 'c' }] });
+  assert.deepEqual(
+    scheduledFor(logged, settings(), NOW).filter((n) => n.type === 'comeback').map((n) => n.key),
+    ['comeback:idle:2026-11-09'],
+  );
+
+  // After the hour has passed the evening nudge is not scheduled for a moment
+  // already gone; `noticesFor` is what speaks then.
+  const late = new Date(2026, 10, 6, 21, 0);
+  assert.deepEqual(
+    scheduledFor(data(), settings(), late).filter((n) => n.type === 'comeback').map((n) => n.key),
+    ['comeback:idle:2026-11-09'],
+  );
+
+  // With the one Notifications switch off, neither is handed to the OS.
+  assert.equal(
+    scheduledFor(data(), settings({ budgetAlerts: false, plannedAlerts: false, goalAlerts: false }), NOW)
+      .filter((n) => n.type === 'comeback').length,
+    0,
+  );
 });

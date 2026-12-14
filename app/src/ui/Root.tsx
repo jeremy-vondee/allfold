@@ -35,6 +35,11 @@ import { InsightsScreen } from '../screens/InsightsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { MoreScreen } from '../screens/MoreScreen';
 import { GoalsScreen } from '../screens/GoalsScreen';
+import { DebtsScreen } from '../screens/DebtsScreen';
+import { AccountsScreen } from '../screens/AccountsScreen';
+import { BadgesScreen } from '../screens/BadgesScreen';
+import { FeedbackScreen } from '../screens/FeedbackScreen';
+import { PrivacyScreen } from '../screens/PrivacyScreen';
 import { InvoicesScreen } from '../screens/InvoicesScreen';
 import { WalletScreen } from '../screens/WalletScreen';
 import { AccountScreen } from '../screens/AccountScreen';
@@ -127,6 +132,11 @@ const PUSHED_TITLES: Record<string, Key> = {
   import: 'title.import',
   backup: 'title.backup',
   goals: 'more.goals',
+  debts: 'more.debt',
+  accounts: 'more.accounts',
+  badges: 'more.badges',
+  feedback: 'more.feedback',
+  privacy: 'more.privacy',
   invoices: 'more.invoices',
   settings: 'more.settings',
   theme: 'title.theme',
@@ -540,6 +550,16 @@ function renderPushed(route: NonNullable<ReturnType<typeof useNav>['route']>) {
       return <JoinScreen id={route.id} />;
     case 'goals':
       return <GoalsScreen />;
+    case 'debts':
+      return <DebtsScreen />;
+    case 'accounts':
+      return <AccountsScreen />;
+    case 'badges':
+      return <BadgesScreen />;
+    case 'feedback':
+      return <FeedbackScreen />;
+    case 'privacy':
+      return <PrivacyScreen />;
     case 'invoices':
       return <InvoicesScreen />;
     case 'settings':

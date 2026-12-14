@@ -1,0 +1,87 @@
+/* Allfold — privacy and terms.
+
+   Written as facts about what this build actually does, not as boilerplate: each
+   line below is a thing in the code that a reader can check. Where the app sends
+   something off the device it says what, to whom and why, because that is the
+   only part of a privacy page a user cannot verify by looking at their own phone.
+
+   It is deliberately short. A page nobody reads protects nobody. */
+
+import { StyleSheet } from 'react-native';
+
+import { font, type } from '../ui/theme';
+import { useTheme } from '../ui/ThemeProvider';
+import { Card } from '../ui/components';
+import { SettingsPage } from '../ui/settingsRows';
+import { Text } from '../ui/Text';
+
+const SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
+  {
+    title: 'Where your money lives',
+    lines: [
+      'Every account, transaction, budget, goal and holding is stored on this device, in this app’s own storage.',
+      'On a phone the ledger is sealed with a key the operating system keeps in its keystore (Android Keystore or iOS Keychain). The key never leaves the device and Allfold has no copy of it.',
+      'A browser has no keystore, so the web build keeps the ledger unsealed. That is a limit of the platform, not a setting.',
+      'There is no Allfold account, no Allfold server and no ledger in the cloud. Nothing is uploaded unless you ask for a backup.',
+    ],
+  },
+  {
+    title: 'What leaves the device',
+    lines: [
+      'Exchange rates: the app asks a public rate feed for currency rates. It sends nothing but the request itself — no amounts, no balances, no identifiers.',
+      'Share prices: the app asks for quotes for the tickers you hold. A ticker is public information, but the set of tickers you hold is yours; that is the one place a portfolio can be inferred.',
+      'Company logos: a logo request carries the ticker, from the same list.',
+      'A backup, only when you press Back up: the file goes to your own Google Drive, into a hidden app folder. Allfold cannot see the rest of your Drive, and Google cannot read the file if you set a passphrase.',
+      'Feedback, only when you send it: the message you typed, plus the app version and platform, from your own mail app.',
+    ],
+  },
+  {
+    title: 'What Allfold never does',
+    lines: [
+      'No analytics, no crash reporting, no advertising and no third-party scripts.',
+      'No tracking identifier, and no profile built from your spending.',
+      'No selling or sharing of your data. There is no business that would receive it.',
+      'No bank or broker connection: nothing is read from, or sent to, a bank.',
+    ],
+  },
+  {
+    title: 'Removing your data',
+    lines: [
+      'Settings › Account › Clear all data erases the ledger on this device and leaves an empty one. It cannot be undone.',
+      'If you made a backup, the copy in your Drive stays until you delete it there. Allfold cannot delete it for you.',
+      'Uninstalling the app removes the keystore key, and with it every sealed value on the device.',
+    ],
+  },
+  {
+    title: 'Terms, in plain words',
+    lines: [
+      'Allfold is a record you keep, not advice. Figures are yours plus whatever the free rate and price feeds returned, and those feeds can be late, wrong or missing.',
+      'Check anything that matters against your bank before you act on it.',
+      'The app is provided as it is, with no warranty, and the person using it is responsible for the backups they keep.',
+    ],
+  },
+];
+
+export function PrivacyScreen() {
+  const { palette: p } = useTheme();
+
+  return (
+    <SettingsPage>
+      {SECTIONS.map((section) => (
+        <Card key={section.title}>
+          <Text style={[s.heading, { color: p.text }]}>{section.title}</Text>
+          {section.lines.map((line) => (
+            <Text key={line} style={[s.line, { color: p.text2 }]}>
+              {line}
+            </Text>
+          ))}
+        </Card>
+      ))}
+    </SettingsPage>
+  );
+}
+
+const s = StyleSheet.create({
+  heading: { fontSize: type.body, fontFamily: font.bold, marginBottom: 8 },
+  line: { fontSize: type.label, lineHeight: 21, marginBottom: 8 },
+});

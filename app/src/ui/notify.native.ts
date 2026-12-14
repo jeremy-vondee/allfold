@@ -60,7 +60,12 @@ function prepare(): Promise<typeof import('expo-notifications') | null> {
           name: 'Reminders',
           importance: N.AndroidImportance?.HIGH,
           sound: 'default',
+          /* Both, always. The phone's own ringer decides which of the two it
+             uses: on ring it sounds, on vibrate it buzzes, on silent it does
+             neither. The app never overrides that — it only makes sure there is
+             something to play and something to buzz. */
           enableVibrate: true,
+          vibrationPattern: [0, 250, 250, 250],
         });
       }
       cached = permissionOf(await N.getPermissionsAsync());

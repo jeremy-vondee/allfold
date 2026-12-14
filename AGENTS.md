@@ -823,16 +823,43 @@ From `app/`, with `EXPO_TOKEN` set:
   language, `lock` security, `hash` shorten figures, `user` account). A row that
   only reports a state has none, because a tile reads as "this opens". The icons
   are drawn in the same 1.8px line style as the tab bar's, not emoji.
-- **The fifth tab is More, and it is three doors: Goals, Invoices, Settings.**
-  `screens/MoreScreen.tsx` is a card of three `ReadOnlyRow`s — `target`,
-  `invoice` (added to `ui/Icon.tsx` for this), `settings` — each pushing its page
-  (`goals`, `invoices`, `settings`). The tab's own glyph is **drawn**, three tiles
-  and a plus in the same 1.8px line style as the rest of the set: a third-party
-  PNG would be a network fetch in an offline-first finance app, a licence to
-  honour, and a colour the theme could not tint. The rows carry **no sub-text**: the page
-  behind each one says what is in it, and a sentence on the row would restate the
-  destination. More replaced the Settings tab, which was already an index; a
-  second index inside it would be a page of doors to doors.
+- **The fifth tab is More: an identity card, then named sections of doors.**
+  The owner asked for the shape of a guide app he reads (a profile card, then
+  MONEY / PLAN AHEAD / CELEBRATE / APP, each row a line icon in a tile, a title,
+  one line saying what is behind it and a figure or a chevron). It is his page,
+  not that app's: the four sections here are the ones Allfold has.
+  `screens/MoreScreen.tsx` opens with the account card (who the backup belongs
+  to, or "No account — everything stays on this device", into `accountBackup`),
+  then Accounts, Invoices, Goals, Debt planner, Badges & streaks, Settings, Send
+  feedback, Privacy & terms.
+  **A row opens a page, never a tab.** Wallets, Invest, Budgets and Insight are
+  the tab bar; a row that lands on one of them is a second door to the room next
+  door, and the owner removed exactly those. For the same reason the guide's
+  rows Allfold does not have (business mode, circles and groups, accountability,
+  selling, money leaks, financial health, personality, plans, wrapped, report
+  card) are **not stubbed**: a row that opens nothing is the dead end this app
+  keeps deleting. `ReadOnlyRow` takes `value` — a figure or a word beside the
+  chevron — so a row can say "4" or "£4,009.92" without losing the "this opens"
+  signal that `action` (state-only, no chevron) deliberately gives up.
+  The tab's own glyph is **drawn**, three tiles and a plus in the same 1.8px line
+  style as the rest of the set: a third-party PNG would be a network fetch in an
+  offline-first finance app, a licence to honour, and a colour the theme could
+  not tint. `flame`, `chat`, `shield` and `trendDown` joined `ui/Icon.tsx` for
+  these rows.
+- **A debt has its own page, out of Goals.** `screens/DebtsScreen.tsx` (route
+  `debts`) holds what used to be the "Debts" section of `GoalsScreen`: a debt is
+  money owed, not money saved, and the two on one page read as progress.
+  `GoalsScreen` now lists savings goals and the join-a-goal link only.
+- **Accounts has a flat page.** `screens/AccountsScreen.tsx` (route `accounts`)
+  lists every account grouped by currency with `accountValues` — one grouping
+  pass, not `accountValue` per row. The Wallets tab lists *wallets*; "where is my
+  money" is a different question from "which wallet holds it".
+- **Badges are counted, never bought.** `logic/badges.ts` is pure and tested:
+  `entryDays` (one key per day with an entry), `currentStreak` (days in a row,
+  alive while today is still empty), `longestStreak`, and `badgesFor`, whose
+  milestones count entries, days and firsts. **Nothing counts money** — a badge
+  for spending a lot would be a badge for the wrong thing. `screens/BadgesScreen`
+  is the streak and the catalogue; an unearned badge says what it takes.
 - **Goals and Invoices are pages of their own because Budgets was stacking
   seven lists.** `screens/GoalsScreen.tsx` holds the goal cards, the pause
   footer, the pause history links and the join-a-goal link;
@@ -1974,6 +2001,38 @@ These have all bitten. Each cost real debugging time.
 - **`AppBar`'s title for a detail page is data.** `insightTitle` in `Root.tsx`
   reads the id — a wallet's name, or the currency code — because "GBP" is not a
   translation key.
+
+### A reminder obeys the phone's ringer, and never overrides it
+
+Three layers have to agree before a notice makes a sound, and each was silent on
+its own at some point: the **handler** (`shouldPlaySound: true`), the **Android
+channel** (`sound`), and the **content** (`sound`). A channel's sound is fixed at
+creation, so changing it means a **new channel id** — editing the old one is a
+no-op that looks like the fix did nothing.
+
+Vibration is the same idea, one layer along: `enableVibrate` with a
+`vibrationPattern` on the channel, so the app always hands the OS **both** a sound
+and a buzz. Which of the two actually happens is the phone's decision — ring
+sounds, vibrate buzzes, silent does neither — and the app never overrides that
+with `bypassDnd` or a critical alert. A finance app that shouts through Do Not
+Disturb has decided it knows better than its owner.
+
+### Two nudges for an app gone quiet
+
+`scheduledFor` hands the OS two extra reminders, gated on the one Notifications
+switch (any of the three alert flags on):
+
+- **`comeback:today:<day>`** — 20:00 that day, and only while nothing has been
+  recorded today. If the day already has an entry there is nothing to ask for.
+- **`comeback:idle:<day>`** — 20:00 three days out.
+
+The second is honest because the queue is **replaced** on every launch, not added
+to: if the app has been opened in between, the reminder was thrown away and
+re-armed, so when it fires the app really has not been opened. The app cannot see
+"opened" any other way, and inventing a `lastOpenedAt` key would be a second
+source of truth for a fact the scheduler already encodes. Neither carries a route
+(an empty one lands on the front door), and neither is ever produced by
+`noticesFor` — they are future-only by construction.
 
 ### Flip to hide, and reminders
 

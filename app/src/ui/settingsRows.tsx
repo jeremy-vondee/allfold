@@ -143,6 +143,7 @@ export function ReadOnlyRow({
   title,
   sub,
   action,
+  value,
   last,
   onPress,
   icon,
@@ -150,6 +151,12 @@ export function ReadOnlyRow({
   title: string;
   sub?: string;
   action?: string;
+  /** A figure or a word on the right of a row that *opens* something — the
+      count behind the door. `action` is the same slot for a row that only
+      reports a state, and the two are separate props because only one of them
+      draws a chevron: a value beside a chevron says "two goals, and there is a
+      page"; a value with no chevron says "this is the answer". */
+  value?: string;
   last?: boolean;
   /** A line icon in a tile at the left, for a row that is a place rather than a
       state. A state row has no tile: the icon would say "this opens" when it
@@ -172,7 +179,10 @@ export function ReadOnlyRow({
         {sub ? <Text style={[s.sub, { color: p.text2 }]}>{sub}</Text> : null}
       </View>
       {onPress ? (
-        <Text style={[s.chevron, { color: p.text3 }]}>›</Text>
+        <>
+          {value ? <Text style={[s.statValue, { color: p.text3 }]}>{value}</Text> : null}
+          <Text style={[s.chevron, { color: p.text3 }]}>›</Text>
+        </>
       ) : action ? (
         // A row that only reports a state carries its answer in `sub`, so with
         // no `action` there is nothing to put on the right.

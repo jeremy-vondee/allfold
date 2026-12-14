@@ -94,6 +94,18 @@ export type Route =
   /** The three pages More opens. Ids are unused, kept so every route stays
       a plain (name, id) pair. */
   | { name: 'goals'; id: string }
+  /** The debt planner: every debt, in one list. It used to be a section of
+      Goals; a debt is money owed, not money saved. */
+  | { name: 'debts'; id: string }
+  /** Every account, grouped by currency — the flat view the Wallets tab does
+      not give (it lists wallets). */
+  | { name: 'accounts'; id: string }
+  /** Streaks and milestones. */
+  | { name: 'badges'; id: string }
+  /** A feedback message, composed on the device and handed to the mail app. */
+  | { name: 'feedback'; id: string }
+  /** What the app stores, where it lives and how to remove it. */
+  | { name: 'privacy'; id: string }
   | { name: 'invoices'; id: string }
   | { name: 'settings'; id: string }
   | { name: 'budgetPauses'; id: string }

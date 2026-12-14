@@ -48,7 +48,11 @@ export type IconName =
   | 'more'
   | 'invoice'
   | 'pause'
-  | 'play';
+  | 'play'
+  | 'flame'
+  | 'chat'
+  | 'shield'
+  | 'trendDown';
 
 /** The stroke width every icon is drawn at, so no caller has to think about it.
     Thin enough to read as a line icon, thick enough not to shimmer at 18px. */
@@ -114,6 +118,34 @@ export function Icon({
             d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
             {...common}
           />
+        </>
+      ) : null}
+
+      {name === 'flame' ? (
+        <>
+          <Path d="M12 3.5c2.6 3 4.2 5 4.2 7.6a4.2 4.2 0 0 1-8.4 0c0-1 .3-1.9.8-2.7.3 1.1 1 1.9 1.9 2.2-.4-2.6.4-5 1.5-7.1Z" {...common} />
+        </>
+      ) : null}
+
+      {name === 'chat' ? (
+        <>
+          <Path d="M4.5 5.5h15v10.2h-8.1L7.2 19v-3.3H4.5z" {...common} />
+          <Path d="M8.4 9.4h7.2" {...common} />
+          <Path d="M8.4 12.2h4.6" {...common} />
+        </>
+      ) : null}
+
+      {name === 'shield' ? (
+        <>
+          <Path d="M12 3.6 5 6.4v5.3c0 4.1 2.8 7.4 7 8.7 4.2-1.3 7-4.6 7-8.7V6.4z" {...common} />
+          <Path d="m9.2 11.9 2 2 3.6-3.8" {...common} />
+        </>
+      ) : null}
+
+      {name === 'trendDown' ? (
+        <>
+          <Path d="M4.5 6.5 10 12l3-3 6.5 6.5" {...common} />
+          <Path d="M19.5 10.4v5.1h-5.1" {...common} />
         </>
       ) : null}
 

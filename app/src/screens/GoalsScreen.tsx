@@ -15,14 +15,12 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { Avatar, CappedList, Card, Figure, MaybeHidden, Progress, Row, SectionHead } from '../ui/components';
+import { Avatar, CappedList, Card, Figure, MaybeHidden, Progress, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { goalContributionsOf, goalsOf, ymd } from '../logic/finance';
-import { debtOf } from '../logic/debt';
-import { prettyDay } from '../logic/budgetPause';
+import { goalContributionsOf, goalsOf } from '../logic/finance';
 import { describeGoalDue, goalsWithProgress } from '../logic/goals';
 import { peopleCount, peopleLine } from '../logic/sharedGoal';
 import { figure, ROW_ROOM } from '../logic/money';
@@ -38,17 +36,14 @@ export function GoalsScreen() {
   const { data } = app;
 
   // Read from the same module the goal's own screen uses, so a row here and the
-  // goal it opens cannot disagree. A debt is a goal with terms on it, so it is
-  // kept out of the savings list and listed below in its own section — a debt is
-  // money owed, not money saved, and mixing the two would read as progress.
+  // goal it opens cannot disagree. A debt is a goal with terms on it, and it has
+  // its own page (More › Debt planner): a debt is money owed, not money saved,
+  // and the two on one page read as progress.
   const goals = goalsWithProgress(
     goalsOf(data).filter((g) => !g.debt),
     goalContributionsOf(data),
     data.today,
   );
-  const debts = (data.goals ?? [])
-    .filter((g) => g.debt)
-    .map((g) => ({ goal: g, figures: debtOf(g, data.transactions, ymd(data.today)) }));
 
   return (
     <PullToRefresh
@@ -171,52 +166,6 @@ export function GoalsScreen() {
             put in each month.
           </Text>
           <Button label={t('b.addGoal')} onPress={() => nav.push({ name: 'editGoal', id: 'new' })} />
-        </Card>
-      )}
-      <SectionHead
-        title="Debts"
-        action="Add a debt"
-        onAction={() => nav.push({ name: 'editDebt', id: 'new' })}
-      />
-      {debts.length > 0 ? (
-        <CappedList
-          items={debts}
-          initial={LIST_ROWS}
-          moreLabel="debt"
-          render={({ goal, figures }) => {
-            const status =
-              figures.status === 'completed' ? 'Completed' : figures.status === 'paused' ? 'Paused' : 'Active';
-            const line =
-              figures.status === 'completed'
-                ? 'Cleared'
-                : figures.missed > 0
-                  ? figures.missed === 1
-                    ? '1 payment missed'
-                    : `${figures.missed} payments missed`
-                  : figures.nextPayment
-                    ? `Next payment ${prettyDay(figures.nextPayment.date)}`
-                    : 'No payment planned';
-            return (
-              <Card key={goal.id}>
-                <Row
-                  avatar={<Avatar label={goal.emoji} />}
-                  title={goal.name}
-                  subtitle={`${status} · ${line}`}
-                  amount={<Figure text={figure(figures.owed, goal.currency, ROW_ROOM)} style={[s.amtValue, { color: figures.status === 'completed' ? p.pos : p.text }]} />}
-                  amountSub="owed"
-                  onPress={() => nav.push({ name: 'debt', id: goal.id })}
-                  accessibilityLabel={`Open the ${goal.name} debt`}
-                />
-              </Card>
-            );
-          }}
-        />
-      ) : (
-        <Card>
-          <Text style={{ color: p.text2, fontSize: type.label }}>
-            No debts yet. Add what you owe and the app tracks the interest and what is left.
-          </Text>
-          <Button label="Add a debt" onPress={() => nav.push({ name: 'editDebt', id: 'new' })} />
         </Card>
       )}
       {/* The way in for a phone: a link opened in a browser lands on the join
