@@ -239,8 +239,10 @@ first):
 2. The mockup's "no page scrolls" premise is **not** adopted: every page still
    scrolls, because Summary stacks one card per currency and Balance one per
    ledger. If it is wanted, the work is the detail pages, not the cards.
-3. A real data oddity to check before it is reported as a bug: on Outlook the
-   demo shows "Rent — Flat 12 · 104 days ago" inside *Next 30 days*, and the
-   *Upcoming* total reads **+£559.04** with that −£1,550 rent in the list. Either
-   overdue payments belong in the window (then say so) or `plannedFor` is
-   including them and `plannedTotal` is not netting them.
+3. **The Outlook oddity is fixed.** *Upcoming* was a net figure that read as money
+   coming in; the card now states *Out* −£2,860.96, *In* +£3,420.00, *Net*
+   +£559.04, then the projected balance. The row printed the plan's **stored**
+   date (1 Sep 2026 → "104 days ago") instead of the occurrence the window is
+   about (1 Jan 2027, "in 18 days"), and now says how far behind a plan is
+   (`4 overdue`), because the demo's plans sit months back. Both are the same
+   trap: `Planned.next` is the oldest occurrence owed, not the next due date.

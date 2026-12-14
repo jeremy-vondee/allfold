@@ -3306,6 +3306,17 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   the figures cannot support it (no income, nothing spent) rather than printing
   a zero.
 
+- **The Outlook card states the split, and never prints a plan's stored date.**
+  Three rows — *Out*, *In*, *Net* — then the projected balance, because a single
+  "Upcoming" figure netted the salary against the rent and read as money coming
+  in when most of the list was bills. A side with no payments is not drawn: a row
+  of zero is not a figure. And `Planned.next` is the **oldest occurrence still
+  owed**, not the next due date — `plannedNextDue(pl, today)` rolls it forward,
+  and that is what a row about a future window prints. Printing the stored date
+  put "104 days ago" under a payment due in 18. When the roll-forward moved the
+  plan, the row says how far behind it is (`3 overdue`, the same word Budgets
+  uses), because a plan three months behind must not read as one payment due.
+
 - **Insight's currency list is the user's currencies, not just the ones with
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
   Settings but not yet used had no chip and could not be reported on. Union it with

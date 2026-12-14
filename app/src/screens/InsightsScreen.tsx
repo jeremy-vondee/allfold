@@ -38,6 +38,8 @@ import {
   type CompareMode, type CustomUnit, type PeriodName,
 } from '../logic/finance';
 import { conv, figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { plannedNextDue, plannedOpen } from '../logic/planned';
+import { prettyDay } from '../logic/budgetPause';
 import { SPACING as STRIP_SPACING, chipWidthFor, CHIP_MAX, floatIndex as stripFloatIndex,
   rebase as stripRebase, restAt as stripRestAt, builtSlots } from '../logic/stripBand';
 import type { CurrencyCode, PeriodRange } from '../types';
@@ -1342,8 +1344,15 @@ const OutlookPage = React.memo(function OutlookPage({
     <>
       {forecastCurrencies.map((fc, gi) => {
         const rows = forecast.filter((pl) => pl.currency === fc);
-        const upcoming = plannedTotal(data, rows, true);
-        const projected = balanceOf(data, fc) + upcoming;
+        // The card states the split, not only the net: a positive "upcoming" over
+        // a list of bills read as money coming in, when it is the salary landing
+        // and the rent leaving on the same day.
+        const out = plannedTotal(data, rows.filter((pl) => pl.amount < 0), true);
+        const inn = plannedTotal(data, rows.filter((pl) => pl.amount > 0), true);
+        const net = out + inn;
+        const nOut = rows.filter((pl) => pl.amount < 0).length;
+        const nIn = rows.filter((pl) => pl.amount > 0).length;
+        const projected = balanceOf(data, fc) + net;
         return (
           <React.Fragment key={fc}>
             {gi > 0 ? <Divider /> : null}
@@ -1353,11 +1362,29 @@ const OutlookPage = React.memo(function OutlookPage({
                 <Text style={[s.cardMeta, { color: p.text3 }]}>{fc}</Text>
               </View>
               <Text style={[s.cardQ, { color: p.text2 }]}>What is coming out, and what will be left?</Text>
+              {nOut > 0 ? (
+                <Row
+                  title="Out"
+                  subtitle={`${nOut} ${nOut === 1 ? 'payment' : 'payments'}`}
+                  amount={
+                    <Figure text={signFmt(out, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.neg, fontVariant: ['tabular-nums'] }} />
+                  }
+                />
+              ) : null}
+              {nIn > 0 ? (
+                <Row
+                  title="In"
+                  subtitle={`${nIn} ${nIn === 1 ? 'payment' : 'payments'}`}
+                  amount={
+                    <Figure text={signFmt(inn, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.pos, fontVariant: ['tabular-nums'] }} />
+                  }
+                />
+              ) : null}
               <Row
-                title={t('in.upcoming')}
+                title="Net"
                 subtitle={`${rows.length} planned ${rows.length === 1 ? 'payment' : 'payments'}`}
                 amount={
-                  <Figure text={signFmt(upcoming, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: upcoming < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
+                  <Figure text={signFmt(net, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: net < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
                 }
               />
               <Row
@@ -1378,7 +1405,16 @@ const OutlookPage = React.memo(function OutlookPage({
                 moreLabel="payment"
                 render={(pl, i) => {
                   const c = categoryById(data, pl.cat);
-                  const d = daysUntil(pl.next, data.today);
+                  // The plan's stored `next` is the oldest occurrence still owed,
+                  // which can be months back; the row is about the occurrence this
+                  // window is for. Printing the stored date read "104 days ago"
+                  // over a payment due in 18.
+                  const due = plannedNextDue(pl, ymd(data.today));
+                  const d = daysUntil(due, data.today);
+                  // Occurrences that went by with no record. The window is still
+                  // right — this is the next one it can show — but a plan three
+                  // months behind must not read as a single payment due.
+                  const late = plannedOpen(pl, ymd(data.today)).length;
                   const amount = plannedAmount(data, pl, true);
                   return (
                     <Row
@@ -1386,7 +1422,11 @@ const OutlookPage = React.memo(function OutlookPage({
                       last={i === rows.length - 1}
                       avatar={<Text style={s.rowGlyph}>{c.emoji}</Text>}
                       title={pl.payee}
-                      subtitle={`${categoryName(data, pl.cat)} · ${pl.freq} · ${pl.next}`}
+                      subtitle={
+                        late > 0
+                          ? `${late} overdue · ${pl.freq} · ${prettyDay(due)}`
+                          : `${categoryName(data, pl.cat)} · ${pl.freq} · ${prettyDay(due)}`
+                      }
                       amount={
                         <Figure text={signFmt(amount, fc)} style={{ fontFamily: font.bold, fontSize: type.body, color: amount < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }} />
                       }
