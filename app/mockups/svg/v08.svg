@@ -1,0 +1,58 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='390' height='844' viewBox='0 0 390 844' role='img' aria-label='Allfold — Trophy shelf'>
+<rect x='0' y='0' width='390' height='844' rx='0' fill='#0b0e14'/>
+<rect x='18' y='16' width='36' height='36' rx='18' fill='#141922'/>
+<text x='36' y='40' font-size='15' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>‹</text>
+<text x='64' y='41' font-size='20' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Trophy shelf</text>
+<rect x='336' y='16' width='36' height='36' rx='18' fill='#141922'/>
+<text x='354' y='40' font-size='12' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>◉</text>
+<text x='18' y='92' font-size='9' fill='#7b8698' font-weight='700' text-anchor='start' letter-spacing='1.1' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>EARNED · 2 OF 22</text>
+<rect x='18' y='104' width='354' height='66' rx='14' fill='#1a212c'/>
+<circle cx='47' cy='137' r='23' fill='#1b2942'/>
+<text x='47' y='144' font-size='16' fill='#5b8cff' font-weight='700' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>1</text>
+<circle cx='101' cy='137' r='23' fill='#1b2942'/>
+<text x='101' y='144' font-size='16' fill='#5b8cff' font-weight='700' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>C</text>
+<circle cx='155' cy='137' r='23' fill='none' stroke='#222b38' stroke-dasharray='3 3'/>
+<text x='155' y='143' font-size='14' fill='#222b38' font-weight='700' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>+</text>
+<circle cx='209' cy='137' r='23' fill='none' stroke='#222b38' stroke-dasharray='3 3'/>
+<text x='209' y='143' font-size='14' fill='#222b38' font-weight='700' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>+</text>
+<circle cx='263' cy='137' r='23' fill='none' stroke='#222b38' stroke-dasharray='3 3'/>
+<text x='263' y='143' font-size='14' fill='#222b38' font-weight='700' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>+</text>
+<rect x='18' y='186' width='354' height='72' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<text x='32' y='210' font-size='14' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Tracking</text>
+<text x='358' y='210' font-size='10' fill='#7b8698' font-weight='400' text-anchor='end' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>2/5</text>
+<text x='32' y='230' font-size='11' fill='#a7b1c2' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Earned by showing up and logging it.</text>
+<rect x='18' y='272' width='172' height='120' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<rect x='30' y='284' width='42' height='42' rx='21' fill='#1a212c' opacity='0.5'/>
+<text x='51' y='311' font-size='17' fill='#7b8698' font-weight='700' text-anchor='middle' opacity='0.5' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>7</text>
+<text x='30' y='348' font-size='13' fill='#a7b1c2' font-weight='700' text-anchor='start' opacity='0.6' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>7-Day Tracker</text>
+<text x='30' y='366' font-size='10' fill='#7b8698' font-weight='400' text-anchor='start' opacity='0.6' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>0/7</text>
+<rect x='200' y='272' width='172' height='120' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<rect x='212' y='284' width='42' height='42' rx='21' fill='#1a212c' opacity='0.5'/>
+<text x='233' y='311' font-size='17' fill='#7b8698' font-weight='700' text-anchor='middle' opacity='0.5' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>30</text>
+<text x='212' y='348' font-size='13' fill='#a7b1c2' font-weight='700' text-anchor='start' opacity='0.6' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Month of Rigour</text>
+<text x='212' y='366' font-size='10' fill='#7b8698' font-weight='400' text-anchor='start' opacity='0.6' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>0/30</text>
+<rect x='18' y='404' width='172' height='120' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<rect x='30' y='416' width='42' height='42' rx='21' fill='#1a212c' opacity='0.5'/>
+<text x='51' y='443' font-size='17' fill='#7b8698' font-weight='700' text-anchor='middle' opacity='0.5' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>∞</text>
+<text x='30' y='480' font-size='13' fill='#a7b1c2' font-weight='700' text-anchor='start' opacity='0.6' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Hundred Days</text>
+<text x='30' y='498' font-size='10' fill='#7b8698' font-weight='400' text-anchor='start' opacity='0.6' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>0/100</text>
+<rect x='200' y='404' width='172' height='120' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<rect x='212' y='416' width='42' height='42' rx='21' fill='#1a212c' opacity='0.5'/>
+<text x='233' y='443' font-size='17' fill='#7b8698' font-weight='700' text-anchor='middle' opacity='0.5' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>★</text>
+<text x='212' y='480' font-size='13' fill='#a7b1c2' font-weight='700' text-anchor='start' opacity='0.6' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Fund Starter</text>
+<text x='212' y='498' font-size='10' fill='#7b8698' font-weight='400' text-anchor='start' opacity='0.6' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>0/500</text>
+<rect x='0' y='782' width='390' height='62' rx='0' fill='#141922'/>
+<rect x='0' y='782' width='390' height='1' rx='0' fill='#232c3a'/>
+<text x='39' y='810' font-size='14' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>▭</text>
+<text x='39' y='828' font-size='8' fill='#7b8698' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Wallets</text>
+<text x='117' y='810' font-size='14' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>↗</text>
+<text x='117' y='828' font-size='8' fill='#7b8698' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Invest</text>
+<text x='195' y='810' font-size='14' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>◎</text>
+<text x='195' y='828' font-size='8' fill='#7b8698' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Budgets</text>
+<text x='273' y='810' font-size='14' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>☀</text>
+<text x='273' y='828' font-size='8' fill='#7b8698' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Insight</text>
+<text x='351' y='810' font-size='14' fill='#5b8cff' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>⊞</text>
+<text x='351' y='828' font-size='8' fill='#5b8cff' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>More</text>
+<circle cx='348' cy='744' r='26' fill='#2f6bff'/>
+<text x='348' y='753' font-size='24' fill='#ffffff' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>+</text>
+</svg>

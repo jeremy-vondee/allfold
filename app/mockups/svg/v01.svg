@@ -1,0 +1,79 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='390' height='844' viewBox='0 0 390 844' role='img' aria-label='Allfold — Badges &amp; streaks'>
+<rect x='0' y='0' width='390' height='844' rx='0' fill='#0b0e14'/>
+<rect x='18' y='16' width='36' height='36' rx='18' fill='#141922'/>
+<text x='36' y='40' font-size='15' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>‹</text>
+<text x='64' y='41' font-size='20' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Badges &amp; streaks</text>
+<rect x='336' y='16' width='36' height='36' rx='18' fill='#141922'/>
+<text x='354' y='40' font-size='12' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>◉</text>
+<rect x='18' y='66' width='354' height='200' rx='20' fill='#1b2942' stroke='#22375c' stroke-width='1'/>
+<text x='32' y='90' font-size='9' fill='#5b8cff' font-weight='700' text-anchor='start' letter-spacing='1.1' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>CURRENT STREAK</text>
+<text x='32' y='132' font-size='50' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>0</text>
+<text x='94' y='130' font-size='13' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>day tracking streak</text>
+<text x='32' y='150' font-size='11' fill='#a7b1c2' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Longest run: 15 days</text>
+<rect x='32.0' y='166' width='27' height='7' rx='3' fill='#222b38'/>
+<rect x='64.4' y='166' width='27' height='7' rx='3' fill='#5b8cff'/>
+<rect x='96.8' y='166' width='27' height='7' rx='3' fill='#222b38'/>
+<rect x='129.2' y='166' width='27' height='7' rx='3' fill='#222b38'/>
+<rect x='161.6' y='166' width='27' height='7' rx='3' fill='#222b38'/>
+<rect x='194.0' y='166' width='27' height='7' rx='3' fill='#222b38'/>
+<rect x='226.39999999999998' y='166' width='27' height='7' rx='3' fill='#222b38'/>
+<rect x='258.79999999999995' y='166' width='27' height='7' rx='3' fill='#222b38'/>
+<rect x='291.2' y='166' width='27' height='7' rx='3' fill='#222b38'/>
+<rect x='323.59999999999997' y='166' width='27' height='7' rx='3' fill='#222b38'/>
+<text x='32' y='190' font-size='9' fill='#7b8698' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>10 days</text>
+<text x='342' y='190' font-size='9' fill='#7b8698' font-weight='400' text-anchor='end' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Today</text>
+<rect x='32' y='202' width='326' height='42' rx='12' fill='#2f6bff'/>
+<text x='195' y='228' font-size='13' fill='#ffffff' font-weight='700' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Log today to make it 1</text>
+<rect x='18' y='278' width='112' height='84' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<text x='30' y='306' font-size='23' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>0</text>
+<text x='45' y='306' font-size='10' fill='#7b8698' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>days</text>
+<text x='30' y='326' font-size='12' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Streak</text>
+<text x='30' y='342' font-size='9' fill='#7b8698' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Days in a row</text>
+<rect x='139' y='278' width='112' height='84' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<text x='151' y='306' font-size='23' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>14</text>
+<text x='181' y='306' font-size='10' fill='#7b8698' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>days</text>
+<text x='151' y='326' font-size='12' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>No-spend</text>
+<text x='151' y='342' font-size='9' fill='#7b8698' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Nothing spent</text>
+<rect x='260' y='278' width='112' height='84' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<text x='272' y='306' font-size='23' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>0</text>
+<text x='287' y='306' font-size='10' fill='#7b8698' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>mo</text>
+<text x='272' y='326' font-size='12' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Saving</text>
+<text x='272' y='342' font-size='9' fill='#7b8698' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Add to a goal</text>
+<rect x='18' y='374' width='354' height='74' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<text x='32' y='398' font-size='14' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Next up · Category Captain</text>
+<text x='342' y='398' font-size='10' fill='#7b8698' font-weight='400' text-anchor='end' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>4/5</text>
+<text x='32' y='414' font-size='11' fill='#a7b1c2' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Five categories with a cap</text>
+<rect x='32' y='428' width='326' height='5' rx='2.5' fill='#222b38'/>
+<rect x='32' y='428' width='260.8' height='5' rx='2.5' fill='#5b8cff'/>
+<text x='18' y='476' font-size='14' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Tracking</text>
+<text x='372' y='476' font-size='10' fill='#7b8698' font-weight='400' text-anchor='end' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>2/5</text>
+<rect x='18' y='490' width='172' height='132' rx='18' fill='#141922' stroke='#3ddc97' stroke-width='1'/>
+<rect x='30' y='502' width='42' height='42' rx='21' fill='#1b2942'/>
+<text x='51' y='529' font-size='17' fill='#5b8cff' font-weight='700' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>1</text>
+<text x='30' y='562' font-size='14' fill='#e9eef7' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>First Step</text>
+<text x='30' y='578' font-size='11' fill='#a7b1c2' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Log your first entry</text>
+<rect x='30' y='590' width='148' height='5' rx='2.5' fill='#222b38'/>
+<rect x='30' y='590' width='148' height='5' rx='2.5' fill='#3ddc97'/>
+<text x='30' y='610' font-size='10' fill='#3ddc97' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>1/1</text>
+<rect x='200' y='490' width='172' height='132' rx='18' fill='#141922' stroke='#232c3a' stroke-width='1'/>
+<rect x='212' y='502' width='42' height='42' rx='21' fill='#1a212c'/>
+<text x='233' y='529' font-size='17' fill='#7b8698' font-weight='700' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>7</text>
+<text x='212' y='562' font-size='14' fill='#a7b1c2' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>7-Day Tracker</text>
+<text x='212' y='578' font-size='11' fill='#a7b1c2' font-weight='400' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Log seven days straight</text>
+<rect x='212' y='590' width='148' height='5' rx='2.5' fill='#222b38'/>
+<text x='212' y='610' font-size='10' fill='#7b8698' font-weight='700' text-anchor='start' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>0/7</text>
+<rect x='0' y='782' width='390' height='62' rx='0' fill='#141922'/>
+<rect x='0' y='782' width='390' height='1' rx='0' fill='#232c3a'/>
+<text x='39' y='810' font-size='14' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>▭</text>
+<text x='39' y='828' font-size='8' fill='#7b8698' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Wallets</text>
+<text x='117' y='810' font-size='14' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>↗</text>
+<text x='117' y='828' font-size='8' fill='#7b8698' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Invest</text>
+<text x='195' y='810' font-size='14' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>◎</text>
+<text x='195' y='828' font-size='8' fill='#7b8698' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Budgets</text>
+<text x='273' y='810' font-size='14' fill='#a7b1c2' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>☀</text>
+<text x='273' y='828' font-size='8' fill='#7b8698' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>Insight</text>
+<text x='351' y='810' font-size='14' fill='#5b8cff' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>⊞</text>
+<text x='351' y='828' font-size='8' fill='#5b8cff' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>More</text>
+<circle cx='348' cy='744' r='26' fill='#2f6bff'/>
+<text x='348' y='753' font-size='24' fill='#ffffff' font-weight='400' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>+</text>
+</svg>
