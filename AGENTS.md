@@ -2721,14 +2721,24 @@ describes a strip, a pager ring, a "violet dashed comparison" or
 - **The eyebrow above a hero names the figure, never "Today".** *Net worth* on
   Assets, *Balance* on a currency or wallet, *Net last 3 months* on Summary.
   "Today" sat on every card in the tab and said nothing the picker had not.
-- **Spending is the timeline, and it is the chosen design** (`insight-d` frames
-  in `insight-styles.html`): the window read in the order it happened, one rail
-  row per bucket with the bucket's total, its share and how many payments made
-  it. The unit follows the window — **months** when the window spans more than
-  one (the default), **weeks** when it fits inside a month — because a month's
-  pattern is its weeks and three months' pattern is its months. There is no
-  donut on this page; *All N categories* still opens the category list, which is
-  where a figure is traced to its payments.
+- **Spending is the owner's bar card, and the rail is the card beneath it.**
+  *Where it went* is one row per category — name, a bar proportional to the
+  biggest, the amount — which is the image he sent (`app/mockups/`, the bar
+  card). *The payments* under it is the rail: a filled square per category with
+  the line running out of it, then a dot per payment. The rail was **not** a
+  replacement for the bars; both are on the page, and the page scrolls because
+  two cards do not fit one phone screen with the tab bar. `ui/SpendBars.tsx`
+  holds all of it (`SpendBarRow`, `RailGroup`, `Rail`, `RailPayment`), and
+  `InsightListScreen`'s *All categories* is the same bar rows with each
+  category's payments on the rail below it.
+  - **The rail's line is `text3` at 45%, never `separator` or `border`.** Those
+    are hairline tones; on the dark theme's surface the line vanished and the
+    dots floated. This was reported as "the rail isn't visible on dark".
+  - **A rail group draws its square and no name where a bar above already names
+    it** (`showName={false}`). The name and total twice, one row apart, read as
+    a duplicated row.
+  - **A payment's amount is in the display currency when the bar above is a
+    converted total**, or a ₦ row sits under a £ figure that does not add up.
 - **Cashflow draws three solid lines**, as the mockup does: current (accent),
   previous period (`#EE46BC`), same period last year (`#F79009`). A dash on one
   of them made it read as a weaker series rather than a different one — the
@@ -2738,10 +2748,37 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   furniture. `axisStyles.yTick` sits at `left: 0`, and the labels are real
   `Text`, never SVG (a stretched SVG clips "31 D").
 - **A swipe is a native `Gesture.Pan`** on the body: `activeOffsetX` ±18,
-  `failOffsetY` ±14, and a 56px throw to turn. The fail-offset is what keeps a
-  vertical drag scrolling the page instead of turning it, and RNGH is what makes
-  it work on a phone (a pointer-event or responder version works in the browser
-  and does nothing on the device — the wheel's lesson).
+  `failOffsetY` ±14, and a 56px throw to turn. RNGH is what makes it work on a
+  phone (a pointer-event or responder version works in the browser and does
+  nothing on the device — the wheel's lesson).
+  **It must carry `touchAction="pan-y"`.** RNGH's web path sets
+  `touch-action: none` on the detector, so the page could not be scrolled by
+  dragging at all — measured: the wheel moved the body 300px and a drag moved
+  **0**. `pan-y` hands vertical panning back to the browser and leaves the pan
+  the horizontal flicks it exists for. A style-level `touchAction` is not
+  enough (RNGH writes its own inline); it has to be the `GestureDetector` prop.
+  Verify with **real touch input** (`Input.dispatchTouchEvent`, a `hasTouch`
+  context), never a mouse drag: a mouse drag does not scroll a page, so the
+  broken build and the fixed one both measure 0 and the test proves nothing.
+  Measured after: vertical touch drag scrolls 393px, horizontal touch swipe
+  turns 3/6 → 4/6.
+- **The Cashflow chart is bucketed by the window's own span, and it is always
+  drawn.** It was bucketed by calendar month for every window, so `This week`
+  produced **one** bucket — and a line needs two, so the chart disappeared on
+  the window a user reaches for first (on a Monday, "this week" is one day).
+  `All time` produced thirty-two. `flowBuckets` picks the unit by length — day
+  up to three weeks, week up to four months, month up to three years, year
+  beyond — clamps the span to the first recorded transaction so "all time"
+  starts where the ledger does, and **borrows the bucket before the window when
+  the window is shorter than two**, the same "keep the point before the
+  boundary" rule the chart windows use. It returns `{ points, unit }` because
+  the sentence under the chart ("Every **month** in this window kept money")
+  has to name the unit it actually drew.
+  - **A comparison line is drawn only when it has a shape**: on `All time` the
+    period before is empty, and three series on the floor read as a third one
+    losing everything.
+  - **The axis thins itself** (`thinLabel` in `ui/charts.tsx`): at most seven
+    labels, always keeping the last, so a long window ends on its own day.
 
 - **The tab is drawn three ways in `app/mockups/`**, and a change to it is
   compared against one of them rather than described from memory:

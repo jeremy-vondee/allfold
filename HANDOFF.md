@@ -313,3 +313,45 @@ first):
    about (1 Jan 2027, "in 18 days"), and now says how far behind a plan is
    (`4 overdue`), because the demo's plans sit months back. Both are the same
    trap: `Planned.next` is the oldest occurrence owed, not the next due date.
+
+## Round closed 6 Dec (late) — chart, bars, rail, scroll
+
+Measured against `app/mockups/compare.html` (mockup frame beside the app, light
+and dark) instead of eyeballing single screenshots.
+
+**Landed** (`2dbea08`, pushed, EAS `d194376c`):
+- Cashflow chart present in **every** window. Root cause was measured, not
+  guessed: `flowBuckets` bucketed by calendar month for all windows, so `This
+  week` = 1 bucket (today is a Monday) and `CompareChart` refuses < 2; `All time`
+  = 32 labels. Unit now follows the span, span clamps to the first transaction,
+  a 1-bucket window borrows the bucket before it, comparisons draw only when
+  non-zero, axis thins to ≤7 labels. Returns `{points, unit}` so the sentence
+  under it says "Every **day/week/month**".
+- Spending = the owner's bar card (`Where it went`) **plus** the rail card
+  (`The payments`) beneath it. Bars were never replaced.
+- Rail line is `text3` @45% — `separator`/`border` are hairline tones and
+  vanished on the dark surface (that was the "not visible on dark" report).
+- `All categories` (InsightListScreen): bars + per-category rail, rail group
+  drops its name where the bar above already named it, payment amounts convert
+  to the display currency under "All currencies", app-bar title fixed
+  (`LIST_TITLES` was missing `categories`, so it read "All").
+- **The swipe had broken scrolling.** RNGH's web path sets `touch-action: none`
+  on the detector: wheel moved the body 300px, a drag moved 0. Fixed with
+  `touchAction="pan-y"` on `GestureDetector` (a style-level `touchAction` is
+  overridden by RNGH's inline). Re-measured with `Input.dispatchTouchEvent` in a
+  `hasTouch` context: vertical drag 393px, horizontal swipe 3/6 → 4/6.
+
+**Still open**
+- **One-screen fit.** Every Insight page is ~1.4× the mockup's height, so pages
+  scroll where the mockup does not. Cause, measured at 420×900: the mockup frame
+  has **no tab bar**, so its 760px of body is the app's ~476px once the 74px tab
+  bar, the 70px foot and the 184px title block are drawn. Assets needs to lose
+  ~287px of content; Spending carries two cards by the owner's own request and
+  cannot fit. This is a spacing pass across all six pages (hero size, card
+  gaps, row heights, foot) — not a one-line fix — and it should be decided
+  before it is done.
+- Device check that Cashflow draws on `This week` / `All time` on a real phone.
+- `docs/reviews/` findings from the earlier round are still unworked.
+
+**Temp artifacts** (untracked, safe to delete): `app/mockups/a-*.png`,
+`m-*.png`, `compare.html`.
