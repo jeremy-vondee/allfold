@@ -144,6 +144,14 @@ export interface Term {
   /** How the rate is quoted — AER, gross, and so on. Optional, and absent means
       the plain annual figure the app has always shown. */
   rateType?: RateType;
+  /** Interest taken back when the term was closed early having already been paid
+      more than it had earned — the upfront (discounted) deposit. Absent on a
+      term that was never closed, and on one closed with nothing to recover. */
+  clawback?: number;
+  /** Interest already credited to cash on the day the term closed. Stored so the
+      money that came back can be worked out from the record alone: the interest
+      the term still held is what it earned less what it had already paid. */
+  paid?: number;
   /** True when the interest this term earns is posted to the account as entries
       of its own, and how often. Absent means nothing is posted automatically:
       the term just accrues on the holding screen. */

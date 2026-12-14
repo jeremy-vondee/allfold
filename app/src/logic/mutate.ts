@@ -48,6 +48,7 @@ import {
   termIsDue,
   termLengthDays,
   withdrawSplit,
+  type Penalty,
   type RolloverBasis,
 } from './mature.ts';
 import { LEAD_TIMES } from './notify.ts';
@@ -3029,7 +3030,30 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
     ?? d.categories.find((c) => !c.deleted)?.id
     ?? 'uncategorised';
 
+  // The principal is the user's own money coming back, so it is not income —
+  // but it *is* a movement, and a balance that jumps £10,000 with nothing in
+  // the ledger explaining it reads as a bug. It is booked as an internal
+  // entry: shown in the account's list, excluded from every income and
+  // spending figure. The interest above is the only part that is new money.
+  const principalCat = d.categories.find((c) => !c.deleted && /^investments?$/i.test(c.name.trim()))?.id
+    ?? '';
+
+  // The payee leads with what happened, not with the term's name: a row's label
+  // is one truncated line, and "91 day Fixed deposit — cashed out" cuts at
+  // "…deposit", which left the principal and the interest rows reading alike.
   const entries: Transaction[] = [];
+  if (split.principal !== 0) {
+    entries.push({
+      id: newId('t'),
+      accountId: account.id,
+      date: date.trim(),
+      amount: split.principal,
+      cat: principalCat,
+      payee: `Cashed out — ${holding.name}`,
+      auto: `maturity:${holding.id}:principal`,
+      internal: true,
+    });
+  }
   if (split.interest !== 0) {
     entries.push({
       id: newId('t'),
@@ -3037,7 +3061,7 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
       date: date.trim(),
       amount: split.interest,
       cat: interestCat,
-      payee: `${holding.name} interest`,
+      payee: `Interest · ${holding.name}`,
       auto: `maturity:${holding.id}`,
     });
   }
@@ -3059,14 +3083,15 @@ export function redeemTerm(d: LoadedData, id: string, date: string): Result {
     The mirror of `redeemTerm`, and deliberately a separate mutation: a matured
     term pays its whole face value, while breaking one early pays only what it has
     earned so far, less whatever penalty the product charges for leaving. The
-    penalty is a percentage of the interest accrued to the withdrawal day, never
-    of the principal, and it cannot exceed it — see `withdrawSplit`.
+    penalty is a percentage **of the deposit**, taken off the money that comes
+    back — a fee on the capital, which can be larger than the interest the term
+    earned, so an early exit can return less than went in. See `withdrawSplit`.
 
-    The account takes the principal plus the net interest; the net interest is
-    booked as income, because that is the only new money. The term is marked
+    The account takes the deposit plus the interest, less the charge; the interest
+    is booked as income, because that is the only new money. The term is marked
     redeemed, so it stops counting as a position and cannot be withdrawn twice,
     and it carries the penalty it paid so its own record can say what happened. */
-export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct = 0): Result {
+export function withdrawTerm(d: LoadedData, id: string, date: string, penalty: number | Penalty = 0): Result {
   const found = termFor(d, id);
   if (typeof found === 'string') return fail(found);
   if (!isText(date)) return fail('Pick the date the money came back.');
@@ -3080,10 +3105,15 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
   if (elapsed === undefined || elapsed < 0) {
     return fail('Pick a date on or after the term started.');
   }
-  if (!isNum(penaltyPct) || penaltyPct < 0 || penaltyPct > 100) {
+  const charge = typeof penalty === 'number' ? { base: 'deposit' as const, value: penalty } : penalty;
+  if (!isNum(charge.value) || charge.value < 0) {
+    return fail(charge.base === 'amount' ? 'Enter the penalty as an amount.' : 'Enter the penalty as a percentage between 0 and 100.');
+  }
+  if (charge.base !== 'amount' && charge.value > 100) {
     return fail('Enter the penalty as a percentage between 0 and 100.');
   }
-  const split = withdrawSplit(term, day, penaltyPct, postedInterest(d, holding.id));
+  const paid = postedInterest(d, holding.id);
+  const split = withdrawSplit(term, day, charge, paid);
 
   const catFor = (re: RegExp) => d.categories.find((c) => !c.deleted && re.test(c.name.trim()))?.id;
   const interestCat = catFor(/^interest$/i) ?? d.categories.find((c) => !c.deleted)?.id ?? 'uncategorised';
@@ -3092,7 +3122,23 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
   // rather than one netted figure that hides both.
   const penaltyCat = catFor(/^investment fees?$/i) ?? catFor(/\bfees?\b/i) ?? interestCat;
 
+  // The principal comes back as the user's own cash, so it is an internal
+  // movement like the maturity one: in the ledger, out of the totals.
+  const principalCat = catFor(/^investments?$/i) ?? '';
+
   const entries: Transaction[] = [];
+  if (split.principal !== 0) {
+    entries.push({
+      id: newId('t'),
+      accountId: account.id,
+      date: day,
+      amount: split.principal,
+      cat: principalCat,
+      payee: `Withdrawn — ${holding.name}`,
+      auto: `withdrawal:${holding.id}:principal`,
+      internal: true,
+    });
+  }
   if (split.held !== 0) {
     entries.push({
       id: newId('t'),
@@ -3100,7 +3146,7 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
       date: day,
       amount: split.held,
       cat: interestCat,
-      payee: `${holding.name} interest`,
+      payee: `Interest · ${holding.name}`,
       auto: `withdrawal:${holding.id}`,
     });
   }
@@ -3111,8 +3157,23 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
       date: day,
       amount: -split.penalty,
       cat: penaltyCat,
-      payee: `${holding.name} penalty`,
+      payee: `Penalty · ${holding.name}`,
       auto: `withdrawal:${holding.id}:penalty`,
+    });
+  }
+  // Interest already paid that the term had not earned by this day — an upfront
+  // (discounted) deposit — goes back as its own charge, so the ledger shows what
+  // was earned, what leaving cost, and what the bank recovered, never one netted
+  // figure that hides all three.
+  if (split.clawback !== 0) {
+    entries.push({
+      id: newId('t'),
+      accountId: account.id,
+      date: day,
+      amount: -split.clawback,
+      cat: penaltyCat,
+      payee: `Interest taken back · ${holding.name}`,
+      auto: `withdrawal:${holding.id}:clawback`,
     });
   }
 
@@ -3123,7 +3184,18 @@ export function withdrawTerm(d: LoadedData, id: string, date: string, penaltyPct
     ),
     transactions: [...entries, ...d.transactions],
     holdings: d.holdings.map((h) =>
-      h.id === id ? { ...h, term: { ...term, redeemed: day, penalty: split.penalty } } : h,
+      h.id === id
+        ? {
+            ...h,
+            term: {
+              ...term,
+              redeemed: day,
+              penalty: split.penalty,
+              paid,
+              ...(split.clawback !== 0 ? { clawback: split.clawback } : {}),
+            },
+          }
+        : h,
     ),
   });
 }
@@ -3220,7 +3292,7 @@ export function rolloverTermInto(
         date: date.trim(),
         amount: roll.payout,
         cat: interestCat,
-        payee: `${holding.name} interest`,
+        payee: `Interest · ${holding.name}`,
         auto: `rollover:${holding.id}`,
       } satisfies Transaction]
     : [];

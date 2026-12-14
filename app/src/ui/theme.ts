@@ -11,6 +11,20 @@
 
 export type ThemeName = 'light' | 'dark' | 'system';
 
+/** The colour a money figure takes: money in is the gain colour, money out the
+    loss one — on every screen, for every kind of movement.
+
+    A term's principal coming back to its own account used to take the plain ink,
+    on the reasoning that a movement between the user's own pots is neither a
+    gain nor a loss. The ledger's own rows said otherwise: the currency screen
+    painted the same entry green, so one figure had two colours depending on
+    which list you read it in, and a figure that ignores the colour system reads
+    as though it were not money. `internal` still keeps it out of the income and
+    spending totals — that is arithmetic, not ink. */
+export function moneyInk(amount: number, p: Palette): string {
+  return amount < 0 ? p.neg : p.pos;
+}
+
 export interface Palette {
   bg: string;
   surface: string;

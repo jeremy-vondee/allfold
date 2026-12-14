@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { font, metric, type } from '../ui/theme';
+import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, CappedList, Card, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
@@ -141,7 +141,7 @@ export function CurrencyScreen({ id }: { id: string }) {
                       style={{
                         fontSize: type.body,
                         fontFamily: font.bold,
-                        color: t.amount < 0 ? p.neg : p.pos,
+                        color: moneyInk(t.amount, p),
                         fontVariant: ['tabular-nums'],
                       }}
                      />

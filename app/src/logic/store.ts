@@ -140,6 +140,8 @@ interface StoredTerm {
   /** What an early withdrawal kept back, in minor units. Absent means the term
       ran to maturity. */
   penaltyMinor?: number;
+  clawbackMinor?: number;
+  paidMinor?: number;
 }
 
 /** A rate that took effect from a date, as stored. The rate is a plain percent,
@@ -395,7 +397,9 @@ const okTerm = (v: unknown): boolean => {
     (t.redeemed === undefined || isStr(t.redeemed)) &&
     (t.rolledInto === undefined || isStr(t.rolledInto)) &&
     (t.rolledFrom === undefined || isStr(t.rolledFrom)) &&
-    (t.penaltyMinor === undefined || isNum(t.penaltyMinor))
+    (t.penaltyMinor === undefined || isNum(t.penaltyMinor)) &&
+    (t.clawbackMinor === undefined || isNum(t.clawbackMinor)) &&
+    (t.paidMinor === undefined || isNum(t.paidMinor))
   );
 };
 
@@ -840,6 +844,8 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
               ...(h.term.rolledInto !== undefined ? { rolledInto: h.term.rolledInto } : {}),
               ...(h.term.rolledFrom !== undefined ? { rolledFrom: h.term.rolledFrom } : {}),
               ...(h.term.penalty !== undefined ? { penaltyMinor: toMinor(h.term.penalty, h.currency) } : {}),
+              ...(h.term.clawback !== undefined ? { clawbackMinor: toMinor(h.term.clawback, h.currency) } : {}),
+              ...(h.term.paid !== undefined ? { paidMinor: toMinor(h.term.paid, h.currency) } : {}),
             },
           }
         : {}),
@@ -1056,6 +1062,8 @@ export function fromStored(s: StoredData): LoadedData {
               ...(h.term.rolledInto !== undefined ? { rolledInto: h.term.rolledInto } : {}),
               ...(h.term.rolledFrom !== undefined ? { rolledFrom: h.term.rolledFrom } : {}),
               ...(h.term.penaltyMinor !== undefined ? { penalty: fromMinor(h.term.penaltyMinor, h.currency) } : {}),
+              ...(h.term.clawbackMinor !== undefined ? { clawback: fromMinor(h.term.clawbackMinor, h.currency) } : {}),
+              ...(h.term.paidMinor !== undefined ? { paid: fromMinor(h.term.paidMinor, h.currency) } : {}),
             },
           }
         : {}),

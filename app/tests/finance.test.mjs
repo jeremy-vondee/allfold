@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { demoData, stressDemo } from '../src/data/demo.ts';
+import { termCashBack } from '../src/logic/mature.ts';
 import { conv } from '../src/logic/money.ts';
 import { plannedNextDue } from '../src/logic/planned.ts';
 import {
@@ -29,6 +30,7 @@ import {
   allocationBySector,
   categoryById,
   chosenCurrencies,
+  countedHoldings,
   compareRange,
   currenciesPresent,
   currencyTotals,
@@ -251,7 +253,9 @@ test('an investment wallet\'s slices sum to the same money its hero shows', () =
   const cash = data.accounts
     .filter((a) => a.walletId === 'w_invest')
     .reduce((s, a) => s + conv(a.balance, a.currency, wallet.currency, data.rates.gbpPerUnit), 0);
-  const holdingsValue = data.holdings
+  // The counted set: a closed term (the demo's cashed-out 91 day deposit) is
+  // still listed as a holding but is no longer part of the wallet's worth.
+  const holdingsValue = countedHoldings(data)
     .filter((h) => data.accounts.some((a) => a.id === h.accountId && a.walletId === 'w_invest'))
     .reduce((s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit), 0);
   assert.ok(Math.abs(sliceSum - (cash + holdingsValue)) < 0.01, 'the arcs must close against the hero');
@@ -336,7 +340,7 @@ test('walletValue counts an investment wallet\'s cash and its holdings', () => {
   // currency into the wallet's.
   const wallet = data.wallets.find((w) => w.id === 'w_invest');
   const cash = walletTotal(data, wallet);
-  const holdings = data.holdings
+  const holdings = countedHoldings(data)
     .filter((h) => data.accounts.some((a) => a.id === h.accountId && a.walletId === wallet.id))
     .reduce((s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, wallet.currency, data.rates.gbpPerUnit), 0);
   assert.ok(Math.abs(walletValue(data, wallet) - (cash + holdings)) < 0.01);
@@ -394,7 +398,10 @@ test('accountValue is cash plus holdings, not the cash balance alone', () => {
   assert.ok(holdings.length > 0, 'the account has positions, so the two figures differ');
   const value = accountValue(data, acct);
   assert.ok(value > acct.balance * 10, 'the holdings dominate; the balance alone is not the account');
-  const expected = acct.balance + holdings.reduce(
+  // `holdingsOf` lists every position including a closed term; the worth counts
+  // only the live ones, so the hand-sum below reads the same set.
+  const live = new Set(countedHoldings(data).map((h) => h.id));
+  const expected = acct.balance + holdings.filter((h) => live.has(h.id)).reduce(
     (s, h) => s + conv(holdingValue(h, holdingPrice(data, h).price), h.currency, acct.currency, data.rates.gbpPerUnit),
     0,
   );
@@ -1205,9 +1212,13 @@ test('holdingsByType groups by type, largest group first, with no empty group', 
   // Sorted by value, biggest first.
   const values = groups.map((g) => g.value);
   assert.deepEqual(values, [...values].sort((a, b) => b - a));
-  // The group's value is the sum of its holdings' display value.
+  // The group's value is the sum of its *counted* holdings' display value: a
+  // closed term is listed under its type but is not part of the total.
+  const live = new Set(countedHoldings(data).map((h) => h.id));
   for (const g of groups) {
-    const sum = g.holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0);
+    const sum = g.holdings
+      .filter((h) => live.has(h.id))
+      .reduce((n, h) => n + holdingValueInDisplay(data, h), 0);
     assert.ok(Math.abs(g.value - sum) < 1e-6, `${g.type} total matches its rows`);
   }
 });
@@ -1283,15 +1294,90 @@ test('the demo income holdings carry a rate history, so a rate move is visible',
   }
 });
 
+test('the demo ships every ending a term can have, so each is in the ledger', () => {
+  // The examples a user needs in order to see what closing a term does without
+  // doing one: a clean maturity, which has no penalty, and three early exits —
+  // one for each way a bank states the charge (a share of the money, a share of
+  // the interest, a flat fee). Every row is what `redeemTerm`/`withdrawTerm`
+  // writes, so the demo cannot show a different picture of a redemption.
+  const closed = data.holdings.filter((h) => h.term?.redeemed);
+  assert.equal(closed.length, 4, 'one redeemed at maturity and three withdrawn early');
+
+  for (const h of closed) {
+    const rows = data.transactions.filter((t) => (t.auto ?? '').startsWith(`maturity:${h.id}`)
+      || (t.auto ?? '').startsWith(`withdrawal:${h.id}`));
+    const principal = rows.find((t) => t.internal);
+    assert.ok(principal, `${h.name}: the principal is in the ledger`);
+    assert.equal(principal.amount, h.term.principal, `${h.name}: the principal, not the face value`);
+    assert.equal(countedHoldings(data).some((x) => x.id === h.id), false,
+      `${h.name}: a closed term is not a live position, so it cannot double-count`);
+  }
+
+  const matured = closed.find((h) => h.term.redeemed === h.term.maturity);
+  assert.ok(matured, 'the deposit ran to its date');
+  const clean = data.transactions.filter((t) => (t.auto ?? '').startsWith(`maturity:${matured.id}`));
+  assert.equal(clean.length, 2, 'a maturity has no penalty row');
+  const gain = clean.find((t) => !t.internal);
+  assert.equal(gain.amount, Math.round((matured.term.faceValue - matured.term.principal) * 100) / 100,
+    'the interest is the gain the term made');
+
+  const broken = closed.find((h) => h.term.redeemed < h.term.maturity);
+  assert.ok(broken, 'the bill was broken early');
+  const early = data.transactions.filter((t) => (t.auto ?? '').startsWith(`withdrawal:${broken.id}`));
+  assert.equal(early.length, 3, 'principal, the penalty, and the interest taken back');
+  const penalty = early.find((t) => (t.auto ?? '').endsWith(':penalty'));
+  const clawback = early.find((t) => (t.auto ?? '').endsWith(':clawback'));
+  assert.ok(penalty.amount < 0, 'the charge is a negative entry of its own');
+  assert.equal(Math.round(penalty.amount * 100), -Math.round(broken.term.principal * 3),
+    'the demo charge is the 3% of the deposit the row was written with');
+  // The interest was paid upfront, so nothing of it is still held: the exit is
+  // the deposit, less the charge, less the part of that interest not yet earned.
+  assert.equal(early.find((t) => t.auto === `withdrawal:${broken.id}`), undefined,
+    'no interest row — it was paid on day one, not at the exit');
+  assert.ok(clawback.amount < 0, 'the unearned part of the upfront interest goes back');
+  assert.equal(Math.round(clawback.amount * 100), -Math.round(broken.term.clawback * 100),
+    'and it is the figure the term stores');
+  assert.equal(
+    Math.round(early.reduce((n, t) => n + t.amount, 0) * 100),
+    Math.round(termCashBack(broken.term) * 100),
+    'the rows are exactly what the account received',
+  );
+});
+
+test('a closed term reports what came back, not the face value it never received', () => {
+  // A term broken early pays principal + interest earned − penalty. The page used
+  // to show the face value and today's accrual beside "WITHDRAWN EARLY", which is
+  // money the account never got.
+  const broken = data.holdings.find((h) => h.term?.penalty);
+  assert.ok(broken, 'the demo has a term that paid a penalty');
+  const term = broken.term;
+  const cash = termCashBack(term);
+  const rows = data.transactions.filter((t) => (t.auto ?? '').startsWith(`withdrawal:${broken.id}`));
+  assert.equal(
+    Math.round(rows.reduce((n, t) => n + t.amount, 0) * 100),
+    Math.round(cash * 100),
+    'the page figure and the three ledger rows are the same money',
+  );
+  assert.ok(cash < term.faceValue, 'early means less than the face value');
+  const running = data.holdings.find((h) => h.term && !h.term.redeemed && !h.term.rolledInto);
+  assert.equal(termCashBack(running.term), 0, 'a running term has paid nothing back');
+});
+
 test('the demo posts interest, so the holding screen is not empty', () => {
   // The posted-interest section only fills when there are entries the app wrote
   // itself (they carry an `auto` key). The demo generates them from the same
   // arithmetic the app posts with, so this pins both that they exist and that
   // they are keyed the way the poster keys them.
-  const posted = data.transactions.filter((t) => t.auto);
+  // The poster's own key is `<holdingId>:<date>`. A redemption writes its own
+  // `maturity:`/`withdrawal:` keys, which are app-written too but are not the
+  // monthly interest this test is about.
+  const posted = data.transactions.filter((t) => t.auto && !/^(maturity|withdrawal):/.test(t.auto));
   assert.ok(posted.length > 0, 'the demo has posted some interest');
+  // A posting belongs either to a holding set to post as it accrues, or to a term
+  // whose whole interest was paid upfront — the discounted deposit, which has no
+  // schedule to post on because there is nothing left to accrue.
   const incomeIds = new Set(
-    data.holdings.filter((h) => h.autoPost && !h.term).map((h) => h.id),
+    data.holdings.filter((h) => (h.autoPost && !h.term) || h.term?.paid).map((h) => h.id),
   );
   assert.ok(incomeIds.size > 0, 'the demo has a holding set to post');
   for (const t of posted) {
@@ -1306,7 +1392,9 @@ test('the demo cash account balance includes the interest it has posted', () => 
   // money, or the demo's cash would be short by exactly what it has paid out and
   // its own figures would not add up.
   const account = data.accounts.find((a) => a.id === 'a_stocks');
-  const posted = data.transactions.filter((t) => t.auto && t.accountId === account.id);
+  const posted = data.transactions.filter(
+    (t) => t.auto && !/^(maturity|withdrawal):/.test(t.auto) && t.accountId === account.id,
+  );
   const credited = posted.reduce((s, t) => s + t.amount, 0);
   assert.ok(credited > 0, 'the investment account has posted interest');
   // The balance is the base plus that interest; the base is a clean figure, so the

@@ -37,7 +37,7 @@ import {
 } from '../src/logic/store.ts';
 import { demoData } from '../src/data/demo.ts';
 import { SEED_GBP_PER_UNIT } from '../src/logic/rates.ts';
-import { countedHoldings, fxBetween, netWorth, portfolioValue } from '../src/logic/finance.ts';
+import { countedHoldings, fxBetween, netWorth, portfolioValue, totalsByCurrency } from '../src/logic/finance.ts';
 import { memoryStore } from '../src/logic/storage.ts';
 
 /* ---------------- a small, exact fixture ---------------- */
@@ -2215,6 +2215,31 @@ test('redeeming books only the interest as income, never the principal', () => {
   assert.equal(interest[0].accountId, 'a_inv');
 });
 
+test('redeeming shows the principal moving into cash, marked as not income', () => {
+  // The balance jumps by the whole face value, so the ledger has to say where
+  // the £10,000 came from: an internal movement the account list draws, which
+  // no income or spending figure counts.
+  const r = redeemTerm(termFixture(), 'h_dep', '2026-10-01');
+  const move = r.data.transactions.find((t) => t.auto === 'maturity:h_dep:principal');
+  assert.ok(move, 'the principal is in the ledger');
+  assert.equal(move.amount, 10000, 'the principal, not the interest');
+  assert.equal(move.internal, true, 'marked as a movement between the user\'s own pots');
+  assert.equal(move.accountId, 'a_inv');
+  const interest = r.data.transactions.find((t) => t.auto === 'maturity:h_dep');
+  assert.equal(Math.round((move.amount + interest.amount) * 100), 1045000,
+    'the two entries add up to what the balance moved');
+});
+
+test('the principal movement is not counted as income for the month', () => {
+  const d = termFixture();
+  const r = redeemTerm(d, 'h_dep', '2026-10-01');
+  const range = { start: '2026-10-01', end: '2026-10-31', label: 'This month' };
+  const totals = totalsByCurrency(r.data, range);
+  const gbp = totals.find((c) => c.currency === 'GBP');
+  assert.equal(Math.round(gbp.income * 100), 45000, '£450 of interest, not £10,450');
+  assert.equal(Math.round(gbp.net * 100), 45000, 'and the net says the same');
+});
+
 test('redeeming marks the term closed and it cannot be redeemed twice', () => {
   const r = redeemTerm(termFixture(), 'h_dep', '2026-10-01');
   const h = r.data.holdings.find((x) => x.id === 'h_dep');
@@ -2273,32 +2298,41 @@ test('withdrawing early pays the principal plus the interest earned so far', () 
   assert.equal(Math.round((after - before) * 100), 1022438, '£10,000 + £224.38, not the £10,450 face value');
 });
 
-test('the penalty is taken from the interest, never from the principal', () => {
+test('the penalty is taken off the deposit, which is where a Ghanaian term deposit charges it', () => {
   const d = runningTerm();
   const before = d.accounts.find((a) => a.id === 'a_inv').balance;
-  // 20% of the £224.38 accrued is £44.88.
+  // 20% of the £10,000 deposit is £2,000 — the interest earned (£224.38) is paid
+  // in full beside it, so the account receives £8,224.38, less than went in.
   const r = withdrawTerm(d, 'h_dep', '2026-04-01', 20);
   assert.equal(r.ok, true, r.error);
   const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
-  assert.equal(Math.round((after - before) * 100), 1017950, '£10,000 + £179.50 net interest');
+  assert.equal(Math.round((after - before) * 100), 822438, '£10,000 + £224.38 − £2,000');
   const h = r.data.holdings.find((x) => x.id === 'h_dep');
-  assert.equal(h.term.penalty, 44.88, 'the penalty is stored so the record can say what it cost');
+  assert.equal(h.term.penalty, 2000, 'the penalty is stored so the record can say what it cost');
 });
 
-test('a penalty of 100% returns the principal and nothing else', () => {
+test('a penalty of 100% returns the interest and nothing else', () => {
   const d = runningTerm();
   const before = d.accounts.find((a) => a.id === 'a_inv').balance;
   const r = withdrawTerm(d, 'h_dep', '2026-04-01', 100);
   assert.equal(r.ok, true, r.error);
   const h = r.data.holdings.find((x) => x.id === 'h_dep');
-  assert.equal(h.term.penalty, 224.38, 'the whole of the interest earned');
+  assert.equal(h.term.penalty, 10000, 'the whole deposit, which is the cap');
   const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
-  assert.equal(Math.round((after - before) * 100), 1000000, 'the principal, and no more');
-  // The interest was earned and the charge took it all: two entries that cancel.
+  assert.equal(Math.round((after - before) * 100), 22438, 'only the interest comes back');
+  // Both figures are still booked: what was earned, and what the charge took.
   const interest = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep');
   const penalty = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:penalty');
   assert.equal(interest.amount, 224.38);
-  assert.equal(penalty.amount, -224.38);
+  assert.equal(penalty.amount, -10000);
+});
+
+test('an early withdrawal shows the principal coming back, marked as not income', () => {
+  const r = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', 20);
+  const move = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:principal');
+  assert.ok(move, 'the principal is in the ledger');
+  assert.equal(move.amount, 10000);
+  assert.equal(move.internal, true);
 });
 
 test('an early withdrawal records the interest and the penalty as two entries', () => {
@@ -2309,10 +2343,48 @@ test('an early withdrawal records the interest and the penalty as two entries', 
   const penalty = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:penalty');
   assert.equal(Math.round(interest.amount * 100), 22438, 'the interest earned is the whole £224.38');
   assert.equal(interest.cat, 'c_int', 'filed under Interest');
-  assert.equal(Math.round(penalty.amount * 100), -4488, 'the charge is a negative entry of its own');
+  assert.equal(Math.round(penalty.amount * 100), -200000, 'the charge is a negative entry of its own');
   assert.equal(penalty.cat, 'c_fee', 'filed under the fees category, not as a smaller gain');
-  assert.match(penalty.payee, /penalty$/);
-  assert.equal(Math.round((interest.amount + penalty.amount) * 100), 17950, 'net of the charge');
+  assert.match(penalty.payee, /^Penalty · /);
+  assert.equal(Math.round((interest.amount + penalty.amount) * 100), -177562,
+    'what the two entries leave: the charge is bigger than the interest');
+});
+
+test('a charge stated as an amount or as a share of the interest is taken as written', () => {
+  const byAmount = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', { base: 'amount', value: 35 });
+  assert.equal(byAmount.ok, true, byAmount.error);
+  assert.equal(byAmount.data.holdings.find((h) => h.id === 'h_dep').term.penalty, 35,
+    'the fee is the figure on the statement');
+  const byInterest = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', { base: 'interest', value: 100 });
+  assert.equal(byInterest.ok, true, byInterest.error);
+  assert.equal(byInterest.data.holdings.find((h) => h.id === 'h_dep').term.penalty, 224.38,
+    'the whole interest, and not a penny of the deposit');
+  const bad = withdrawTerm(runningTerm(), 'h_dep', '2026-04-01', { base: 'amount', value: -5 });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.error, 'Enter the penalty as an amount.');
+});
+
+test('interest paid upfront is taken back as its own entry, and stored', () => {
+  const d = runningTerm();
+  // The whole interest credited on day one, the way a discounted deposit pays it.
+  d.transactions.unshift({
+    id: 't_upfront', accountId: 'a_inv', date: '2025-09-01', amount: 300,
+    cat: 'c_int', payee: 'Interest', auto: 'h_dep:2025-09-01',
+  });
+  const before = d.accounts.find((a) => a.id === 'a_inv').balance;
+  const r = withdrawTerm(d, 'h_dep', '2026-04-01', 0);
+  assert.equal(r.ok, true, r.error);
+  const claw = r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep:clawback');
+  assert.ok(claw, 'the unearned interest is a row of its own');
+  assert.equal(Math.round(claw.amount * 100), -Math.round((300 - 224.38) * 100), '£75.62 goes back');
+  assert.equal(r.data.transactions.find((t) => t.auto === 'withdrawal:h_dep'), undefined,
+    'and no interest is booked again at the exit');
+  const h = r.data.holdings.find((x) => x.id === 'h_dep');
+  assert.equal(h.term.clawback, 75.62, 'the record carries what was recovered');
+  assert.equal(h.term.paid, 300, 'and what had already been paid');
+  const after = r.data.accounts.find((a) => a.id === 'a_inv').balance;
+  assert.equal(Math.round((after - before) * 100), Math.round((10000 - 75.62) * 100),
+    'the deposit less the interest taken back');
 });
 
 test('a withdrawn term is closed and cannot be withdrawn twice', () => {
@@ -2363,7 +2435,7 @@ test('a penalty is a real loss, and net worth falls by exactly that', () => {
   const day = new Date('2026-04-01T00:00:00Z');
   const before = netWorth(withContext(d, 'GBP', undefined, day));
   const after = netWorth(withContext(withdrawTerm(d, 'h_dep', '2026-04-01', 20).data, 'GBP', undefined, day));
-  assert.equal(Math.round((before - after) * 100), 4488, 'the £44.88 charge is money gone, not moved');
+  assert.equal(Math.round((before - after) * 100), 200000, 'the £2,000 charge is money gone, not moved');
 });
 
 test('a rollover compounds the interest when asked', () => {

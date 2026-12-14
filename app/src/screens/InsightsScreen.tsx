@@ -19,7 +19,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
-import { font, metric, type } from '../ui/theme';
+import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { useReducedMotion } from '../ui/a11y';
@@ -1118,7 +1118,7 @@ const CashflowPage = React.memo(function CashflowPage({
                 amount={
                   <Figure
                     text={figure(t.amount, txCurrency(data, t), ROW_ROOM)}
-                    style={{ fontFamily: font.bold, fontSize: type.body, color: t.amount < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }}
+                    style={{ fontFamily: font.bold, fontSize: type.body, color: moneyInk(t.amount, p), fontVariant: ['tabular-nums'] }}
                   />
                 }
                 amountSub={<Text style={{ fontSize: type.tiny, color: p.text2 }}>{a?.currency}</Text>}

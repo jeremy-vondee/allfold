@@ -63,41 +63,110 @@ export function redeemSplit(term: Term, paid = 0): RedemptionSplit {
   return { principal, interest: total - principal, total };
 }
 
+/** How the charge for breaking a term is stated.
+
+    Banks say it three different ways and the app has to take all three: a share
+    of the money deposited (a Ghanaian fixed deposit — the fee can exceed the
+    interest), a share of the interest earned (a US certificate of deposit, whose
+    penalty is days of interest and is capped at the interest), or a plain sum of
+    money (a fee quoted as a figure, the way a 1099-INT reports it). The number is
+    the same shape in every case; what changes is what it is a share of. */
+export type PenaltyBase = 'deposit' | 'interest' | 'amount';
+
+export interface Penalty {
+  base: PenaltyBase;
+  /** A percentage for `deposit` and `interest`, money for `amount`. */
+  value: number;
+}
+
+/** A bare number means the deposit — the app's first rule, and the shape every
+    stored term and every existing caller already carries. */
+function chargeOf(penalty: number | Penalty): Penalty {
+  return typeof penalty === 'number' ? { base: 'deposit', value: penalty } : penalty;
+}
+
 /** What breaking a term early pays back.
 
     A term stops earning on the day the money leaves, so only the interest
-    accrued to that day exists — the rest of the face value was never earned. The
-    penalty is a share of that interest, and it can never reach the principal:
-    the principal is the user's own money, and a fee that ate into it would be a
-    loss rather than a charge, which is not what the screen offers to apply.
+    accrued to that day exists — the rest of the face value was never earned.
 
-    `held` is the interest the term still has in it. Interest the automatic
-    poster has already credited to cash has left the term, so it cannot be paid
-    twice and it cannot be penalised afterwards. */
+    **The charge is a share of the deposit, not of the interest.** A bank that
+    breaks a fixed rate charges a fee on the money it was holding, and the fee
+    does not shrink because the term was closed early in its life: three weeks in,
+    a 3% fee is larger than everything the term has earned. So the penalty is
+    `principal × pct / 100` and it *can* eat into the capital — what comes back is
+    then less than what went in, which is the truth the screen has to show. It is
+    capped at 100% of the deposit, because a fee cannot take more than was there.
+
+    `held` is the interest the term still has in it, and all of it is paid: the
+    interest is what the money earned, the fee is what leaving cost, and the two
+    are separate entries. Interest the automatic poster has already credited to
+    cash has left the term, so it cannot be paid twice. */
 export interface WithdrawalSplit {
-  /** The user's own money, which always comes back. */
+  /** The deposit, before the charge — the figure that went in. */
   principal: number;
   /** Interest accrued to the withdrawal day and still inside the term. */
   held: number;
-  /** What the penalty keeps back. */
+  /** What the charge keeps back, taken off the deposit. */
   penalty: number;
-  /** The interest actually paid out — the income. */
+  /** The interest actually paid out — the income. Equal to `held`. */
   interest: number;
-  /** What lands in the account. */
+  /** Interest already credited that the term had not earned by the closing day,
+      and which therefore goes back. Zero unless interest was paid ahead of the
+      accrual — the upfront (discounted) deposit a Ghanaian bank sells. */
+  clawback: number;
+  /** What lands in the account: the deposit, plus the interest still held, less
+      the charge and less any interest taken back. */
   total: number;
 }
 
-export function withdrawSplit(term: Term, asOf: string, penaltyPct = 0, paid = 0): WithdrawalSplit {
+export function withdrawSplit(term: Term, asOf: string, chargeIn: number | Penalty = 0, paid = 0): WithdrawalSplit {
   // Every figure here is money that moves, so each is settled to the penny before
   // it is used: a fraction left on the interest would travel into a balance, and
   // a penalty of 100% would otherwise leave a ha'penny of "interest" to book as
   // an income entry of nothing.
   const penny = (v: number) => Math.round(v * 100) / 100;
-  const held = penny(Math.max(0, termAccruedInterest(term, asOf) - paid));
-  const pct = Math.min(100, Math.max(0, penaltyPct));
-  const penalty = penny((held * pct) / 100);
-  const interest = penny(held - penalty);
-  return { principal: term.principal, held, penalty, interest, total: term.principal + interest };
+  const accrued = penny(termAccruedInterest(term, asOf));
+  const held = penny(Math.max(0, accrued - paid));
+  // Interest paid ahead of the accrual — an upfront (discounted) deposit — is
+  // recovered to the day the money leaves: the bank paid for a term that is not
+  // going to run, so the unearned part comes back with the deposit. Without this
+  // a discounted deposit closed a week in kept a year's interest as income.
+  const clawback = penny(Math.max(0, paid - accrued));
+  const charge = chargeOf(chargeIn);
+  const amount =
+    charge.base === 'amount'
+      ? Math.max(0, charge.value)
+      : (Math.min(100, Math.max(0, charge.value)) / 100) *
+        (charge.base === 'interest' ? held : term.principal);
+  // A charge cannot take more than the money there is to give back.
+  const penalty = penny(Math.min(Math.max(0, amount), term.principal + held - clawback));
+  return {
+    principal: term.principal,
+    held,
+    penalty,
+    interest: held,
+    clawback,
+    total: penny(term.principal + held - penalty - clawback),
+  };
+}
+
+/** What a redeemed term actually paid back: the principal, the interest it had
+    accrued by the day it closed, less the charge for leaving early. The figure
+    the ledger shows (principal + interest − penalty), derived from the term
+    alone, so a closed term's own page cannot report a face value the account
+    never received. Zero for a term that is not closed — a running one has not
+    paid anything back yet. */
+export function termCashBack(term: Term): number {
+  if (!term.redeemed) return 0;
+  const penny = (v: number) => Math.round(v * 100) / 100;
+  const accrued = penny(termAccruedInterest(term, term.redeemed));
+  // Interest already credited has left the term: what it still holds is the
+  // accrual less that, and anything paid beyond the accrual went back.
+  const paid = term.paid ?? 0;
+  const held = Math.max(0, penny(accrued - paid));
+  const clawback = term.clawback ?? Math.max(0, penny(paid - accrued));
+  return penny(term.principal + held - (term.penalty ?? 0) - clawback);
 }
 
 /** True when a term has matured on `asOf` and has not already been closed.

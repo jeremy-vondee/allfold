@@ -25,7 +25,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { PortfolioCurve } from '../ui/charts';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, perfWindowLabel, perfWindowStart, pickCurve, recordedSeries, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, perfWindowLabel, perfWindowStart, pickCurve, postedInterestFor, recordedSeries, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
 import { sentenceCase } from '../logic/text';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
@@ -39,9 +39,12 @@ import {
   redeemSplit,
   rolloverChoices,
   rolloverChoiceLabel,
+  termCashBack,
   termChains,
   termLengthDays,
   withdrawSplit,
+  type Penalty,
+  type PenaltyBase,
   type RolloverBasis,
 } from '../logic/mature';
 import { accruedInterest, dailyInterest, incomePlan, isIncomeType, ytdInterest } from '../logic/interest';
@@ -549,12 +552,25 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
   const { data } = app;
   const term = holding.term!;
   const today = ymd(data.today);
-  const value = termAccruedValue(term, today);
+  // A closed term is a record, not a position: it stopped accruing the day it was
+  // redeemed or withdrawn, so every figure here is measured to that day — the
+  // money moved then, and reporting today's accrual beside "WITHDRAWN EARLY"
+  // would put a face value on screen that the account never received.
+  const closed = hasMatured(term);
+  const withdrawnEarly = closed && term.redeemed !== undefined && term.redeemed < term.maturity;
+  const asOf = closed && term.redeemed ? term.redeemed : today;
+  const value = withdrawnEarly ? termCashBack(term) : termAccruedValue(term, asOf);
   const interest = termInterest(term);
-  const accrued = termAccruedInterest(term, today);
-  const matured = termMatured(term, today);
+  const accrued = termAccruedInterest(term, asOf);
+  const matured = closed || termMatured(term, today);
   const rate = termRate(term);
-  const ytd = ytdInterest(term, today);
+  // Measured on the term's own accrual rather than through the interest plan's:
+  // a term carries its figures as a principal, a face value and two dates, and a
+  // term entered without an annual rate (the demo's second deposit is one) had a
+  // plan rate of `undefined`, so this row read 0.00 for a deposit that had earned
+  // $86. The two arithmetic paths are identical wherever a rate is present.
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+  const ytd = Math.round((termAccruedInterest(term, asOf) - termAccruedInterest(term, yearStart)) * 100) / 100;
   const days = daysBetween(term.start, term.maturity);
   const daysToGo = daysBetween(today, term.maturity);
   const progress = days && days > 0 ? Math.min(1, Math.max(0, (days - (daysToGo ?? 0)) / days)) : 0;
@@ -567,7 +583,8 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         </Text>
         <Figure text={figure(value, holding.currency, ROW_ROOM)} style={[s.big, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit />
         <Text style={[s.pctline, { color: p.text2 }]}>
-          {matured ? 'Matured' : 'Accrued so far'} · {figure(accrued, holding.currency, ROW_ROOM)} of{' '}
+          {withdrawnEarly ? 'Withdrawn early' : matured ? 'Matured' : 'Accrued so far'} ·{' '}
+          {figure(accrued, holding.currency, ROW_ROOM)} of{' '}
           {figure(interest, holding.currency, ROW_ROOM)} interest
         </Text>
         <View style={[s.bar, { backgroundColor: p.surface3, marginTop: 10 }]}>
@@ -587,6 +604,18 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
         <Stat title="Face value at maturity" value={figure(term.faceValue, holding.currency, ROW_ROOM)} />
         <Stat title="Total interest" value={figure(interest, holding.currency, ROW_ROOM)} valueColor={p.pos} />
         <Stat title="Accrued interest" value={figure(accrued, holding.currency, ROW_ROOM)} valueColor={p.pos} />
+        {/* The charge for leaving early is money that did not come back, so it is
+            a row of its own beside the interest it was taken out of — the same
+            pair the ledger carries. */}
+        {term.penalty ? (
+          <Stat title="Penalty" value={figure(-term.penalty, holding.currency, ROW_ROOM)} valueColor={p.neg} />
+        ) : null}
+        {/* Interest the bank had already paid that the term had not earned by the
+            day it closed — the upfront deposit's other half. Its own row for the
+            same reason the penalty has one. */}
+        {term.clawback ? (
+          <Stat title="Interest taken back" value={figure(-term.clawback, holding.currency, ROW_ROOM)} valueColor={p.neg} />
+        ) : null}
         {rate !== undefined ? (
           <Stat title="Annual rate" value={`${rate.toFixed(2)}%`} />
         ) : null}
@@ -601,8 +630,14 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
           valueColor={ytd > 0 ? p.pos : undefined}
         />
         <Stat
-          title={matured ? 'Matured on' : 'Matures in'}
-          value={matured ? term.maturity : daysToGo !== undefined ? `${daysToGo} days` : '—'}
+          title={withdrawnEarly ? 'Withdrawn on' : matured ? 'Matured on' : 'Matures in'}
+          value={
+            withdrawnEarly && term.redeemed
+              ? term.redeemed
+              : matured
+                ? term.maturity
+                : daysToGo !== undefined ? `${daysToGo} days` : '—'
+          }
         />
         {days !== undefined ? <Stat title="Term length" value={`${days} days`} /> : null}
         <Stat title="Account" value={accountName ?? '—'} last />
@@ -715,13 +750,21 @@ function ClosedTermCard({ holding }: { holding: Holding }) {
   return (
     <Card>
       <Text style={[s.label, { color: p.text2 }]}>
-        {term.redeemed ? (term.penalty !== undefined ? 'WITHDRAWN EARLY' : 'REDEEMED') : 'ROLLED OVER'}
+        {term.redeemed
+          ? term.penalty !== undefined || term.clawback !== undefined
+            ? 'WITHDRAWN EARLY'
+            : 'REDEEMED'
+          : 'ROLLED OVER'}
       </Text>
       <Text style={[s.pctline, { color: p.text2 }]}>
         {term.redeemed
           ? term.penalty !== undefined
-            ? `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty.`
-            : `The money went back to your account on ${term.redeemed}.`
+            ? term.clawback !== undefined
+              ? `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty and ${figure(term.clawback, holding.currency, ROW_ROOM)} of interest taken back.`
+              : `The money went back to your account on ${term.redeemed}, after a ${figure(term.penalty, holding.currency, ROW_ROOM)} penalty.`
+            : term.clawback !== undefined
+              ? `The money went back to your account on ${term.redeemed}, after ${figure(term.clawback, holding.currency, ROW_ROOM)} of interest taken back.`
+              : `The money went back to your account on ${term.redeemed}.`
           : rolledInto?.term
             ? `Carried into a new term that started ${rolledInto.term.start} and matures ${rolledInto.term.maturity}.`
             : 'Carried into a new term.'}
@@ -759,11 +802,14 @@ const CUSTOM = -1;
     sooner. Breaking one is a real cash movement, so it is a two-step action —
     the red button opens the question, and only the confirm moves money.
 
-    The penalty is asked as a yes/no and then a percentage, because that is how a
+    The penalty is asked as a yes/no and then a figure, because that is how a
     bank tells you: either there is a charge or there is not, and if there is, it
-    is a figure on the interest you have earned so far. The interest is what the
-    charge is taken from — never the principal — so the amount that comes back is
-    never less than the money that went in. */
+    is stated one of three ways. A Ghanaian fixed deposit charges a share of the
+    **deposit** (and the fee can exceed the interest). A US certificate of deposit
+    charges days of **interest**, capped at the interest earned. A fee quoted as
+    money — a 1099-INT figure, a bank's own charge — is an **amount**. The three
+    chips are those three statements; the same figure means a different sum in
+    each, so the field's label names the one in force. */
 function WithdrawCard({ holding }: { holding: Holding }) {
   const app = useApp();
   const { palette: p } = useTheme();
@@ -771,19 +817,30 @@ function WithdrawCard({ holding }: { holding: Holding }) {
   const today = ymd(app.data.today);
   const [asking, setAsking] = useState(false);
   const [penalty, setPenalty] = useState<'no' | 'yes'>('no');
-  const [pct, setPct] = useState('');
+  const [base, setBase] = useState<PenaltyBase>('deposit');
+  const [figureText, setFigureText] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const typed = Number(pct.trim());
-  const rate = penalty === 'yes' ? (Number.isFinite(typed) ? typed : 0) : 0;
-  const split = withdrawSplit(term, today, rate, 0);
+  const typed = Number(figureText.trim());
+  const value = penalty === 'yes' && Number.isFinite(typed) ? typed : 0;
+  const charge: Penalty = { base, value };
+  // What the term has already credited, so the preview can show interest being
+  // taken back rather than promising it again.
+  const split = withdrawSplit(term, today, charge, postedInterestFor(app.data, holding.id));
+  const pctBase = base !== 'amount';
 
   const run = () => {
-    if (penalty === 'yes' && (pct.trim() === '' || !Number.isFinite(typed) || typed < 0 || typed > 100)) {
-      setError('Enter the penalty as a percentage between 0 and 100.');
-      return;
+    if (penalty === 'yes') {
+      if (figureText.trim() === '' || !Number.isFinite(typed) || typed < 0) {
+        setError(pctBase ? 'Enter the penalty as a percentage between 0 and 100.' : 'Enter the penalty as an amount.');
+        return;
+      }
+      if (pctBase && typed > 100) {
+        setError('Enter the penalty as a percentage between 0 and 100.');
+        return;
+      }
     }
-    const r = app.withdrawTerm(holding.id, today, rate);
+    const r = app.withdrawTerm(holding.id, today, charge);
     if (!r.ok) setError(r.error);
     else setAsking(false);
   };
@@ -811,16 +868,35 @@ function WithdrawCard({ holding }: { holding: Holding }) {
             />
             {penalty === 'yes' ? (
               <>
-                <Text style={[s.noteLine, { color: p.text3 }]}>Penalty %</Text>
+                {/* What the figure is a share of. The three statements are the
+                    three ways a bank writes a charge down, and the same number
+                    means a different sum in each — so the choice comes before
+                    the field, not after it. */}
+                <Text style={[s.noteLine, { color: p.text3 }]}>
+                  Early withdrawal penalty — money, interest, or amount.
+                </Text>
+                <Choice
+                  options={[
+                    { value: 'deposit', label: '% of money' },
+                    { value: 'interest', label: '% of interest' },
+                    { value: 'amount', label: 'Amount' },
+                  ]}
+                  value={base}
+                  onChange={(v) => {
+                    setBase(v as PenaltyBase);
+                    setError(null);
+                  }}
+                />
                 <TextField
-                  value={pct}
+                  value={figureText}
                   onChangeText={(v) => {
-                    setPct(v);
+                    setFigureText(v);
                     setError(null);
                   }}
                   keyboardType="decimal-pad"
                   placeholder="0"
-                  accessibilityLabel="Penalty percentage"
+                  money={base === 'amount' ? holding.currency : undefined}
+                  accessibilityLabel={pctBase ? 'Penalty percentage' : 'Penalty amount'}
                   invalid={!!error}
                 />
               </>
@@ -843,6 +919,11 @@ function WithdrawCard({ holding }: { holding: Holding }) {
             {split.penalty > 0 ? (
               <Text style={[s.splitLine, { color: p.neg }]}>
                 {`− ${figure(split.penalty, holding.currency, ROW_ROOM)} penalty`}
+              </Text>
+            ) : null}
+            {split.clawback > 0 ? (
+              <Text style={[s.splitLine, { color: p.neg }]}>
+                {`− ${figure(split.clawback, holding.currency, ROW_ROOM)} interest taken back`}
               </Text>
             ) : null}
             {error ? <Text style={[s.pctline, { color: p.neg }]}>{error}</Text> : null}

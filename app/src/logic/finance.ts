@@ -364,7 +364,13 @@ export function holdingsByType(data: FinanceData): HoldingGroup[] {
       label: typeLabel(type),
       holdings,
       value: holdings.filter((h) => counted.has(h.id)).reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
-      sortValue: holdings.reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
+      // Sorted by every *position*, excluded ones included, so excluding a row
+      // does not move its group out from under the finger. A closed term is not
+      // a position — it still reports a face value, and counting that here put a
+      // group showing £3,665 above one showing £5,534.
+      sortValue: holdings
+        .filter((h) => !hasMatured(h.term))
+        .reduce((n, h) => n + holdingValueInDisplay(data, h), 0),
     }))
     .sort((a, b) => b.sortValue - a.sortValue);
 }
@@ -1229,6 +1235,7 @@ export function netWorth(data: FinanceData): number {
 export function spendByCat(data: FinanceData): Record<string, number> {
   const out: Record<string, number> = {};
   for (const t of data.transactions) {
+    if (t.internal) continue;
     if (t.amount < 0) out[t.cat] = (out[t.cat] || 0) + Math.abs(t.amount);
   }
   return out;
@@ -1412,6 +1419,9 @@ export function txInRange(
 export function totalsByCurrency(data: FinanceData, range: DateRange, scope: Scope = 'all'): CurrencyTotals[] {
   const byCurrency: Record<string, CurrencyTotals> = {};
   for (const t of txInRange(data, range, null, scope)) {
+    // A movement between the user's own pots is in the list but is not a flow:
+    // counting it as income reports a gain that never happened.
+    if (t.internal) continue;
     const cur = txCurrency(data, t);
     byCurrency[cur] ??= { currency: cur, income: 0, expense: 0, net: 0, count: 0 };
     if (t.amount >= 0) byCurrency[cur].income += t.amount;
@@ -1445,7 +1455,7 @@ export function monthlyTrend(
       end: ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)),
       label: MONTHS[d.getMonth()],
     };
-    const tx = txInRange(data, range, currency, scope);
+    const tx = txInRange(data, range, currency, scope).filter((t) => !t.internal);
     out.push({
       key: MONTHS[d.getMonth()],
       year: d.getFullYear(),

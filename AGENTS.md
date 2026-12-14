@@ -1953,6 +1953,13 @@ These have all bitten. Each cost real debugging time.
   `tests/listCaps.test.mjs` now asserts the **specific** list, not merely that the
   file uses the cap somewhere (a file-level check passed `CurrencyScreen` through
   its transactions while its accounts stayed uncapped).
+- **A closed term is not a position, and `holdingsByType` must not sort by one.**
+  A redeemed term still reports a face value through `holdingPrice`, so its
+  group's `sortValue` was inflated and the Invest list put a group showing £3,665
+  above one showing £5,534. `sortValue` skips `hasMatured` terms and keeps
+  excluded ones (that stability is what the "excluding a holding does not move its
+  group" test pins). Two groups disagreeing with their own figures is what a
+  demo-only regression looks like before it reaches a user's own ledger.
 - **A screen that lists accounts reads `accountValues(data)`, not `accountValue`
   per row.** `accountValue` rebuilds the counted-holdings set and rescans every
   holding on each call, so calling it once per row is O(accounts × holdings) — the
@@ -3917,11 +3924,119 @@ go somewhere. `logic/mature.ts` holds the two answers:
   money that went into the term and came back out; booking the whole face value
   would report a £10,450 gain on a £10,000 deposit. This is the one figure a
   maturity screen can get wrong in a way that silently misreports a year.
+- **The principal is a movement, and it is in the ledger — marked `internal`.**
+  Booking only the interest left the account's balance jumping £10,000 with
+  nothing explaining it, which read as a bug ("I don't see the withdrawal for
+  the FD"). So `redeemTerm` and `withdrawTerm` book a second entry for the
+  principal: payee "Cashed out — …" (or "Withdrawn — …"), filed under
+  **Investments**, with `Transaction.internal: true`. **The verb leads**, because
+  a row's label is one truncated line: "91 day Fixed deposit — cashed out" cut at
+  "…deposit", so the principal and the interest rows read alike. The interest row
+  of the same movement is "Interest · …" and the penalty "Penalty · …", the same
+  shape the app's posted interest already uses. That flag means *money
+  moved between the user's own pots*: the row is drawn in the account's list, in
+  plain ink rather than the green that means income, and it is **excluded from
+  every income and spending figure** — `totalsByCurrency`, `monthlyTrend` and
+  `spendByCat` skip it. Two entries, and they add up to exactly what the balance
+  moved. Do not "simplify" this back to one entry: without the principal the
+  ledger cannot explain the balance, and with it counted as income the month
+  reports a gain that never happened. Any new sum over `transactions` must skip
+  `internal`.
 - **Roll over** — `rolloverTerm` builds the successor. `principal+interest`
   compounds everything into it; `principal` pays the interest out first and
   carries the principal. A term that lost money has negative interest, so the
   payout is floored at zero and the principal is the face value — a rollover
   cannot conjure a loss back.
+
+**The demo ships both endings, so neither has to be performed to be seen.**
+`h19` (91 day Fixed deposit, `a_stocks`) is `redeemed` on its maturity — two rows,
+no penalty. `h20` (182 day Fixed deposit, `a_us`) is `redeemed` three weeks early
+with a 3% charge on the deposit — $90 against the $86.26 it earned, so the demo
+shows the case where the charge is larger than the interest and the money that
+comes back is below what went in. Three rows, and `term.penalty` set so its page
+reads "WITHDRAWN EARLY … after a $90.00 penalty". Both are dated the day before
+`DEMO_TODAY` and sit **first** in `TRANSACTIONS`, because an account's list is in
+array order and a real redemption prepends; a redemption dated months back was a
+screen of scrolling away, and the example exists to be seen. `h20`'s three figures
+come from `withdrawSplit` at module load, never typed. `h16` stays the
+matured-and-unredeemed one: the demo shows the question as well as both answers.
+Their money is in the accounts' cash already, so nothing in the totals moves.
+
+**A charge is stated three ways, and the app takes all three.**
+`withdrawSplit` takes a `Penalty` (`{ base, value }`, `logic/mature.ts`) and a bare
+number still means `{ base: 'deposit' }`, so every stored term and caller keeps
+working:
+
+- `deposit` — `principal × pct / 100`. A fee on the money the bank was holding, so
+  an early exit can return less than went in.
+- `interest` — `held × pct / 100`. Days of interest, capped at the interest earned
+  by the 100% ceiling, so capital is never touched.
+- `amount` — the fee as money, the figure a statement prints, capped at the money
+  being given back.
+
+The withdraw form is the same question in three chips — `% of money`,
+`% of interest`, `Amount` — and the chips use the same two words as the split line
+under them ("your money", "interest"), so the base and the receipt cannot drift.
+One light line above them names the thing and the three shapes — "Early
+withdrawal penalty — money, interest, or amount." — because three
+own ask the user to guess which one their bank means; the owner asked for that
+line, so it stays. The amount mode is the only one that formats as money.
+
+**Why all three:** the countries disagree, and the app is for anyone. Ghana charges
+a share of the **deposit**, and it can take capital. That is the Ghanaian shape, checked against published terms rather than
+assumed: term deposits there pay interest **upfront (discounted) or at maturity**
+(GCB: "the principal and the interest are paid … at the end of the agreed fixed
+term"; "can be discounted (interest paid upfront)"; Republic Bank: "interest
+payable either upfront or back end of maturity"; FirstBank: "interest earned is
+paid at maturity"), so there is no pot of earned interest sitting in the term for
+a charge to come out of. First National Bank's published rules say it outright:
+"an early withdrawal will attract penalty fees … **These penalty fees may reduce
+your capital amount.**" Bank of Ghana's *Exposure Draft Guidelines on the
+Management and Measurement of Interest Rate Risk in the Banking Book* (Feb 2026)
+§30(b) sizes it the same way — "a significant penalty that at least compensates
+for the loss of interest between the date of withdrawal and the contractual
+maturity date and the economic cost of breaking the contract" — which is
+routinely more than the term has earned. So the interest is still paid in full as
+its own income entry, the charge is its own negative entry, and the two together
+are what lands in the account. The rate is capped at 100% of the deposit, because
+a fee cannot take more than was there.
+
+The US and the UK are the other two shapes, both read from published terms (Dec
+2026): a US certificate of deposit is charged in **days of interest** — Chase 90
+days under 6 months, 180 days from 6 to under 24 months, 365 beyond — and Chase's
+own wording caps it at "the total amount of interest earned during the current
+term", so the deposit comes back whole; the IRS reports it separately in Box 2 of
+a 1099-INT and it is deductible, which is exactly why the charge is its own row
+and not netted into the interest. Regulation D (12 CFR 204.2(i)) sets only a floor
+— seven days' simple interest for a withdrawal in the first six days. In the UK
+the fixed-rate bond usually **cannot be closed at all** (NS&I: "cannot be cashed
+in until the end of the term"; Barclays: "only … in exceptional circumstances"),
+and where it can, the fee is either the interest earned capped at 90 days (HSBC:
+"the interest earned on the account, or up to 90 days' interest — whichever is
+lower") or a flat figure. A bank's cap is applied on its statement, so the app
+records what was actually taken — it does not re-derive the cap.
+
+The demo carries one example of each, all computed with `withdrawSplit` at module
+load: `h20` a share of the money (and interest taken back), `h21` a share of the
+interest (the whole interest, deposit whole), `h22` a flat fee.
+
+**Every money figure takes `moneyInk(amount, palette)`.** Money in is the gain
+colour, money out the loss one, in every list — the account, the currency ledger
+and Insight. A term's principal coming back used to take the plain ink in the
+account list ("a movement between the user's own pots"), while the currency ledger
+painted the same entry green: one figure, two colours, depending on which list you
+read it in, which the owner reported as a figure that did not follow the colour
+system. `internal` still keeps that principal out of the income and spending
+totals — that is arithmetic, not ink — so do not re-use it to change a colour.
+
+**A closed term is a record, and its page says what came back.**
+`termCashBack` (`logic/mature.ts`) is principal + interest earned at the closing
+day − the charge, so a term broken early reads `$3,069.01` and "Withdrawn early ·
+$86.26 of $100.00 interest", not the `$3,100` face value the account never
+received. Its figures are measured to `term.redeemed`, not to today, and the
+"Interest this year" row is the term's own accrual — going through the interest
+plan's helper read `0.00` for a term with no annual rate stored. `AccountScreen`
+says "Withdrawn" or "Redeemed" by comparing the two dates.
 
 **A closed term is history, not a position.** The term stores `redeemed` (a date)
 or `rolledInto` (the successor's id) and `countedHoldings` drops it. Without that

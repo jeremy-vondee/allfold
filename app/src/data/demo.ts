@@ -10,13 +10,14 @@
    run. */
 
 import type {
-  Account, Budget, Category, Goal, GoalContribution, Holding, Instrument, Invoice, Planned, Trade, Transaction, Transfer, Wallet,
+  Account, Budget, Category, Goal, GoalContribution, Holding, Instrument, Invoice, Planned, Term, Trade, Transaction, Transfer, Wallet,
 } from '../types.ts';
 import { catalogueCategories, categoryId } from './categories.ts';
 import { seedRates } from '../logic/rates.ts';
 import type { Rates } from '../logic/rates.ts';
 import { DEMO_TODAY, ymd } from '../logic/finance.ts';
 import { isIncomeType, interestForPeriod, planForHolding, postingsDue } from '../logic/interest.ts';
+import { withdrawSplit } from '../logic/mature.ts';
 import { fromMinor, toMinor } from '../logic/money.ts';
 
 /* ---- Wallets: each holds one currency and shows one exact total ---- */
@@ -90,6 +91,52 @@ const ACCOUNTS_BASE: Account[] = [
    partly sold — so the deposit- and withdrawal-aware interest and the cost basis
    that follows the trades both have something real to show. See their trades
    below. ---- */
+/** The bill the demo broke early. Its terms live here rather than inline in
+    `HOLDINGS` because the ledger rows below are computed from them, and a second
+    copy of the dates would be a second thing to keep right. */
+const BROKEN_BILL_TERMS = {
+  principal: 3000, faceValue: 3100, start: '2026-06-01', maturity: '2026-11-30',
+  redeemed: '2026-11-05',
+};
+/** The whole interest was credited on the day the money went in — the upfront
+    (discounted) deposit a Ghanaian bank sells. It is what the clawback is for: at
+    an early exit the bank takes back the part of it the term had not earned. */
+const BROKEN_UPFRONT = BROKEN_BILL_TERMS.faceValue - BROKEN_BILL_TERMS.principal;
+// 3% of the deposit — $90 against the $86.26 the term earned — so the demo shows
+// the case where the charge is bigger than the interest and the money that comes
+// back is less than went in. A percentage of the interest could never do that.
+const BROKEN_SPLIT = withdrawSplit(BROKEN_BILL_TERMS, BROKEN_BILL_TERMS.redeemed, 3, BROKEN_UPFRONT);
+/** The term as the withdrawal leaves it: closed, carrying the charge it paid and
+    the interest it had already been paid, so its own card reads what happened
+    rather than looking like a clean redemption. */
+const BROKEN_BILL: Term = {
+  ...BROKEN_BILL_TERMS,
+  penalty: BROKEN_SPLIT.penalty,
+  clawback: BROKEN_SPLIT.clawback,
+  paid: BROKEN_UPFRONT,
+};
+
+/** The second shape of a charge: a **share of the interest**. A US certificate of
+    deposit is charged in days of interest, capped at the interest earned — so
+    closed three months in, the 180-day charge is larger than everything it has
+    made and takes all of it. The deposit comes back whole: capital is never
+    touched, which is the opposite of the Ghanaian example beside it. */
+const CD_TERMS = {
+  principal: 5000, faceValue: 5177.53, start: '2026-01-10', maturity: '2026-10-07',
+  redeemed: '2026-04-10', rate: 4.8,
+};
+const CD_SPLIT = withdrawSplit(CD_TERMS, CD_TERMS.redeemed, { base: 'interest', value: 100 }, 0);
+const BROKEN_CD: Term = { ...CD_TERMS, penalty: CD_SPLIT.penalty };
+
+/** The third shape: a charge quoted as **money**. A UK fixed-rate bond closed
+    early is usually a flat fee on the statement, not a percentage of anything. */
+const BOND_TERMS = {
+  principal: 2500, faceValue: 2605, start: '2026-02-01', maturity: '2027-02-01',
+  redeemed: '2026-08-01', rate: 4.2,
+};
+const BOND_SPLIT = withdrawSplit(BOND_TERMS, BOND_TERMS.redeemed, { base: 'amount', value: 35 }, 0);
+const BROKEN_BOND: Term = { ...BOND_TERMS, penalty: BOND_SPLIT.penalty };
+
 export const HOLDINGS: Holding[] = [
   { id: 'h1', accountId: 'a_stocks', type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
   { id: 'h2', accountId: 'a_stocks', type: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 6, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
@@ -161,6 +208,33 @@ export const HOLDINGS: Holding[] = [
   // which is an equity (no sector), a dividend payer (none) or a pie slice (a
   // pie is a stock mix). Gold is held in the sterling account and the oil in the
   // dollar one, so the multi-currency conversion has a commodity to convert.
+  // A fourth term, and the only one already **cashed out**. h16 above shows the
+  // decision still to be made; this one shows what the answer looks like, so the
+  // ledger on a fresh install carries the two rows a redemption writes — the
+  // principal as a movement and the interest as income — without anyone having
+  // to close a term to see them. Its money is in `a_stocks`'s cash already.
+  //
+  // Cashed out the day before DEMO_TODAY on purpose: the account's list is
+  // newest-first, so a redemption dated months back would be a screen of
+  // scrolling away — the example exists to be *seen*, and the only rows above it
+  // are the interest the app has posted since.
+  { id: 'h19', accountId: 'a_stocks', type: 'Fixed deposit', symbol: 'FD-91', name: '91 day Fixed deposit', qty: 1, avg: 2000, price: 2020.44, currency: 'GBP',
+    term: { principal: 2000, faceValue: 2020.44, start: '2026-08-06', maturity: '2026-11-05', rate: 4.1, redeemed: '2026-11-05' } },
+  // The demo's second finished term, and the one that shows the **penalty**: a
+  // bill broken a few weeks early, so the ledger carries all three rows a
+  // withdrawal writes — the principal, the interest it had earned and the charge
+  // taken out of that interest. A clean maturity has no penalty at all, which is
+  // why one example of each is worth seeding. It sits in the dollar account, so
+  // the penalty is read in the currency it was charged in.
+  { id: 'h20', accountId: 'a_us', type: 'Fixed deposit', symbol: 'FD-182', name: '182 day Fixed deposit', qty: 1, avg: 3000, price: 3100, currency: 'USD',
+    term: BROKEN_BILL },
+  // Two more finished terms, so a fresh install carries all three ways a bank
+  // states a charge: a share of the money (h20), a share of the interest (this
+  // one) and a flat fee (the bond below).
+  { id: 'h21', accountId: 'a_us', type: 'Fixed deposit', symbol: 'CD-270', name: '270 day Fixed deposit', qty: 1, avg: 5000, price: 5177.53, currency: 'USD',
+    term: BROKEN_CD },
+  { id: 'h22', accountId: 'a_stocks', type: 'Fixed deposit', symbol: 'BND-365', name: '365 day Bond', qty: 1, avg: 2500, price: 2605, currency: 'GBP',
+    term: BROKEN_BOND },
   { id: 'h17', accountId: 'a_stocks', type: 'Commodity', symbol: 'GOLD', name: 'Gold (per oz)', qty: 2, avg: 1490, price: 1620, currency: 'GBP', exchange: 'Commodity' },
   { id: 'h18', accountId: 'a_us', type: 'Commodity', symbol: 'WTI', name: 'Brent Crude Oil', qty: 10, avg: 68, price: 74, currency: 'USD', exchange: 'Commodity' },
 ];
@@ -423,7 +497,38 @@ function buildInterestPostings(): Transaction[] {
   return out;
 }
 
-const INTEREST_POSTINGS: Transaction[] = buildInterestPostings();
+/** The interest the withdrawn deposit was paid on day one, keyed
+    `${holdingId}:${date}` exactly as the poster writes it — so `postedInterestFor`
+    sees it and the withdrawal knows what has already been paid. */
+const UPFRONT_INTEREST: Transaction = {
+  id: 'tx_fd182_upfront',
+  accountId: 'a_us',
+  date: BROKEN_BILL_TERMS.start,
+  amount: BROKEN_UPFRONT,
+  cat: categoryId('Interest'),
+  payee: 'Interest · 182 day Fixed deposit',
+  auto: 'h20:2026-06-01',
+};
+
+const INTEREST_POSTINGS: Transaction[] = [UPFRONT_INTEREST, ...buildInterestPostings()];
+
+/** What cashing out the 91 day Fixed deposit (`h19`) left in the ledger: the
+    principal as an internal movement — it is the user's own money coming back,
+    so it is neither income nor spending — and the interest as the one entry that
+    is new money. Exactly the two rows `redeemTerm` writes, so the demo and the
+    mutation cannot show two different pictures of a redemption. */
+const TERM_CASHOUTS: Transaction[] = [
+  {
+    id: 'tx_fd91_principal', accountId: 'a_stocks', date: '2026-11-05', amount: 2000,
+    cat: categoryId('Investments'), payee: 'Cashed out — 91 day Fixed deposit',
+    auto: 'maturity:h19:principal', internal: true,
+  },
+  {
+    id: 'tx_fd91_interest', accountId: 'a_stocks', date: '2026-11-05', amount: 20.44,
+    cat: categoryId('Interest'), payee: 'Interest · 91 day Fixed deposit',
+    auto: 'maturity:h19',
+  },
+];
 
 /** The payments behind the demo debts. They are ordinary expenses in the account
     the money left, carrying the debt's id — that is how a debt knows what has

@@ -5,7 +5,7 @@
 
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { font, metric, type } from '../ui/theme';
+import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, CappedList, Card, Empty, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
@@ -168,7 +168,11 @@ export function AccountScreen({ id }: { id: string }) {
                     onPress={() => nav.push({ name: 'holding', id: h.id })}
                     avatar={<Avatar label="✅" />}
                     title={h.name}
-                    subtitle={h.term?.redeemed ? `Redeemed ${h.term.redeemed}` : 'Rolled into a new term'}
+                    subtitle={
+                      h.term?.redeemed
+                        ? `${h.term.redeemed < h.term.maturity ? 'Withdrawn' : 'Redeemed'} ${h.term.redeemed}`
+                        : 'Rolled into a new term'
+                    }
                     // No amount: the money is already counted, as cash in this
                     // account or as the successor term. A figure here would be a
                     // second copy of it.
@@ -257,7 +261,7 @@ export function AccountScreen({ id }: { id: string }) {
                       style={{
                         fontSize: type.body,
                         fontFamily: font.bold,
-                        color: t.amount < 0 ? p.neg : p.pos,
+                        color: moneyInk(t.amount, p),
                         fontVariant: ['tabular-nums'],
                       }}
                      />
