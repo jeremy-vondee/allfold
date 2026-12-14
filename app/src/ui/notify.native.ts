@@ -24,7 +24,11 @@ import type { KeyValueStore } from '../logic/storage';
 const FIRED_KEY = 'allfold.notified';
 /** The keys the OS has already been told about. */
 const SYSTEM_KEY = 'allfold.notified.system';
-const CHANNEL = 'reminders';
+/* A channel's sound is fixed the moment it is created: Android ignores a later
+   update that tries to add one. The id carries its version for that reason, so
+   an install that already has `reminders` (silent) gets `reminders-v2` (with a
+   sound) instead of a channel that stays quiet for ever. */
+const CHANNEL = 'reminders-v2';
 /** The identifiers the OS is holding for us, so a change can replace them. */
 const SCHEDULED_KEY = 'allfold.notified.scheduled';
 /** What the last sync scheduled, so an unchanged plan is not torn down and
@@ -47,14 +51,16 @@ function prepare(): Promise<typeof import('expo-notifications') | null> {
         handleNotification: async () => ({
           shouldShowBanner: true,
           shouldShowList: true,
-          shouldPlaySound: false,
+          shouldPlaySound: true,
           shouldSetBadge: false,
         }),
       });
       if (N.setNotificationChannelAsync) {
         await N.setNotificationChannelAsync(CHANNEL, {
           name: 'Reminders',
-          importance: N.AndroidImportance?.DEFAULT,
+          importance: N.AndroidImportance?.HIGH,
+          sound: 'default',
+          enableVibrate: true,
         });
       }
       cached = permissionOf(await N.getPermissionsAsync());
@@ -147,7 +153,12 @@ export function showNotice(notice: Notice): boolean {
     if (!N) return;
     try {
       await N.scheduleNotificationAsync({
-        content: { title: notice.title, body: notice.body, data: { key: notice.key, route: notice.route } },
+        content: {
+          title: notice.title,
+          body: notice.body,
+          sound: 'default',
+          data: { key: notice.key, route: notice.route },
+        },
         trigger: null,
       });
     } catch {
@@ -190,7 +201,7 @@ export async function syncScheduled(plan: ScheduledNotice[], store: KeyValueStor
   for (const n of plan) {
     try {
       const id = await N.scheduleNotificationAsync({
-        content: { title: n.title, body: n.body, data: { key: n.key, route: n.route } },
+        content: { title: n.title, body: n.body, sound: 'default', data: { key: n.key, route: n.route } },
         // `as never`: the trigger union is narrow in the typings and wide at
         // runtime, and the fallback above covers the SDKs that spell it 'date'.
         trigger: { type, date: new Date(n.at) } as never,
