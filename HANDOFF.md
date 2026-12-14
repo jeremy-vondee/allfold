@@ -28,13 +28,34 @@ Still short of the mockup, in priority order:
    `TrendChart` takes one comparison series; a third is a `charts.tsx` change.
 2. **Axis labels on both charts.** The mockup labels three gridlines and the
    months; `Sparkline`/`TrendChart` draw no labels.
-3. **The mockup's detail pages** — `#wallets`, `#transactions`, `#due`,
-   `#currencies`. Only `#categories` (SpendDetail) exists; the rest are reachable
-   as rows on the pages but have no page of their own.
+3. **The mockup's detail pages** — built 6 Dec: one screen,
+   `screens/InsightListScreen.tsx`, serves `#wallets`, `#transactions`, `#due`
+   and `#currencies`. The route id carries `kind|currency|from|to|scope`, so a
+   page shows exactly the window of the tab it was opened from. The tab lists
+   cap at three rows and every cap ends in "All N".
 4. **Spending's legend shows amounts, the mockup shows percentages.**
 
 The strip is gone: `PageStrip`, its chip arithmetic and `stripBand`'s ring
 helpers were deleted with it (`builtSlots` stays for the pager's mount window).
+
+## Chart windows (6 Dec) — four bugs behind "the chart disappeared"
+
+- **The month count came from the period's name.** `{'Last 3 months': 3, …}[period]
+  ?? 6` meant This week, This month and This year all drew the same six bars.
+  It now counts the calendar months the window touches (`monthsSpanned`,
+  `logic/finance.ts`, tested).
+- **A window that begins today produced one point**, and a line needs two — so
+  "This week" on a Monday drew nothing at all. `netWorthSeries` now opens on the
+  day before, the same rule a holding's window follows.
+- **A year of month labels ran together** (`DecJanFebMar…`). `TrendLabels`
+  thins them to what fits and keeps the last month.
+- **All time started in 2000** and drew 26 years of nothing before the first
+  entry. The Assets series is trimmed to the first recorded transaction and
+  sampled to 60 points.
+
+`This week` / `Last week` joined the period picker (Monday → today, never into
+the future). Wallet rows sort by *converted* value, so 1,850,000 NGN no longer
+outranks £47,878.
 
 ## 1. Where things stand
 
@@ -42,10 +63,10 @@ helpers were deleted with it (`builtSlots` stays for the pager's mount window).
 |---|---|
 | Repo | `jeremy-vondee/allfold`, branch `main` |
 | This stretch | branch `feat/intraday-fx` — deployed both workers, wired FX, wording pass |
-| Tests | **1679 pass, 0 fail** (`cd app && npm test`); worker suite **21 pass** (`cd worker && node --test test/*.test.mjs`) |
+| Tests | **1682 pass, 0 fail** (`cd app && npm test`); worker suite **21 pass** (`cd worker && node --test test/*.test.mjs`) |
 | Types | clean, including `--noUnusedLocals --noUnusedParameters` |
 | Workers | `allfold-yahoo-quotes` and `allfold-fx-proxy`, both **deployed** |
-| Phone | OTA update group `805c58cb-a6f9-4bd0-b799-542b5dfcad48`, channel `preview`, runtime `0.2.2`, commit `4671c96` — the Insight pages take the mockup's shape |
+| Phone | OTA update group `0a62893e-59fd-4072-b70b-040a23a41364`, channel `preview`, runtime `0.2.2`, commit `668de79` — the "All N" pages and the chart-window fixes |
 | Preview | app on **12000** |
 
 Both Cloudflare Workers are live, so two long-standing blockers are gone:
