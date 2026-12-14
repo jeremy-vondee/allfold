@@ -135,6 +135,39 @@ test('the lead time a schedule uses is the same one the open-app path uses', () 
   }
 });
 
+test('a live streak turns the evening nudge into a streak warning', () => {
+  const tx = (id, date) => ({ id, accountId: 'a1', date, amount: -320, payee: 'Coffee', cat: 'c' });
+
+  // Two days logged up to yesterday, nothing today: the run is alive and ends
+  // tonight if nothing is recorded.
+  const running = data({ transactions: [tx('t1', '2026-11-04'), tx('t2', '2026-11-05')] });
+  const [n] = scheduledFor(running, settings(), NOW).filter((x) => x.type === 'streak');
+  assert.equal(n.key, 'streak:2026-11-06:2');
+  assert.equal(n.at, new Date(2026, 10, 6, 20, 0).getTime());
+  assert.equal(n.title, 'Your 2-day streak ends tonight');
+  // The generic evening nudge is replaced, not added to.
+  assert.equal(
+    scheduledFor(running, settings(), NOW).filter((x) => x.key.startsWith('comeback:today')).length,
+    0,
+  );
+
+  // A single day reads as a streak with no number to state.
+  const one = data({ transactions: [tx('t1', '2026-11-05')] });
+  assert.equal(
+    scheduledFor(one, settings(), NOW).find((x) => x.type === 'streak').title,
+    'Your streak ends tonight',
+  );
+
+  // Logged today: nothing to warn about, and no generic nudge either.
+  const done = data({ transactions: [tx('t1', '2026-11-05'), tx('t2', '2026-11-06')] });
+  assert.equal(scheduledFor(done, settings(), NOW).filter((x) => x.type === 'streak').length, 0);
+
+  // No streak at all keeps the old wording.
+  const cold = data({ transactions: [tx('t1', '2026-11-01')] });
+  assert.equal(scheduledFor(cold, settings(), NOW).find((x) => x.key.startsWith('comeback:today')).title,
+    'Nothing logged today');
+});
+
 test('an app gone quiet gets two nudges: this evening, and three days out', () => {
   // 09:00 with nothing recorded: the evening nudge is for tonight, at 20:00.
   const plan = scheduledFor(data(), settings(), NOW).filter((n) => n.type === 'comeback');

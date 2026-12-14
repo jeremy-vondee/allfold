@@ -35,6 +35,7 @@ import { tAmbient } from './i18n.ts';
 import { termInterest } from './term.ts';
 import { debtOf, paymentSchedule } from './debt.ts';
 import { amountAt, plannedNextDue, plannedOpen } from './planned.ts';
+import { currentStreak, entryDays } from './badges.ts';
 
 /** The share of a budget at which the bar turns amber, matching the Budgets
     screen (`Progress warnAt={0.85}`), so the notice and the bar never disagree
@@ -105,7 +106,7 @@ export function duePlanned(data: FinanceData, lead: LeadTime, now: Date): Planne
     and body are what the user reads. */
 export interface Notice {
   key: string;
-  type: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity' | 'debt' | 'comeback';
+  type: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity' | 'debt' | 'comeback' | 'streak';
   title: string;
   body: string;
   /** Where tapping it should land, as `type:id` — see `noticeRoute.ts`. Carried
@@ -427,14 +428,34 @@ export function scheduledFor(
     evening.setHours(20, 0, 0, 0);
     const loggedToday = data.transactions.some((tx) => tx.date.slice(0, 10) === today);
     if (!loggedToday && evening.getTime() > nowMs) {
-      out.push({
-        type: 'comeback',
-        key: `comeback:today:${today}`,
-        at: evening.getTime(),
-        title: 'Nothing logged today',
-        route: '',
-        body: 'A minute now keeps the month honest. Add what you spent today.',
-      });
+      /* A streak that is still alive changes what the evening nudge is about:
+         "nothing logged today" is a habit nudge, but a run about to break is a
+         fact with a number on it, and that is the one worth interrupting for.
+         The key carries both the day and the length, so it is raised once per
+         evening and again only if the run has grown since it was scheduled. */
+      const streak = currentStreak(entryDays(data.transactions.map((tx) => tx.date)), today);
+      out.push(
+        streak > 0
+          ? {
+              type: 'streak',
+              key: `streak:${today}:${streak}`,
+              at: evening.getTime(),
+              title:
+                streak === 1
+                  ? 'Your streak ends tonight'
+                  : `Your ${streak}-day streak ends tonight`,
+              route: '',
+              body: 'Log anything today to keep it going.',
+            }
+          : {
+              type: 'comeback',
+              key: `comeback:today:${today}`,
+              at: evening.getTime(),
+              title: 'Nothing logged today',
+              route: '',
+              body: 'A minute now keeps the month honest. Add what you spent today.',
+            },
+      );
     }
     const idle = new Date(now);
     idle.setDate(idle.getDate() + 3);

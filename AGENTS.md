@@ -874,6 +874,14 @@ From `app/`, with `EXPO_TOKEN` set:
   - **Debt Destroyer needs a debt to have existed.** "Owe nothing" is true of
     every ledger that never borrowed; the card says "Start tracking" until one
     does.
+  **A live streak changes the evening reminder.** `scheduledFor` already hands
+  the OS a 20:00 nudge on a day with nothing recorded; when a run is alive it now
+  says `Your 12-day streak ends tonight` (key `streak:<day>:<length>`, so it is
+  raised once per evening and again only if the run grew), and the generic
+  "Nothing logged today" is *replaced*, never added to — two notifications a
+  minute apart is the bug that rule exists to prevent. The key carries the day
+  **and** the length: keyed on the day alone, a plan rebuilt later the same
+  evening would post the same reminder twice.
   **The alternative layouts are a page in the app.** More › *Badge designs*
   (`screens/DesignScreen.tsx`, route `designs`) shows ten layouts of this screen
   so they are compared on a phone, not in a browser tab; it changes nothing, and
