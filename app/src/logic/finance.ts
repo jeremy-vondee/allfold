@@ -772,6 +772,10 @@ export function netWorthSeries(
       y += 1;
     }
   }
+  // The window's own first day is a point even when no month ends inside it. A
+  // short window ("This month" on the 6th) otherwise held a single point, and a
+  // chart needs two — so the card drew no line at all on the most-used range.
+  if (ends[0] !== from) ends.unshift(from);
   if (ends[ends.length - 1] !== to) ends.push(to);
   return ends.map((date) => {
     // The last point IS the figure on the card. The reconstruction below marks a

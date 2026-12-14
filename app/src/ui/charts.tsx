@@ -12,7 +12,8 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-n
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
 import { directionRuns, pathLength, placeSeries, smoothPath } from '../logic/chartPath';
-import { donutFigureSize } from '../logic/money';
+import { donutFigureSize, figure } from '../logic/money';
+import type { CurrencyCode } from '../types';
 import { font, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { Text } from './Text';
@@ -383,6 +384,8 @@ interface TrendGeom {
   width: number;
   height: number;
   labelH: number;
+  /** Side inset. Wider when the chart prints its axis, so a figure has room. */
+  pad: number;
   slot: number;
   max: number;
   xAt: (i: number) => number;
@@ -408,27 +411,37 @@ export const Sparkline = memo(SparklineView);
 export function TrendChart({
   data,
   compare,
+  lastYear,
   style,
   height = 130,
+  currency,
 }: {
   data: TrendPoint[];
   compare?: TrendPoint[];
+  /** The same months one year earlier — the third line the mockup draws. */
+  lastYear?: TrendPoint[];
   style: TrendStyle;
   height?: number;
+  /** With a currency the curve prints its axis; without one it stays bare. */
+  currency?: CurrencyCode;
 }) {
+  // An axis needs a gutter for its figures; the plot then starts where they end.
+  const pad = currency ? 38 : 6;
+  const slot = data.length > 1 ? (TREND_W - pad * 2) / (data.length - 1) : 0;
   const g: TrendGeom = {
     width: TREND_W,
     height,
     labelH: TREND_LABEL_H,
-    slot: (TREND_W - 12) / Math.max(data.length, 1),
+    pad,
+    slot,
     max: Math.max(...data.map((d) => Math.max(d.income, d.expense)), 1),
-    xAt: (i) => 6 + i * ((TREND_W - 12) / Math.max(data.length, 1)) + (TREND_W - 12) / Math.max(data.length, 1) / 2,
+    xAt: (i) => (data.length > 1 ? pad + i * slot : TREND_W / 2),
   };
   if (style === 'Areas') return <AreasTrend data={data} g={g} />;
   if (style === 'Lines') return <LinesTrend data={data} g={g} />;
   if (style === 'Bars') return <BarTrend data={data} g={g} stacked={false} />;
   if (style === 'Stacked') return <BarTrend data={data} g={g} stacked />;
-  return <CurveTrend data={data} compare={compare} g={g} />;
+  return <CurveTrend data={data} compare={compare} lastYear={lastYear} g={g} currency={currency} />;
 }
 
 function TrendLabels({ data, g }: { data: TrendPoint[]; g: TrendGeom }) {
@@ -444,17 +457,31 @@ function TrendLabels({ data, g }: { data: TrendPoint[]; g: TrendGeom }) {
   );
 }
 
-function CurveTrend({ data, compare, g }: { data: TrendPoint[]; compare?: TrendPoint[]; g: TrendGeom }) {
+function CurveTrend({
+  data,
+  compare,
+  lastYear,
+  g,
+  currency,
+}: {
+  data: TrendPoint[];
+  compare?: TrendPoint[];
+  lastYear?: TrendPoint[];
+  g: TrendGeom;
+  currency?: CurrencyCode;
+}) {
   const { palette: p } = useTheme();
   const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
   const net = data.map((d) => d.income - d.expense);
   const prev = compare ? compare.map((d) => d.income - d.expense) : [];
-  const lo = Math.min(0, ...net, ...prev);
-  const hi = Math.max(0, ...net, ...prev);
+  const last = lastYear ? lastYear.map((d) => d.income - d.expense) : [];
+  const lo = Math.min(0, ...net, ...prev, ...last);
+  const hi = Math.max(0, ...net, ...prev, ...last);
   const at = (arr: number[]) =>
-    placeSeries(arr, { width: g.width, height: g.height, min: lo, max: hi || 1, top: 12, bottom: g.labelH + 4, pad: 8 });
+    placeSeries(arr, { width: g.width, height: g.height, min: lo, max: hi || 1, top: 12, bottom: g.labelH + 4, pad: g.pad });
   const vp = at(net);
   const cp = prev.length ? at(prev) : [];
+  const lp = last.length ? at(last) : [];
   const tone = net.length > 1 && net[net.length - 1] >= net[0] ? p.pos : p.neg;
   const { fade, rise, dashProps } = useReveal(`curve:${net.join(',')}`, pathLength(vp));
   const floor = g.height - g.labelH;
@@ -474,6 +501,16 @@ function CurveTrend({ data, compare, g }: { data: TrendPoint[]; compare?: TrendP
           ))}
           <Rect x={0} y={zeroY} width={g.width} height={1} fill={p.separator} />
           <Path d={`${smoothPath(vp)} L${vp[vp.length - 1][0]},${floor} L${vp[0][0]},${floor} Z`} fill={`url(#curve-${uid})`} />
+          {lp.length ? (
+            <Path
+              d={smoothPath(lp)}
+              fill="none"
+              stroke={p.accent}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              opacity={0.45}
+            />
+          ) : null}
           {cp.length ? (
             <Path
               d={smoothPath(cp)}
@@ -487,6 +524,19 @@ function CurveTrend({ data, compare, g }: { data: TrendPoint[]; compare?: TrendP
           <AnimatedPath d={smoothPath(vp)} fill="none" stroke={tone} strokeWidth={2.6} strokeLinecap="round" {...dashProps} />
           <Circle cx={vp[vp.length - 1][0]} cy={vp[vp.length - 1][1]} r={8} fill={tone} opacity={0.18} />
           <Circle cx={vp[vp.length - 1][0]} cy={vp[vp.length - 1][1]} r={3.6} fill={tone} />
+          {currency ? (
+            <>
+              <SvgText x={2} y={14} fontSize={9.5} fill={p.text3}>{figure(hi, currency, 6)}</SvgText>
+              {/* The floor label sits above the month row, not on it. A zero
+                  label is only worth drawing when the line crosses zero —
+                  otherwise it lands on the floor and reads as two labels for one
+                  gridline. */}
+              <SvgText x={2} y={floor - 14} fontSize={9.5} fill={p.text3}>{figure(lo, currency, 6)}</SvgText>
+              {lo < 0 && hi > 0 ? (
+                <SvgText x={2} y={zeroY - 3} fontSize={9.5} fill={p.text3}>{figure(0, currency, 6)}</SvgText>
+              ) : null}
+            </>
+          ) : null}
           <TrendLabels data={data} g={g} />
         </Svg>
       </Animated.View>

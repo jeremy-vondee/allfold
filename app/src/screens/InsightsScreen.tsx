@@ -197,6 +197,14 @@ export function InsightsScreen() {
     return monthlyTrend(data, trendCur, monthCount, scope, before);
   }, [data, trendCur, monthCount, scope]);
 
+  /* The same months a year earlier — the third line the mockup draws. One
+     `today` shifted back a year is the whole difference, so the two comparison
+     lines are the same length as the window they sit against. */
+  const trendLastYear = useMemo(() => {
+    const before = new Date(data.today.getFullYear() - 1, data.today.getMonth(), 1);
+    return monthlyTrend(data, trendCur, monthCount, scope, before);
+  }, [data, trendCur, monthCount, scope]);
+
   const txList = useMemo(
     () =>
       txInRange(data, range, cur, scope)
@@ -422,6 +430,7 @@ export function InsightsScreen() {
           trendStyle={trendStyle}
           setTrendStyle={setTrendStyle}
           trendCompare={trendCompare}
+          trendLastYear={trendLastYear}
           txList={txList}
           compare={compare}
           setCompare={setCompare}
@@ -636,6 +645,17 @@ function LinkCard({ title, more, onPress }: { title: string; more?: number; onPr
         }
       />
     </Card>
+  );
+}
+
+/** One named line in a chart's key: a swatch and its name, never a colour alone. */
+function LegendKey({ color, label }: { color: string; label: string }) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={s.legendKey}>
+      <View style={[s.legendSwatch, { backgroundColor: color }]} />
+      <Text style={[s.legendLabel, { color: p.text2 }]}>{label}</Text>
+    </View>
   );
 }
 
@@ -1041,6 +1061,7 @@ const SpendingPage = React.memo(function SpendingPage({
 const CashflowPage = React.memo(function CashflowPage({
   trend,
   trendCompare,
+  trendLastYear,
   trendCur,
   trendStyle,
   setTrendStyle,
@@ -1055,6 +1076,7 @@ const CashflowPage = React.memo(function CashflowPage({
 }: {
   trend: ReturnType<typeof monthlyTrend>;
   trendCompare: ReturnType<typeof monthlyTrend>;
+  trendLastYear: ReturnType<typeof monthlyTrend>;
   trendCur: CurrencyCode;
   trendStyle: TrendStyle;
   setTrendStyle: (v: TrendStyle) => void;
@@ -1096,11 +1118,16 @@ const CashflowPage = React.memo(function CashflowPage({
             accessibilityLabel={t('a.trendStyle')}
           />
         </View>
-        <TrendChart data={trend} compare={trendCompare} style={trendStyle} />
+        <TrendChart data={trend} compare={trendCompare} lastYear={trendLastYear} style={trendStyle} currency={trendCur} />
+        {trendStyle === 'Curve' ? (
+          <View style={s.legend3}>
+            <LegendKey color={net >= 0 ? p.pos : p.neg} label="Current period" />
+            <LegendKey color={p.text3} label="Previous period" />
+            <LegendKey color={p.accent} label="Same period last year" />
+          </View>
+        ) : null}
         <Text style={[s.note, { color: p.text3, marginTop: 8 }]}>
-          {trendStyle === 'Curve'
-            ? `Dashed: the ${trend.length} months before. ${trendCur} only — currencies are not mixed.`
-            : `${trendCur} only — currencies are not mixed.`}
+          {`${trendCur} only — currencies are not mixed.`}
         </Text>
       </Card>
 
@@ -1465,6 +1492,10 @@ const s = StyleSheet.create({
   trendVsLabel: { fontSize: type.tiny },
   trendVsValue: { fontSize: 20, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   trendChart: { marginTop: 10, marginHorizontal: -2 },
+  legend3: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
+  legendKey: { flexDirection: 'row', alignItems: 'center', marginRight: 14, marginTop: 4 },
+  legendSwatch: { width: 9, height: 9, borderRadius: 2, marginRight: 5 },
+  legendLabel: { fontSize: type.tiny },
   countHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   countValue: { fontSize: 22, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   pageNote: { fontSize: type.small, paddingHorizontal: metric.pad, paddingTop: 4, paddingBottom: 10 },

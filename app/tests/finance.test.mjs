@@ -1574,4 +1574,9 @@ test('the net-worth line is cash rebuilt from the ledger, plus the portfolio', (
     'a ledger that earned over the year is worth less at the start');
   // Every point is a real number, not NaN from a bad conversion.
   for (const pt of series) assert.ok(Number.isFinite(pt.value), pt.date);
+  // A window shorter than a month still draws: the window's own first day is a
+  // point, or "This month" on the 6th would hold one point and no line.
+  const week = netWorthSeries(d, '2026-11-01', '2026-11-06');
+  assert.equal(week.length, 2, 'start and end');
+  assert.equal(week[0].date, '2026-11-01');
 });
