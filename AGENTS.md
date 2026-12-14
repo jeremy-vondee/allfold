@@ -3317,6 +3317,19 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   plan, the row says how far behind it is (`3 overdue`, the same word Budgets
   uses), because a plan three months behind must not read as one payment due.
 
+- **A detail page is a list of lists, so the cap has to be per list.** `spendDetail`
+  groups the window's payments by category and the categories go through
+  `CappedList` — but each group's payments were a bare `.map`, so one category
+  with 300 entries mounted 300 rows inside a list capped at 50. Each group is its
+  own `CappedList` (five open, twenty per *Show more*), which is the same rule the
+  Budgets tab needed: the cap is a view limit per list, never a data one.
+- **In a grouped list the header carries the glyph and the rows carry a dot.** A
+  payment is one entry in its category, not another category, so repeating the
+  category's emoji on every row made a column of identical icons down the page
+  (the mockup draws a dot). The dot sits in an Avatar-sized box so the titles stay
+  on one left edge, and the header's second line is the count and the share only
+  ("4 payments · 57%") — "of the spend" was clipped by the amount beside it.
+
 - **Insight's currency list is the user's currencies, not just the ones with
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
   Settings but not yet used had no chip and could not be reported on. Union it with

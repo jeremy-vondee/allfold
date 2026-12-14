@@ -22,6 +22,7 @@ import { categoryById, categoryName } from '../logic/finance';
 import { txInRange } from '../logic/finance';
 import { plural } from '../logic/text';
 import { figure, ROW_ROOM } from '../logic/money';
+import { prettyDay } from '../logic/budgetPause';
 import type { CurrencyCode, Transaction } from '../types';
 
 export function SpendDetailScreen({ id }: { id: string }) {
@@ -41,6 +42,7 @@ export function SpendDetailScreen({ id }: { id: string }) {
     if (list) list.push(t);
     else groups.set(t.cat, [t]);
   }
+  const accountName = (id: string) => data.accounts.find((a) => a.id === id)?.name ?? '';
   const ranked = [...groups.entries()]
     .map(([cat, list]) => ({
       cat,
@@ -51,8 +53,8 @@ export function SpendDetailScreen({ id }: { id: string }) {
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={s.screen} contentContainerStyle={s.content}>
-      <Text style={[s.note, { color: p.text2 }]}>Each category, and the payments that made it.</Text>
       <SectionHead title="By category" meta={`${cur} · ${ranked.length} ${plural('category', ranked.length)}`} />
+      <Text style={[s.question, { color: p.text2 }]}>What did each category cost?</Text>
       <Card>
         {ranked.length === 0 ? (
           <Text style={[s.note, { color: p.text2 }]}>Nothing spent in {cur} in this window.</Text>
@@ -68,7 +70,7 @@ export function SpendDetailScreen({ id }: { id: string }) {
                   <Row
                     avatar={<Avatar label={cat.emoji} />}
                     title={categoryName(data, g.cat)}
-                    subtitle={`${g.list.length} ${plural('payment', g.list.length)} · ${share}% of the spend`}
+                    subtitle={`${g.list.length} ${plural('payment', g.list.length)} · ${share}%`}
                     amount={
                       <Figure
                         text={figure(g.spent, cur, ROW_ROOM)}
@@ -83,14 +85,22 @@ export function SpendDetailScreen({ id }: { id: string }) {
                     }
                     last={g.list.length === 0 && gi === ranked.length - 1}
                   />
-                  {g.list.map((t, i) => (
+                  {/* A group is its own list, so the category cap does not bound
+                      it: a month with 300 transactions on one category mounted 300
+                      rows here. Five open, the rest behind Show more. */}
+                  <CappedList
+                    items={g.list}
+                    initial={5}
+                    step={20}
+                    moreLabel="payment"
+                    render={(t, i) => (
                     <Row
                       key={t.id}
                       last={i === g.list.length - 1 && gi === ranked.length - 1}
                       onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
-                      avatar={<Avatar label={cat.emoji} />}
+                      avatar={<View style={s.dotBox}><View style={[s.dot, { backgroundColor: p.text3 }]} /></View>}
                       title={t.payee}
-                      subtitle={t.date}
+                      subtitle={`${accountName(t.accountId)} · ${prettyDay(t.date)}`}
                       amount={
                         <Figure
                           text={figure(t.amount, cur, ROW_ROOM)}
@@ -105,7 +115,8 @@ export function SpendDetailScreen({ id }: { id: string }) {
                       }
                       right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
                     />
-                  ))}
+                    )}
+                  />
                 </View>
               );
             }}
@@ -120,5 +131,11 @@ const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
   note: { fontSize: type.small, marginBottom: 4 },
+  question: { fontSize: type.small, marginTop: -4, marginBottom: 10 },
+  // A payment under its category is one entry in that category, not another
+  // category: the dot marks it as a line in the list, and the category's own
+  // glyph stays on the header. The box matches an Avatar so the titles align.
+  dotBox: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   chev: { fontSize: 20 },
 });
