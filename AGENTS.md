@@ -3192,7 +3192,11 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     **timeline** — a rail, a dot per entry, the balance after each one. Its frames
     use plain ids (`#Spending`, `#categories`) so a pasted link works; a link to an
     anchor *inside* a frame is not usable, because the jump cuts the frame's head
-    off — point at the frame.
+    off — point at the frame. Its Cashflow comparison series (and the same chart
+    in `insight.html`) is a **solid violet** (`#7A5AF8`), not a dashed grey: the
+    owner asked for the previous period to be a colour of its own rather than a
+    faint copy of the line it is compared with. The app's own rule — the
+    comparison drawn dashed behind the series — still stands in the app.
   - `insight-styles.html` — five alternative directions (Statement, Bento,
     Focus, Timeline, Chart), three pages each.
   - `insight-styles-2.html` — ten more (Flip, Gauge, Two panes, Feed, Calendar,
