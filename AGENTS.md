@@ -3171,6 +3171,13 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
 
 ### Insight
 
+- **The whole tab is drawn in `app/mockups/insight.html`.** Six pages, five
+  frames each — the top, the rest of the page, filtered to one wallet or
+  currency, empty, and dark — so a change to any page is compared against the
+  file rather than described from memory. The five states are the ones every
+  page has, so a page that cannot fill one is a page with a gap (a page with no
+  empty state, or one that ignores the wallet filter).
+
 - **Insight's currency list is the user's currencies, not just the ones with
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
   Settings but not yet used had no chip and could not be reported on. Union it with
