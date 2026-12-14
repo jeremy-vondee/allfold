@@ -902,8 +902,17 @@ From `app/`, with `EXPO_TOKEN` set:
   reading six rows; the currency list is 166 codes nobody scrolls. `ListPicker`
   defaults `searchable` to true, so every account picker must pass
   `searchable={false}` — the planned editor's From/To were the ones that had it
-  back. `tests/pickers.test.mjs` scans every `ListPicker` and fails, naming file
-  and line, on an account list that searches or a currency list that does not.
+  back. **One currency list is the exception:** the planned-payment editor's own
+  Currency field has no search either (the owner asked for it gone there), while
+  that form's To currency keeps one — a transfer plan's destination is a second,
+  deliberate choice. `tests/pickers.test.mjs` scans every `ListPicker` and fails,
+  naming file and line, on an account list that searches, and pins both halves of
+  the planned editor's pair.
+- **A picker paints its whole list up to 200 rows.** `CappedList` defaults to 50,
+  so the 166-currency list needed three "Show more" taps to reach the letter the
+  user wanted — the cap doing harm, not protecting a screen. A picker is opened on
+  purpose and read once, so `ListPicker` passes `initial={Math.min(shown.length,
+  200)}`; a genuinely unbounded list (instrument search) still caps.
 - **A planned payment can be a one-off, and there is no fortnightly option.**
   `PLANNED_FREQS` is `Once · Weekly · Monthly · Quarterly · Yearly`, and the
   editor reads that list rather than keeping a second copy (the copy is how

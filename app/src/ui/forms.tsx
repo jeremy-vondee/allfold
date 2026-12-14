@@ -860,6 +860,11 @@ export function ListPicker({
             <ScrollView style={s.pickerList} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
               <CappedList
                 items={shown}
+                /* A picker is opened on purpose and read once, so it paints its
+                   whole list up to 200 rows: the currency list is 166, and a
+                   "Show more" three taps from the letter the user wants is the
+                   cap doing harm rather than protecting a screen. */
+                initial={Math.min(shown.length, 200)}
                 moreLabel="option"
                 render={(o, i) => {
                   const on = o.value === value;

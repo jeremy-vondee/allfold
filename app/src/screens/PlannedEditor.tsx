@@ -150,8 +150,8 @@ export function PlannedEditor({ id }: { id?: string }) {
           value={currency}
           onChange={(v) => setCurrency(v as CurrencyCode)}
           placeholder="Pick a currency"
-          searchPlaceholder="Search currencies"
           accessibilityLabel={t('e.currency')}
+          searchable={false}
         />
       </Field>
 

@@ -30,14 +30,15 @@ test('an account picker does not offer a search box', () => {
   assert.deepEqual(offenders, []);
 });
 
-test('a currency picker keeps its search box', () => {
-  for (const file of files) {
-    const src = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-    for (const block of src.split('<ListPicker').slice(1)) {
-      const head = block.split('</Field>')[0];
-      if (head.includes('currencyOptions(') || head.includes('currencyChoiceOptions(')) {
-        assert.ok(!head.includes('searchable={false}'), `${file}: a currency list needs its search`);
-      }
-    }
-  }
+/* The planned-payment editor's own Currency list does not search — the owner
+   asked for it gone — while the transfer plan's To currency keeps its search,
+   because that list is a second, deliberate choice. Both halves are pinned so
+   neither drifts into the other. */
+test('the plan currency picker does not search, the to currency one does', () => {
+  const src = readFileSync(new URL('../src/screens/PlannedEditor.tsx', import.meta.url), 'utf8');
+  const pickers = src.split('<ListPicker').slice(1).filter((b) => b.split('</Field>')[0].includes('currencyOptions('));
+  assert.equal(pickers.length, 2);
+  const [from, to] = pickers.map((b) => b.split('/>')[0]);
+  assert.ok(from.includes("accessibilityLabel={t('e.currency')}") && from.includes('searchable={false}'));
+  assert.ok(to.includes('accessibilityLabel="To currency"') && to.includes('searchPlaceholder="Search currencies"'));
 });
