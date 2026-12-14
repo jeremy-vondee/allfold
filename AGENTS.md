@@ -741,6 +741,17 @@ From `app/`, with `EXPO_TOKEN` set:
   The route is logged (`notice-tap`) so Settings › DIAGNOSTICS says whether the tap
   arrived, and the opened notification id is remembered so the cold-start replay
   opens each notice once instead of on every launch.
+- **A notification is silent unless three things each say otherwise.** All
+  three were wrong at once, so every reminder arrived with no sound: the
+  handler's `shouldPlaySound` (what plays while the app is in the foreground),
+  the Android **channel's** `sound`, and the notification **content's** `sound`
+  (what iOS plays, and Android's fallback). The channel is `reminders-v2` with
+  `sound: 'default'` and `HIGH` importance — **the id had to change**, because
+  Android fixes a channel's sound at creation and ignores every later update
+  that tries to add one, so an install that already had the silent `reminders`
+  channel would have stayed quiet for ever. Any future change to a channel's
+  behaviour (importance, vibration, lights) needs the same treatment: a new id,
+  not an edit.
 - **A reminder handed to the OS ahead of time counts as told.** `syncScheduled`
   gives a future payment to the OS and writes its key into the told set
   (`toldAfterScheduling`), and nothing is removed from that set when the reminder
