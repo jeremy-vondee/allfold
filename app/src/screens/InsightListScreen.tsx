@@ -12,12 +12,13 @@
    (`kind|CUR|from|to|scope`), because they are the Insight tab's own state. */
 
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { CappedList, Card, Figure, Row } from '../ui/components';
 import { CHART_COLORS } from '../ui/charts';
+import { RailGroup, SpendBarRow } from '../ui/SpendBars';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -325,6 +326,12 @@ function TransactionsList({ cur, from, to, scope }: { cur: CurrencyCode | null; 
 
 /* ---------------- categories ---------------- */
 
+/* The owner's second card: every category as the same bar the Spending page
+   draws, and opening one shows its payments on a **rail** — a filled square in
+   the category's colour, then a dot per payment on the line, red for money out
+   and green for money in. The bar answers "how much", the rail answers "which
+   payments". */
+
 function CategoriesList({ cur, from, to }: { cur: CurrencyCode | null; from: string; to: string }) {
   const { data } = useApp();
   const nav = useNav();
@@ -350,6 +357,7 @@ function CategoriesList({ cur, from, to }: { cur: CurrencyCode | null; from: str
       }))
       .sort((a, b) => b.value - a.value);
   }, [data, cur, from, to]);
+  const max = groups[0]?.value ?? 0;
   return (
     <Card>
       <CardHead
@@ -358,45 +366,46 @@ function CategoriesList({ cur, from, to }: { cur: CurrencyCode | null; from: str
         meta={`${money} · ${groups.length} ${groups.length === 1 ? 'category' : 'categories'}`}
       />
       {groups.map((g, gi) => {
+        const color = CHART_COLORS[gi % CHART_COLORS.length];
         const expanded = gi < 3 || open[g.id];
         return (
-          <View key={g.id} style={gi === 0 ? null : [s.catGroup, { borderTopColor: p.separator }]}>
-            <Pressable
+          <View key={g.id}>
+            <SpendBarRow
+              name={g.name}
+              value={g.value}
+              max={max}
+              color={color}
+              money={money}
               onPress={() => setOpen((o) => ({ ...o, [g.id]: !o[g.id] }))}
-              accessibilityRole="button"
-              accessibilityLabel={`${g.name}, ${fmt(g.value, money)}`}
-              style={s.catHead}
-            >
-              <View style={[s.catSwatch, { backgroundColor: CHART_COLORS[gi % CHART_COLORS.length] }]} />
-              <Text style={[s.catName, { color: p.text }]} numberOfLines={1}>
-                {g.name}
-              </Text>
-              <Text style={[s.catCount, { color: p.text3 }]}>
-                {`${g.items.length} ${g.items.length === 1 ? 'payment' : 'payments'}`}
-              </Text>
-              <Figure text={fmt(g.value, money)} style={[s.catValue, { color: p.text }]} />
-            </Pressable>
-            {expanded
-              ? g.items.slice(0, 12).map((t, i) => {
+            />
+            {expanded ? (
+              <RailGroup
+                name={g.name}
+                color={color}
+                total={fmt(g.value, money)}
+                showName={false}
+                payments={g.items.slice(0, 12).map((t) => {
                   const a = data.accounts.find((x) => x.id === t.accountId);
-                  return (
-                    <Row
-                      key={t.id}
-                      title={t.payee}
-                      subtitle={`${a?.name ?? ''} · ${prettyDay(t.date)}`}
-                      amount={
-                        <Figure
-                          text={signFmt(t.amount, txCurrency(data, t))}
-                          style={[s.catRowAmt, { color: moneyInk(t.amount, p) }]}
-                        />
-                      }
-                      last={i === Math.min(12, g.items.length) - 1}
-                      onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
-                      accessibilityLabel={`${t.payee}, ${fmt(t.amount, txCurrency(data, t))}`}
-                    />
-                  );
-                })
-              : null}
+                  const own = txCurrency(data, t);
+                  /* Under "All currencies" the bar above is a converted total,
+                     so a row in its own currency would not add up to it. */
+                  const shown = cur
+                    ? signFmt(t.amount, own)
+                    : signFmt(
+                        conv(t.amount, own, data.displayCurrency, data.rates.gbpPerUnit),
+                        data.displayCurrency,
+                      );
+                  return {
+                    id: t.id,
+                    title: t.payee,
+                    sub: `${a?.name ?? ''} · ${prettyDay(t.date)}`,
+                    amount: shown,
+                    ink: moneyInk(t.amount, p),
+                  };
+                })}
+                onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}
+              />
+            ) : null}
           </View>
         );
       })}
@@ -426,11 +435,5 @@ const s = StyleSheet.create({
   dayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 14, marginBottom: 2 },
   dayName: { fontSize: 9.5, fontFamily: font.bold, letterSpacing: 1 },
   dayNet: { fontSize: type.tiny, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
-  catGroup: { borderTopWidth: 1, marginTop: 6, paddingTop: 10 },
-  catHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
-  catSwatch: { width: 9, height: 9, borderRadius: 3 },
-  catName: { flex: 1, minWidth: 0, fontSize: type.small, fontFamily: font.bold },
-  catCount: { fontSize: 9.5, fontFamily: font.regular },
-  catValue: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   catRowAmt: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'], textAlign: 'right' },
 });

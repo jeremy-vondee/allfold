@@ -26,7 +26,8 @@ import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Card, Figure, Row } from '../ui/components';
-import { AreaChart, CompareChart } from '../ui/charts';
+import { AreaChart, CHART_COLORS, CompareChart } from '../ui/charts';
+import { RailGroup, SpendBarRow, type RailPayment } from '../ui/SpendBars';
 import { ListPicker } from '../ui/forms';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -111,26 +112,71 @@ function spendIn(data: Data, range: DateRange, cur: CurrencyCode | null, display
     .sort((a, b) => b.value - a.value);
 }
 
-/** One bucket per calendar month the window touches, clipped to it — so This
-    year is twelve months of this year, not the last twelve months. */
-function monthsOver(data: Data, range: DateRange, cur: CurrencyCode | null, display: CurrencyCode) {
-  const start = parseYmd(range.start);
+/** The window's own series: one bucket per day, week, month or year, chosen by
+    how long the window is.
+
+    The Cashflow chart used calendar months for every window, so `This week`
+    produced a single bucket — and a line needs two, so the chart disappeared on
+    exactly the windows a user reaches for first (on a Monday, "this week" is one
+    day). `All time` produced three hundred, which is a wall of labels rather than
+    a comparison. The unit now follows the span, the span is clamped to the first
+    recorded transaction so "all time" begins where the ledger begins, and a
+    window shorter than two buckets borrows the one before it — the same rule the
+    chart windows already use, where a window opens on the last point before it.
+
+    The unit comes back with the points, because a sentence that says "every
+    month" over a week is wrong. */
+type BucketUnit = 'day' | 'week' | 'month' | 'year';
+
+function flowBuckets(data: Data, range: DateRange, cur: CurrencyCode | null, display: CurrencyCode) {
+  const firstTx = data.transactions.reduce((m, t) => (t.date < m ? t.date : m), range.end);
+  const from = range.start < firstTx ? firstTx : range.start;
+  const start = parseYmd(from);
   const end = parseYmd(range.end);
-  const out: { key: string; income: number; expense: number }[] = [];
-  for (let y = start.getFullYear(), m = start.getMonth(); ; ) {
-    const first = new Date(y, m, 1);
-    if (first > end) break;
-    const last = new Date(y, m + 1, 0);
-    const r = { start: ymd(first < start ? start : first), end: ymd(last > end ? end : last), label: MONTHS[m] };
-    const f = flowIn(data, r, cur, display);
-    out.push({ key: MONTHS[m], income: f.income, expense: f.expense });
-    m += 1;
-    if (m > 11) {
-      m = 0;
-      y += 1;
+  const days = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1);
+  const unit: BucketUnit = days <= 21 ? 'day' : days <= 130 ? 'week' : days <= 1200 ? 'month' : 'year';
+
+  const step = (d: Date, n: number) => {
+    const out = new Date(d);
+    if (unit === 'day') out.setDate(out.getDate() + n);
+    else if (unit === 'week') out.setDate(out.getDate() + 7 * n);
+    else if (unit === 'month') out.setMonth(out.getMonth() + n);
+    else out.setFullYear(out.getFullYear() + n);
+    return out;
+  };
+  const bucketStart = (d: Date) => {
+    const out = new Date(d);
+    if (unit === 'week') out.setDate(out.getDate() - ((out.getDay() + 6) % 7));
+    else if (unit === 'month') out.setDate(1);
+    else if (unit === 'year') {
+      out.setMonth(0);
+      out.setDate(1);
     }
-  }
-  return out;
+    return out;
+  };
+  const labelOf = (d: Date) =>
+    unit === 'year' ? `${d.getFullYear()}` : unit === 'month' ? `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}` : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+
+  // Every bucket the window touches, walked forward from the first one.
+  const starts: Date[] = [];
+  for (let d = bucketStart(start); d <= end; d = step(d, 1)) starts.push(new Date(d));
+  if (starts.length === 0) starts.push(bucketStart(start));
+  /* One bucket cannot be a line, and `This week` is one day on a Monday. The
+     bucket before the window is a real fact and is what the chart already does
+     at every other boundary. */
+  if (starts.length === 1) starts.unshift(step(starts[0], -1));
+
+  const points = starts.map((a, i) => {
+    const b = step(a, 1);
+    b.setDate(b.getDate() - 1);
+    const lo = a < start ? start : a;
+    const hi = b > end ? end : b;
+    const label = labelOf(a);
+    const r = { start: ymd(lo), end: ymd(hi), label };
+    const f = flowIn(data, r, cur, display);
+    return { key: `${label}-${i}`, label, income: f.income, expense: f.expense };
+  });
+  return { points, unit };
 }
 
 /** The same day one year earlier, keeping the month and day. */
@@ -412,130 +458,105 @@ function AssetsPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | nu
 
 /* ---------------- Spending ---------------- */
 
-/* The chosen design is the **timeline**: the window read in the order it
-   happened, one rail row per month (or per week, when the window fits inside a
-   month), each with its total, its share and how many payments made it. The
-   unit follows the window because the question does: a month's pattern is its
-   weeks, three months' pattern is its months. */
+/* The owner's card: *Where it went* as bars. Each row is the category, a bar
+   proportional to the biggest one and the amount, so the page answers "what took
+   the most" at a glance without the eye measuring arcs. Six rows fill the card;
+   the rest is the categories page, which draws every row the same way. */
 
-type SpendBucket = { key: string; lead: string; title: string; count: number; value: number };
-
-function spendBuckets(
-  data: ReturnType<typeof useApp>['data'],
-  range: PeriodRange,
-  cur: CurrencyCode | null,
-  money: CurrencyCode,
-): SpendBucket[] {
-  const curOf = new Map(data.accounts.map((a) => [a.id, a.currency]));
-  const from = parseYmd(range.start).getTime();
-  const days = Math.round((parseYmd(range.end).getTime() - from) / 86_400_000) + 1;
-  const byMonth = days > 31;
-  const buckets = new Map<string, SpendBucket>();
-  for (const tx of data.transactions) {
-    if (tx.amount >= 0) continue;
-    if (tx.date < range.start || tx.date > range.end) continue;
-    const own = curOf.get(tx.accountId);
-    if (!own || (cur && own !== cur)) continue;
-    const d = parseYmd(tx.date);
-    const index = Math.floor((d.getTime() - from) / 86_400_000 / 7);
-    const key = byMonth ? tx.date.slice(0, 7) : `w${index}`;
-    const b = buckets.get(key) ?? {
-      key,
-      lead: byMonth ? MONTHS[d.getMonth()] : `W${index + 1}`,
-      title: byMonth
-        ? `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
-        : `${d.getDate()} ${MONTHS[d.getMonth()]}`,
-      count: 0,
-      value: 0,
-    };
-    if (!byMonth) {
-      const last = new Date(Math.min(parseYmd(range.end).getTime(), from + (index + 1) * 604_800_000 - 86_400_000));
-      const lastYmd = ymd(last);
-      b.title = `${d.getDate()} ${MONTHS[d.getMonth()]} – ${parseYmd(lastYmd).getDate()} ${MONTHS[parseYmd(lastYmd).getMonth()]}`;
-    }
-    b.count += 1;
-    b.value += conv(-tx.amount, own, money, data.rates.gbpPerUnit);
-    buckets.set(key, b);
-  }
-  return [...buckets.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
-}
+const SPEND_ROWS = 6;
+const RAIL_GROUPS = 3;
 
 function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | null }) {
   const { data } = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
   const money = cur ?? data.displayCurrency;
-  const buckets = useMemo(() => spendBuckets(data, range, cur, data.displayCurrency), [data, range, cur]);
-  const total = buckets.reduce((n, b) => n + b.value, 0);
-  const rows = useMemo(() => buckets.slice().sort((a, b) => b.value - a.value), [buckets]);
-  const top = rows[0];
-  const topShare = total > 0 && top ? Math.round((top.value / total) * 100) : 0;
-  const categories = useMemo(() => spendIn(data, range, cur, data.displayCurrency), [data, range, cur]);
+  const rows = useMemo(() => spendIn(data, range, cur, data.displayCurrency), [data, range, cur]);
+  const total = rows.reduce((n, r) => n + r.value, 0);
+  const max = rows[0]?.value ?? 0;
   const listId = `categories|${cur ?? ''}|${range.start}|${range.end}|all`;
-  const shown = rows.slice(0, 3);
-  const unit = buckets[0]?.lead.startsWith('W') ? 'week' : 'month';
+  /* The rail: the biggest few categories, each with the payments that made it,
+     newest first. It answers what the bar cannot — which payments, in what
+     order — and it is the owner's own side design. */
+  const rail = useMemo(() => {
+    const byCat: Record<string, Data['transactions']> = {};
+    for (const t of txInRange(data, range, cur)) {
+      if (t.internal || t.amount >= 0) continue;
+      (byCat[t.cat] ??= []).push(t);
+    }
+    return rows.slice(0, RAIL_GROUPS).map((r, gi) => {
+      const items = (byCat[r.id] ?? []).slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+      const payments: RailPayment[] = items.map((t) => {
+        const a = data.accounts.find((x) => x.id === t.accountId);
+        const own = txCurrency(data, t);
+        const ink = moneyInk(t.amount, p);
+        return {
+          id: t.id,
+          title: t.payee,
+          sub: `${a?.name ?? ''} · ${prettyDay(t.date)}`,
+          amount: cur ? signFmt(t.amount, own) : figure(t.amount, own, 10),
+          ink,
+        };
+      });
+      return { id: r.id, name: r.name, value: r.value, color: CHART_COLORS[gi % CHART_COLORS.length], payments };
+    });
+  }, [data, range, cur, rows, p]);
   return (
     <>
       <Card>
         <CardHead
           title="Where it went"
-          question={unit === 'week' ? 'Which week took the most?' : 'Which month took the most?'}
-          meta={money}
+          question="What took the most?"
+          meta={`${money} · ${fmt(total, money)}`}
         />
-        {total > 0 ? (
-          <Figure text={figure(total, money, HERO_ROOM)} style={[s.spendTotal, { color: p.text }]} />
-        ) : (
+        {rows.length === 0 ? (
           <Text style={[s.empty, { color: p.text2 }]}>Nothing was spent in this window.</Text>
+        ) : (
+          rows.slice(0, SPEND_ROWS).map((r, i) => (
+            <SpendBarRow
+              key={r.id}
+              name={r.name}
+              value={r.value}
+              max={max}
+              color={CHART_COLORS[i % CHART_COLORS.length]}
+              money={money}
+              onPress={() => nav.push({ name: 'insightList', id: listId })}
+              last={i === Math.min(SPEND_ROWS, rows.length) - 1}
+            />
+          ))
         )}
-        {shown.map((b, i) => (
-          <Pressable
-            key={b.key}
-            onPress={() => nav.push({ name: 'insightList', id: listId })}
-            accessibilityRole="button"
-            accessibilityLabel={`${b.title}, ${fmt(b.value, money)}, ${b.count} payments`}
-            style={[s.railRow, i === 0 ? { marginTop: 14 } : { borderTopColor: p.separator, borderTopWidth: 1 }]}
-          >
-            <View style={[s.railLead, { backgroundColor: p.surface3 }]}>
-              <Text style={[s.railLeadText, { color: p.text2 }]}>{b.lead}</Text>
-            </View>
-            <View style={s.railGrow}>
-              <Text style={[s.railTitle, { color: p.text }]} numberOfLines={1}>
-                {b.title}
-              </Text>
-              <Text style={[s.railSub, { color: p.text2 }]} numberOfLines={1}>
-                {`${b.count} ${b.count === 1 ? 'payment' : 'payments'}`}
-              </Text>
-            </View>
-            <View style={s.railAmt}>
-              <Figure text={fmt(b.value, money)} style={[s.amt, { color: p.text }]} />
-              <Text style={[s.railPct, { color: p.text3 }]}>
-                {`${total > 0 ? Math.round((b.value / total) * 100) : 0}%`}
-              </Text>
-            </View>
-            <Chevron />
-          </Pressable>
-        ))}
       </Card>
-      {rows.length > 3 ? (
+      {rail.length > 0 ? (
+        <Card>
+          <CardHead title="The payments" question="Which ones made it?" meta={money} />
+          {rail.map((g) => (
+            <RailGroup
+              key={g.id}
+              name={g.name}
+              color={g.color}
+              total={fmt(g.value, money)}
+              showName={false}
+              payments={g.payments}
+              onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}
+              onPressCategory={() => nav.push({ name: 'insightList', id: listId })}
+            />
+          ))}
+        </Card>
+      ) : null}
+      {rows.length > SPEND_ROWS ? (
         <LinkCard
-          title={`All ${categories.length} categories`}
-          more={`${categories.length - 3} more`}
-          onPress={() => nav.push({ name: 'insightList', id: listId })}
-        />
-      ) : categories.length > 0 ? (
-        <LinkCard
-          title={`All ${categories.length} categories`}
-          more=""
+          title={`All ${rows.length} categories`}
+          more={`${rows.length - SPEND_ROWS} more`}
           onPress={() => nav.push({ name: 'insightList', id: listId })}
         />
       ) : null}
       <Insight>
-        {top ? (
+        {rows[0] ? (
           <>
             <Text style={[s.insightBold, { color: p.text }]}>
-              {`${top.title} alone is ${topShare}%`}
+              {`${rows[0].name} alone is ${total > 0 ? Math.round((rows[0].value / total) * 100) : 0}%`}
             </Text>
-            {` of everything that went out.`}
+            {' of everything that went out.'}
           </>
         ) : (
           'Nothing was spent in this window.'
@@ -563,38 +584,40 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
   const money = cur ?? data.displayCurrency;
   const [measure, setMeasure] = useState<Measure>('Cash flow');
 
-  const now = useMemo(() => monthsOver(data, range, cur, data.displayCurrency), [data, range, cur]);
+  const now = useMemo(() => flowBuckets(data, range, cur, data.displayCurrency), [data, range, cur]);
+  const unit = now.unit;
+  const nowPts = now.points;
   const before = useMemo(() => {
     const prev = range.prev ?? { start: yearBefore(range.start), end: yearBefore(range.end) };
-    return monthsOver(data, prev, cur, data.displayCurrency);
+    return flowBuckets(data, prev, cur, data.displayCurrency).points;
   }, [data, range, cur]);
   const lastYear = useMemo(
     () =>
-      monthsOver(
+      flowBuckets(
         data,
         { start: yearBefore(range.start), end: yearBefore(range.end), label: range.label },
         cur,
         data.displayCurrency,
-      ),
+      ).points,
     [data, range, cur],
   );
   const pick = (m: { income: number; expense: number }[]) =>
     m.map((pt) => (measure === 'Income' ? pt.income : measure === 'Expenses' ? pt.expense : pt.income - pt.expense));
   // The three lines share x positions, so a comparison is read into the current
-  // window's own month count.
+  // window's own bucket count.
   const fit = (vals: number[]) =>
-    vals.length === now.length
+    vals.length === nowPts.length
       ? vals
-      : now.map(
+      : nowPts.map(
           (_, i) =>
             vals[
-              Math.min(vals.length - 1, Math.round((i / Math.max(1, now.length - 1)) * (vals.length - 1)))
+              Math.min(vals.length - 1, Math.round((i / Math.max(1, nowPts.length - 1)) * (vals.length - 1)))
             ] ?? 0,
         );
   const flow = useMemo(() => flowIn(data, range, cur, data.displayCurrency), [data, range, cur]);
   const headline = measure === 'Income' ? flow.income : measure === 'Expenses' ? -flow.expense : flow.net;
   const listId = `transactions|${cur ?? ''}|${range.start}|${range.end}|all`;
-  const worst = now.reduce<{ key: string; v: number } | null>((worstM, pt) => {
+  const worst = nowPts.reduce<{ key: string; v: number } | null>((worstM, pt) => {
     const v = pt.income - pt.expense;
     return v < 0 && (!worstM || v < worstM.v) ? { key: pt.key, v } : worstM;
   }, null);
@@ -630,11 +653,18 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
         </View>
         <View style={s.chart}>
           <CompareChart
-            labels={now.map((pt) => pt.key)}
+            labels={nowPts.map((pt) => pt.label)}
             series={[
-              { label: 'Current period', color: p.accent, values: pick(now) },
-              { label: 'Previous period', color: COMPARE_COLOR, values: fit(pick(before)) },
-              { label: 'Same period last year', color: LAST_YEAR_COLOR, values: fit(pick(lastYear)) },
+              { label: 'Current period', color: p.accent, values: pick(nowPts) },
+              /* A comparison is drawn only when it has a shape of its own: on
+                 `All time` the period before is empty, and a flat line along
+                 the floor reads as a third series that is losing everything. */
+              ...(before.length > 1 && pick(before).some((v) => v !== 0)
+                ? [{ label: 'Previous period', color: COMPARE_COLOR, values: fit(pick(before)) }]
+                : []),
+              ...(lastYear.length > 1 && pick(lastYear).some((v) => v !== 0)
+                ? [{ label: 'Same period last year', color: LAST_YEAR_COLOR, values: fit(pick(lastYear)) }]
+                : []),
             ]}
             height={150}
           />
@@ -646,7 +676,15 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
               ['Previous period', COMPARE_COLOR, false],
               ['Same period last year', LAST_YEAR_COLOR, false],
             ] as const
-          ).map(([label, color, dash]) => (
+          )
+            .filter(([label]) =>
+              label === 'Current period'
+                ? true
+                : label === 'Previous period'
+                  ? before.length > 1 && pick(before).some((v) => v !== 0)
+                  : lastYear.length > 1 && pick(lastYear).some((v) => v !== 0),
+            )
+            .map(([label, color, dash]) => (
             <View key={label} style={s.legend3Item}>
               {dash ? (
                 <View style={s.legend3Dash}>
@@ -671,10 +709,10 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
       <Insight>
         {worst ? (
           <Text style={[s.insightBold, { color: p.text }]}>
-            {`${worst.key} is the one month that went negative — ${fmt(worst.v, money)}.`}
+            {`${worst.key} is the one ${unit} that went negative — ${fmt(worst.v, money)}.`}
           </Text>
         ) : (
-          'Every month in this window kept money.'
+          `Every ${unit} in this window kept money.`
         )}
       </Insight>
     </>
@@ -927,7 +965,12 @@ export function InsightsScreen() {
 
       {/* The design targets one screen per page; a shorter phone still scrolls
           rather than clipping the last card, and the foot stays pinned below. */}
-      <GestureDetector gesture={swipe}>
+      {/* `touchAction` is not decoration: RNGH's web path sets
+          `touch-action: none` on the detector, which stopped the browser
+          scrolling the page at all — measured, the wheel moved 300px and a drag
+          moved 0. Allowing the browser to pan vertically leaves the pan to the
+          horizontal flicks it was added for. */}
+      <GestureDetector gesture={swipe} touchAction="pan-y">
         <ScrollView
           style={s.body}
           contentContainerStyle={s.bodyIn}
@@ -1053,15 +1096,6 @@ const s = StyleSheet.create({
 
   trendTop: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 10 },
   today: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.8, textTransform: 'uppercase' },
-  spendTotal: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.5, marginTop: 8, fontVariant: ['tabular-nums'] },
-  railRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
-  railLead: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  railLeadText: { fontSize: 10, fontFamily: font.bold },
-  railGrow: { flex: 1, minWidth: 0 },
-  railTitle: { fontSize: type.body, fontFamily: font.medium },
-  railSub: { fontSize: type.small, marginTop: 1 },
-  railAmt: { alignItems: 'flex-end' },
-  railPct: { fontSize: type.small, marginTop: 1 },
   todayValue: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.5, marginTop: 2, fontVariant: ['tabular-nums'] },
   vs: { fontSize: type.tiny, fontFamily: font.regular, textAlign: 'right' },
   vsValue: { fontSize: 20, fontFamily: font.bold, textAlign: 'right', marginTop: 2, fontVariant: ['tabular-nums'] },

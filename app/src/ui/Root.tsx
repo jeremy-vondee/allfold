@@ -106,6 +106,7 @@ const LIST_TITLES: Record<string, Key> = {
   transactions: 'title.insightTransactions',
   due: 'title.insightDue',
   currencies: 'title.insightCurrencies',
+  categories: 'title.spendDetail',
 };
 
 /** Titles for the pushed screens, keyed by route name. */

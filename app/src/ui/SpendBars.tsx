@@ -1,0 +1,191 @@
+/* Allfold — a category's share of the spend, as a bar.
+
+   The owner's design: the name, a proportional bar in the category's own colour
+   and the amount, on one line. It reads the ring's job — how much of the total
+   each category is — without asking the eye to compare arc lengths, and it
+   holds twelve rows where a ring holds three.
+
+   Shared by the Spending page (the top few) and the categories list (all of
+   them), so the two cannot become two pictures of the same figures. */
+
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { font, type } from './theme';
+import { useTheme } from './ThemeProvider';
+import { Text } from './Text';
+import { Figure } from './components';
+import { fmt } from '../logic/money';
+import type { CurrencyCode } from '../types';
+
+export function SpendBarRow({
+  name,
+  value,
+  max,
+  color,
+  money,
+  onPress,
+  last,
+}: {
+  name: string;
+  value: number;
+  /** The biggest row's value — every bar is measured against it, so the first
+      row is full width and the rest read as fractions of it. */
+  max: number;
+  color: string;
+  money: CurrencyCode;
+  onPress?: () => void;
+  last?: boolean;
+}) {
+  const { palette: p } = useTheme();
+  const share = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+  const body = (
+    <>
+      <Text style={[s.name, { color: p.text2 }]} numberOfLines={1}>
+        {name}
+      </Text>
+      <View style={[s.track, { backgroundColor: p.surface3 }]}>
+        <View style={[s.fill, { width: `${share * 100}%`, backgroundColor: color }]} />
+      </View>
+      <Figure text={fmt(value, money)} style={[s.amount, { color: p.text }]} />
+    </>
+  );
+  if (!onPress) return <View style={[s.row, last && s.rowLast]}>{body}</View>;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${fmt(value, money)}`}
+      style={({ pressed }) => [s.row, last && s.rowLast, pressed && { opacity: 0.65 }]}
+    >
+      {body}
+    </Pressable>
+  );
+}
+
+/** The rail: a filled square per category, then a dot per payment on the line
+    — the owner's side design. The bar says how much a category took; the rail
+    says which payments made it, in the order they happened. */
+export type RailPayment = {
+  id: string;
+  title: string;
+  sub: string;
+  amount: string;
+  ink: string;
+};
+
+export function RailGroup({
+  name,
+  color,
+  total,
+  payments,
+  showName = true,
+  onPressPayment,
+  onPressCategory,
+}: {
+  name: string;
+  color: string;
+  total: string;
+  payments: RailPayment[];
+  /** Off where a bar above already names the category and its total: the
+      square alone marks where the group starts, and a second line repeating
+      the name read as a duplicated row. */
+  showName?: boolean;
+  onPressPayment?: (id: string) => void;
+  onPressCategory?: () => void;
+}) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={s.group}>
+      <Pressable
+        onPress={onPressCategory}
+        disabled={!onPressCategory}
+        accessibilityRole={onPressCategory ? 'button' : undefined}
+        accessibilityLabel={`${name}, ${total}`}
+        style={({ pressed }) => [s.groupHead, pressed && onPressCategory ? { opacity: 0.65 } : null]}
+      >
+        <View style={s.railCol}>
+          {/* The rail runs out of the square into the first payment's dot, so
+              the group reads as one line rather than a marker floating above
+              a separate list. */}
+          {payments.length > 0 ? (
+            <View
+              style={[
+                s.railLine,
+                { top: '50%', bottom: 0, backgroundColor: p.text3, opacity: 0.45 },
+              ]}
+            />
+          ) : null}
+          <View style={[s.railSquare, { backgroundColor: color }]} />
+        </View>
+        {showName ? (
+          <>
+            <Text style={[s.groupName, { color: p.text }]} numberOfLines={1}>
+              {name}
+            </Text>
+            <Text style={[s.groupTotal, { color: p.text }]}>{total}</Text>
+          </>
+        ) : null}
+      </Pressable>
+      {payments.map((pay, i) => (
+        <Pressable
+          key={pay.id}
+          onPress={() => onPressPayment?.(pay.id)}
+          disabled={!onPressPayment}
+          accessibilityRole={onPressPayment ? 'button' : undefined}
+          accessibilityLabel={`${pay.title}, ${pay.amount}`}
+          style={({ pressed }) => [s.payRow, pressed && onPressPayment ? { opacity: 0.65 } : null]}
+        >
+          <View style={s.railCol}>
+            {/* `text3` at 45%, not `separator` or `border`: both of those are
+                hairline tones sized for a row edge, and in the dark theme they
+                sink into the surface — the dots floated with no rail between
+                them. A mid grey at less than half strength reads as a line in
+                both themes without becoming a second border. */}
+            <View
+              style={[
+                s.railLine,
+                { backgroundColor: p.text3, opacity: 0.45 },
+                i === payments.length - 1 && s.railLineLast,
+              ]}
+            />
+            <View style={[s.railDot, { borderColor: pay.ink, backgroundColor: p.surface }]} />
+          </View>
+          <View style={s.payMeta}>
+            <Text style={[s.payTitle, { color: p.text }]} numberOfLines={1}>
+              {pay.title}
+            </Text>
+            <Text style={[s.paySub, { color: p.text2 }]} numberOfLines={1}>
+              {pay.sub}
+            </Text>
+          </View>
+          <Text style={[s.payAmt, { color: pay.ink }]} numberOfLines={1}>
+            {pay.amount}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 },
+  rowLast: {},
+  name: { width: 96, fontSize: type.body, fontFamily: font.regular },
+  track: { flex: 1, height: 9, borderRadius: 5, overflow: 'hidden' },
+  fill: { height: 9, borderRadius: 5 },
+  amount: { fontSize: type.body, fontFamily: font.medium, fontVariant: ['tabular-nums'], minWidth: 74, textAlign: 'right' },
+  group: { paddingTop: 6 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  groupName: { flex: 1, minWidth: 0, fontSize: type.body, fontFamily: font.medium },
+  groupTotal: { fontSize: type.body, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
+  payRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  railCol: { width: 12, alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },
+  railSquare: { width: 12, height: 12, borderRadius: 4 },
+  railLine: { position: 'absolute', top: 0, bottom: 0, width: 2, borderRadius: 1 },
+  railLineLast: { bottom: '50%' },
+  railDot: { width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
+  payMeta: { flex: 1, minWidth: 0 },
+  payTitle: { fontSize: type.small, fontFamily: font.medium },
+  paySub: { fontSize: 10.5, fontFamily: font.regular, marginTop: 1 },
+  payAmt: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+});

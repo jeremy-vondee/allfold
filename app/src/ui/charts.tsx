@@ -869,13 +869,28 @@ export function CompareChart({
           </Svg>
           <View style={axisStyles.xRow}>
             {labels.map((l, i) => (
-              <AxisLabel key={`${l}-${i}`} text={l} style={{ color: p.text3 }} />
+              <AxisLabel
+                key={`${l}-${i}`}
+                /* A 32-bucket window (all time) printed 32 labels across one
+                   phone width, which is a wall rather than an axis. Every
+                   seventh label, and always the last one, so the window's own
+                   end is still named. */
+                text={thinLabel(labels, i)}
+                style={{ color: p.text3 }}
+              />
             ))}
           </View>
         </View>
       </View>
     </MaybeHidden>
   );
+}
+
+/** The label to draw at `i`, or a blank when it is too crowded to read. Keeps
+    the last one, so the axis always ends on the window's own day. */
+function thinLabel(labels: string[], i: number) {
+  const every = Math.ceil(labels.length / 7);
+  return every <= 1 || i === labels.length - 1 || i % every === 0 ? labels[i] : '';
 }
 
 const axisStyles = StyleSheet.create({
