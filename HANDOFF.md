@@ -6,16 +6,46 @@ and what to do next**. Read this first, then `AGENTS.md`.
 
 ---
 
+## Insight — the mockup is the spec (6 Dec, later)
+
+`app/mockups/insight-v2.html` is the design of record for the Insight tab. What
+matches it now:
+
+| Element | State |
+|---|---|
+| Frame: page name, `N / 6`, the question, six pips | built (`phead` / `pips`); a pip is tappable; the swipe pager stays |
+| Summary: hero, in/out, split bar, By currency rows, All-N link, note | built |
+| Assets: "Net worth trend", range meta, TODAY, vs past period, the line | built (`netWorthSeries`) |
+| Spending: donut, three legend rows, "What took the most this month?", notes | built |
+| Cashflow: TODAY figure, chart, comparison picker, capped list | built |
+| Outlook: Out/In/Net + projected (the owner's own ask), initials glyphs, 7-day and after-date lines | built |
+| Balance: count, question, one row per currency with its account count | built |
+
+Still short of the mockup, in priority order:
+
+1. **Cashflow's third line** — the mockup draws the current period, the previous
+   one *and* the same months last year, with a named key and a labelled axis.
+   `TrendChart` takes one comparison series; a third is a `charts.tsx` change.
+2. **Axis labels on both charts.** The mockup labels three gridlines and the
+   months; `Sparkline`/`TrendChart` draw no labels.
+3. **The mockup's detail pages** — `#wallets`, `#transactions`, `#due`,
+   `#currencies`. Only `#categories` (SpendDetail) exists; the rest are reachable
+   as rows on the pages but have no page of their own.
+4. **Spending's legend shows amounts, the mockup shows percentages.**
+
+The strip is gone: `PageStrip`, its chip arithmetic and `stripBand`'s ring
+helpers were deleted with it (`builtSlots` stays for the pager's mount window).
+
 ## 1. Where things stand
 
 | | |
 |---|---|
 | Repo | `jeremy-vondee/allfold`, branch `main` |
 | This stretch | branch `feat/intraday-fx` — deployed both workers, wired FX, wording pass |
-| Tests | **1521 pass, 0 fail** (`cd app && npm test`); worker suite **21 pass** (`cd worker && node --test test/*.test.mjs`) |
+| Tests | **1679 pass, 0 fail** (`cd app && npm test`); worker suite **21 pass** (`cd worker && node --test test/*.test.mjs`) |
 | Types | clean, including `--noUnusedLocals --noUnusedParameters` |
 | Workers | `allfold-yahoo-quotes` and `allfold-fx-proxy`, both **deployed** |
-| Phone | OTA update group `eef6c2ca-a75e-44a1-9599-9f3fc6fec995`, channel `preview`, runtime `0.2.2`, commit `f0a5ec4` — Settings order + Theme/Shorten accordions; Google renewal through the worker |
+| Phone | OTA update group `805c58cb-a6f9-4bd0-b799-542b5dfcad48`, channel `preview`, runtime `0.2.2`, commit `4671c96` — the Insight pages take the mockup's shape |
 | Preview | app on **12000** |
 
 Both Cloudflare Workers are live, so two long-standing blockers are gone:
