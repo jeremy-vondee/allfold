@@ -23,7 +23,8 @@ import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { useReducedMotion } from '../ui/a11y';
-import { Card, CappedList, Divider, Empty, Figure, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, CappedList, Divider, Empty, Figure, Row, SectionHead } from '../ui/components';
+import { Sparkline } from '../ui/charts';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Field, ListPicker, TextField, DateField } from '../ui/forms';
 import { currencyInfo } from '../data/currencies';
@@ -32,8 +33,8 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import {
   type Scope,
-  balanceOf, categoryById, categoryName, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, monthlyTrend, netWorth, parseYmd, pctChange,
-  periodRange, previousSpan, plannedAmount, plannedCurrencies, plannedFor, plannedLater, plannedTotal, txInRange, totalsByCurrency,
+  balanceOf, categoryById, categoryName, compareRange, currenciesPresent, currencyTotals, customRange, daysUntil, monthlyTrend, netWorth, parseYmd,
+  periodRange, previousSpan, plannedAmount, plannedCurrencies, plannedFor, plannedLater, plannedTotal, netWorthSeries, txInRange, totalsByCurrency,
   txCurrency, walletValue, ymd, COMPARE_MODES, CUSTOM_UNITS, CUSTOM_MAX, PERIODS, FORECAST_DAYS,
   type CompareMode, type CustomUnit, type PeriodName,
 } from '../logic/finance';
@@ -80,8 +81,8 @@ const PAGE_NOTES: Record<PageName, string> = {
   Assets: 'What have I got, and what is it made of?',
   Spending: 'Where did the money go?',
   Cashflow: 'What came in, what went out, and how it compares.',
-  Outlook: 'What is coming up, and when?',
-  Balance: 'How much is there, and where?',
+  Outlook: 'What is coming, and what will I have?',
+  Balance: 'What have I got, and where?',
 };
 
 const PAGE_KEYS = {
@@ -177,15 +178,6 @@ export function InsightsScreen() {
     [data, range, scope, cur],
   );
 
-  const scopeName = useMemo(
-    () =>
-      scope === 'all'
-        ? t('in.allWallets')
-        : scope.startsWith('w:')
-          ? data.wallets.find((w) => w.id === scope.slice(2))?.name ?? t('title.wallet')
-          : data.accounts.find((a) => a.id === scope.slice(2))?.name ?? t('title.account'),
-    [scope, data, t],
-  );
 
   const monthCount = { 'Last 3 months': 3, 'Last 6 months': 6, 'Last 12 months': 12 }[period as string] ?? 6;
   // The trend needs a currency to draw. Prefer the user's own: the insight
@@ -416,19 +408,12 @@ export function InsightsScreen() {
       {name === 'Summary' ? (
         <SummaryPage
           perCurrency={perCurrency}
-          baseline={baseline}
-          scope={scope}
-          scopeName={scopeName}
-          compare={compare}
-          setCompare={setCompare}
-          pastDate={pastDate}
-          setPastDate={setPastDate}
-          pastDateValid={pastDateValid}
-          today={ymd(data.today)}
           rangeLabel={range.label}
+          displayCurrency={app.displayCurrency}
+          onAllCurrencies={() => goTo(PAGES.indexOf('Balance'))}
         />
       ) : null}
-      {name === 'Assets' ? <AssetsPage displayCurrency={app.displayCurrency} /> : null}
+      {name === 'Assets' ? <AssetsPage displayCurrency={app.displayCurrency} rangeLabel={range.label} range={range} /> : null}
       {name === 'Spending' ? <SpendingPage perCurrency={perCurrency} scope={scope} range={range} /> : null}
       {name === 'Cashflow' ? (
         <CashflowPage
@@ -438,6 +423,13 @@ export function InsightsScreen() {
           setTrendStyle={setTrendStyle}
           trendCompare={trendCompare}
           txList={txList}
+          compare={compare}
+          setCompare={setCompare}
+          pastDate={pastDate}
+          setPastDate={setPastDate}
+          pastDateValid={pastDateValid}
+          today={ymd(data.today)}
+          baseline={baseline}
         />
       ) : null}
       {name === 'Outlook' ? (
@@ -712,92 +704,98 @@ function PageShell({ prev, next, onPrev, onNext, children }: {
 /** Summary — income, expense and net for the window, per currency, each against
     the chosen baseline. The compare control lives here because this is the one
     page that compares. */
+/** Summary — what the period left, as one figure and one bar, then the
+    currencies that moved. The bar is the split the figure hides: money in on the
+    left, money out on the right. */
 const SummaryPage = React.memo(function SummaryPage({
   perCurrency,
-  baseline,
-  scope,
-  scopeName,
-  compare,
-  setCompare,
-  pastDate,
-  setPastDate,
-  pastDateValid,
-  today,
   rangeLabel,
+  displayCurrency,
+  onAllCurrencies,
 }: {
   perCurrency: ReturnType<typeof totalsByCurrency>;
-  baseline: ReturnType<typeof compareRange>;
-  scope: Scope;
-  scopeName: string;
-  compare: CompareMode;
-  setCompare: (c: CompareMode) => void;
-  pastDate: string;
-  setPastDate: (v: string) => void;
-  pastDateValid: boolean;
-  today: string;
   rangeLabel: string;
+  displayCurrency: CurrencyCode;
+  onAllCurrencies: () => void;
 }) {
   const t = useT();
   const { palette: p } = useTheme();
-  const { data } = useApp();
+  const nav = useNav();
+  if (perCurrency.length === 0) {
+    return (
+      <Card>
+        <Text style={[s.note, { color: p.text2 }]}>{t('in.noTx', { scope: '' })}</Text>
+      </Card>
+    );
+  }
+  // One figure cannot be a sum of currencies, so the hero is the display
+  // currency's month. The rows beneath carry the rest, each in its own.
+  const hero = perCurrency.find((c) => c.currency === displayCurrency) ?? perCurrency[0];
+  const flow = hero.income + hero.expense;
+  const inPct = flow > 0 ? (hero.income / flow) * 100 : 0;
+  const shown = perCurrency.slice(0, 3);
   return (
     <>
-      {perCurrency.length === 0 ? (
-        <Card>
-          <Text style={[s.note, { color: p.text2 }]}>{t('in.noTx', { scope: scopeName })}</Text>
-        </Card>
-      ) : (
-        perCurrency.slice(0, 3).map((c) => {
-          const previous = totalsByCurrency(data, baseline, scope).find((x) => x.currency === c.currency);
-          const before = previous ?? { income: 0, expense: 0, net: 0, currency: c.currency, count: 0 };
-          return (
-            <Card key={c.currency}>
-              <View style={s.cardHead}>
-                <Text style={[s.cardTitle, { color: p.text }]}>{c.currency}</Text>
-                <Text style={[s.cardMeta, { color: p.text3 }]}>{rangeLabel}</Text>
-              </View>
-              <Compare label={`vs ${baseline.label}`} currency={c.currency} income={c.income} expense={c.expense} before={before} />
-            </Card>
-          );
-        })
-      )}
+      <Card>
+        <Text style={[s.heroLabel, { color: p.text3 }]}>{`Net ${rangeLabel.toLowerCase()}`}</Text>
+        <Figure text={figure(hero.net, hero.currency, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
+        <Text style={[s.heroSub, { color: p.text2 }]}>
+          {`In ${figure(hero.income, hero.currency, ROW_ROOM)} · out ${figure(hero.expense, hero.currency, ROW_ROOM)}`}
+        </Text>
+        <View style={s.splitBar}>
+          <View style={[s.splitSeg, { width: `${inPct}%`, backgroundColor: p.pos }]} />
+          <View style={[s.splitSeg, { width: `${100 - inPct}%`, backgroundColor: p.neg }]} />
+        </View>
+        <View style={s.splitLabels}>
+          <View style={s.splitKey}>
+            <View style={[s.splitSwatch, { backgroundColor: p.pos }]} />
+            <Text style={[s.splitText, { color: p.text2 }]}>{`in ${figure(hero.income, hero.currency, ROW_ROOM)}`}</Text>
+          </View>
+          <View style={s.splitKey}>
+            <View style={[s.splitSwatch, { backgroundColor: p.neg }]} />
+            <Text style={[s.splitText, { color: p.text2 }]}>{`out ${figure(hero.expense, hero.currency, ROW_ROOM)}`}</Text>
+          </View>
+        </View>
+      </Card>
 
-      {perCurrency.length > 0 ? (
-        <InsightNote>
-          {perCurrency[0].income > 0
-            ? `You kept ${Math.round((perCurrency[0].net / perCurrency[0].income) * 100)}% of what came in, in ${perCurrency[0].currency}.`
-            : `Nothing came in to ${perCurrency[0].currency} this period.`}
-        </InsightNote>
-      ) : null}
+      <Card>
+        <View style={s.cardHead}>
+          <Text style={[s.cardTitle, { color: p.text }]}>By currency</Text>
+          <Text style={[s.cardMeta, { color: p.text3 }]}>{rangeLabel}</Text>
+        </View>
+        <Text style={[s.cardQ, { color: p.text2 }]}>Which currency moved, and by how much?</Text>
+        {shown.map((c, i) => (
+          <Row
+            key={c.currency}
+            last={i === shown.length - 1}
+            onPress={() => nav.push({ name: 'currency', id: c.currency })}
+            avatar={<Avatar label={currencyInfo(c.currency)?.flag ?? c.currency.slice(0, 2)} />}
+            title={c.currency}
+            subtitle={`in ${figure(c.income, c.currency, 7)} · out ${figure(c.expense, c.currency, 7)}`}
+            amount={
+              <Figure
+                text={signFmt(c.net, c.currency)}
+                style={{ fontFamily: font.bold, fontSize: type.body, color: c.net < 0 ? p.neg : p.pos, fontVariant: ['tabular-nums'] }}
+              />
+            }
+            right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+          />
+        ))}
+      </Card>
 
-      <SectionHead title={t('in.compareWith')} />
-      <View style={s.fieldGap}>
-        <ListPicker
-          options={COMPARE_MODES.map((cm) => ({ value: cm, label: t(COMPARE_KEYS[cm]) }))}
-          value={compare}
-          onChange={(v) => setCompare(v as CompareMode)}
-          placeholder={t('in.previousPeriod')}
-          accessibilityLabel={t('a.compareWith')}
+      {perCurrency.length > shown.length ? (
+        <LinkCard
+          title={`All ${perCurrency.length} currencies`}
+          more={perCurrency.length - shown.length}
+          onPress={onAllCurrencies}
         />
-      </View>
-      {compare === 'Past date' ? (
-        <Card>
-          <Field label={t('in.compareEnding')}>
-            <DateField
-              value={pastDate}
-              onChange={setPastDate}
-              placeholder={t('in.pastDate')}
-              accessibilityLabel={t('c.pastDate')}
-              maxDate={today}
-            />
-          </Field>
-          <Text style={[s.note, { color: p.text2, marginTop: 8 }]}>
-            {pastDateValid
-              ? `The same length of window, ending ${pastDate} — ${baseline.start} to ${baseline.end}.`
-              : 'Enter a past date to compare against. Until then, the previous period is shown.'}
-          </Text>
-        </Card>
       ) : null}
+
+      <InsightNote>
+        {hero.income > 0
+          ? `You kept ${Math.round((hero.net / hero.income) * 100)}% of what came in.`
+          : `Nothing came in to ${hero.currency} this period.`}
+      </InsightNote>
     </>
   );
 });
@@ -805,7 +803,15 @@ const SummaryPage = React.memo(function SummaryPage({
 /** Assets — what the money is worth: the combined figure, then each wallet in
     its own currency. The combined total is the display currency's converted
     estimate; the wallet rows are exact. */
-const AssetsPage = React.memo(function AssetsPage({ displayCurrency }: { displayCurrency: CurrencyCode }) {
+const AssetsPage = React.memo(function AssetsPage({
+  displayCurrency,
+  rangeLabel,
+  range,
+}: {
+  displayCurrency: CurrencyCode;
+  rangeLabel: string;
+  range: PeriodRange;
+}) {
   const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
@@ -818,20 +824,51 @@ const AssetsPage = React.memo(function AssetsPage({ displayCurrency }: { display
   // difference between what the accounts hold and what they are worth is the
   // portfolio.
   const cash = data.accounts.reduce((n, a) => n + conv(a.balance, a.currency, displayCurrency, data.rates.gbpPerUnit), 0);
+  // The line the figure came along: cash rebuilt from the ledger, the portfolio
+  // marked at its trades. Two points is the least a chart can draw.
+  const series = netWorthSeries(data, range.start, range.end);
+  const first = series[0]?.value ?? 0;
+  const last = series[series.length - 1]?.value ?? 0;
+  const changePct = first > 0 ? ((last - first) / first) * 100 : 0;
   const investedShare = total > 0 ? Math.round((Math.max(0, total - cash) / total) * 100) : 0;
   return (
     <>
       <Card>
-        <Text style={[s.cardTitle, { color: p.text }]}>{t('in.netWorth')}</Text>
+        <View style={s.cardHead}>
+          <Text style={[s.cardTitle, { color: p.text }]}>{t('in.netWorth')}</Text>
+          <Text style={[s.cardMeta, { color: p.text3 }]}>{rangeLabel}</Text>
+        </View>
         <Text style={[s.cardQ, { color: p.text2 }]}>Am I worth more than before?</Text>
-        <Figure text={figure(total, displayCurrency, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
-        <Text style={[s.note, { color: p.text3, marginTop: 4 }]}>
-          Every account, converted into {displayCurrency} — an estimate, not a balance.
+        <Text style={[s.note, { color: p.text3 }]}>
+          Every account, converted into {displayCurrency} — an estimate.
         </Text>
+        <View style={s.trendHead}>
+          <View>
+            <Text style={[s.heroLabel, { color: p.text3 }]}>Today</Text>
+            <Figure text={figure(total, displayCurrency, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
+          </View>
+          {series.length > 1 ? (
+            <View style={s.trendVs}>
+              <Text style={[s.trendVsLabel, { color: p.text2 }]}>vs past period</Text>
+              <Text style={[s.trendVsValue, { color: changePct < 0 ? p.neg : p.pos }]}>
+                {`${changePct < 0 ? '−' : '+'}${Math.abs(Math.round(changePct))}%`}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {series.length > 1 ? (
+          <View style={s.trendChart}>
+            <Sparkline points={series.map((pt) => pt.value)} height={150} color={p.accent} />
+          </View>
+        ) : null}
       </Card>
 
-      <SectionHead title={t('in.byWallet')} />
       <Card>
+        <View style={s.cardHead}>
+          <Text style={[s.cardTitle, { color: p.text }]}>{t('in.byWallet')}</Text>
+          <Text style={[s.cardMeta, { color: p.text3 }]}>{`${wallets.length} ${wallets.length === 1 ? 'wallet' : 'wallets'}`}</Text>
+        </View>
+        <Text style={[s.cardQ, { color: p.text2 }]}>Where is the money held?</Text>
         {wallets.length === 0 ? (
           <Text style={[s.note, { color: p.text2 }]}>{t('in.noWallets')}</Text>
         ) : (
@@ -951,7 +988,7 @@ const SpendingPage = React.memo(function SpendingPage({
                 <Text style={[s.cardTitle, { color: p.text }]}>{t('in.byCategory')}</Text>
                 <Text style={[s.cardMeta, { color: p.text3 }]}>{c.currency}</Text>
               </View>
-              <Text style={[s.cardQ, { color: p.text2 }]}>What took the most?</Text>
+              <Text style={[s.cardQ, { color: p.text2 }]}>What took the most this month?</Text>
               <View style={s.donutWrap}>
                 <Donut parts={parts} centerValue={figure(totalSpend, c.currency, HERO_ROOM)} centerLabel="spent" />
               </View>
@@ -998,6 +1035,9 @@ const SpendingPage = React.memo(function SpendingPage({
 
 /** Cashflow — money in and out over time, then the transactions behind it. The
     chart answers "what is the shape", the list answers "what made it". */
+/** Cashflow — what came in, what went out, and how the period compares. The
+    comparison mode lives here because this is the page it changes: Summary states
+    the month, Cashflow measures it against another. */
 const CashflowPage = React.memo(function CashflowPage({
   trend,
   trendCompare,
@@ -1005,6 +1045,13 @@ const CashflowPage = React.memo(function CashflowPage({
   trendStyle,
   setTrendStyle,
   txList,
+  compare,
+  setCompare,
+  pastDate,
+  setPastDate,
+  pastDateValid,
+  today,
+  baseline,
 }: {
   trend: ReturnType<typeof monthlyTrend>;
   trendCompare: ReturnType<typeof monthlyTrend>;
@@ -1012,11 +1059,19 @@ const CashflowPage = React.memo(function CashflowPage({
   trendStyle: TrendStyle;
   setTrendStyle: (v: TrendStyle) => void;
   txList: ReturnType<typeof txInRange>;
+  compare: CompareMode;
+  setCompare: (c: CompareMode) => void;
+  pastDate: string;
+  setPastDate: (v: string) => void;
+  pastDateValid: boolean;
+  today: string;
+  baseline: ReturnType<typeof compareRange>;
 }) {
   const t = useT();
   const { palette: p } = useTheme();
   const nav = useNav();
   const { data } = useApp();
+  const net = trend.reduce((n, m) => n + m.income - m.expense, 0);
   return (
     <>
       <Card>
@@ -1024,7 +1079,14 @@ const CashflowPage = React.memo(function CashflowPage({
           <Text style={[s.cardTitle, { color: p.text }]}>Period to period comparison</Text>
           <Text style={[s.cardMeta, { color: p.text3 }]}>{trendCur}</Text>
         </View>
-        <Text style={[s.cardQ, { color: p.text2 }]}>How am I doing against the period before?</Text>
+        <Text style={[s.cardQ, { color: p.text2 }]}>
+          How am I doing against the period before?
+        </Text>
+        <Text style={[s.heroLabel, { color: p.text3, marginTop: 8 }]}>Today</Text>
+        <Figure
+          text={signFmt(net, trendCur)}
+          style={[s.todayValue, { color: net < 0 ? p.neg : p.pos }]}
+        />
         <View style={s.fieldGap}>
           <ListPicker
             options={TREND_STYLES.map((ts) => ({ value: ts, label: ts }))}
@@ -1042,32 +1104,65 @@ const CashflowPage = React.memo(function CashflowPage({
         </Text>
       </Card>
 
+      <Card>
+        <Text style={[s.cardTitle, { color: p.text }]}>{t('in.compareWith')}</Text>
+        <View style={s.fieldGap}>
+          <ListPicker
+            options={COMPARE_MODES.map((cm) => ({ value: cm, label: t(COMPARE_KEYS[cm]) }))}
+            value={compare}
+            onChange={(v) => setCompare(v as CompareMode)}
+            placeholder={t('in.previousPeriod')}
+            accessibilityLabel={t('a.compareWith')}
+          />
+        </View>
+        {compare === 'Past date' ? (
+          <Field label={t('in.compareEnding')}>
+            <DateField
+              value={pastDate}
+              onChange={setPastDate}
+              placeholder={t('in.pastDate')}
+              accessibilityLabel={t('c.pastDate')}
+              maxDate={today}
+            />
+            <Text style={[s.note, { color: p.text2, marginTop: 8 }]}>
+              {pastDateValid
+                ? `The same length of window, ending ${pastDate} — ${baseline.start} to ${baseline.end}.`
+                : 'Enter a past date to compare against. Until then, the previous period is shown.'}
+            </Text>
+          </Field>
+        ) : null}
+      </Card>
+
       <SectionHead title={t('in.transactions')} />
       <Card>
         {txList.length === 0 ? (
           <Text style={[s.note, { color: p.text2 }]}>{t('in.nothingPeriod')}</Text>
         ) : (
-          txList.map((t, i) => {
-            const a = data.accounts.find((x) => x.id === t.accountId);
-            const c = categoryById(data, t.cat);
-            return (
-              <Row
-                key={t.id}
-                last={i === txList.length - 1}
-                onPress={() => nav.push({ name: 'editTransaction', id: t.id })}
-                avatar={<Text style={s.rowGlyph}>{c.emoji}</Text>}
-                title={t.payee}
-                subtitle={`${categoryName(data, t.cat)} · ${a?.name ?? ''} · ${t.date}`}
-                amount={
-                  <Figure
-                    text={figure(t.amount, txCurrency(data, t), ROW_ROOM)}
-                    style={{ fontFamily: font.bold, fontSize: type.body, color: moneyInk(t.amount, p), fontVariant: ['tabular-nums'] }}
-                  />
-                }
-                amountSub={<Text style={{ fontSize: type.tiny, color: p.text2 }}>{a?.currency}</Text>}
-              />
-            );
-          })
+          <CappedList
+            items={txList}
+            moreLabel="transaction"
+            render={(tx, i) => {
+              const a = data.accounts.find((x) => x.id === tx.accountId);
+              const c = categoryById(data, tx.cat);
+              return (
+                <Row
+                  key={tx.id}
+                  last={i === txList.length - 1}
+                  onPress={() => nav.push({ name: 'editTransaction', id: tx.id })}
+                  avatar={<Avatar label={c.emoji} />}
+                  title={tx.payee}
+                  subtitle={`${categoryName(data, tx.cat)} · ${a?.name ?? ''} · ${prettyDay(tx.date)}`}
+                  amount={
+                    <Figure
+                      text={figure(tx.amount, txCurrency(data, tx), ROW_ROOM)}
+                      style={{ fontFamily: font.bold, fontSize: type.body, color: moneyInk(tx.amount, p), fontVariant: ['tabular-nums'] }}
+                    />
+                  }
+                  amountSub={<Text style={{ fontSize: type.tiny, color: p.text2 }}>{a?.currency}</Text>}
+                />
+              );
+            }}
+          />
         )}
       </Card>
     </>
@@ -1164,7 +1259,6 @@ const OutlookPage = React.memo(function OutlookPage({
                 initial={3}
                 moreLabel="payment"
                 render={(pl, i) => {
-                  const c = categoryById(data, pl.cat);
                   // The plan's stored `next` is the oldest occurrence still owed,
                   // which can be months back; the row is about the occurrence this
                   // window is for. Printing the stored date read "104 days ago"
@@ -1180,7 +1274,7 @@ const OutlookPage = React.memo(function OutlookPage({
                     <Row
                       key={pl.id}
                       last={i === rows.length - 1}
-                      avatar={<Text style={s.rowGlyph}>{c.emoji}</Text>}
+                      avatar={<Avatar label={pl.payee.slice(0, 2)} />}
                       title={pl.payee}
                       subtitle={
                         late > 0
@@ -1208,12 +1302,25 @@ const OutlookPage = React.memo(function OutlookPage({
                 }}
               />
             </Card>
+            {(() => {
+              const soon = rows.filter((pl) => {
+                const d = daysUntil(plannedNextDue(pl, ymd(data.today)), data.today);
+                return d >= 0 && d <= 7 && pl.amount < 0;
+              });
+              if (soon.length === 0) return null;
+              const soonOut = plannedTotal(data, soon, true);
+              return (
+                <Text style={[s.note, { color: p.text2 }]}>
+                  {`Next 7 days: ${signFmt(soonOut, fc)} out.`}
+                </Text>
+              );
+            })()}
           </React.Fragment>
         );
       })}
       {later.length > 0 ? (
         <Text style={[s.note, { color: p.text2 }]}>
-          {later.length} more planned {later.length === 1 ? 'payment' : 'payments'} after that ({later[0].next} onwards), not counted here.
+          {`${later.length} more planned ${later.length === 1 ? 'payment' : 'payments'} after ${prettyDay(later[0].next)}, not counted here.`}
         </Text>
       ) : null}
     </>
@@ -1243,35 +1350,38 @@ const BalancePage = React.memo(function BalancePage({ currencies }: { currencies
   const biggestShare = total > 0 && biggest ? Math.round((biggest.v / total) * 100) : 0;
   return (
     <>
-      <SectionHead title="Currencies" />
+      <View style={s.countHead}>
+        <Text style={[s.cardTitle, { color: p.text }]}>Currencies</Text>
+        <Text style={[s.countValue, { color: p.text3 }]}>{currencies.length}</Text>
+      </View>
       <Text style={[s.cardQ, { color: p.text2 }]}>What have I got, in each currency?</Text>
-      {currencies.map((c) => {
-        const tot = currencyTotals(data, c, data.today);
-        return (
-          <Card key={c} onPress={() => nav.push({ name: 'currency', id: c })}>
-            <View style={s.cardHead}>
-              <Text style={[s.cardTitle, { color: p.text }]}>{c}</Text>
-              <Text style={[s.cardMeta, { color: p.text3 }]}>{tot.accounts} {tot.accounts === 1 ? 'account' : 'accounts'}</Text>
-            </View>
-            <Row
-              title={t('in.balance')}
-              subtitle={t('in.cashSub')}
-              amount={<Figure text={figure(tot.balance, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
-            />
-            <Row
-              title={t('in.investments')}
-              subtitle={t('in.holdingsSub')}
-              amount={<Figure text={figure(tot.invested, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
-            />
-            <Row
-              last
-              title={t('in.total')}
-              subtitle={t('in.totalSub')}
-              amount={<Figure text={figure(tot.value, c, ROW_ROOM)} style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }} />}
-            />
-          </Card>
-        );
-      })}
+      <Card>
+        <CappedList
+          items={currencies}
+          initial={3}
+          moreLabel="currency"
+          render={(c, i) => {
+            const tot = currencyTotals(data, c, data.today);
+            return (
+              <Row
+                key={c}
+                last={i === currencies.length - 1}
+                onPress={() => nav.push({ name: 'currency', id: c })}
+                avatar={<Avatar label={currencyInfo(c)?.flag ?? c.slice(0, 2)} />}
+                title={c}
+                subtitle={`${tot.accounts} ${tot.accounts === 1 ? 'account' : 'accounts'}`}
+                amount={
+                  <Figure
+                    text={figure(tot.value, c, ROW_ROOM)}
+                    style={{ fontFamily: font.bold, fontSize: type.body, color: p.text, fontVariant: ['tabular-nums'] }}
+                  />
+                }
+                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+              />
+            );
+          }}
+        />
+      </Card>
       {total > 0 && biggest && currencies.length > 1 ? (
         <InsightNote>
           {`${biggest.c} is ${biggestShare}% of the total, converted.`}
@@ -1283,53 +1393,6 @@ const BalancePage = React.memo(function BalancePage({ currencies }: { currencies
 
 /** Income, expense and net, each with the change against the previous period.
     A percentage against a zero baseline is meaningless, so it is not shown. */
-function Compare({
-  label,
-  currency,
-  income,
-  expense,
-  before,
-}: {
-  label: string;
-  currency: CurrencyCode;
-  income: number;
-  expense: number;
-  before: { income: number; expense: number };
-}) {
-  const { palette: p } = useTheme();
-  const cell = (title: string, now: number, was: number, goodUp: boolean) => {
-    const change = pctChange(now, was);
-    // A percentage against a zero baseline is meaningless — "infinitely more
-    // than nothing" — so nothing is shown rather than a made-up figure. An
-    // absent line reads as "no comparison", which is the truth; a repeated
-    // "no baseline" under all three cells was just noise.
-    const known = was !== 0;
-    const good = goodUp ? change >= 0 : change <= 0;
-    return (
-      <View style={s.compareCell}>
-        <Text style={[s.compareLabel, { color: p.text2 }]}>{title}</Text>
-        <Figure text={figure(now, currency, ROW_ROOM)} style={[s.compareValue, { color: p.text }]} numberOfLines={1} />
-        {known ? (
-          <Figure
-            text={`${change >= 0 ? '+' : ''}${change.toFixed(0)}%`}
-            style={[s.compareChange, { color: good ? p.pos : p.neg }]}
-          />
-        ) : null}
-      </View>
-    );
-  };
-
-  return (
-    <View style={s.compareWrap}>
-      <Text style={[s.compareHead, { color: p.text3 }]}>{label}</Text>
-      <View style={s.compareRow}>
-        {cell('In', income, before.income, true)}
-        {cell('Out', expense, before.expense, false)}
-        {cell('Net', income - expense, before.income - before.expense, true)}
-      </View>
-    </View>
-  );
-}
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
@@ -1387,6 +1450,23 @@ const s = StyleSheet.create({
   cardTitle: { fontSize: type.body, fontFamily: font.bold },
   cardMeta: { fontSize: type.label },
   cardQ: { fontSize: type.label, marginTop: -4, marginBottom: 10 },
+  heroLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.8, textTransform: 'uppercase' },
+  heroSub: { fontSize: type.small, marginTop: 2 },
+  splitBar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 12 },
+  splitSeg: { height: 6 },
+  splitLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  splitKey: { flexDirection: 'row', alignItems: 'center' },
+  splitSwatch: { width: 9, height: 9, borderRadius: 2, marginRight: 6 },
+  splitText: { fontSize: type.tiny },
+  todayValue: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.4, marginTop: 2, fontVariant: ['tabular-nums'] },
+  chev: { fontSize: 20 },
+  trendHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 10 },
+  trendVs: { alignItems: 'flex-end' },
+  trendVsLabel: { fontSize: type.tiny },
+  trendVsValue: { fontSize: 20, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+  trendChart: { marginTop: 10, marginHorizontal: -2 },
+  countHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  countValue: { fontSize: 22, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   pageNote: { fontSize: type.small, paddingHorizontal: metric.pad, paddingTop: 4, paddingBottom: 10 },
   phead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: metric.pad, paddingTop: 8 },
   pname: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.4 },
@@ -1402,7 +1482,6 @@ const s = StyleSheet.create({
   note: { fontSize: type.label, marginTop: 6 },
   fieldGap: { marginBottom: 14 },
 
-  heroLabel: { fontSize: type.label },
   heroValue: { fontSize: type.beBig, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
 
   walletGlyph: { fontSize: 20 },

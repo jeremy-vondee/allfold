@@ -741,6 +741,61 @@ export function performanceSeries(
   });
 }
 
+/** Net worth at each month end between two days, ending on the last day.
+
+    Cash is exact: every account's stored balance is today's, so the balance on an
+    earlier day is today's minus everything that has landed since — the ledger is
+    the whole record of cash moving. The portfolio is priced by
+    `performanceSeries`, which marks a holding at the price its own trades
+    recorded and at today's price for the final point, so an investment with no
+    market history still moves when it is traded.
+
+    The first point is where the period before ended, which is what makes the
+    change across the series the change "against the period before". */
+export function netWorthSeries(
+  data: FinanceData,
+  from: string,
+  to: string,
+): { date: string; value: number }[] {
+  const perf = performanceSeries(data, countedHoldings(data));
+  const ends: string[] = [];
+  const start = parseYmd(from);
+  let y = start.getFullYear();
+  let m = start.getMonth();
+  for (;;) {
+    const end = ymd(new Date(y, m + 1, 0));
+    if (end > to) break;
+    if (end >= from) ends.push(end);
+    m += 1;
+    if (m > 11) {
+      m = 0;
+      y += 1;
+    }
+  }
+  if (ends[ends.length - 1] !== to) ends.push(to);
+  return ends.map((date) => {
+    // The last point IS the figure on the card. The reconstruction below marks a
+    // holding at the price its trades recorded, which can differ from the live
+    // quote the hero uses, so the line would end beside the number rather than on
+    // it — a chart that disagrees with its own headline.
+    if (date === to) return { date, value: netWorth(data) };
+    let cash = 0;
+    for (const a of data.accounts) {
+      let after = 0;
+      for (const tx of data.transactions) {
+        if (tx.accountId === a.id && tx.date > date) after += tx.amount;
+      }
+      cash += conv(a.balance - after, a.currency, data.displayCurrency, data.rates.gbpPerUnit);
+    }
+    let invested = 0;
+    for (const pt of perf) {
+      if (pt.date <= date) invested = pt.value;
+      else break;
+    }
+    return { date, value: cash + invested };
+  });
+}
+
 /** The app's own recorded value of a set of holdings, one point per day it
     looked. This is the only past a hand-entered instrument has: no feed, no
     closes, so the days the app wrote down are all the shape there is.

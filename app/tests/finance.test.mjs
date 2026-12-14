@@ -16,6 +16,7 @@ import { plannedNextDue } from '../src/logic/planned.ts';
 import {
   CUSTOM_MAX,
   DEMO_TODAY,
+  netWorthSeries,
   UNCLASSIFIED_SECTOR,
   accountById,
   PERF_RANGES,
@@ -1557,4 +1558,20 @@ test('seriesWindow carries the last point before the window in as its first', ()
   assert.deepEqual(seriesWindow(series, '2026-01-01'), series);
   // The value held flat from June, so a July window opens holding it.
   assert.deepEqual(seriesWindow(series, '2026-07-01'), [{ date: '2026-07-01', value: 1, cost: 1 }]);
+});
+
+test('the net-worth line is cash rebuilt from the ledger, plus the portfolio', () => {
+  const d = demoData();
+  const series = netWorthSeries(d, '2025-01-01', ymd(d.today));
+  assert.ok(series.length >= 12, 'a year of month ends');
+  assert.equal(series[series.length - 1].date, ymd(d.today), 'it ends today');
+  // Today's point is today's figure: the stored balances are today's.
+  assert.ok(Math.abs(series[series.length - 1].value - netWorth(d)) < 0.02,
+    'the last point is the hero figure');
+  // Money that arrived after a date is not in that date's balance.
+  const before = series[0].value;
+  assert.ok(before < series[series.length - 1].value,
+    'a ledger that earned over the year is worth less at the start');
+  // Every point is a real number, not NaN from a bad conversion.
+  for (const pt of series) assert.ok(Number.isFinite(pt.value), pt.date);
 });

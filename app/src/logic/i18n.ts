@@ -621,7 +621,7 @@ const en = {
   'in.previousPeriod': 'Previous period',
   'in.compareEnding': 'Compare against the window ending',
   'in.pastDate': 'Pick a past date',
-  'in.netWorth': 'Net worth',
+  'in.netWorth': 'Net worth trend',
   'in.byWallet': 'BY WALLET',
   'in.noWallets': 'No wallets yet.',
   'in.nothingSpent': 'Nothing spent in this period.',
