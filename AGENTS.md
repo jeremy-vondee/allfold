@@ -1894,19 +1894,20 @@ These have all bitten. Each cost real debugging time.
   `npm run typecheck` names either in one line. If a branch was cut before a fix
   landed, re-check the file against `origin/main` before "fixing" it again.
 
-- **A tap on the Insight strip is not a drag, and the bar's touch flags must say
-  so.** `onTouchStart` on the strip wrapper sets `userDriving` and `selfDriven` so
-  a finger turning the titles is not fought by the pager's `follow` listener. A
-  tap fires that same touchstart and then never scrolls the strip, so the settle
-  timer that clears them never runs — the listener bailed for good and the tapped
-  title turned blue while the row stayed put (measured: scrollLeft 429 before and
-  after a tap on Assets, Assets blue, Summary still under the chip). The press
-  handler now clears both before `onSelect`. **A mouse click never reproduces
-  this**: `onTouchStart` does not fire, so the strip follows and the bug looks
-  absent — test it with `page.touchscreen.tap` on a title that is on screen, not
-  `.click()`, and not on an off-screen copy (its box has a negative x).
-  `tests/insightStrip.test.mjs` pins both halves: the tap clears the flags, the
-  listener keeps its own guard.
+- **The Insight frame is the page's name, its count, its question and six pips.**
+  `Summary · 1 / 6` in the header, the question under it, then six bars with the
+  one you are on filled. A tap on a bar lands on that page. This replaced the
+  scrolling title strip: the strip needed a tiled ring, a measured chip, a
+  pinned highlight and a rebase, all of it to answer "where am I" with six words
+  that do not fit a phone. The pips answer it in 3px and cannot be mistimed, so
+  `PageStrip`, its chip arithmetic and `logic/stripBand.ts`'s ring helpers are
+  gone; `builtSlots` stays, because the pager still builds only three pages.
+  A pip's target is the whole segment (`pipHit`, 31px with a cancelling negative
+  margin) — a 3px bar is not tappable.
+- **A swipe still moves the pages.** The mockup is tap-only; the app keeps the
+  pager, so a finger on the body still turns pages and the pips follow `page`.
+  That is a superset, not a mismatch: nothing the mockup draws is missing.
+
 - **A pager move must keep every slot it is using mounted — and a swipe is not a
   tap.** The Insight pager builds the active page and its two neighbours. Two
   separate bugs lived here, and fixing the first hid the second:

@@ -59,8 +59,8 @@ test('every text-link style grows its target without moving its ink', () => {
   assertTapPair(invest, 'rangeChip', 14, 'InvestScreen.tsx');
 
   const insight = read('src/screens/InsightsScreen.tsx');
-  // The page strip, measured at 33px.
-  assertTapPair(insight, 'stripItem', 12, 'InsightsScreen.tsx');
+  // The page pips: a 3px bar whose target is the whole segment.
+  assertTapPair(insight, 'pipHit', 14, 'InsightsScreen.tsx');
 });
 
 test('the focus ring exists for a keyboard and never for a tap', () => {

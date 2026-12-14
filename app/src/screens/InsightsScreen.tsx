@@ -17,7 +17,7 @@
    with no visible rate behind it. */
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
@@ -40,8 +40,7 @@ import {
 import { conv, figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { plannedNextDue, plannedOpen } from '../logic/planned';
 import { prettyDay } from '../logic/budgetPause';
-import { SPACING as STRIP_SPACING, chipWidthFor, CHIP_MAX, floatIndex as stripFloatIndex,
-  rebase as stripRebase, restAt as stripRestAt, builtSlots } from '../logic/stripBand';
+import { builtSlots } from '../logic/stripBand';
 import type { CurrencyCode, PeriodRange } from '../types';
 import { Text } from '../ui/Text';
 
@@ -101,7 +100,6 @@ const SETTLE_MS = 160;
 
 /** How far apart the strip's titles sit, in px. One title's width of travel is
     one page of the pager, so a drag converts to pages by dividing by this. */
-const SPACING = STRIP_SPACING;
 
 /** How long a tapped jump's scroll animation can still be running. Longer than
     the ~690ms a six-page tap takes to settle, so the guard never expires while
@@ -250,11 +248,6 @@ export function InsightsScreen() {
   // round the ring. The menubar needs nothing from the scroll: its active chip is
   // `page`, React state, so the two can never disagree.
   const fracRef = useRef(FIRST);
-  // The pager's position as a float, published once per scroll event so the
-  // strip's highlight can travel *with the finger* instead of snapping at the
-  // halfway point. An `Animated.Value`, not state: a per-frame re-render would
-  // rebuild all six page bodies.
-  const frac = useRef(new Animated.Value(FIRST)).current;
 
   // A finger taking the row cancels the tap's animation: the row will stop
   // wherever the finger leaves it, so it will never reach `navSlot` and the
@@ -308,16 +301,6 @@ export function InsightsScreen() {
     pager.current?.scrollTo({ x: best * width, animated: animate && !reduced });
   };
 
-  // The strip has its own scroll, and turning it changes the page only when it
-  // comes to rest. Nothing moves the pager mid-gesture: the finger turns the
-  // titles, and on release the pager changes page in one step. It goes through
-  // `goTo` because that is what does the whole job — the ring maths, the build
-  // window for the slot it lands on, and the scroll itself. A bare `setPage`
-  // here changed the bold title while the pages stayed put.
-  const stripSettle = (i: number) => {
-    goTo(i, false);
-  };
-
   // The active page follows the swipe. `onScroll` rather than `onMomentumScrollEnd`
   // because a browser has no momentum phase — the end event never fires on web, so
   // the strip would keep pointing at the page the user left.
@@ -325,7 +308,6 @@ export function InsightsScreen() {
     if (!width) return;
     const f = e.nativeEvent.contentOffset.x / width;
     fracRef.current = f;
-    frac.setValue(f);
     const i = Math.round(f);
     if (i === 0 || i === LAST_SLOT) {
       // A swipe ran off one end onto its copy. The swap back to the real page
@@ -489,17 +471,34 @@ export function InsightsScreen() {
 
   return (
     <View style={[s.screen, { backgroundColor: p.bg }]}>
-      <PageStrip
-        pages={PAGES}
-        active={page}
-        onSelect={goTo}
-        onSettle={stripSettle}
-        follow={frac}
-      />
+      <View style={s.phead}>
+        <Text style={[s.pname, { color: p.text }]}>{t(PAGE_KEYS[PAGES[page]])}</Text>
+        <Text style={[s.pcount, { color: p.text3 }]}>
+          {`${page + 1} / ${PAGES.length}`}
+        </Text>
+      </View>
 
       <Text style={[s.pageNote, { color: p.text2 }]} accessibilityLiveRegion="polite">
         {PAGE_NOTES[PAGES[page]]}
       </Text>
+
+      {/* The pips are the whole map: six bars, the one you are on filled, and a
+          tap lands on any of them. A strip of names is the same information with
+          six words to read and a scroll to fight. */}
+      <View style={s.pips}>
+        {PAGES.map((name, i) => (
+          <Pressable
+            key={name}
+            onPress={() => goTo(i)}
+            accessibilityRole="button"
+            accessibilityLabel={t(PAGE_KEYS[name])}
+            accessibilityState={{ selected: i === page }}
+            style={s.pipHit}
+          >
+            <View style={[s.pip, { backgroundColor: i === page ? p.accent : p.separator }]} />
+          </Pressable>
+        ))}
+      </View>
 
       <View style={s.filters}>
         <View style={s.filterRow}>
@@ -620,245 +619,6 @@ export function InsightsScreen() {
           </ScrollView>
         ) : null}
       </View>
-    </View>
-  );
-}
-
-/** The page names, as a quiet strip. The active name takes the accent and a
-    hairline under it; the rest are secondary text. It scrolls sideways when the
-    six do not fit, so a narrow phone never clips a name. */
-function PageStrip({
-  pages,
-  active,
-  onSelect,
-  onSettle,
-  follow,
-}: {
-  pages: readonly PageName[];
-  active: number;
-  onSelect: (i: number) => void;
-  /** The strip came to rest on this page. The pages are committed here and
-   *  nowhere else: turning the strip moves the titles and nothing else. */
-  onSettle: (page: number) => void;
-  /** The pager moved on its own (a page swipe or a tap); the strip follows to
-   *  this float position in slot space without committing a page. */
-  follow: Animated.Value;
-}) {
-  const t = useT();
-  const { palette: p } = useTheme();
-  const P = pages.length;
-  const strip = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const viewW = useRef(0);
-  const offset = useRef(P * SPACING);
-  // Set while the strip is the one moving, so the `follow` listener does not
-  // fight it by scrolling the row back to where the pager still is.
-  const selfDriven = useRef(false);
-  // Set only between the finger landing and the strip settling. A scroll inside
-  // that window is the USER turning the strip; a scroll outside it is the pager
-  // moving the strip (a tap, or a swipe on the pages) and must NOT feed back —
-  // doing so scrolled the pager to a whole slot on every frame of a tap and
-  // cancelled the tap's own animation, so a tap changed the bold title but never
-  // the page (measured: pf stuck at 1 through six taps).
-  const userDriving = useRef(false);
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // The strip is its own scroll view: its own swipe, its own momentum, its own
-  // finger tracking. Turning it moves the titles and nothing else — the page is
-  // committed once, when the strip comes to rest, so a finger on the bar never
-  // drags the page bodies sideways with it.
-  //
-  // Six titles do not fit a 354px bar, so the row is TILED: three copies of the
-  // six. The middle copy is where it rests, and once the offset drifts a copy
-  // away it is rebased by exactly one copy. Every copy is identical, so the
-  // rebase cannot be seen — which is what makes the flow unbounded: there is no
-  // edge to run out of, and the titles stream past for as long as the finger
-  // moves.
-  //
-  // Titles are a fixed SPACING wide. That is not cosmetic: a title going bold
-  // changes its width, and an earlier build re-measured on that change and
-  // re-aimed the highlight mid-gesture, stalling it for a frame. Fixed widths
-  // take the whole class of bug out.
-  // The ring arithmetic lives in `logic/stripBand.ts`, unit-tested: it broke twice
-  // (a wrap resting in the wrong copy, and a band wide enough that rounding
-  // escaped the middle copy) and a source scan cannot catch a rounding error.
-  const ring = { pages: P };
-  const rebase = (x: number) => stripRebase(ring, viewW.current, x);
-  const restAt = (idx: number) => stripRestAt(ring, viewW.current, idx);
-  const floatIndex = (x: number) => stripFloatIndex(viewW.current, x);
-  // The chip does NOT move. It is pinned to the bar's centre and the titles flow
-  // past it, so its screen position is the same at every offset. An animated
-  // position that cancelled the scroll exactly used to do this arithmetic, at the
-  // cost of the two landing in different frames: correcting the scroll by a copy
-  // at a rebase put the chip a whole copy away for one frame (measured: a 580px
-  // jump on Summary to Balance). Pinned outside the scroller there is nothing to
-  // mistime.
-  // The row is tiled three times, so a title index is in tiled space and only
-  // means a page modulo the ring. Subtracting a copy instead (the obvious
-  // `index - P`) is only right while the strip sits in the middle copy — once it
-  // rebases, a 5.6-title drag reported Summary instead of Balance.
-  const pageAt = (x: number) => ((Math.round(floatIndex(x)) % P) + P) % P;
-
-  // How wide each title's ink actually is, measured once in the bold face — the
-  // widest of the two, so a chip does not shrink when a title picks up the bold.
-  // The chip is sized from this rather than from the cell, because the titles are
-  // per-word and their ink varies by a third (`Assets` 44px against `Summary`
-  // 67px): a chip the width of the cell is snug around one and loose around the
-  // next, which is what "the highlight does not fit the title" is.
-  // Measured, never re-measured: the SPACING comment above explains why a title
-  // whose width changes mid-gesture stalls the highlight.
-  const [inks, setInks] = useState<Record<string, number>>({});
-  const onTitleLayout = (name: string, w: number) => {
-    setInks((prev) => {
-      const had = prev[name] ?? 0;
-      if (w <= had) return prev;
-      return { ...prev, [name]: w };
-    });
-  };
-  // Until the first measurement lands, the widest a chip may be is the closest
-  // guess — the chip is visible on the first paint rather than zero-width, and it
-  // can only shrink from there rather than snap narrower from a cell-wide 96.
-  const chipW = inks[pages[active]] ? chipWidthFor(inks[pages[active]]) : CHIP_MAX;
-
-  // Follow the pager, for a swipe on the pages or a tap on a title.
-  useEffect(() => {
-    const id = follow.addListener(({ value }) => {
-      if (selfDriven.current) return;
-      // `value` is in slot space (the pager has a copy at each end) and page p
-      // rests at p + 1; the strip's middle copy starts at P, so they line up.
-      // The offset is folded into the band first, so the row is written at the
-      // same place `onScroll` will settle on rather than a copy away from it.
-      const x = rebase((value - 1 + P) * SPACING - viewW.current / 2 + SPACING / 2);
-      offset.current = x;
-      strip.current?.scrollTo({ x, animated: false });
-    });
-    return () => follow.removeListener(id);
-  }, [follow]);
-
-  useEffect(() => () => { if (settle.current) clearTimeout(settle.current); }, []);
-
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (!viewW.current) return;
-    const raw = e.nativeEvent.contentOffset.x;
-    // Rebase onto the middle copy once the row has drifted most of a copy away.
-    // The copies are identical, so this is a scroll that cannot be seen.
-    const x = rebase(raw);
-    if (x !== raw) {
-      strip.current?.scrollTo({ x, animated: false });
-    }
-    offset.current = x;
-    if (!userDriving.current) return;
-    selfDriven.current = true;
-    // The pager is NOT dragged here. A finger on the bar turns the titles only;
-    // the page is committed once, on settle, below.
-    // The browser has no momentum phase, so `onMomentumScrollEnd` never fires
-    // there and the row would never settle. A debounce is the portable answer:
-    // every scroll event re-arms it, so it fires only once the movement stops.
-    if (settle.current) clearTimeout(settle.current);
-    settle.current = setTimeout(() => {
-      settle.current = null;
-      selfDriven.current = false;
-      userDriving.current = false;
-      // Snap the strip onto the title it landed nearest, so it comes to rest with
-      // a word under the highlight rather than mid-gap. Measured without this: a
-      // three-title drag stopped with the nearest title 30px off centre.
-      const idx = Math.round(floatIndex(offset.current));
-      const x = restAt(idx);
-      offset.current = x;
-      strip.current?.scrollTo({ x, animated: true });
-      onSettle(pageAt(x));
-    }, SETTLE_MS);
-  };
-
-  const place = () => {
-    const x = restAt(P + active);
-    offset.current = x;
-    strip.current?.scrollTo({ x, animated: false });
-  };
-
-  return (
-    <View
-      style={[s.stripWrap, { borderBottomColor: p.separator }]}
-      onTouchStart={() => { userDriving.current = true; selfDriven.current = true; }}
-    >
-      <View
-        pointerEvents="none"
-        style={[s.stripPill, { backgroundColor: p.accentSoft, width: chipW, marginLeft: -chipW / 2 }]}
-      />
-      {/* The chip is one width per title and must not change when that title takes
-          the bold, so the ink is measured in the bold face for every title — the
-          widest of the two — once, off-screen. Measuring the visible labels
-          instead would measure the grey ones in the medium face and the active one
-          in bold, so the chip would resize as the strip turned. `opacity: 0` keeps
-          it out of sight without taking it out of layout, which is what makes it
-          measurable, and `aria-hidden` keeps it out of the accessibility tree so
-          the titles are not announced twice. Use `aria-hidden`, not
-          `accessibilityElementsHidden`: the latter is native-only and
-          react-native-web drops it, which left the layer readable by a screen
-          reader on the web build. */}
-      <View
-        pointerEvents="none"
-        aria-hidden
-        style={s.stripMeasure}
-      >
-        {pages.map((name) => (
-          <Text
-            key={name}
-            numberOfLines={1}
-            style={[s.stripLabel, { fontFamily: font.bold }]}
-            onLayout={(e) => onTitleLayout(name, e.nativeEvent.layout.width)}
-          >
-            {t(PAGE_KEYS[name])}
-          </Text>
-        ))}
-      </View>
-      <ScrollView
-        ref={strip}
-        horizontal
-        keyboardShouldPersistTaps="handled"
-        showsHorizontalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onScroll={onScroll}
-        // `onScrollBeginDrag` does not fire for touch on react-native-web, so the
-        // "the user is turning the strip" flag is set from the touch itself, on
-        // the bar below. Without it every strip scroll was treated as the pager
-        // moving the strip, so a turn never settled and never committed a page.
-
-        onLayout={(e) => { viewW.current = e.nativeEvent.layout.width; place(); }}
-        contentContainerStyle={s.stripRow}
-      >
-        {[0, 1, 2].map((copy) =>
-          pages.map((name, i) => {
-            const on = copy === 1 && i === active;
-            return (
-              <Pressable
-                key={`${copy}-${name}`}
-                onPress={() => {
-                  // A tap is not a drag. `onTouchStart` on the bar sets both
-                  // touch flags so a finger turning the row is not fought by the
-                  // pager's follow listener — but a tap fires that same touchstart
-                  // and then never scrolls the strip, so the settle timer that
-                  // would clear them never runs. The follow listener then bailed
-                  // for good: the tapped title turned blue and the row never
-                  // moved under the chip. Measured: scrollLeft 429 before and
-                  // after a tap on Assets, with Assets blue and Summary still
-                  // under the highlight.
-                  userDriving.current = false;
-                  selfDriven.current = false;
-                  onSelect(i);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={t(PAGE_KEYS[name])}
-                style={[s.stripItem, { width: SPACING }]}
-              >
-                <Text numberOfLines={1} style={[s.stripLabel, { color: on ? p.accent : p.text3, fontFamily: on ? font.bold : font.medium }]}>
-                  {t(PAGE_KEYS[name])}
-                </Text>
-              </Pressable>
-            );
-          }),
-        )}
-      </ScrollView>
     </View>
   );
 }
@@ -1578,27 +1338,15 @@ const s = StyleSheet.create({
   // no travelling rule: `on` is React state, so it moves with the page commit and
   // cannot be mistimed by `onScroll`.
   // A fixed-height stage, and `overflow: hidden` clips the tiled copies to it.
-  stripWrap: { borderBottomWidth: 1, height: 52, justifyContent: 'center', overflow: 'hidden' },
-  stripRow: { alignItems: 'center' },
   // Pinned to the bar's centre, outside the scroller, so the titles flow under
   // it and nothing has to keep it in step with the scroll.
-  stripPill: {
-    position: 'absolute',
-    top: 8,
-    height: 36,
-    borderRadius: 999,
-    left: '50%',
-  },
 
   // Off-screen measurement pass: laid out (so it can be measured) but invisible.
-  stripMeasure: { position: 'absolute', opacity: 0, left: 0, top: 0, flexDirection: 'row' },
 
   /* The pill reads 33 tall; the target is 45. The padding and the negative
      margin cancel, so the strip's own height does not move. */
-  stripItem: { paddingVertical: 12, marginVertical: -6, paddingHorizontal: 10, borderRadius: 999, alignItems: 'center' },
   // Centred in its cell so the ink sits on the cell's centre line — the line the
   // chip is pinned to. Left-aligned, a short title sat visibly left of its chip.
-  stripLabel: { fontSize: type.body, textAlign: 'center' },
 
   // The shared filter bar, above the pager so it governs every page.
   filters: { paddingHorizontal: metric.pad, paddingTop: 12, gap: 8 },
@@ -1639,7 +1387,13 @@ const s = StyleSheet.create({
   cardTitle: { fontSize: type.body, fontFamily: font.bold },
   cardMeta: { fontSize: type.label },
   cardQ: { fontSize: type.label, marginTop: -4, marginBottom: 10 },
-  pageNote: { fontSize: type.small, paddingHorizontal: metric.pad, paddingTop: 2, paddingBottom: 10 },
+  pageNote: { fontSize: type.small, paddingHorizontal: metric.pad, paddingTop: 4, paddingBottom: 10 },
+  phead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: metric.pad, paddingTop: 8 },
+  pname: { fontSize: 26, fontFamily: font.bold, letterSpacing: -0.4 },
+  pcount: { fontSize: 11, fontFamily: font.medium, paddingBottom: 6, fontVariant: ['tabular-nums'] },
+  pips: { flexDirection: 'row', paddingHorizontal: metric.pad, paddingTop: 8 },
+  pipHit: { flex: 1, paddingVertical: 14, marginVertical: -10, marginRight: 5 },
+  pip: { height: 3, borderRadius: 2 },
   below: { fontSize: type.label, marginTop: 8, marginBottom: 10, paddingHorizontal: 2 },
   linkRight: { fontSize: type.small },
   noteBlock: { borderLeftWidth: 2, paddingLeft: 12, paddingVertical: 2, marginTop: 10 },

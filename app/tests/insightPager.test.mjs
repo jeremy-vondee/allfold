@@ -75,57 +75,6 @@ test('the build window follows the row while it is in flight', () => {
     'the window must follow the slot the row is on, not the page it is going to');
 });
 
-test('the chip is pinned outside the scroller, so it cannot be mistimed', () => {
-  // The chip sits at the bar's centre and the titles flow past it, so its screen
-  // position is the same at every scroll offset. It used to be inside the row with
-  // a `pillX` that cancelled the scroll exactly — correct arithmetic, two frames.
-  // When a rebase corrected the scroll by a whole copy the chip rendered at the
-  // pre-correction position for one frame (measured: a 580px jump on Summary to
-  // Balance). Pinned outside the scroller there is nothing to keep in step.
-  const strip = src.slice(src.indexOf('function PageStrip'), src.indexOf('/** One page:'));
-  assert.doesNotMatch(strip, /pillX/, 'no animated position to keep in step');
-  // The wrapper renders it, before the ScrollView opens — so it is a sibling of
-  // the scrolling row, not a child of it.
-  const pillAt = strip.indexOf('s.stripPill');
-  const scrollerAt = strip.indexOf('<ScrollView');
-  assert.ok(pillAt > -1, 'the chip is drawn at all');
-  assert.ok(pillAt < scrollerAt, 'the chip is rendered by the wrapper, not the scrolling row');
-  assert.match(src, /stripPill: \{[\s\S]{0,240}?left: '50%'/,
-    'and it is centred on the bar');
-});
-
-test('the chip and the bold title follow the same band', () => {
-  // The row is three copies of six titles and `copy === 1 && i === active` is
-  // what goes bold, so the strip has to come to rest with the middle copy under
-  // the bar. `place`, the `follow` listener and `onScroll` each computed their
-  // own band and two of them rested in copy 0: a wrap landed there, the bold
-  // Balance was drawn 576px off-screen, and the title under the chip stayed
-  // grey. The arithmetic now lives in `logic/stripBand.ts` and is tested there
-  // as arithmetic (tests/stripBand.test.mjs) — a rounding error is invisible to
-  // a source scan, which is how it survived the first two attempts.
-  assert.match(src, /const restAt = \(idx: number\) => stripRestAt\(ring, viewW\.current, idx\);/,
-    'one rest position, not three');
-  assert.match(src, /const x = restAt\(P \+ active\);/, 'place() rests through restAt');
-  assert.match(src, /const x = restAt\(idx\);/, 'the settle snap rests through restAt');
-  assert.match(src, /const rebase = \(x: number\) => stripRebase\(ring, viewW\.current, x\);/,
-    'follow() and onScroll() fold through the same rebase');
-  // Every page must land in the middle copy, where the bold style applies.
-  assert.match(src, /const on = copy === 1 && i === active;/, 'bold is keyed to the middle copy');
-});
-
-test('turning the strip moves the titles and not the pages', () => {
-  // The strip is a scroll view of its own. A finger on it must turn the titles
-  // and nothing else: the page is committed once, when the strip comes to rest.
-  // The regression is a live `scrollTo` on the pager from the strip's own scroll
-  // handler, which dragged the page bodies sideways under the finger.
-  assert.doesNotMatch(src, /onPos/, 'the strip must not report its position to the pager');
-  assert.match(
-    src,
-    /const stripSettle = \(i: number\) => \{\s*goTo\(i, false\);/,
-    'the strip commits the page through `goTo`, which owns the ring maths and the scroll',
-  );
-});
-
 test('a wrap keeps the copy it is showing built', () => {
   // Swiping from the first page to the last one goes via the leading copy, at
   // slot 0. Committing the page there moves `page` to the far end of the ring,
@@ -140,34 +89,9 @@ test('a wrap keeps the copy it is showing built', () => {
   );
 });
 
-test('the strip and the pager both yield to reduced motion', () => {
+test('a tapped jump yields to reduced motion', () => {
   assert.match(src, /const reduced = useReducedMotion\(\)/, 'the preference is read');
-  assert.match(src, /animated: animate && !reduced/,
-    'a tapped jump respects it');
-  assert.match(src, /goTo\(i, false\)/,
-    'a strip turn lands without animating, so the pages do not slide under the finger');
-});
-
-test('the measuring layer is hidden from screen readers', () => {
-  // The bold ink of each title is measured in an invisible copy of the row. That
-  // copy is laid out, so its text is real text — a screen reader would read every
-  // title twice without hiding it. `aria-hidden` is the cross-platform prop;
-  // `accessibilityElementsHidden` is native-only and react-native-web drops it,
-  // which left the layer readable on the web build (verified in the browser:
-  // aria-hidden="true" lands, accessibilityElementsHidden sets no attribute). This
-  // asserts the prop that actually works rather than the one that reads as though
-  // it should.
-  const at = src.indexOf('style={s.stripMeasure}');
-  assert.ok(at > -1, 'the measuring layer is rendered');
-  // The props sit between the tag that opens the layer and the style that names it.
-  const open = src.lastIndexOf('<View', at);
-  const props = src.slice(open, at);
-  assert.match(props, /\baria-hidden\b/, 'the measuring layer is aria-hidden');
-  assert.doesNotMatch(props, /accessibilityElementsHidden/,
-    'and not the native-only prop, which the web build ignores');
-  // Invisible but laid out: `display: none` would measure zero, so the hiding has
-  // to be opacity.
-  assert.match(src, /stripMeasure: \{[^}]*opacity: 0/, 'hidden by opacity, so it still measures');
+  assert.match(src, /animated: animate && !reduced/, 'a tapped jump respects it');
 });
 
 test('the side margin is split in half, so every horizontal gap is one `pad`', () => {
