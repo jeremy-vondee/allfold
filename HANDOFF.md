@@ -212,11 +212,35 @@ navigation and the note under it names the page. The mockup's ring also draws
 three slices against a centre that is the whole month, so it does not add up; the
 app keeps its slices plus an *Other* slice.
 
+**The other five readings, and the foot** (same stretch, committed after the
+first):
+
+- **`PageFoot`** — one component under every page, outside its scroller: the page
+  before and the page after, so the six are a walk. Verified in the browser by
+  tapping it six times: Summary → Assets → Spending → Cashflow → Outlook →
+  Balance, no console errors. (The first cut passed a *slot* index where `goTo`
+  wanted a *page* index and skipped Assets; see `AGENTS.md`.)
+- **A card title and its question** on every page: *Net worth — Am I worth more
+  than before?*, *Period to period comparison — How am I doing against the period
+  before?*, *Next 30 days — What is coming out, and what will be left?*,
+  *Currencies — What have I got, in each currency?*
+- **Three rows, then the way to the rest.** Assets shows three wallets and a
+  `LinkCard` to the Wallets tab; Outlook's due list shows three and reveals more
+  in place (`CappedList initial={3}`). Cashflow and Balance are left whole on
+  purpose — their rows *are* the record, and capping a list of openable rows with
+  no way through is a dead end.
+- **`InsightNote`** — the accent-ruled sentence under a card, computed from the
+  figures above it: "You kept 100% of what came in, in GBP", "N% of your worth is
+  invested", "GBP is 90% of the total, converted".
+
 **Next, in order**
 
-1. The same treatment for the other five readings — each one's card, its question
-   and its way in. The mockup is `app/mockups/insight-v2.html`, served at
-   `…/mockups/insight-v2.html#<Page>`.
-2. Decide whether the foot of previous/next cards is wanted; if it is, it belongs
-   in one component rendered by every page, not in each page body.
-3. `git push` — the commit is local; nothing has been pushed this stretch.
+1. `git push` — both commits are local; nothing has been pushed this stretch.
+2. The mockup's "no page scrolls" premise is **not** adopted: every page still
+   scrolls, because Summary stacks one card per currency and Balance one per
+   ledger. If it is wanted, the work is the detail pages, not the cards.
+3. A real data oddity to check before it is reported as a bug: on Outlook the
+   demo shows "Rent — Flat 12 · 104 days ago" inside *Next 30 days*, and the
+   *Upcoming* total reads **+£559.04** with that −£1,550 rent in the list. Either
+   overdue payments belong in the window (then say so) or `plannedFor` is
+   including them and `plannedTotal` is not netting them.

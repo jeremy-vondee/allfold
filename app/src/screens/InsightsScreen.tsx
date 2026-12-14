@@ -37,7 +37,7 @@ import {
   txCurrency, walletValue, ymd, COMPARE_MODES, CUSTOM_UNITS, CUSTOM_MAX, PERIODS, FORECAST_DAYS,
   type CompareMode, type CustomUnit, type PeriodName,
 } from '../logic/finance';
-import { figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
+import { conv, figure, signFmt, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { SPACING as STRIP_SPACING, chipWidthFor, CHIP_MAX, floatIndex as stripFloatIndex,
   rebase as stripRebase, restAt as stripRestAt, builtSlots } from '../logic/stripBand';
 import type { CurrencyCode, PeriodRange } from '../types';
@@ -418,8 +418,17 @@ export function InsightsScreen() {
   /** One page's body, by name. Shared by the six pages and by the trailing copy
       of Summary that makes the wrap work, so the copy cannot drift from the
       page it copies. */
+  // `goTo` takes a PAGE index (it adds FIRST itself), not a slot, so the foot
+  // names its neighbours in PAGES and wraps them there. Passing a slot index
+  // looked right on Summary (slot 1 + 1 = 2 = Spending) and skipped Assets.
+  const pageIndex = (n: PageName) => PAGES.indexOf(n);
   const pageBody = (name: PageName) => (
-    <PageShell>
+    <PageShell
+      prev={PAGES[(pageIndex(name) - 1 + PAGES.length) % PAGES.length]}
+      next={PAGES[(pageIndex(name) + 1) % PAGES.length]}
+      onPrev={() => goTo((pageIndex(name) - 1 + PAGES.length) % PAGES.length)}
+      onNext={() => goTo((pageIndex(name) + 1) % PAGES.length)}
+    >
       {name === 'Summary' ? (
         <SummaryPage
           perCurrency={perCurrency}
@@ -455,7 +464,7 @@ export function InsightsScreen() {
           cur={cur}
         />
       ) : null}
-      {name === 'Balance' ? <BalancePage currencies={balanceCurrencies} scope={scope} /> : null}
+      {name === 'Balance' ? <BalancePage currencies={balanceCurrencies} /> : null}
     </PageShell>
   );
 
@@ -855,12 +864,86 @@ function PageStrip({
 /** One page: a vertical scroller that can be pulled to refresh, inside the
     horizontal pager. The pull re-pulls rates and quotes, as it does on every
     other scrollable screen. */
-function PageShell({ children }: { children: React.ReactNode }) {
+/** The way to the rest of a list: three rows on the page, then one row that
+    opens where the whole list lives. A page that simply stopped at three would
+    hide records with no way through. */
+function LinkCard({ title, more, onPress }: { title: string; more?: number; onPress: () => void }) {
+  const { palette: p } = useTheme();
+  return (
+    <Card>
+      <Row
+        last
+        title={title}
+        onPress={onPress}
+        right={
+          <Text style={[s.linkRight, { color: p.text3 }]}>
+            {more && more > 0 ? `${more} more ›` : '›'}
+          </Text>
+        }
+      />
+    </Card>
+  );
+}
+
+/** The sentence at the foot of a card, marked by the accent rule: one reading
+    the figures above cannot state on their own. */
+function InsightNote({ children }: { children: React.ReactNode }) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={[s.noteBlock, { borderLeftColor: p.accent }]}>
+      <Text style={[s.noteBlockText, { color: p.text2 }]}>{children}</Text>
+    </View>
+  );
+}
+
+/** The foot of every page: the page before and the page after, so moving
+    through the six is a tap rather than a swipe. Pinned under the scroller, so
+    it says what is next wherever the page happens to be scrolled to. */
+function PageFoot({ prev, next, onPrev, onNext }: {
+  prev: PageName;
+  next: PageName;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  const { palette: p } = useTheme();
+  const cell = (name: PageName, hint: string, onPress: () => void, right: boolean) => (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${hint}`}
+      style={[s.footCard, { backgroundColor: p.surface2, borderColor: p.border }, right && s.footCardRight]}
+    >
+      {!right ? <Text style={[s.footChev, { color: p.text3 }]}>‹</Text> : null}
+      <View style={right ? s.footTextRight : s.footText}>
+        <Text style={[s.footName, { color: p.text }]} numberOfLines={1}>{name}</Text>
+        <Text style={[s.footHint, { color: p.text3 }]}>{hint}</Text>
+      </View>
+      {right ? <Text style={[s.footChev, { color: p.text3 }]}>›</Text> : null}
+    </Pressable>
+  );
+  return (
+    <View style={s.foot}>
+      {cell(prev, 'previous page', onPrev, false)}
+      {cell(next, 'next page', onNext, true)}
+    </View>
+  );
+}
+
+function PageShell({ prev, next, onPrev, onNext, children }: {
+  prev: PageName;
+  next: PageName;
+  onPrev: () => void;
+  onNext: () => void;
+  children: React.ReactNode;
+}) {
   const app = useApp();
   return (
-    <PullToRefresh onRefresh={app.refreshAll} style={s.page} contentContainerStyle={s.content}>
-      {children}
-    </PullToRefresh>
+    <View style={s.pageCol}>
+      <PullToRefresh onRefresh={app.refreshAll} style={s.page} contentContainerStyle={s.content}>
+        {children}
+      </PullToRefresh>
+      <PageFoot prev={prev} next={next} onPrev={onPrev} onNext={onNext} />
+    </View>
   );
 }
 
@@ -902,7 +985,7 @@ const SummaryPage = React.memo(function SummaryPage({
           <Text style={[s.note, { color: p.text2 }]}>{t('in.noTx', { scope: scopeName })}</Text>
         </Card>
       ) : (
-        perCurrency.map((c) => {
+        perCurrency.slice(0, 3).map((c) => {
           const previous = totalsByCurrency(data, baseline, scope).find((x) => x.currency === c.currency);
           const before = previous ?? { income: 0, expense: 0, net: 0, currency: c.currency, count: 0 };
           return (
@@ -916,6 +999,14 @@ const SummaryPage = React.memo(function SummaryPage({
           );
         })
       )}
+
+      {perCurrency.length > 0 ? (
+        <InsightNote>
+          {perCurrency[0].income > 0
+            ? `You kept ${Math.round((perCurrency[0].net / perCurrency[0].income) * 100)}% of what came in, in ${perCurrency[0].currency}.`
+            : `Nothing came in to ${perCurrency[0].currency} this period.`}
+        </InsightNote>
+      ) : null}
 
       <SectionHead title={t('in.compareWith')} />
       <View style={s.fieldGap}>
@@ -956,12 +1047,21 @@ const AssetsPage = React.memo(function AssetsPage({ displayCurrency }: { display
   const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
+  const nav = useNav();
   const wallets = data.wallets.slice().sort((a, b) => walletValue(data, b) - walletValue(data, a));
   const total = netWorth(data);
+  const shown = wallets.slice(0, 3);
+  // The one reading the wallets cannot state: how much of the figure is not
+  // cash. An investment wallet's balance is its uninvested cash, so the
+  // difference between what the accounts hold and what they are worth is the
+  // portfolio.
+  const cash = data.accounts.reduce((n, a) => n + conv(a.balance, a.currency, displayCurrency, data.rates.gbpPerUnit), 0);
+  const investedShare = total > 0 ? Math.round((Math.max(0, total - cash) / total) * 100) : 0;
   return (
     <>
       <Card>
-        <Text style={[s.heroLabel, { color: p.text2 }]}>{t('in.netWorth')}</Text>
+        <Text style={[s.cardTitle, { color: p.text }]}>{t('in.netWorth')}</Text>
+        <Text style={[s.cardQ, { color: p.text2 }]}>Am I worth more than before?</Text>
         <Figure text={figure(total, displayCurrency, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
         <Text style={[s.note, { color: p.text3, marginTop: 4 }]}>
           Every account, converted into {displayCurrency} — an estimate, not a balance.
@@ -973,10 +1073,10 @@ const AssetsPage = React.memo(function AssetsPage({ displayCurrency }: { display
         {wallets.length === 0 ? (
           <Text style={[s.note, { color: p.text2 }]}>{t('in.noWallets')}</Text>
         ) : (
-          wallets.map((w, i) => (
+          shown.map((w, i) => (
             <Row
               key={w.id}
-              last={i === wallets.length - 1}
+              last={i === shown.length - 1}
               avatar={<Text style={s.walletGlyph}>{w.emoji}</Text>}
               title={w.name}
               subtitle={`${w.currency}${w.investment ? ' · investments' : ''}`}
@@ -990,6 +1090,16 @@ const AssetsPage = React.memo(function AssetsPage({ displayCurrency }: { display
           ))
         )}
       </Card>
+      {wallets.length > shown.length ? (
+        <LinkCard
+          title={`All ${wallets.length} wallets`}
+          more={wallets.length - shown.length}
+          onPress={() => nav.setTab('wallets')}
+        />
+      ) : null}
+      {total > 0 ? (
+        <InsightNote>{`${investedShare}% of your worth is invested.`}</InsightNote>
+      ) : null}
     </>
   );
 });
@@ -1149,9 +1259,10 @@ const CashflowPage = React.memo(function CashflowPage({
     <>
       <Card>
         <View style={s.cardHead}>
-          <Text style={[s.cardTitle, { color: p.text }]}>{t('in.moneyInOut')}</Text>
+          <Text style={[s.cardTitle, { color: p.text }]}>Period to period comparison</Text>
           <Text style={[s.cardMeta, { color: p.text3 }]}>{trendCur}</Text>
         </View>
+        <Text style={[s.cardQ, { color: p.text2 }]}>How am I doing against the period before?</Text>
         <View style={s.fieldGap}>
           <ListPicker
             options={TREND_STYLES.map((ts) => ({ value: ts, label: ts }))}
@@ -1241,6 +1352,7 @@ const OutlookPage = React.memo(function OutlookPage({
                 <Text style={[s.cardTitle, { color: p.text }]}>Next {FORECAST_DAYS} days</Text>
                 <Text style={[s.cardMeta, { color: p.text3 }]}>{fc}</Text>
               </View>
+              <Text style={[s.cardQ, { color: p.text2 }]}>What is coming out, and what will be left?</Text>
               <Row
                 title={t('in.upcoming')}
                 subtitle={`${rows.length} planned ${rows.length === 1 ? 'payment' : 'payments'}`}
@@ -1262,6 +1374,7 @@ const OutlookPage = React.memo(function OutlookPage({
             <Card>
               <CappedList
                 items={rows}
+                initial={3}
                 moreLabel="payment"
                 render={(pl, i) => {
                   const c = categoryById(data, pl.cat);
@@ -1309,7 +1422,7 @@ const OutlookPage = React.memo(function OutlookPage({
 
 /** Balance — each ledger the user keeps, in its own currency: the cash, the
     investments, and the two together. Nothing is summed across currencies. */
-const BalancePage = React.memo(function BalancePage({ currencies, scope }: { currencies: CurrencyCode[]; scope: Scope }) {
+const BalancePage = React.memo(function BalancePage({ currencies }: { currencies: CurrencyCode[] }) {
   const t = useT();
   const { palette: p } = useTheme();
   const { data } = useApp();
@@ -1321,8 +1434,17 @@ const BalancePage = React.memo(function BalancePage({ currencies, scope }: { cur
       </Card>
     );
   }
+  // The share of the whole that each ledger is — the reading one currency's
+  // card cannot give on its own. Converted, so the sentence is about the same
+  // total the Assets page leads with.
+  const values = currencies.map((c) => ({ c, v: conv(currencyTotals(data, c, data.today).value, c, data.displayCurrency, data.rates.gbpPerUnit) }));
+  const total = values.reduce((n, x) => n + x.v, 0);
+  const biggest = values.slice().sort((a, b) => b.v - a.v)[0];
+  const biggestShare = total > 0 && biggest ? Math.round((biggest.v / total) * 100) : 0;
   return (
     <>
+      <SectionHead title="Currencies" />
+      <Text style={[s.cardQ, { color: p.text2 }]}>What have I got, in each currency?</Text>
       {currencies.map((c) => {
         const tot = currencyTotals(data, c, data.today);
         return (
@@ -1350,9 +1472,11 @@ const BalancePage = React.memo(function BalancePage({ currencies, scope }: { cur
           </Card>
         );
       })}
-      <Text style={[s.note, { color: p.text3 }]}>
-        {scope === 'all' ? 'Every ledger the user keeps, each in its own currency.' : 'Filtered to one wallet or account.'}
-      </Text>
+      {total > 0 && biggest ? (
+        <InsightNote>
+          {`${biggest.c} is ${biggestShare}% of the total, converted.`}
+        </InsightNote>
+      ) : null}
     </>
   );
 });
@@ -1459,8 +1583,17 @@ const s = StyleSheet.create({
   // Halved, a card is `metric.pad` from the frame at rest and `metric.pad` from
   // the next card mid-slide, so nothing moves or changes width as the row turns.
   pagerWrap: { flex: 1, marginHorizontal: metric.pad / 2 },
+  pageCol: { flex: 1 },
   page: { flex: 1 },
-  content: { paddingTop: 16, paddingBottom: 160, paddingHorizontal: metric.pad / 2 },
+  content: { paddingTop: 16, paddingBottom: 24, paddingHorizontal: metric.pad / 2 },
+  foot: { flexDirection: 'row', gap: 10, paddingLeft: metric.pad, paddingRight: metric.pad + 66, paddingTop: 8, paddingBottom: 8 },
+  footCard: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingVertical: 9, paddingHorizontal: 12 },
+  footCardRight: { justifyContent: 'flex-end' },
+  footText: { flex: 1, minWidth: 0 },
+  footTextRight: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
+  footName: { fontSize: type.small, fontFamily: font.bold },
+  footHint: { fontSize: type.tiny },
+  footChev: { fontSize: 16 },
 
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
   cardTitle: { fontSize: type.body, fontFamily: font.bold },

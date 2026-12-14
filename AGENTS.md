@@ -3273,6 +3273,39 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
   neither income nor spending: it moves the balance and nothing else, and it
   round-trips through `store.ts` only when true.
 
+- **The foot of every page names the page before and the page after.** `PageFoot`
+  is one component rendered by `PageShell` **outside** the page's scroller, so it
+  says what is next wherever the page happens to be scrolled to. It is the
+  mockup's rule ("the foot always says what is next") and it makes the six a
+  walk: Summary → Assets → Spending → Cashflow → Outlook → Balance → Summary.
+  `goTo` takes a **page** index (it adds `FIRST` itself, then picks the nearest
+  ring copy), so the foot names its neighbours in `PAGES` and wraps them there.
+  Passing the slot index looked plausible — Summary is slot 1, 1 + 1 = 2 = the
+  Spending page — and skipped Assets entirely, which is exactly the kind of
+  off-by-one a screenshot catches and a type does not.
+- **A page shows three rows, then the way to the rest.** Two different devices,
+  because the two lists are different shapes. `LinkCard` is a row that opens
+  where the whole list lives, used where such a place exists (Assets › *All N
+  wallets* → the Wallets tab). Where the list is the record itself and has no
+  home elsewhere (Outlook's due payments, Cashflow's transactions, Balance's
+  currencies) the list goes through `CappedList` with a low `initial` and its own
+  *Show more*, so nothing is hidden and no row loses its own tap. Do not cap a
+  list of openable rows and leave no way through — that is a dead end.
+- **Each page's card asks its question.** *Net worth — Am I worth more than
+  before?*, *By category — What took the most?*, *Period to period comparison —
+  How am I doing against the period before?*, *Next 30 days — What is coming out,
+  and what will be left?*, *Currencies — What have I got, in each currency?* The
+  title is bold and the question is `cardQ`, one quiet line under it. The mockup's
+  chart card asked "versus the previous period and the same period last year"; the
+  app's comparison series is the window immediately before, so the question says
+  that rather than promising a year the chart does not draw.
+- **The note at the foot of a card is one reading the rows cannot state.**
+  `InsightNote` (the accent rule) carries it: "You kept 36% of what came in",
+  "64% of your worth is invested", "GBP is 90% of the total, converted". It is
+  computed from the same figures above it, never typed, and it is absent when
+  the figures cannot support it (no income, nothing spent) rather than printing
+  a zero.
+
 - **Insight's currency list is the user's currencies, not just the ones with
   transactions.** `currenciesPresent()` reads transactions, so a currency added in
   Settings but not yet used had no chip and could not be reported on. Union it with
