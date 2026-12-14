@@ -3197,6 +3197,12 @@ Three concepts exist (ribbon, origami, note); **ribbon is chosen and ships.**
     owner asked for the previous period to be a colour of its own rather than a
     faint copy of the line it is compared with. The app's own rule — the
     comparison drawn dashed behind the series — still stands in the app.
+    **Every page carries a one-line note under its name** ("Where did the money
+    go?"), the question the page answers, so a screen says what it is for without
+    a caption. **Cashflow is a period-to-period comparison**, from a card the
+    owner sent: the question, today's figure, a Cash flow / Expenses / Income
+    control, three lines (current period, the period before, the same period last
+    year) over labelled gridlines, and a key naming all three.
   - `insight-styles.html` — five alternative directions (Statement, Bento,
     Focus, Timeline, Chart), three pages each.
   - `insight-styles-2.html` — ten more (Flip, Gauge, Two panes, Feed, Calendar,
