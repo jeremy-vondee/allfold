@@ -3771,7 +3771,12 @@ can import it in tests.
   account id has to be read back from `GET /accounts` and passed explicitly:
   `CLOUDFLARE_API_TOKEN="$CLOUDFLARE_ACCOUNT_ID" CLOUDFLARE_ACCOUNT_ID=<id> npx wrangler deploy`.
   Check `env | grep -i cloudflare` before assuming a name. The real account id
-  for this deployment is `a36bf50ea71881566472169f74b52fdc`. A deploy keeps the
+  for this deployment is `a36bf50ea71881566472169f74b52fdc`. Simpler, and what
+  was used for `app/workers/yahoo-quotes` on 2026-12-15: **unset the variable**
+  and let wrangler read the account out of the token —
+  `env -u CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN="$CLOUDFLARE_ACCOUNT_ID" npx wrangler deploy`.
+  Leaving it set is what produced `code: 7003 … object identifier is invalid`,
+  because the account in the URL was the token. A deploy keeps the
   Worker's own secrets (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), so sign-in
   survives it, and the way to prove a new route landed is to ask it: for
   `POST /token`, `{"refreshToken":"x"}` must answer Google's own `invalid_grant`,
