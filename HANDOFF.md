@@ -417,3 +417,35 @@ three rail pages and the Insight turn.
   the owner to pick A (weight only), B (weight + 36px controls) or C (one chip
   everywhere).
 - OTA `01a27a0c-e72c-7246-a8ca-fc68c42261d9`.
+
+## Session 2026-12-06 (fourth) — the maths audited with random data, two real bugs
+
+The chip class stays as it is (the owner parked it); this pass was the figures.
+A randomised suite now drives the real mutation and finance layer and recomputes
+every figure independently.
+
+**Two bugs found, both data-losing, both fixed (863258d):**
+
+1. **A price was stored in minor units.** `Holding.avg`/`price` and `Trade.price`
+   went through `toMinor`, so a penny stock at 0.0012 reloaded as **zero** — a
+   position worth £34 came back worth nothing and its cost basis with it. Prices
+   are now stored as typed (like `qty`); `avgMinor`/`priceMinor` are still read
+   *and* written beside them, so an old blob loads and an OTA rollback keeps the
+   positions.
+2. **Money was not rounded where it was entered.** A yen has no hundredths: an
+   account opened at 4895.78 came back as 4896, and a +0.5 entry followed by its
+   deletion left a yen behind (`Math.round` rounds a half towards positive, so
+   −0.5 rounds to −0). Opening balances, transaction amounts, edits, both legs of
+   a transfer and the arriving-only edit are rounded once, before storing, so the
+   record and the balance agree and a reversal is exact.
+
+`app/tests/fuzz.test.mjs` — 30 checks over seeds: balance walk (add/edit/delete/
+transfer), holdings vs their trades (re-averaging on buys, untouched on sells),
+portfolio value/cost, wallet+currency+net-worth reconciliation, pie weights and
+rebalance moves, terms/redemption/rollover, interest posting order, order sizing,
+CSV round trip, chart geometry, budget boundaries and notice keys, transfer
+destinations, import direction, invoice CSV, snapshots, goals, debts, the vault
+and the invoice PDF. `FUZZ_SCALE=n` multiplies every seed count; 40× (~20k cases)
+ran clean. Suite: **1738 pass, 0 fail**.
+
+OTA `01a27a1f-ee1a-746e-a190-613e7fc36ae8` (runtime 0.2.2).
