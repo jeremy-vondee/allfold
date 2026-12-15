@@ -74,8 +74,15 @@ interface StoredHolding {
   symbol: string;
   name: string;
   qty: number;
-  avgMinor: number;
-  priceMinor: number;
+  /** A price is not an amount of money. A penny stock trades at 0.0012, which a
+      currency with two decimals cannot hold, so prices are stored as the number
+      the user entered — raw, like `qty`. Rounding them to minor units saved a
+      sub-penny position with a price of zero. `avgMinor`/`priceMinor` are the
+      fields an older blob carries; both are read, and only the raw ones written. */
+  avg?: number;
+  price?: number;
+  avgMinor?: number;
+  priceMinor?: number;
   currency: CurrencyCode;
   /** Optional: a hand-entered instrument has no catalogue entry to take a sector
       from, and an absent sector is honest where a guessed one is not. */
@@ -183,17 +190,20 @@ interface StoredTransfer {
   note: string;
 }
 
-/** A trade as stored. The prices and the cash impact are minor units: `priceMinor`
-    of the instrument's currency, `feeMinor` and `cashMinor` of the account's, and
-    `realisedMinor` of the account's. The account's currency is looked up from the
-    holding rather than repeated, as with a transaction. */
+/** A trade as stored. The cash impact is minor units — `feeMinor` and `cashMinor`
+    of the account's currency, `realisedMinor` of the account's — but the price is
+    stored raw, like a holding's, because a price is not money. The account's
+    currency is looked up from the holding rather than repeated, as with a
+    transaction. */
 interface StoredTrade {
   id: string;
   holdingId: string;
   date: string;
   side: TradeSide;
   qty: number;
-  priceMinor: number;
+  price?: number;
+  /** Written before prices were stored raw; still read. */
+  priceMinor?: number;
   currency: CurrencyCode;
   feeMinor: number;
   /** The FX conversion fee, in the account's currency. Absent on a trade that
@@ -435,7 +445,8 @@ const okHolding = (v: unknown): boolean => {
   const h = v as StoredHolding;
   return (
     !!h && isStr(h.id) && isStr(h.accountId) && HOLDING_TYPES.includes(h.type) &&
-    isStr(h.symbol) && isNum(h.qty) && isNum(h.avgMinor) && isNum(h.priceMinor) &&
+    isStr(h.symbol) && isNum(h.qty) &&
+    (isNum(h.avg) || isNum(h.avgMinor)) && (isNum(h.price) || isNum(h.priceMinor)) &&
     isKnownCurrency(h.currency) &&
     (h.term === undefined || okTerm(h.term)) &&
     (h.targetWeight === undefined || (isNum(h.targetWeight) && h.targetWeight >= 0)) &&
@@ -456,7 +467,7 @@ const okTrade = (v: unknown): boolean => {
   const t = v as StoredTrade;
   return (
     !!t && isStr(t.id) && isStr(t.holdingId) && isStr(t.date) &&
-    TRADE_SIDES.includes(t.side) && isNum(t.qty) && isNum(t.priceMinor) &&
+    TRADE_SIDES.includes(t.side) && isNum(t.qty) && (isNum(t.price) || isNum(t.priceMinor)) &&
     isKnownCurrency(t.currency) && isNum(t.feeMinor) && isNum(t.fxRate) &&
     (t.fxFeeMinor === undefined || isNum(t.fxFeeMinor)) &&
     isNum(t.cashMinor) && (t.realisedMinor === undefined || isNum(t.realisedMinor)) &&
@@ -829,7 +840,11 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
     })),
     holdings: data.holdings.map((h) => ({
       id: h.id, accountId: h.accountId, type: h.type, symbol: h.symbol, name: h.name,
-      qty: h.qty, avgMinor: toMinor(h.avg, h.currency), priceMinor: toMinor(h.price, h.currency),
+      // The raw figures are authoritative; the minor units are written beside
+      // them so a build that predates this change — an over-the-air rollback —
+      // still reads the position rather than dropping it.
+      qty: h.qty, avg: h.avg, price: h.price,
+      avgMinor: toMinor(h.avg, h.currency), priceMinor: toMinor(h.price, h.currency),
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
       ...(h.exchange ? { exchange: h.exchange } : {}),
@@ -910,7 +925,7 @@ export function toStored(data: Omit<LoadedData, 'transfers' | 'trades' | 'invoic
       const account = holding && data.accounts.find((a) => a.id === holding.accountId);
       const s: StoredTrade = {
         id: t.id, holdingId: t.holdingId, date: t.date, side: t.side, qty: t.qty,
-        priceMinor: toMinor(t.price, t.currency), currency: t.currency,
+        price: t.price, priceMinor: toMinor(t.price, t.currency), currency: t.currency,
         feeMinor: toMinor(t.fee, account?.currency ?? t.currency),
         ...(t.fxFee !== undefined
           ? { fxFeeMinor: toMinor(t.fxFee, account?.currency ?? t.currency) }
@@ -1048,7 +1063,9 @@ export function fromStored(s: StoredData): LoadedData {
     categories: s.categories,
     holdings: s.holdings.map((h) => ({
       id: h.id, accountId: h.accountId, type: h.type, symbol: h.symbol, name: h.name,
-      qty: h.qty, avg: fromMinor(h.avgMinor, h.currency), price: fromMinor(h.priceMinor, h.currency),
+      qty: h.qty,
+      avg: h.avg ?? fromMinor(h.avgMinor!, h.currency),
+      price: h.price ?? fromMinor(h.priceMinor!, h.currency),
       currency: h.currency,
       ...(h.sector ? { sector: h.sector } : {}),
       ...(h.exchange ? { exchange: h.exchange } : {}),
@@ -1109,7 +1126,7 @@ export function fromStored(s: StoredData): LoadedData {
         const currency = byId.get(holding.accountId)?.currency ?? t.currency;
         const out: Trade = {
           id: t.id, holdingId: t.holdingId, date: t.date, side: t.side, qty: t.qty,
-          price: fromMinor(t.priceMinor, t.currency), currency: t.currency,
+          price: t.price ?? fromMinor(t.priceMinor!, t.currency), currency: t.currency,
           fee: fromMinor(t.feeMinor, currency),
           ...(t.fxFeeMinor !== undefined ? { fxFee: fromMinor(t.fxFeeMinor, currency) } : {}),
           fxRate: t.fxRate,

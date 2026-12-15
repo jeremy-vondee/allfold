@@ -32,6 +32,7 @@ import {
   loadData,
   parseStored,
   saveData,
+  starterData,
   toStored,
   withContext,
 } from '../src/logic/store.ts';
@@ -2762,4 +2763,37 @@ test('an invite that will not validate creates nothing', () => {
     goal: { name: '  ', target: 0, currency: 'GBP', due: '2028-02-01', from: 'Sam' },
   };
   assert.equal(joinGoal(d, bad, '2026-11-29').ok, false);
+});
+
+test('a balance is rounded to its currency, and the record says the same figure', () => {
+  // A yen has no hundredths. An account opened at 4895.78 survived in memory and
+  // came back from the next load as 4896, and a half-yen entry moved the balance
+  // by one while the record said nought — so deleting it could not undo it.
+  let d = starterData();
+  d = addWallet(d, { name: 'Yen', emoji: '👛', tint: '#123456', note: '', currency: 'JPY' }).data;
+  const wallet = d.wallets[d.wallets.length - 1];
+  d = addAccount(d, {
+    walletId: wallet.id, name: 'Cash', emoji: '🏦', type: 'Bank', currency: 'JPY', balance: 4895.78,
+  }).data;
+  const account = d.accounts[d.accounts.length - 1];
+  assert.equal(account.balance, 4896, 'the opening balance is a whole yen');
+  assert.deepEqual(
+    fromStored(parseStored(toStored(d))).accounts.find((a) => a.id === account.id).balance,
+    account.balance,
+    'and a save and load do not move it',
+  );
+
+  const added = addTransaction(d, { accountId: account.id, date: '2026-01-01', amount: 0.5, cat: '', payee: 'Half' });
+  assert.ok(added.ok);
+  const tx = added.data.transactions[0];
+  assert.equal(tx.amount, 1, 'the entry stores what moved');
+  const afterAdd = added.data.accounts.find((a) => a.id === account.id).balance;
+  assert.equal(afterAdd, account.balance + 1);
+
+  const removed = deleteTransaction(added.data, tx.id);
+  assert.equal(
+    removed.data.accounts.find((a) => a.id === account.id).balance,
+    account.balance,
+    'deleting it puts the balance back exactly',
+  );
 });

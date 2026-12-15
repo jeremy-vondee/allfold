@@ -1285,9 +1285,26 @@ From `app/`, with `EXPO_TOKEN` set:
   `store.ts` sees a minor unit; nothing inside it sees a decimal. This is what
   stops a balance built from stored decimals drifting (ten stored 0.10s sum to
   0.9999999999999999).
-- **The stored shape is flat** (`balanceMinor`, `amountMinor`, `avgMinor`), not
+- **The stored shape is flat** (`balanceMinor`, `amountMinor`, `avg`), not
   the domain shape. `toStored`/`fromStored` convert. A transaction's currency is
   looked up from its account, never repeated, so the two cannot disagree.
+- **A price is not money, so it is stored raw.** `Holding.avg`/`price` and
+  `Trade.price` are the numbers the user typed, kept as they are — not converted
+  to minor units. A penny stock trades at 0.0012, which a two-decimal currency
+  cannot hold; stored in minor units it came back as **zero**, so a position worth
+  £34 reloaded worth nothing and its cost basis went with it. `qty` was already
+  stored raw for the same reason. The old `avgMinor`/`priceMinor` fields are still
+  **read** (a blob written before this loads unchanged), and are still *written*
+  beside the raw ones so an over-the-air rollback does not lose the positions —
+  but the raw figure is the one that is authoritative.
+  `tests/fuzz.test.mjs` and `tests/store.test.mjs` both pin it.
+- **Money is rounded to its currency at the moment it is entered.** A balance, a
+  transaction amount and both legs of a transfer go through `adjust(value, 0,
+  currency)` before they are stored, so the record and the balance always carry
+  the same figure. Stored raw, a half-yen entry moved the balance by one while the
+  record said nought — and because `Math.round` rounds a half *towards positive*,
+  adding +0.5 and deleting −0.5 left a yen behind. A reversal has to be exact, so
+  the rounding happens once, at entry.
 - **Everything read is validated.** A bad row is dropped, not trusted; a blob with
   no wallets, a wrong `version`, or unparseable JSON falls back to the seed. Losing
   edits beats a broken screen.

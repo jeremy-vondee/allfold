@@ -125,7 +125,13 @@ export interface TransactionInput {
 export function addTransaction(d: LoadedData, input: TransactionInput): Result {
   const account = d.accounts.find((a) => a.id === input.accountId);
   if (!account) return fail('That account does not exist.');
-  if (!isNum(input.amount) || input.amount === 0) return fail('Enter an amount.');
+  if (!isNum(input.amount)) return fail('Enter an amount.');
+  // Rounded to the account's currency before it is stored or applied, so the
+  // record and the balance carry the same figure. Stored raw, a half-yen entry
+  // moved the balance by one and left the record saying nought, and deleting it
+  // then could not reverse it.
+  const amount = adjust(input.amount, 0, account.currency);
+  if (amount === 0) return fail('Enter an amount.');
   if (!isText(input.date)) return fail('Pick a date for this entry.');
   // An automatic entry is keyed, so posting the same date twice is a no-op. The
   // dataset is returned untouched, and the caller cannot tell it was already
@@ -138,7 +144,7 @@ export function addTransaction(d: LoadedData, input: TransactionInput): Result {
     id: newId('t'),
     accountId: input.accountId,
     date: input.date,
-    amount: input.amount,
+    amount,
     cat: input.cat,
     payee: isText(input.payee) ? input.payee.trim() : 'Transaction',
     ...(isText(input.auto) ? { auto: input.auto } : {}),
@@ -148,7 +154,7 @@ export function addTransaction(d: LoadedData, input: TransactionInput): Result {
   return done({
     ...d,
     accounts: d.accounts.map((a) =>
-      a.id === account.id ? { ...a, balance: adjust(a.balance, input.amount, a.currency) } : a,
+      a.id === account.id ? { ...a, balance: adjust(a.balance, amount, a.currency) } : a,
     ),
     transactions: [tx, ...d.transactions],
   });
@@ -189,15 +195,19 @@ export function editTransaction(d: LoadedData, id: string, patch: TransactionPat
     );
   }
 
-  if (patch.amount !== undefined && (!isNum(patch.amount) || patch.amount === 0)) {
+  if (patch.amount !== undefined && !isNum(patch.amount)) {
     return fail('Enter an amount.');
   }
+  const amount = patch.amount !== undefined
+    ? adjust(patch.amount, 0, target.currency)
+    : before.amount;
+  if (amount === 0) return fail('Enter an amount.');
 
   const after: Transaction = {
     ...before,
     accountId: targetId,
     date: patch.date ?? before.date,
-    amount: patch.amount ?? before.amount,
+    amount,
     cat: patch.cat ?? before.cat,
     payee: patch.payee !== undefined ? patch.payee.trim() || before.payee : before.payee,
   };
@@ -448,23 +458,31 @@ export function addTransfer(d: LoadedData, input: TransferInput): Result {
   if (!isNum(input.fromAmount) || input.fromAmount <= 0) return fail('Enter an amount greater than zero.');
   if (!isNum(input.toAmount) || input.toAmount <= 0) return fail('Enter what arrives in the other account.');
   if (!isText(input.date)) return fail('Pick a date for this entry.');
+  // Rounded to each account's own currency, for the same reason as a
+  // transaction: what is stored has to be what moved, or a delete cannot undo it.
+  const fromAmount = adjust(input.fromAmount, 0, from.currency);
+  const toAmount = adjust(input.toAmount, 0, to.currency);
+  // Rounding can take a sub-unit amount to nothing, and a leg of zero would
+  // divide the achieved rate into infinity.
+  if (fromAmount <= 0) return fail('Enter an amount greater than zero.');
+  if (toAmount <= 0) return fail('Enter what arrives in the other account.');
 
   const transfer: Transfer = {
     id: newId('x'),
     date: input.date,
     fromAccountId: from.id,
     toAccountId: to.id,
-    fromAmount: input.fromAmount,
-    toAmount: input.toAmount,
-    rate: input.toAmount / input.fromAmount,
+    fromAmount,
+    toAmount,
+    rate: toAmount / fromAmount,
     note: isText(input.note) ? input.note.trim() : '',
   };
 
   return done({
     ...d,
     accounts: d.accounts.map((a) => {
-      if (a.id === from.id) return { ...a, balance: adjust(a.balance, -input.fromAmount, a.currency) };
-      if (a.id === to.id) return { ...a, balance: adjust(a.balance, input.toAmount, a.currency) };
+      if (a.id === from.id) return { ...a, balance: adjust(a.balance, -fromAmount, a.currency) };
+      if (a.id === to.id) return { ...a, balance: adjust(a.balance, toAmount, a.currency) };
       return a;
     }),
     transfers: [transfer, ...d.transfers],
@@ -493,8 +511,12 @@ export function editTransfer(d: LoadedData, id: string, patch: TransferPatch): R
   const to = d.accounts.find((a) => a.id === before.toAccountId);
   if (!from || !to) return fail('One of the accounts no longer exists.');
 
-  const fromAmount = patch.fromAmount ?? before.fromAmount;
-  const toAmount = patch.toAmount ?? before.toAmount;
+  const fromAmount = patch.fromAmount !== undefined
+    ? adjust(patch.fromAmount, 0, from.currency)
+    : before.fromAmount;
+  const toAmount = patch.toAmount !== undefined
+    ? adjust(patch.toAmount, 0, to.currency)
+    : before.toAmount;
   if (!isNum(fromAmount) || fromAmount <= 0) return fail('Enter an amount greater than zero.');
   if (!isNum(toAmount) || toAmount <= 0) return fail('Enter what arrives in the other account.');
 
@@ -533,11 +555,13 @@ export function setTransferToAmount(d: LoadedData, id: string, toAmount: number)
   const to = d.accounts.find((a) => a.id === before.toAccountId);
   if (!to) return fail('The account the money arrives in no longer exists.');
   if (!isNum(toAmount) || toAmount <= 0) return fail('Enter an amount greater than zero.');
+  const arriving = adjust(toAmount, 0, to.currency);
+  if (arriving <= 0) return fail('Enter an amount greater than zero.');
 
   const after: Transfer = {
     ...before,
-    toAmount,
-    rate: toAmount / before.fromAmount,
+    toAmount: arriving,
+    rate: arriving / before.fromAmount,
   };
 
   const balances = new Map(d.accounts.map((a) => [a.id, a.balance]));
@@ -729,7 +753,10 @@ export function addAccount(d: LoadedData, input: AccountInput): Result {
     emoji: isText(input.emoji) ? input.emoji : '🏦',
     type: input.type,
     currency: input.currency,
-    balance: isNum(input.balance) ? input.balance : 0,
+    // Rounded to the currency: a balance is an amount of money, and a yen has no
+    // hundredths. Stored unrounded it survived in memory but came back changed
+    // from the next load, because the store writes it in minor units.
+    balance: isNum(input.balance) ? adjust(input.balance, 0, input.currency) : 0,
   };
   if (input.excluded) account.excluded = true;
   return done({ ...d, accounts: [...d.accounts, account] });
@@ -812,7 +839,7 @@ export function updateAccount(d: LoadedData, id: string, patch: AccountPatch): R
               name: patch.name !== undefined ? patch.name.trim() || a.name : a.name,
               emoji: patch.emoji !== undefined && isText(patch.emoji) ? patch.emoji : a.emoji,
               type: patch.type ?? a.type,
-              balance: patch.balance ?? a.balance,
+              balance: patch.balance !== undefined ? adjust(patch.balance, 0, a.currency) : a.balance,
             },
             patch.excluded,
           )

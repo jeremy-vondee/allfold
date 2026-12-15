@@ -911,3 +911,45 @@ test('the demo carries a commodity, with the trade that opened it', () => {
     assert.ok(d.trades.some((t) => t.holdingId === h.id), `${h.symbol} has its opening trade`);
   }
 });
+
+test('a price keeps its own decimals, not the currency’s', () => {
+  // A price is not an amount of money: a penny stock trades at 0.0012, which a
+  // two-decimal currency cannot hold. Stored in minor units it came back as zero,
+  // so a position worth £34 reloaded worth nothing — and its cost basis with it.
+  const d = demoData();
+  const penny = {
+    ...d.holdings[0],
+    id: 'h-penny',
+    qty: 10000,
+    avg: 0.0012,
+    price: 0.0034,
+    currency: 'GBP',
+  };
+  const round = fromStored(parseStored(toStored({ ...d, holdings: [penny] })));
+  assert.equal(round.holdings[0].avg, 0.0012);
+  assert.equal(round.holdings[0].price, 0.0034);
+  assert.equal(Math.round(round.holdings[0].qty * round.holdings[0].price * 100), 3400);
+});
+
+test('a holding written before prices were raw still loads', () => {
+  // The older shape carries `avgMinor`/`priceMinor`; the reader has to accept
+  // both, or every ledger saved before this change would lose its holdings.
+  const d = demoData();
+  const stored = toStored(d);
+  const legacy = {
+    ...stored,
+    holdings: stored.holdings.map((h) => ({
+      ...h,
+      avgMinor: Math.round(h.avg * 100),
+      priceMinor: Math.round(h.price * 100),
+      avg: undefined,
+      price: undefined,
+    })),
+  };
+  const back = fromStored(parseStored(JSON.parse(JSON.stringify(legacy))));
+  assert.equal(back.holdings.length, d.holdings.length);
+  for (const h of back.holdings) {
+    const original = d.holdings.find((x) => x.id === h.id);
+    assert.ok(Math.abs(h.price - original.price) < 0.005, `${h.symbol} kept its price`);
+  }
+});
