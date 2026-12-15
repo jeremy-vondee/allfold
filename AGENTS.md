@@ -882,6 +882,12 @@ From `app/`, with `EXPO_TOKEN` set:
   minute apart is the bug that rule exists to prevent. The key carries the day
   **and** the length: keyed on the day alone, a plan rebuilt later the same
   evening would post the same reminder twice.
+- **A chip row in a form is `Choice`, and a hand-built one passes `dense`.**
+  `Choice` renders its chips `dense` (36px) because a choice sits under a label
+  inside a form; the add sheet's two hand-built rows (Transaction · Investment ·
+  Invoice, Expense · Income · Transfer) were the last at the full 48px and read as
+  buttons the size of the fields beneath them. Any new chip row in an editor takes
+  `dense`; the full-size chip is for a control that leads a screen.
 - **The rail is one component, and a holding's records ride it too.**
   `ui/Rail.tsx` (`Rail` + `RailDot`) owns the geometry — 28px gutter, an 11px dot
   whose centre is 22.5px down the row, a 2px line from centre to centre — because
