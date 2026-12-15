@@ -728,7 +728,7 @@ test('a period carries the same span one step earlier for comparison', () => {
 
 test('every named period produces a valid range', () => {
   for (const name of ['This week', 'Last week', 'This month', 'Last month', 'Last 3 months',
-    'Last 6 months', 'Last 12 months', 'This year', 'Last year', 'All time']) {
+    'Last 6 months', 'This year', 'Last year', 'All time']) {
     const p = periodRange(name);
     assert.match(p.start, /^\d{4}-\d{2}-\d{2}$/, `${name} start`);
     assert.match(p.end, /^\d{4}-\d{2}-\d{2}$/, `${name} end`);

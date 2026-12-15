@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { capitalise, plural, sentenceCase } from '../src/logic/text.ts';
+import { capitalise, nameFromEmail, plural, sentenceCase } from '../src/logic/text.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -96,4 +96,27 @@ test('sentenceCase never re-cases a string that is already a sentence', () => {
   assert.equal(sentenceCase('No transactions yet.'), 'No transactions yet.');
   assert.equal(sentenceCase('Keep a copy off this phone'), 'Keep a copy off this phone');
   assert.equal(sentenceCase(''), '');
+});
+
+
+/* ---------------- the name a signed-in card greets ---------------- */
+
+/* The id token's `name` claim is the real answer, but a token minted before
+   sign-in asked for the `profile` scope carries none. The card then read "Your
+   account" for someone who is plainly signed in, so the address's own local part
+   stands in. It must never be the address itself: that is the account page's
+   detail, not a name. */
+test('a name is derived from the address when the token carries none', () => {
+  assert.equal(nameFromEmail('jeremy.vondee@example.com'), 'Jeremy Vondee');
+  assert.equal(nameFromEmail('jeremy_vondee@example.com'), 'Jeremy Vondee');
+  assert.equal(nameFromEmail('jeremy-vondee@example.com'), 'Jeremy Vondee');
+  assert.equal(nameFromEmail('jeremy@example.com'), 'Jeremy');
+  assert.equal(nameFromEmail('JEREMY@example.com'), 'JEREMY', 'only the first letter is raised');
+  assert.equal(nameFromEmail('j.smith+news@example.com'), 'J Smith News');
+});
+
+test('no address means no invented name, and the caller keeps its own words', () => {
+  assert.equal(nameFromEmail(''), '');
+  assert.equal(nameFromEmail('signed in'), '', 'the store\'s own fallback is not an address');
+  assert.equal(nameFromEmail('@example.com'), '');
 });

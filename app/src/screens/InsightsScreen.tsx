@@ -73,7 +73,6 @@ const PERIOD_KEYS = {
   'Last month': 'p.lastMonth',
   'Last 3 months': 'p.last3m',
   'Last 6 months': 'p.last6m',
-  'Last 12 months': 'p.last12m',
   'This year': 'p.thisYear',
   'Last year': 'p.lastYear',
   'All time': 'p.allTime',

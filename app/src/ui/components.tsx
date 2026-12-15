@@ -724,9 +724,10 @@ const s = StyleSheet.create({
   chipBody: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // No outline: a short range label reads as a segment of one control, and a
   // ring around five of them turned the row into five buttons.
-  /* The same 36px with a smaller face: two pixels of air more each end, because
-     the text is 2pt shorter. */
-  chipCompact: { paddingHorizontal: 9, paddingVertical: 9.5, marginVertical: -7, borderWidth: 0 },
+  /* A smaller chip, and the one size that is not 36: a compact row (a debt's
+     "7 days / 14 days", a goal's status) is a run of short words inside a form,
+     and it keeps the 40px it has always had. */
+  chipCompact: { paddingHorizontal: 9, paddingVertical: 12, marginVertical: -7, borderWidth: 0 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
     paddingHorizontal: 7,

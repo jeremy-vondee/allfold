@@ -25,6 +25,7 @@ import { useNav } from '../state/nav';
 import { goalsOf, netWorth, ymd } from '../logic/finance';
 import { debtOf } from '../logic/debt';
 import { figure, ROW_ROOM } from '../logic/money';
+import { nameFromEmail } from '../logic/text';
 import { Text } from '../ui/Text';
 
 export function MoreScreen() {
@@ -42,8 +43,13 @@ export function MoreScreen() {
      device with no account is a real state, not a missing one, so it says so
      rather than hiding the card. */
   /* The name, never the email: this card says whose ledger this is, and an
-     address is the account page's detail, not a name to greet someone by. */
-  const who = app.signedIn ? app.accountName || t('more.account') : t('more.account');
+     address is the account page's detail, not a name to greet someone by. A
+     token minted before sign-in asked for the `profile` scope has no name
+     claim, so the address's own local part stands in — "Jeremy Vondee", not
+     "Your account". */
+  const who = app.signedIn
+    ? app.accountName || nameFromEmail(app.accountEmail) || t('more.account')
+    : t('more.account');
   const state = app.signedIn
     ? app.backedUpAt
       ? t('account.lastBackedUp', {

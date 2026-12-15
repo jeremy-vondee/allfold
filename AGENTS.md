@@ -886,27 +886,39 @@ From `app/`, with `EXPO_TOKEN` set:
   8`), everywhere: the add sheet's mode and kind rows, a `Choice` in a form, the
   Invest card's switches, a pie's tabs, a debt's period row. The 48px chip and the
   `dense` flag that made a second size are gone — a row of them read as buttons
-  the size of the fields beneath them, and a `compact` chip (a smaller face) pads
-  to 9.5 so it is 36 too. **A chip is the one control outside the 44pt rule**:
+  the size of the fields beneath them. The `compact` chip keeps the **40px** it
+  always had: it is a run of short words inside a form (a debt's "7 days / 14
+  days", a goal's status) and the owner had it put back after one pass at 36.
+  **A chip is the one control outside the 44pt rule**:
   its target on a device comes from `hitSlop` (4), and `tests/tapTargets.test.mjs`
   pins the 36px box, the single size and the hitSlop instead of a padding pair.
   Do not reintroduce a taller chip without asking; a new chip row needs no props.
 - **The identity card shows the name, never the email.** `AppState.accountName`
   comes from the id token's `name` claim — which is why the scopes include
   `profile` — and the More screen's card greets the user by it, falling back to
-  "Your account" when an older token carries no name. The address stays on
-  Settings › Account, where it identifies *which* account is signed in. A signed-in
-  card that has never backed up reads `account.notBackedUp` ("Not backed up yet"),
-  not "Sign in…", which is a contradiction under a name.
+  "Your account" when an older token carries no name. **And when the token has
+  neither** — one minted before sign-in asked for `profile` — `nameFromEmail`
+  (`logic/text.ts`) turns the address's own local part into the name
+  (`jeremy.vondee@…` → "Jeremy Vondee"), because "Your account" on a signed-in
+  card is a card that does not know who it belongs to. The address itself never
+  appears here; it stays on Settings › Account, where it identifies *which*
+  account is signed in. A signed-in card that has never backed up reads
+  `account.notBackedUp` ("Not backed up yet"), not "Sign in…", which is a
+  contradiction under a name.
 - **The rail is one component, and a holding's records ride it too.**
   `ui/Rail.tsx` (`Rail` + `RailDot`) owns the geometry — 28px gutter, an 11px dot
   whose centre is 22.5px down the row, a 2px line from centre to centre — because
   a plan's occurrences and a holding's trades are the same shape of list and a
   copied set of offsets drifts the moment one screen changes. The planned payment
-  page and both of a holding's record lists (INTEREST POSTED, TRADES) use it; a
-  trade's dot is the accent for a buy and hollow for a sell, an interest posting
-  is `pos`. The dot is an absolute child of its own row, so it travels with the
-  row whatever the rows' heights are, and `last` stops the line at the final dot.
+  page and both of a holding's record lists (INTEREST POSTED, TRADES) use it.
+  **A dot is coloured by the money, never by the kind of record**: a trade's dot
+  is red for a buy and green for a sell — the same expression its figure uses
+  (`t.cash < 0 ? neg : pos`), so the dot and the amount can never disagree — and
+  an interest posting is `pos`. The accent-blue buy dot and the hollow sell dot
+  were removed at the owner's request: "out red in green" is the app's one
+  direction scheme, and a trade is money moving like any other. The dot is an
+  absolute child of its own row, so it travels with the row whatever the rows'
+  heights are, and `last` stops the line at the final dot.
 - **The streak card says whether a plan is waiting.** Under the ten-day strip it
   reads `Next: Gym — PureGym · £24.99 · 15 Dec 2026`, or `No planned payments yet`
   on a ledger with none — the streak is only worth keeping if there is a reason
@@ -4609,7 +4621,11 @@ screen reader reads the placeholder, which is an example value and not a name.
 - **Insight takes any window.** The named periods, or a custom one — the user
   types a number and picks days, weeks, months or years — and the comparison is
   the previous period, the same window a year earlier, or a window ending on a
-  past date the user enters.
+  past date the user enters. The named list is `PERIODS` (`logic/finance.ts`) and
+  it stops at six months: **"Last 12 months" was removed at the owner's request**,
+  so the row reads this week → all time in nine steps. A period removed there must
+  go with it from `PERIOD_KEYS` (the screen) and from every language's catalogue,
+  or `tests/i18n.test.mjs` keeps a key nothing can reach.
 - **No sync.** Export and backup to a *file* is built (phase 10a) and can be
   encrypted with a passphrase (format 2).
 - **The ledger is encrypted at rest by default on a device, with no passphrase.**

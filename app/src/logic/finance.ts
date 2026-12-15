@@ -1340,7 +1340,7 @@ export function spendByCat(data: FinanceData): Record<string, number> {
 /** The named windows the Insight screen offers. */
 export const PERIODS = [
   'This week', 'Last week', 'This month', 'Last month', 'Last 3 months',
-  'Last 6 months', 'Last 12 months', 'This year', 'Last year', 'All time',
+  'Last 6 months', 'This year', 'Last year', 'All time',
 ] as const;
 
 export type PeriodName = (typeof PERIODS)[number];
@@ -1400,11 +1400,6 @@ export function periodRange(name: PeriodName, today: Date = DEMO_TODAY): PeriodR
       return {
         ...mk(new Date(y, m - 5, 1), new Date(y, m + 1, 0), 'Last 6 months'),
         prev: mk(new Date(y, m - 11, 1), new Date(y, m - 5, 0), 'Prev 6 months'),
-      };
-    case 'Last 12 months':
-      return {
-        ...mk(new Date(y, m - 11, 1), new Date(y, m + 1, 0), 'Last 12 months'),
-        prev: mk(new Date(y - 1, m - 11, 1), new Date(y - 1, m + 1, 0), 'Prev 12 months'),
       };
     case 'This year':
       return {

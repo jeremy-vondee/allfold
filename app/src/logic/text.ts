@@ -66,3 +66,23 @@ export function sentenceCase(text: string): string {
   const lowered = masked.toLowerCase().replace(/^([^a-z]*)([a-z])/, (_, lead, first) => lead + first.toUpperCase());
   return lowered.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)]);
 }
+
+/** A name to greet someone by, from the address Google gave us.
+
+    The id token's `name` claim is the real answer, but a token minted before
+    sign-in asked for the `profile` scope carries none — and a signed-in card
+    reading "Your account" is a card that does not know who it belongs to. The
+    local part is the best evidence there is: `jeremy.vondee@…` is
+    "Jeremy Vondee". Separators (`.`, `_`, `-`, `+`) become spaces and each word
+    is capitalised; digits and a stray `+tag` are kept, because guessing which
+    parts are noise is worse than showing them. No `@` means no address, and the
+    caller falls back to its own words. */
+export function nameFromEmail(email: string): string {
+  const local = email.split('@')[0]?.trim() ?? '';
+  if (!local || !email.includes('@')) return '';
+  return local
+    .split(/[._\-+\s]+/)
+    .filter(Boolean)
+    .map((word) => capitalise(word))
+    .join(' ');
+}
