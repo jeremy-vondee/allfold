@@ -449,3 +449,22 @@ and the invoice PDF. `FUZZ_SCALE=n` multiplies every seed count; 40× (~20k case
 ran clean. Suite: **1738 pass, 0 fail**.
 
 OTA `01a27a1f-ee1a-746e-a190-613e7fc36ae8` (runtime 0.2.2).
+
+## Session 2026-12-06 (fifth) — the glyph on the rail, chips at one weight
+
+- **A transaction carries its category's glyph on the rail** (`ui/SpendBars.tsx`,
+  `RailPayment.icon`). The dot becomes a 20px disc ringed in the row's own out/in
+  colour; the line is untouched — the column widens 12 → 24 and the line stays
+  centred, so the timeline still runs head to last row. Passed by the account
+  screen, a currency's screen and both Insight transaction lists. The spending
+  rail's rows keep the plain dot: its group head is already that category.
+- **Chips: option B, at 31px.** `RangeChips` and the icon-picker tabs are now one
+  weight (`Satoshi_400Regular`) in both states, the chosen one said by its fill
+  and ink; they paint 31px, a little under the class's 36. The 26px debt pill and
+  the 21px badges were left alone, as asked. `tests/tapTargets.test.mjs` pins the
+  new figure.
+- **Wording:** the two biometric prompts in `app.json` said "your ledger"; they
+  say "your money" now. The rule in AGENTS covers the second word too, and names
+  everything the owner reads — app strings, AGENTS, this file, commit text,
+  replies — and both words are out of that prose.
+- OTA `01a27a31-3a4f-78cc-a2e1-0f5409ed9341`.
