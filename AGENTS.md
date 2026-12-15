@@ -2002,6 +2002,12 @@ before the SDK sees it, so a screen cannot send a figure even by mistake.
   `navigator.webdriver` is true, so a Playwright probe must override it, or every
   payload reads as empty and looks like a broken integration. Not a production
   concern.
+- **A crash report bypasses the allow-list, so a thrown message must be safe on
+  its own.** `$exception` is raised by the SDK's own handler, not by `track()`, so
+  `sanitise()` never sees it: the message and stack go as they are. `mutate.ts`'s
+  refusals are static strings and safe; a new `throw` must not interpolate a name,
+  a payee, an amount or a URL with the portfolio's symbols in it. Verified live —
+  an uncaught error arrives as `$exception` beside `app_opened`.
 - **Opt-out must be the SDK's, not a filter of ours.** `opt_out_capturing()` (and
   `optOut()` on a device) stops capture *and* error autocapture. `advanced_disable_flags`
   keeps an opted-out install from making even a flags request — verified: consent
