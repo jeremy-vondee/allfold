@@ -40,6 +40,49 @@ default. Existing sub-texts stay until he asks for them to go.
 today" or "new": state what the app does. A doc or comment ages the moment it
 says "today".
 
+## How this work has gone wrong, and the guard against each
+
+These are not product traps; they are the agent's own failures, written down
+because they repeat. Every one of them cost the owner a round trip.
+
+- **Fixed the screen he named, not the family it belongs to.** Three times in one
+  sitting: the holding rail's dots (he had to say "all railways"), the range chips
+  (one copy of a row that existed twice, so the change was invisible where he was
+  looking), and the account name (email → a name derived from it → Google's own).
+  **Guard:** before editing a visual pattern, grep its component or style name
+  across `src/` and treat every occurrence as the scope; if the same markup
+  appears twice, extract one component rather than fixing the copy in front of
+  you. `RangeChips`, the rail dots and the chip size are pinned by tests now.
+- **Over-applied a standardisation.** "Every chip 36px" was a request about the
+  outliers; flattening the deliberately-smaller one made him ask for a revert. A
+  control that differs from its neighbours usually differs on purpose. **Guard:**
+  ask what the outlier is for before making it match, and if the answer is "a
+  form's short words", keep the difference.
+- **Quoted a measurement that was never taken.** Told him the small chip was "back
+  at 40px"; the built app measures 36. The figure came from a handoff note.
+  **Guard:** a number in a commit message, a comment or a reply comes from
+  `boundingBox()` (or `getComputedStyle`) on the painted element, in that pass. If
+  the build that had the old value is gone, say "by its padding" — not
+  "measured".
+- **Measured the wrong element.** `getByText` returns the inner `Text` node: it
+  reported 18px for a 36px chip. **Guard:** measure by role or accessibility
+  label (the `Pressable`), and print its padding alongside the height so the two
+  can be checked against the style.
+- **Wrote a plausible cause into the record without checking it.** AGENTS.md said
+  the range row's selected state asked for `p.bold`, "a palette key that does not
+  exist". `git show <rev>:app/src/screens/InvestScreen.tsx` says `font.bold`, and
+  always did — the chip was bold, and the story was invented from a misread
+  terminal line. **Guard:** before a sentence about what old code did lands in a
+  commit message or here, read that line out of git with `git show`.
+- **Published before looking, and left the preview down.** Five OTAs in an hour,
+  each stopping `npm run preview`; one probe then died on `ERR_CONNECTION_REFUSED`
+  and the fix for it was a restart, not a bug. **Guard:** batch small fixes into
+  one publish, relaunch the preview immediately after `eas update` finishes, and
+  `curl` a 200 before the next browser probe.
+- **Trusted a handoff summary over the tree.** The handoff said the compact chip
+  was "reverted to ~31px"; the tree said `paddingVertical: 12`. **Guard:** the
+  handoff is a pointer to work in flight, never a source of fact — read the file.
+
 ## Locked decisions (do not re-litigate without asking)
 
 - **Name:** Allfold
@@ -1130,14 +1173,13 @@ From `app/`, with `EXPO_TOKEN` set:
 - **The window chips are one component, `ui/RangeChips.tsx`.** The portfolio card
   and a single holding offer the same seven windows and had each written the row
   out: identical markup, two sets of styles, and they drifted. The portfolio's
-  chip painted **46px** (a 14px pad cancelled by a −7 margin) and its selected
-  state asked for `p.bold` — a palette key that does not exist, so the chosen
-  window was never actually bold — while the holding's painted 30. The owner
+  chip carried `paddingVertical: 14` cancelled by `marginVertical: -7` — 46px of
+  pill by its own arithmetic — while the holding's carried 6, and the owner
   spotted it as "the invest time frame and the one you open a stock are different
-  — use the latter", so the shared chip is the holding's 30px pill with
-  `hitSlop={7}` to give a thumb its 44pt target back. Do not put the row back in a
-  screen: `tests/tapTargets.test.mjs` fails if either screen grows its own
-  `rangeChip` style again.
+  — use the latter". The shared chip is the holding's: a 30px pill measured at
+  29px on the built app, with `hitSlop={7}` to give a thumb its 44pt target back.
+  Do not put the row back in a screen: `tests/tapTargets.test.mjs` fails if either
+  screen grows its own `rangeChip` style again.
 - **An OTA update is something the user can ask for.** Settings › THIS BUILD ›
   *Check for updates* (`ui/updates.native.ts`) checks, downloads and restarts.
   The default policy applies an update on the *next* launch, which is invisible —
