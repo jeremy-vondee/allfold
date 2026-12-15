@@ -38,7 +38,8 @@ import {
   portfolioCost, portfolioDayChange, portfolioValue, walletHasPie } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
-import { holdingLabel } from '../logic/instrumentFields';
+import { hasLogo, holdingLabel } from '../logic/instrumentFields';
+import type { HoldingType } from '../types';
 import { figure, heroStr, ROW_ROOM, HERO_ROOM } from '../logic/money';
 import { DEFAULT_MARKET_PROXY } from '../logic/quotes';
 import { Text } from '../ui/Text';
@@ -481,7 +482,14 @@ export function InvestScreen() {
                     key={h.id}
                     last={i === g.holdings.length - 1}
                     onPress={() => nav.push({ name: 'holding', id: h.id })}
-                    avatar={<TickerBadge symbol={holdingLabel(h)} ticker={h.symbol} exchange={h.exchange} />}
+                    avatar={
+                      <TickerBadge
+                        symbol={holdingLabel(h)}
+                        ticker={h.symbol}
+                        exchange={h.exchange}
+                        kind={h.type}
+                      />
+                    }
                     title={holdingLabel(h)}
                     subtitle={[holdingLabel(h) !== h.name ? h.name : null, account?.name].filter(Boolean).join(' · ')}
                     amount={<AmountText text={figure(v, h.currency, ROW_ROOM)} dim={h.excluded} />}
@@ -531,7 +539,14 @@ export function InvestScreen() {
               key={h.id}
               last={i === movers.length - 1}
               onPress={() => nav.push({ name: 'holding', id: h.id })}
-              avatar={<TickerBadge symbol={holdingLabel(h)} ticker={h.symbol} exchange={h.exchange} />}
+              avatar={
+                      <TickerBadge
+                        symbol={holdingLabel(h)}
+                        ticker={h.symbol}
+                        exchange={h.exchange}
+                        kind={h.type}
+                      />
+                    }
               title={holdingLabel(h)}
               subtitle={holdingLabel(h) !== h.name ? h.name : undefined}
               amount={
@@ -568,6 +583,7 @@ export function TickerBadge({
   symbol,
   ticker,
   exchange,
+  kind,
   size = 40,
 }: {
   /** What the tile reads while there is no logo — the ticker, or a term's name. */
@@ -576,6 +592,7 @@ export function TickerBadge({
       `symbol`; a fixed deposit is labelled by its name and has no logo anyway. */
   ticker?: string;
   exchange?: string;
+  kind?: HoldingType;
   size?: number;
 }) {
   const { palette: p } = useTheme();
@@ -583,7 +600,10 @@ export function TickerBadge({
   // back to the monogram rather than leaving a hole where a company should be.
   const [broken, setBroken] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const uri = broken ? undefined : logoUrl(ticker ?? symbol, exchange, DEFAULT_MARKET_PROXY);
+  // Only a share or an ETF has a mark to fetch; everything else is a monogram,
+  // and asking anyway is a 404 in the console for each one on every launch.
+  const wantsLogo = kind === undefined || hasLogo(kind);
+  const uri = broken || !wantsLogo ? undefined : logoUrl(ticker ?? symbol, exchange, DEFAULT_MARKET_PROXY);
   return (
     <View
       style={{

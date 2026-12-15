@@ -27,6 +27,7 @@ import {
   seriesWindow,
   accountValue,
   accountValues,
+  holdingDayChange,
   activeCurrencies,
   allocationByType,
   allocationBySector,
@@ -172,6 +173,22 @@ test('totalsByCurrency never merges two currencies into one row', () => {
 });
 
 /* ---------------- portfolio ---------------- */
+
+test("a holding's day move is the position's, not one unit's", () => {
+  /* A 200-share holding that moved 20p a share moved £40. The per-unit figure
+     was returned for years because the seeded prices had no previous close, so
+     the line never drew; a live quote exposes it — a fractional coin reported
+     £159 on a £293 position. */
+  const d = demoData('GBP');
+  const h = d.holdings.find((x) => x.symbol === 'BP');
+  const quote = { price: h.price + 0.2, previousClose: h.price, currency: h.currency, at: 0, live: true };
+  const withQuote = { ...d, quotes: { bySymbol: { [h.symbol]: quote }, fetchedAt: 0, source: 'yahoo' } };
+  const moved = holdingDayChange(withQuote, h);
+  assert.ok(Math.abs(moved - h.qty * 0.2) < 1e-9, `expected ${h.qty * 0.2}, got ${moved}`);
+  // No previous close means no figure, never a confident zero.
+  const noClose = { ...d, quotes: { bySymbol: { [h.symbol]: { ...quote, previousClose: undefined } }, fetchedAt: 0, source: 'yahoo' } };
+  assert.equal(holdingDayChange(noClose, h), undefined);
+});
 
 test('holding value and cost are quantity times price and average', () => {
   // Against the holding's own figures, not a number copied from the seed: the

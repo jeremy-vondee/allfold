@@ -1220,9 +1220,14 @@ export function portfolioDayChangePct(data: FinanceData): number | undefined {
   return (change / yesterday) * 100;
 }
 
-/** One holding's day change in its own currency, or undefined. */
+/** One holding's day change **for the position**, in its own currency, or
+    undefined. `dayChange` is one unit's move, so it is multiplied by the
+    quantity: a 200-share holding that moved 20p a share moved £40, and the
+    percentage beside it is that same move over yesterday's value. Returning the
+    per-unit figure made a fractional coin report £159 on a £293 position. */
 export function holdingDayChange(data: FinanceData, h: Holding): number | undefined {
-  return dayChange(holdingPrice(data, h));
+  const d = dayChange(holdingPrice(data, h));
+  return d === undefined ? undefined : h.qty * d;
 }
 
 /** One holding's day change as a percentage, or undefined. */

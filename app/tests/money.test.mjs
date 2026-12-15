@@ -28,9 +28,14 @@ test('conv short-circuits the identity case', () => {
 });
 
 test('conv crosses currencies through the GBP pivot', () => {
-  // R is "GBP per unit", so 1 USD is 0.74 GBP.
-  assert.equal(conv(950, 'USD', 'GBP', R), 703);
-  assert.equal(conv(703, 'GBP', 'USD', R), 950);
+  // R is "GBP per unit", so 950 USD is 950 × the seed's dollar rate in pounds.
+  // Read from the seed rather than written as a figure: the rate is a live number
+  // and the rule being pinned is the direction, not this week's exchange rate.
+  const pounds = 950 * R.USD;
+  // `conv` is a multiply, not a rounding: the caller formats. So compare within
+  // a float's noise rather than to a rounded figure.
+  assert.ok(Math.abs(conv(950, 'USD', 'GBP', R) - pounds) < 1e-9);
+  assert.ok(Math.abs(conv(pounds, 'GBP', 'USD', R) - 950) < 1e-9, 'and back again');
 });
 
 test('conv uses the rates it is given, not a baked-in table', () => {

@@ -106,6 +106,55 @@ test('the exchange decides the suffix, so a ticker is not a guess', () => {
   assert.equal(yahooSymbol('XYZ', undefined), 'XYZ');
 });
 
+test('a coin is asked for as the pair it is, never as a bare ticker', () => {
+  /* A bare `BTC` on Yahoo is a **different instrument** — a fund that ran from
+     £29 to £21 while Bitcoin sat at £35,000 — so every crypto holding was priced
+     from the wrong thing. The holding's own currency is the pair's other side. */
+  assert.equal(yahooSymbol('BTC', 'Coinbase', 'GBP'), 'BTC-GBP');
+  assert.equal(yahooSymbol('eth', 'COINBASE', 'gbp'), 'ETH-GBP');
+  assert.equal(yahooSymbol('BTC', 'Coinbase'), 'BTC-USD', 'Yahoo pairs against USD by default');
+  assert.equal(yahooSymbol('BTC-GBP', 'Coinbase', 'GBP'), 'BTC-GBP', 'already a pair, left alone');
+  // An equity on a venue that quotes a listing is untouched by the rule.
+  assert.equal(yahooSymbol('BP', 'LSE', 'GBP'), 'BP.L');
+});
+
+test('the batch asks for the pair and answers under the app\'s own ticker', async () => {
+  const asked = [];
+  const fake = async (url) => {
+    asked.push(String(url));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        results: {
+          'BTC-GBP': {
+            chart: {
+              result: [
+                {
+                  meta: {
+                    currency: 'GBP',
+                    symbol: 'BTC-GBP',
+                    exchangeName: 'CCC',
+                    instrumentType: 'CRYPTOCURRENCY',
+                    regularMarketTime: 1796225283,
+                    regularMarketPrice: 35741.16,
+                    chartPreviousClose: 36210.5,
+                    shortName: 'Bitcoin GBP',
+                  },
+                },
+              ],
+              error: null,
+            },
+          },
+        },
+      }),
+    };
+  };
+  const q = await fetchYahooQuotes([{ symbol: 'BTC', exchange: 'Coinbase', currency: 'GBP' }], 'https://proxy', fake, () => {}, 0);
+  assert.match(asked[0], /symbols=BTC-GBP/);
+  assert.equal(q.bySymbol.BTC?.price, 35741.16, "a holding reads its quote under its own ticker");
+});
+
 test('a ticker that already carries a suffix is left alone', () => {
   // A hand-entered symbol knows its venue better than the exchange field does.
   assert.equal(yahooSymbol('VOD.L', 'NASDAQ'), 'VOD.L');

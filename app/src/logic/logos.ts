@@ -19,7 +19,7 @@
    A logo is decoration. Nothing here may throw, and a missing image falls back to
    the monogram the badge already draws. */
 
-import { yahooSymbol } from './yahooQuotes.ts';
+import { isCryptoVenue, yahooSymbol } from './yahooQuotes.ts';
 
 /** The direct source, used when there is no proxy. */
 export const LOGO_HOST = 'https://financialmodelingprep.com/image-stock';
@@ -29,6 +29,9 @@ export const LOGO_HOST = 'https://financialmodelingprep.com/image-stock';
     `proxy` is the user's Yahoo worker URL: with it, the image comes from there;
     without it, straight from the logo host. */
 export function logoUrl(symbol: string, exchange?: string, proxy?: string): string | undefined {
+  // A coin has no company mark; asking the logo host for one is a 404 and a
+  // console error for a picture that does not exist.
+  if (isCryptoVenue(exchange)) return undefined;
   const ticker = yahooSymbol(symbol, exchange);
   if (!ticker) return undefined;
   const base = (proxy ?? '').trim().replace(/\/+$/, '');

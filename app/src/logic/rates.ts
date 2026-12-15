@@ -73,13 +73,13 @@ export const RATES_ENDPOINT = 'https://allfold-fx-proxy.solomonodonkor79.workers
     reported as stale (fetchedAt 0), and the UI labels it "offline estimate". */
 export const SEED_GBP_PER_UNIT: Record<CurrencyCode, number> = {
   GBP: 1,
-  USD: 0.74,
-  EUR: 0.85,
-  NGN: 0.00052,
-  JPY: 0.0049,
-  CHF: 0.92,
-  CAD: 0.54,
-  AUD: 0.49,
+  USD: 0.7798,
+  EUR: 0.837,
+  NGN: 0.000569,
+  JPY: 0.00481,
+  CHF: 0.8979,
+  CAD: 0.5402,
+  AUD: 0.5023,
 };
 
 /** GBP per 1 unit, seeded. Used before the first fetch and when offline with no

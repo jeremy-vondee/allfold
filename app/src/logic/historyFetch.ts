@@ -73,7 +73,10 @@ async function fetchHistoryViaProxy(
   fetchImpl: typeof fetch,
 ): Promise<Record<string, DailyClose[]> | null> {
   if (!DEFAULT_MARKET_PROXY) return null;
-  const tickers = wanted.map((t) => ({ app: t.symbol, yahoo: yahooSymbol(t.symbol, t.exchange) }));
+  const tickers = wanted.map((t) => ({
+    app: t.symbol,
+    yahoo: yahooSymbol(t.symbol, t.exchange, t.currency),
+  }));
   const asked = tickers.map((t) => t.yahoo).filter((t): t is string => Boolean(t));
   if (asked.length === 0) return null;
   try {
@@ -136,7 +139,9 @@ export async function priceOnDay(
 ): Promise<number | undefined> {
   const symbol = target.symbol.trim().toUpperCase();
   if (!symbol || !date) return undefined;
-  const closes = (await fetchHistory([{ symbol, exchange: target.exchange }], TRADE_SPAN, fetchImpl))[symbol];
+  const closes = (
+    await fetchHistory([{ symbol, exchange: target.exchange, currency: target.currency }], TRADE_SPAN, fetchImpl)
+  )[symbol];
   return closes ? closeOn(closes, date) : undefined;
 }
 
@@ -152,9 +157,10 @@ export async function fetchHistory(
   const wanted: QuoteTarget[] = [];
   for (const t of targets) {
     const symbol = t.symbol.trim().toUpperCase();
-    if (!symbol || seen.has(symbol)) continue;
-    seen.add(symbol);
-    wanted.push({ symbol, exchange: t.exchange });
+    const key = `${symbol}:${(t.currency ?? '').toUpperCase()}`;
+    if (!symbol || seen.has(key)) continue;
+    seen.add(key);
+    wanted.push({ symbol, exchange: t.exchange, currency: t.currency });
     if (wanted.length >= MAX_SYMBOLS) break;
   }
 
@@ -169,7 +175,7 @@ export async function fetchHistory(
     for (;;) {
       const t = queue.shift();
       if (!t) return;
-      const ticker = yahooSymbol(t.symbol, t.exchange);
+      const ticker = yahooSymbol(t.symbol, t.exchange, t.currency);
       if (!ticker) continue;
       try {
         const res = await fetchImpl(

@@ -100,6 +100,15 @@ export function isQuotedType(type: HoldingType): boolean {
 export const DIVIDEND_TYPES: readonly HoldingType[] = ['Stock', 'ETF'];
 
 /** True when a type can pay a dividend, so the upcoming-events card applies. */
+/** The kinds with a company mark to fetch: a share and an ETF are listings, so
+    the logo host knows them. A fund is a product (and often hand-named), a coin
+    has no company, and a deposit or a bill is a contract — asking for their logos
+    is nine 404s on every launch and a console error apiece, for a picture that
+    does not exist. */
+export function hasLogo(type: HoldingType): boolean {
+  return type === 'Stock' || type === 'ETF';
+}
+
 export function paysDividends(type: HoldingType): boolean {
   return DIVIDEND_TYPES.includes(type);
 }

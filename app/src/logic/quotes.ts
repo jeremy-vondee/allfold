@@ -550,10 +550,13 @@ export async function fetchMarketQuotes(
     // and asking for one would price the other. The batch is still keyed by
     // ticker alone (`Quotes.bySymbol`), which is the known limit noted in
     // AGENTS.md — a portfolio holding both listings resolves to one of them.
-    const key = `${symbol}:${(t.exchange ?? '').toUpperCase()}`;
+    // The currency is part of the identity too: a coin is quoted as a pair
+    // (`BTC-GBP`), so dropping it here asked for `BTC-USD` and priced Bitcoin in
+    // dollars while the holding said pounds.
+    const key = `${symbol}:${(t.exchange ?? '').toUpperCase()}:${(t.currency ?? '').toUpperCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    wanted.push({ symbol, exchange: t.exchange });
+    wanted.push({ symbol, exchange: t.exchange, currency: t.currency });
   }
   if (wanted.length === 0) throw new Error('There is nothing to price.');
 

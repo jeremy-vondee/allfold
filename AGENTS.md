@@ -1285,20 +1285,34 @@ From `app/`, with `EXPO_TOKEN` set:
   second EUR account. Test rules about investment-wallet identity, per-currency
   wallet grouping, and transfer destinations against `stressDemo()`, not
   `demoData()` — the seeded ids make an id-prefix test pass by luck.
-- **The demo's equity positions are fractional, to eight places.** A broker fills
-  an amount with a fraction of a share, so AAPL is 12.01011378 (a $1,900 buy at
-  $158.20), MSFT 5.95829196, VUSA 40.22526146, VWRL 24.88687783, BP 202.95202952,
-  HSBA 705.88235294, VFIAX 8.08510638, NVDA 3.02083333 and TSLA 1.28345678 — each
-  trade's cash is `qty × price × fx + fee` to the penny, and each holding equals
-  the sum of its own trades. **The fund and the money market stay whole**: `avg` is
-  money and the store keeps it to the penny (`toMinor`), so a fractional quantity
-  whose average does not land on 2dp makes `positionAt` treat the difference as an
+- **The demo is priced from the real market, and its positions are fractional.**
+  Every equity's `price` is the feed's quote and every trade's `price` is that
+  day's actual close — AAPL 8.9194131 at $224.23 (12 Nov 2024), MSFT 3.47866419 at
+  $431.20, VUSA 33.08701886 at £90.67, VWRL 22.43158367 at £111.45, BP 200 at
+  £4.00, HSBA 126.71594509 at £9.47, VFIAX 8.15049066 at $613.46, NVDA 3.32852546
+  at $180.26, TSLA 1.40498771 at $284.70, BTC 0.00819666 at £61,000.44 and ETH
+  0.22657412 at £1,324.07. Each trade's cash is `qty × price × fx + fee + fxFee` to
+  the penny at the real rate (0.7798 GBP/USD), the USD trades carry a 0.15% fx fee,
+  and each holding equals the sum of its own trades. **So the demo shows a real
+  loss as well as a gain** — BTC is worth about a fifth of what it cost and NVDA is
+  down — which is what a portfolio looks like, and it is why the demo's return is
+  slightly negative.
+  **The fund and the money market stay whole and rate-driven**: `avg` is money and
+  the store keeps it to the penny (`toMinor`), so a fractional quantity whose
+  average does not land on 2dp makes `positionAt` treat the difference as an
   opening position and the cost line sits above the value at the first trade —
   that is what a 118.60465116-unit HSBC-G did, at 35p. Fractional positions take
   their `avg` from the price, which is already money. Two tests assert the demo's
   relations rather than its numbers (`holdingValue = qty × price`), and three
   compare sums with a 1e-6 tolerance, because fractional quantities sum in a
   different order and a strict equality fails by one bit.
+- **The seed FX table is a real rate too** (`SEED_GBP_PER_UNIT`: USD 0.7798, EUR
+  0.837, NGN 0.000569, JPY 0.00481, CHF 0.8979, CAD 0.5402, AUD 0.5023), refreshed
+  from the feed rather than left at 0.74. It is the offline estimate, so it ages;
+  refresh it when the demo is refreshed. Tests that pinned `0.74` now read the
+  table (`SEED_GBP_PER_UNIT.USD`) because what they pin is the *direction* of a
+  conversion, not this week's rate — a literal there fails on the next refresh for
+  no reason.
 - **The demo holdings are not all GBP, and not all stocks.** `demoData()` puts an
   S&P 500 ETF in EUR, a fund in USD and a coin in GBP beside the four stocks, so
   the stock-only pie, the multi-currency conversion and the wallet's all-kinds
@@ -2838,6 +2852,28 @@ Consequences built to:
   quota. One request per poll, not one per symbol — the proxy takes the whole
   batch in a single call. Worth knowing before raising the cadence again: one
   request a second is 86,400 a day against Cloudflare's 100,000 free ceiling.
+- **A coin is a pair, and a bare ticker is a different instrument.** Yahoo writes
+  Bitcoin as `BTC-GBP`; a bare `BTC` resolves to a fund whose chart ran from £29 to
+  £21 while Bitcoin sat at £35,000. So every crypto holding was priced — and its
+  chart drawn — from the wrong thing, silently, because the stored price stood in
+  when the "quote" was nonsense. `QuoteTarget` now carries the holding's
+  `currency`, `yahooSymbol(symbol, exchange, currency)` appends `-{CUR}` for a
+  crypto venue (`Coinbase` and the other coin exchanges), and the currency is part
+  of the target's identity everywhere a target is deduplicated or keyed — a batch
+  that dropped it asked for `BTC-USD` and priced dollars as pounds, which read as
+  £374 on a £292 position. A pair the user typed (`BTC-GBP`) is left alone.
+- **A coin has no company mark, so no logo is asked for.** `hasLogo(kind)`
+  (`instrumentFields.ts`) is Stock and ETF only; a fund, a coin, a deposit, a bill
+  and a bond all draw the monogram. The demo was making nine 404s per launch —
+  `FD-273`, `T-BILL-182`, `HSBC-G`, `VFIAX-401K` and friends — each a console error
+  for a picture that cannot exist.
+- **A holding's day move is the position's, not one unit's.** `holdingDayChange`
+  multiplies the quote's per-unit move by the quantity (`dayChange` alone is one
+  share's). The line never drew before, because the seeded prices carried no
+  previous close, so the bug hid until the demo had live quotes: a 0.0082 BTC
+  position reported **+£159** on a £293 holding while the percentage beside it said
+  +0.45%. `portfolioDayChange` always multiplied, so the hero and the holding page
+  disagreed about the same day.
 - **A holding's subtitle is its ticker and its venue, and nothing else.**
   `holdingSubtitle` (`logic/instrumentFields.ts`) gives `CSH2 · LSE`; the kind
   and the currency are already the name above and the figure below, and

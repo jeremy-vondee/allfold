@@ -2222,7 +2222,11 @@ export function TradeEditor({
          Today's quote is the one figure that is certainly wrong for an old day,
          so a feed that cannot say leaves the box alone rather than keeping it. */
       const dated = await priceOnDay(
-        { symbol: histSymbol, exchange: held?.exchange ?? chosen?.exchange },
+        {
+          symbol: histSymbol,
+          exchange: held?.exchange ?? chosen?.exchange,
+          currency: held?.currency ?? chosen?.currency ?? mCurrency,
+        },
         date,
       ).catch(() => undefined);
       const p = dated ?? (await fetchPriceOn(histSymbol, date, app.settings.quoteKey).catch(() => undefined));

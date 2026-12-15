@@ -598,7 +598,7 @@ test('a cross-currency buy takes cash in the account currency', () => {
     fxRate: SEED_GBP_PER_UNIT.USD,
     instrument: { type: 'Stock', symbol: 'MSFT', name: 'Microsoft', currency: 'USD' },
   })).data;
-  assert.equal(bal(next, 'a_inv'), -148);
+  assert.equal(bal(next, 'a_inv'), -(10 * 20 * SEED_GBP_PER_UNIT.USD));
   const h = next.holdings.find((x) => x.symbol === 'MSFT');
   assert.equal(h.currency, 'USD', 'the position keeps the instrument currency');
   assert.equal(next.trades[0].currency, 'USD');
@@ -1148,12 +1148,13 @@ test('fxBetween reads the rate table in the direction asked, and is exact on the
   };
   // 1 GBP is 1 GBP, taken without arithmetic so no rounding creeps in.
   assert.equal(fxBetween(rates, 'GBP', 'GBP'), 1);
-  // GBP -> USD: 1 / 0.74, i.e. more dollars than pounds.
-  assert.equal(fxBetween(rates, 'GBP', 'USD'), 1 / 0.74);
+  // GBP -> USD: the inverse of the seed's dollar rate, i.e. more dollars than
+  // pounds. Written from the table, so a live rate does not fail the direction.
+  assert.equal(fxBetween(rates, 'GBP', 'USD'), 1 / SEED_GBP_PER_UNIT.USD);
   // The reverse cancels back to 1 within a tolerance, since it is a division.
   assert.ok(Math.abs(fxBetween(rates, 'GBP', 'USD') * fxBetween(rates, 'USD', 'GBP') - 1) < 1e-9);
-  // USD -> EUR crosses through the GBP pivot: 0.74 / 0.85.
-  assert.equal(fxBetween(rates, 'USD', 'EUR'), 0.74 / 0.85);
+  // USD -> EUR crosses through the GBP pivot: the dollar's pounds over the euro's.
+  assert.equal(fxBetween(rates, 'USD', 'EUR'), SEED_GBP_PER_UNIT.USD / SEED_GBP_PER_UNIT.EUR);
 });
 
 /* ---------------- budgets ---------------- */

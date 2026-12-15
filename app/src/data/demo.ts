@@ -138,10 +138,10 @@ const BOND_SPLIT = withdrawSplit(BOND_TERMS, BOND_TERMS.redeemed, { base: 'amoun
 const BROKEN_BOND: Term = { ...BOND_TERMS, penalty: BOND_SPLIT.penalty };
 
 export const HOLDINGS: Holding[] = [
-  { id: 'h1', accountId: 'a_stocks', type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 12.01011378, avg: 158.2, price: 171.4, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
-  { id: 'h2', accountId: 'a_stocks', type: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 5.95829196, avg: 302.1, price: 378.9, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
-  { id: 'h3', accountId: 'a_stocks', type: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500 (Dist)', qty: 40.22526146, avg: 62.15, price: 78.3, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
-  { id: 'h4', accountId: 'a_stocks', type: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', qty: 24.88687783, avg: 88.4, price: 96.1, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
+  { id: 'h1', accountId: 'a_stocks', type: 'Stock', symbol: 'AAPL', name: 'Apple Inc.', qty: 8.9194131, avg: 224.23, price: 345.87, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
+  { id: 'h2', accountId: 'a_stocks', type: 'Stock', symbol: 'MSFT', name: 'Microsoft Corp.', qty: 3.47866419, avg: 431.20, price: 450.00, currency: 'USD', sector: 'Technology', exchange: 'NASDAQ', targetWeight: 20 },
+  { id: 'h3', accountId: 'a_stocks', type: 'ETF', symbol: 'VUSA', name: 'Vanguard S&P 500 (Dist)', qty: 33.08701886, avg: 90.67, price: 106.93, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
+  { id: 'h4', accountId: 'a_stocks', type: 'ETF', symbol: 'VWRL', name: 'Vanguard FTSE All-World', qty: 22.43158367, avg: 111.45, price: 135.99, currency: 'GBP', sector: 'Diversified', exchange: 'LSE' },
   // Two income holdings with a *changing* position and a *changing* rate, so the
   // demo shows what a deposit, a withdrawal and a rate move each do to the
   // arithmetic — over two years, not one quarter. HSBC-G was opened and then
@@ -164,20 +164,20 @@ export const HOLDINGS: Holding[] = [
   // demo shows a populated "Interest posted" section rather than an empty one.
   { id: 'h5', accountId: 'a_stocks', type: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.90, price: 2.04, currency: 'GBP', rate: 3.4, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 3.1 }, { from: '2026-01-01', rate: 3.4 }], autoPost: 'monthly' },
   { id: 'h6', accountId: 'a_stocks', type: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', exchange: 'LSE', rate: 4.75, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 5.1 }, { from: '2025-08-06', rate: 4.75 }], autoPost: 'monthly' },
-  { id: 'h7', accountId: 'a_coinbase', type: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.01254321, avg: 38200, price: 51400, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
-  { id: 'h8', accountId: 'a_coinbase', type: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.35, avg: 2100, price: 2480, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
-  { id: 'h9', accountId: 'a_stocks', type: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 1.28345678, avg: 312.5, price: 241.8, currency: 'USD', sector: 'Consumer discretionary', exchange: 'NASDAQ', targetWeight: 15 },
-  { id: 'h10', accountId: 'a_stocks', type: 'Stock', symbol: 'BP', name: 'BP plc', qty: 202.95202952, avg: 5.42, price: 4.18, currency: 'GBP', sector: 'Energy', exchange: 'LSE', targetWeight: 15 },
-  { id: 'h11', accountId: 'a_stocks', type: 'Stock', symbol: 'HSBA', name: 'HSBC Holdings plc', qty: 705.88235294, avg: 6.80, price: 7.20, currency: 'GBP', sector: 'Financials', exchange: 'LSE', targetWeight: 10 },
+  { id: 'h7', accountId: 'a_coinbase', type: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.00819666, avg: 61000.44, price: 35741.16, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
+  { id: 'h8', accountId: 'a_coinbase', type: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.22657412, avg: 1324.07, price: 1102.27, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
+  { id: 'h9', accountId: 'a_stocks', type: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 1.40498771, avg: 284.70, price: 410.65, currency: 'USD', sector: 'Consumer discretionary', exchange: 'NASDAQ', targetWeight: 15 },
+  { id: 'h10', accountId: 'a_stocks', type: 'Stock', symbol: 'BP', name: 'BP plc', qty: 200, avg: 4.00, price: 5.67, currency: 'GBP', sector: 'Energy', exchange: 'LSE', targetWeight: 15 },
+  { id: 'h11', accountId: 'a_stocks', type: 'Stock', symbol: 'HSBA', name: 'HSBC Holdings plc', qty: 126.71594509, avg: 9.47, price: 12.78, currency: 'GBP', sector: 'Financials', exchange: 'LSE', targetWeight: 10 },
     // Hand-entered, and deliberately unquoted: a workplace plan has no public
   // ticker, so this is the holding that shows the chart's fallback — its own
   // trade and today's price, with no feed series behind it.
-  { id: 'h12', accountId: 'a_stocks', type: 'Fund', symbol: 'VFIAX-401K', name: 'Vanguard 500 Index Fund (workplace plan)', qty: 8.08510638, avg: 470.0, price: 512.4, currency: 'USD', sector: 'Diversified' },
+  { id: 'h12', accountId: 'a_stocks', type: 'Fund', symbol: 'VFIAX-401K', name: 'Vanguard 500 Index Fund (workplace plan)', qty: 8.15049066, avg: 613.46, price: 674.75, currency: 'USD', sector: 'Diversified' },
   // A stock held in the wallet's *other* currency, in the second account. It is
   // a slice of the same pie as the sterling stocks, converted into the pie's
   // reporting currency for the weights — which is the case the multi-currency
   // carve-out exists for: one investment wallet, one pie, two currencies inside.
-  { id: 'h13', accountId: 'a_us', type: 'Stock', symbol: 'NVDA', name: 'NVIDIA Corporation', qty: 3.02083333, avg: 480.0, price: 620.0, currency: 'USD', sector: 'Technology', targetWeight: 20 },
+  { id: 'h13', accountId: 'a_us', type: 'Stock', symbol: 'NVDA', name: 'NVIDIA Corporation', qty: 3.32852546, avg: 180.26, price: 138.81, currency: 'USD', sector: 'Technology', targetWeight: 20 },
   // Two fixed-term investments, and in two currencies, so the demo shows the
   // whole of the fixed-term model: a sterling fixed deposit sold by its rate,
   // and a dollar treasury bill sold by its discount. Both sit in the investment
@@ -427,10 +427,10 @@ export const TRANSFERS: Transfer[] = [
    little uninvested cash, so the demo's own numbers add up: a cash account's
    balance is the money not yet invested, and its holdings are separate. ---- */
 export const TRADES: Trade[] = [
-  { id: 'tr1', holdingId: 'h1', date: '2024-11-12', side: 'Buy', qty: 12.01011378, price: 158.2, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1407, note: 'Bought by amount' },
-  { id: 'tr2', holdingId: 'h2', date: '2024-12-03', side: 'Buy', qty: 5.95829196, price: 302.1, currency: 'USD', fee: 1, fxRate: 0.74, cash: -1333, note: 'Bought by amount' },
-  { id: 'tr3', holdingId: 'h3', date: '2025-01-14', side: 'Buy', qty: 40.22526146, price: 62.15, currency: 'GBP', fee: 0, fxRate: 1, cash: -2500, note: 'Bought by amount' },
-  { id: 'tr4', holdingId: 'h4', date: '2025-02-25', side: 'Buy', qty: 24.88687783, price: 88.4, currency: 'GBP', fee: 0, fxRate: 1, cash: -2200, note: 'Bought by amount' },
+  { id: 'tr1', holdingId: 'h1', date: '2024-11-12', side: 'Buy', qty: 8.9194131, price: 224.23, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 2.34, cash: -1561.94, note: 'Bought by amount' },
+  { id: 'tr2', holdingId: 'h2', date: '2024-12-03', side: 'Buy', qty: 3.47866419, price: 431.20, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 1.75, cash: -1171.45, note: 'Bought by amount' },
+  { id: 'tr3', holdingId: 'h3', date: '2025-01-14', side: 'Buy', qty: 33.08701886, price: 90.67, currency: 'GBP', fee: 0, fxRate: 1, cash: -3000, note: 'Bought by amount' },
+  { id: 'tr4', holdingId: 'h4', date: '2025-02-25', side: 'Buy', qty: 22.43158367, price: 111.45, currency: 'GBP', fee: 0, fxRate: 1, cash: -2500, note: 'Bought by amount' },
   // h5 and h6 carry a *changing* position on purpose, so the demo exercises the
   // deposit- and withdrawal-aware interest and the cost basis that tracks the
   // trades. HSBC-G: opened at 1.85, topped up at 2.15. CSH2: opened larger, then
@@ -441,15 +441,15 @@ export const TRADES: Trade[] = [
   { id: 'tr5b', holdingId: 'h5', date: '2025-09-08', side: 'Buy', qty: 20, price: 2.15, currency: 'GBP', fee: 0, fxRate: 1, cash: -43, note: 'Top-up' },
   { id: 'tr6a', holdingId: 'h6', date: '2024-11-06', side: 'Buy', qty: 60, price: 10.02, currency: 'GBP', fee: 0, fxRate: 1, cash: -601.2, note: 'Opening position' },
   { id: 'tr6b', holdingId: 'h6', date: '2025-09-15', side: 'Sell', qty: 10, price: 10.50, currency: 'GBP', fee: 0, fxRate: 1, cash: 105, realised: 4.8, note: 'Partial withdrawal' },
-  { id: 'tr7', holdingId: 'h7', date: '2025-03-10', side: 'Buy', qty: 0.01254321, price: 38200, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -481.65, note: 'Opening position' },
-  { id: 'tr8', holdingId: 'h8', date: '2025-04-22', side: 'Buy', qty: 0.35, price: 2100, currency: 'GBP', fee: 2.5, fxRate: 1, cash: -737.5, note: 'Opening position' },
-  { id: 'tr9', holdingId: 'h9', date: '2025-06-05', side: 'Buy', qty: 1.28345678, price: 312.5, currency: 'USD', fee: 1, fxRate: 0.74, cash: -297.8, note: 'Bought by amount' },
-  { id: 'tr10', holdingId: 'h10', date: '2025-07-18', side: 'Buy', qty: 202.95202952, price: 5.42, currency: 'GBP', fee: 1, fxRate: 1, cash: -1101, note: 'Bought by amount' },
-  { id: 'tr11', holdingId: 'h11', date: '2025-08-29', side: 'Buy', qty: 705.88235294, price: 6.80, currency: 'GBP', fee: 3, fxRate: 1, cash: -4803, note: 'Bought by amount' },
-  { id: 'tr12', holdingId: 'h12', date: '2025-10-14', side: 'Buy', qty: 8.08510638, price: 470.0, currency: 'USD', fee: 2, fxRate: 0.74, cash: -2814, note: 'Bought by amount' },
+  { id: 'tr7', holdingId: 'h7', date: '2025-03-10', side: 'Buy', qty: 0.00819666, price: 61000.44, currency: 'GBP', fee: 1.5, fxRate: 1, cash: -501.5, note: 'Opening position' },
+  { id: 'tr8', holdingId: 'h8', date: '2025-04-22', side: 'Buy', qty: 0.22657412, price: 1324.07, currency: 'GBP', fee: 0, fxRate: 1, cash: -300, note: 'Opening position' },
+  { id: 'tr9', holdingId: 'h9', date: '2025-06-05', side: 'Buy', qty: 1.40498771, price: 284.70, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 0.47, cash: -312.39, note: 'Bought by amount' },
+  { id: 'tr10', holdingId: 'h10', date: '2025-07-18', side: 'Buy', qty: 200, price: 4.00, currency: 'GBP', fee: 1.5, fxRate: 1, cash: -801.5, note: 'Bought by amount' },
+  { id: 'tr11', holdingId: 'h11', date: '2025-08-29', side: 'Buy', qty: 126.71594509, price: 9.47, currency: 'GBP', fee: 0, fxRate: 1, cash: -1200, note: 'Bought by amount' },
+  { id: 'tr12', holdingId: 'h12', date: '2025-10-14', side: 'Buy', qty: 8.15049066, price: 613.46, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 5.85, cash: -3904.85, note: 'Bought by amount' },
   // The USD leg's opening buy. Booked in the USD account, so it converts nothing:
   // the instrument is priced in dollars and the cash moves in dollars.
-  { id: 'tr13', holdingId: 'h13', date: '2025-11-26', side: 'Buy', qty: 3.02083333, price: 480.0, currency: 'USD', fee: 1, fxRate: 1, cash: -1451, note: 'Bought by amount' },
+  { id: 'tr13', holdingId: 'h13', date: '2025-11-26', side: 'Buy', qty: 3.32852546, price: 180.26, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 0.7, cash: -468.58, note: 'Bought by amount' },
   { id: 'tr14', holdingId: 'h17', date: '2025-12-08', side: 'Buy', qty: 2, price: 1490, currency: 'GBP', fee: 0, fxRate: 1, cash: -2980, note: 'Opening position' },
   { id: 'tr15', holdingId: 'h18', date: '2026-02-11', side: 'Buy', qty: 10, price: 68, currency: 'USD', fee: 0, fxRate: 1, cash: -680, note: 'Opening position' },
 ];

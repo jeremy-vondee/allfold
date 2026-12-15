@@ -1244,7 +1244,7 @@ function DividendCard({ holding }: { holding: Holding }) {
       />
       <Stat
         title="You'll receive"
-        sub={`for your ${holding.qty} ${holding.qty === 1 ? 'share' : 'shares'}`}
+        sub={`for your ${qtyText(holding.qty)} ${holding.qty === 1 ? 'share' : 'shares'}`}
         value={figure(payout, holding.currency, ROW_ROOM)}
       />
       <Stat

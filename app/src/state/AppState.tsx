@@ -926,7 +926,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
   // The symbols to price. Read from the dataset at fetch time rather than
   // captured, so adding a holding refreshes with the new symbol.
-  const heldTargets = loaded.holdings.map((h) => ({ symbol: h.symbol, exchange: h.exchange }));
+  const heldTargets = loaded.holdings.map((h) => ({
+    symbol: h.symbol,
+    exchange: h.exchange,
+    currency: h.currency,
+  }));
   // The exchange is part of the key: the same ticker on another venue is another
   // instrument (VOD on the LSE, Vodacom on the JSE), so it must re-fetch.
   const symbolKey = [...new Set(loaded.holdings.map((h) => `${h.symbol}:${h.exchange ?? ''}`))]

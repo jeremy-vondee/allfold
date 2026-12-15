@@ -34,6 +34,9 @@ import type { Quote, Quotes } from './quotes.ts';
 export interface QuoteTarget {
   symbol: string;
   exchange?: string;
+  /** The currency the holding is priced in. A coin is quoted as a pair
+      (`BTC-GBP`), so this is part of the ticker rather than decoration. */
+  currency?: string;
 }
 
 /** Yahoo's suffix for each venue. The three the app records — `NASDAQ`, `LSE`,
@@ -84,11 +87,29 @@ const SUFFIX: Record<string, string> = {
     A symbol that already carries a suffix is left alone — a hand-entered
     `VOD.L` knows more than the exchange field does — and so is one the app has no
     suffix for, because guessing would price a different company. */
-export function yahooSymbol(symbol: string, exchange?: string): string {
+/** Venues that quote a pair rather than a listing. A coin is written as
+    `BTC-GBP`, and a bare `BTC` is a **different instrument** — a fund whose price
+    has nothing to do with Bitcoin, which is what every crypto holding used to be
+    priced from: its chart ran from £29 to £21 while Bitcoin sat at £35,000. */
+const CRYPTO_VENUE = new Set(['COINBASE', 'BINANCE', 'KRAKEN', 'BITSTAMP', 'CRYPTO.COM', 'CRYPTO']);
+
+/** Whether a venue trades coins. A coin has no company mark, so the logo host is
+    not asked for one — it answers 404 and the monogram is the honest picture. */
+export function isCryptoVenue(exchange?: string): boolean {
+  return CRYPTO_VENUE.has((exchange ?? '').trim().toUpperCase());
+}
+
+export function yahooSymbol(symbol: string, exchange?: string, currency?: string): string {
   const s = symbol.trim().toUpperCase();
   if (!s) return '';
   if (s.includes('.')) return s;
-  const suffix = SUFFIX[(exchange ?? '').trim().toUpperCase()];
+  const venue = (exchange ?? '').trim().toUpperCase();
+  if (CRYPTO_VENUE.has(venue)) {
+    // Already a pair (`BTC-GBP`) is left alone; the holding's own currency is
+    // the pair's other side, so a GBP coin is asked for as `BTC-GBP`.
+    return s.includes('-') ? s : `${s}-${(currency ?? 'USD').trim().toUpperCase()}`;
+  }
+  const suffix = SUFFIX[venue];
   return suffix ? `${s}${suffix}` : s;
 }
 
@@ -203,7 +224,9 @@ export async function fetchYahooQuotes(
   onSymbolFailure: (symbol: string, error: unknown) => void = () => {},
   now: number = Date.now(),
 ): Promise<Quotes> {
-  const wanted = [...new Set(targets.map((t) => yahooSymbol(t.symbol, t.exchange)).filter(Boolean))];
+  const wanted = [
+    ...new Set(targets.map((t) => yahooSymbol(t.symbol, t.exchange, t.currency)).filter(Boolean)),
+  ];
   if (wanted.length === 0) throw new Error('There is nothing to price.');
   const base = proxy.replace(/\/+$/, '');
   const url = `${base}/?symbols=${encodeURIComponent(wanted.join(','))}`;
@@ -221,7 +244,7 @@ export async function fetchYahooQuotes(
       const q = parseYahooChart(payload, asked, now);
       bySymbol[q.symbol] = q;
       // The holding is keyed by its own ticker, which may carry no suffix.
-      const original = targets.find((t) => yahooSymbol(t.symbol, t.exchange) === asked)?.symbol;
+      const original = targets.find((t) => yahooSymbol(t.symbol, t.exchange, t.currency) === asked)?.symbol;
       if (original && original.toUpperCase() !== q.symbol) bySymbol[original.toUpperCase()] = q;
     } catch (e) {
       onSymbolFailure(asked, e);
