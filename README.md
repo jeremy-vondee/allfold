@@ -181,6 +181,29 @@ npm test             # 755 tests, no network needed
 npm run typecheck    # TypeScript, no output means clean
 ```
 
+## How changes land
+
+Every change is stated before it is made: one or two sentences naming the files
+it touches, what will be different on screen, and how it will be checked. That
+comes before the first edit, not after the work — and if the plan changes halfway,
+that is said out loud too.
+
+Two habits follow from it, and both exist because the opposite happened:
+
+- **A number is measured on the running build.** `npm run preview` serves the app
+  on port 12000; a size, a colour or a position in a commit message, a code
+  comment or a reply comes from the browser (`boundingBox()`, `getComputedStyle`)
+  in that same pass, never from a note or from memory. Told the owner a chip was
+  "back at 40px" once; the build measured 36.
+- **A claim about older code is read out of git.** `git show <rev>:path` answers
+  what a line used to say; reconstructing it from memory invents a cause that
+  never existed.
+
+Where a rule matters, a test holds it — the chip size, the rail colours, the one
+shared window row, the screen-top gap and the sheet's keyboard lift are all pinned
+by the suite, so a change that forgets one fails locally and in CI instead of
+reaching the phone.
+
 ## Repository layout
 
 | Path | What it is |

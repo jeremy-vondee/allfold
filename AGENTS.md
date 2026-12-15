@@ -40,6 +40,16 @@ default. Existing sub-texts stay until he asks for them to go.
 today" or "new": state what the app does. A doc or comment ages the moment it
 says "today".
 
+**Say what you will do before you do it.** Before the first edit of any request,
+write one or two sentences naming the files you will touch, the change you will
+make, and the check that will prove it. It is a statement, not a request for
+permission: the owner reads along and needs to see the intended change before the
+diff, so a surprise in the diff is a failure even when the result is right. If the
+plan changes mid-way, say that too, with the reason. Every entry in "How this work
+has gone wrong" below would have been caught by this one sentence — the email
+wired into the name card, the range row fixed in one of its two copies, five
+OTAs published for one instruction.
+
 ## How this work has gone wrong, and the guard against each
 
 These are not product traps; they are the agent's own failures, written down
