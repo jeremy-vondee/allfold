@@ -397,3 +397,23 @@ three rail pages and the Insight turn.
   AGENTS.md ("your money" / "your accounts" / "your data"). The demo's FX fees are
   plain typed figures — a fee is the user's own number, never a rate applied.
 - OTA `01a279f3-d6f2-73c4-a5af-644af160cf37`.
+## Session 2026-12-06 (third) — the ETF priced, and a rule about scope
+
+- **CSH2 was the last invented holding** (87416d7): a real LSE money-market ETF,
+  now 5.06 bought at 4.61 (real closes 4.609 → 5.061), sold at 4.80. It lost its
+  `rate`/`autoPost` — a money-market ETF's NAV *is* its interest, so the price
+  climb plus a posted rate paid the same yield twice. HSBC-G keeps the monthly
+  posting and its NAV is flat at 1.90 for the same reason.
+- `DEMO_VERSION` 3 → 4. A seed edit needs the bump in the same commit or the
+  phone keeps the old sample.
+- **AGENTS.md now has a scope rule** (near the top, example-free): a prompt names
+  one place, the change belongs to a class of places — name the class, find every
+  member, say the list with a count in one reply, ask once for the go-ahead, then
+  change them all in one pass and report which changed. Acting on the reported
+  instance alone is what made the owner repeat himself.
+- **Open:** the chips class is audited but not changed — seven shapes, four
+  breaking the `Satoshi_400` label rule (`RangeChips` 28px 500/700, icon-picker
+  tabs 29px 500, debt hero pill 26px 500, Pill/Tag badges 21px 900). Waiting on
+  the owner to pick A (weight only), B (weight + 36px controls) or C (one chip
+  everywhere).
+- OTA `01a27a0c-e72c-7246-a8ca-fc68c42261d9`.
