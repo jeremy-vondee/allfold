@@ -60,6 +60,16 @@ export function NotificationsScreen() {
             style={{ marginTop: 10 }}
           />
         ) : null}
+
+        {/* The only way to see the queue with your own eyes: one reminder, sent
+            through the same path a real one takes. A duplicate queue shows up as
+            more than one banner. */}
+        <Button
+          variant="ghost"
+          label={t('notif.test')}
+          onPress={() => void app.sendTestReminder()}
+          style={{ marginTop: 10 }}
+        />
       </Card>
     </SettingsPage>
   );

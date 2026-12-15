@@ -241,6 +241,39 @@ async function syncOnce(plan: ScheduledNotice[], store: KeyValueStore): Promise<
   return ids.length;
 }
 
+/** One reminder, five seconds out, so the queue can be checked by hand.
+
+    This is the only way to see the duplicate-queue bug on a device without
+    waiting for a real reminder at its real time: it goes through the same
+    date-trigger path as `syncScheduled` (clear the queue, schedule one), so a
+    leak shows up as more than one banner. The title names the count the user
+    should see, because "did I get one?" is hard to answer about a banner that
+    looks like every other one. */
+export async function testReminder(): Promise<boolean> {
+  const N = await prepare();
+  if (!N) return false;
+  if (cached !== 'granted') {
+    const asked = await requestNotificationPermission();
+    if (asked !== 'granted') return false;
+  }
+  try {
+    await N.cancelAllScheduledNotificationsAsync();
+    const type = N.SchedulableTriggerInputTypes?.DATE ?? 'date';
+    await N.scheduleNotificationAsync({
+      content: {
+        title: 'Allfold test reminder',
+        body: 'If you see this once, reminders are working.',
+        sound: 'default',
+        data: { key: 'test:reminder', route: '' },
+      },
+      trigger: { type, date: new Date(Date.now() + 5000) } as never,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Raise every notice that is due and that the OS has not been told about yet.
     `SYSTEM_KEY` rather than `FIRED_KEY`, so the sheet keeps listing them until
     the user acknowledges them. Returns how many were handed to the OS. */

@@ -44,6 +44,28 @@ export async function syncScheduled(_plan: ScheduledNotice[], _store: KeyValueSt
   return 0;
 }
 
+/** One reminder, now, through the channel this platform actually has.
+
+    A browser has no scheduler that survives the tab being closed, so there is
+    nothing to fire five seconds out — it raises one notice immediately instead,
+    which is the whole of what the web can test. A phone schedules a real
+    date-triggered one five seconds out, because that is the path a duplicate
+    queue would leak. False means nothing could be shown (no permission). */
+export async function testReminder(): Promise<boolean> {
+  if (!canNotify()) return false;
+  if (window.Notification.permission !== 'granted') {
+    const asked = await requestNotificationPermission();
+    if (asked !== 'granted') return false;
+  }
+  return showNotice({
+    type: 'test',
+    key: 'test:reminder',
+    title: 'Allfold test reminder',
+    body: 'If you see this once, reminders are working.',
+    route: '',
+  });
+}
+
 /** Ask the user to allow notifications. Must be called from a user gesture — a
     browser ignores (or blocks) a permission request that arrives on its own, so
     the only caller is the switch the user just flipped. Returns the permission

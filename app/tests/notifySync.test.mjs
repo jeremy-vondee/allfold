@@ -61,3 +61,24 @@ test('the queue replaces the OS queue whole, rather than the ids it remembers', 
 test('the queue never rejects, so one bad plan cannot stop the next', () => {
   assert.match(syncBody, /\.catch\(\(\) => 0\)/, 'a rejected run would poison the queue');
 });
+
+test('the test reminder goes through the queue, so it can show a leak', () => {
+  // Settings › Notifications raises one by hand. If it took a shortcut —
+  // scheduling without clearing, or on a path of its own — it would prove
+  // nothing about the queue a real reminder uses.
+  const start = text.indexOf('export async function testReminder(');
+  assert.ok(start > 0, 'testReminder is gone');
+  const body = text.slice(start, text.indexOf('\n}\n', start));
+  const clear = body.indexOf('cancelAllScheduledNotificationsAsync');
+  const schedule = body.indexOf('scheduleNotificationAsync');
+  // Both must be present: `-1 < n` is true, so a missing cancel passed this
+  // check until the indices were asserted. Proved by deleting the call.
+  assert.ok(clear >= 0, 'the test reminder never clears the queue');
+  assert.ok(schedule >= 0, 'the test reminder schedules nothing');
+  assert.ok(clear < schedule, 'the test reminder schedules before it clears');
+  assert.match(body, /Date\.now\(\) \+ 5000/, 'the test reminder is not five seconds out');
+
+  // Both platform copies answer the same name, or the store cannot route it.
+  const web = readFileSync(new URL('../src/ui/notify.ts', import.meta.url), 'utf8');
+  assert.match(web, /export async function testReminder\(\)/, 'the web copy has no testReminder');
+});

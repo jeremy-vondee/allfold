@@ -53,7 +53,7 @@ import { SNAPSHOTS_KEY, parseSnapshots, withSnapshot, type Snapshot } from '../l
 import { noticesFor, scheduledFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import {
   canNotify, deliver, notificationPermission, refreshPermission, requestNotificationPermission,
-  syncScheduled, type Permission,
+  syncScheduled, testReminder, type Permission,
 } from '../ui/notify';
 import { watchFlip } from '../ui/flip';
 import { AUTO_LOCK_KEY, readAutoLockChoice } from '../logic/autoLock';
@@ -615,6 +615,10 @@ interface AppState {
   /** Re-read the permission — after returning from the OS settings, where the
       user may have changed it without the app being asked. */
   refreshNotifyPermission: () => Promise<Permission>;
+  /** Fire one reminder five seconds out, through the same scheduled queue a real
+      reminder uses. False when the platform has no scheduler or the user said
+      no. Settings offers it so the queue can be counted by hand. */
+  sendTestReminder: () => Promise<boolean>;
 
   ratesAge: string;
   ratesAreStale: boolean;
@@ -1993,6 +1997,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       const p = await refreshPermission();
       setNotifyPermission(p);
       return p;
+    },
+    sendTestReminder: async () => {
+      const sent = await testReminder();
+      const p = await refreshPermission();
+      setNotifyPermission(p);
+      showToast(sent ? 'One reminder sent.' : 'Nothing was sent — notifications may be blocked.');
+      return sent;
     },
 
     ratesAge: ageLabel(rates),

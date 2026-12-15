@@ -106,7 +106,9 @@ export function duePlanned(data: FinanceData, lead: LeadTime, now: Date): Planne
     and body are what the user reads. */
 export interface Notice {
   key: string;
-  type: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity' | 'debt' | 'comeback' | 'streak';
+  // 'test' is the one a person raises by hand (Settings › Notifications), so the
+  // queue can be counted. `noticesFor` never produces it.
+  type: 'budget' | 'planned' | 'dividend' | 'goal' | 'maturity' | 'debt' | 'comeback' | 'streak' | 'test';
   title: string;
   body: string;
   /** Where tapping it should land, as `type:id` — see `noticeRoute.ts`. Carried

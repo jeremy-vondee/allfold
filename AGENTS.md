@@ -863,6 +863,18 @@ From `app/`, with `EXPO_TOKEN` set:
   remembered ids — the app schedules nothing it does not own, so an id it lost
   track of is only ever a duplicate. `tests/notifySync.test.mjs` scans for both,
   because a `.native.ts` file cannot be imported by the suite.
+- **The queue can be counted by hand: Settings › Notifications › *Send a test
+  reminder*.** `testReminder` (`ui/notify.ts` / `.native.ts`) goes through the
+  same path a real reminder uses — clear the queue, then schedule one — so a leak
+  shows up as more than one banner. On a phone it is a date trigger five seconds
+  out; on the web, which has no scheduler, it raises one notice immediately.
+  It exists because the duplicate-notice bug could otherwise only be observed by
+  waiting for a real reminder at its real time, and "did I get one?" is not a
+  question anyone can answer about a banner that looks like every other one.
+  `tests/notifySync.test.mjs` pins the order (clear, then schedule), and it had
+  to assert both indices are present first — `-1 < n` is true, so a deleted
+  cancel passed the check until that was caught.
+
 - **A reminder handed to the OS ahead of time counts as told.** `syncScheduled`
   gives a future payment to the OS and writes its key into the told set
   (`toldAfterScheduling`), and nothing is removed from that set when the reminder
