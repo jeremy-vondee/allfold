@@ -493,9 +493,16 @@ OTA `01a27a1f-ee1a-746e-a190-613e7fc36ae8` (runtime 0.2.2).
 - **This needs an APK — do not OTA it.** `posthog-react-native` is native code,
   so an update published onto the 0.2.2 APK would crash on launch. `version` is
   now **0.3.0** (app.json and package.json in step) and no OTA has been sent.
-- **One step is Jeremy's:** paste the project key into `app.json`
-  `extra.posthogKey` (currently blank, so the shipped build sends nothing and the
-  Settings row is hidden until a key exists). Then `eas build` the APK.
+- **The project key is in** (`extra.posthogKey`, EU host). Verified against the
+  live project: `POST eu.i.posthog.com/e/` answers **200**. A public client key,
+  so it is committed — an EAS build reads the repo.
+- **The SDK's four optional peers are not installed, on purpose.** `posthog-react-native`
+  suggests `expo-file-system`, `expo-application`, `expo-device` and
+  `expo-localization`; each is a native module and so more APK. Storage already
+  resolves through `@react-native-async-storage/async-storage`, and `$app_version`
+  / `$app_build` come from `customAppProperties` — which is exactly what
+  `Application Installed` needs, so installs are still reported.
+- **Still Jeremy's:** build the APK (`eas build --profile preview`).
 - **Parked (owner's call): APK size.** The preview profile builds a universal
   APK with R8 and resource shrinking off; nothing in the dependency list is dead
   weight, so the wins are build settings only — `expo-build-properties` with

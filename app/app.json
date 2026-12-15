@@ -52,7 +52,7 @@
       },
       "googleClientId": "57491796952-f4k5hqgd33rori2r8i63ebbitkidq50h.apps.googleusercontent.com",
       "googleRedirectUri": "https://allfold-yahoo-quotes.solomonodonkor79.workers.dev/oauth",
-      "posthogKey": "",
+      "posthogKey": "phc_rS8cNyy2HmrfNPgmfCRaGo3RVuXUh4MNBHkJikSoTWA3",
       "posthogHost": "https://eu.i.posthog.com"
     },
     "owner": "jeremyvondees-team",
