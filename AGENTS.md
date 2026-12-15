@@ -886,9 +886,15 @@ From `app/`, with `EXPO_TOKEN` set:
   8`), everywhere: the add sheet's mode and kind rows, a `Choice` in a form, the
   Invest card's switches, a pie's tabs, a debt's period row. The 48px chip and the
   `dense` flag that made a second size are gone — a row of them read as buttons
-  the size of the fields beneath them. The `compact` chip keeps the **40px** it
-  always had: it is a run of short words inside a form (a debt's "7 days / 14
-  days", a goal's status) and the owner had it put back after one pass at 36.
+  the size of the fields beneath them. A `compact` chip is the **same 36px pill
+  with a smaller face** (`type.tiny`), for a run of short words inside a form (a
+  debt's "7 days / 14 days", a goal's status) — it does not change the height, and
+  a comment claiming a different figure is how the owner was told "40px" when the
+  built app measured 36. The one pill that is not 36 is the 1D…MAX row
+  (`ui/RangeChips.tsx`, 29px), which is the owner's own smaller control. **Quote a
+  measurement only from `boundingBox()` on the painted element** — measuring the
+  inner `Text` node reported 18px for a 36px chip, and believing a note instead of
+  the build reported 40.
   **A chip is the one control outside the 44pt rule**:
   its target on a device comes from `hitSlop` (4), and `tests/tapTargets.test.mjs`
   pins the 36px box, the single size and the hitSlop instead of a padding pair.

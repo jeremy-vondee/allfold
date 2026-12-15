@@ -724,9 +724,11 @@ const s = StyleSheet.create({
   chipBody: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // No outline: a short range label reads as a segment of one control, and a
   // ring around five of them turned the row into five buttons.
-  /* A smaller chip, and the one size that is not 36: a compact row (a debt's
-     "7 days / 14 days", a goal's status) is a run of short words inside a form,
-     and it keeps the 40px it has always had. */
+  /* A compact chip is the same 36px pill with a smaller face, so a run of short
+     words inside a form (a debt's "7 days / 14 days", a goal's status) does not
+     read as loudly as the label above it. Measured on the built app: 36px, like
+     every other chip. The only pill that is not 36 is the 1D…MAX row
+     (`ui/RangeChips.tsx`, 29px), which is the owner's own smaller control. */
   chipCompact: { paddingHorizontal: 9, paddingVertical: 12, marginVertical: -7, borderWidth: 0 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
