@@ -1128,7 +1128,7 @@ const s = StyleSheet.create({
   seg: { flexDirection: 'row', borderWidth: 1, borderRadius: 999, overflow: 'hidden', marginTop: 12, marginBottom: 6 },
   segCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 9 },
   segText: { fontSize: type.small, fontFamily: font.bold },
-  legend3: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 },
+  legend3: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
   legend3Item: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legend3Dot: { width: 9, height: 9, borderRadius: 2 },
   legend3Dash: { flexDirection: 'row', gap: 2, width: 13 },

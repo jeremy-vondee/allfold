@@ -2609,6 +2609,16 @@ audit: `docs/reviews/ios-hig-2026-11-29.md`.
 
 ### Charts
 
+- **An axis's ticks and its scale come from one function.** `logic/chartAxis.ts`
+  (`axisScale`) returns the bounds, the ticks, `yOf` and `labelTop` together,
+  because they were computed apart once and disagreed: the ticks were drawn over
+  a *symmetric* ±range while the points were mapped over the data's own range, so
+  a window whose income outweighed its spending put the lowest two figures below
+  the drawing — clipped by the card, which is how the Cashflow chart was reported
+  as "cropped". A range that crosses zero is now scaled symmetrically, so zero is
+  a real reference, and the label positions are clamped inside the box. `AreaChart`
+  and `CompareChart` both read it. Do not compute a `yOf` beside a tick list again.
+
 - **The chart geometry is pure, in `logic/chartPath.ts`.** `smoothPath` (the
   curve), `pathLength` (the dash the draw-on hides behind) and `directionRuns`
   (the stretches a line is coloured by) are all tested in

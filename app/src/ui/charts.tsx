@@ -12,6 +12,7 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-n
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop, Text as SvgText } from 'react-native-svg';
 
 import { directionRuns, pathLength, placeSeries, smoothPath } from '../logic/chartPath';
+import { axisScale } from '../logic/chartAxis';
 import { donutFigureSize, figure } from '../logic/money';
 import type { CurrencyCode } from '../types';
 import { font, type } from './theme';
@@ -699,16 +700,6 @@ function tickNum(v: number): string {
   return `${sign}${Math.round(a)}`;
 }
 
-/** Five ticks through a range that crosses zero, three when it does not — the
-    zero line has to be one of them or a negative month has no reference. */
-function ticksFor(min: number, max: number): number[] {
-  if (min < 0 && max > 0) {
-    const top = Math.max(Math.abs(min), Math.abs(max));
-    return [top, top / 2, 0, -top / 2, -top];
-  }
-  return [max, (max + min) / 2, min];
-}
-
 const AXIS_W = 40;
 
 /** The axis is drawn in real text, not SVG text: an SVG scaled to the card's
@@ -735,21 +726,10 @@ export function AreaChart({
   const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
   const fillId = `area-${uid}`;
   if (points.length < 2) return null;
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  const top = 8;
-  const bottom = 2;
-  const vp = placeSeries(points, {
-    width: 320,
-    height: height - top - bottom,
-    min,
-    max,
-    top,
-    bottom,
-    pad: 3,
-  });
-  const ticks = ticksFor(min, max);
-  const yOf = (v: number) => top + (1 - (v - min) / (max - min || 1)) * (height - top - bottom);
+  const ax = axisScale(Math.min(...points), Math.max(...points), height);
+  const step = points.length > 1 ? (320 - 6) / (points.length - 1) : 0;
+  const vp = points.map((v, i) => [3 + i * step, ax.yOf(v)] as const);
+  const floor = ax.yOf(ax.lo);
   // A month name repeats when a window starts mid-month; printing "Jul Jul"
   // is noise, so a label identical to the one before it is skipped.
   const every = Math.max(1, Math.ceil((labels.length - 1) / 6));
@@ -760,8 +740,8 @@ export function AreaChart({
     <MaybeHidden>
       <View style={axisStyles.row}>
         <View style={{ width: AXIS_W, height }}>
-          {ticks.map((t) => (
-            <View key={t} style={[axisStyles.yTick, { top: yOf(t) - 7 }]}>
+          {ax.ticks.map((t) => (
+            <View key={t} style={[axisStyles.yTick, { top: ax.labelTop(t) }]}>
               <AxisLabel text={tickNum(t)} style={{ color: p.text3 }} />
             </View>
           ))}
@@ -774,20 +754,20 @@ export function AreaChart({
                 <Stop offset="1" stopColor={color} stopOpacity={0.02} />
               </LinearGradient>
             </Defs>
-            {ticks.map((t) => (
+            {ax.ticks.map((t) => (
               <Line
                 key={t}
                 x1={0}
-                y1={yOf(t)}
+                y1={ax.yOf(t)}
                 x2={320}
-                y2={yOf(t)}
+                y2={ax.yOf(t)}
                 stroke={p.separator}
                 strokeWidth={1}
                 strokeDasharray="3 3"
               />
             ))}
             <Path
-              d={`${smoothPath(vp)} L${vp[vp.length - 1][0]},${height} L${vp[0][0]},${height} Z`}
+              d={`${smoothPath(vp)} L${vp[vp.length - 1][0]},${floor} L${vp[0][0]},${floor} Z`}
               fill={`url(#${fillId})`}
             />
             <Path d={smoothPath(vp)} fill="none" stroke={color} strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
@@ -822,33 +802,28 @@ export function CompareChart({
   const { palette: p } = useTheme();
   const all = series.flatMap((s) => s.values);
   if (!all.length || labels.length < 2) return null;
-  const min = Math.min(0, ...all);
-  const max = Math.max(0, ...all);
-  const top = 8;
-  const bottom = 2;
+  const ax = axisScale(Math.min(0, ...all), Math.max(0, ...all), height);
   const n = labels.length;
   const xAt = (i: number) => 2 + (i * (320 - 4)) / (n - 1);
-  const yOf = (v: number) => top + (1 - (v - min) / (max - min || 1)) * (height - top - bottom);
-  const ticks = ticksFor(min, max);
   return (
     <MaybeHidden>
       <View style={axisStyles.row}>
         <View style={{ width: AXIS_W, height }}>
-          {ticks.map((t) => (
-            <View key={t} style={[axisStyles.yTick, { top: yOf(t) - 7 }]}>
+          {ax.ticks.map((t) => (
+            <View key={t} style={[axisStyles.yTick, { top: ax.labelTop(t) }]}>
               <AxisLabel text={tickNum(t)} style={{ color: p.text3 }} />
             </View>
           ))}
         </View>
         <View style={{ flex: 1 }}>
           <Svg viewBox={`0 0 320 ${height}`} width="100%" height={height} preserveAspectRatio="none">
-            {ticks.map((t) => (
+            {ax.ticks.map((t) => (
               <Line
                 key={t}
                 x1={0}
-                y1={yOf(t)}
+                y1={ax.yOf(t)}
                 x2={320}
-                y2={yOf(t)}
+                y2={ax.yOf(t)}
                 stroke={t === 0 ? p.border : p.separator}
                 strokeWidth={1}
                 strokeDasharray="3 3"
@@ -857,7 +832,7 @@ export function CompareChart({
             {series.map((sr) => (
               <Polyline
                 key={sr.label}
-                points={sr.values.map((v, i) => `${xAt(i)},${yOf(v)}`).join(' ')}
+                points={sr.values.map((v, i) => `${xAt(i)},${ax.yOf(v)}`).join(' ')}
                 fill="none"
                 stroke={sr.color}
                 strokeWidth={2}
