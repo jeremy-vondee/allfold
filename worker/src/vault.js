@@ -74,13 +74,27 @@ const isSeq = (n) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
 
 /** Handles a sync route, or returns null so the caller can answer 404.
 
-    `fetchImpl` is injected so the handler is testable against a fake Google. */
-export async function handleSync(request, env, url, fetchImpl = fetch) {
+    `fetchImpl` is injected so the handler is testable against a fake Google.
+    `onIdentified` is optional: it is called with the caller's `sub` as soon as
+    it is known, so the caller can attribute analytics (and any error thrown
+    later in this handler) to that user.
+    `track` is optional too: `track(event, properties)` reports an analytics
+    event for the identified caller. Properties never carry ciphertext. */
+export async function handleSync(request, env, url, fetchImpl = fetch, onIdentified, track) {
+  const emit = (event, properties) => {
+    if (typeof track !== 'function') return;
+    try {
+      track(event, properties);
+    } catch {
+      // Analytics must never change the sync answer.
+    }
+  };
   if (!url.pathname.startsWith('/vault') && !url.pathname.startsWith('/blobs')) return null;
   if (!env || !env.ALLFOLD_KV) return json({ error: 'sync is not configured' }, 503);
 
   const sub = await identity(request, env, fetchImpl);
   if (!sub) return json({ error: 'unauthorized' }, 401);
+  if (typeof onIdentified === 'function') onIdentified(sub);
 
   if (url.pathname === '/vault' && request.method === 'GET') {
     const stored = await env.ALLFOLD_KV.get(vaultKey(sub));
@@ -111,6 +125,7 @@ export async function handleSync(request, env, url, fetchImpl = fetch) {
       if (held.createdAt !== record.createdAt) return json({ error: 'vault exists' }, 409);
     }
     await env.ALLFOLD_KV.put(vaultKey(sub), JSON.stringify(record));
+    if (!existing) emit('vault_created', { vault_bytes: body.length });
     return json({ ok: true });
   }
 
@@ -132,6 +147,7 @@ export async function handleSync(request, env, url, fetchImpl = fetch) {
       }
     }
     revisions.sort((a, b) => a.seq - b.seq);
+    emit('sync_revisions_pulled', { since_seq: since, revision_count: revisions.length });
     return json({ revisions });
   }
 
@@ -151,10 +167,14 @@ export async function handleSync(request, env, url, fetchImpl = fetch) {
     const head = headRaw ? Number(headRaw) : 0;
     // Last-write-wins under Option A: the append must be built on the head the
     // server holds, or the client has to pull first.
-    if (blob.baseSeq !== head) return json({ error: 'stale base', headSeq: head }, 409);
+    if (blob.baseSeq !== head) {
+      emit('sync_push_conflicted', { base_seq: blob.baseSeq, head_seq: head });
+      return json({ error: 'stale base', headSeq: head }, 409);
+    }
     const seq = head + 1;
     await env.ALLFOLD_KV.put(blobKey(sub, seq), JSON.stringify({ ciphertext: blob.ciphertext, baseSeq: blob.baseSeq }));
     await env.ALLFOLD_KV.put(headKey(sub), String(seq));
+    emit('sync_revision_pushed', { seq, blob_bytes: body.length });
     return json({ seq });
   }
 

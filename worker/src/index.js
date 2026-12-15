@@ -28,6 +28,16 @@ import {
 } from './merge.js';
 import { handleSync } from './vault.js';
 import { pageFor } from './pages.js';
+import { getPostHog } from './posthog.js';
+import { getLogger } from './logs.js';
+
+/** Error-tracking events are not tied to a user (the proxy has none for the
+    public routes), so they carry a stable service id as the distinct id. */
+const ERROR_DISTINCT_ID = 'allfold-fx-proxy';
+
+/** Errors already reported with a user's id, so the global boundary does not
+    report them a second time. */
+const reported = new WeakSet();
 
 /** Every currency the app offers. The reference feed is asked for exactly this
     set, so the proxy never returns a currency the picker cannot show. Kept in
@@ -159,7 +169,7 @@ async function buildRates() {
   return mergeIntraday(reference, intraday);
 }
 
-export default {
+const worker = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
@@ -170,8 +180,31 @@ export default {
     // Sync is its own surface — it takes PUT and POST, and it carries a user's
     // ciphertext — so it is answered before the read-only FX routes and never
     // falls through into them.
-    const sync = await handleSync(request, env, url);
-    if (sync) return sync;
+    // Identity belongs to the request: the sync routes learn the caller's
+    // Google `sub` (a stable id, never the email) inside handleSync, which
+    // reports it here so an error thrown afterwards is attributed to that user.
+    // The edge SDK has no context storage, so the id is passed explicitly.
+    let syncUserId;
+    try {
+      const sync = await handleSync(request, env, url, fetch, (sub) => {
+        syncUserId = sub;
+      }, (event, properties) => {
+        // Only called once the caller is identified, so syncUserId is the Google `sub`.
+        getPostHog(env, ctx)?.capture({ distinctId: syncUserId, event, properties });
+        if (event === 'sync_push_conflicted') {
+          getLogger(env, ctx).warn('sync push rejected: stale base revision', properties);
+        }
+      });
+      if (sync) return sync;
+    } catch (err) {
+      try {
+        getPostHog(env, ctx)?.captureException(err, { distinctId: syncUserId });
+        if (err && typeof err === 'object') reported.add(err);
+      } catch {
+        // Reporting must never mask the original error.
+      }
+      throw err;
+    }
 
     if (request.method !== 'GET') {
       return json({ error: 'Method not allowed' }, 405);
@@ -204,7 +237,13 @@ export default {
     if (hit) return hit;
 
     try {
+      const startedAt = Date.now();
       const body = await buildRates();
+      getLogger(env, ctx).info('fx rate table rebuilt', {
+        source: body.source,
+        intraday_currencies: body.intraday,
+        duration_ms: Date.now() - startedAt,
+      });
       const response = json(body);
       ctx.waitUntil(cache.put(cacheKey, response.clone()));
       return response;
@@ -213,7 +252,35 @@ export default {
       // the app would treat it as a real rate and convert on it. A failure is a
       // 502, which the app already handles by keeping its cached rate and
       // labelling it stale.
+      try {
+        getLogger(env, ctx).error('fx rate rebuild failed: rate sources unavailable', {
+          reason: String(err && err.message || err),
+        });
+        getPostHog(env, ctx)?.captureException(err, { distinctId: ERROR_DISTINCT_ID });
+      } catch {
+        // Reporting must never change the 502 the app already handles.
+      }
       return json({ error: 'rate sources unavailable', detail: String(err && err.message || err) }, 502);
+    }
+  },
+};
+
+/** The Worker's global error boundary: anything a route throws that the routes
+    do not handle themselves is reported to PostHog, then rethrown so the
+    runtime's own behaviour (a 500, the log line) is unchanged. */
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      return await worker.fetch(request, env, ctx);
+    } catch (err) {
+      try {
+        if (!reported.has(err)) {
+          getPostHog(env, ctx)?.captureException(err, { distinctId: ERROR_DISTINCT_ID });
+        }
+      } catch {
+        // Reporting must never mask the original error.
+      }
+      throw err;
     }
   },
 };
