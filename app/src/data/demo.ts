@@ -162,8 +162,11 @@ export const HOLDINGS: Holding[] = [
   // `autoPost: 'monthly'` makes each post its interest to the account on the
   // anniversary of its opening. The postings are generated below, so opening the
   // demo shows a populated "Interest posted" section rather than an empty one.
-  { id: 'h5', accountId: 'a_stocks', type: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.90, price: 2.04, currency: 'GBP', rate: 3.4, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 3.1 }, { from: '2026-01-01', rate: 3.4 }], autoPost: 'monthly' },
-  { id: 'h6', accountId: 'a_stocks', type: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 10.02, price: 10.09, currency: 'GBP', sector: 'Money market', exchange: 'LSE', rate: 4.75, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 5.1 }, { from: '2025-08-06', rate: 4.75 }], autoPost: 'monthly' },
+  { id: 'h5', accountId: 'a_stocks', type: 'Fund', symbol: 'HSBC-G', name: 'HSBC Global Strategy', qty: 120, avg: 1.90, price: 1.90, currency: 'GBP', rate: 3.4, rateType: 'AER', rateStart: '2024-11-06', rateChanges: [{ from: '2024-11-06', rate: 3.1 }, { from: '2026-01-01', rate: 3.4 }], autoPost: 'monthly' },
+  // CSH2 is a real LSE money-market ETF: 4.609 → 5.061 across the two years, and
+  // that climb *is* its interest. It carries no rate: posting one on top would pay
+  // the same yield twice, once in the price and once in cash.
+  { id: 'h6', accountId: 'a_stocks', type: 'Money market', symbol: 'CSH2', name: 'Money Market ETF', qty: 50, avg: 4.61, price: 5.06, currency: 'GBP', sector: 'Money market', exchange: 'LSE' },
   { id: 'h7', accountId: 'a_coinbase', type: 'Crypto', symbol: 'BTC', name: 'Bitcoin', qty: 0.00819666, avg: 61000.44, price: 35741.16, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
   { id: 'h8', accountId: 'a_coinbase', type: 'Crypto', symbol: 'ETH', name: 'Ethereum', qty: 0.22657412, avg: 1324.07, price: 1102.27, currency: 'GBP', sector: 'Crypto', exchange: 'Coinbase' },
   { id: 'h9', accountId: 'a_stocks', type: 'Stock', symbol: 'TSLA', name: 'Tesla Inc.', qty: 1.40498771, avg: 284.70, price: 410.65, currency: 'USD', sector: 'Consumer discretionary', exchange: 'NASDAQ', targetWeight: 15 },
@@ -439,8 +442,8 @@ export const TRADES: Trade[] = [
   // a full two years by the demo's today.
   { id: 'tr5a', holdingId: 'h5', date: '2024-11-06', side: 'Buy', qty: 100, price: 1.85, currency: 'GBP', fee: 0, fxRate: 1, cash: -185, note: 'Opening position' },
   { id: 'tr5b', holdingId: 'h5', date: '2025-09-08', side: 'Buy', qty: 20, price: 2.15, currency: 'GBP', fee: 0, fxRate: 1, cash: -43, note: 'Top-up' },
-  { id: 'tr6a', holdingId: 'h6', date: '2024-11-06', side: 'Buy', qty: 60, price: 10.02, currency: 'GBP', fee: 0, fxRate: 1, cash: -601.2, note: 'Opening position' },
-  { id: 'tr6b', holdingId: 'h6', date: '2025-09-15', side: 'Sell', qty: 10, price: 10.50, currency: 'GBP', fee: 0, fxRate: 1, cash: 105, realised: 4.8, note: 'Partial withdrawal' },
+  { id: 'tr6a', holdingId: 'h6', date: '2024-11-06', side: 'Buy', qty: 60, price: 4.61, currency: 'GBP', fee: 0, fxRate: 1, cash: -276.6, note: 'Opening position' },
+  { id: 'tr6b', holdingId: 'h6', date: '2025-09-15', side: 'Sell', qty: 10, price: 4.8, currency: 'GBP', fee: 0, fxRate: 1, cash: 48, realised: 1.9, note: 'Partial withdrawal' },
   { id: 'tr7', holdingId: 'h7', date: '2025-03-10', side: 'Buy', qty: 0.00819666, price: 61000.44, currency: 'GBP', fee: 1.5, fxRate: 1, cash: -501.5, note: 'Opening position' },
   { id: 'tr8', holdingId: 'h8', date: '2025-04-22', side: 'Buy', qty: 0.22657412, price: 1324.07, currency: 'GBP', fee: 0, fxRate: 1, cash: -300, note: 'Opening position' },
   { id: 'tr9', holdingId: 'h9', date: '2025-06-05', side: 'Buy', qty: 1.40498771, price: 284.70, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 1.00, cash: -312.92, note: 'Bought by amount' },

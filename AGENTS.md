@@ -36,6 +36,29 @@ have been removed twice for exactly this (the term page's stat rows, the invoice
 filter's "Showing NGN only"), so a new note is something to justify, never a
 default. Existing sub-texts stay until he asks for them to go.
 
+**A prompt names one place; act on the whole class it belongs to.** The owner
+reports an instance, not the rule behind it. So before editing, turn the instance
+into its class and change every member of the class in one pass — not the one he
+happened to point at.
+
+1. **Name the class.** What kind of thing is he describing — a price, a label, a
+   size, a padding, a height, a date field, a word, a control, a state? Write the
+   class down before touching the instance.
+2. **Find every member.** Search the component, its style keys, its call sites and
+   the screens that use it. Count them. Include the ones that look slightly
+   different — a variant, a compact form, an older copy of the same control.
+3. **Say the list in one reply, then ask once.** Give the count and the places,
+   and mark anything you are unsure belongs. Ask for a go-ahead on the set as a
+   whole. One question, before any edit — never one question per place, and never
+   after the first change.
+4. **Change all of them, then report which places changed.** If a sibling still
+   needs a second report, this step was skipped.
+
+Scope is the class he named and nothing more: he can cut the list, and a different
+kind of thing that merely looks similar stays untouched (say so). But within the
+class, "obvious" is not a reason to ask — two identical instances are one change —
+and an unclear member is not a reason to do the clear ones first and come back.
+
 **Never write "ledger".** It is accounting jargon and the product owner has asked
 for it gone. Say **"your money"** for the whole of what the app keeps ("your money
 stays on this device", "erases your money and leaves it empty"), **"your accounts"**
@@ -1344,18 +1367,25 @@ From `app/`, with `EXPO_TOKEN` set:
   holding, or the position and its history disagree.
 - **The demo exercises the income features, over about two years.** The
   investment history starts ~2 years before `DEMO_TODAY` (not one quarter), so the
-  multi-year and "last year" windows have something to show. HSBC-G and CSH2 carry
-  a **`rateChanges` history** (a forward-only rate move), `autoPost: 'monthly'`,
-  and a `rateStart` two years back. Their posted interest is **generated in
-  `demo.ts` by the same arithmetic the app posts with** (`planForHolding` +
-  `postingsDue` + `interestForPeriod`), never typed by hand — a hand-written
-  figure would drift from the calculation. Because every due date is already
-  posted, the app's own poster finds nothing to add on load, so the seed stays
-  untouched (the "Sample data" banner keeps showing and opening the app is not a
-  write). The posted money is **credited to the investment account's balance** in
-  `ACCOUNTS` (built after the postings), or the demo's own figures would not add
-  up. Changing a rate, a `rateStart`, a trade date or an `autoPost` in the demo
-  therefore changes the seed's balances — rebuild and re-check the finance tests.
+  multi-year and "last year" windows have something to show. **HSBC-G** carries a
+  **`rateChanges` history** (a forward-only rate move), `autoPost: 'monthly'` and a
+  `rateStart` two years back, and its posted interest is **generated in `demo.ts`
+  by the same arithmetic the app posts with** (`planForHolding` + `postingsDue` +
+  `interestForPeriod`), never typed by hand — a hand-written figure would drift
+  from the calculation. Because every due date is already posted, the app's own
+  poster finds nothing to add on load, so the seed stays untouched (the "Sample
+  data" banner keeps showing and opening the app is not a write). The posted money
+  is **credited to the investment account's balance** in `ACCOUNTS` (built after
+  the postings), or the demo's own figures would not add up. Changing a rate, a
+  `rateStart`, a trade date or an `autoPost` in the demo therefore changes the
+  seed's balances — rebuild and re-check the finance tests.
+
+  **A holding earns its yield once, either in its price or in a posted rate.**
+  HSBC-G is an income fund, so its NAV is flat at its cost (1.90) and the monthly
+  posting is the whole return. CSH2 is a real money-market ETF whose NAV climbs
+  with its interest (4.61 → 5.06 across the two years), so it carries **no**
+  `rate`: posting one on top would pay the same yield twice, once in the price and
+  once in cash. Same rule for any holding added to the demo.
 - **Two ways to start over, and they are not the same thing.** `startEmpty`
   (AppState) replaces the ledger with an empty one and keeps the currency
   preferences — the "Start fresh" button on the Wallets sample banner, and the

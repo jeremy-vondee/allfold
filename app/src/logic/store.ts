@@ -1284,8 +1284,8 @@ export function starterData(): LoadedData {
     quantities, its trades, a new holding. Forgetting it is invisible on a fresh
     install and looks like the change never landed on a device that already had
     the sample: the numbers sit at the old demo while the code is new. 3: the
-    sample priced from the real market. */
-export const DEMO_VERSION = 3;
+    sample priced from the real market; 4: the money-market ETF priced too. */
+export const DEMO_VERSION = 4;
 
 /** Load the dataset, and say where it came from.
 
