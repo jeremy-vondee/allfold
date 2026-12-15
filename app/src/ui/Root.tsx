@@ -12,7 +12,7 @@
 
    Figures blur themselves, not the frame — see ui/components.tsx. */
 
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from './ThemeProvider';
@@ -272,6 +272,16 @@ export function Root() {
   const modalOnTop = !!route && isModalRoute(route.name);
   const baseRoute = modalOnTop ? (stack.length > 1 ? stack[stack.length - 2] : null) : route;
   const pushed = !!baseRoute && !isModalRoute(baseRoute.name);
+
+  /* Which screen the user is looking at — the route's *name* only, never its
+     id, which can name an account or a currency. A ref carries the recorder so
+     the effect depends on the screen and not on a closure rebuilt each render. */
+  const trackRef = useRef(app.track);
+  trackRef.current = app.track;
+  const screenName = baseRoute?.name ?? tab;
+  useEffect(() => {
+    trackRef.current('screen_viewed', { screen: screenName });
+  }, [screenName]);
   const modal = modalOnTop && route ? renderModal(route, back) : null;
 
   // Every screen on the stack stays mounted; only the top one is shown and the

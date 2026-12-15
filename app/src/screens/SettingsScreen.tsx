@@ -21,6 +21,7 @@ import { useState } from 'react';
 import { font, metric, type, type ThemeName } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
+import { analyticsAvailable } from '../ui/analytics';
 import { languageName, themeModeKey, type Key, type Lang } from '../logic/i18n';
 import { Avatar, Card, Row, SectionHead } from '../ui/components';
 import { Button, Choice, Notice, Sheet, TextField } from '../ui/forms';
@@ -170,8 +171,19 @@ export function SettingsScreen() {
           sub={t('settings.flipSub')}
           value={app.settings.flipHide}
           onChange={(v) => app.setSetting('flipHide', v)}
-          last
+          last={!analyticsAvailable()}
         />
+        {/* Drawn only on a build that carries a project key: a switch with
+            nothing to send to is a switch that does nothing. */}
+        {analyticsAvailable() && (
+          <ToggleRow
+            title={t('settings.analyticsTitle')}
+            sub={t('settings.analyticsSub')}
+            value={app.settings.analytics}
+            onChange={(v) => app.setAnalyticsConsent(v)}
+            last
+          />
+        )}
       </Card>
 
       <SectionHead

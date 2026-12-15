@@ -315,6 +315,15 @@ because they repeat. Every one of them cost the owner a round trip.
 - **Themes:** light / dark / **system**, following the **system preference by
   default**. Light and dark remain one tap away in Settings and the choice sticks.
 - **Price tracking:** **always on** — it is not a setting the user can turn off.
+- **Analytics and crash reports:** PostHog, **on by default**, with an opt-out in
+  Settings › Privacy. What may be sent is a **closed list** (`logic/analytics.ts`):
+  an event name, a route name, a platform, a version, a bucketed count, and — for
+  a crash — the error and where it happened. Never an amount, a balance, an account
+  name, a payee, a category, a note, an id or a date. Autocapture, pageviews and
+  session recording are **off**: a recording of this app is a recording of
+  someone's money. Turning the switch off calls the SDK's own opt-out, so an
+  opted-out install makes no request at all. `screens/PrivacyScreen.tsx` states
+  exactly this, and it is the record: change one, change the other.
 - **Import:** **multiple files at once.** The app asks what currency each import
   is in, then performs the import. Formats: CSV (with mapping wizard) → QIF → OFX
   → XLSX → JSON.
@@ -1963,6 +1972,41 @@ These have all bitten. Each cost real debugging time.
   then the daily closes, then the curve rebuilt from trades — and only accepts one
   with a shape, so a window whose bars have not arrived draws the daily market
   rather than nothing.
+
+### Analytics: the SDK, the key, and what a browser really loads
+
+`posthog-react-native` on a device and `posthog-js` in the browser, behind one
+seam (`ui/analytics.ts` for the web, `.native.ts` for a phone) exactly like
+`ratesRuntime`. Both run every event through `logic/analytics.ts`'s allow-list
+before the SDK sees it, so a screen cannot send a figure even by mistake.
+
+- **The SDK is native code, so it arrives with an APK, never an OTA.** Publishing
+  an update that imports `posthog-react-native` onto an APK built without it is a
+  crash on launch. This change is why `version` is 0.3.0.
+- **`app.json`'s `extra` is inlined at transform time, and Metro caches the
+  transform.** A key added to `extra` then appears in the built bundle and is
+  still missing from `Constants.expoConfig.extra` at runtime, because the cached
+  transform carries the previous config. The watcher does not pass `--clear`, so
+  after editing `app.json` run `npx expo export --platform web --clear` once.
+  Diagnosed here by logging the key in the page; do that rather than trusting the
+  bundle's contents.
+- **In a web build the config can arrive as `Constants.manifest.extra`, not
+  `expoConfig.extra`** — babel-preset-expo's `APP_MANIFEST`. Read both, in that
+  order; `expoConfig` alone reads as "not configured" on the web and silently
+  disables the feature.
+- **A child's effect runs before its parent's.** Initialising the client in an
+  effect in `AppState` dropped the first `screen_viewed`, because `Root`'s effect
+  ran first and `track()` found no client. It is initialised during render now
+  (idempotent), the same reason `defaultShortNumbers` is set during render.
+- **A bot-looking browser drops every event.** posthog-js refuses to send when
+  `navigator.webdriver` is true, so a Playwright probe must override it, or every
+  payload reads as empty and looks like a broken integration. Not a production
+  concern.
+- **Opt-out must be the SDK's, not a filter of ours.** `opt_out_capturing()` (and
+  `optOut()` on a device) stops capture *and* error autocapture. `advanced_disable_flags`
+  keeps an opted-out install from making even a flags request — verified: consent
+  off is 0 requests, consent on is 1 capture carrying `app_opened` and
+  `screen_viewed` with no money in it.
 
 ### Hermes is not a browser
 

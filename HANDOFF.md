@@ -468,3 +468,31 @@ OTA `01a27a1f-ee1a-746e-a190-613e7fc36ae8` (runtime 0.2.2).
   everything the owner reads — app strings, AGENTS, this file, commit text,
   replies — and both words are out of that prose.
 - OTA `01a27a31-3a4f-78cc-a2e1-0f5409ed9341`.
+
+## Session 2026-12-06 (sixth) — PostHog SDK, on by default, and a new APK
+
+- **The hand-rolled transport is gone; the SDK is in.** `posthog-react-native`
+  5.2.4 on a phone, `posthog-js` in the browser, behind the usual seam
+  (`src/ui/analytics.ts` / `.native.ts`). `src/logic/analytics.ts` is the policy:
+  a **closed allow-list** of events and properties, plus `sanitise()`, so a screen
+  cannot send a figure even by mistake. Counts are bucketed (`0`, `1`, `2–9`,
+  `10–99`, `100+`), identifiers are the only strings allowed through.
+- **Analytics is on by default and the switch is an opt-out.** Settings › Privacy
+  carries `Anonymous usage` — "Sends which screens and features you use. Never
+  your amounts, names or notes." Off calls the SDK's own `opt_out_capturing()`
+  (web) / `optOut()` (device), which also stops error autocapture.
+- **Errors are captured too.** `ErrorBoundary` reports through `captureException`,
+  and the SDK's `errorTracking.autocapture` picks up uncaught errors and
+  unhandled rejections. Recording, autocapture and pageviews are **off**.
+- **Privacy and Terms are rewritten** (`screens/PrivacyScreen.tsx`): what is sent,
+  what is never sent, who processes it (PostHog, EU host), how to turn it off,
+  how long it is kept, and that it is not sold or used for ads.
+- **Verified in the browser with a dummy key:** consent on → one capture carrying
+  `app_opened` and `screen_viewed` with no money in it; consent off → **zero
+  requests** (the flags call is disabled too). 1746 tests, both `tsc` passes.
+- **This needs an APK — do not OTA it.** `posthog-react-native` is native code,
+  so an update published onto the 0.2.2 APK would crash on launch. `version` is
+  now **0.3.0** (app.json and package.json in step) and no OTA has been sent.
+- **One step is Jeremy's:** paste the project key into `app.json`
+  `extra.posthogKey` (currently blank, so the shipped build sends nothing and the
+  Settings row is hidden until a key exists). Then `eas build` the APK.

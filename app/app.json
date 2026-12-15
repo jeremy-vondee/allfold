@@ -3,7 +3,7 @@
     "name": "Allfold",
     "slug": "allfold",
     "scheme": "allfold",
-    "version": "0.2.2",
+    "version": "0.3.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -51,7 +51,9 @@
         "projectId": "accc9a13-32a8-4409-aff0-6d198af222be"
       },
       "googleClientId": "57491796952-f4k5hqgd33rori2r8i63ebbitkidq50h.apps.googleusercontent.com",
-      "googleRedirectUri": "https://allfold-yahoo-quotes.solomonodonkor79.workers.dev/oauth"
+      "googleRedirectUri": "https://allfold-yahoo-quotes.solomonodonkor79.workers.dev/oauth",
+      "posthogKey": "",
+      "posthogHost": "https://eu.i.posthog.com"
     },
     "owner": "jeremyvondees-team",
     "runtimeVersion": {

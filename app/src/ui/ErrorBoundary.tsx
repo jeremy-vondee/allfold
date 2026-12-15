@@ -18,6 +18,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View, useColorScheme } from 'react-native';
 
 import { Text } from './Text';
+import { captureException } from './analytics';
 
 type Props = { children: React.ReactNode };
 type State = { error: Error | null };
@@ -33,6 +34,9 @@ export class ErrorBoundary extends React.Component<Props, State> {
     // Kept in the console as well as on screen: the stack is the useful part when
     // someone reports it, and the on-screen text has to stay short.
     console.error('Allfold render error:', error, info.componentStack);
+    // The one failure React swallows: a render throw never reaches the global
+    // handler, so the boundary is the only place it can be reported.
+    captureException(error, 'render');
   }
 
   render() {

@@ -33,13 +33,23 @@ const SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
       'Company logos: a logo request carries the ticker, from the same list.',
       'A backup, only when you press Back up: the file goes to your own Google Drive, into a hidden app folder. Allfold cannot see the rest of your Drive, and Google cannot read the file if you set a passphrase.',
       'Feedback, only when you send it: the message you typed, plus the app version and platform, from your own mail app.',
+      'Usage and crash reports: see the next section.',
+    ],
+  },
+  {
+    title: 'Usage and crash reports',
+    lines: [
+      'The app reports which screens you open and which features you use, and it reports a crash when it fails. PostHog receives these reports and stores them in the European Union.',
+      'A report carries: the name of the screen or the feature, your platform (Android, iOS or web), the app version, a coarse count such as “1–9 rows”, and — for a crash — the error and where in the code it happened.',
+      'A report never carries an amount, a balance, an account name, a payee, a category, a note, a currency you hold, or a date. The app keeps a closed list of what it may send, and anything not on the list is dropped before it leaves.',
+      'There is no autocapture, no session recording, no advertising and no profile built from your spending. Reports are not linked to a name or an email address, and the install identifier they carry is random and reset by clearing the app’s data.',
+      'This is on by default, on the basis that knowing where the app breaks is what gets it fixed. Settings › Privacy › Anonymous usage turns it off, and turning it off stops collection at once. It is not a condition of using the app.',
     ],
   },
   {
     title: 'What Allfold never does',
     lines: [
-      'No analytics, no crash reporting, no advertising and no third-party scripts.',
-      'No tracking identifier, and no profile built from your spending.',
+      'No advertising, no tracking across other apps or websites, and no third-party script loaded into the app at run time — the reporting library ships inside the app and is described above.',
       'No selling or sharing of your data. There is no business that would receive it.',
       'No bank or broker connection: nothing is read from, or sent to, a bank.',
     ],
@@ -58,6 +68,7 @@ const SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
       'Allfold is a record you keep, not advice. Figures are yours plus whatever the free rate and price feeds returned, and those feeds can be late, wrong or missing.',
       'Check anything that matters against your bank before you act on it.',
       'The app is provided as it is, with no warranty, and the person using it is responsible for the backups they keep.',
+      'Anonymous usage and crash reports are sent as described above. What the reports contain is listed there, and the switch in Settings › Privacy turns them off.',
     ],
   },
 ];

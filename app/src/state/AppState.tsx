@@ -58,6 +58,10 @@ import {
 import { watchFlip } from '../ui/flip';
 import { AUTO_LOCK_KEY, readAutoLockChoice } from '../logic/autoLock';
 import { readPinRecord, PIN_KEY } from '../logic/pin';
+import { ANALYTICS_KEY, type Props as AnalyticsProps } from '../logic/analytics';
+import {
+  contextProps, flushAnalytics, initAnalytics, setConsent, track as trackEvent,
+} from '../ui/analytics';
 import { doorsAfter, locksWith, UNLOCK_KEY } from '../logic/unlock';
 
 /** Which stored key each setting writes to — one map, because `setSetting` and
@@ -77,6 +81,7 @@ const SETTING_KEYS: Record<keyof Settings, string> = {
   notifyGoals: 'allfold.notifyGoals',
   notifyLead: 'allfold.notifyLead',
   issuerName: 'allfold.issuerName',
+  analytics: ANALYTICS_KEY,
 };
 import { readBool, readChoice, readJson, readNumber, writeJson, type KeyValueStore } from '../logic/storage';
 import {
@@ -194,6 +199,7 @@ const K = {
   notifyGoals: 'allfold.notifyGoals',
   notifyLead: 'allfold.notifyLead',
   issuerName: 'allfold.issuerName',
+  analytics: ANALYTICS_KEY,
 } as const;
 
 /** The user's switches, as opposed to their data. */
@@ -245,6 +251,10 @@ export interface Settings {
       Optional — an invoice with no name on it is still a valid record, so an
       empty value simply leaves the line off rather than blocking the export. */
   issuerName: string;
+  /** Whether anonymous usage and crash reports may be sent. **On by default**;
+      the switch is an opt-out. See `logic/analytics.ts` for the closed list of
+      what is sent — never an amount, a name or a note. */
+  analytics: boolean;
 }
 
 interface AppState {
@@ -594,6 +604,12 @@ interface AppState {
   flipSensorMissing: boolean;
   dismissFlipNotice: () => void;
   settings: Settings;
+  /** Record one thing the user did, if they have agreed to anonymous usage.
+      Silent otherwise; see `logic/analytics.ts` for the allow-list. */
+  track: (name: string, props?: AnalyticsProps) => void;
+  /** Turn anonymous usage and crash reports on or off. The switch is an
+      opt-out; the SDK stops capturing when it is off. */
+  setAnalyticsConsent: (on: boolean) => void;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   /** Several settings at once, in one render. */
   setSettings: (patch: Partial<Settings>) => void;
@@ -740,6 +756,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     notifyGoals: readBool(kv, K.notifyGoals, true),
     notifyLead: readChoice(kv, K.notifyLead, LEAD_TIMES, '1 day before'),
     issuerName: kv.get(K.issuerName) ?? '',
+    analytics: readBool(kv, K.analytics, true),
     };
   });
 
@@ -1249,6 +1266,22 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
        switch is flipped. The switches default to on, so before this there was no
        moment at which the OS was ever asked: the app shipped with notifications
        permanently blocked and no way to unblock them from inside it. */
+  /* Reports are queued while offline and sent when the app is next in front of
+     the user. Best-effort by design: a failed send costs the report. */
+  /* During render, not in an effect: a child's effect runs before its parent's,
+     so the first screen's view would be reported before the client existed and
+     be dropped. `initAnalytics` is idempotent. */
+  initAnalytics(settings.analytics);
+
+  useEffect(() => {
+    trackEvent('app_opened', contextProps());
+    flushAnalytics();
+    const sub = NativeAppState.addEventListener('change', (next) => {
+      if (next === 'active') flushAnalytics();
+    });
+    return () => sub.remove();
+  }, [kv, settings.analytics]);
+
   useEffect(() => {
     void refreshPermission().then(setNotifyPermission);
     const sub = NativeAppState.addEventListener('change', (next) => {
@@ -1545,6 +1578,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     signIn: async () => {
       const out = await signInWithGoogle();
       if (!out.ok) return out;
+      trackEvent('sign_in', contextProps());
       setAccountEmail(out.email ?? 'signed in');
       setAccountName(out.name ?? '');
       return { ok: true };
@@ -1730,6 +1764,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       setLoaded(data);
       setSeeded(false);
       setLostData(false);
+      trackEvent('data_cleared', contextProps());
       return true;
     },
 
@@ -1883,6 +1918,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
 
     onboarded,
     completeOnboarding: (c, others, choice, wallet) => {
+      trackEvent('onboarding_completed', { ...contextProps(), step: choice });
       if (isKnownCurrency(c)) setPrimaryCurrency(c);
       // The user has just told us which currencies they keep, so open on exactly
       // those — always, not only when they picked more than one. Leaving the demo
@@ -1960,6 +1996,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     settings,
     setSetting: (key, val) => writeSettings({ [key]: val }),
     setSettings: writeSettings,
+    track: (name, props?: AnalyticsProps) => {
+      trackEvent(name, { ...contextProps(), ...props });
+    },
+    setAnalyticsConsent: (on: boolean) => {
+      writeSettings({ analytics: on });
+      setConsent(on);
+    },
 
     canNotify: canNotify(),
     notifyPermission,
