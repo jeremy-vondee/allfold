@@ -394,6 +394,11 @@ export function SettingsScreen() {
           {t('settings.livePricesSub')}
         </Text>
 
+        <View style={[s.statRow, { marginTop: 14 }]}>
+          <Text style={[s.title, { color: p.text }]}>{t('st.pricesFrom')}</Text>
+          <Text style={[s.statValue, { color: p.text }]}>Yahoo</Text>
+        </View>
+
         <Text style={[s.title, { color: p.text, marginTop: 14 }]}>{t('st.pricesWhere')}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
           {t('st.pricesWhereBody')}
