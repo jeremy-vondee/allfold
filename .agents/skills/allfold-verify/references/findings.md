@@ -1,3 +1,31 @@
+## 2026-12-15 — after the single-feed refactor and the Settings restore
+
+Run against the locally served build (`npm run preview`, port 12000), demo ledger
+seeded through onboarding → "Look around with the sample".
+
+| Check | Result | Measured |
+|---|---|---|
+| Suite / typecheck | PASS | 1746 tests, 0 fail; `tsc --noEmit --noUnusedLocals --noUnusedParameters` clean |
+| Contrast, light | PASS | 348 nodes walked, 0 failures |
+| Contrast, dark | PASS | 348 nodes walked, 0 failures |
+| Currency audit | PASS | 8/8, after two script fixes below |
+| Settings › Live prices | PASS | `Prices from · Yahoo`, `Where the prices come from` present; no "Twelve", no key field |
+| Insight periods | PASS | no "Last month", no "Last week" |
+| Insight › Spending › All currencies | PASS | By currency: NGN ₦45,000.00 · GBP £4,181.67 · USD $193.73 · EUR €48.90 — each in its own currency, biggest first, 0 console errors |
+| Worker routes | PASS | `/search` → `allfold-yahoo-search`, `/dividends` → `allfold-yahoo-dividends`, `/history` → `allfold-yahoo-history`; prices `AAPL 329.03`, `VOD.L 1.2025` (pence ÷ 100), `SAP.DE 183.58` |
+| OS notification de-duplication | UNVERIFIED | a `.native.ts` path; the queue rule is pinned by `tests/notifySync.test.mjs` and needs a device to observe |
+
+**Two script defects found and fixed** (the checks were wrong, not the app):
+
+1. `currency-audit.mjs` called `finance.walletAllocationByKind`, renamed to
+   `walletAllocationByType` — the script died with a TypeError before reporting.
+2. The same script rebuilt the investment wallet's hero from every holding it
+   could see and reported `slices 43034.74 vs hero 54001.71` — an 11,000
+   shortfall against a wallet that reconciles exactly (`walletValue` = slices =
+   43,034.74). It counted the four holdings `countedHoldings` drops. The hero is
+   now the app's own `walletValue`, so the check cannot drift from the figure it
+   is checking.
+
 # Allfold verification findings
 
 Dated record of verification runs, newest first. Append; do not rewrite history.

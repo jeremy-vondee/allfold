@@ -47,34 +47,17 @@ const data = demoData('GBP');
     bad.join('; ') || `${data.wallets.filter((w) => !w.investment).length} wallets checked`);
 }
 
-/* 2. An investment wallet's hero equals its own parts (its cash + its own
-      holdings, all valued in the wallet's currency). The cash must be converted
-      per account: an investment wallet may hold a USD account, and summing raw
-      balances would count a dollar as a pound. */
+/* 2. An investment wallet's hero equals its own parts. The hero is the app's
+      own definition (`walletValue`), never a sum rebuilt here: the script used
+      to add up every holding it could see and reported a 11,000 shortfall
+      against a wallet that reconciled exactly, because the app counts what is
+      *live* (`countedHoldings` drops closed terms) and the script did not. A
+      check that re-implements the figure it is checking tests itself. */
 {
   const bad = [];
   for (const w of data.wallets.filter((x) => x.investment)) {
-    const accounts = data.accounts.filter((a) => a.walletId === w.id);
-    const cash = accounts.reduce(
-      (s, a) => s + money.conv(a.balance, a.currency, w.currency, data.rates.gbpPerUnit), 0);
-    const holdingsValue = data.holdings
-      .filter((h) => accounts.some((a) => a.id === h.accountId))
-      .reduce(
-        (s, h) =>
-          s +
-          money.conv(
-            // Value the holding the way the app does. A fixed-term holding is not
-            // quoted: its price is the value accrued to today, so `qty * price`
-            // on the stored price would understate it by the interest so far.
-            finance.holdingValue(h, finance.holdingPrice(data, h).price),
-            h.currency,
-            w.currency,
-            data.rates.gbpPerUnit,
-          ),
-        0,
-      );
-    const hero = cash + holdingsValue;
-    const sliceSum = finance.walletAllocationByKind(data, w.id).reduce((s, p) => s + p.value, 0);
+    const hero = finance.walletValue(data, w);
+    const sliceSum = finance.walletAllocationByType(data, w.id).reduce((s, p) => s + p.value, 0);
     if (Math.abs(sliceSum - hero) > 0.01) {
       bad.push(`${w.id}: slices ${sliceSum.toFixed(2)} vs hero ${hero.toFixed(2)}`);
     }

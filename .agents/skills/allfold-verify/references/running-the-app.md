@@ -49,7 +49,11 @@ absent from the source, this file is stale.
 | `allfold.primary` | Primary / display currency |
 | `allfold.active` | Active currency ledgers, comma-separated |
 | `allfold.onboarded` | Set once onboarding is done |
-| `allfold.shortNumbers`, `allfold.flipHide`, `allfold.livePrices`, `allfold.quoteKey`, `allfold.autoLock`, `allfold.demoDismissed` | Settings |
+| `allfold.shortNumbers`, `allfold.flipHide`, `allfold.autoLock`, `allfold.demoDismissed`, `allfold.language` | Settings |
+
+`allfold.quoteKey` and `allfold.livePrices` are **gone** (the feed is Yahoo through
+the app's own proxy, always on, with no key and no picker). Seeding them does
+nothing — a stored value is inert, not migrated.
 
 An empty but valid dataset (used by check 2):
 
