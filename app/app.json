@@ -52,8 +52,8 @@
       },
       "googleClientId": "57491796952-f4k5hqgd33rori2r8i63ebbitkidq50h.apps.googleusercontent.com",
       "googleRedirectUri": "https://allfold-yahoo-quotes.solomonodonkor79.workers.dev/oauth",
-      "posthogKey": "phc_rS8cNyy2HmrfNPgmfCRaGo3RVuXUh4MNBHkJikSoTWA3",
-      "posthogHost": "https://us.i.posthog.com"
+      "posthogKey": "phc_z5oYwQTktVncJ9N2LP2jqBiKz4qSFTae6QFseisoc6Yr",
+      "posthogHost": "https://eu.i.posthog.com"
     },
     "owner": "jeremyvondees-team",
     "runtimeVersion": {
