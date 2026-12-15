@@ -496,3 +496,9 @@ OTA `01a27a1f-ee1a-746e-a190-613e7fc36ae8` (runtime 0.2.2).
 - **One step is Jeremy's:** paste the project key into `app.json`
   `extra.posthogKey` (currently blank, so the shipped build sends nothing and the
   Settings row is hidden until a key exists). Then `eas build` the APK.
+- **Parked (owner's call): APK size.** The preview profile builds a universal
+  APK with R8 and resource shrinking off; nothing in the dependency list is dead
+  weight, so the wins are build settings only — `expo-build-properties` with
+  `buildArchs: ["arm64-v8a"]` (preview only, never production), ProGuard,
+  resource shrinking, PNG crunch, and a crunched 408 KB `assets/icon.png`.
+  AAB for the store splits per device by itself. Not applied.
