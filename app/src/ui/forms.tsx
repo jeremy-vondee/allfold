@@ -2084,8 +2084,11 @@ const s = StyleSheet.create({
   pickerRowLabel: { fontSize: type.body, fontFamily: font.medium },
   pickerRowHint: { fontSize: type.label },
   pickerTabs: { gap: 8, paddingVertical: 2 },
-  pickerTab: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  pickerTabText: { fontSize: type.tiny, fontFamily: font.medium },
+  /* A chip like the rest: 32px, one light weight in both states, the chosen
+     group said by its fill. The tabs were 29px in the medium face, which read
+     as a smaller, louder control than the field beneath them. */
+  pickerTab: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  pickerTabText: { fontSize: type.tiny, fontFamily: font.regular },
   pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pickerEmpty: { fontSize: type.label, lineHeight: 18 },
   /* Air around the drum: the columns were four pixels apart and the panel ten

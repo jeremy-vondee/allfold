@@ -16,7 +16,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.allfold.app",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Allfold asks the device to confirm it is you before showing your ledger."
+        "NSFaceIDUsageDescription": "Allfold asks the device to confirm it is you before showing your money."
       }
     },
     "android": {
@@ -42,7 +42,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allfold asks the device to confirm it is you before showing your ledger."
+          "faceIDPermission": "Allfold asks the device to confirm it is you before showing your money."
         }
       ]
     ],

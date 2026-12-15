@@ -38,12 +38,10 @@ export function RangeChips({
           hitSlop={7}
           style={[s.chip, value === r && { backgroundColor: p.surface3 }]}
         >
-          <Text
-            style={[
-              s.text,
-              { color: value === r ? p.text : p.text2, fontFamily: value === r ? font.bold : font.medium },
-            ]}
-          >
+          {/* One weight in both states, as every other chip in the app: the
+              chosen window is said by its fill and its ink, and a bold label
+              made the row read as seven headings. */}
+          <Text style={[s.text, { color: value === r ? p.text : p.text2 }]}>
             {r}
           </Text>
         </Pressable>
@@ -54,6 +52,8 @@ export function RangeChips({
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
-  text: { fontSize: type.label },
+  // 31px, a shade under the 36 the class's chips paint: these sit inside a card
+  // under a hero figure and must not compete with it.
+  chip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 16 },
+  text: { fontSize: type.label, fontFamily: font.regular },
 });

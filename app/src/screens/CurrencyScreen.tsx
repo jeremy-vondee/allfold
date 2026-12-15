@@ -17,7 +17,7 @@ import { prettyDay } from '../logic/budgetPause';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { currencyInfo, CURRENCY_CODES, currencyPickerOrder } from '../data/currencies';
-import { accountValues, categoryName, currencyAccounts, currencyTotals, groupByDay, txInRange, periodRange } from '../logic/finance';
+import { accountValues, categoryById, categoryName, currencyAccounts, currencyTotals, groupByDay, txInRange, periodRange } from '../logic/finance';
 import { figure, fmt, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money';
 import type { CurrencyCode } from '../types';
 import { Text, TextInput } from '../ui/Text';
@@ -144,6 +144,7 @@ export function CurrencyScreen({ id }: { id: string }) {
                   sub: `${categoryName(data, t.cat)} · ${data.accounts.find((a) => a.id === t.accountId)?.name ?? ''}`,
                   amount: signFmt(t.amount, cur),
                   ink: moneyInk(t.amount, p),
+                  icon: categoryById(data, t.cat).emoji,
                 }))}
                 onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}
               />

@@ -304,6 +304,7 @@ function TransactionsList({ cur, from, to, scope }: { cur: CurrencyCode | null; 
                   sub: `${categoryName(data, t.cat)} · ${a?.name ?? ''}`,
                   amount,
                   ink: moneyInk(t.amount, p),
+                  icon: categoryById(data, t.cat).emoji,
                 };
               })}
               onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}
@@ -390,6 +391,7 @@ function CategoriesList({ cur, from, to }: { cur: CurrencyCode | null; from: str
                     id: t.id,
                     title: t.payee,
                     sub: `${a?.name ?? ''} · ${prettyDay(t.date)}`,
+                    icon: categoryById(data, t.cat).emoji,
                     amount: shown,
                     ink: moneyInk(t.amount, p),
                   };

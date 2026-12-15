@@ -36,7 +36,7 @@ Rules that each cost a round of screenshots, all in `AGENTS.md`:
   filter; the currency set is accounts ∪ active, not `currenciesPresent()`.
 - **Outlook lists only what is due from today on**; overdue goes in the sentence
   (the seed predates the real day, so rows read "104 days ago" otherwise).
-- **A detail route carries the window** (`kind|key|from|to|label`).
+- **A detail route carries the window** (`type|key|from|to|label`).
 - **A swipe is a native `Gesture.Pan`** with `failOffsetY`, so vertical drags
   still scroll. Browser-only pointer handlers do nothing on a phone.
 - **`Row` takes `subtitleNode`** — a sub-line carrying figures must be able to
@@ -254,7 +254,7 @@ the unused pass clean):
   opened from.
 - **Every Insight page carries its question under its name** (`PAGE_NOTES`, one
   map, read from the pager's own index).
-- **The demo's four closed terms now carry their ledger rows**, built by
+- **The demo's four closed terms now carry their money rows**, built by
   `closeRows` from the same `redeemSplit`/`withdrawSplit` the mutations use. This
   closed two failing tests that `main` already had (`finance.test.mjs` — "every
   ending a term can have", "a closed term reports what came back"): the splits
@@ -305,7 +305,7 @@ first):
 1. `git push` — the commits are local; nothing has been pushed this stretch.
 2. The mockup's "no page scrolls" premise is **not** adopted: every page still
    scrolls, because Summary stacks one card per currency and Balance one per
-   ledger. If it is wanted, the work is the detail pages, not the cards.
+   your money. If it is wanted, the work is the detail pages, not the cards.
 3. **The Outlook oddity is fixed.** *Upcoming* was a net figure that read as money
    coming in; the card now states *Out* −£2,860.96, *In* +£3,420.00, *Net*
    +£559.04, then the projected balance. The row printed the plan's **stored**
@@ -366,7 +366,7 @@ and dark) instead of eyeballing single screenshots.
   the card meta totals, the rail totals and the Outlook sentences. `fmt` stays
   for accessible names.
 - The rail is on **every** transaction list: All transactions, an account, a
-  currency ledger. `groupByDay` (logic, tested) + `RailGroup`'s new `day` /
+  one currency. `groupByDay` (logic, tested) + `RailGroup`'s new `day` /
   `square={false}`. `groupByDay` sorts, which fixed the account page drawing
   1 Nov 2026 then 10 May 2024.
 - Insight page turn: `usePageTurn` / `turnStyle` in `ui/motion.tsx`, applied to
@@ -393,8 +393,8 @@ three rail pages and the Insight turn.
   phone had not — `DEMO_VERSION` was not bumped. Now 3, `seeded` is "the blob
   carries the stamp" (not "written a moment ago"), and the sample does not accrue
   (`postDueInterest` skips while `seeded`, because a save drops the stamp).
-- **Wording:** "ledger" is out of every string a user reads; the rule is in
-  AGENTS.md ("your money" / "your accounts" / "your data"). The demo's FX fees are
+- **Wording:** "ledger" and "kind" are out of everything the owner reads —
+  app strings, HANDOFF, replies, commit text. AGENTS.md has the replacements. The demo's FX fees are
   plain typed figures — a fee is the user's own number, never a rate applied.
 - OTA `01a279f3-d6f2-73c4-a5af-644af160cf37`.
 ## Session 2026-12-06 (third) — the ETF priced, and a rule about scope

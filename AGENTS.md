@@ -41,7 +41,7 @@ reports an instance, not the rule behind it. So before editing, turn the instanc
 into its class and change every member of the class in one pass — not the one he
 happened to point at.
 
-1. **Name the class.** What kind of thing is he describing — a price, a label, a
+1. **Name the class.** What sort of thing is he describing — a price, a label, a
    size, a padding, a height, a date field, a word, a control, a state? Write the
    class down before touching the instance.
 2. **Find every member.** Search the component, its style keys, its call sites and
@@ -55,19 +55,23 @@ happened to point at.
    needs a second report, this step was skipped.
 
 Scope is the class he named and nothing more: he can cut the list, and a different
-kind of thing that merely looks similar stays untouched (say so). But within the
+sort of thing that merely looks similar stays untouched (say so). But within the
 class, "obvious" is not a reason to ask — two identical instances are one change —
 and an unclear member is not a reason to do the clear ones first and come back.
 
-**Never write "ledger".** It is accounting jargon and the product owner has asked
-for it gone. Say **"your money"** for the whole of what the app keeps ("your money
-stays on this device", "erases your money and leaves it empty"), **"your accounts"**
-for one currency's set, and **"your data"** when the subject is the stored bytes.
-"Accounts" cannot be the blanket word — it is already the app's own word for a bank
-account — and "records" and "data" alone are cold. The word is out of every string a
-user reads (the i18n catalogue, the privacy and feedback pages, the currency page,
-the notification bodies, the sample files' own names); it survives only in internal
-prose and identifiers, and new copy should not reintroduce it.
+**Never write "ledger", and never write "kind".** Both are jargon the product
+owner has asked for gone, and he has had to ask twice. Say **"your money"** for the
+whole of what the app keeps ("your money stays on this device", "erases your money
+and leaves it empty"), **"your accounts"** for one currency's set, and **"your
+data"** when the subject is the stored bytes. "Accounts" cannot be the blanket word
+— it is already the app's own word for a bank account — and "records" and "data"
+alone are cold. For the second word, name the thing: **"instrument type"**, "which
+investment", "sort of thing", "account type". The two are out of everything the
+owner reads, not only the app: the i18n catalogue, the privacy and feedback pages,
+the currency page, the notification bodies, the sample files' own names, the
+biometric prompts in `app.json`, this file, HANDOFF, commit messages and replies.
+They survive in code identifiers (`Holding.kind`, `KIND_LABELS`, `LedgerTotals`)
+and in nothing a person reads.
 
 **Write about the app in the present tense.** Do not frame features as "built
 today" or "new": state what the app does. A doc or comment ages the moment it
@@ -137,10 +141,10 @@ because they repeat. Every one of them cost the owner a round trip.
 - **Budget:** £0. Only free tiers.
 - **Currency:** **the user chooses their first currency at onboarding, and that
   becomes their primary.** There is no built-in default. 166 currencies are
-  selectable, each its own ledger.
+  selectable, each its own set of accounts.
 - **Transactions:** manual entry only for now. No bank sync.
 - **Investments:** read-only tracking. No order placement. **No broker
-  integration of any kind — do not add, mention or reference Trading 212 or any
+  integration of any sort — do not add, mention or reference Trading 212 or any
   other broker.**
 - **Pies are optional.** A user may keep an investment wallet with no pie at all;
   when they have none, the pie feature simply does not apply to that wallet and
@@ -148,11 +152,11 @@ because they repeat. Every one of them cost the owner a round trip.
   before the next.
 - **Auth:** Google OAuth (OAuth 2.0 + OpenID Connect / "Sign in with Google").
   **Sign-in is never asked during setup.** It appears where it earns its keep:
-  one nudge on Wallets once the ledger holds transactions, and an always-present
+  one nudge on Wallets once your money holds transactions, and an always-present
   Settings › Account row. Its first job is **sealed backup to the user's own
   Google Drive app folder** (`drive.appdata`, a non-sensitive scope — no Google
   verification review). Sync comes after sign-in, not with it.
-- **Security:** the ledger is sealed at rest with a key from the **device
+- **Security:** your money is sealed at rest with a key from the **device
   keystore** (Android Keystore / iOS Keychain) — no passphrase, nothing to set up.
   A lock screen and **auto-lock** remain, and unlocking asks the device for its
   own credential (fingerprint, face, or the device PIN).
@@ -187,18 +191,18 @@ because they repeat. Every one of them cost the owner a round trip.
   nothing to open the app with. The readiness gate is the **device-credential**
   level, not `isEnrolledAsync`: gating on the biometric one left a PIN-only phone
   opening the lock on a tap.
-- **The Allfold PIN is a gate, not a second encryption layer.** The ledger's key
+- **The Allfold PIN is a gate, not a second encryption layer.** The key to your money
   is still the phone's keystore key; the PIN decides who may ask for it. So the
   record is a **verifier, never the digits**: Argon2id with a per-install salt and
   a constant-time compare, under its own key (`allfold.pin.v1`), in the store the
-  gate reads before the ledger is open. Four digits, and only four; a single repeated
+  gate reads before your money is open. Four digits, and only four; a single repeated
   digit is refused because 0000 and 1111 are the first guesses anyone makes.
   `pinProblem` returns a **code** (`digits`/`short`/`long`/`repeated`), not a
   sentence, so the screen translates it. Two rules that must hold: **the app locks
   only when at least one door is open** (`locksWith` — a lock screen with no door
-  on it would shut the owner out of their own ledger for good, so `lock()` reads
+  on it would shut the owner out of their own money for good, so `lock()` reads
   the switch and the PIN record *from the store* rather than from the render it
-  was called in), and a forgotten PIN is never a lost ledger, because the pad's
+  was called in), and a forgotten PIN is never lost money, because the pad's
   corner key returns to the phone's prompt whenever biometrics are on. The pad
   (`ui/PinPad.tsx`) submits on the last digit — the record carries its own
   length — and the creation screen (`screens/PinScreen.tsx`) is choose → confirm,
@@ -293,7 +297,7 @@ because they repeat. Every one of them cost the owner a round trip.
   what the cost buys: **nothing much, and that is the point** — four digits is
   thirteen bits, so 10,000 guesses is ~6 hours at 19 MiB × 2 and ~2 minutes at
   this setting; neither is a defence, and the second is a delay the owner does not
-  pay. What protects the ledger is the keystore key the PIN never unlocks, plus
+  pay. What protects your money is the keystore key the PIN never unlocks, plus
   the record in app-private storage. Do not raise the cost "for security" without
   also raising the PIN length, which is the only lever that moves the entropy. The
   record stores the cost it was made at, so an older record still verifies, and
@@ -303,7 +307,7 @@ because they repeat. Every one of them cost the owner a round trip.
   every store consumer, and that was felt on the tap.
 - **Toasts and notices draw in `Satoshi_400Regular`.** A toast is a passing note,
   not a heading; bold made every confirmation shout. The boxed `Notice` under a
-  form (`ui/forms.tsx`) is the same kind of message and is light too — the two
+  form (`ui/forms.tsx`) is the same type of message and is light too — the two
   were bold together and are read as one family.
 - **Wipe after failed attempts:** dropped with the passphrase. There is no
   guessing to count when the OS holds the key.
@@ -753,7 +757,7 @@ From `app/`, with `EXPO_TOKEN` set:
   show them cannot drift: `useImportSamples()` builds the list once,
   `SampleDownloadRow` is one row with its Download link, and `TrySampleCard` is
   the whole card. Shown on the import screen, and on the Wallets home screen while
-  the ledger is still empty — so a first-time user can download a file and open
+  nothing is recorded yet — so a first-time user can download a file and open
   Import without hunting through Settings.
 - `src/logic/storage.ts` — the `KeyValueStore` interface and the pure readers
   (`readBool`, `readNumber`, `readChoice`, `readJson`, `writeJson`). Backend-free:
@@ -790,14 +794,14 @@ From `app/`, with `EXPO_TOKEN` set:
   screen has to fit on a phone, so it cannot also carry the HTTP status, the
   symbol with no price or the archive part that was too large. Those go in
   `Error.cause` and land here, under `allfold.diagnostics` (its own key, never
-  part of the dataset — the log must stay readable when the ledger is what failed
+  part of the dataset — the log must stay readable when your money is what failed
   to load). Bounded at 200 lines, written through on every entry, and cleared by
   the wipe. Read from Settings › DIAGNOSTICS, which saves it as a text file.
 - `src/logic/storageDb.ts` — the SQLite key/value store, pure: the handle is
   passed in, so it is tested against a fake (`tests/storageDb.test.mjs`) exactly as
   `ratesDb.ts` is. One `kv` table, `INSERT … ON CONFLICT DO UPDATE` for a write.
   **The seam is synchronous on purpose** (`openDatabaseSync`/`getFirstSync`):
-  `loadData` runs in a `useMemo` during render, so the ledger must be readable on
+  `loadData` runs in a `useMemo` during render, so your money must be readable on
   the first paint, and an async store would mean a loading state and a blank first
   frame. Web SQLite could not meet that (its worker needs `SharedArrayBuffer` and
   COOP/COEP headers, which the preview does not send), which is why web keeps
@@ -954,11 +958,11 @@ From `app/`, with `EXPO_TOKEN` set:
   next badge, then the groups two-up.
   **Nothing counts money spent** — a badge for spending a lot would be a badge
   for the wrong thing. Two rules learned by getting them wrong:
-  - **A no-spend run cannot predate the ledger.** Counting back from today with
-    no floor reported a *ten-year* run on an empty ledger, so the loop stops at
+  - **A no-spend run cannot predate your records.** Counting back from today with
+    no floor reported a *ten-year* run on an empty app, so the loop stops at
     the first entry and returns 0 when there is nothing recorded.
   - **Debt Destroyer needs a debt to have existed.** "Owe nothing" is true of
-    every ledger that never borrowed; the card says "Start tracking" until one
+    every currency that never borrowed; the card says "Start tracking" until one
     does.
   **A live streak changes the evening reminder.** `scheduledFor` already hands
   the OS a 20:00 nudge on a day with nothing recorded; when a run is alive it now
@@ -969,7 +973,7 @@ From `app/`, with `EXPO_TOKEN` set:
   **and** the length: keyed on the day alone, a plan rebuilt later the same
   evening would post the same reminder twice.
 - **There is one chip, and it is 36px.** `Chip` paints 36 tall (`paddingVertical:
-  8`), everywhere: the add sheet's mode and kind rows, a `Choice` in a form, the
+  8`), everywhere: the add sheet's mode and type rows, a `Choice` in a form, the
   Invest card's switches, a pie's tabs, a debt's period row. The 48px chip and the
   `dense` flag that made a second size are gone — a row of them read as buttons
   the size of the fields beneath them. A `compact` chip is the **same 36px pill
@@ -1011,7 +1015,7 @@ From `app/`, with `EXPO_TOKEN` set:
   a plan's occurrences and a holding's trades are the same shape of list and a
   copied set of offsets drifts the moment one screen changes. The planned payment
   page and both of a holding's record lists (INTEREST POSTED, TRADES) use it.
-  **A dot is coloured by the money, never by the kind of record**: a trade's dot
+  **A dot is coloured by the money, never by the type of record**: a trade's dot
   is red for a buy and green for a sell — the same expression its figure uses
   (`t.cash < 0 ? neg : pos`), so the dot and the amount can never disagree — and
   an interest posting is `pos`. The accent-blue buy dot and the hollow sell dot
@@ -1029,7 +1033,7 @@ From `app/`, with `EXPO_TOKEN` set:
   whatever the rows' heights are, and `last` stops the line at the final dot.
 - **The streak card says whether a plan is waiting.** Under the ten-day strip it
   reads `Next: Gym — PureGym · £24.99 · 15 Dec 2026`, or `No planned payments yet`
-  on a ledger with none — the streak is only worth keeping if there is a reason
+  on an account with none — the streak is only worth keeping if there is a reason
   to open the app, and a settled one-off is not a reason. `nextPlan(plans, today)`
   in `logic/planned.ts` is the one answer (soonest due date, payee breaking a tie,
   `unused` skipped); the amount goes through `Figure` like every other figure.
@@ -1102,7 +1106,7 @@ From `app/`, with `EXPO_TOKEN` set:
   title and the current value, the chevron turns down when open, and the control —
   three theme swatches, or an Off/On pair — appears under it. It takes the same
   `icon` tile a `ReadOnlyRow` does (sun, hash): a disclosure is still a place you
-  open, and losing the tile made the two rows read as a different kind of thing
+  open, and losing the tile made the two rows read as a different sort of thing
   from the two beside them. **Theme's three choices are chips with a glyph and
   its word** (`sun` / `moon` / `device`, added to `ui/Icon.tsx`; `Chip` and
   `Choice` take an optional `icon`), and both accordions use `dense` — the same
@@ -1117,21 +1121,21 @@ From `app/`, with `EXPO_TOKEN` set:
   **The Currencies card is primary → hairline → secondary.** The primary row is
   a `surface2` tile with **no border** — an outline read as a selected choice
   rather than a label — and beneath a `StyleSheet.hairlineWidth` rule the
-  `Secondary` block lists every other active ledger, each with a `✕`. The ✕ is
-  the only control on a secondary row (the row itself is not pressable; a ledger
+  `Secondary` block lists every other active currency, each with a `✕`. The ✕ is
+  the only control on a secondary row (the row itself is not pressable; your money
   is opened from Wallets), so there is no pressable-inside-pressable.
   **A currency holding money asks before it goes, and the ask destroys.** The ✕
   is one tap when nothing is filed in that currency (`removeCurrency`, the tab
   only). When accounts exist it swaps the row for `settings.deleteCurrencyAsk`
   with a ghost **No** and a **danger** *Yes, delete*, and yes runs
   `deleteCurrency` — the cascade in `logic/mutate.ts`, not a tab removal. A
-  ledger tab is the only door to its accounts, so removing one without its
+  currency tab is the only door to its accounts, so removing one without its
   records would hide them and leave every total short; the confirm is the guard,
   the mutation is the enforcement. It deletes that currency's accounts,
   transactions, holdings, trades, transfers with a leg in them, planned
   payments, invoices and goals (and their contributions), plus every wallet
   pinned to it that holds nothing else. Budgets carry no currency and stay. The
-  primary and the last ledger are still refused, silently — the ✕ is not drawn
+  primary and the last currency are still refused, silently — the ✕ is not drawn
   for the primary at all.
   **Every currency has a flag, including the five no country owns.** XAF 🇨🇲,
   XOF 🇨🇮, XPF 🇵🇫, XCD 🇦🇬 and XDR 🇺🇳 borrow the union's seat or largest
@@ -1155,7 +1159,7 @@ From `app/`, with `EXPO_TOKEN` set:
   dividers are inset with it, which reads as deliberate.
   **A chip's label is `Satoshi_400Regular`.** Bold made a row of three read as
   three headings, so `chipText` in `ui/components.tsx` is the light face, and
-  every chip in the app — range rows, kind rows, settings choices — follows it. Three chips and one
+  every chip in the app — range rows, type rows, settings choices — follows it. Three chips and one
   switch did not earn a navigation each way, and `ThemeScreen.tsx` /
   `ShortNumbersScreen.tsx` were deleted with their routes, their `PUSHED_TITLES`
   entries and the `theme.title` / `short.*` strings. Do not reintroduce a page for
@@ -1404,15 +1408,15 @@ From `app/`, with `EXPO_TOKEN` set:
   `rate`: posting one on top would pay the same yield twice, once in the price and
   once in cash. Same rule for any holding added to the demo.
 - **Two ways to start over, and they are not the same thing.** `startEmpty`
-  (AppState) replaces the ledger with an empty one and keeps the currency
+  (AppState) replaces your money with an empty one and keeps the currency
   preferences — the "Start fresh" button on the Wallets sample banner, and the
-  **Clear all data** row in Settings → DATA. `resetData` throws the ledger away
+  **Clear all data** row in Settings → DATA. `resetData` throws your money away
   and reseeds the sample — the **Reset to demo data** row beside it. The two rows
   sit together and say plainly which is which, because "reset" alone reads as
   either one. Neither is undoable, so each asks first (a confirm row, not a nested
   modal), and Clear all data is the one a real user reaches for once they have
-  their own data in: it must leave a valid, empty, *seeded=false* ledger, never a
-  bare `null` that would reseed on the next load. It also **trims the ledgers to
+  their own data in: it must leave a valid, empty, *seeded=false* file, never a
+  bare `null` that would reseed on the next load. It also **trims the currencies to
   the primary**: `activeCurrencies` is a preference, not part of the dataset, so
   a wipe that only rewrote the dataset left the four currencies the sample
   opened with on the Wallets tab — which reads as "the clear did not work". The
@@ -1475,15 +1479,15 @@ They do no I/O and read no React state, so they are tested directly in
   its own. So the account picker offers only accounts in the currency in play, and
   `editTransaction` refuses a move to another currency outright rather than
   reinterpret the amount. Enforced in the mutation, not only the picker.
-- **A currency ledger is a place you can act, not just read.** `CurrencyScreen`
+- **A currency page is a place you can act, not just read.** `CurrencyScreen`
   carries "+ Add" on both the accounts and the transactions section, and its rows
   open the editor. The currency travels as a third part of the `new:` id
   (`new::NGN` = new, no parent, in NGN), which is how a pushed editor learns its
-  ledger.
+  money.
 - **Top-level screens that start with a `Card` need their own top padding.**
   `SectionHead` and `Hero` bring a top margin; a bare `Card` does not, so a screen
   beginning with one sat flush against the app bar. Three did at once — account,
-  currency ledger and holding — and were fixed the same way: `paddingTop: 16` on
+  currency page and holding — and were fixed the same way: `paddingTop: 16` on
   the scroll content (`s.content`), which is what Backup, Import and Categories
   already used. Check the first child when adding a screen;
   `tests/screenTopGap.test.mjs` reads every `contentContainerStyle` in
@@ -1543,9 +1547,9 @@ They do no I/O and read no React state, so they are tested directly in
   without the other. `FinanceData.transfers` is optional so fixtures and blobs
   written before transfers still work.
 - **Transfer is a chip beside Expense/Income, not a third top tab.** The `+`
-  sheet's top row is two tabs (Transaction / Investment); the kind chips below are
+  sheet's top row is two tabs (Transaction / Investment); the type chips below are
   Expense / Income / Transfer. Leaving transfer mode via the Transaction tab resets
-  the kind to Expense (`showTransaction`), so the two rows never disagree.
+  the type to Expense (`showTransaction`), so the two rows never disagree.
 - **Both transfer forms offer a wallet→account cascade.** `TransferForm`
   (`AddSheet.tsx`) and `TransferEditor` (`Editors.tsx`) ask for the destination
   wallet first, then list only the accounts inside it, excluding the source.
@@ -1874,20 +1878,20 @@ These have all bitten. Each cost real debugging time.
   crash; but a failed write, a corrupt stored value or a full quota costs the log
   and nothing else. Never let `logDiagnostic` throw, and never let
   `attachDiagnosticsStore` refuse to open the app.
-- **A wipe writes an empty ledger; it never deletes the dataset.** `loadData`
+- **A wipe writes empty data; it never deletes the dataset.** `loadData`
   reads an absent key as a first run and writes the sample back, so a wipe that
   removed `allfold.data.v1` came back showing £21,544 of demo money — the exact
   opposite of erasing the user's records. `startEmpty` leaves a valid,
-  `seeded: false` ledger, which is what "Clear all data" already does; a wiped app
+  `seeded: false` file, which is what "Clear all data" already does; a wiped app
   and a cleared one are the same state.
 - **A wipe removes the vault *before* it writes, and writes to the raw backend.**
-  Writing the empty ledger through the secure store while unlocked *seals* it;
+  Writing the empty file through the secure store while unlocked *seals* it;
   removing the vault afterwards then leaves ciphertext nothing can open, which
   reads as corrupt and reseeds the sample. Order: `inner.remove(VAULT_KEY)`,
   `secure.lock()`, then `startEmpty(inner)`. `tests/wipe.test.mjs` pins it.
 - **`KeyValueStore.remove` must drop the decrypted copy too.** The secure store
   caches plaintext per key while unlocked, so a `remove` that only cleared the
-  backend would leave the ledger readable in memory — a wipe of the disk and not
+  backend would leave your money readable in memory — a wipe of the disk and not
   of the process. Both backends implement `remove`; the SQLite `DELETE` is tested
   against a fake because no browser test reaches the device path.
 - **`unused: undefined` is not the same as an absent key.** `deepStrictEqual` fails
@@ -1921,7 +1925,7 @@ These have all bitten. Each cost real debugging time.
   defaulted its `today` to the demo's 6 November 2026, and the Wallets hero and
   the currency screen both called it without a date — so "This month" was
   November 2026 for every user, for ever, while the hero's balance (all-time)
-  moved normally. A fresh ledger with one £3.20 entry read "-£3.20" beside
+  moved normally. A fresh app with one £3.20 entry read "-£3.20" beside
   "Out -£0.00", which looks like the entry was not recorded. The parameter is now
   required and both callers pass `data.today`. Any new "this month" figure must
   take the day from `data.today`; a default that is right for the fixture and
@@ -1996,7 +2000,7 @@ These have all bitten. Each cost real debugging time.
 ### The lock screen has no app store above it
 
 - **The gate puts `LockScreen` outside `AppProvider` on purpose** — mounting the
-  store against a sealed ledger would seed the sample over it — so anything the
+  store against a sealed file would seed the sample over it — so anything the
   lock screen draws with must not read `useApp`. `useT` did, for the language, so
   **the moment a passphrase was set, the next lock threw `useApp must be used
   inside AppProvider`** and the `ErrorBoundary` showed "Something went wrong".
@@ -2186,7 +2190,7 @@ These have all bitten. Each cost real debugging time.
   `AccessibilityRole` enum, not the TypeScript type.
 - **A message about a lock-screen action cannot live on the lock screen.** The
   wipe *unlocks* the app, so `LockScreen` is unmounted by the time its `error`
-  line would be drawn: the user was left with an empty ledger and no word of
+  line would be drawn: the user was left with an empty app and no word of
   explanation, which reads as a bug. The wipe raises `wiped` on `Security` and
   `WipedBanner` draws it in the root frame beside `SaveErrorBanner`. It is
   dismissible, unlike a failed save — the data is already gone and there is
@@ -2262,7 +2266,7 @@ These have all bitten. Each cost real debugging time.
   — `currenciesPresent()` alone misses a currency that holds a balance but has
   had no activity, and the Balance page was short one currency because of it.
 - **`netWorthSeries(data, from, to, only?)` is the one line.** Omitted, it is the
-  whole ledger; given a set of account ids it is that currency or that wallet.
+  whole of your money; given a set of account ids it is that currency or that wallet.
   It iterates `countedAccounts(data)` and reads `accountValues(data)` — reading
   `data.accounts` counted uncounted accounts and produced a sum of 1,971,772
   against a true ~68,527. A one-day window still has a line: the series repeats
@@ -2394,7 +2398,7 @@ source of truth for a fact the scheduler already encodes. Neither carries a rout
 - **Onboarding is two questions, not a wizard.** The two *currency* questions
   are one question — "which currencies do you keep?" — so they share a single
   grid: the first tap claims the primary (badged "Primary"), every tap after that
-  toggles another ledger. Splitting them across pages made the user pick a
+  toggles another currency. Splitting them across pages made the user pick a
   currency, tap through, and then scan the same 166 tiles again to say "and also
   these". The second question is a different subject, so it is a second screen:
   **where is your money now** — import a bank file, tell it myself, look around
@@ -2407,10 +2411,10 @@ source of truth for a fact the scheduler already encodes. Neither carries a rout
   closes setup and opens the **existing** Import screen — there is no second
   importer. "Tell it myself" creates a wallet and an account together, from a
   template, in the primary currency. "Look around" is the sample seed, moved
-  from the old tick. "Skip" lands on today's empty-ledger card.
+  from the old tick. "Skip" lands on today's empty app card.
   `logic/firstRun.ts` is the one place that says which landing each answer
   produces, so the screen cannot invent a fifth.
-- **The first entry is the tour.** On a ledger with an account and no
+- **The first entry is the tour.** On an app with an account and no
   transactions, Wallets carries one card that opens the add sheet with an
   example filled in (`{ name: 'add', id: 'first' }`): editable, dismissible, and
   nothing written unless Save is pressed. The evidence on tours is that reading
@@ -2426,7 +2430,7 @@ source of truth for a fact the scheduler already encodes. Neither carries a rout
   back button and no skip *on the currency page*, because there is no state
   behind it to go back to. Step 2 and step 3 do have both — there is something
   behind them now — and "Skip for now" is a real answer that lands on the empty
-  ledger. Setup cannot be reached again once done: currency and the switch both
+  app. Setup cannot be reached again once done: currency and the switch both
   live on Settings.
 - **Setup writes through `landingFor`, never through the screen.** The screen
   collects the answer and calls `completeOnboarding(primary, others, choice,
@@ -2444,18 +2448,18 @@ source of truth for a fact the scheduler already encodes. Neither carries a rout
   does. A push performed inside `completeOnboarding` would fight the render that
   is still showing setup, and a request left standing would reopen the importer
   on the next reload.
-- **The wallet answer builds on the emptied ledger, not the render-time one.**
+- **The wallet answer builds on the emptied data, not the render-time one.**
   `apply` closes over the data of the render that called it, so using it here
   wrote the wallet onto the *previous* dataset — on a fresh install that is the
   seed, which then came back with a wallet on top. `applySave(kv, base, …)` with
-  `base` being the ledger setup just decided on is the fix; a unit test cannot
+  `base` being the data setup just decided on is the fix; a unit test cannot
   see this, a browser can.
 - **`completeOnboarding` replaces the active currencies.** It sets the active
   list to exactly what was chosen (primary first), via `chosenCurrencies()` in
   `logic/finance.ts`, rather than adding to the demo defaults. **Always** — not
   only when more than one was picked. The bug this fixed: choosing only GBP left
   `DEFAULT_ACTIVE` (GBP/USD/EUR/NGN/JPY) on screen, so a first run opened on four
-  empty ledgers the user never asked for. `chosenCurrencies` is unit-tested; the
+  empty currencies the user never asked for. `chosenCurrencies` is unit-tested; the
   `completeOnboarding` call is the thin part.
 - **Theme is deliberately not asked.** Onboarding asks only what it must, so no
   theme step exists — the app opens on whatever `ThemeProvider`'s `DEFAULT_THEME` says
@@ -2527,7 +2531,7 @@ audit: `docs/reviews/ios-hig-2026-11-29.md`.
   got a field that filtered nothing. These eight opt out with
   `searchable={false}` because the list is short **and fixed**: invoice direction
   (2), planned-payment *Repeats* (5), dividend lead time (6), the wallet *Start
-  from* template (4, only shrinks), account type (9), instrument kind (8, both
+  from* template (4, only shrinks), account type (9), instrument type (8, both
   the editor's `TypePicker` and the add sheet), and the import workbook's sheet
   picker. Everything else keeps its search — currencies, accounts, wallets,
   categories, holdings, symbols, the CSV column mapping — because those grow with
@@ -2683,7 +2687,7 @@ in one place; `tests/marketProxy.test.mjs` fails if Settings grows the field bac
   holding both `BP` listings resolves to one of them. The request asks for both.
 
 Verified live (2026-12-02) end to end — worker → Yahoo → parser → app — with the
-demo ledger and a local worker: `12 of 16 holdings priced live · yahoo`, NASDAQ in
+demo data and a local worker: `12 of 16 holdings priced live · yahoo`, NASDAQ in
 USD (`AAPL 351.24`), the LSE in GBP from pence (`BP 5.788`, `HSBA 13.026`,
 `VOD 1.0835`, `VUSA 107.878`, `VWRL 136.87`), XETR in EUR (`SAP 187.98`), and no
 console errors. `tests/yahooQuotes.test.mjs` pins all of it.
@@ -2709,13 +2713,13 @@ Consequences built to:
   does not read from any broker, and no broker is referenced anywhere. A "pie" is
   an allocation the user builds, which is exactly what the allocation donut
   already is — no broker link is needed for the pie feature.
-- **The Invest tab's allocation donut groups three ways.** By kind (instrument
+- **The Invest tab's allocation donut groups three ways.** By type (instrument
   type), by holding (what you own), and by sector (the exposure view).
   A holding with no sector — a hand-entered instrument has no catalogue entry to
   take one from — lands in `UNCLASSIFIED_SECTOR` rather than being dropped, so
   every grouping's slices still sum to the portfolio value. All three live in
   `finance.ts` (`allocationByKind` / `allocationByHolding` / `allocationBySector`).
-  This is the *whole portfolio* and covers every kind. It is not the pie: a pie
+  This is the *whole portfolio* and covers every type. It is not the pie: a pie
   (below) is one investment wallet's stocks and nothing else.
 - **Performance and allocation share one card, switched by a toggle.** They are
   the two readings of the same portfolio — how it has done and what it is — and
@@ -2945,12 +2949,12 @@ Consequences built to:
   +0.45%. `portfolioDayChange` always multiplied, so the hero and the holding page
   disagreed about the same day.
 - **A holding's subtitle is its ticker and its venue, and nothing else.**
-  `holdingSubtitle` (`logic/instrumentFields.ts`) gives `CSH2 · LSE`; the kind
+  `holdingSubtitle` (`logic/instrumentFields.ts`) gives `CSH2 · LSE`; the type
   and the currency are already the name above and the figure below, and
   `MONEY MARKET · LSE · GBP` left out the one identifier the user uses. A fund
-  or a fixed-term investment has no ticker, so it keeps its kind and currency.
+  or a fixed-term investment has no ticker, so it keeps its type and currency.
   The rule lives in `logic/`, not the screen, and `tests/instrumentFields.test.mjs`
-  sweeps every tickered kind.
+  sweeps every tickered type.
 - **The feed tracks on its own, and a failure is not an empty wait.** `AppState`
   re-polls on a timer at `QUOTES_TTL_MS` and again whenever the app returns to
   the foreground (a phone locked for an hour must not show an hour-old price as
@@ -3027,7 +3031,7 @@ Consequences built to:
   with a way into the term that carries the money on. A card that disappears
   after a money-moving action reads as a failed tap.
 - **An action whose only result is an absence needs a word.** Clearing the
-  ledger leaves a screen that looks like a tap that did nothing, and the row
+  clearing leaves a screen that looks like a tap that did nothing, and the row
   that did it has already collapsed back to its resting state. `Toast`
   (`ui/components.tsx`) is raised from the store (`showToast`) and drawn once in
   `Root`, over the tab bar and above any sheet, so any screen can say something
@@ -3161,7 +3165,7 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   Measured after: vertical touch drag scrolls 393px, horizontal touch swipe
   turns 3/6 → 4/6.
 - **Every transaction list is a rail, not a stack of rows.** All transactions,
-  an account's own screen and a currency ledger all draw the same thing: a day
+  an account's own screen and a currency page all draw the same thing: a day
   header (`prettyDay(day).toUpperCase()` + that day's net) and a dot per payment
   on one line. `groupByDay` (`logic/finance.ts`) does the grouping — and it
   **sorts newest first itself**; trusting the caller's order grouped every row
@@ -3193,7 +3197,7 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   `All time` produced thirty-two. `flowBuckets` picks the unit by length — day
   up to three weeks, week up to four months, month up to three years, year
   beyond — clamps the span to the first recorded transaction so "all time"
-  starts where the ledger does, and **borrows the bucket before the window when
+  starts where your records do, and **borrows the bucket before the window when
   the window is shorter than two**, the same "keep the point before the
   boundary" rule the chart windows use. It returns `{ points, unit }` because
   the sentence under the chart ("Every **month** in this window kept money")
@@ -3231,7 +3235,7 @@ describes a strip, a pager ring, a "violet dashed comparison" or
     opens that currency** — the balance trend (today's figure, the change against
     the period before, the line and its fill) and then the accounts that make the
     figure; an Assets row opens the same page for its wallet. The mockup says
-    **currency**, never "ledger", which is the app's internal word for the same
+    **currency**, never the app's internal noun for the same
     thing. **Assets carries the same trend over the year** — its period picker
     says *This year*, so the line is twelve months, and a currency's picker says
     *This month*, so its line is thirty-one days: the picker is the span, and the
@@ -3282,7 +3286,7 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   does the same. `insight.html`'s ring, which drew three slices against a centre
   that was the whole month's spend, is not on this tab at all — Spending is the
   timeline.
-- **A closed term's ledger rows are generated from its own split.** `demo.ts`'s
+- **A closed term's money rows are generated from its own split.** `demo.ts`'s
   `closeRows` builds the principal (an `internal` movement), the interest, the
   penalty and the clawback from the same `redeemSplit`/`withdrawSplit` the
   mutations use, for all four closed terms — so the seed and a real close cannot
@@ -3299,7 +3303,7 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   `goTo` takes a **page** index (it adds `FIRST` itself, then picks the nearest
   ring copy), so the foot names its neighbours in `PAGES` and wraps them there.
   Passing the slot index looked plausible — Summary is slot 1, 1 + 1 = 2 = the
-  Spending page — and skipped Assets entirely, which is exactly the kind of
+  Spending page — and skipped Assets entirely, which is exactly the type of
   off-by-one a screenshot catches and a type does not.
 - **A page shows three rows, then the way to the rest.** Two different devices,
   because the two lists are different shapes. `LinkCard` is a row that opens
@@ -3457,12 +3461,12 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   `executablePath: '/usr/lib/chromium/chromium'` and `--no-sandbox`, run scripts
   from `app/` (or Node will not resolve the package), seed the `allfold.*`
   localStorage keys, then click `getByLabel('Add transaction')`.
-- **The demo ledger opens the notices sheet on the first paint.** It has budgets
+- **The demo data opens the notices sheet on the first paint.** It has budgets
   near their limit and planned payments due, so `NoticeSheet` covers the app —
   including the tab bar — and every click under it is intercepted. Playwright
   reports this as "`<div>` … intercepts pointer events" on the tab you are
   clicking, which reads exactly like a layout bug and is not one. Dismiss the
-  sheet, or drive a fresh ledger (setup → "Skip for now"), before asserting
+  sheet, or drive a fresh app (setup → "Skip for now"), before asserting
   anything about the frame.
 - **The trap:** the "From" row and the "To account" row show identical account
   labels, so `getByText('🟣 Starling')` matches both and `.first()` silently picks
@@ -3516,7 +3520,7 @@ it; they described a tree that no longer exists.
 
 A few facts from that section are still true of the app and are kept here:
 
-- **The currency rule.** Every currency is a separate ledger. Balances,
+- **The currency rule.** Every currency is a separate set of accounts. Balances,
   transactions and totals are never added across currencies. Where a single figure
   is unavoidable (the combined estimate on Wallets), it is labelled a converted
   estimate.
@@ -3639,7 +3643,7 @@ can import it in tests.
   `/privacy`, `/terms`. Static HTML, no scripts, no fonts, no third-party
   requests. They exist because Google's OAuth consent screen will not publish an
   app without a home page and a privacy policy, and the app has no website; the
-  text is written to what the build actually does (ledger on the device, sign-in
+  text is written to what the build actually does (money on the device, sign-in
   optional, only a sealed backup leaves). `tests/pages.test.mjs` pins the routes
   and that no page carries a `<script` tag.
 - **Sync rides the same Worker, and it is deployed.** `worker/src/vault.js`
@@ -3695,7 +3699,7 @@ can import it in tests.
   with nothing in it. Worse, the account editor defaulted its wallet to
   `wallets[0]` when the chosen currency had no wallet, which is the *other* way an
   AED account ended up in the GBP wallet — reachable from the AED currency
-  ledger's own "+ Add", not just the transfer form. Now `mutate.addAccountWithWallet`
+  page's own "+ Add", not just the transfer form. Now `mutate.addAccountWithWallet`
   finds a wallet in the account's currency or creates one in the same step, so
   the wallet an account lands in is always one of its own currency. The account
   editor passes the currency and leaves the wallet unset; a "➕ New {CUR} wallet"
@@ -3734,7 +3738,7 @@ can import it in tests.
 - **Settings → Categories offers suggestions.** `remainingSuggestions()` returns
   the catalogue minus the names the user already has (top-level only, so a Coffee
   *subcategory* does not hide the top-level Coffee suggestion), and each is one
-  tap to add. Nothing is seeded by it — an empty ledger stays empty until tapped.
+  tap to add. Nothing is seeded by it — an empty app stays empty until tapped.
 - **`text2` was unreadable on tinted surfaces.** `#667085` measured 4.36:1 on
   `accentSoft` and 4.43:1 on `surface3` — under AA for the captions and empty-state
   text that use it — and was *lighter* than `text3`, so "secondary" looked fainter
@@ -3776,7 +3780,7 @@ each holding converted from its own currency into the account's, because a GBP
 account can hold a USD stock and adding the two at par is a number of no currency.
 
 Every account row reads `accountValue`, not `balance`, and so does the account's
-own screen. The bug this pins: the wallet's account rows, the currency ledger's
+own screen. The bug this pins: the wallet's account rows, the currency page's
 rows and the "Your currencies" rows all showed `balance` alone, so the demo's
 Stocks & Shares account read **£412.60** in three lists while its own screen read
 **£30,131.69**. It looked like a calculation error, and it was — the same account
@@ -3785,7 +3789,7 @@ had two values because two code paths disagreed on what an account is worth.
 that lists accounts, read `accountValue`; a bare `a.balance` there is the bug
 returning. Three regression tests pin it (`finance.test.mjs`).
 
-The same shape holds one level up. A ledger's figure and a wallet's figure are
+The same shape holds one level up. Your money's figure and a wallet's figure are
 cash plus the investments in them (`currencyTotals().value`, `walletValue()`),
 and the rows beneath each must reconcile with the figure above. A plain wallet
 may still hold an `Investment`-type account — the wallet's `investment` flag is
@@ -3800,7 +3804,7 @@ account, including the ones in investment wallets, because `netWorth` sums each
 account's cash (converted) plus its holdings over all accounts, and an investment
 account's `balance` is its cash, not a restatement of its holdings (see the
 section above). It is
-deliberately not one of the ledger figures and it changes with the primary
+deliberately not one of the figures on the Wallets card and it changes with the primary
 currency, so it looks like a large odd number (`$49,044.18` for the demo data
 with a USD primary). That is the number to explain when someone asks "where is
 this figure coming from" — it is not a bug, it is the sum of the demo seed
@@ -3811,7 +3815,7 @@ converted. Two consequences worth remembering:
 - the per-currency rows **reconcile with the estimate**: each row shows that
   currency's cash *plus* the investments held in it (`LedgerTotals.value`), and
   the rows are every currency an account sits in, not only the user's chosen
-  ledgers. Showing cash alone (`balance`) left the rows short by the whole
+  currencies. Showing cash alone (`balance`) left the rows short by the whole
   portfolio — GBP read £21,479 against a £46,856 estimate. A regression test
   ("the per-currency values sum to net worth") pins the sum.
 
@@ -3902,16 +3906,16 @@ Those sit in the wallet **beside** the pie and are not weighed. Two consequences
   A ready-made template is stock-only for the same reason (`createPie` would
   otherwise reject the copy).
 
-The wallet's own donut (`walletAllocationByKind`) still shows *every* kind, cash
+The wallet's own donut (`walletAllocationByKind`) still shows *every* type, cash
 included, because "what is this wallet made of" is a different question from
 "what is my stock mix". Two charts, two questions — do not point one at the
 other's data.
 
 **An investment wallet is a wallet, and it is listed with the others.**
 `WalletsScreen` filters nothing: an investment wallet appears in the Wallets tab
-alongside the everyday and savings wallets, in its own currency's ledger, with an
+alongside the everyday and savings wallets, in its own currency, with an
 `investments` tag in the subtitle. It used to be hidden there and reachable only
-as a "pie" on the Invest tab, which read as though it were a different kind of
+as a "pie" on the Invest tab, which read as though it were a different type of
 object rather than a wallet that holds investments. Its row uses `walletValue`,
 not `walletTotal`: a wallet's stored balance is the *uninvested* cash, so the
 balance alone would understate an investment wallet by everything in it.
@@ -3932,7 +3936,7 @@ balance alone would understate an investment wallet by everything in it.
 
 `rebalanceMoves` computes the buys and sells to return to target and is
 **advisory only**: it returns a list, and nothing in it touches the dataset.
-Auto-executing trades is the kind of feature where a bug spends real money, so
+Auto-executing trades is the type of feature where a bug spends real money, so
 the app shows the moves and the user records them.
 
 **The screens.** `PieScreen` is a pushed screen with two chips — *Overview*
@@ -3945,18 +3949,18 @@ an **"Open as a pie"** row — the wallet and the pie are the same record, so bo
 doors lead to `PieScreen` for the same id.
 
 **Manual instrument entry.** `HoldingEditor` searches the catalogue first and,
-when nothing matches, offers "Enter it by hand": symbol, name, kind, sector,
+when nothing matches, offers "Enter it by hand": symbol, name, type, sector,
 quantity and prices. This is what makes the pie feature usable without the
 catalogue, and it is the honest shape of a no-broker-link design — a user with
 a private fund or an unlisted holding can still record it. A hand-entered
 instrument has no sector unless one is typed, so it lands in
 `UNCLASSIFIED_SECTOR` (see the allocation note above).
 
-**The holding form is grouped, and the kind leads.** The editor's fields sit in
+**The holding form is grouped, and the type leads.** The editor's fields sit in
 labelled blocks — `Find it` (the catalogue search), `The instrument`,
 `Where it lives`, and then `The position` or `The terms` — via `FieldGroup` in
 `ui/forms.tsx`. Two reasons, both from the same confusion: a dozen flat inputs
-read as one undifferentiated list, and the kind is what decides the shape of the
+read as one undifferentiated list, and the type is what decides the shape of the
 whole form, so burying it under the name made hand-entry read as "the stock form
 with an odd field in it". Kind comes **first** in the instrument block; pick a
 fixed deposit and `The position`'s quantity and price give way to `The terms`'s
@@ -3970,19 +3974,19 @@ holding" for exactly the users the manual path exists for. `picked` is the
 resolved instrument for either path. Caught in the browser, not by a unit test —
 the mutation layer was correct all along; the sheet was the bug.
 
-**The add sheet asks for the kind before it shows a catalogue.** The FAB's
-Investment picker opens on a kind dropdown, not on the whole catalogue: a share,
+**The add sheet asks for the type before it shows a catalogue.** The FAB's
+Investment picker opens on a type dropdown, not on the whole catalogue: a share,
 a fund and a deposit are different shapes of thing, and which one is being added
 is the first real choice. There is no "All kinds" option — dumping everything at
-once was the wall the kind-first flow exists to avoid — and the results are
-filtered to the chosen kind. The kind names come from the editor's `KIND_LABELS`
+once was the wall the type-first flow exists to avoid — and the results are
+filtered to the chosen type. The type names come from the editor's `KIND_LABELS`
 (Fund reads "Mutual fund" in both places) and the glyphs from `KIND_ICONS`, one
-distinct icon per kind; a single icon for all seven made the dropdown read as two
+distinct icon per type; a single icon for all seven made the dropdown read as two
 choices. Fixed deposits and treasury bills are not quoted, so choosing one offers
 "Add a fixed deposit / bill" straight away rather than an empty search box, and
-routes to the editor with the kind prefilled.
+routes to the editor with the type prefilled.
 
-**A term form takes its shape from the kind, and couples two ways.** A fixed
+**A term form takes its shape from the type, and couples two ways.** A fixed
 deposit is sold by an annual rate; a treasury bill is bought at a discount (a
 price as a percent of face). So the editor shows a rate field for the deposit and
 a purchase-price field for the bill, and neither for the other. The face value is
@@ -4001,30 +4005,30 @@ and the holding screen cannot disagree about the arithmetic.
 quoted, so the hand-entry form hides the Symbol field for those kinds and the
 holding's symbol falls back to its name (`addHolding` already does this). The
 Sector field is hidden too — a term has no slice to be filed into — and the
-sheet's title says which kind is being added.
+sheet's title says which type is being added.
 
 **The hand-entry form's shape is one rule, not a field-by-field guess.**
 `logic/instrumentFields.ts` (`instrumentFields`) is the single answer to which
-groups a kind shows: a term kind shows its terms; a fund or money-market line
+groups a type shows: a term type shows its terms; a fund or money-market line
 earns a rate; only an equity — a Stock, an ETF and a Fund — is offered a
 **Sector**, because a coin and a money-market line have no industry (their
-"sector" would only restate their kind) and a term has no slice. The sizing group
+"sector" would only restate their type) and a term has no slice. The sizing group
 (`position`) is the amount invested plus, for a unit-priced instrument, the
-quantity and the two prices (`units`); a **mutual fund** is the one quoted kind
+quantity and the two prices (`units`); a **mutual fund** is the one quoted type
 entered by the amount alone — a saver knows "I put £500 in", not how many units
 it bought, so `units` is false for `Fund` and the quantity/price fields are not
 asked for. The holding editor and the trade form both read it, so they cannot
-drift apart about what a kind needs. A trade is a unit-price buy or sell, so its
+drift apart about what a type needs. A trade is a unit-price buy or sell, so its
 form offers only the **quoted** kinds (`QUOTED_KINDS`) — a fixed deposit or a
 bill has no unit price to trade and is not in its picker. The title names the
-kind for every kind ("Add ETF", "Add money market"), upper-casing an acronym
+type for every type ("Add ETF", "Add money market"), upper-casing an acronym
 (`kindTitleCase`). This is the answer to "the add by hand form is showing stock
 entries": the leak was a Sector field shown for kinds that have no industry, and
-the mutual-fund unit fields are the same leak one kind over.
+the mutual-fund unit fields are the same leak one type over.
 
-**A hand-entered kind counts before the symbol does.** In hand-entry, `picked` is
+**A hand-entered type counts before the symbol does.** In hand-entry, `picked` is
 null until the required fields are typed, so `activeKind` falls back to the typed
-kind (`mKind`) rather than to `'Stock'` — otherwise "add a fixed deposit" opened
+type (`mKind`) rather than to `'Stock'` — otherwise "add a fixed deposit" opened
 on the sizing fields and only became a term once a symbol was filled in.
 
 **The holding form sizes the cost basis, not the trade.** The four boxes are
@@ -4084,8 +4088,8 @@ has earned so far.
 - **The interest and the penalty are two entries, not one netted figure.** The
   interest earned is booked in full (`auto: withdrawal:<id>`, the Interest
   category); the charge is its own negative entry (`withdrawal:<id>:penalty`,
-  under **Investment Fees** where the ledger has it, else any fees category, else
-  the interest one). A ledger that showed only the difference could not say what
+  under **Investment Fees** where your money has it, else any fees category, else
+  the interest one). Your money that showed only the difference could not say what
   the exit cost. A 100% penalty therefore books two entries that cancel. The
   account still takes principal + net interest.
 - **The term is closed by `redeemed`, and the penalty is stored on it**
@@ -4124,7 +4128,7 @@ go somewhere. `logic/mature.ts` holds the two answers:
   money that went into the term and came back out; booking the whole face value
   would report a £10,450 gain on a £10,000 deposit. This is the one figure a
   maturity screen can get wrong in a way that silently misreports a year.
-- **The principal is a movement, and it is in the ledger — marked `internal`.**
+- **The principal is a movement, and it is in your money — marked `internal`.**
   Booking only the interest left the account's balance jumping £10,000 with
   nothing explaining it, which read as a bug ("I don't see the withdrawal for
   the FD"). So `redeemTerm` and `withdrawTerm` book a second entry for the
@@ -4139,7 +4143,7 @@ go somewhere. `logic/mature.ts` holds the two answers:
   every income and spending figure** — `totalsByCurrency`, `monthlyTrend` and
   `spendByCat` skip it. Two entries, and they add up to exactly what the balance
   moved. Do not "simplify" this back to one entry: without the principal the
-  ledger cannot explain the balance, and with it counted as income the month
+  money cannot explain the balance, and with it counted as income the month
   reports a gain that never happened. Any new sum over `transactions` must skip
   `internal`.
 - **Roll over** — `rolloverTerm` builds the successor. `principal+interest`
@@ -4221,9 +4225,9 @@ load: `h20` a share of the money (and interest taken back), `h21` a share of the
 interest (the whole interest, deposit whole), `h22` a flat fee.
 
 **Every money figure takes `moneyInk(amount, palette)`.** Money in is the gain
-colour, money out the loss one, in every list — the account, the currency ledger
+colour, money out the loss one, in every list — the account, the currency page
 and Insight. A term's principal coming back used to take the plain ink in the
-account list ("a movement between the user's own pots"), while the currency ledger
+account list ("a movement between the user's own pots"), while the currency page
 painted the same entry green: one figure, two colours, depending on which list you
 read it in, which the owner reported as a figure that did not follow the colour
 system. `internal` still keeps that principal out of the income and spending
@@ -4712,11 +4716,11 @@ screen reader reads the placeholder, which is an example value and not a name.
   open cannot ask for it. It is the same trade-off already made for the auto
   backup, and it is stated on the screen rather than implied away.
 - **Sync needs its own passphrase, and the device key cannot stand in for it.**
-  The ledger's key is in this phone's keystore and never leaves it, so a second
+  Your money's key is in this phone's keystore and never leaves it, so a second
   device could not open the ciphertext with it — and the server is not allowed to
   hold it, because the vault is zero-knowledge. The passphrase is what unwraps
   the vault key once per device, which is why the row asks for one even though
-  the ledger is already encrypted at rest. A Drive backup is a different thing:
+  your money is already encrypted at rest. A Drive backup is a different thing:
   it is sealed only if the user set a backup passphrase, and it is restored by
   hand rather than merged.
 - **A row with no `action` shows nothing on the right.** `ReadOnlyRow` used to
@@ -4757,7 +4761,7 @@ screen reader reads the placeholder, which is an example value and not a name.
 - **The server is zero-knowledge by construction.** It stores a `VaultRecord` and
   `EncryptedBlob`s and can open neither; identity is the Google `sub` from the
   caller's own token. `worker/src/vault.js` answers 503 without its KV binding,
-  so a deployment that forgot one fails loudly instead of accepting a ledger.
+  so a deployment that forgot one fails loudly instead of accepting your money.
 - **A build with no `EXPO_PUBLIC_SYNC_URL` says so** ("This build has no sync
   server set up, so sync is off") rather than showing a switch that cannot work.
   The variable is inlined at build time, so the OTA that ships sync must be built
@@ -4812,13 +4816,13 @@ screen reader reads the placeholder, which is an example value and not a name.
   format has a **downloadable sample file** — one small valid file, built by
   `logic/samples.ts` from the same generators the tests use — so the user can see
   the shape before trying their own. A sample is a file to look at, not data in
-  the ledger. The samples are offered on the import screen, and on the Wallets
-  home screen while the ledger is still empty (the `TrySampleCard`), so a
+  your money. The samples are offered on the import screen, and on the Wallets
+  home screen while your money is still empty (the `TrySampleCard`), so a
   first-time user can download one and open Import without going through Settings.
 - **Export and backup to a file is built** (phase 10a), **and a backup can be
   encrypted** (format 2). Settings' "Export & backup" writes the whole dataset to
   a file and restores one back, replacing what is on the device. The backup screen
-  also offers a **sample backup** (a backup of the demo ledger), so Restore can be
+  also offers a **sample backup** (a backup of the demo data), so Restore can be
   tried without risking the user's own data.
 
   **Two formats, and format 1 must keep restoring.** `format: 1` is plain JSON —
@@ -4864,7 +4868,7 @@ screen reader reads the placeholder, which is an example value and not a name.
   Export writes and can be sealed with a passphrase before it leaves the device;
   Restore from Drive reads it back through the same validator. **Sign-in is asked
   for here, never at setup** — a backup means nothing to someone with an empty
-  ledger — and Wallets carries a dismissible card once the ledger has an entry in
+  money — and Wallets carries a dismissible card once your money has an entry in
   it. Nothing is uploaded until the user presses "Back up now": there is no
   auto-sync, which is still "Not built" in Settings. The build needs
   `expo.extra.googleClientId` filled in; until then the row says so instead of
@@ -4879,14 +4883,14 @@ screen reader reads the placeholder, which is an example value and not a name.
   or `tests/i18n.test.mjs` keeps a key nothing can reach.
 - **No sync.** Export and backup to a *file* is built (phase 10a) and can be
   encrypted with a passphrase (format 2).
-- **The ledger is encrypted at rest by default on a device, with no passphrase.**
+- **Your money is encrypted at rest by default on a device, with no passphrase.**
   `logic/deviceKey.ts` makes a 32-byte key on the first launch and keeps it in
   the **OS keystore** (`expo-secure-store` — Android Keystore / iOS Keychain), so
   `logic/secureStore.ts` seals the dataset value behind the same `KeyValueStore`
   seam with nothing asked of the user. `state/Security.tsx` opens the key at
   launch (status `opening`) and the app does not mount until it has, because
   `loadData` reads an absent dataset as a first run and would seed the sample
-  over a real ledger. **The web has no keystore**, so `deviceKeyRuntime.ts`
+  over a real file. **The web has no keystore**, so `deviceKeyRuntime.ts`
   returns `null` and the store stays plain there — a key in `localStorage` would
   sit beside the ciphertext and protect nothing. **There is no passphrase any
   more** — the device key is the whole story, and Settings shows it as a fact
@@ -4894,7 +4898,7 @@ screen reader reads the placeholder, which is an example value and not a name.
   Auto-lock asks the OS for its own credential when it unlocks, which is the only
   "ask" left and the device's to answer.
 
-  Four rules, each of which is a way to lose a ledger:
+  Four rules, each of which is a way to lose your money:
   - **The key is saved before anything is sealed with it.** A crash in between
     leaves a key and plaintext, and the next launch seals them. The other order
     leaves ciphertext whose key was never stored.
@@ -4903,14 +4907,14 @@ screen reader reads the placeholder, which is an example value and not a name.
     falls back to the seed, and writes the sample over the records.
   - **A sealed value with the key gone is refused, not re-keyed.** `enableDevice`
     throws "…a key this device no longer has" rather than making a fresh key and
-    carrying on over a ledger it cannot open.
+    carrying on over your money it cannot open.
   - **A plaintext value under a device key is tampering**, and `openDevice`
     refuses it. Plaintext is only legitimate before any key exists (the
     migration).
-  - The wipe re-seals the empty ledger under a **new** key and erases the old one
+  - The wipe re-seals the empty data under a **new** key and erases the old one
     first, so the previous ciphertext is unopenable afterwards. `rekey` reads the
     store as it is at that moment, never the in-memory cache, which still holds
-    the ledger being erased.
+    your money being erased.
 - **Hermes has no WebCrypto, and that broke every encrypted path on a phone.**
   `crypto.subtle` and `crypto.getRandomValues` do not exist on a device, so the
   passphrase vault (and now the device key) threw "This device cannot encrypt
@@ -4922,12 +4926,12 @@ screen reader reads the placeholder, which is an example value and not a name.
   and a backup moves between them. `tests/deviceKey.test.mjs` pins that. Do not
   "simplify" this back to one implementation: WebCrypto alone is dead on a
   device, and the JS cipher alone is a needless cost on the web.
-- **There is no passphrase, and the store is still sealed.** The ledger is
+- **There is no passphrase, and the store is still sealed.** Your money is
   encrypted at rest with a key kept in the platform keystore (`logic/secureStore.ts`
   behind `KeyValueStore`, the key from `logic/deviceKeyRuntime.native.ts`). A
   first run makes the key and seals whatever is already stored, so nothing asks
   the user anything and an install that predates this is migrated in the same
-  step. On the web there is no keystore, so the ledger is plain — and Settings
+  step. On the web there is no keystore, so your money is plain — and Settings
   says exactly that rather than implying a protection a browser cannot give.
 - **The lock screen is a gate, not a sheet, and it is the *device's* lock.**
   `state/Security.tsx` holds the data key in memory and renders `LockScreen` in
@@ -4936,7 +4940,7 @@ screen reader reads the placeholder, which is an example value and not a name.
   (`ui/biometrics.ts`, `expo-local-authentication`, device-credential fallback
   allowed) and only then reads the key back. The gate sits **outside
   `AppProvider`** because `loadData` reads an absent dataset as a first run and
-  writes the seed back — mounting the store against a locked ledger would seed
+  writes the seed back — mounting the store against a locked file would seed
   demo data over real records.
 - **A lock with nothing to lock is a picture of a lock, so there is none on the
   web.** `lock()` is a no-op without a keystore, and the Security row says so.
@@ -4953,7 +4957,7 @@ screen reader reads the placeholder, which is an example value and not a name.
   `allfold.language` is in `BOOTSTRAP_KEYS`. `tests/lockScreen.test.mjs` scans for
   a `useApp(` call in `App.tsx`, `LockScreen.tsx` and `useT.ts`.
 - **The wipe and the passphrase are gone; "Clear all data" is the erase.** It
-  writes a valid, empty, `seeded: false` ledger (never a bare `null`, which would
+  writes a valid, empty, `seeded: false` file (never a bare `null`, which would
   reseed the sample). Wipe-after-failed-attempts went with the passphrase: there
   is no guessing to count when the OS holds the key.
 - **The lock is opt-in, and its key is named once.** `AUTO_LOCK_KEY` in
@@ -4967,7 +4971,7 @@ screen reader reads the placeholder, which is an example value and not a name.
 - **`unlock()` must not go `ready` unless the key is actually in hand.** It asks
   `openDevice()` and then `isOpen()`; a keystore that lost the key is a failure
   to report, never a reason to build the app — `loadData` reads an unreadable
-  ledger as a first run and would write the sample over it.
+  data as a first run and would write the sample over it.
 - **`lock()` zeroes the key, so a queued write must hold a copy.** `set` captures
   `dataKey.slice()`; capturing the buffer itself meant a write still in the queue
   when the idle timer fired sealed its value under zeroes — ciphertext nothing

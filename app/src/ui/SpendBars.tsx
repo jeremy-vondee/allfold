@@ -74,6 +74,10 @@ export type RailPayment = {
   sub: string;
   amount: string;
   ink: string;
+  /** The category's glyph, drawn on the rail in place of the plain dot. A
+      transaction says what it was for at a glance; the ring around the glyph
+      keeps the out/in colour the dot carried. */
+  icon?: string;
 };
 
 export function RailGroup({
@@ -169,10 +173,20 @@ export function RailGroup({
                 i === payments.length - 1 && s.railLineLast,
               ]}
             />
-            {/* A dot is the money's direction, filled: red out, green in — the
-                same colour as the figure beside it. A hollow ring read as a
-                marker for the row rather than for the movement. */}
-            <View style={[s.railDot, { borderColor: pay.ink, backgroundColor: pay.ink }]} />
+            {pay.icon ? (
+              /* The glyph sits on the line rather than beside it, so the rail
+                 still runs from the group head to the last stop. The disc is
+                 opaque, which breaks the line at the row and reads as a stop;
+                 its ring keeps the direction colour the dot used to carry. */
+              <View style={[s.railIcon, { borderColor: pay.ink, backgroundColor: p.surface }]}>
+                <Text style={s.railIconText}>{pay.icon}</Text>
+              </View>
+            ) : (
+              /* A dot is the money's direction, filled: red out, green in — the
+                  same colour as the figure beside it. A hollow ring read as a
+                  marker for the row rather than for the movement. */
+              <View style={[s.railDot, { borderColor: pay.ink, backgroundColor: pay.ink }]} />
+            )}
           </View>
           <View style={s.payMeta}>
             <Text style={[s.payTitle, { color: p.text }]} numberOfLines={1}>
@@ -205,11 +219,18 @@ const s = StyleSheet.create({
   dayName: { fontSize: 9.5, fontFamily: font.bold, letterSpacing: 1 },
   dayTotal: { fontSize: type.tiny, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
   payRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
-  railCol: { width: 12, alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },
+  // Wide enough for the icon disc; the line is centred inside it, so widening
+  // the column never moves the rail.
+  railCol: { width: 24, alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },
   railSquare: { width: 12, height: 12, borderRadius: 4 },
   railLine: { position: 'absolute', top: 0, bottom: 0, width: 2, borderRadius: 1 },
   railLineLast: { bottom: '50%' },
   railDot: { width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
+  railIcon: {
+    width: 20, height: 20, borderRadius: 10, borderWidth: 1.5,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  railIconText: { fontSize: 12, lineHeight: 15 },
   payMeta: { flex: 1, minWidth: 0 },
   payTitle: { fontSize: type.small, fontFamily: font.medium },
   paySub: { fontSize: 10.5, fontFamily: font.regular, marginTop: 1 },

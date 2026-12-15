@@ -13,7 +13,7 @@ import { AmountText } from './WalletsScreen';
 import { RailGroup } from '../ui/SpendBars';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { categoryName, countedHoldings, groupByDay, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, splitClosedHoldings, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
+import { categoryById, categoryName, countedHoldings, groupByDay, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, splitClosedHoldings, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
 import { prettyDay } from '../logic/budgetPause';
 import { qtyText } from '../logic/orderSize';
 import { sentenceCase } from '../logic/text';
@@ -265,6 +265,7 @@ export function AccountScreen({ id }: { id: string }) {
                   sub: categoryName(data, t.cat),
                   amount: signFmt(t.amount, account.currency),
                   ink: moneyInk(t.amount, p),
+                  icon: categoryById(data, t.cat).emoji,
                 }))}
                 onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}
               />
