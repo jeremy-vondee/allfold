@@ -174,9 +174,13 @@ test('totalsByCurrency never merges two currencies into one row', () => {
 /* ---------------- portfolio ---------------- */
 
 test('holding value and cost are quantity times price and average', () => {
+  // Against the holding's own figures, not a number copied from the seed: the
+  // demo's quantities are fractional (a broker fills an amount with 12.01011378
+  // shares), so a literal share count here would pin the seed rather than the rule.
   const apple = data.holdings.find((h) => h.symbol === 'AAPL');
-  assert.equal(holdingValue(apple), 12 * 171.4);
-  assert.equal(holdingCost(apple), 12 * 158.2);
+  assert.ok(apple.qty > 0 && apple.qty % 1 !== 0, 'the demo holds a fraction of a share');
+  assert.equal(holdingValue(apple), apple.qty * apple.price);
+  assert.equal(holdingCost(apple), apple.qty * apple.avg);
 });
 
 test('portfolio value converts each holding from its own currency', () => {
@@ -1082,8 +1086,10 @@ test('the performance curve plots value against cost, both rising over the span'
   for (let i = 0; i < series.length; i++) {
     assert.ok(cost[i] <= value[i] + 0.01, `cost does not exceed value at ${series[i].date}`);
   }
-  assert.equal(value[value.length - 1], portfolioValue(data));
-  assert.equal(cost[cost.length - 1], portfolioCost(data));
+  // Within a float's noise: the two figures are summed in a different order, so
+  // a strict equality fails by one bit once the quantities are fractional.
+  assert.ok(Math.abs(value[value.length - 1] - portfolioValue(data)) < 1e-6, 'ends on the hero value');
+  assert.ok(Math.abs(cost[cost.length - 1] - portfolioCost(data)) < 1e-6, 'ends on the hero cost');
   assert.ok(value[value.length - 1] - cost[cost.length - 1] > 0, 'the demo ends in profit');
 });
 
@@ -1615,7 +1621,9 @@ test('a one-day window still has a line to draw', () => {
   const s = netWorthSeries(data, '2026-11-06', '2026-11-06');
   assert.ok(s.length >= 2, `expected two points, got ${s.length}`);
   assert.equal(s[s.length - 1].date, '2026-11-06', 'the window still ends today');
-  assert.equal(s[s.length - 1].value, netWorth(data), 'and ends on the hero figure');
+  // A float's noise apart: fractional quantities sum in a different order here
+  // than in `netWorth`, so a strict equality fails by one bit.
+  assert.ok(Math.abs(s[s.length - 1].value - netWorth(data)) < 1e-6, 'and ends on the hero figure');
   assert.ok(s[0].date < '2026-11-06', 'the opening point is the day before');
 });
 

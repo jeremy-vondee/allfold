@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 
 import {
   samplePoints, historyValueSeries, curveFor, parseChartHistory } from '../src/logic/history.ts';
-import { ALL_SPAN, DAILY_SPAN, fetchHistory } from '../src/logic/historyFetch.ts';
+import { ALL_SPAN, DAILY_SPAN, TRADE_SPAN, closeOn, fetchHistory, priceOnDay } from '../src/logic/historyFetch.ts';
 import { seriesWindow } from '../src/logic/finance.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -296,4 +296,49 @@ test('a worker without the history path is ignored, not misread', async () => {
   assert.equal(calls.length, 2, 'the proxy answer is discarded and Yahoo is asked directly');
   assert.match(calls[1], /query1\.finance\.yahoo\.com\/v8\/finance\/chart\/VUSA\.L/);
   assert.equal(bag.VUSA.length, 2);
+});
+
+/* ---- the price a back-dated trade fills at -------------------------------
+
+   Today's quote is the one figure that is certainly wrong for an old trade, so
+   the form asks the feed for that day's own close. The close carries a time, a
+   shut market has no close of its own, and the answer must be the last session
+   at or before the day — not the nearest, and never a later one. */
+
+const closes = [
+  { date: '2026-10-30T16:00', close: 100 },
+  { date: '2026-11-02T16:00', close: 110 },
+  { date: '2026-11-03T16:00', close: 120 },
+];
+
+test('a close is the last session at or before the day, time and all', () => {
+  assert.equal(closeOn(closes, '2026-11-03'), 120, "the day's own close, though it carries a time");
+  assert.equal(closeOn(closes, '2026-11-01'), 100, 'a shut day takes the previous session');
+  assert.equal(closeOn(closes, '2027-01-01'), 120, 'a later day takes the newest close');
+  assert.equal(closeOn(closes, '2026-10-01'), undefined, 'nothing before the series is no answer');
+});
+
+test('a zero or missing close is no answer, so the user\'s figure stands', () => {
+  assert.equal(closeOn([{ date: '2026-11-02T16:00', close: 0 }], '2026-11-03'), undefined);
+  assert.equal(closeOn([], '2026-11-03'), undefined);
+});
+
+test('priceOnDay asks the history path for five years of daily closes', async () => {
+  const calls = [];
+  const fake = async (url) => {
+    calls.push(String(url));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        service: 'allfold-yahoo-history',
+        results: { 'VUSA.L': chartBody('VUSA', '2026-11-03') },
+        errors: {},
+      }),
+    };
+  };
+  const p = await priceOnDay({ symbol: 'VUSA', exchange: 'LSE' }, '2026-11-03', fake);
+  assert.equal(p, 110);
+  assert.match(calls[0], new RegExp(`interval=${TRADE_SPAN.interval}&range=${TRADE_SPAN.range}`));
+  assert.equal(await priceOnDay({ symbol: '', exchange: 'LSE' }, '2026-11-03', fake), undefined);
 });

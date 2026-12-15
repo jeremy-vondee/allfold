@@ -23,6 +23,7 @@ import { figure, ROW_ROOM, transferFromAmount, transferToAmount } from '../logic
 import { INSTRUMENTS } from '../data/demo';
 import { suggestInstruments } from '../logic/catalogue';
 import { searchSymbols, fetchPriceOn, priceOf } from '../logic/quotes';
+import { priceOnDay } from '../logic/historyFetch';
 import { fxOn } from '../logic/rates';
 import { resolveSize, resolvePosition, reconcilePosition, derivePrice, fxFee, qtyText, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
 import {
@@ -1941,6 +1942,11 @@ export function TradeEditor({
   const [amount, setAmount] = useState(seedAmount);
   const [qty, setQty] = useState(existingTrade ? qtyText(existingTrade.qty) : '');
   const [price, setPrice] = useState(existingTrade ? String(existingTrade.price) : '');
+  /* The figure this form last put in the price box itself. A back-dated trade is
+     priced from that day, but only while the box still holds the form's own
+     figure: a price the user typed (or a recorded trade's price being corrected)
+     is theirs, and a fetch must not quietly replace it. */
+  const autoPrice = useRef(existingTrade ? String(existingTrade.price) : '');
   const [fee, setFee] = useState(existingTrade && existingTrade.fee > 0 ? String(existingTrade.fee) : '');
   // Pre-filled from the user's saved default, or left empty so the app is asking
   // for the rate rather than assuming one. The app never invents a fee. An edit
@@ -2171,14 +2177,18 @@ export function TradeEditor({
   useEffect(() => {
     if (editing) return;
     if (side === 'Sell') {
-      setPrice(held && (held.price || held.avg) > 0 ? String(held.price || held.avg) : '');
+      const own = held && (held.price || held.avg) > 0 ? String(held.price || held.avg) : '';
+      autoPrice.current = own;
+      setPrice(own);
       return;
     }
     // The price to buy at: the position's own when adding to one, else the live
     // quote for the chosen instrument. A buy with no price anywhere stays blank.
     const live = chosen?.symbol ? priceOf(app.data.quotes ?? null, chosen.symbol, 0).price : 0;
     const seed = held?.price || held?.avg || live || 0;
-    setPrice(seed > 0 ? String(Number(seed.toFixed(4))) : '');
+    const seeded = seed > 0 ? String(Number(seed.toFixed(4))) : '';
+    autoPrice.current = seeded;
+    setPrice(seeded);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [side, held?.id, chosen?.symbol, manual]);
 
@@ -2206,15 +2216,32 @@ export function TradeEditor({
     if (!app.quotesEnabled || !histSymbol) return;
     let cancelled = false;
     (async () => {
-      const p = await fetchPriceOn(histSymbol, date, app.settings.quoteKey).catch(() => undefined);
+      /* The day's own close, from the same history the charts read (the proxy
+         answers it, so this needs no key and works on the web build too), and
+         Twelve Data's end-of-day as the fallback for a user who has its key.
+         Today's quote is the one figure that is certainly wrong for an old day,
+         so a feed that cannot say leaves the box alone rather than keeping it. */
+      const dated = await priceOnDay(
+        { symbol: histSymbol, exchange: held?.exchange ?? chosen?.exchange },
+        date,
+      ).catch(() => undefined);
+      const p = dated ?? (await fetchPriceOn(histSymbol, date, app.settings.quoteKey).catch(() => undefined));
       if (cancelled) return;
-      if (p !== undefined) {
+      /* Only while the box still holds the form's own figure: a price the user
+         typed, or a recorded trade's price being corrected, is not the feed's to
+         overwrite. The rate below is still fetched either way. */
+      /* A recorded trade's own date is not a request for its price again: opening
+         a 2024 buy to correct its fee must not restate what it cost. Only a date
+         the user has moved asks the feed for a figure. */
+      const dateMoved = !editing || date !== existingTrade?.date;
+      if (p !== undefined && dateMoved && sizeRef.current.price === autoPrice.current) {
         const cur = sizeRef.current;
         const next = resolveSize(
           { amount: cur.amount, qty: cur.qty, price: String(p) },
           cur.anchor,
           cur.rate,
         );
+        autoPrice.current = next.price;
         setPrice(next.price);
         setAmount(next.amount);
         setQty(next.qty);

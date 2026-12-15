@@ -102,6 +102,44 @@ async function fetchHistoryViaProxy(
   }
 }
 
+/** A five-year daily series: what a back-dated trade is priced from. Longer than
+    the charts need because a trade can be years old, and daily because a trade
+    fills at one price on one day. */
+export const TRADE_SPAN: HistorySpan = { range: '5y', interval: '1d' };
+
+/** The close at or before a day.
+
+    A trade entered for an old date must be priced at what the market said *then*
+    — today's quote is the one figure that is certainly wrong for it. A day the
+    market was shut has no close of its own, so the previous session's is the
+    answer: that is the price the order could actually have filled at. The
+    comparison is on the day part, because a close carries a time
+    (`2026-11-03T14:30`) and would otherwise sort after a bare date. */
+export function closeOn(closes: readonly DailyClose[], date: string): number | undefined {
+  const day = date.slice(0, 10);
+  let best: DailyClose | undefined;
+  for (const c of closes) {
+    if (c.date.slice(0, 10) > day) continue;
+    if (!best || c.date >= best.date) best = c;
+  }
+  return best && best.close > 0 ? best.close : undefined;
+}
+
+/** One instrument's close on (or before) a day, through the same history path the
+    charts use — the proxy first, so it needs no key and works on the web build
+    too. `undefined` when the feed cannot say, which leaves the user's own figure
+    alone rather than substituting today's price for an old day's. */
+export async function priceOnDay(
+  target: QuoteTarget,
+  date: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<number | undefined> {
+  const symbol = target.symbol.trim().toUpperCase();
+  if (!symbol || !date) return undefined;
+  const closes = (await fetchHistory([{ symbol, exchange: target.exchange }], TRADE_SPAN, fetchImpl))[symbol];
+  return closes ? closeOn(closes, date) : undefined;
+}
+
 /** Daily closes keyed by the app's own ticker (not the Yahoo one, which carries
     an exchange suffix). */
 export async function fetchHistory(

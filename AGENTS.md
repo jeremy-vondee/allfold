@@ -1285,6 +1285,20 @@ From `app/`, with `EXPO_TOKEN` set:
   second EUR account. Test rules about investment-wallet identity, per-currency
   wallet grouping, and transfer destinations against `stressDemo()`, not
   `demoData()` — the seeded ids make an id-prefix test pass by luck.
+- **The demo's equity positions are fractional, to eight places.** A broker fills
+  an amount with a fraction of a share, so AAPL is 12.01011378 (a $1,900 buy at
+  $158.20), MSFT 5.95829196, VUSA 40.22526146, VWRL 24.88687783, BP 202.95202952,
+  HSBA 705.88235294, VFIAX 8.08510638, NVDA 3.02083333 and TSLA 1.28345678 — each
+  trade's cash is `qty × price × fx + fee` to the penny, and each holding equals
+  the sum of its own trades. **The fund and the money market stay whole**: `avg` is
+  money and the store keeps it to the penny (`toMinor`), so a fractional quantity
+  whose average does not land on 2dp makes `positionAt` treat the difference as an
+  opening position and the cost line sits above the value at the first trade —
+  that is what a 118.60465116-unit HSBC-G did, at 35p. Fractional positions take
+  their `avg` from the price, which is already money. Two tests assert the demo's
+  relations rather than its numbers (`holdingValue = qty × price`), and three
+  compare sums with a 1e-6 tolerance, because fractional quantities sum in a
+  different order and a strict equality fails by one bit.
 - **The demo holdings are not all GBP, and not all stocks.** `demoData()` puts an
   S&P 500 ETF in EUR, a fund in USD and a coin in GBP beside the four stocks, so
   the stock-only pie, the multi-currency conversion and the wallet's all-kinds
@@ -3723,9 +3737,37 @@ trade it offers to save that rate as the default. The default lives in `Settings
 as `fxFeeRate` (a fraction), set in Settings' **CURRENCY CONVERSION** section, and
 only until the user changes it is it `DEFAULT_FX_FEE_RATE` (0.15%) — the name and
 the fixed value are the app's fallback, not a broker's rate. A
-`fetchPriceOn` (Twelve Data `/eod`) and `fxOn` (Frankfurter/ECB) pre-fill the
-price and rate for a back-dated trade; both return undefined on a day the market
-was shut and leave the user's own figures untouched.
+**A back-dated trade is priced on its own day, not today.** Today's quote is the
+one figure that is certainly wrong for a trade made last month, so the form asks
+for that day's close. Two sources, in order:
+
+- **`priceOnDay` (`logic/historyFetch.ts`)** — the close at or before the day,
+  through the same `/history` path the charts read, so it needs **no key** and
+  works on the web build (the proxy sends CORS). `TRADE_SPAN` asks for five years
+  of daily closes, because a trade can be years old and daily is the granularity
+  a fill happens at.
+- **`fetchPriceOn` (Twelve Data `/eod`)**, then `fxOn` (Frankfurter/ECB) for the
+  rate — the paid fallback, for a user who has that key.
+
+`closeOn` (`historyFetch.ts`, tested) picks the **last close at or before** the
+day: a shut market has no close of its own, so the previous session's is the
+answer — the price the order could actually have filled at. The comparison is on
+the day part, because a close carries a time (`2026-11-03T14:30`) and would
+otherwise sort after a bare date. A feed that cannot answer leaves the box alone
+rather than keeping today's price, and the note under the fields says `Price on
+{day} from the feed` only when a figure really came back.
+
+Two guards, both found by driving the form rather than reading it:
+
+- **A price the user or the record owns is not the feed's to overwrite.**
+  `autoPrice` holds the figure the form itself last put in the box; the dated
+  close is applied only while the box still holds it.
+- **An unmoved date does not restate a price.** Opening a 2024 buy to correct its
+  fee re-ran the same effect on mount and replaced what it cost with that day's
+  close. `dateMoved` (`!editing || date !== existingTrade.date`) gates it: only a
+  date the user has changed asks for a figure. Verified in the browser: the
+  edit form stays on `$158.20`, a new buy back-dated to 15 Oct moves from the
+  live `$332.67` to that day's `$342.00`.
 
 ### A pie is an investment wallet, not a separate record
 
