@@ -519,3 +519,7 @@ OTA `01a27a1f-ee1a-746e-a190-613e7fc36ae8` (runtime 0.2.2).
   `eu.posthog.com`. The US org holds nothing but two test errors and can be
   deleted (Settings → Organization → Delete organization). The EU host is what the
   privacy page promises, so no wording change is owed.
+- **Verified on the phone, by the owner**: `Application Installed` (once, and
+  `person_mode: propertyless` — no profile is built), `app_opened` and
+  `screen_viewed` from `posthog-react-native`; **switch off → silence, switch on
+  → events again**, so `optOut()`/`optIn()` both work. Analytics is closed.
