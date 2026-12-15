@@ -19,14 +19,16 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Toggle, Avatar } from '../ui/components';
+import { CappedList, Card, Figure, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
 import { Button, Choice, DateField, ListPicker, TextField } from '../ui/forms';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { PortfolioCurve } from '../ui/charts';
+import { Rail, RailDot } from '../ui/Rail';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, perfWindowLabel, perfWindowStart, pickCurve, postedInterestFor, recordedSeries, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
 import { sentenceCase } from '../logic/text';
+import { prettyDay } from '../logic/budgetPause';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
 import { holdingSubtitle } from '../logic/instrumentFields';
@@ -452,26 +454,42 @@ export function HoldingScreen({ id }: { id: string }) {
         <>
           <SectionHead title="INTEREST POSTED" />
           <Card>
-            <CappedList
-              items={posted}
-              moreLabel="posting"
-              render={(t, i) => (
-                <Row
-                  key={t.id}
-                  last={i === posted.length - 1}
-                  avatar={<Avatar label="📈" />}
-                  title={t.payee}
-                  subtitle={t.date}
-                  amount={
-                    <MaybeHidden>
-                      <Text style={{ fontSize: type.body, fontFamily: font.bold, color: p.pos, fontVariant: ['tabular-nums'] }}>
-                        {figure(t.amount, account?.currency ?? h.currency, ROW_ROOM)}
+            <Rail>
+              <CappedList
+                items={posted}
+                moreLabel="posting"
+                render={(t, i) => (
+                  <View
+                    key={t.id}
+                    style={[
+                      s.stop,
+                      i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.border } : null,
+                    ]}
+                  >
+                    <RailDot
+                      last={i === posted.length - 1}
+                      line={p.border}
+                      style={{ backgroundColor: p.pos, borderColor: p.pos }}
+                    />
+                    <View style={s.stopBody}>
+                      <Text style={[s.stopDate, { color: p.text }]} numberOfLines={1}>
+                        {prettyDay(t.date)}
                       </Text>
-                    </MaybeHidden>
-                  }
-                />
-              )}
-            />
+                      <Text style={[s.stopSub, { color: p.text2 }]} numberOfLines={1}>
+                        {t.payee}
+                      </Text>
+                    </View>
+                    <View style={s.stopRight}>
+                      <MaybeHidden>
+                        <Text style={{ fontSize: type.body, fontFamily: font.bold, color: p.pos, fontVariant: ['tabular-nums'] }}>
+                          {figure(t.amount, account?.currency ?? h.currency, ROW_ROOM)}
+                        </Text>
+                      </MaybeHidden>
+                    </View>
+                  </View>
+                )}
+              />
+            </Rail>
           </Card>
         </>
       ) : null}
@@ -482,56 +500,71 @@ export function HoldingScreen({ id }: { id: string }) {
         <>
           <SectionHead title="TRADES" />
           <Card>
-            <CappedList
-              items={trades}
-              moreLabel="trade"
-              render={(t, i) => (
-              <Row
-                key={t.id}
-                last={i === trades.length - 1}
-                onPress={() => nav.push({ name: 'editTrade', id: t.id })}
-                accessibilityLabel={`${t.side} ${t.date}${t.note ? `, ${t.note}` : ''}`}
-                avatar={
-                  <View style={[s.sideBadge, { backgroundColor: t.side === 'Buy' ? p.accentSoft : p.surface2 }]}>
-                    <Text style={{ fontSize: type.tiny, fontFamily: font.bold, color: t.side === 'Buy' ? p.accent : p.text2 }}>
-                      {t.side === 'Buy' ? 'BUY' : 'SELL'}
-                    </Text>
-                  </View>
-                }
-                title={`${holdingLabel(h)} · ${figure(t.price, t.currency, ROW_ROOM)}`}
-                subtitle={`${t.date}${t.note ? ` · ${t.note}` : ''}`}
-                amount={
-                  <MaybeHidden>
-                    <Text style={{ fontSize: type.body, fontFamily: font.bold, color: t.cash < 0 ? p.neg : p.pos }}>
-                      {t.cash < 0 ? '−' : '+'}
-                      {figure(Math.abs(t.cash), account?.currency ?? t.currency, ROW_ROOM)}
-                    </Text>
-                  </MaybeHidden>
-                }
-                amountSub={
-                  t.realised !== undefined ? (
-                    <MaybeHidden>
-                      <Text style={{ fontSize: type.tiny, color: t.realised >= 0 ? p.pos : p.neg, marginTop: 2 }}>
-                        realised {t.realised >= 0 ? '+' : '−'}
-                        {figure(Math.abs(t.realised), account?.currency ?? t.currency, ROW_ROOM)}
+            <Rail>
+              <CappedList
+                items={trades}
+                moreLabel="trade"
+                render={(t, i) => (
+                  <Pressable
+                    key={t.id}
+                    onPress={() => nav.push({ name: 'editTrade', id: t.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t.side} ${t.date}${t.note ? `, ${t.note}` : ''}`}
+                    style={[
+                      s.stop,
+                      i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.border } : null,
+                    ]}
+                  >
+                    <RailDot
+                      last={i === trades.length - 1}
+                      line={p.border}
+                      style={
+                        t.side === 'Buy'
+                          ? { backgroundColor: p.accent, borderColor: p.accent }
+                          : { backgroundColor: p.surface, borderColor: p.text3 }
+                      }
+                    />
+                    <View style={s.stopBody}>
+                      <Text style={[s.stopDate, { color: p.text }]} numberOfLines={1}>
+                        {prettyDay(t.date)}
                       </Text>
-                    </MaybeHidden>
-                  ) : t.fxRate !== 1 ? (
-                    <Text style={{ fontSize: type.tiny, color: p.text3, marginTop: 2 }}>
-                      at {t.fxRate.toFixed(4)} {account?.currency}/{t.currency}
-                      {t.fxFee !== undefined
-                        ? ` · FX fee ${figure(t.fxFee, account?.currency ?? t.currency, ROW_ROOM)}`
-                        : ''}
-                    </Text>
-                  ) : t.fxFee !== undefined ? (
-                    <Text style={{ fontSize: 12, color: p.text3, marginTop: 2 }}>
-                      FX fee {figure(t.fxFee, account?.currency ?? t.currency, ROW_ROOM)}
-                    </Text>
-                  ) : undefined
-                }
+                      <Text style={[s.stopSub, { color: p.text2 }]} numberOfLines={1}>
+                        {`${t.side} · `}
+                        <Figure text={figure(t.price, t.currency, ROW_ROOM)} style={s.stopSub} />
+                        {t.note ? ` · ${t.note}` : ''}
+                      </Text>
+                    </View>
+                    <View style={s.stopRight}>
+                      <MaybeHidden>
+                        <Text style={{ fontSize: type.body, fontFamily: font.bold, color: t.cash < 0 ? p.neg : p.pos }}>
+                          {t.cash < 0 ? '−' : '+'}
+                          {figure(Math.abs(t.cash), account?.currency ?? t.currency, ROW_ROOM)}
+                        </Text>
+                      </MaybeHidden>
+                      {t.realised !== undefined ? (
+                        <MaybeHidden>
+                          <Text style={{ fontSize: type.tiny, color: t.realised >= 0 ? p.pos : p.neg, marginTop: 2 }}>
+                            realised {t.realised >= 0 ? '+' : '−'}
+                            {figure(Math.abs(t.realised), account?.currency ?? t.currency, ROW_ROOM)}
+                          </Text>
+                        </MaybeHidden>
+                      ) : t.fxRate !== 1 ? (
+                        <Text style={{ fontSize: type.tiny, color: p.text3, marginTop: 2 }}>
+                          at {t.fxRate.toFixed(4)} {account?.currency}/{t.currency}
+                          {t.fxFee !== undefined
+                            ? ` · FX fee ${figure(t.fxFee, account?.currency ?? t.currency, ROW_ROOM)}`
+                            : ''}
+                        </Text>
+                      ) : t.fxFee !== undefined ? (
+                        <Text style={{ fontSize: type.tiny, color: p.text3, marginTop: 2 }}>
+                          FX fee {figure(t.fxFee, account?.currency ?? t.currency, ROW_ROOM)}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                )}
               />
-              )}
-            />
+            </Rail>
           </Card>
         </>
       ) : null}
@@ -1370,7 +1403,11 @@ const s = StyleSheet.create({
   confirmActions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 4 },
   confirmBtn: { flex: 1, marginTop: 0 },
   cancelBtn: { paddingHorizontal: 14, marginTop: 0 },
-  sideBadge: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  stop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
+  stopBody: { flex: 1, minWidth: 0 },
+  stopDate: { fontFamily: font.bold, fontSize: 13.5 },
+  stopSub: { fontFamily: font.regular, fontSize: 11.5, marginTop: 2 },
+  stopRight: { alignItems: 'flex-end', flexShrink: 0 },
   // The dividend card's own bits: a full-width note, a control row that sits
   // below the stat it belongs to, and the reminder switch's own row.
   dividendNote: { fontSize: type.label, lineHeight: 19 },

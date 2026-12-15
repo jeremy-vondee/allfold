@@ -882,6 +882,15 @@ From `app/`, with `EXPO_TOKEN` set:
   minute apart is the bug that rule exists to prevent. The key carries the day
   **and** the length: keyed on the day alone, a plan rebuilt later the same
   evening would post the same reminder twice.
+- **The rail is one component, and a holding's records ride it too.**
+  `ui/Rail.tsx` (`Rail` + `RailDot`) owns the geometry — 28px gutter, an 11px dot
+  whose centre is 22.5px down the row, a 2px line from centre to centre — because
+  a plan's occurrences and a holding's trades are the same shape of list and a
+  copied set of offsets drifts the moment one screen changes. The planned payment
+  page and both of a holding's record lists (INTEREST POSTED, TRADES) use it; a
+  trade's dot is the accent for a buy and hollow for a sell, an interest posting
+  is `pos`. The dot is an absolute child of its own row, so it travels with the
+  row whatever the rows' heights are, and `last` stops the line at the final dot.
 - **The streak card says whether a plan is waiting.** Under the ten-day strip it
   reads `Next: Gym — PureGym · £24.99 · 15 Dec 2026`, or `No planned payments yet`
   on a ledger with none — the streak is only worth keeping if there is a reason

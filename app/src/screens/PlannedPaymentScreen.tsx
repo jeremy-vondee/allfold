@@ -35,6 +35,7 @@ import { Card, CappedList, Figure, Hero, HeroAmount } from '../ui/components';
 import { Button, Notice, TextField } from '../ui/forms';
 import { Icon } from '../ui/Icon';
 import { PullToRefresh } from '../ui/PullToRefresh';
+import { Rail, RailDot } from '../ui/Rail';
 import { Text } from '../ui/Text';
 import { HERO_INK, font, metric, moneyInk, type } from '../ui/theme';
 
@@ -235,7 +236,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
         </Hero>
 
         <Card>
-          <View style={s.rail}>
+          <Rail>
             <CappedList
               items={stops}
               initial={20}
@@ -250,12 +251,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
                       : null,
                   ]}
                 >
-                  {/* The rail joins this dot to the next one, so it starts and
-                      ends on a dot's centre whatever the rows' heights are. */}
-                  {i < stops.length - 1 ? (
-                    <View style={[s.railLink, { backgroundColor: p.border }]} />
-                  ) : null}
-                  <View style={[s.stopDot, dotColour(stop.dot)]} />
+                  <RailDot last={i === stops.length - 1} line={p.border} style={dotColour(stop.dot)} />
                   <View style={s.stopBody}>
                     <Text
                       style={[
@@ -294,7 +290,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
                 </View>
               )}
             />
-          </View>
+          </Rail>
         </Card>
 
         {cross ? (
@@ -498,21 +494,7 @@ const s = StyleSheet.create({
   menuLabel: { fontFamily: font.bold, fontSize: 13.5 },
   menuSub: { fontFamily: font.regular, fontSize: 11, marginTop: 2 },
   menuSep: { height: 1, marginVertical: 4, marginHorizontal: 6 },
-  rail: { position: 'relative', paddingLeft: 28 },
-  /* A dot is 11px wide at -26 and its centre sits 22.5px down the row, so the
-     line is 2px at -21.5 running from that centre to the next row's — the two
-     numbers are derived from `stopDot` and must move with it. */
-  railLink: { position: 'absolute', left: -21.5, top: 22.5, bottom: -22.5, width: 2 },
   stop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
-  stopDot: {
-    position: 'absolute',
-    left: -26,
-    top: 17,
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    borderWidth: 2,
-  },
   stopBody: { flex: 1, minWidth: 0 },
   stopDate: { fontFamily: font.bold, fontSize: 13.5 },
   struck: { textDecorationLine: 'line-through' },
