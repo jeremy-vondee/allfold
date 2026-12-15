@@ -11,9 +11,9 @@ per company, the drift from it, and what to buy or sell to get back on target.
 A pie is optional — a wallet can hold investments with no pie at all. Prices
 track continuously.
 
-Built as an installable web app (PWA) first — it runs in a browser on iPhone and
-Android, and can be added to the home screen — then packaged for the App Store
-and Play Store from the same codebase.
+It runs as an installable web app (PWA) in a browser on iPhone and Android, and
+as an Android app from the same codebase. The App Store and Play Store builds
+come from it too.
 
 You pick your first currency at onboarding and that becomes your primary. There
 is no built-in default. Amounts are held as integer minor units (pence, cents)
@@ -23,57 +23,86 @@ converted for display but never silently mixed.
 ## What it does
 
 - **Onboarding** — pick your first currency (it becomes your primary) and any
-  others you keep, in one grid. Choice of full or shortened large amounts
-  (`24,479,442.31` vs `24.5m`).
-- **Wallets** — add, edit and delete wallets and the accounts inside them.
-  Each wallet shows its total; a combined view shows an estimated net worth with
-  the portfolio added on top.
+  others you keep, in one grid. Then say where your money is: import a bank file,
+  add a wallet by hand, look around the sample, or skip. Choice of full or
+  shortened large amounts (`24,479,442.31` vs `24.5m`).
+- **Wallets** — add, edit and delete wallets and the accounts inside them. Each
+  wallet shows its total; a combined view shows an estimated net worth with the
+  portfolio added on top.
 - **Accounts** — balances in their own currency, with an account screen listing
-  that account's transactions.
+  that account's transactions and holdings.
 - **Transactions** — add, edit and delete income and expense entries, with
-  categories and subcategories you can manage yourself.
+  categories and subcategories you can manage yourself, to any depth.
 - **Transfers** — move money between two accounts, including across currencies.
   The form shows the rate and the converted amount, and lets you overwrite the
   arriving figure with what your bank actually delivered.
 - **Multiple currencies** — 166 of them, each with correct names, symbols and
-  decimal rules (the yen has none, the dinar has three). Market exchange rates,
-  refreshed every few minutes, convert between them, and the app always says how
-  old a rate is.
-- **Budgets and planned payments** — track a category against a monthly limit,
-  with a bar that turns amber near the limit and red past it, and list the
-  payments you expect. Both can be added, changed and deleted from the Budgets
-  tab.
+  decimal rules (the yen has none, the dinar has three). Reference exchange rates
+  convert between them, and the app always says how old a rate is.
+- **Budgets** — a category against a monthly limit, with a bar that turns amber
+  near the limit and red past it. A budget can be paused, which keeps its limit,
+  its spend and its history but stops tracking it and stops its alerts; every
+  pause is recorded with its dates.
+- **Planned payments** — the payments you expect, listed by due date, feeding the
+  forecast on Insight.
+- **Goals** — save towards a target by a date, with contributions, a monthly figure and
+  a progress bar. A goal can be paused the same way a budget can, and it carries
+  its own pause history.
+- **Debts** — money you owe, with the schedule, the interest and what is left.
 - **Invoices** — record what someone owes you (a person, an amount, a due date, in
   its own currency) and mark it paid when the money arrives. Shown beside your
   planned payments, with a running "owed" total per currency and anything overdue
-  flagged. Any invoice can be saved as a PDF to send to the person who owes you,
-  or as a CSV to open in a spreadsheet. A fuller invoice can carry the client's
-  contact details, a tax reference, payment terms and more, behind a "More details"
-  section you open only when you need it.
-- **Insight** — spending by category, a monthly trend chart, per-currency totals,
-  period comparison, and a cash-flow forecast built from planned payments.
-- **Investments** — holdings across stocks, ETFs, funds, money markets and
-  crypto (bond instruments are filed under money market), each in its own
-  currency. The investment wallet is listed with your other wallets; tap it to
-  see what it is made of. Search the market to pick an instrument, or type one
-  in by hand when the catalogue has no match. The Invest tab breaks the whole
-  portfolio down by kind, holding or sector, and each position shows its gain or
-  loss.
+  flagged. Any invoice can be saved as a PDF to send, or as a CSV to open in a
+  spreadsheet. A fuller invoice can carry the client's contact details, a tax
+  reference, payment terms and more, behind a "More details" section you open
+  only when you need it.
+- **Insight** — spending by category, a monthly trend chart in five styles, a
+  per-currency breakdown, a period comparison and a cash-flow forecast built from
+  planned payments. The window is yours: the named periods, or a custom number of
+  days, weeks, months or years, compared with the previous period, the same window
+  a year earlier, or a past date you enter.
+- **Investments** — holdings across stocks, ETFs, funds, money markets and crypto
+  (bond instruments are filed under money market), each in its own currency. The
+  investment wallet is listed with your other wallets; tap it to see what it is
+  made of. Search the market to pick an instrument, or type one in by hand when
+  the catalogue has no match. The Invest tab breaks the whole portfolio down by
+  kind, holding or sector, plots its performance over seven windows, and shows
+  each position's gain or loss.
 - **Pies** — give an investment wallet a target mix of its **stocks** and the app
   shows how far it has drifted and what to buy or sell to get back on target. An
   ETF, a fund or a coin in the same wallet is an investment but not a slice: a pie
   is a stock mix, so a target weight on it would say something you did not mean.
   Start from a ready-made template or set the weights yourself; suggestions are
-  never executed for you. A pie is optional — a wallet can hold investments with
-  none, and then nothing pie-related is shown.
-- **Price tracking** — always on. Prices track continuously; the app sends your
-  symbols to the data provider and nothing else.
+  never executed for you.
+- **Fixed terms** — a fixed deposit or treasury bill, with its rate, its dates and
+  the interest it has earned. At maturity it is cashed out or rolled over, and
+  only the interest is booked as income.
+- **Income** — a fund or money-market line can post its interest automatically,
+  with a rate that can change without rewriting the interest already posted.
+- **Badges and streaks** — counted from what the ledger holds: what was put away,
+  kept or paid down. Nothing is awarded for spending.
+- **Price tracking** — always on. Prices track continuously through the app's own
+  proxy; the app sends your symbols to the data provider and nothing else.
+- **Notifications** — one switch. The app tells you when a budget turns amber,
+  again when it turns red, and before a planned payment, a term's maturity or a
+  dividend's ex-date. On a phone a dated reminder is scheduled with the system, so
+  it arrives with Allfold closed.
 - **Themes** — follows your system preference by default, with light and dark one
   tap away in Settings.
-- **Notifications** — a notice when a budget turns amber or red, and a reminder
-  before a planned payment falls due, with a lead time you set.
+- **Languages** — English, French, Spanish, German, Italian, Portuguese, Dutch
+  and Japanese.
 - **Privacy** — tap the eye in the top bar, or flip the phone face down on the
   native build, to blur every figure at once.
+- **Lock** — on a device the ledger is sealed at rest with a key held in the
+  system keystore, and auto-lock is one setting away. Unlocking asks the phone for
+  its own credential: a fingerprint, a face, or the device PIN. An Allfold PIN is
+  optional and sits beside biometrics.
+- **Import** — CSV, QIF, OFX, Excel (.xlsx) and JSON, several files at once, with
+  the currency read from the file itself and the account created when you have
+  none in it. A sample file of each format is one tap away.
+- **Export and backup** — the whole dataset to a file, plain or passphrase-
+  encrypted, and back again. Signed in with Google, a backup goes to the app's
+  own hidden folder in your Drive, on a schedule you pick or on demand.
 
 All of it persists across launches. A corrupt or hand-edited save falls back to
 the sample data rather than refusing to open.
@@ -82,64 +111,37 @@ the sample data rather than refusing to open.
 
 Worth stating plainly — the limits of what is there, and what is still missing:
 
-- **Notifications.** Allfold can raise a notice when a budget turns **amber**
-  (near its limit) or **red** (past it), and before a **planned payment** falls
-  due — with a lead time you set (at the time, 30 minutes, an hour, a day, three
-  days or a week before). On the web build they appear through your browser, so
-  they need your permission; there is no server to wake the app in the
-  background, so a notice is raised the next time you open it. Each notice is
-  shown once per change of state, so a budget already amber is not repeated on
-  every open.
-- **Export and backup to a file.** Settings' "Export & backup" writes everything
-  — every wallet, account, transaction, holding and budget — to a single JSON
-  file you keep, and reads one back to replace what is on this device. Import
-  reads every format it promises — CSV, QIF, OFX, Excel (.xlsx) and JSON — and
-  takes multiple files at once. It **works out each file's currency from the file
-  itself** (an OFX `<CURDEF>`, a currency code or symbol in the file) instead of
-  asking, and **creates the account for you** when you have none in that currency,
-  so a foreign-currency file is never a dead end and its amounts stay in their own
-  currency. Both screens offer a **sample file to download**: one small valid file
-  in each format on the import screen, and a sample backup on the backup screen, so
-  you can see the shape (or try Restore) before touching your own data. The import
-  samples also appear on the Wallets home screen while the ledger is still empty,
-  so a first-time user can download one and open Import without going through
-  Settings. A backup is **plain JSON unless you give it a passphrase**: a plain
-  file is exactly as private as the device it is saved to, while one saved with a
-  passphrase is encrypted (Argon2id + AES-GCM) and can be emailed or kept in cloud
-  storage. There is no recovery if the passphrase is lost — not even the app can
-  open it. See "No backup to cloud storage yet" and phase 11.
-- **No accounts or sync.** No sign-in, and no sync. Data lives in this browser or
-  on this device only. You can set a passphrase in Settings, which encrypts the
-  ledger at rest and adds a lock screen; with no passphrase the data is stored in
-  the clear, and Settings says so.
-- **Shared goals are designed, not built.** Two people saving towards one goal —
-  one target, one bar, both able to put money in — will work by the first person
-  sending the second a link. **Anyone with the link can join.** The link carries
-  the key to the goal in the part of a web address that a browser never sends to
-  a server, so the relay that carries the goal between the two people cannot read
-  it. A link works for a set time — the first person picks minutes, hours or
-  days when they make it — and then expires; they make a new one when they need
-  it, and can cancel a live link early. They are told when someone joins. It
-  needs sign-in (below), so it is designed alongside sync and ships with it. The
-  full design is in
-  `docs/superpowers/specs/2026-11-14-shared-goals-design.md`.
-- **No backup to cloud storage yet** — Google Drive and Dropbox are planned.
-- **Installable PWA.** A web app you open in a browser, installable to a home
-  screen: a manifest, home-screen icons and a service worker make it open offline
-  from the last good bundle. There is no native App Store / Play Store build yet.
-- **Rates keep themselves current.** The app refreshes the rate feed on open, on
-  returning to it, and on a timer while it is open, and always shows how old the
-  rate is. In the browser a closed app is refreshed too, by a periodic background
-  sync in the service worker (Chrome and other Chromium browsers — Safari and
-  Firefox do not implement it). On a phone the refresh happens when you open the
-  app or return to it: the native background task is not shipped, because
-  registering it stopped the app opening.
-- **Insight takes any window you like.** Named periods, or a custom one — type a
-  number and pick days, weeks, months or years — and compare against the previous
-  period, the same window a year earlier, or a past date of your choosing.
-- **Prices are delayed, not live.** The free tier is delayed and rate-limited, so
-  a quote carries when it was last moved and the app says so. Nothing here is a
-  live trading feed.
+- **There is no server, so sync is not on.** A zero-knowledge sync engine exists
+  (`logic/sync.ts`, `syncRun.ts`, `syncClient.ts`) and is wired into the store,
+  but it needs a relay to point at and none is deployed, so the app runs
+  local-only. Nothing is uploaded anywhere unless you ask for a backup.
+- **Sign-in is built and blocked on one deployment.** Settings › Account signs in
+  with Google and backs up to your own Drive app folder (`drive.appdata`, a
+  non-sensitive scope). The token exchange runs in the same Cloudflare Worker that
+  serves prices, and that route is not deployed yet, so the row reports that
+  sign-in is not configured on this build.
+- **Dropbox is not built.** Google Drive is.
+- **A shared goal is joined by a link, and the link is all there is.** A goal can
+  be sent to one other person as an invitation that carries its description in the
+  link itself, so it opens on a phone with no signal. Their contributions stay on
+  their phone until sync is on, so the app says what it knows and no more.
+- **Rates are hourly reference rates, not tick-by-tick.** The free feed publishes
+  about once an hour. The app refreshes on open, on returning to it and on a timer
+  while it is open, and always shows how old the rate is. In the browser a closed
+  app is refreshed by a periodic background sync in the service worker (Chrome and
+  other Chromium browsers — Safari and Firefox do not implement it); on a phone
+  the refresh happens when you open the app or return to it.
+- **Prices are the exchange's last trade, not a live trading feed.** They are
+  polled through the app's own proxy and the app says how fresh a quote is.
+  Nothing here places an order or links to a broker.
+- **The web build has no keystore**, so the ledger is stored in the clear there
+  and Settings says so. The device build is the one that is sealed at rest.
+- **Notifications need your permission**, and the web build can only raise one
+  while the app is open: a browser has no scheduler. On a phone, a dated reminder
+  is handed to the system and arrives with the app closed.
+- **Android is built; iOS is not.** The Android app ships as an APK from EAS
+  (currently 0.3.0) and takes JavaScript-only fixes over the air; the App Store
+  and Play Store builds, and the iOS keychain, are still ahead.
 
 ## Run it
 
@@ -157,12 +159,13 @@ To build the static web version and serve it:
 ```bash
 cd app
 npm run build:web    # writes app/dist/
-npm run preview      # serves dist/ on http://localhost:12000
+npm run preview      # serves dist/ on http://localhost:12000, rebuilding on change
 ```
 
-`npm run preview` runs a watchdog that restarts the server if it stops, so the
-link stays up. For a script or a container, launch it detached and confirm it
-answers:
+`npm run preview` rebuilds `dist/` whenever a source file changes, fast-forwards
+`main` from the remote when that is safe, and runs a watchdog that restarts the
+server if it stops, so the link stays up. For a script or a container, launch it
+detached and confirm it answers:
 
 ```bash
 cd app
@@ -177,9 +180,13 @@ To check your changes are sound:
 
 ```bash
 cd app
-npm test             # 755 tests, no network needed
+npm test             # 1753 tests, no network needed
 npm run typecheck    # TypeScript, no output means clean
 ```
+
+To ship a JavaScript-only change to an installed Android build, `npm run update`
+publishes it to the `preview` channel; the app picks it up on its next launch.
+A change that touches native code, a permission or an icon needs a new build.
 
 ## How changes land
 
@@ -193,27 +200,29 @@ Two habits follow from it, and both exist because the opposite happened:
 - **A number is measured on the running build.** `npm run preview` serves the app
   on port 12000; a size, a colour or a position in a commit message, a code
   comment or a reply comes from the browser (`boundingBox()`, `getComputedStyle`)
-  in that same pass, never from a note or from memory. Told the owner a chip was
-  "back at 40px" once; the build measured 36.
+  in that same pass, never from a note or from memory.
 - **A claim about older code is read out of git.** `git show <rev>:path` answers
   what a line used to say; reconstructing it from memory invents a cause that
   never existed.
 
-Where a rule matters, a test holds it — the chip size, the rail colours, the one
-shared window row, the screen-top gap and the sheet's keyboard lift are all pinned
-by the suite, so a change that forgets one fails locally and in CI instead of
-reaching the phone.
+Where a rule matters, a test holds it — the axis geometry, the chip size, the rail
+colours, the one shared window row, the screen-top gap, the sheet's keyboard lift
+and the allow-list every analytics event passes through are all pinned by the
+suite, so a change that forgets one fails locally and in CI instead of reaching
+the phone.
 
 ## Repository layout
 
 | Path | What it is |
 |------|------------|
-| `app/` | The application. Expo + TypeScript + React Native, running as a web app today and as a native app later from the same source. |
+| `app/` | The application. Expo + TypeScript + React Native, running as a web app and an Android app from the same source. |
 | `app/src/screens/` | One file per screen. |
-| `app/src/logic/` | The parts worth testing: money, conversion, rates, quotes, mutations, persistence. No UI. |
-| `app/src/ui/` | The shell — status bar, app bar, tab bar — plus shared components, charts and theming. |
-| `app/tests/` | 755 tests across 30 files, run with `node --test`. No network access needed. |
-| `prototype/` | Phase 0 design reference. Static HTML/CSS/JS, no build step. |
+| `app/src/logic/` | The parts worth testing: money, conversion, rates, quotes, mutations, persistence, a chart's geometry, sync. No UI. |
+| `app/src/ui/` | The shell — status bar, app bar, tab bar — plus shared components, charts, theming and the platform seams (storage, rates, analytics, notifications). |
+| `app/src/state/` | The one store (`AppState`), navigation, security and theme. |
+| `app/src/data/` | The seed, the 166-currency table (generated), icons, categories, wallet and pie templates. |
+| `app/tests/` | 1753 tests across 97 files, run with `node --test`. No network access needed. |
+| `app/workers/yahoo-quotes/` | The Cloudflare Worker that serves prices, history and logos to a browser Yahoo will not answer. |
 | `design/logo/` | Logo source and the generated SVG marks that became the app icon. |
 | `AGENTS.md` | Project memory: locked decisions, conventions, and the traps that have already bitten. Read this before changing anything structural. |
 
@@ -234,20 +243,22 @@ Two conventions matter when reading the code:
 | 2 | Storage: integer minor units, validation, seed, persistence | done |
 | 3 | Wallets, accounts, transactions, categories — real data entry | done |
 | 4 | Multi-currency: rates, conversion, per-currency ledgers | done |
-| 5 | Budgets and planned payments | done |
-| 5a | Invoices — who owes you, mark paid, beside planned payments | done |
+| 5 | Budgets, planned payments, and pausing both | done |
+| 5a | Invoices — who owes you, mark paid, PDF and CSV | done |
 | 6 | Insight and charts | done |
 | 7 | Investments: holdings, instrument search, allocation pie | done |
-| 8 | Prices: delayed quotes behind one seam | done |
-| 9 | Sync: auth, zero-knowledge E2EE, push/pull (user may opt out) | security core + protocol built; auth, server, client, UI not started |
-| 9a | Shared goals — two people save towards one goal, joined by an invitation link | designed, not built |
+| 8 | Prices: the Yahoo proxy, with Twelve Data as the fallback | done |
+| 9 | Sync: zero-knowledge E2EE, push/pull, user may opt out | engine built; needs a deployed relay |
+| 9a | Shared goals — invitation links that work offline | done; contributions need sync |
 | 10 | Import from other apps (CSV → QIF → OFX → XLSX → JSON), multiple files at once | done |
 | 10a | Export and backup to a file, plain or passphrase-encrypted | done |
-| 11 | Security: Argon2id + AES-GCM, encrypted backup, lock screen, wipe after failed attempts | done; biometric unlock and PIN fallback remain |
-| 12 | Notifications: budget amber/red alerts and upcoming-payment reminders, with user-set lead times | done |
-| 13 | Backup to the user's Google Drive / Dropbox | not started |
-| 14 | App Store / Play Store packaging, native keychain | not started |
+| 11 | Security: keystore-sealed ledger, lock screen, biometrics, PIN, auto-lock | done |
+| 12 | Notifications: budgets, payments, maturities, dividends — scheduled with the system | done |
+| 13 | Backup to the user's Google Drive | built; needs the worker's token route deployed |
+| 14 | Android packaging and over-the-air updates | done (0.3.0); App Store and Play Store builds ahead |
 | 15 | PWA: installable, offline, home-screen icon | done |
+| 16 | Analytics and crash reporting, consent-first | done |
+| 17 | Goals, debts, badges | done |
 
 ### Why this order
 
@@ -266,44 +277,52 @@ feature set is complete.
 
 | Choice | Why |
 |--------|-----|
-| React Native + Expo + TypeScript | One codebase for web now and both app stores later, without a second rewrite. |
+| React Native + Expo + TypeScript | One codebase for web, Android and iOS, without a second rewrite. |
 | React Native Web | The same components render in a browser, which is what makes the web version free. |
-| Local storage, SQLite later | Offline-first by default. There is no server, so there is nothing to trust with your data. |
-| `api.exchangerate.fun` for FX | No API key, CORS-enabled, and it covers all 166 currencies the app offers — including NGN, KES and GHS, which the ECB-based feeds omit. |
-| Twelve Data for prices | Free tier covers stocks, ETFs and crypto through one provider, behind a seam so it can be replaced. |
+| SQLite on a device, `localStorage` on the web | Offline-first by default, behind one store interface. There is no server, so there is nothing to trust with your data. |
+| `api.exchangerate.fun` for FX | No API key, CORS-enabled, hourly, and it covers all 166 currencies the app offers — including NGN, KES and GHS, which the ECB-based feeds omit. |
+| Yahoo Finance through the app's own Cloudflare Worker | The exchange's own last trade for NASDAQ, the LSE and XETR; the worker supplies the CORS header Yahoo will not, and caches the answer. |
+| Twelve Data | The fallback for a symbol Yahoo cannot price, behind one seam. |
+| `expo-local-authentication`, `expo-secure-store` | The lock is the platform's own prompt, and the key is the platform's own keystore. |
+| PostHog (EU) | Product analytics and crash reports, consent-first and allow-listed. |
 
-Two things are deliberate non-choices:
+Three things are deliberate non-choices:
 
 - **No broker linking of any kind.** Positions are entered by hand; linking a
   brokerage account is not worth the risk, and no screen asks you to.
-- **No third-party scripts, ever.** In a finance app every third-party script is
-  an XSS foothold. There is no analytics and no tracker.
+- **No third-party script is loaded at run time.** In a finance app every
+  third-party script is an XSS foothold. The reporting library ships inside the
+  app, talks only to PostHog's EU endpoint, and sends only the events on its
+  allow-list — never an amount, a name or a note.
+- **No session replay.** It would record the screen a finance app is showing.
 
 ## Security
 
-Security is designed in from the start, but most of it is not built yet — see
-Phase 11 above. What is true now:
-
-- No server. Your financial data never leaves this browser or device except for
-  the symbols sent to the price provider, and nothing else.
-- No third-party scripts, no analytics, no trackers.
-- Money is stored as integers, so a total cannot drift and a rounding error
+- **On a device the ledger is sealed at rest.** A 32-byte key is made on the first
+  launch and kept in the system keystore (Android Keystore / iOS Keychain), and
+  the dataset is encrypted with it. Nothing is asked of you, and there is no
+  passphrase to lose. The web build has no keystore, so it stores in the clear and
+  Settings says exactly that rather than implying a protection a browser cannot
+  give.
+- **The lock is the phone's own.** Auto-lock is off until you turn it on; then
+  unlocking asks the platform for its credential — fingerprint, face or the device
+  PIN. An optional Allfold PIN (4–6 digits, stored only as a verifier) sits beside
+  biometrics, and a wrong PIN costs a growing wait that survives a restart.
+- **Analytics is consent-first, and off is off.** Settings › Privacy carries one
+  switch, on by default and one tap to stop; turning it off tells the SDK to stop
+  capturing, so it makes no requests at all. Events are allow-listed by name and
+  property, counts are bucketed, and nothing identifies a person — there are no
+  profiles, only an anonymous install.
+- **Your financial data never leaves the device** except for the symbols sent to
+  the price provider, the rates read from the FX feed, and a backup you ask for —
+  to a file, or to your own Drive folder.
+- **No server.** There is no Allfold backend holding your ledger, so there is
+  nothing to breach. Sync, when a relay exists, is end-to-end encrypted with a key
+  derived on the device.
+- **Money is stored as integers**, so a total cannot drift and a rounding error
   cannot be used to hide a discrepancy.
-- Secrets are kept out of the repository; `.gitignore` covers the usual suspects.
-
-What is **not** true yet, and should not be assumed: there is no sync, and no
-account. A passphrase **does** encrypt the data on the device (`localStorage` in
-the browser, SQLite on a device) and **does** put a lock screen in front of it —
-but only once one is set, and the app does not set one for you. Without it the
-store is plain, so anyone with access to the browser profile or the device reads
-every figure. A passphrase also brings a lock screen, and **wiping after repeated
-failed attempts** is a switch in Settings (off by default): after ten consecutive
-wrong passphrases the ledger is erased and the passphrase removed, and the app
-says so rather than leaving an unexplained empty screen. A correct passphrase
-resets the count, so a mistyped guess now and then never accumulates towards it.
-Biometric unlock and a PIN fallback are designed but not built, and Settings shows
-them as unavailable rather than as controls that do nothing. Sync and
-encryption-in-transit are phase 11.
+- **Secrets are kept out of the repository**; `.gitignore` covers the usual
+  suspects.
 
 ## Licence
 
