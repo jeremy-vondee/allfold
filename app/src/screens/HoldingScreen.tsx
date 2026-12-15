@@ -52,6 +52,7 @@ import {
 } from '../logic/mature';
 import { accruedInterest, dailyInterest, incomePlan, isIncomeType, ytdInterest } from '../logic/interest';
 import { holdingLabel, paysDividends, unitNoun } from '../logic/instrumentFields';
+import { qtyText } from '../logic/orderSize';
 import { figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 import type { Holding, Term } from '../types';
@@ -341,7 +342,7 @@ export function HoldingScreen({ id }: { id: string }) {
           />
         ) : null}
         <Stat title="Average price paid" value={figure(h.avg, h.currency, ROW_ROOM)} />
-        <Stat title={unitNoun(h.type)} value={String(h.qty)} />
+        <Stat title={unitNoun(h.type)} value={qtyText(h.qty)} />
         <Stat title="Total cost" value={figure(cost, h.currency, ROW_ROOM)} />
         {/* The yield the saver was quoted, labelled with how it is quoted — AER,
             APY, gross and the rest — so the figure is not read as a different

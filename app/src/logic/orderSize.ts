@@ -64,8 +64,10 @@ function fmt(n: number): string {
     quantity moves; if they fixed a quantity, the amount moves. Without that,
     there is no way to tell a price correction from a change of size.
 
-    Prices carry 4dp and quantities 6dp (fractional shares), finer than the feeds
-    quote, so a derived figure never loses a real digit. */
+    Prices carry 4dp and quantities 8dp, finer than the feeds quote, so a derived
+    figure never loses a real digit. Eight is the precision the brokers use for a
+    fractional share (Trading 212) and the one crypto needs (a satoshi), and a
+    quantity is the only figure here that can legitimately be that small. */
 export function resolveSize(fields: SizeFields, anchor: SizeAnchor, rate = 1): SizeFields {
   const amount = parse(fields.amount);
   const qty = parse(fields.qty);
@@ -80,7 +82,7 @@ export function resolveSize(fields: SizeFields, anchor: SizeAnchor, rate = 1): S
     // The amount is fixed. A price divides it into units; failing that, a known
     // quantity divides it into a price.
     if (amount !== undefined && unit !== undefined && unit > 0) {
-      return { ...fields, qty: fmt(round(amount / unit, 6)) };
+      return { ...fields, qty: fmt(round(amount / unit, QTY_DP)) };
     }
     if (amount !== undefined && qty !== undefined && qty > 0) {
       return { ...fields, price: fmt(round(amount / (qty * r), 4)) };
@@ -146,8 +148,24 @@ export interface PositionFields {
     not a size the user chooses. */
 export type PositionAnchor = 'amount' | 'qty' | 'avg';
 
+/** A quantity's precision, in decimal places. Eight, not six: a broker sells a
+    fractional share to eight (Trading 212) and a coin is divisible to a satoshi,
+    so six turned a real position into a rounded one. Money stays at two and a
+    price at four — neither is divisible that far. */
+export const QTY_DP = 8;
+
+/** A quantity as text, for anything the user reads: a stat, a row, a form's
+    initial value. `String(0.00000001)` is `"1e-8"` — the browser check for the
+    eight-decimal change found exactly that in the holding's Units stat — so a
+    small position is written out in full instead. `toFixed` never uses exponent
+    notation, and the trailing zeros are trimmed so ten shares read "10". */
+export function qtyText(n: number): string {
+  if (!Number.isFinite(n)) return '';
+  return n.toFixed(QTY_DP).replace(/\.?0+$/, '');
+}
+
 const money = (n: number): string => fmt(round(n, 2));
-const units = (n: number): string => fmt(round(n, 6));
+const units = (n: number): string => fmt(round(n, QTY_DP));
 const per = (n: number): string => fmt(round(n, 4));
 
 /** Keep the cost basis consistent as the user types: the figure they are fixing
@@ -196,6 +214,10 @@ export type ReconciledPosition =
     user left blank. This runs at save, so the common case — "I put £500 in" and
     nothing else — records a position instead of being refused.
 
+    `quotePrice` is the instrument's live price, when the caller has one: a blank
+    price box then divides the amount into shares instead of recording a single
+    unit (see rule 4 and rule 5 below).
+
     The rules, in order, so the outcome is never ambiguous:
 
       1. quantity and average both given  — the cost basis is already complete.
@@ -215,11 +237,15 @@ export type ReconciledPosition =
     invented gain or loss: it is worth what it cost until a price says otherwise.
     Anything less than an amount, or a quantity and a price, is refused with a
     message that names what is missing. */
-export function reconcilePosition(f: PositionFields): ReconciledPosition {
+export function reconcilePosition(f: PositionFields, quotePrice?: number): ReconciledPosition {
   const a = parse(f.amount);
   const q = parse(f.qty);
   const g = parse(f.avg);
-  const p = parse(f.price);
+  /* A blank price box falls back to the market's own price when the caller has
+     one, so "I put £500 in" of a £50 share records ten shares rather than one
+     unit at £500. The fallback is a real quote, never an invention: with none,
+     rule 5 below still stands. */
+  const p = parse(f.price) ?? (quotePrice !== undefined && quotePrice > 0 ? quotePrice : undefined);
 
   let qty = q;
   let avg = g;
@@ -246,7 +272,10 @@ export function reconcilePosition(f: PositionFields): ReconciledPosition {
   if (avg === undefined || !(avg >= 0)) return { ok: false, error: 'Enter a valid average price.' };
   const price = p !== undefined && p >= 0 ? p : avg;
 
-  return { ok: true, qty, avg, price };
+  /* What is stored is a rounded figure, not a float's tail: 100 / 3 would
+     otherwise persist as 33.333333333333336 and read back with fifteen digits
+     in the quantity stat. Quantities to eight places, prices to four. */
+  return { ok: true, qty: round(qty, QTY_DP), avg: round(avg, 4), price: round(price, 4) };
 }
 
 /** The FX fee on a converted amount, to 2dp. Always positive: it is a cost of

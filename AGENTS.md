@@ -3893,12 +3893,27 @@ The save-time rules, in order, so the outcome is never ambiguous: (1) quantity a
 average both given; (2) amount and quantity → average = amount / quantity;
 (3) amount and average → quantity = amount / average; (4) amount and current price
 → bought at today's price; (5) **amount alone → one unit whose price is the
-amount** (there is no way to split an amount into units without a price, and
-inventing a share count would be a fiction — one unit that cost the amount keeps
-the cost basis exact, the same shape a fixed-term investment is stored in);
-(6) quantity and current price → average = the price. A blank current price falls
-back to the average, so a fresh position shows no invented gain. Anything less than
-an amount, or a quantity and a price, is refused by name.
+amount** — but only when there is no price at all. `reconcilePosition` takes an
+optional `quotePrice`, and the holding editor passes the instrument's live quote,
+so "I put £500 in" of a £50 share records **ten shares**, not one unit at £500. A
+hand-entered instrument has no quote and keeps the single-unit shape, which is
+what a fixed-term investment needs; (6) quantity and current price → average = the
+price. A blank current price falls back to the average, so a fresh position shows
+no invented gain. Anything less than an amount, or a quantity and a price, is
+refused by name.
+
+**A quantity carries eight decimal places, not six.** `QTY_DP` (8) is the one
+constant: `units()` and `resolveSize` round to it, and `reconcilePosition` rounds
+what it stores to it, so `100 / 3` persists as `33.33333333` rather than a float
+tail. Eight because that is what a broker sells a fractional share to (Trading
+212) and what a satoshi needs; money stays at two and a price at four. **A
+quantity the user reads goes through `qtyText(n)`** — `String(0.00000001)` is
+`"1e-8"`, and the holding screen's Units stat showed exactly that on the first
+build with eight-decimal quantities. That is the display half of the same rule:
+`qtyText` is `toFixed(QTY_DP)` with the trailing zeros trimmed, so ten shares read
+`10` and a satoshi reads `0.00000001`. Every place a quantity becomes text uses
+it — the stat, the account row, the "N held" labels, and an editor's initial
+field value (which would otherwise hand `"1e-8"` back to the parser).
 
 ### A term can be broken early, and the penalty comes out of the interest
 

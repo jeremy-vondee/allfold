@@ -15,6 +15,7 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { categoryName, countedHoldings, groupByDay, holdingCost, holdingPrice, holdingValue, holdingsOf, pctChange, splitClosedHoldings, transferCounterpart, transferLeg, transfersOf } from '../logic/finance';
 import { prettyDay } from '../logic/budgetPause';
+import { qtyText } from '../logic/orderSize';
 import { sentenceCase } from '../logic/text';
 import { typeLabel, holdingLabel } from '../logic/instrumentFields';
 import { TYPE_ICONS } from './Editors';
@@ -133,7 +134,7 @@ export function AccountScreen({ id }: { id: string }) {
                       onPress={() => nav.push({ name: 'holding', id: h.id })}
                       avatar={<Avatar label={TYPE_ICONS[h.type]} />}
                       title={holdingLabel(h) === h.name ? h.name : `${holdingLabel(h)} · ${h.name}`}
-                      subtitle={`${h.qty} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${typeLabel(h.type)}`}
+                      subtitle={`${qtyText(h.qty)} @ ${figure(h.avg, h.currency, ROW_ROOM)} · ${typeLabel(h.type)}`}
                       amount={<AmountText text={figure(value, h.currency, ROW_ROOM)} />}
                       amountSub={
                         <MaybeHidden><Text style={{ fontSize: type.tiny, color: gain >= 0 ? p.pos : p.neg, marginTop: 2 }}>

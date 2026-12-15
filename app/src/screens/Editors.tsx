@@ -24,7 +24,7 @@ import { INSTRUMENTS } from '../data/demo';
 import { suggestInstruments } from '../logic/catalogue';
 import { searchSymbols, fetchPriceOn, priceOf } from '../logic/quotes';
 import { fxOn } from '../logic/rates';
-import { resolveSize, resolvePosition, reconcilePosition, derivePrice, fxFee, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
+import { resolveSize, resolvePosition, reconcilePosition, derivePrice, fxFee, qtyText, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
 import {
   daysBetween, faceValueFromRate, pricePctFromFaceValue, rateFromFaceValue,
   termAccruedValue, termInterest, termPricePct, termRate,
@@ -1022,7 +1022,7 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
   const [accId, setAccId] = useState(existing?.accountId ?? accountId ?? investAccounts[0]?.id ?? '');
   const [pick, setPick] = useState<Instrument | null>(preset);
   const [q, setQ] = useState(preset?.symbol ?? '');
-  const [qty, setQty] = useState(existing ? String(existing.qty) : '');
+  const [qty, setQty] = useState(existing ? qtyText(existing.qty) : '');
   const [avg, setAvg] = useState(existing ? String(existing.avg) : '');
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
   // The figure people actually think in: "I put £500 in". Typing it works out the
@@ -1407,9 +1407,14 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
     // run for a term. Running it anyway is what made every save of a fixed
     // deposit or treasury bill fail with "Enter the amount invested", on a form
     // with no amount box to fill.
+    /* A blank current price and a live quote: the quote is what the amount
+       divides into, so "I put £500 in" of a £50 share is ten shares rather than
+       one unit at £500. A hand-entered instrument has no quote, so it keeps the
+       single-unit shape. */
+    const quoted = picked?.symbol ? priceOf(app.data.quotes ?? null, picked.symbol, 0).price : 0;
     const rec = termMode
       ? ({ ok: true as const, qty: 1, avg: NaN, price: NaN })
-      : reconcilePosition({ amount, qty, avg, price });
+      : reconcilePosition({ amount, qty, avg, price }, quoted);
     if (!rec.ok) {
       setError(rec.error);
       return;
@@ -1934,7 +1939,7 @@ export function TradeEditor({
   const [mCurrency, setMCurrency] = useState<CurrencyCode>(app.primaryCurrency as CurrencyCode);
   const [mSector, setMSector] = useState('');
   const [amount, setAmount] = useState(seedAmount);
-  const [qty, setQty] = useState(existingTrade ? String(existingTrade.qty) : '');
+  const [qty, setQty] = useState(existingTrade ? qtyText(existingTrade.qty) : '');
   const [price, setPrice] = useState(existingTrade ? String(existingTrade.price) : '');
   const [fee, setFee] = useState(existingTrade && existingTrade.fee > 0 ? String(existingTrade.fee) : '');
   // Pre-filled from the user's saved default, or left empty so the app is asking
@@ -2353,7 +2358,7 @@ export function TradeEditor({
               <ListPicker
                 options={[
                   { value: '', label: 'Something new' },
-                  ...positions.map((h) => ({ value: h.id, label: `${h.symbol} · ${h.qty} held` })),
+                  ...positions.map((h) => ({ value: h.id, label: `${h.symbol} · ${qtyText(h.qty)} held` })),
                 ]}
                 value={heldId}
                 onChange={(v) => {
@@ -2468,7 +2473,7 @@ export function TradeEditor({
             <ListPicker
               options={positions.map((h) => ({
                 value: h.id,
-                label: `${h.symbol} · ${h.qty} held`,
+                label: `${h.symbol} · ${qtyText(h.qty)} held`,
               }))}
               value={heldId}
               onChange={(v) => {
@@ -2505,7 +2510,7 @@ export function TradeEditor({
         />
       </Field>
 
-      <Field label={`${unitNoun(tradeType)}${held ? ` · ${held.qty} held` : ''}`} error={errorFor(error, 'quantity')}>
+      <Field label={`${unitNoun(tradeType)}${held ? ` · ${qtyText(held.qty)} held` : ''}`} error={errorFor(error, 'quantity')}>
         <TextField
           value={qty}
           onChangeText={onQty}

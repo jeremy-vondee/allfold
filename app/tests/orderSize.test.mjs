@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveSize, resolvePosition, reconcilePosition, derivePrice, fxFee } from '../src/logic/orderSize.ts';
+import { resolveSize, resolvePosition, reconcilePosition, derivePrice, fxFee, qtyText } from '../src/logic/orderSize.ts';
 
 const blank = { amount: '', qty: '', price: '' };
 
@@ -115,9 +115,9 @@ test('the derived amount is money, to two places', () => {
 });
 
 test('a cross-currency amount is divided by the price in the account currency', () => {
-  // £200 of a $100 share at 0.7475: the unit costs £74.75, so 2.6756 units.
+  // £200 of a $100 share at 0.7475: the unit costs £74.75, so 2.67558528 units.
   const r = resolveSize({ amount: '200', qty: '', price: '100' }, 'amount', 0.7475);
-  assert.equal(r.qty, '2.675585');
+  assert.equal(r.qty, '2.67558528');
 });
 
 test('a cross-currency price is converted before it is divided out', () => {
@@ -222,6 +222,38 @@ test('an amount alone reconciles to one unit costing the amount', () => {
   assert.deepEqual(r, { ok: true, qty: 1, avg: 500, price: 500 });
 });
 
+test('a quantity keeps eight decimal places, not six', () => {
+  // Trading 212 sells a fractional share to eight, and a coin is divisible to a
+  // satoshi. Six turned £100 of a £3 share into 33.333333 — a rounded position.
+  const r = resolveSize({ amount: '100', qty: '', price: '3' }, 'amount');
+  assert.equal(r.qty, '33.33333333');
+  const h = reconcilePosition({ ...pblank, amount: '100', avg: '3' });
+  assert.equal(h.ok, true);
+  assert.equal(h.qty, 33.33333333);
+});
+
+test('a satoshi-sized quantity is not rounded away', () => {
+  const r = resolveSize({ amount: '1', qty: '', price: '30000' }, 'amount');
+  assert.equal(r.qty, '0.00003333');
+});
+
+test('a blank price takes the live quote, so an amount buys shares rather than one unit', () => {
+  // "I put £500 in" of a £50 share is ten shares. Without a quote the single-unit
+  // shape below still stands, which is what a hand-entered fund needs.
+  const r = reconcilePosition({ ...pblank, amount: '500' }, 50);
+  assert.deepEqual(r, { ok: true, qty: 10, avg: 50, price: 50 });
+});
+
+test('a typed price beats the quote', () => {
+  const r = reconcilePosition({ ...pblank, amount: '500', price: '25' }, 50);
+  assert.deepEqual(r, { ok: true, qty: 20, avg: 25, price: 25 });
+});
+
+test('a quote of zero or nothing changes nothing', () => {
+  assert.deepEqual(reconcilePosition({ ...pblank, amount: '500' }, 0), reconcilePosition({ ...pblank, amount: '500' }));
+  assert.deepEqual(reconcilePosition({ ...pblank, amount: '500' }), { ok: true, qty: 1, avg: 500, price: 500 });
+});
+
 test('an amount and a quantity reconcile the average', () => {
   const r = reconcilePosition({ ...pblank, amount: '500', qty: '40' });
   assert.deepEqual(r, { ok: true, qty: 40, avg: 12.5, price: 12.5 });
@@ -269,4 +301,23 @@ test('the cost basis survives an amount split across fractional units', () => {
   const r = reconcilePosition({ ...pblank, amount: '100', avg: '333.33' });
   assert.equal(r.ok, true);
   assert.ok(Math.abs(r.qty * r.avg - 100) < 0.01);
+});
+
+/* ---- a quantity as text --------------------------------------------------
+
+   `String(0.00000001)` is "1e-8", and the holding screen's Units stat read
+   exactly that on the build that introduced eight-decimal quantities. A
+   quantity the user reads is written out in full. */
+
+test('a small quantity is written in full, never as an exponent', () => {
+  assert.equal(qtyText(0.00000001), '0.00000001');
+  assert.equal(qtyText(0.0000001), '0.0000001');
+  assert.equal(qtyText(0.0125), '0.0125');
+});
+
+test('a whole quantity carries no decimals, and eight places survive', () => {
+  assert.equal(qtyText(10), '10');
+  assert.equal(qtyText(0), '0');
+  assert.equal(qtyText(2.67558528), '2.67558528');
+  assert.equal(qtyText(1000), '1000');
 });
