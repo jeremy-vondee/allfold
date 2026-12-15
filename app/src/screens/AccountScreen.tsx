@@ -257,6 +257,7 @@ export function AccountScreen({ id }: { id: string }) {
                 name={prettyDay(g.day).toUpperCase()}
                 color={p.text3}
                 total={signFmt(g.net, account.currency)}
+                totalInk={moneyInk(g.net, p)}
                 payments={g.items.map((t) => ({
                   id: t.id,
                   title: t.payee,

@@ -80,6 +80,7 @@ export function RailGroup({
   name,
   color,
   total,
+  totalInk,
   payments,
   showName = true,
   day = false,
@@ -90,6 +91,10 @@ export function RailGroup({
   name: string;
   color: string;
   total: string;
+  /** The colour of the total, where the total is money moving rather than a
+      category's spend: a day's net follows the same red-out/green-in scheme as
+      the payments under it. */
+  totalInk?: string;
   payments: RailPayment[];
   /** Off where a bar above already names the category and its total: the
       square alone marks where the group starts, and a second line repeating
@@ -136,7 +141,7 @@ export function RailGroup({
             >
               {name}
             </Text>
-            <Text style={[day ? s.dayTotal : s.groupTotal, { color: day ? p.text2 : p.text }]}>
+            <Text style={[day ? s.dayTotal : s.groupTotal, { color: totalInk ?? (day ? p.text2 : p.text) }]}>
               {total}
             </Text>
           </>
@@ -164,7 +169,10 @@ export function RailGroup({
                 i === payments.length - 1 && s.railLineLast,
               ]}
             />
-            <View style={[s.railDot, { borderColor: pay.ink, backgroundColor: p.surface }]} />
+            {/* A dot is the money's direction, filled: red out, green in — the
+                same colour as the figure beside it. A hollow ring read as a
+                marker for the row rather than for the movement. */}
+            <View style={[s.railDot, { borderColor: pay.ink, backgroundColor: pay.ink }]} />
           </View>
           <View style={s.payMeta}>
             <Text style={[s.payTitle, { color: p.text }]} numberOfLines={1}>

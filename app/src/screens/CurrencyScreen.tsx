@@ -137,6 +137,7 @@ export function CurrencyScreen({ id }: { id: string }) {
                 name={prettyDay(g.day).toUpperCase()}
                 color={p.text3}
                 total={signFmt(g.net, cur)}
+                totalInk={moneyInk(g.net, p)}
                 payments={g.items.map((t) => ({
                   id: t.id,
                   title: t.payee,

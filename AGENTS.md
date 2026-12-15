@@ -916,9 +916,17 @@ From `app/`, with `EXPO_TOKEN` set:
   (`t.cash < 0 ? neg : pos`), so the dot and the amount can never disagree — and
   an interest posting is `pos`. The accent-blue buy dot and the hollow sell dot
   were removed at the owner's request: "out red in green" is the app's one
-  direction scheme, and a trade is money moving like any other. The dot is an
-  absolute child of its own row, so it travels with the row whatever the rows'
-  heights are, and `last` stops the line at the final dot.
+  direction scheme, and a trade is money moving like any other. The same holds in
+  every rail: `RailGroup`'s payment dots are **filled** with the row's `ink`
+  rather than ringed (a hollow ring read as a marker for the row, not for the
+  movement), and a day group's total is coloured by its net (`totalInk`), so
+  "6 NOV 2026 −£16.24" is red and a day with a salary in it is green — the figure
+  and the dot beside it can never disagree. The planned-payment rail is the one
+  exception, because its dots are **status** (done green, late red, the next one
+  an accent ring, a changed date amber), not direction: a plan is money going out
+  and nothing else, so a direction colour there would say the same thing on every
+  dot. The dot is an absolute child of its own row, so it travels with the row
+  whatever the rows' heights are, and `last` stops the line at the final dot.
 - **The streak card says whether a plan is waiting.** Under the ten-day strip it
   reads `Next: Gym — PureGym · £24.99 · 15 Dec 2026`, or `No planned payments yet`
   on a ledger with none — the streak is only worth keeping if there is a reason

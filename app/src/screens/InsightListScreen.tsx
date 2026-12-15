@@ -289,6 +289,7 @@ function TransactionsList({ cur, from, to, scope }: { cur: CurrencyCode | null; 
               name={prettyDay(g.day).toUpperCase()}
               color={p.text3}
               total={signFmt(g.net, money)}
+              totalInk={moneyInk(g.net, p)}
               payments={g.items.map((t) => {
                 const a = data.accounts.find((x) => x.id === t.accountId);
                 const own = txCurrency(data, t);
