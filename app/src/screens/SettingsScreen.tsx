@@ -394,6 +394,11 @@ export function SettingsScreen() {
           {t('settings.livePricesSub')}
         </Text>
 
+        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>{t('st.pricesWhere')}</Text>
+        <Text style={[s.sub, { color: p.text2 }]}>
+          {t('st.pricesWhereBody')}
+        </Text>
+
         <View style={[s.statRow, { marginTop: 12 }]}>
           <View style={s.statMeta}>
             <Text style={[s.title, { color: p.text }]}>{t('st.status')}</Text>
