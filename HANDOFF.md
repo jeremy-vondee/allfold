@@ -376,3 +376,24 @@ and dark) instead of eyeballing single screenshots.
 **Gates**: `npm test` 1668 pass, `tsc --noEmit --noUnusedLocals
 --noUnusedParameters` clean, `build:web` exported. Console: no errors on the
 three rail pages and the Insight turn.
+
+## Session 2026-12-06 (second) — real demo, seed stamp, plain words
+
+- **T3 done (94eb30c):** every demo price is the feed's quote, every trade its own
+  day's close, cash at the real rate with a typed fee; seed FX refreshed (USD
+  0.7798). Portfolio £38,026, BTC £292.73.
+- **T4 done:** `QuoteTarget.currency` + `yahooSymbol(sym, venue, cur)` → `BTC-GBP`;
+  the currency is part of the target's identity in `fetchMarketQuotes`'s dedupe
+  and in `historyFetch` (dropping it asked for `BTC-USD` and showed dollars as
+  pounds).
+- **Found by pricing it live:** `holdingDayChange` returned one unit's move (a
+  fractional coin read +£159 on a £293 position); nine logo 404s per launch for
+  terms/funds/coins (`hasLogo` is Stock + ETF).
+- **"Why didn't the ETF shares change" (70119b1):** the seed had changed and the
+  phone had not — `DEMO_VERSION` was not bumped. Now 3, `seeded` is "the blob
+  carries the stamp" (not "written a moment ago"), and the sample does not accrue
+  (`postDueInterest` skips while `seeded`, because a save drops the stamp).
+- **Wording:** "ledger" is out of every string a user reads; the rule is in
+  AGENTS.md ("your money" / "your accounts" / "your data"). The demo's FX fees are
+  plain typed figures — a fee is the user's own number, never a rate applied.
+- OTA `01a279f3-d6f2-73c4-a5af-644af160cf37`.
