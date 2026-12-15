@@ -509,3 +509,9 @@ OTA `01a27a1f-ee1a-746e-a190-613e7fc36ae8` (runtime 0.2.2).
   `buildArchs: ["arm64-v8a"]` (preview only, never production), ProGuard,
   resource shrinking, PNG crunch, and a crunched 408 KB `assets/icon.png`.
   AAB for the store splits per device by itself. Not applied.
+- **APK 0.3.0 (build 14) is built** — `77288d74-024b-41d3-9cc6-b14300fcdaf1`,
+  **86.6 MB** (universal: four ABIs, R8 off — the parked size work would cut it to
+  roughly a third). Install:
+  `https://expo.dev/artifacts/eas/qZdRSQKN8snfsluDXZqvS5VOj1KPvUMGhkb9szrKazI.apk`.
+  It carries the PostHog SDK and the key, so `Application Installed` appears on
+  its first launch. Every OTA from now on must target runtime **0.3.0**.
