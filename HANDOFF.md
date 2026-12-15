@@ -515,3 +515,7 @@ OTA `01a27a1f-ee1a-746e-a190-613e7fc36ae8` (runtime 0.2.2).
   `https://expo.dev/artifacts/eas/qZdRSQKN8snfsluDXZqvS5VOj1KPvUMGhkb9szrKazI.apk`.
   It carries the PostHog SDK and the key, so `Application Installed` appears on
   its first launch. Every OTA from now on must target runtime **0.3.0**.
+- **EU project confirmed by the owner**: `$exception` and `app_opened` visible on
+  `eu.posthog.com`. The US org holds nothing but two test errors and can be
+  deleted (Settings → Organization → Delete organization). The EU host is what the
+  privacy page promises, so no wording change is owed.

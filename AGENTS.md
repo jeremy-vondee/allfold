@@ -2002,6 +2002,15 @@ before the SDK sees it, so a screen cannot send a figure even by mistake.
   `navigator.webdriver` is true, so a Playwright probe must override it, or every
   payload reads as empty and looks like a broken integration. Not a production
   concern.
+- **The project's region decides the host, and a wrong host fails silently.**
+  PostHog answers `{"status":"Ok"}` for a token it does not know, so an event sent
+  to the wrong region looks accepted and is dropped: the dashboard stays empty,
+  nothing errors, and a 200 proves nothing. A project's region is fixed when its
+  organisation is created — there is no move — so the host must match it:
+  `eu.i.posthog.com` for an EU project, `us.i.posthog.com` for a US one. Allfold's
+  project is **EU**, which is also what makes the privacy page's "stored in the
+  European Union" true. Verify a change by looking at the dashboard, never at the
+  status code.
 - **A crash report bypasses the allow-list, so a thrown message must be safe on
   its own.** `$exception` is raised by the SDK's own handler, not by `track()`, so
   `sanitise()` never sees it: the message and stack go as they are. `mutate.ts`'s
