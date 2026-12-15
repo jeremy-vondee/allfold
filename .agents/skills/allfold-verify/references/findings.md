@@ -1,3 +1,9 @@
+Dated record of verification runs, newest first. Append; do not rewrite history.
+Each entry: what was measured, the value, and the verdict. Re-runs diff against
+this instead of starting from nothing.
+
+---
+
 ## 2026-12-15 — after the single-feed refactor and the Settings restore
 
 Run against the locally served build (`npm run preview`, port 12000), demo ledger
