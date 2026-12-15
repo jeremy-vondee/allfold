@@ -73,9 +73,9 @@ export function CurrencyScreen({ id }: { id: string }) {
           </Text></MaybeHidden>
         </View>
         <Text style={[s.note, { color: p.text3 }]}>
-          This ledger holds only {cur}: every account and amount here is {cur}, and
-          nothing is mixed with another currency. A holding priced abroad is
-          converted into {cur} for the total above.
+          Everything here is {cur}: every account and amount, and nothing is mixed
+          with another currency. A holding priced abroad is converted into {cur}
+          for the total above.
         </Text>
       </Card>
 
@@ -167,7 +167,7 @@ export function CurrencyScreen({ id }: { id: string }) {
 
       {app.activeCurrencies.length > 1 ? (
         <Pressable onPress={() => app.removeCurrency(cur)} style={s.removeBtn}>
-          <Text style={[s.removeText, { color: p.neg }]}>Remove {cur} ledger</Text>
+          <Text style={[s.removeText, { color: p.neg }]}>Remove {cur}</Text>
         </Pressable>
       ) : null}
     </PullToRefresh>

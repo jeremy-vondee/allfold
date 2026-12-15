@@ -310,7 +310,7 @@ export async function sampleXlsx(): Promise<Uint8Array> {
     row(2, numCell('A2', String(excelSerial('2026-10-31')), 1) + strCell('B2', 11) + numCell('C2', '500')) +
     row(3, numCell('A3', String(excelSerial('2026-10-31')), 1) + strCell('B3', 12) + numCell('C3', '6.25'));
 
-  const sheetTags = '<sheet name="Ledger" sheetId="1" r:id="rId1"/><sheet name="Savings" sheetId="2" r:id="rId2"/>';
+  const sheetTags = '<sheet name="Account" sheetId="1" r:id="rId1"/><sheet name="Savings" sheetId="2" r:id="rId2"/>';
   const workbook = `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheetTags}</sheets></workbook>`;
   const rels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
@@ -348,7 +348,7 @@ export function sampleBackup(): string {
 export async function importSamples(): Promise<SampleFile[]> {
   return [
     { format: 'csv', name: 'allfold-sample-bank.csv', description: 'A bank’s CSV export — separate money-out and money-in columns', bytes: enc.encode(sampleCsv()) },
-    { format: 'qif', name: 'allfold-sample-ledger.qif', description: 'A QIF ledger — dates, signed amounts and category paths', bytes: enc.encode(sampleQif()) },
+    { format: 'qif', name: 'allfold-sample-account.qif', description: 'A QIF account — dates, signed amounts and category paths', bytes: enc.encode(sampleQif()) },
     { format: 'ofx', name: 'allfold-sample-statement.ofx', description: 'An OFX bank statement — the SGML shape most banks write', bytes: enc.encode(sampleOfx()) },
     { format: 'xlsx', name: 'allfold-sample-workbook.xlsx', description: 'An Excel workbook — real date cells and a second sheet', bytes: await sampleXlsx() },
     { format: 'json', name: 'allfold-sample-export.json', description: 'A JSON export from another app — records whose keys differ', bytes: enc.encode(sampleJson()) },
@@ -362,7 +362,7 @@ export function backupSample(): SampleFile {
   return {
     format: 'backup',
     name: 'allfold-sample-backup.json',
-    description: 'A backup of the demo ledger — try Restore without touching your own data',
+    description: 'A backup of the sample data — try Restore without touching your own data',
     bytes: enc.encode(sampleBackup()),
   };
 }

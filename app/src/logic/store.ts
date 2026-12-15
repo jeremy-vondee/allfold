@@ -1275,11 +1275,17 @@ export function starterData(): LoadedData {
   };
 }
 
-/** The revision of the sample ledger. Bump it whenever `seedData()` changes, so
-    a phone still showing the untouched demo gets the new one rather than a
-    snapshot of an older demo. It can never replace real records: only a blob
-    written by the seed carries the stamp, and the first real save drops it. */
-export const DEMO_VERSION = 2;
+/** The revision of the sample. Bump it whenever `seedData()` changes, so a phone
+    still showing the untouched demo gets the new one rather than a snapshot of an
+    older demo. It can never replace real records: only a blob written by the seed
+    carries the stamp, and the first real save drops it.
+
+    **Bump it in the same commit as any seed edit** — the demo's prices, its
+    quantities, its trades, a new holding. Forgetting it is invisible on a fresh
+    install and looks like the change never landed on a device that already had
+    the sample: the numbers sit at the old demo while the code is new. 3: the
+    sample priced from the real market. */
+export const DEMO_VERSION = 3;
 
 /** Load the dataset, and say where it came from.
 
@@ -1308,6 +1314,12 @@ export function loadData(
       return { data, seeded: true, lost: false };
     }
     const data = fromStored(parsed);
+    // The stamp is the whole truth about whether this is still the sample: it is
+    // written only by the seed and dropped by the first real save. Reading it as
+    // "was it seeded just now" hid the sample banner from the second open onward
+    // — the app looked like the user's own money one launch after showing it was
+    // not — and let the launch-time interest posting edit the demo.
+    const onDemo = typeof parsed.demo === 'number';
     // A blob written before wallets were single-currency is migrated in memory.
     // It is not written back here: loadData is called on every render pass that
     // touches the store, and persisting on a read would make opening the app a
@@ -1323,7 +1335,7 @@ export function loadData(
         : data.categories;
     return {
       data: { ...data, wallets: migrated.wallets, accounts: migrated.accounts, categories },
-      seeded: false,
+      seeded: onDemo,
       lost: false,
     };
   }

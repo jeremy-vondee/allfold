@@ -111,8 +111,8 @@ export function OnboardingScreen() {
               <Text style={[s.h1, { color: p.text }]}>{t('o.welcome')}</Text>
               <Text style={[s.lede, { color: p.text2 }]}>
                 Tap one currency to make it your primary — the one you think in. Tap
-                any others you keep. Each is its own ledger; amounts are never mixed
-                between them.
+                any others you keep. Each keeps its own money; amounts are never
+                mixed between them.
               </Text>
             </View>
 

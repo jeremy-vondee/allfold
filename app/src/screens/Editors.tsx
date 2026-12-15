@@ -614,7 +614,7 @@ export function TransactionEditor({
         />
         <Text style={[s.locked, { color: p.text2 }]}>
           {contextCur
-            ? `This ledger holds only ${contextCur}. Accounts in other currencies are not offered.`
+            ? `Only ${contextCur} accounts are offered here.`
             : account
               ? `In ${account.currency}.`
               : ''}

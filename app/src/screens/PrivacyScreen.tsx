@@ -20,9 +20,9 @@ const SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
     title: 'Where your money lives',
     lines: [
       'Every account, transaction, budget, goal and holding is stored on this device, in this app’s own storage.',
-      'On a phone the ledger is sealed with a key the operating system keeps in its keystore (Android Keystore or iOS Keychain). The key never leaves the device and Allfold has no copy of it.',
-      'A browser has no keystore, so the web build keeps the ledger unsealed. That is a limit of the platform, not a setting.',
-      'There is no Allfold account, no Allfold server and no ledger in the cloud. Nothing is uploaded unless you ask for a backup.',
+      'On a phone your money is sealed with a key the operating system keeps in its keystore (Android Keystore or iOS Keychain). The key never leaves the device and Allfold has no copy of it.',
+      'A browser has no keystore, so the web build keeps your money unsealed. That is a limit of the platform, not a setting.',
+      'There is no Allfold account, no Allfold server and no copy of your money in the cloud. Nothing is uploaded unless you ask for a backup.',
     ],
   },
   {
@@ -47,7 +47,7 @@ const SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
   {
     title: 'Removing your data',
     lines: [
-      'Settings › Account › Clear all data erases the ledger on this device and leaves an empty one. It cannot be undone.',
+      'Settings › Account › Clear all data erases your money on this device and leaves it empty. It cannot be undone.',
       'If you made a backup, the copy in your Drive stays until you delete it there. Allfold cannot delete it for you.',
       'Uninstalling the app removes the keystore key, and with it every sealed value on the device.',
     ],

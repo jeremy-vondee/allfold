@@ -11,7 +11,19 @@ import assert from 'node:assert/strict';
 
 import { memoryStore } from '../src/logic/storage.ts';
 import {
-  DATA_KEY, SAVE_FAILED, applySave, clearData, emptyData, fromStored, loadData, parseStored, saveData, seedData, startEmpty, toStored,
+  DATA_KEY,
+  DEMO_VERSION,
+  SAVE_FAILED,
+  applySave,
+  clearData,
+  emptyData,
+  fromStored,
+  loadData,
+  parseStored,
+  saveData,
+  seedData,
+  startEmpty,
+  toStored,
 } from '../src/logic/store.ts';
 import { fromMinor, toMinor } from '../src/logic/money.ts';
 import { INVOICE_DETAIL_FIELDS } from '../src/types.ts';
@@ -54,8 +66,13 @@ test('a first run seeds the store and reports that it did', () => {
   assert.ok(data.accounts.length > 0);
   // The seed is written back, so the next load is a real read.
   assert.ok(kv.get(DATA_KEY));
+  // …and it is still the sample, so the banner keeps saying so: the stamp, not
+  // "was it written a moment ago", is what answers that. Reading it the other way
+  // hid the banner from the second open and let the launch-time interest posting
+  // rewrite the demo (a write drops the stamp, and the demo could then never be
+  // refreshed by a `DEMO_VERSION` bump).
   const second = loadData(kv);
-  assert.equal(second.seeded, false);
+  assert.equal(second.seeded, true, 'a stamped blob is still the sample');
 });
 
 test('the seed round-trips to the same totals', () => {
@@ -858,12 +875,20 @@ test('a real save drops the demo stamp, so an untouched sample can be refreshed'
 test('an untouched sample from an older build is replaced by the current one', () => {
   const kv = memoryStore();
   const stored = toStored(demoData());
-  // An older demo: the stamp is present, so nothing the user typed is in here.
-  kv.set(DATA_KEY, JSON.stringify({ ...stored, demo: 1 }));
+  // The v2 demo — stamped, so nothing the user typed is in here, but carrying the
+  // invented prices and the old quantities. Bumping `DEMO_VERSION` with a seed
+  // edit is what reaches a phone that already had the sample; forgetting the bump
+  // leaves the old figures on screen while the code is new, which reads as "the
+  // change did not land" — reported as "why didn't the ETF shares change".
+  kv.set(DATA_KEY, JSON.stringify({ ...stored, demo: 2 }));
   const { data, seeded } = loadData(kv);
   assert.equal(seeded, true, 'it is still the sample, and the banner says so');
   assert.ok(data.holdings.some((h) => h.type === 'Commodity'), 'the new demo reaches the phone');
-  assert.equal(JSON.parse(kv.get(DATA_KEY)).demo, 2, 'and is stamped as current');
+  const fresh = demoData();
+  const qty = (d, sym) => d.holdings.find((h) => h.symbol === sym).qty;
+  assert.equal(qty(data, 'VUSA'), qty(fresh, 'VUSA'), 'an ETF is the current one, not the old one');
+  assert.equal(qty(data, 'AAPL'), qty(fresh, 'AAPL'));
+  assert.equal(JSON.parse(kv.get(DATA_KEY)).demo, DEMO_VERSION, 'and is stamped as current');
 });
 
 test('a ledger without the stamp is never replaced, however old', () => {

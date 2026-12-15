@@ -427,8 +427,8 @@ export const TRANSFERS: Transfer[] = [
    little uninvested cash, so the demo's own numbers add up: a cash account's
    balance is the money not yet invested, and its holdings are separate. ---- */
 export const TRADES: Trade[] = [
-  { id: 'tr1', holdingId: 'h1', date: '2024-11-12', side: 'Buy', qty: 8.9194131, price: 224.23, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 2.34, cash: -1561.94, note: 'Bought by amount' },
-  { id: 'tr2', holdingId: 'h2', date: '2024-12-03', side: 'Buy', qty: 3.47866419, price: 431.20, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 1.75, cash: -1171.45, note: 'Bought by amount' },
+  { id: 'tr1', holdingId: 'h1', date: '2024-11-12', side: 'Buy', qty: 8.9194131, price: 224.23, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 2.50, cash: -1562.10, note: 'Bought by amount' },
+  { id: 'tr2', holdingId: 'h2', date: '2024-12-03', side: 'Buy', qty: 3.47866419, price: 431.20, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 2.00, cash: -1171.70, note: 'Bought by amount' },
   { id: 'tr3', holdingId: 'h3', date: '2025-01-14', side: 'Buy', qty: 33.08701886, price: 90.67, currency: 'GBP', fee: 0, fxRate: 1, cash: -3000, note: 'Bought by amount' },
   { id: 'tr4', holdingId: 'h4', date: '2025-02-25', side: 'Buy', qty: 22.43158367, price: 111.45, currency: 'GBP', fee: 0, fxRate: 1, cash: -2500, note: 'Bought by amount' },
   // h5 and h6 carry a *changing* position on purpose, so the demo exercises the
@@ -443,13 +443,13 @@ export const TRADES: Trade[] = [
   { id: 'tr6b', holdingId: 'h6', date: '2025-09-15', side: 'Sell', qty: 10, price: 10.50, currency: 'GBP', fee: 0, fxRate: 1, cash: 105, realised: 4.8, note: 'Partial withdrawal' },
   { id: 'tr7', holdingId: 'h7', date: '2025-03-10', side: 'Buy', qty: 0.00819666, price: 61000.44, currency: 'GBP', fee: 1.5, fxRate: 1, cash: -501.5, note: 'Opening position' },
   { id: 'tr8', holdingId: 'h8', date: '2025-04-22', side: 'Buy', qty: 0.22657412, price: 1324.07, currency: 'GBP', fee: 0, fxRate: 1, cash: -300, note: 'Opening position' },
-  { id: 'tr9', holdingId: 'h9', date: '2025-06-05', side: 'Buy', qty: 1.40498771, price: 284.70, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 0.47, cash: -312.39, note: 'Bought by amount' },
+  { id: 'tr9', holdingId: 'h9', date: '2025-06-05', side: 'Buy', qty: 1.40498771, price: 284.70, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 1.00, cash: -312.92, note: 'Bought by amount' },
   { id: 'tr10', holdingId: 'h10', date: '2025-07-18', side: 'Buy', qty: 200, price: 4.00, currency: 'GBP', fee: 1.5, fxRate: 1, cash: -801.5, note: 'Bought by amount' },
   { id: 'tr11', holdingId: 'h11', date: '2025-08-29', side: 'Buy', qty: 126.71594509, price: 9.47, currency: 'GBP', fee: 0, fxRate: 1, cash: -1200, note: 'Bought by amount' },
-  { id: 'tr12', holdingId: 'h12', date: '2025-10-14', side: 'Buy', qty: 8.15049066, price: 613.46, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 5.85, cash: -3904.85, note: 'Bought by amount' },
+  { id: 'tr12', holdingId: 'h12', date: '2025-10-14', side: 'Buy', qty: 8.15049066, price: 613.46, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 6.00, cash: -3905.00, note: 'Bought by amount' },
   // The USD leg's opening buy. Booked in the USD account, so it converts nothing:
   // the instrument is priced in dollars and the cash moves in dollars.
-  { id: 'tr13', holdingId: 'h13', date: '2025-11-26', side: 'Buy', qty: 3.32852546, price: 180.26, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 0.7, cash: -468.58, note: 'Bought by amount' },
+  { id: 'tr13', holdingId: 'h13', date: '2025-11-26', side: 'Buy', qty: 3.32852546, price: 180.26, currency: 'USD', fee: 0, fxRate: 0.7798, fxFee: 1.00, cash: -468.88, note: 'Bought by amount' },
   { id: 'tr14', holdingId: 'h17', date: '2025-12-08', side: 'Buy', qty: 2, price: 1490, currency: 'GBP', fee: 0, fxRate: 1, cash: -2980, note: 'Opening position' },
   { id: 'tr15', holdingId: 'h18', date: '2026-02-11', side: 'Buy', qty: 10, price: 68, currency: 'USD', fee: 0, fxRate: 1, cash: -680, note: 'Opening position' },
 ];

@@ -525,7 +525,7 @@ export function ImportScreen() {
                   <Text style={[s.hint, { color: p.text3 }]}>
                     You have no {nameFor(f.currency)} account, so one is created for you — a
                     {' '}{f.accountType.toLowerCase()} account named “{accountNameFor(f.currency)}”. Its
-                    {' '}amounts stay in {f.currency}, in their own ledger.
+                    {' '}amounts stay in {f.currency}.
                   </Text>
                 ) : null}
               </>

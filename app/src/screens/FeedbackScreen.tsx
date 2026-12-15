@@ -109,7 +109,7 @@ export function FeedbackScreen() {
       </Card>
       <Card>
         <Text style={[s.foot, { color: p.text2 }]}>
-          {`The message goes to ${FEEDBACK_EMAIL} from your own mail app. Allfold adds its version and platform so a bug can be reproduced — nothing from your ledger.`}
+          {`The message goes to ${FEEDBACK_EMAIL} from your own mail app. Allfold adds its version and platform so a bug can be reproduced — nothing from your money.`}
         </Text>
       </Card>
     </SettingsPage>

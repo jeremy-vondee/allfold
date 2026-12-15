@@ -1407,6 +1407,12 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // reprocessing a dataset it has already been over, so it settles in one pass.
   const interestSeen = useRef<LoadedData | null>(null);
   useEffect(() => {
+    // The sample does not accrue. Posting into it would be a write on launch, and
+    // a write drops the demo stamp (`saveData` rewrites the blob from `toStored`,
+    // which carries none) — so the sample would stop being refreshable and the
+    // "Sample data" banner would clear itself without the user touching anything.
+    // Opening the app is not a write; the first real edit is.
+    if (seeded) return;
     if (interestSeen.current === loaded) return;
     interestSeen.current = loaded;
     // The same "today" the screens read, so a posting lands on the day the
@@ -1425,7 +1431,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       setLoaded(next);
       setSeeded(false);
     }
-  }, [loaded, kv, data.today]);
+  }, [loaded, kv, data.today, seeded]);
 
   // Every setter writes through to the store. Kept as small named functions
   // rather than a generic persist(), so the key each value uses is visible at

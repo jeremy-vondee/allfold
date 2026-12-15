@@ -129,7 +129,7 @@ export async function runSync(
   try {
     blob = await ports.sealBlob(dataKey, local.plaintext, state.lastSeq);
   } catch (err) {
-    return { type: 'error', error: messageOf(err, 'The ledger could not be sealed.'), state };
+    return { type: 'error', error: messageOf(err, 'Your money could not be sealed.'), state };
   }
   const appended = await ports.appendBlob(blob);
   if (appended.ok) return { type: 'pushed', state: recordPush(state, appended.seq) };

@@ -466,7 +466,7 @@ export function scheduledFor(
       at: idle.getTime(),
       title: 'Allfold is still here',
       route: '',
-      body: 'It has been a few days. Your ledger is where you left it.',
+      body: 'It has been a few days. Your money is where you left it.',
     });
   }
 

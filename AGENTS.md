@@ -36,6 +36,16 @@ have been removed twice for exactly this (the term page's stat rows, the invoice
 filter's "Showing NGN only"), so a new note is something to justify, never a
 default. Existing sub-texts stay until he asks for them to go.
 
+**Never write "ledger".** It is accounting jargon and the product owner has asked
+for it gone. Say **"your money"** for the whole of what the app keeps ("your money
+stays on this device", "erases your money and leaves it empty"), **"your accounts"**
+for one currency's set, and **"your data"** when the subject is the stored bytes.
+"Accounts" cannot be the blanket word — it is already the app's own word for a bank
+account — and "records" and "data" alone are cold. The word is out of every string a
+user reads (the i18n catalogue, the privacy and feedback pages, the currency page,
+the notification bodies, the sample files' own names); it survives only in internal
+prose and identifiers, and new copy should not reintroduce it.
+
 **Write about the app in the present tense.** Do not frame features as "built
 today" or "new": state what the app does. A doc or comment ages the moment it
 says "today".
@@ -1258,8 +1268,21 @@ From `app/`, with `EXPO_TOKEN` set:
 - **Everything read is validated.** A bad row is dropped, not trusted; a blob with
   no wallets, a wrong `version`, or unparseable JSON falls back to the seed. Losing
   edits beats a broken screen.
-- **The seed is written back on first run**, so the next load is a real read and
-  `seeded` (from `loadData`) distinguishes a fresh install from real data.
+- **The seed is written back on first run**, so the next load is a real read, and
+  **`DEMO_VERSION` is the stamp that says the blob is still the sample** —
+  `loadData` returns `seeded: true` for any blob that carries it, not only for the
+  load that wrote it. Two rules follow, and both were broken once:
+  - **Bump `DEMO_VERSION` in the same commit as any `seedData()` change** — a
+    price, a quantity, a trade, a new holding. Forget it and a device that already
+    had the sample keeps the old figures while the code is new, which reads as
+    "the change did not land". It was reported as *"why didn't the ETF shares
+    change"*: the seed held 33.08701886 and the phone still showed 40.22526146.
+    A blob written by a real save carries no stamp, so this can never replace a
+    user's own records.
+  - **The sample does not accrue.** `postDueInterest` skips while `seeded`, because
+    posting writes through `saveData`, which drops the stamp — the demo would stop
+    being refreshable and the "Sample data" banner would clear itself one launch
+    after showing. Opening the app is not a write; the first real edit is.
 - `withContext(loaded, displayCurrency, rates, today)` attaches live rates and the
   current day — rates are not stored, because a stored rate is a stale rate.
 - **One key for the dataset:** `allfold.data.v1`. Preferences use their own
@@ -3765,7 +3788,10 @@ rate passed is `usedRate` (the dated one when the fetch found it, else live).
 price moves the other side of it. The price is never an anchor.
 
 The FX fee is **entered by the user**, on the *converted* amount, and is
-**recorded on the trade as `fxFee`, separate from `fee`** — it moves real cash, so
+**recorded on the trade as `fxFee`, separate from `fee`** — never computed from a
+rate. The form pre-fills it from the user's own saved rate and the user can change
+it; a demo trade's fee is a plain figure the sample's author typed, not 0.15% of
+anything — it moves real cash, so
 it is persisted through `store.ts` (optional field; an old blob without it loads
 unchanged) and shown in the holding's trade history. The trade form carries an
 editable **"Your FX fee"** field, pre-filled from the user's own rate; after a

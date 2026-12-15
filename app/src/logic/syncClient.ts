@@ -46,7 +46,7 @@ export type BlobAppend =
     cannot disagree about what a 401 means. */
 function failure(status: number): string {
   if (status === 401 || status === 403) return 'Your Google session has expired. Sign in again.';
-  if (status === 413) return 'This ledger is too large for the sync server.';
+  if (status === 413) return 'This is too large for the sync server.';
   if (status === 429) return 'The sync server is busy. Try again in a moment.';
   if (status >= 500) return 'The sync server could not be reached.';
   return `The sync server refused the request (${status}).`;
