@@ -11,7 +11,8 @@ seeded through onboarding → "Look around with the sample".
 
 | Check | Result | Measured |
 |---|---|---|
-| Suite / typecheck | PASS | 1746 tests, 0 fail; `tsc --noEmit --noUnusedLocals --noUnusedParameters` clean |
+| Suite / typecheck | PASS | 1747 tests, 0 fail; `tsc --noEmit --noUnusedLocals --noUnusedParameters` clean |
+| CI on `main` | PASS | run 49650261684 on `27f0200`: **Test** and **Typecheck** both success — the first time this work was checked off this machine |
 | Contrast, light | PASS | 348 nodes walked, 0 failures |
 | Contrast, dark | PASS | 348 nodes walked, 0 failures |
 | Currency audit | PASS | 8/8, after two script fixes below |
