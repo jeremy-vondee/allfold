@@ -24,9 +24,10 @@ import { Button, Choice, DateField, ListPicker, TextField } from '../ui/forms';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { PortfolioCurve } from '../ui/charts';
 import { Rail, RailDot } from '../ui/Rail';
+import { RangeChips } from '../ui/RangeChips';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, perfWindowLabel, perfWindowStart, pickCurve, postedInterestFor, recordedSeries, windowGainOf, ymd, PERF_RANGES, type PerfRange } from '../logic/finance';
+import { holdingCost, holdingDayChange, holdingDayChangePct, holdingPrice, holdingValue, perfWindowLabel, perfWindowStart, pickCurve, postedInterestFor, recordedSeries, windowGainOf, ymd, type PerfRange } from '../logic/finance';
 import { sentenceCase } from '../logic/text';
 import { prettyDay } from '../logic/budgetPause';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
@@ -259,27 +260,7 @@ export function HoldingScreen({ id }: { id: string }) {
             landed — unmounted the chips that had just been tapped: the control
             deleted itself under the finger, which reads as a tap that did
             nothing. */}
-        <View style={s.rangeRow}>
-          {PERF_RANGES.map((r) => (
-            <Pressable
-              key={r}
-              onPress={() => setRange(r)}
-              accessibilityRole="button"
-              accessibilityLabel={`Range ${r}`}
-              accessibilityState={{ selected: range === r }}
-              style={[s.rangeChip, range === r && { backgroundColor: p.surface3 }]}
-            >
-              <Text
-                style={[
-                  s.rangeText,
-                  { color: range === r ? p.text : p.text2, fontFamily: range === r ? font.bold : font.medium },
-                ]}
-              >
-                {r}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <RangeChips value={range} onChange={setRange} style={s.rangeRow} />
       </Card>
 
       <Card>
@@ -1411,9 +1392,7 @@ const s = StyleSheet.create({
   // below the stat it belongs to, and the reminder switch's own row.
   dividendNote: { fontSize: type.label, lineHeight: 19 },
   dividendControl: { paddingTop: 8 },
-  rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
-  rangeChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
-  rangeText: { fontSize: type.label },
+  rangeRow: { marginTop: 14 },
   dividendRow: {
     flexDirection: 'row',
     alignItems: 'center',

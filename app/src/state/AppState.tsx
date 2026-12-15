@@ -148,7 +148,7 @@ import {
   sealBlob,
   unlockVault as openSyncVault,
 } from '../logic/vault';
-import { freshAccessToken, readTokens, signIn as signInWithGoogle, signOut as forgetTokens } from '../ui/auth';
+import { freshAccessToken, readTokens, refreshProfileName, signIn as signInWithGoogle, signOut as forgetTokens } from '../ui/auth';
 import type { WalletTemplate } from '../data/walletTemplates';
 
 /** The answer a sign-in or a Drive call gives. `Result` carries the dataset, which
@@ -775,6 +775,13 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       if (cancelled || !t) return;
       setAccountEmail(t.email ?? 'signed in');
       setAccountName(t.name ?? '');
+      /* A token minted before sign-in asked for `profile` carries no name, so
+         ask Google for it once rather than leaving the card with the address. */
+      if (!t.name) {
+        void refreshProfileName().then((name) => {
+          if (!cancelled && name) setAccountName(name);
+        });
+      }
     });
     return () => {
       cancelled = true;

@@ -22,8 +22,8 @@ import * as SecureStore from 'expo-secure-store';
 import { Linking, Platform } from 'react-native';
 
 import {
-  authorizeUrl, base64url, exchangeCode, exchangeViaWorker, GOOGLE_SCOPES, parseRedirect,
-  refreshAccess, refreshViaWorker, workerTokenUrl, type Tokens,
+  authorizeUrl, base64url, exchangeCode, exchangeViaWorker, fetchUserName, GOOGLE_SCOPES,
+  parseRedirect, refreshAccess, refreshViaWorker, workerTokenUrl, type Tokens,
 } from '../logic/googleAuth';
 
 const TOKEN_KEY = 'allfold.google.tokens';
@@ -247,6 +247,24 @@ export async function signIn(): Promise<SignInOutcome> {
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Sign-in failed.' };
   }
+}
+
+/** The account's real name, asked of Google and remembered.
+
+    A token minted before sign-in asked for `profile` carries no name claim, so
+    the card had only the address to work from. This asks Google with the access
+    token in hand; a token without the scope answers with no name, which costs one
+    request and changes nothing. */
+export async function refreshProfileName(): Promise<string | undefined> {
+  const stored = await readTokens();
+  if (!stored || stored.name) return stored?.name;
+  const accessToken = await freshAccessToken();
+  if (!accessToken) return undefined;
+  const name = await fetchUserName({ accessToken });
+  if (!name) return undefined;
+  const now = await readTokens();
+  if (now) await writeTokens({ ...now, name });
+  return name;
 }
 
 export async function signOut(): Promise<void> {

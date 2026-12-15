@@ -904,7 +904,15 @@ From `app/`, with `EXPO_TOKEN` set:
   appears here; it stays on Settings › Account, where it identifies *which*
   account is signed in. A signed-in card that has never backed up reads
   `account.notBackedUp` ("Not backed up yet"), not "Sign in…", which is a
-  contradiction under a name.
+  contradiction under a name. **A derived name is a placeholder, so the app asks
+  Google for the real one**: `fetchUserName` (`logic/googleAuth.ts`) tries the
+  userinfo endpoint with the access token, then Drive's `about?fields=user` —
+  `drive.appdata` is a scope every install already holds, so the second ask can
+  name an account whose token predates `profile` — and `refreshProfileName`
+  (`ui/auth.ts`) runs once at launch when the stored token carries no name and
+  writes what it learns back into the token record. A token that answers neither
+  keeps the derived name; the one thing the app cannot do silently is re-consent,
+  so a fresh sign-in is what finally grants `profile`.
 - **The rail is one component, and a holding's records ride it too.**
   `ui/Rail.tsx` (`Rail` + `RailDot`) owns the geometry — 28px gutter, an 11px dot
   whose centre is 22.5px down the row, a 2px line from centre to centre — because
@@ -1113,6 +1121,17 @@ From `app/`, with `EXPO_TOKEN` set:
   wording verbatim; the app's own vocabulary would call it the portfolio. Do not
   reintroduce the legend, the second gain line, the freshness note or the grey
   cost rule.
+- **The window chips are one component, `ui/RangeChips.tsx`.** The portfolio card
+  and a single holding offer the same seven windows and had each written the row
+  out: identical markup, two sets of styles, and they drifted. The portfolio's
+  chip painted **46px** (a 14px pad cancelled by a −7 margin) and its selected
+  state asked for `p.bold` — a palette key that does not exist, so the chosen
+  window was never actually bold — while the holding's painted 30. The owner
+  spotted it as "the invest time frame and the one you open a stock are different
+  — use the latter", so the shared chip is the holding's 30px pill with
+  `hitSlop={7}` to give a thumb its 44pt target back. Do not put the row back in a
+  screen: `tests/tapTargets.test.mjs` fails if either screen grows its own
+  `rangeChip` style again.
 - **An OTA update is something the user can ask for.** Settings › THIS BUILD ›
   *Check for updates* (`ui/updates.native.ts`) checks, downloads and restarts.
   The default policy applies an update on the *next* launch, which is invisible —

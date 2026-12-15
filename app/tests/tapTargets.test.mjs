@@ -60,9 +60,19 @@ test('every text-link style grows its target without moving its ink', () => {
   // "Pause" / "Resume" and the pause-history link.
   assertTapPair(budgets, 'pauseTap', 14, 'BudgetsScreen.tsx');
 
-  const invest = read('src/screens/InvestScreen.tsx');
-  // The 1D/1W/1M… row, measured at 29px.
-  assertTapPair(invest, 'rangeChip', 14, 'InvestScreen.tsx');
+  /* The 1D/1W/1M… row is one component now (`ui/RangeChips`), because the
+     portfolio card and a single holding had written it twice and drifted into two
+     sizes. Its pill is 30px — the owner's choice — so the target comes from
+     hitSlop, like a chip's, and both screens must render the shared row. */
+  const rangeChips = read('src/ui/RangeChips.tsx');
+  assert.match(rangeChips, /paddingVertical: 6/, 'the range pill paints 30px');
+  assert.match(rangeChips, /hitSlop=\{7\}/, 'a range chip grows its target on a device');
+  for (const screen of ['InvestScreen.tsx', 'HoldingScreen.tsx']) {
+    assert.match(read(`src/screens/${screen}`), /<RangeChips /,
+      `${screen} must render the shared range row, not its own copy`);
+    assert.doesNotMatch(read(`src/screens/${screen}`), /rangeChip:/,
+      `${screen} must not carry a second set of range-chip styles`);
+  }
 
   const insight = read('src/screens/InsightsScreen.tsx');
   // The page pips: a 3px bar whose target is the whole segment.

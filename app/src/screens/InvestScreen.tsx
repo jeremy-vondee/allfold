@@ -16,13 +16,14 @@
    figure presented as live is the mistake this app exists not to make. */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Avatar, CappedList, Card, Chip, Empty, Figure, MaybeHidden, Row, SectionHead, Toggle } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
+import { RangeChips } from '../ui/RangeChips';
 import { AmountText } from './WalletsScreen';
 import { Donut, Legend, PortfolioCurve, TYPE_COLORS, SECTOR_COLORS, type Part } from '../ui/charts';
 import { logoUrl } from '../logic/logos';
@@ -34,7 +35,7 @@ import {
   allocationByType, allocationBySector, holdingCost, holdingDayChangePct, holdingPrice,
   holdingValue, holdingsByType, investPrerequisite, pctChange, perfWindowStart, pieSlicesForWallet,
   countedHoldings, pickCurve, recordedSeries, ymd, type PerfRange,
-  portfolioCost, portfolioDayChange, portfolioValue, walletHasPie, PERF_RANGES } from '../logic/finance';
+  portfolioCost, portfolioDayChange, portfolioValue, walletHasPie } from '../logic/finance';
 import { balanceScore, isFunded, pieValue } from '../logic/pie';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { holdingLabel } from '../logic/instrumentFields';
@@ -358,30 +359,7 @@ export function InvestScreen() {
                 set of buttons — only the chosen one is filled. They are outside
                 the "has a curve" branch on purpose: a window with no bars yet
                 must not unmount the chips that were just tapped. */}
-            <View style={s.rangeRow}>
-              {PERF_RANGES.map((r) => (
-                <Pressable
-                  key={r}
-                  onPress={() => setRange(r)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Range ${r}`}
-                  accessibilityState={{ selected: range === r }}
-                  style={[s.rangeChip, range === r && { backgroundColor: p.surface3 }]}
-                >
-                  <Text
-                    style={[
-                      s.rangeText,
-                      {
-                        color: range === r ? p.text : p.text2,
-                        fontFamily: range === r ? font.bold : font.medium,
-                      },
-                    ]}
-                  >
-                    {r}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <RangeChips value={range} onChange={setRange} style={s.rangeRow} />
           </View>
         )}
       </Card>
@@ -650,11 +628,7 @@ const s = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 16 },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   note: { fontSize: type.tiny, marginTop: 8 },
-  rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 },
-  /* The chip reads 29 tall; its target is 43. The padding and the negative
-     margin cancel, so the row's height and the chip's look are unchanged. */
-  rangeChip: { paddingHorizontal: 10, paddingVertical: 14, marginVertical: -7, borderRadius: 14 },
-  rangeText: { fontSize: type.label },
+  rangeRow: { marginTop: 16 },
   rangeGear: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   pvLabel: { fontSize: type.small, fontFamily: font.bold, marginBottom: 2 },
   pvValue: { fontSize: type.hero, fontFamily: font.bold, fontVariant: ['tabular-nums'] },

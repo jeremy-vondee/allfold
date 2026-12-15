@@ -183,6 +183,45 @@ export async function exchangeCode(input: {
   };
 }
 
+const USERINFO_ENDPOINT = 'https://www.googleapis.com/oauth2/v3/userinfo';
+const DRIVE_ABOUT_ENDPOINT = 'https://www.googleapis.com/drive/v3/about';
+
+/** The account's name, asked for with the access token.
+
+    The id token's `name` claim only exists once sign-in has been granted the
+    `profile` scope, so a token minted before that asks for it here — the app's
+    own record of who is signed in must not be an address. A token without
+    `profile` answers with no name at all, which is not an error: the caller keeps
+    what it has. */
+export async function fetchUserName(input: {
+  accessToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<string | undefined> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const ask = async (url: string, pick: (body: Record<string, unknown>) => unknown) => {
+    try {
+      const res = await fetchImpl(url, { headers: { authorization: `Bearer ${input.accessToken}` } });
+      if (!res.ok) return undefined;
+      const value = pick((await res.json()) as Record<string, unknown>);
+      return typeof value === 'string' && value.trim() ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const named = (body: Record<string, unknown>) => body.name;
+  const owner = (body: Record<string, unknown>) =>
+    (body.user as { displayName?: unknown } | undefined)?.displayName;
+  /* The id token's own claim is the usual path, and this is the same endpoint
+     the token came from. The second ask is Drive's: `drive.appdata` is a scope
+     every signed-in install already holds, and `about.get` names the account
+     even when the token predates `profile` — which is exactly the case that
+     left the card with an address to work from. */
+  return (
+    (await ask(USERINFO_ENDPOINT, named)) ??
+    (await ask(`${DRIVE_ABOUT_ENDPOINT}?fields=user`, owner))
+  );
+}
+
 /** A fresh access token from the stored refresh token. The access token lives an
     hour; the refresh token is what makes "back up now" work next month. */
 export async function refreshAccess(input: {

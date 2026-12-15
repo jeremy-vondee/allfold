@@ -12,8 +12,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 
 import {
-  authorizeUrl, base64url, emailFromIdToken, exchangeCode, GOOGLE_SCOPES, notConfigured,
-  parseRedirect, refreshAccess,
+  authorizeUrl, base64url, emailFromIdToken, exchangeCode, fetchUserName, GOOGLE_SCOPES,
+  notConfigured, parseRedirect, refreshAccess,
 } from '../src/logic/googleAuth.ts';
 import { oauthPage, oauthTarget } from '../workers/yahoo-quotes/src/oauth.mjs';
 
@@ -169,4 +169,50 @@ test('base64url matches Node and carries no padding', () => {
     assert.equal(base64url(bytes), Buffer.from(bytes).toString('base64url'), `length ${n}`);
   }
   assert.equal(base64url(new Uint8Array([0xfb, 0xff])).includes('='), false);
+});
+
+
+/* ---------------- whose account this is ---------------- */
+
+/* The More card greets the user by name, so the name has to come from Google and
+   not from the address. A token minted before sign-in asked for `profile` has no
+   name claim, which is why there are two asks: the userinfo endpoint (the usual
+   one) and Drive's `about`, which the `drive.appdata` scope already allows. */
+const answer = (bodies) => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const body = bodies.shift();
+    return body === undefined
+      ? { ok: false, status: 403, json: async () => ({}) }
+      : { ok: true, status: 200, json: async () => body };
+  };
+  return { calls, fetchImpl };
+};
+
+test('the account name comes from userinfo when the token can give one', async () => {
+  const { calls, fetchImpl } = answer([{ name: 'Jeremy Vondee' }]);
+  const name = await fetchUserName({ accessToken: 'tok', fetchImpl });
+  assert.equal(name, 'Jeremy Vondee');
+  assert.equal(calls.length, 1, 'one ask is enough when it answers');
+  assert.match(calls[0], /oauth2\/v3\/userinfo/);
+});
+
+test('a token without the profile scope is named by Drive instead', async () => {
+  const { calls, fetchImpl } = answer([{ sub: '123', email: 'jeremy@example.com' }, { user: { displayName: 'Jeremy Vondee' } }]);
+  const name = await fetchUserName({ accessToken: 'tok', fetchImpl });
+  assert.equal(name, 'Jeremy Vondee');
+  assert.match(calls[1], /drive\/v3\/about\?fields=user/);
+});
+
+test('no name anywhere is no name, not an empty card', async () => {
+  const { fetchImpl } = answer([{ sub: '123' }, undefined]);
+  assert.equal(await fetchUserName({ accessToken: 'tok', fetchImpl }), undefined);
+});
+
+test('a network failure costs the name and nothing else', async () => {
+  const fetchImpl = async () => {
+    throw new Error('offline');
+  };
+  assert.equal(await fetchUserName({ accessToken: 'tok', fetchImpl }), undefined);
 });
