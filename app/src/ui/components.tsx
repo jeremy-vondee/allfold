@@ -296,7 +296,6 @@ export function Chip({
   on,
   onPress,
   compact,
-  dense,
 }: {
   label: string;
   /** A line glyph before the label, for a chip whose choice is a picture as
@@ -311,9 +310,6 @@ export function Chip({
   labelNode?: React.ReactNode;
   on?: boolean;
   onPress?: () => void;
-  /** A shorter pill, for a settings page where the choice sits between rows
-      rather than leading a form. Only the vertical padding drops. */
-  dense?: boolean;
 }) {
   const { palette: p } = useTheme();
   return (
@@ -321,10 +317,13 @@ export function Chip({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      /* The painted pill is 36px, which is what the owner asked for; a thumb
+         gets the 44pt target back on a device. The web build ignores hitSlop,
+         and its chips sit in rows with enough gap to tap safely. */
+      hitSlop={4}
       style={[
         s.chip,
         compact ? s.chipCompact : null,
-        dense ? s.chipDense : null,
         { backgroundColor: on ? p.accent : p.surface2, borderColor: on ? p.accent : p.border },
       ]}
     >
@@ -710,9 +709,11 @@ const s = StyleSheet.create({
      pill does not change size or position while its hit area does. `hitSlop`
      alone would not do: react-native-web ignores it, and the web build is a
      shipped surface too. */
+  /* One size, everywhere: 36px tall. A chip is a choice on a control, and the
+     48px version read as a button the size of the fields beneath it. */
   chip: {
     paddingHorizontal: 13,
-    paddingVertical: 14,
+    paddingVertical: 8,
     marginVertical: -6,
     borderRadius: 999,
     borderWidth: 1,
@@ -723,9 +724,9 @@ const s = StyleSheet.create({
   chipBody: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // No outline: a short range label reads as a segment of one control, and a
   // ring around five of them turned the row into five buttons.
-  chipCompact: { paddingHorizontal: 9, paddingVertical: 12, marginVertical: -7, borderWidth: 0 },
-  // 48px tall becomes 36: six pixels off each end, and only on a settings page.
-  chipDense: { paddingVertical: 8 },
+  /* The same 36px with a smaller face: two pixels of air more each end, because
+     the text is 2pt shorter. */
+  chipCompact: { paddingHorizontal: 9, paddingVertical: 9.5, marginVertical: -7, borderWidth: 0 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
     paddingHorizontal: 7,

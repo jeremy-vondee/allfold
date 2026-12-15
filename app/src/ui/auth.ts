@@ -32,6 +32,7 @@ export interface StoredTokens {
   accessToken: string;
   refreshToken?: string;
   email?: string;
+  name?: string;
 }
 
 /** The client id from `app.json` → `extra.googleClientId`, or '' when the build
@@ -115,6 +116,7 @@ export async function readTokens(): Promise<StoredTokens | null> {
       accessToken: parsed.accessToken,
       refreshToken: typeof parsed.refreshToken === 'string' ? parsed.refreshToken : undefined,
       email: typeof parsed.email === 'string' ? parsed.email : undefined,
+      name: typeof parsed.name === 'string' ? parsed.name : undefined,
     };
   } catch {
     return null;
@@ -163,7 +165,9 @@ export async function freshAccessToken(): Promise<string | null> {
   }
 }
 
-export type SignInOutcome = { ok: true; email?: string } | { ok: false; error: string };
+export type SignInOutcome =
+  | { ok: true; email?: string; name?: string }
+  | { ok: false; error: string };
 
 /** Open Google's consent screen and keep the tokens. */
 export async function signIn(): Promise<SignInOutcome> {
@@ -239,7 +243,7 @@ export async function signIn(): Promise<SignInOutcome> {
       ? await exchangeViaWorker({ workerUrl, code, codeVerifier: verifier, redirectUri })
       : await exchangeCode({ clientId, redirectUri, code, codeVerifier: verifier });
     await writeTokens(tokens);
-    return { ok: true, email: tokens.email };
+    return { ok: true, email: tokens.email, name: tokens.name };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Sign-in failed.' };
   }

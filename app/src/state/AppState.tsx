@@ -537,9 +537,11 @@ interface AppState {
 
   /** Google sign-in, and the one job it has so far: a sealed backup to the
       user's own Drive app folder. `signedIn` is true once tokens are stored;
-      `accountEmail` is who Google said it is, for the Settings row. */
+      `accountEmail` is who Google said it is, for the Settings row, and
+      `accountName` is the name to show in front of it. */
   signedIn: boolean;
   accountEmail: string;
+  accountName: string;
   /** When the Drive backup last succeeded, as an ISO string. '' until it has. */
   backedUpAt: string;
   signIn: () => Promise<OpResult>;
@@ -697,6 +699,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   );
   const [pendingPush, setPendingPush] = useState<'import' | null>(null);
   const [accountEmail, setAccountEmail] = useState('');
+  const [accountName, setAccountName] = useState('');
   const [backedUpAt, setBackedUpAt] = useState(() => kv.get(K.backedUpAt) ?? '');
   const [backupFrequency, setBackupFrequencyState] = useState<BackupFrequency>(() =>
     parseBackupFrequency(kv.get(K.backupFrequency)),
@@ -769,7 +772,9 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   useEffect(() => {
     let cancelled = false;
     void readTokens().then((t) => {
-      if (!cancelled && t) setAccountEmail(t.email ?? 'signed in');
+      if (cancelled || !t) return;
+      setAccountEmail(t.email ?? 'signed in');
+      setAccountName(t.name ?? '');
     });
     return () => {
       cancelled = true;
@@ -1517,17 +1522,20 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     },
 
     accountEmail,
+    accountName,
     signedIn: accountEmail !== '',
     backedUpAt,
     signIn: async () => {
       const out = await signInWithGoogle();
       if (!out.ok) return out;
       setAccountEmail(out.email ?? 'signed in');
+      setAccountName(out.name ?? '');
       return { ok: true };
     },
     signOut: () => {
       void forgetTokens();
       setAccountEmail('');
+      setAccountName('');
     },
     /* The backup is the reason sign-in exists. It is the same envelope the file
        backup writes — `buildBackup` / `buildEncryptedBackup` — so a Drive copy and

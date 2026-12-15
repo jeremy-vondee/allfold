@@ -320,7 +320,7 @@ export function InvestScreen() {
             {(['Performance', 'Allocation'] as const).map((v) => (
               <Chip
                 key={v}
-                dense
+               
                 label={v === 'Performance' ? t('i.performance') : t('i.allocation')}
                 on={view === v}
                 onPress={() => setView(v)}
@@ -335,7 +335,7 @@ export function InvestScreen() {
           <View style={s.donutWrap}>
             <View style={s.donutSeg}>
               {(['Type', 'Sector'] as const).map((g) => (
-                <Chip key={g} dense label={g} on={group === g} onPress={() => setGroup(g)} />
+                <Chip key={g} label={g} on={group === g} onPress={() => setGroup(g)} />
               ))}
             </View>
             <Donut parts={parts} centerValue={figure(value, app.displayCurrency, HERO_ROOM)} centerLabel="total" />

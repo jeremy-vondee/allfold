@@ -882,12 +882,22 @@ From `app/`, with `EXPO_TOKEN` set:
   minute apart is the bug that rule exists to prevent. The key carries the day
   **and** the length: keyed on the day alone, a plan rebuilt later the same
   evening would post the same reminder twice.
-- **A chip row in a form is `Choice`, and a hand-built one passes `dense`.**
-  `Choice` renders its chips `dense` (36px) because a choice sits under a label
-  inside a form; the add sheet's two hand-built rows (Transaction · Investment ·
-  Invoice, Expense · Income · Transfer) were the last at the full 48px and read as
-  buttons the size of the fields beneath them. Any new chip row in an editor takes
-  `dense`; the full-size chip is for a control that leads a screen.
+- **There is one chip, and it is 36px.** `Chip` paints 36 tall (`paddingVertical:
+  8`), everywhere: the add sheet's mode and kind rows, a `Choice` in a form, the
+  Invest card's switches, a pie's tabs, a debt's period row. The 48px chip and the
+  `dense` flag that made a second size are gone — a row of them read as buttons
+  the size of the fields beneath them, and a `compact` chip (a smaller face) pads
+  to 9.5 so it is 36 too. **A chip is the one control outside the 44pt rule**:
+  its target on a device comes from `hitSlop` (4), and `tests/tapTargets.test.mjs`
+  pins the 36px box, the single size and the hitSlop instead of a padding pair.
+  Do not reintroduce a taller chip without asking; a new chip row needs no props.
+- **The identity card shows the name, never the email.** `AppState.accountName`
+  comes from the id token's `name` claim — which is why the scopes include
+  `profile` — and the More screen's card greets the user by it, falling back to
+  "Your account" when an older token carries no name. The address stays on
+  Settings › Account, where it identifies *which* account is signed in. A signed-in
+  card that has never backed up reads `account.notBackedUp` ("Not backed up yet"),
+  not "Sign in…", which is a contradiction under a name.
 - **The rail is one component, and a holding's records ride it too.**
   `ui/Rail.tsx` (`Rail` + `RailDot`) owns the geometry — 28px gutter, an 11px dot
   whose centre is 22.5px down the row, a 2px line from centre to centre — because

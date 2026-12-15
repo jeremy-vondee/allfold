@@ -41,13 +41,15 @@ export function MoreScreen() {
   /* The identity card: who the backup belongs to, and whether it is current. A
      device with no account is a real state, not a missing one, so it says so
      rather than hiding the card. */
-  const who = app.signedIn ? (app.accountEmail ?? t('more.account')) : t('more.account');
+  /* The name, never the email: this card says whose ledger this is, and an
+     address is the account page's detail, not a name to greet someone by. */
+  const who = app.signedIn ? app.accountName || t('more.account') : t('more.account');
   const state = app.signedIn
     ? app.backedUpAt
       ? t('account.lastBackedUp', {
           when: new Date(app.backedUpAt).toLocaleDateString(undefined, { dateStyle: 'medium' }),
         })
-      : t('account.signInToBackUp')
+      : t('account.notBackedUp')
     : t('account.noAccount');
 
   return (

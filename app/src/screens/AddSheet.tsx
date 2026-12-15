@@ -150,9 +150,9 @@ export function AddSheet({
       onClose={onClose}
       header={
         <View style={s.modeRow}>
-          <Chip dense label={t('s.transaction')} on={mode === 'transaction' || mode === 'transfer'} onPress={showTransaction} />
-          <Chip dense label={t('s.investment')} on={mode === 'instrument'} onPress={() => setMode('instrument')} />
-          <Chip dense label={t('s.invoice')} on={mode === 'invoice'} onPress={showInvoice} />
+          <Chip label={t('s.transaction')} on={mode === 'transaction' || mode === 'transfer'} onPress={showTransaction} />
+          <Chip label={t('s.investment')} on={mode === 'instrument'} onPress={() => setMode('instrument')} />
+          <Chip label={t('s.invoice')} on={mode === 'invoice'} onPress={showInvoice} />
         </View>
       }
     >
@@ -272,9 +272,9 @@ function TransactionForm({
       <SaveErrorBanner />
 
       <View style={s.modeRow}>
-        <Chip dense label={t('s.expense')} on={type === 'Expense'} onPress={() => onType('Expense')} />
-        <Chip dense label={t('s.income')} on={type === 'Income'} onPress={() => onType('Income')} />
-        <Chip dense label={t('s.transfer')} on={false} onPress={() => onType('Transfer')} />
+        <Chip label={t('s.expense')} on={type === 'Expense'} onPress={() => onType('Expense')} />
+        <Chip label={t('s.income')} on={type === 'Income'} onPress={() => onType('Income')} />
+        <Chip label={t('s.transfer')} on={false} onPress={() => onType('Transfer')} />
       </View>
 
       <Field label={t('s.amount')}>
@@ -536,9 +536,9 @@ function TransferForm({
       </Text>
 
       <View style={s.modeRow}>
-        <Chip dense label={t('s.expense')} on={type === 'Expense'} onPress={() => onType('Expense')} />
-        <Chip dense label={t('s.income')} on={type === 'Income'} onPress={() => onType('Income')} />
-        <Chip dense label={t('s.transfer')} on={type === 'Transfer'} onPress={() => onType('Transfer')} />
+        <Chip label={t('s.expense')} on={type === 'Expense'} onPress={() => onType('Expense')} />
+        <Chip label={t('s.income')} on={type === 'Income'} onPress={() => onType('Income')} />
+        <Chip label={t('s.transfer')} on={type === 'Transfer'} onPress={() => onType('Transfer')} />
       </View>
 
       <Field label={t('s.from')}>

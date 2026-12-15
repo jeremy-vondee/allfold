@@ -11,8 +11,9 @@
    no token, a 401) be pinned by a test.
 
    What Allfold asks Google for, and why nothing more:
-   - `openid` + `email`: who is signed in, so Settings can say so and the user
-     can tell two accounts apart.
+   - `openid` + `email` + `profile`: who is signed in, so Settings can say so
+     and the user can tell two accounts apart. `profile` is what carries the
+     account's own name, which is what the app shows; it is non-sensitive.
    - `drive.appdata`: one hidden app folder. It is a *non-sensitive* scope, so
      there is no Google verification review, and it can hold a backup file and
      nothing else — the app cannot see the rest of the user's Drive. */
@@ -22,6 +23,7 @@ import type { Result } from './mutate.ts';
 export const GOOGLE_SCOPES = [
   'openid',
   'email',
+  'profile',
   'https://www.googleapis.com/auth/drive.appdata',
 ] as const;
 
@@ -59,6 +61,9 @@ export interface Tokens {
   /** From the id_token, for the Settings row. Not verified here: it arrived
       over TLS from Google's own token endpoint, which is the trust boundary. */
   email?: string;
+  /** The account's display name, from the same token. Absent on a token issued
+      before the `profile` scope was asked for. */
+  name?: string;
 }
 
 async function postForm(
@@ -123,13 +128,23 @@ export function parseRedirect(url: string): { code?: string; state?: string; err
 
 /** Read the email out of an id_token. No signature check: see `Tokens.email`. */
 export function emailFromIdToken(idToken: string | undefined): string | undefined {
+  return claimFromIdToken(idToken, 'email');
+}
+
+/** The account's own name, from the same token. */
+export function nameFromIdToken(idToken: string | undefined): string | undefined {
+  return claimFromIdToken(idToken, 'name');
+}
+
+function claimFromIdToken(idToken: string | undefined, claim: 'email' | 'name'): string | undefined {
   if (!idToken) return undefined;
   const payload = idToken.split('.')[1];
   if (!payload) return undefined;
   try {
     const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    const claims = JSON.parse(json) as { email?: unknown };
-    return typeof claims.email === 'string' ? claims.email : undefined;
+    const claims = JSON.parse(json) as Record<string, unknown>;
+    const value = claims[claim];
+    return typeof value === 'string' && value.trim() ? value : undefined;
   } catch {
     return undefined;
   }
@@ -158,8 +173,14 @@ export async function exchangeCode(input: {
     throw new Error('Google returned no access token.');
   }
   const refreshToken = typeof body.refresh_token === 'string' ? body.refresh_token : undefined;
-  const email = emailFromIdToken(typeof body.id_token === 'string' ? body.id_token : undefined);
-  return { accessToken, refreshToken, email };
+  const idToken = typeof body.id_token === 'string' ? body.id_token : undefined;
+  const name = nameFromIdToken(idToken);
+  return {
+    accessToken,
+    refreshToken,
+    email: emailFromIdToken(idToken),
+    ...(name ? { name } : {}),
+  };
 }
 
 /** A fresh access token from the stored refresh token. The access token lives an
@@ -281,10 +302,13 @@ export async function exchangeViaWorker(input: {
   if (typeof accessToken !== 'string' || !accessToken) {
     throw new Error('Google returned no access token.');
   }
+  const idToken = typeof body.id_token === 'string' ? body.id_token : undefined;
+  const name = nameFromIdToken(idToken);
   return {
     accessToken,
     refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : undefined,
-    email: emailFromIdToken(typeof body.id_token === 'string' ? body.id_token : undefined),
+    email: emailFromIdToken(idToken),
+    ...(name ? { name } : {}),
   };
 }
 

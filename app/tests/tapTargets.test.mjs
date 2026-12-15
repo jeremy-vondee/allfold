@@ -45,10 +45,16 @@ function assertTapPair(src, styleName, minPadding, file) {
 
 test('every text-link style grows its target without moving its ink', () => {
   const components = read('src/ui/components.tsx');
-  // SectionHead's action ("+ Add", "+ New", "Manage") and both chip sizes.
+  // SectionHead's action ("+ Add", "+ New", "Manage").
   assertTapPair(components, 'sheadAction', 14, 'components.tsx');
-  assertTapPair(components, 'chip', 14, 'components.tsx');
-  assertTapPair(components, 'chipCompact', 12, 'components.tsx');
+  /* A chip is the one control that does not follow the 44pt rule: the owner
+     asked for 36px pills, because a chip row at 44 read as buttons the size of
+     the fields beneath it. The painted box is 36 and the target a device gets
+     back is `hitSlop`; a chip row is spaced far enough apart on the web, where
+     hitSlop is not implemented, to be tapped safely. */
+  assert.match(components, /chip: \{[^}]*paddingVertical: 8/, 'a chip paints 36px');
+  assert.doesNotMatch(components, /chipDense/, 'there is one chip size');
+  assert.match(components, /hitSlop=\{4\}/, 'a chip grows its target on a device');
 
   const budgets = read('src/screens/BudgetsScreen.tsx');
   // "Pause" / "Resume" and the pause-history link.

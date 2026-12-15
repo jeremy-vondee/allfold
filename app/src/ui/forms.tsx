@@ -631,7 +631,7 @@ export function Choice<T extends string>({
           on={value === o.value}
           onPress={() => onChange(o.value)}
           compact={compact}
-          dense
+         
         />
       ))}
     </View>
