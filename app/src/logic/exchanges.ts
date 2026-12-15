@@ -1,3 +1,5 @@
+import type { CurrencyCode } from '../types.ts';
+
 /* Allfold — the venue vocabulary.
 
    Three venues, exactly: **NASDAQ, LSE, XETR**. They are the ones the price feed
@@ -35,7 +37,7 @@ const ALIASES: Record<string, Venue> = {
   LON: 'LSE',
   LONDON: 'LSE',
   'LONDON STOCK EXCHANGE': 'LSE',
-  // Xetra, which Twelve Data spells out and Yahoo abbreviates to GER.
+  // Xetra: spelled out by some providers, abbreviated to GER by Yahoo.
   XETR: 'XETR',
   XETRA: 'XETR',
   GER: 'XETR',
@@ -47,6 +49,22 @@ export function venueOf(exchange: string | undefined): Venue | undefined {
   const key = (exchange ?? '').trim().toUpperCase();
   if (!key) return undefined;
   return ALIASES[key];
+}
+
+/** The currency a venue's listings are quoted in. Yahoo's search body carries no
+    currency, so a result has to be given one from the venue it trades on — and
+    these three are the whole list, so this is a fact rather than a guess. */
+export function venueCurrency(exchange: string | undefined): CurrencyCode | undefined {
+  switch (venueOf(exchange)) {
+    case 'NASDAQ':
+      return 'USD';
+    case 'LSE':
+      return 'GBP';
+    case 'XETR':
+      return 'EUR';
+    default:
+      return undefined;
+  }
 }
 
 /** What a row shows. A venue outside the three is shown as it was stored — a

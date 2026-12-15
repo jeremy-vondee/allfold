@@ -68,11 +68,11 @@ function json(body, env, status = 200) {
 }
 
 /** One symbol, one attempt, with a timeout. */
-async function once(symbol, interval = '1d', range = '1d') {
+async function once(symbol, interval = '1d', range = '1d', events = '') {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const url = `${YAHOO}/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`;
+    const url = `${YAHOO}/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}${events ? `&events=${events}` : ''}`;
     return await fetch(url, {
       headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
       signal: controller.signal,
@@ -90,11 +90,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Fetch one symbol's chart body, retrying once on a rate limit or a server
     error. Returns `{ ok: true, body }` or `{ ok: false, error }`; it never
     throws, because one bad ticker must not lose the other twelve. */
-async function fetchSymbol(symbol, interval = '1d', range = '1d') {
+async function fetchSymbol(symbol, interval = '1d', range = '1d', events = '') {
   let lastStatus = 0;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const res = await once(symbol, interval, range);
+      const res = await once(symbol, interval, range, events);
       lastStatus = res.status;
       if (res.ok) return { ok: true, body: await res.json() };
       // 429 and 5xx are worth one more try; 404 is Yahoo's "no such symbol" and
@@ -125,6 +125,99 @@ const HISTORY_TTL_INTRADAY = 5 * 60;
     passing it through would earn a 400 from Yahoo with no explanation. */
 const ALLOWED_INTERVAL = /^(1m|2m|5m|15m|30m|60m|90m|1h|1d|5d|1wk|1mo|3mo)$/;
 const ALLOWED_RANGE = /^(1d|5d|1mo|3mo|6mo|1y|2y|5y|10y|ytd|max)$/;
+
+/** Yahoo's own search index — the app's instrument picker reads it. It is the
+    only search source left: the app carries a small built-in catalogue, and a
+    ticker that is not in it has to be found somewhere. Like every other route
+    here this hands back Yahoo's body untouched, so the one parser stays in
+    `app/src/logic/yahooQuotes.ts`. */
+const SEARCH = 'https://query1.finance.yahoo.com/v1/finance/search';
+
+async function search(url, env) {
+  const q = (url.searchParams.get('q') || '').trim();
+  if (!q) return json({ error: 'q is required' }, env, 400);
+  if (q.length > 40) return json({ error: 'q is too long' }, env, 400);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(
+      `${SEARCH}?q=${encodeURIComponent(q)}&quotesCount=20&newsCount=0&listsCount=0`,
+      {
+        headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
+        signal: controller.signal,
+        cf: { cacheTtl: 0 },
+      },
+    );
+    if (!res.ok) return json({ error: `HTTP ${res.status}` }, env, res.status === 429 ? 429 : 502);
+    return json({ service: 'allfold-yahoo-search', body: await res.json(), fetchedAt: Date.now() }, env);
+  } catch (e) {
+    return json({ error: String(e && e.message ? e.message : e) }, env, 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The dividend events a holding's card shows. Yahoo carries them in the chart
+    body (`events=div`), so this is the same per-symbol fetch as `/history`, and
+    the body comes back unparsed for the same reason. */
+async function dividends(url, env, ctx) {
+  const asked = (url.searchParams.get('symbols') || '')
+    .split(',')
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+  if (asked.length === 0) return json({ error: 'symbols are required' }, env, 400);
+  if (asked.length > MAX_SYMBOLS) {
+    return json({ error: `at most ${MAX_SYMBOLS} symbols per request` }, env, 400);
+  }
+  const bad = asked.filter((s) => !ALLOWED.test(s));
+  if (bad.length > 0) return json({ error: `bad symbol: ${bad[0]}` }, env, 400);
+
+  const symbols = [...new Set(asked)];
+  const key = new Request(`${url.origin}/dividends?symbols=${[...symbols].sort().join(',')}`, {
+    method: 'GET',
+  });
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) {
+    const body = await hit.text();
+    return new Response(body, {
+      headers: { ...corsHeaders(env), 'content-type': 'application/json; charset=utf-8', 'x-cache': 'hit' },
+    });
+  }
+
+  const settled = await Promise.all(
+    symbols.map(async (symbol) => ({ symbol, ...(await fetchSymbol(symbol, '1mo', '2y', 'div')) })),
+  );
+  const results = {};
+  const errors = {};
+  for (const r of settled) {
+    if (r.ok) results[r.symbol] = r.body;
+    else errors[r.symbol] = r.error;
+  }
+
+  const payload = JSON.stringify({
+    service: 'allfold-yahoo-dividends',
+    results,
+    errors,
+    fetchedAt: Date.now(),
+  });
+  // A dividend history changes quarterly at most, so a day is plenty and it is
+  // what keeps a portfolio's worth of symbols off Yahoo on every open.
+  ctx.waitUntil(
+    cache.put(
+      key,
+      new Response(payload, {
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': `public, max-age=${24 * 60 * 60}`,
+        },
+      }),
+    ),
+  );
+  return new Response(payload, {
+    headers: { ...corsHeaders(env), 'content-type': 'application/json; charset=utf-8', 'x-cache': 'miss' },
+  });
+}
 
 /** A chart series per symbol, for the app's performance charts.
 
@@ -270,6 +363,8 @@ export default {
     }
     if (url.pathname === '/logo') return logo(url, env, ctx);
     if (url.pathname === '/history') return history(url, env, ctx);
+    if (url.pathname === '/search') return search(url, env);
+    if (url.pathname === '/dividends') return dividends(url, env, ctx);
 
     const asked = (url.searchParams.get('symbols') || '')
       .split(',')
@@ -288,6 +383,8 @@ export default {
             prices: '?symbols=AAPL,VOD.L,SAP.DE',
             history: '/history?symbols=AAPL&interval=1d&range=1y',
             logo: '/logo?symbol=AAPL',
+            search: '/search?q=vodafone',
+            dividends: '/dividends?symbols=AAPL,VOD.L',
             oauth: '/oauth (Google sign-in returns here)',
             token: 'POST /token (Google code exchange, or { refreshToken } to renew)',
             health: '/health',

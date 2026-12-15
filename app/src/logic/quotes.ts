@@ -7,10 +7,9 @@
    Three things are deliberate.
 
    1. THE PROVIDER IS ONE FUNCTION. Everything above this file reads a `Quote`,
-      not a response body. Swapping Twelve Data for another feed means writing
-      one `fetchQuotes` and one `searchSymbols`, not touching a screen — which is
-      the point of the seam, given the provider was chosen on the understanding
-      it can be replaced.
+      not a response body. Swapping Yahoo for another feed means writing one
+      `fetchMarketQuotes` and one `searchSymbols`, not touching a screen — which
+      is the point of the seam.
 
    2. THE PROVIDER ANSWERS IN ITS OWN CURRENCY, AND WE KEEP IT. A US stock quotes
       in USD even though the user thinks in GBP. The quote carries `currency`, and
@@ -23,14 +22,12 @@
       never as a price of nothing, which would silently wipe a position off the
       portfolio total. This mirrors the seed-rate rule in rates.ts.
 
-   Delayed, not live. Twelve Data's free tier is delayed and rate-limited, so a
-   quote always carries when the provider last moved it and the UI is expected to
-   say so. Calling a delayed figure "live" is the exact mistake rates.ts exists
-   to prevent, and it is not repeated here. */
+   Polled, not live. A quote carries when the provider last moved it, and the UI
+   says the figure is a poll rather than a stream. Calling it "live" is the exact
+   mistake rates.ts exists to prevent, and it is not repeated here. */
 
-import type { CurrencyCode, HoldingType, Instrument } from '../types.ts';
-import { fetchYahooQuotes, type QuoteTarget } from './yahooQuotes.ts';
-import { venueOf } from './exchanges.ts';
+import type { CurrencyCode, Instrument } from '../types.ts';
+import { fetchYahooQuotes, parseYahooSearch, type QuoteTarget } from './yahooQuotes.ts';
 
 /** A price for one symbol, as the provider reported it. */
 export interface Quote {
@@ -89,23 +86,11 @@ export function sameQuotes(a: Quotes | null, b: Quotes | null): boolean {
 
 /** How long a quote is treated as current before it wants refreshing.
 
-    Short, unlike the rate TTL, because this is genuinely intraday: a minute is
-    the finest the free tier offers and the point of the feature is watching a
-    price move. Five minutes keeps the screen honest without hammering a
-    rate-limited feed. */
-export const QUOTES_TTL_MS = 5 * 60 * 1000; // 5 minutes
-
-/** How long a *Yahoo* quote is treated as current.
-
-    Yahoo is the one feed close enough to intraday for a second to mean
-    something — it returns the exchange's own last trade, where Twelve Data's
-    free tier is delayed by a varying number of minutes. So a Yahoo batch is
-    polled once a second and a Twelve Data batch keeps the five-minute TTL,
-    where polling faster would only spend a rate-limited quota on figures that
-    have not moved.
-
-    One request per poll, not one per symbol: the proxy takes the whole batch in
-    a single call, so a second's cadence is one request a second. */
+    A second, because the feed is the exchange's own last trade and the point of
+    the feature is watching a price move. One request per poll, not one per
+    symbol: the proxy takes the whole batch in a single call, so a second's
+    cadence is one request a second. */
+export const QUOTES_TTL_MS = 1000;
 export const QUOTES_LIVE_TTL_MS = 1000;
 
 /** How often the tracker may poll, per feed. The timer ticks at this and the
@@ -113,27 +98,19 @@ export const QUOTES_LIVE_TTL_MS = 1000;
     but a no-op. */
 export const QUOTES_POLL_MS = QUOTES_LIVE_TTL_MS;
 
-/** Whether a batch came from the near-real-time feed. A Yahoo answer is the
-    exchange's own last trade, so a second of age is worth acting on; Twelve
-    Data's free tier is delayed by minutes, so the same age is not. */
+/** Whether a batch is worth showing as a moving figure. Every batch is the
+    exchange's own last trade, so a second of age is worth acting on. */
 export function quotesLive(quotes: Quotes | null): boolean {
   return !!quotes?.source?.includes('yahoo');
 }
 
 /** The one sentence every screen uses to say a quote is not tick-by-tick.
 
-    Twelve Data's free tier is delayed and the delay varies by exchange, so the
-    app never shows a price without this caveat beside it. It lives here, next to
-    the provider choice that causes it, so the Invest tab, a holding and Settings
-    cannot drift into three different ways of saying the same thing. */
+    A polled last trade is not a stream, so the app never shows a price without
+    this caveat beside it. It lives here, next to the feed that causes it, so the
+    Invest tab, a holding and Settings cannot drift into three different ways of
+    saying the same thing. */
 export const DELAY_NOTE = 'Free feeds are delayed, not tick-by-tick.';
-
-/** The default provider. Chosen over the alternatives because it is the only one
-    that returns a usable answer to a browser without a proxy: Yahoo has no CORS
-    header at all, and Stooq's plain-quote endpoint no longer resolves. Twelve
-    Data sends `access-control-allow-origin: *`, so a PWA can call it directly.
-    It is keyed and delayed on the free tier; both are surfaced in the UI. */
-export const QUOTES_ENDPOINT = 'https://api.twelvedata.com';
 
 /** The age at which a quote is worth refreshing. A quote with no timestamp is
     always stale, exactly as a seed rate is. */
@@ -245,252 +222,14 @@ export function dayChangePct(p: Priced): number | undefined {
   return (change / p.previousClose) * 100;
 }
 
-/* ---------------- provider: Twelve Data ---------------- */
+/** Where prices come from: Yahoo, through the app's own proxy.
 
-/** Twelve Data's quote response, as far as we rely on it. Everything is a
-    string, including the numbers, which is why parsing is explicit. */
-interface TdQuote {
-  symbol?: string;
-  name?: string;
-  currency?: string;
-  exchange?: string;
-  datetime?: string;
-  timestamp?: number;
-  last_quote_at?: number;
-  close?: string;
-  previous_close?: string;
-  percent_change?: string;
-  is_market_open?: boolean;
-  status?: string;
-  code?: number;
-  message?: string;
-}
-
-/** Parse a Twelve Data quote response for one symbol. Pure, so it is tested
-    against a real captured body without a network.
-
-    Throws on an error body rather than returning a partial quote: a 401 or a
-    rate-limit message would otherwise be read as "no price", which is
-    indistinguishable from a symbol the provider does not cover. */
-export function parseQuoteResponse(json: unknown, symbol: string, now: number = Date.now()): Quote {
-  const d = json as TdQuote;
-  if (!d || d.status === 'error' || d.code) {
-    throw new Error(d?.message ? stripKey(d.message) : 'The price service returned an error.');
-  }
-  const price = num(d.close);
-  if (price === undefined || price <= 0) {
-    throw new Error(`No price for ${symbol}.`, {
-      cause: `quotes: ${symbol} close=${String(d.close)} previous_close=${String(d.previous_close)}`,
-    });
-  }
-  const previousClose = num(d.previous_close);
-  // Prefer the provider's own quote time: it is when the price was set, which is
-  // more honest than when we downloaded it.
-  const at = (d.last_quote_at ? d.last_quote_at * 1000 : undefined)
-    ?? (d.timestamp ? d.timestamp * 1000 : undefined)
-    ?? now;
-  return {
-    symbol: d.symbol || symbol,
-    name: d.name || symbol,
-    price,
-    previousClose: previousClose && previousClose > 0 ? previousClose : undefined,
-    currency: d.currency || 'USD',
-    at,
-    source: 'twelvedata',
-    marketOpen: d.is_market_open,
-  };
-}
-
-/** Twelve Data's symbol-search response. */
-interface TdSearch {
-  data?: {
-    symbol?: string;
-    instrument_name?: string;
-    exchange?: string;
-    instrument_type?: string;
-    currency?: string;
-  }[];
-  status?: string;
-  code?: number;
-  message?: string;
-}
-
-/** Map the provider's instrument types onto the app's holding types.
-
-    Anything unrecognised becomes a Stock rather than being dropped: a user
-    searching for a real instrument should find it, and a slightly wrong label
-    is better than an empty list. */
-export function typeFor(instrumentType: string | undefined): HoldingType {
-  // Punctuation is stripped first: the provider writes "Exchange-Traded Fund",
-  // and a hyphen would otherwise slip past the "exchange traded" check and fall
-  // through to Fund.
-  const t = (instrumentType || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
-  // Most specific first: a "Money Market Fund" is a money market before it is a
-  // fund, and an "ETF" before either.
-  if (t.includes('etf') || t.includes('exchange traded')) return 'ETF';
-  if (t.includes('money market')) return 'Money market';
-  if (t.includes('crypto') || t.includes('digital')) return 'Crypto';
-  if (t.includes('commodit')) return 'Commodity';
-  if (t.includes('bond')) return 'Money market';
-  if (t.includes('fund') || t.includes('mutual')) return 'Fund';
-  return 'Stock';
-}
-
-/** Parse a Twelve Data symbol-search response into the app's Instrument shape. */
-export function parseSearchResponse(json: unknown): Instrument[] {
-  const d = json as TdSearch;
-  if (!d || d.status === 'error' || !Array.isArray(d.data)) {
-    // An empty result is not an error: "nothing matched" is a valid answer.
-    if (d?.status === 'error') throw new Error(d.message ? stripKey(d.message) : 'The symbol search failed.');
-    return [];
-  }
-  const seen = new Set<string>();
-  const out: Instrument[] = [];
-  for (const row of d.data) {
-    const symbol = (row.symbol || '').trim().toUpperCase();
-    const name = (row.instrument_name || '').trim();
-    if (!symbol || !name) continue;
-    // Only the three venues the app covers are offered, and under one spelling
-    // each (XETRA arrives from the provider; the app stores XETR). A listing on
-    // another exchange is not shown at all: its quote is not one the app can be
-    // relied on to fetch, and a row that cannot be priced is worse than no row.
-    const venue = venueOf(row.exchange);
-    if (!venue) continue;
-    // The same symbol is listed on several exchanges. Keyed on symbol+venue so a
-    // genuinely different listing survives, but a duplicate does not pad the list.
-    const key = `${symbol}:${venue}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
-      symbol,
-      name,
-      type: typeFor(row.instrument_type),
-      currency: (row.currency || 'USD').toUpperCase(),
-      exchange: venue,
-    });
-  }
-  return out;
-}
-
-/** The provider's error text mentions the key and a signup link. Trimmed to the
-    first sentence so the UI shows a reason, not an advert. */
-function stripKey(message: string): string {
-  const first = message.split('. ')[0];
-  return first.replace(/\*\*/g, '').trim();
-}
-
-/** A number from the provider's string field, or undefined. The provider sends
-    numbers as strings, and "" must not become 0. */
-function num(v: string | undefined): number | undefined {
-  if (v === undefined || v === null || v === '') return undefined;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : undefined;
-}
-
-/** Fetch one quote. The network call is injected so this is testable without
-    one, and so a caller can supply a different provider. */
-export async function fetchQuote(
-  symbol: string,
-  apiKey: string,
-  fetchImpl: typeof fetch = fetch,
-  endpoint: string = QUOTES_ENDPOINT,
-): Promise<Quote> {
-  const url = `${endpoint}/quote?symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(apiKey)}`;
-  const res = await fetchImpl(url);
-  if (!res.ok) throw new Error('The price service could not be reached.', { cause: `quotes: HTTP ${res.status}` });
-  return parseQuoteResponse(await res.json(), symbol);
-}
-
-/** Fetch the closing price for one symbol on one date.
-
-    Used by the trade form to pre-fill the price for a back-dated trade: a trade
-    recorded today at a price from three weeks ago is wrong, and typing the price
-    from memory is worse. Twelve Data's free tier serves this from `/eod`, which
-    takes an explicit date and returns that session's close.
-
-    Returns undefined rather than throwing when the date has no session — a
-    weekend, a holiday, or a symbol the free tier does not cover — because the
-    caller's job is to leave the field as the user had it, not to show an error
-    for a day the market was shut. */
-export async function fetchPriceOn(
-  symbol: string,
-  date: string,
-  apiKey: string,
-  fetchImpl: typeof fetch = fetch,
-  endpoint: string = QUOTES_ENDPOINT,
-): Promise<number | undefined> {
-  if (!symbol || !date) return undefined;
-  const url =
-    `${endpoint}/eod?symbol=${encodeURIComponent(symbol)}` +
-    `&date=${encodeURIComponent(date)}&apikey=${encodeURIComponent(apiKey)}`;
-  const res = await fetchImpl(url);
-  if (!res.ok) return undefined;
-  const body = (await res.json()) as { close?: string; status?: string };
-  if (body.status === 'error') return undefined;
-  return num(body.close);
-}
-
-/** Fetch several quotes, one request each.
-
-    Twelve Data's free tier refuses a multi-symbol request, so this is a small
-    number of single-symbol calls rather than one batch. A portfolio is a handful
-    of symbols, and the calls are issued together, so the cost is one round trip
-    in wall-clock terms. A failure on one symbol does not lose the others — the
-    holdings it could not price keep their stored price and are marked as not
-    live. */
-export async function fetchQuotes(
-  symbols: string[],
-  apiKey: string,
-  fetchImpl: typeof fetch = fetch,
-  endpoint: string = QUOTES_ENDPOINT,
-  now: number = Date.now(),
-  /** Told which symbols failed and why, one call per symbol. A partial refresh is
-      not an error — the rest still price — but the reasons used to be discarded,
-      so "why is this holding never live" had no answer anywhere. */
-  onSymbolFailure: (symbol: string, error: unknown) => void = () => {},
-): Promise<Quotes> {
-  const unique = [...new Set(symbols.filter(Boolean))];
-  const results = await Promise.all(
-    unique.map(async (s) => {
-      try {
-        return await fetchQuote(s, apiKey, fetchImpl, endpoint);
-      } catch (e) {
-        // One bad symbol is not a failed refresh. The holding keeps its stored
-        // price, and the UI shows it as not live rather than blank.
-        onSymbolFailure(s, e);
-        return null;
-      }
-    }),
-  );
-  const bySymbol: Record<string, Quote> = {};
-  for (const q of results) if (q) bySymbol[q.symbol] = q;
-  if (Object.keys(bySymbol).length === 0) {
-    throw new Error('The price service returned no prices.', {
-      cause: `quotes: none of ${symbols.length} symbols priced (${symbols.slice(0, 8).join(',')})`,
-    });
-  }
-  return { bySymbol, fetchedAt: now, source: 'twelvedata' };
-}
-
-/** The feeds, in the order they are tried. Yahoo through the app's own proxy is
-    the primary — it is the exchange's own last trade, and it covers the LSE,
-    NASDAQ and XETRA — and Twelve Data is the backup for whatever it does not
-    price: a symbol it does not know, or the proxy being down.
-
-    Either can be absent. No proxy means Twelve Data alone (the old behaviour, and
-    what a user who has not deployed one gets). No key means Yahoo alone. Both
-    absent is no feed at all, which the caller already treats as "prices are the
-    ones you entered". */
+    One feed and one address. The proxy is built in, so the app arrives able to
+    price; a build with none set simply keeps the prices the user entered, which
+    the screens already say in their own words. */
 export interface MarketSources {
-  /** The user's Yahoo proxy — a Cloudflare Worker; see workers/yahoo-quotes/. */
+  /** The Yahoo proxy — a Cloudflare Worker; see workers/yahoo-quotes/. */
   proxy?: string;
-  /** The Twelve Data key. */
-  apiKey?: string;
-  /** Which feed the user asked for. `auto` (the default) is Yahoo first with
-      Twelve Data filling in whatever it cannot price; `yahoo` and `twelvedata`
-      pin one feed and refuse to fall back, which is what the Settings choice
-      promises. */
-  feed?: MarketFeed;
 }
 
 /** The quotes proxy this build talks to.
@@ -517,23 +256,13 @@ export function normaliseProxy(input: string | undefined): string {
   return origin ? origin[1] : '';
 }
 
-/** The user's feed choice, as Settings offers it. */
-export type MarketFeed = 'auto' | 'yahoo' | 'twelvedata';
-
-/** The choice, in the order Settings shows it. */
-export const MARKET_FEEDS: MarketFeed[] = ['auto', 'yahoo', 'twelvedata'];
-
-/** Whether any feed the choice allows is configured. */
+/** Whether the app has somewhere to ask for prices. */
 export function feedConfigured(sources: MarketSources): boolean {
-  const feed = sources.feed ?? 'auto';
-  const proxy = (sources.proxy ?? '').trim();
-  const apiKey = (sources.apiKey ?? '').trim();
-  return (feed !== 'twelvedata' && proxy !== '') || (feed !== 'yahoo' && apiKey !== '');
+  return (sources.proxy ?? '').trim() !== '';
 }
 
-/** Fetch a portfolio's prices from the best available feed, falling back per
-    symbol rather than per batch: one ticker Yahoo does not cover must not cost
-    the other twelve their quote. */
+/** Fetch a portfolio's prices. A symbol Yahoo does not cover costs that symbol
+    only: it keeps its stored price and is reported as not live. */
 export async function fetchMarketQuotes(
   targets: QuoteTarget[],
   sources: MarketSources,
@@ -561,69 +290,47 @@ export async function fetchMarketQuotes(
   if (wanted.length === 0) throw new Error('There is nothing to price.');
 
   const bySymbol: Record<string, Quote> = {};
-  const used = new Set<string>();
   const proxy = (sources.proxy ?? '').trim();
-  const apiKey = (sources.apiKey ?? '').trim();
-  const feed = sources.feed ?? 'auto';
-
-  /* Yahoo runs whenever the proxy is there — the proxy is built in, so that is
-     always. The one exception is a user who explicitly chose Twelve Data *and*
-     gave it a key: then their choice is honoured. A stored "twelvedata" with no
-     key is not a choice, it is a dead end, and honouring it left the portfolio
-     with no prices at all and the movers list frozen on the gain since purchase. */
-  const preferTwelve = feed === 'twelvedata' && Boolean(apiKey);
-  if (proxy && !preferTwelve) {
-    try {
-      const yahoo = await fetchYahooQuotes(wanted, proxy, fetchImpl, onSymbolFailure, now);
-      for (const [sym, q] of Object.entries(yahoo.bySymbol)) bySymbol[sym] = q;
-      if (Object.keys(yahoo.bySymbol).length > 0) used.add('yahoo');
-    } catch (e) {
-      // The whole proxy failing is not the end: the backup may still price the
-      // portfolio. The reason is kept for the diagnostics log, under a name that
-      // cannot be mistaken for a ticker.
-      onSymbolFailure('yahoo:batch', e);
-    }
+  if (!proxy) {
+    throw new Error('No price feed could be reached.', {
+      cause: `quotes: ${wanted.length} symbols, no proxy configured`,
+    });
   }
-
-  const remaining = wanted.filter((t) => !bySymbol[t.symbol]);
-  if (remaining.length > 0 && apiKey && feed !== 'yahoo') {
-    try {
-      const backup = await fetchQuotes(
-        remaining.map((t) => t.symbol),
-        apiKey,
-        fetchImpl,
-        undefined,
-        now,
-        onSymbolFailure,
-      );
-      for (const [sym, q] of Object.entries(backup.bySymbol)) bySymbol[sym] = q;
-      if (Object.keys(backup.bySymbol).length > 0) used.add('twelvedata');
-    } catch (e) {
-      onSymbolFailure('twelvedata:batch', e);
-    }
+  try {
+    const yahoo = await fetchYahooQuotes(wanted, proxy, fetchImpl, onSymbolFailure, now);
+    for (const [sym, q] of Object.entries(yahoo.bySymbol)) bySymbol[sym] = q;
+  } catch (e) {
+    onSymbolFailure('yahoo:batch', e);
   }
 
   if (Object.keys(bySymbol).length === 0) {
     throw new Error('No price feed could be reached.', {
-      cause: `quotes: ${wanted.length} symbols, feed=${feed} proxy=${proxy ? 'yes' : 'no'} key=${apiKey ? 'yes' : 'no'}`,
+      cause: `quotes: ${wanted.length} symbols, proxy=${proxy}`,
     });
   }
-  return { bySymbol, fetchedAt: now, source: [...used].join('+') };
+  return { bySymbol, fetchedAt: now, source: 'yahoo' };
 }
 
-/** Search the provider's catalogue. */
+/** Search the market for an instrument, through the proxy.
+
+    Yahoo's search index is the source: the app carries a small catalogue of its
+    own for the common names, and anything else has to be found somewhere. The
+    proxy is the only way a browser can read it, and the answer is parsed by the
+    one parser in `yahooQuotes.ts`. */
 export async function searchSymbols(
   query: string,
-  apiKey: string,
+  proxy: string = DEFAULT_MARKET_PROXY,
   fetchImpl: typeof fetch = fetch,
-  endpoint: string = QUOTES_ENDPOINT,
 ): Promise<Instrument[]> {
   const q = query.trim();
   if (!q) return [];
-  const url = `${endpoint}/symbol_search?symbol=${encodeURIComponent(q)}&apikey=${encodeURIComponent(apiKey)}`;
-  const res = await fetchImpl(url);
+  const base = (proxy ?? '').trim();
+  if (!base) return [];
+  const res = await fetchImpl(`${base}/search?q=${encodeURIComponent(q)}`, {
+    headers: { accept: 'application/json' },
+  });
   if (!res.ok) throw new Error('The symbol search could not be reached.', { cause: `search: HTTP ${res.status}` });
-  return parseSearchResponse(await res.json());
+  return parseYahooSearch(await res.json());
 }
 
 /** Where fetched quotes are kept between launches. An interface, like

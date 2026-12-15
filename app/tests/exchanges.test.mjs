@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { VENUES, venueLabel, venueOf } from '../src/logic/exchanges.ts';
-import { parseSearchResponse } from '../src/logic/quotes.ts';
+import { parseYahooSearch } from '../src/logic/yahooQuotes.ts';
 
 test('there are three venues and they are spelled one way each', () => {
   assert.deepEqual([...VENUES], ['NASDAQ', 'LSE', 'XETR']);
@@ -49,28 +49,33 @@ test('a row shows the app venue, and an old spelling still reads', () => {
 });
 
 test('the search offers only the three venues, and never two spellings of one', () => {
-  const results = parseSearchResponse({
-    status: 'ok',
-    data: [
-      { symbol: 'SAP', instrument_name: 'SAP SE', exchange: 'XETRA', instrument_type: 'Common Stock', currency: 'EUR' },
-      { symbol: 'SAP', instrument_name: 'SAP SE', exchange: 'XETR', instrument_type: 'Common Stock', currency: 'EUR' },
-      { symbol: 'SAP', instrument_name: 'SAP SE', exchange: 'FRA', instrument_type: 'Common Stock', currency: 'EUR' },
-      { symbol: 'SAP', instrument_name: 'SAP SE', exchange: 'NYSE', instrument_type: 'ADR', currency: 'USD' },
-      { symbol: 'AAPL', instrument_name: 'Apple Inc', exchange: 'NASDAQ', instrument_type: 'Common Stock', currency: 'USD' },
-      { symbol: 'VOD', instrument_name: 'Vodafone', exchange: 'LSE', instrument_type: 'Common Stock', currency: 'GBP' },
-    ],
+  const results = parseYahooSearch({
+    body: {
+      quotes: [
+        { symbol: 'SAP', longname: 'SAP SE', exchange: 'GER', quoteType: 'EQUITY' },
+        { symbol: 'SAP', longname: 'SAP SE', exchange: 'XETRA', quoteType: 'EQUITY' },
+        { symbol: 'SAP', longname: 'SAP SE', exchange: 'FRA', quoteType: 'EQUITY' },
+        { symbol: 'SAP', longname: 'SAP SE', exchange: 'NYQ', quoteType: 'EQUITY' },
+        { symbol: 'AAPL', longname: 'Apple Inc.', exchange: 'NMS', quoteType: 'EQUITY' },
+        { symbol: 'VOD', longname: 'Vodafone Group Plc', exchange: 'LSE', quoteType: 'EQUITY' },
+      ],
+    },
   });
   // One XETR row, not an XETRA row beside it; nothing from FRA or the NYSE.
   assert.deepEqual(
     results.map((i) => `${i.symbol}:${i.exchange}`),
     ['SAP:XETR', 'AAPL:NASDAQ', 'VOD:LSE'],
   );
+  // The currency comes from the venue: the search body carries none, and a
+  // London listing valued in dollars is a hundred pence of wrong.
+  assert.equal(results.find((i) => i.symbol === 'VOD')?.currency, 'GBP');
+  assert.equal(results.find((i) => i.symbol === 'SAP')?.currency, 'EUR');
+  assert.equal(results.find((i) => i.symbol === 'AAPL')?.currency, 'USD');
 });
 
 test('a search that only matches uncovered venues comes back empty, not wrong', () => {
-  const results = parseSearchResponse({
-    status: 'ok',
-    data: [{ symbol: 'JPM', instrument_name: 'JPMorgan Chase', exchange: 'NYSE', instrument_type: 'Common Stock', currency: 'USD' }],
+  const results = parseYahooSearch({
+    body: { quotes: [{ symbol: 'JPM', longname: 'JPMorgan Chase & Co.', exchange: 'NYQ', quoteType: 'EQUITY' }] },
   });
   assert.deepEqual(results, []);
 });

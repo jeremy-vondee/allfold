@@ -749,7 +749,7 @@ test('a period carries the same span one step earlier for comparison', () => {
 });
 
 test('every named period produces a valid range', () => {
-  for (const name of ['This week', 'Last week', 'This month', 'Last month', 'Last 3 months',
+  for (const name of ['This week', 'This month', 'Last 3 months',
     'Last 6 months', 'This year', 'Last year', 'All time']) {
     const p = periodRange(name);
     assert.match(p.start, /^\d{4}-\d{2}-\d{2}$/, `${name} start`);
@@ -758,17 +758,16 @@ test('every named period produces a valid range', () => {
   }
 });
 
-/* A week runs Monday to today, and last week is the seven days before it. The
-   chart's month count comes from the span, so a week is also the shortest
+/* A week runs Monday to today, and its comparison is the seven days before it.
+   The chart's bucket count comes from the span, so a week is also the shortest
    window the picker can offer without drawing a single point. */
 test('this week starts on Monday and ends today', () => {
   const p = periodRange('This week', DEMO_TODAY); // a Friday
   assert.equal(p.start, '2026-11-02', 'Monday of that week');
   assert.equal(p.end, '2026-11-06', 'today, not the coming Sunday');
-  const last = periodRange('Last week', DEMO_TODAY);
-  assert.equal(last.start, '2026-10-26');
-  assert.equal(last.end, '2026-11-01');
-  assert.ok(last.end < p.start, 'last week ends before this week starts');
+  assert.equal(p.prev.start, '2026-10-26', 'the comparison is the week before');
+  assert.equal(p.prev.end, '2026-11-01');
+  assert.ok(p.prev.end < p.start, 'the comparison ends before this week starts');
 });
 
 /* On a calendar year the two comparisons are the same twelve months: `prev` is

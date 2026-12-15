@@ -12,65 +12,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  dayChange, dayChangePct, DELAY_NOTE, fetchQuotes, isQuoteStale, typeFor, parseQuoteResponse,
-  parseSearchResponse, priceOf, quoteAgeLabel, sameQuotes, QUOTES_LIVE_TTL_MS, QUOTES_TTL_MS, quotesLive, wantsRefresh,
+  dayChange, dayChangePct, DELAY_NOTE, isQuoteStale, priceOf, quoteAgeLabel, sameQuotes,
+  QUOTES_LIVE_TTL_MS, QUOTES_TTL_MS, quotesLive, wantsRefresh,
 } from '../src/logic/quotes.ts';
-
-/** A trimmed copy of the provider's real quote response for AAPL. Numbers arrive
-    as strings, which is the trap the parser has to handle. */
-const QUOTE = {
-  symbol: 'AAPL',
-  name: 'Apple Inc.',
-  exchange: 'NASDAQ',
-  currency: 'USD',
-  datetime: '2026-11-06',
-  timestamp: 1793975400,
-  last_quote_at: 1793998740,
-  close: '342.37000',
-  previous_close: '344.17001',
-  change: '-1.80002',
-  percent_change: '-0.52300266',
-  is_market_open: false,
-};
-
-/** A trimmed copy of the provider's real symbol-search response. */
-const SEARCH = {
-  data: [
-    { symbol: 'AAPL', instrument_name: 'Apple Inc.', exchange: 'NASDAQ', instrument_type: 'Common Stock', currency: 'USD' },
-    { symbol: 'AAPL', instrument_name: 'Apple Inc.', exchange: 'NASDAQ', instrument_type: 'Common Stock', currency: 'USD' },
-    { symbol: 'VUSA', instrument_name: 'Vanguard S&P 500 UCITS ETF', exchange: 'LSE', instrument_type: 'ETF', currency: 'GBP' },
-    // A Tokyo listing: real, and outside the three venues the app prices.
-    { symbol: '2769', instrument_name: 'Village Vanguard Co., Ltd.', exchange: 'JPX', instrument_type: 'Common Stock', currency: 'JPY' },
-  ],
-};
-
-test('a quote parses the provider’s string numbers into figures', () => {
-  const q = parseQuoteResponse(QUOTE, 'AAPL');
-  assert.equal(q.price, 342.37);
-  assert.equal(q.previousClose, 344.17001);
-  assert.equal(q.currency, 'USD');
-  assert.equal(q.marketOpen, false);
-  // The provider's own quote time, not the moment we happened to parse it.
-  assert.equal(q.at, 1793998740 * 1000);
-});
-
-test('an error body throws rather than reading as a price of nothing', () => {
-  // A rate-limit or bad-key message must not be silently treated as "no price".
-  assert.throws(
-    () => parseQuoteResponse({ code: 401, message: '**apikey** parameter is incorrect. Get one.', status: 'error' }, 'AAPL'),
-    /apikey parameter is incorrect/,
-  );
-});
-
-test('a quote with no price throws', () => {
-  assert.throws(() => parseQuoteResponse({ symbol: 'X', close: '' }, 'X'), /No price/);
-  assert.throws(() => parseQuoteResponse({ symbol: 'X', close: '0' }, 'X'), /No price/);
-});
-
-test('a missing previous close is undefined, not zero', () => {
-  const q = parseQuoteResponse({ symbol: 'X', close: '10', currency: 'GBP' }, 'X');
-  assert.equal(q.previousClose, undefined);
-});
 
 test('a holding with no quote keeps its stored price and is marked not live', () => {
   const p = priceOf(null, 'AAPL', 171.4);
@@ -101,82 +45,18 @@ test('the day change is undefined without a previous close, never a confident ze
   assert.equal(dayChangePct(p), undefined);
 });
 
-test('search maps the provider’s instrument types onto holding types', () => {
-  assert.equal(typeFor('Common Stock'), 'Stock');
-  assert.equal(typeFor('ETF'), 'ETF');
-  assert.equal(typeFor('Exchange-Traded Fund'), 'ETF');
-  assert.equal(typeFor('Mutual Fund'), 'Fund');
-  assert.equal(typeFor('Digital Currency'), 'Crypto');
-  assert.equal(typeFor(undefined), 'Stock');
-});
-
-test('search dedupes the same listing and drops venues the app does not price', () => {
-  const found = parseSearchResponse(SEARCH);
-  // The duplicate AAPL on NASDAQ is dropped, the Tokyo listing is outside the
-  // three venues, and the two that remain are the ones that can be quoted.
-  assert.equal(found.length, 2);
-  assert.deepEqual(found.map((i) => i.symbol), ['AAPL', 'VUSA']);
-  assert.equal(found.find((i) => i.symbol === 'VUSA')?.type, 'ETF');
-  assert.equal(found.find((i) => i.symbol === 'VUSA')?.currency, 'GBP');
-});
-
-test('an empty search is an empty list, not an error', () => {
-  assert.deepEqual(parseSearchResponse({ data: [] }), []);
-  assert.deepEqual(parseSearchResponse({ data: undefined }), []);
-});
-
-test('the same symbol on two exchanges stays two instruments', () => {
-  // VOD is Vodafone on the LSE (GBP) and its ADR on Nasdaq (USD). Keying on
-  // symbol alone would keep one and silently drop the other, or swap the
-  // company — and with it the currency.
-  const found = parseSearchResponse({
-    data: [
-      { symbol: 'VOD', instrument_name: 'Vodafone Group plc', exchange: 'LSE', instrument_type: 'Common Stock', currency: 'GBP' },
-      { symbol: 'VOD', instrument_name: 'Vodafone Group plc (ADR)', exchange: 'NASDAQ', instrument_type: 'ADR', currency: 'USD' },
-    ],
-  });
-  assert.equal(found.length, 2);
-  assert.equal(found.find((i) => i.exchange === 'LSE')?.currency, 'GBP');
-  assert.equal(found.find((i) => i.exchange === 'NASDAQ')?.currency, 'USD');
-});
-
-test('a failed batch keeps the symbols it could price', async () => {
-  const fake = async (input) => {
-    const url = String(input);
-    if (url.includes('symbol=AAPL')) {
-      return new Response(JSON.stringify(QUOTE), { status: 200 });
-    }
-    return new Response(JSON.stringify({ code: 404, status: 'error', message: 'not found' }), { status: 200 });
-  };
-  const quotes = await fetchQuotes(['AAPL', 'NOPE'], 'test-key', fake, 'https://x', 12345);
-  assert.ok(quotes.bySymbol.AAPL, 'AAPL priced');
-  assert.equal(quotes.bySymbol.NOPE, undefined, 'NOPE not priced');
-  assert.equal(quotes.fetchedAt, 12345);
-});
-
-test('a batch where nothing priced throws rather than returning an empty bag', async () => {
-  const fake = async () =>
-    new Response(JSON.stringify({ code: 401, status: 'error', message: 'bad key' }), { status: 200 });
-  await assert.rejects(() => fetchQuotes(['AAPL'], 'bad', fake, 'https://x'), /no prices/);
-});
-
-test('an HTTP failure is reported, not swallowed', async () => {
-  const fake = async () => new Response('nope', { status: 429 });
-  await assert.rejects(() => fetchQuotes(['AAPL'], 'k', fake, 'https://x'), /no prices/);
-});
-
 test('staleness and age read like the rate ones', () => {
   const now = 1_000_000_000;
   assert.equal(isQuoteStale(null, now), true);
   assert.equal(quoteAgeLabel(null, now), 'not connected');
 
-  const fresh = { bySymbol: {}, fetchedAt: now - 60_000, source: 'test' };
+  const fresh = { bySymbol: {}, fetchedAt: now - 500, source: 'test' };
   assert.equal(isQuoteStale(fresh, now), false);
-  assert.equal(quoteAgeLabel(fresh, now), '1m ago');
+  assert.equal(quoteAgeLabel(fresh, now), 'just now');
 
   const old = { bySymbol: {}, fetchedAt: now - QUOTES_TTL_MS - 1, source: 'test' };
   assert.equal(isQuoteStale(old, now), true);
-  assert.equal(quoteAgeLabel(old, now), '5m ago');
+  assert.equal(quoteAgeLabel(old, now), 'just now');
 });
 
 test('the age shown is the price\'s own, not the request\'s', () => {
@@ -208,7 +88,7 @@ test('the tracker refreshes only when the batch is no longer current', () => {
   // Nothing fetched yet: always worth a first fetch.
   assert.equal(wantsRefresh(null, now), true);
   // Younger than the TTL: on screen already, so re-polling wastes the quota.
-  assert.equal(wantsRefresh({ bySymbol: {}, fetchedAt: now - 60_000, source: 'test' }, now), false);
+  assert.equal(wantsRefresh({ bySymbol: {}, fetchedAt: now - 500, source: 'test' }, now), false);
   // At the TTL: no longer current, so fetch again.
   assert.equal(wantsRefresh({ bySymbol: {}, fetchedAt: now - QUOTES_TTL_MS, source: 'test' }, now), false);
   // Past the TTL: stale, fetch.
@@ -223,31 +103,23 @@ test('the delay note says delayed, and never claims live', () => {
   assert.doesNotMatch(DELAY_NOTE, /\breal-?time\b/i);
 });
 
-/* ---------------- the poll cadence follows the feed ----------------
+/* ---------------- the poll cadence ----------------
 
-   A Yahoo batch is the exchange's own last trade, so a second of age is worth
-   acting on; Twelve Data's free tier is delayed by minutes, so polling it every
-   second would spend a rate-limited quota on figures that cannot have moved.
-   The TTL is therefore a property of the batch, not a constant. */
+   Every batch is the exchange's own last trade, so a second of age is worth
+   acting on. The timer is the throttle, so the batch's own age never gates a
+   tick — comparing a one-second TTL against a one-second tick skipped every
+   other poll, and the measured cadence was two seconds. */
 
-test('a Yahoo batch is refreshed on every tick, a delayed one only when it ages out', () => {
+test('a batch is refreshed on every tick, and the timer is the throttle', () => {
   const now = 1_000_000;
-  const at = (ms, source) => ({ bySymbol: {}, fetchedAt: now - ms, source });
+  const at = (ms) => ({ bySymbol: {}, fetchedAt: now - ms, source: 'yahoo' });
 
-  assert.equal(quotesLive(at(0, 'yahoo')), true);
-  assert.equal(quotesLive(at(0, 'yahoo+twelvedata')), true);
-  assert.equal(quotesLive(at(0, 'twelvedata')), false);
-
-  // Live: the poller paces it, so even a half-second-old batch asks again —
-  // the timer's own second is what stops it becoming a request storm.
-  assert.equal(wantsRefresh(at(500, 'yahoo'), now), true);
-  assert.equal(wantsRefresh(at(1_500, 'yahoo'), now), true);
-  // Delayed: the same age is still current, and so is a minute.
-  assert.equal(wantsRefresh(at(1_500, 'twelvedata'), now), false);
-  assert.equal(wantsRefresh(at(60_000, 'twelvedata'), now), false);
-  assert.equal(wantsRefresh(at(QUOTES_TTL_MS + 1, 'twelvedata'), now), true);
+  assert.equal(quotesLive(at(0)), true);
+  assert.equal(wantsRefresh(at(500), now), true);
+  assert.equal(wantsRefresh(at(1_500), now), true);
   // The poll interval is the live TTL, so the two cannot drift apart.
   assert.equal(QUOTES_LIVE_TTL_MS, 1000);
+  assert.equal(QUOTES_TTL_MS, 1000);
 });
 
 test('a poll that returns the same prices is not a new batch', () => {

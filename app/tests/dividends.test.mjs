@@ -12,66 +12,74 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  DIVIDENDS_ENDPOINT, DIVIDEND_NOTE, fetchDividendsFor, nextDividend,
-  parseDividendsResponse, payoutFor,
+  DIVIDEND_NOTE, fetchDividendsFor, nextDividend, payoutFor,
 } from '../src/logic/dividends.ts';
+import { parseYahooDividends } from '../src/logic/yahooQuotes.ts';
 
-/** A trimmed copy of the provider's real dividends response: two fields per
-    entry, the amount sent as a string, which is the trap the parser handles. */
+/** A trimmed copy of the chart body Yahoo answers when it is asked for the
+    dividend events: keyed by epoch seconds, two fields per entry. */
 const BODY = {
-  meta: { symbol: 'AAPL', name: 'Apple Inc.', exchange: 'NASDAQ', currency: 'USD' },
-  dividends: [
-    { ex_date: '2026-11-12', amount: '0.27' },
-    { ex_date: '2026-08-08', amount: '0.26' },
-  ],
+  chart: {
+    result: [
+      {
+        meta: { symbol: 'AAPL', currency: 'USD' },
+        events: {
+          dividends: {
+            '1794441600': { amount: 0.27, date: 1794441600 },
+            '1786147200': { amount: 0.26, date: 1786147200 },
+          },
+        },
+      },
+    ],
+  },
 };
 
-test('a dividends body parses the ex-date and the string amount', () => {
-  const list = parseDividendsResponse(BODY, 'USD');
+test('a chart body parses the ex-date and the amount', () => {
+  const list = parseYahooDividends(BODY, 'USD');
   assert.equal(list.length, 2);
   // Sorted earliest first, so `nextDividend` and an "upcoming" list read in order.
   assert.deepEqual(list.map((d) => d.exDate), ['2026-08-08', '2026-11-12']);
   assert.equal(list[0].amount, 0.26);
   assert.equal(list[1].amount, 0.27);
-  // The currency is the caller's fact: the feed's meta is not trusted for it.
+  // The currency is the caller's fact: the chart's meta is not trusted for it.
   assert.equal(list[0].currency, 'USD');
 });
 
-test('an empty or missing dividend list is an empty answer, not an error', () => {
-  assert.deepEqual(parseDividendsResponse({ dividends: [] }, 'GBP'), []);
-  assert.deepEqual(parseDividendsResponse({ meta: { symbol: 'X' } }, 'GBP'), []);
+test('a body with no dividend events is an empty answer, not an error', () => {
+  assert.deepEqual(parseYahooDividends({ chart: { result: [{ meta: {} }] } }, 'GBP'), []);
+  assert.deepEqual(parseYahooDividends({ chart: { result: [{ events: { dividends: {} } }] } }, 'GBP'), []);
+  assert.deepEqual(parseYahooDividends({}, 'GBP'), []);
 });
 
-test('an error body throws rather than reading as "pays no dividend"', () => {
-  // A rate-limit or bad-key message must not be silently treated as "none".
-  assert.throws(
-    () => parseDividendsResponse({ code: 401, message: '**apikey** parameter is incorrect. Get one.', status: 'error' }, 'GBP'),
-    /apikey parameter is incorrect/,
-  );
-});
-
-test('an entry with no readable ex-date or amount is skipped, not zeroed', () => {
-  const list = parseDividendsResponse({
-    dividends: [
-      { ex_date: '2026-11-12', amount: '0.27' },
-      { amount: '0.30' },                       // no ex-date
-      { ex_date: 'not-a-date', amount: '0.30' }, // unreadable ex-date
-      { ex_date: '2026-12-01' },                // no amount
-      { ex_date: '2026-12-02', amount: '' },    // empty amount
-    ],
+test('an entry with no readable date or amount is skipped, not zeroed', () => {
+  const list = parseYahooDividends({
+    chart: {
+      result: [
+        {
+          events: {
+            dividends: {
+              a: { amount: 0.27, date: 1794441600 },
+              b: { amount: 0.3 }, // no date
+              c: { date: 1796169600 }, // no amount
+              d: { amount: 0, date: 1796169600 }, // a dividend of nothing
+            },
+          },
+        },
+      ],
+    },
   }, 'GBP');
   assert.deepEqual(list, [{ exDate: '2026-11-12', amount: 0.27, currency: 'GBP' }]);
 });
 
 test('nextDividend returns the earliest ex-date on or after today', () => {
-  const list = parseDividendsResponse(BODY, 'USD');
+  const list = parseYahooDividends(BODY, 'USD');
   assert.equal(nextDividend(list, '2026-10-01').exDate, '2026-11-12');
   // The ex-date itself counts as upcoming, not past.
   assert.equal(nextDividend(list, '2026-11-12').exDate, '2026-11-12');
 });
 
 test('nextDividend is undefined when every dividend is in the past', () => {
-  const list = parseDividendsResponse(BODY, 'USD');
+  const list = parseYahooDividends(BODY, 'USD');
   assert.equal(nextDividend(list, '2027-01-01'), undefined);
   assert.equal(nextDividend([], '2026-01-01'), undefined);
 });
@@ -90,50 +98,82 @@ test('payoutFor converts the instrument currency into the holding’s', () => {
   assert.ok(Math.abs(payoutFor(d, 100, 'GBP', rates) - 21.33) < 1e-9);
 });
 
+/** The worker's answer for a batch, in the shape `/dividends` sends. */
+const proxied = (results, errors = {}) => ({
+  service: 'allfold-yahoo-dividends',
+  results,
+  errors,
+});
+
 test('fetchDividendsFor keeps the symbols it could read and skips the rest', async () => {
-  const fake = async (input) => {
-    const url = String(input);
-    if (url.includes('symbol=AAPL')) return new Response(JSON.stringify(BODY), { status: 200 });
-    // A rate-limit message is an error body, so this symbol is simply skipped.
-    return new Response(JSON.stringify({ code: 429, status: 'error', message: 'limit reached' }), { status: 200 });
-  };
-  const bag = await fetchDividendsFor(['AAPL', 'NOPE'], 'test-key', fake, 'https://x', 12345);
+  const fake = async () =>
+    new Response(
+      JSON.stringify(proxied({ AAPL: BODY }, { 'NOPE.L': 'HTTP 404' })),
+      { status: 200 },
+    );
+  const seen = [];
+  const bag = await fetchDividendsFor(
+    ['AAPL', 'NOPE'],
+    { AAPL: 'USD' },
+    'https://proxy',
+    fake,
+    12345,
+    (s) => seen.push(s),
+  );
   assert.ok(bag.bySymbol.AAPL, 'AAPL read');
   assert.equal(bag.bySymbol.NOPE, undefined, 'NOPE skipped');
   assert.equal(bag.fetchedAt, 12345);
-  assert.equal(bag.source, 'twelvedata');
+  assert.equal(bag.source, 'yahoo');
+  assert.deepEqual(seen, ['NOPE.L'], 'the failure is recorded, not swallowed');
 });
 
 test('fetchDividendsFor tags each amount with the symbol’s own currency', async () => {
   // The amount is per share of the instrument, so it is quoted in that
   // instrument's currency — a USD stock's dividend is USD, not the display
   // currency. Getting this wrong shows "$0.27" as "£0.27".
-  const fake = async (input) => {
-    const body = String(input).includes('symbol=AAPL')
-      ? { dividends: [{ ex_date: '2026-11-12', amount: '0.27' }] }
-      : { dividends: [{ ex_date: '2026-11-12', amount: '0.40' }] };
-    return new Response(JSON.stringify(body), { status: 200 });
-  };
-  const bag = await fetchDividendsFor(['AAPL', 'BP'], 'k', fake, 'https://x', 1, { AAPL: 'USD', BP: 'GBP' });
+  const chart = (amount) => ({
+    chart: { result: [{ events: { dividends: { x: { amount, date: 1794441600 } } } }] },
+  });
+  const fake = async () =>
+    new Response(JSON.stringify(proxied({ AAPL: chart(0.27), BP: chart(0.4) })), { status: 200 });
+  const bag = await fetchDividendsFor(['AAPL', 'BP'], { AAPL: 'USD', BP: 'GBP' }, 'https://proxy', fake, 1);
   assert.equal(bag.bySymbol.AAPL[0].currency, 'USD');
   assert.equal(bag.bySymbol.BP[0].currency, 'GBP');
 });
 
 test('a batch where no symbol has a dividend is an empty bag, not an error', async () => {
-  const fake = async () => new Response(JSON.stringify({ dividends: [] }), { status: 200 });
-  const bag = await fetchDividendsFor(['AAA', 'BBB'], 'k', fake, 'https://x', 1);
+  const fake = async () => new Response(JSON.stringify(proxied({})), { status: 200 });
+  const bag = await fetchDividendsFor(['AAA', 'BBB'], {}, 'https://proxy', fake, 1);
   assert.deepEqual(bag.bySymbol, {});
-  assert.equal(bag.source, 'twelvedata');
+  assert.equal(bag.source, 'yahoo');
 });
 
-test('an HTTP failure is skipped per symbol rather than failing the batch', async () => {
+test('a worker without the dividends route is refused, not parsed as dividends', async () => {
+  // An older worker answers this path with prices, or with its usage JSON.
+  // Trusting the status code would read a price as a dividend, so the service
+  // marker is the check.
+  const fake = async () => new Response(JSON.stringify({ ok: true, service: 'allfold-yahoo-quotes' }), { status: 200 });
+  const seen = [];
+  const bag = await fetchDividendsFor(['AAA'], {}, 'https://proxy', fake, 1, (s) => seen.push(s));
+  assert.deepEqual(bag.bySymbol, {});
+  assert.deepEqual(seen, ['dividends:batch']);
+});
+
+test('an HTTP failure is a recorded no-op rather than a failed batch', async () => {
   const fake = async () => new Response('nope', { status: 500 });
-  const bag = await fetchDividendsFor(['AAA'], 'k', fake, 'https://x', 1);
+  const bag = await fetchDividendsFor(['AAA'], {}, 'https://proxy', fake, 1);
   assert.deepEqual(bag.bySymbol, {});
 });
 
-test('the endpoint is the same host as the quotes feed', () => {
-  assert.equal(DIVIDENDS_ENDPOINT, 'https://api.twelvedata.com');
+test('no proxy is no request at all', async () => {
+  let asked = 0;
+  const fake = async () => {
+    asked += 1;
+    return new Response('{}', { status: 200 });
+  };
+  const bag = await fetchDividendsFor(['AAA'], {}, '', fake, 1);
+  assert.deepEqual(bag.bySymbol, {});
+  assert.equal(asked, 0);
 });
 
 test('the note says there is no payment date, and never promises one', () => {

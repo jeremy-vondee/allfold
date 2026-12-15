@@ -851,6 +851,18 @@ From `app/`, with `EXPO_TOKEN` set:
   channel would have stayed quiet for ever. Any future change to a channel's
   behaviour (importance, vibration, lights) needs the same treatment: a new id,
   not an edit.
+- **The scheduled queue is replaced whole, one sync at a time.** `syncScheduled`
+  runs on every dataset change, and a launch produces a burst of them — the
+  ledger, the quotes, the dividends — so an unguarded version had three calls
+  read the same stale signature, hand the OS the same reminder three times, and
+  write down only the last one's ids: the other two were orphaned and fired
+  alongside it. That is one "Nothing logged today" nudge arriving three times,
+  which is what was reported. Two rules now: the calls queue (`syncOnce` reads
+  the signature *inside* the queue, so the second sees what the first wrote) and
+  the queue is cleared with `cancelAllScheduledNotificationsAsync` rather than by
+  remembered ids — the app schedules nothing it does not own, so an id it lost
+  track of is only ever a duplicate. `tests/notifySync.test.mjs` scans for both,
+  because a `.native.ts` file cannot be imported by the suite.
 - **A reminder handed to the OS ahead of time counts as told.** `syncScheduled`
   gives a future payment to the OS and writes its key into the told set
   (`toldAfterScheduling`), and nothing is removed from that set when the reminder
@@ -2726,14 +2738,21 @@ in one place; `tests/marketProxy.test.mjs` fails if Settings grows the field bac
   what came back unpriced — a symbol Yahoo does not know, or the proxy being down.
   One ticker failing must not cost the other twelve their quote. `Quotes.source`
   reads `yahoo`, `twelvedata` or `yahoo+twelvedata`, and Settings shows it.
-- **The user picks the feed, in Settings, and the choice is enforced.** `Prices
-  from` offers **Both** (the default: Yahoo first, Twelve Data for whatever it
-  cannot price), **Yahoo** and **Twelve Data**. `MarketFeed` is the type and
-  `fetchMarketQuotes` honours it in both directions — `yahoo` never calls the
-  backup even for a ticker it cannot price, and `twelvedata` never touches the
-  proxy even when one is configured. `feedConfigured` decides whether the app has
-  a usable feed at all, so a pinned feed with its own field blank reads "No feed
-  yet" instead of fetching into a refusal.
+- **There is one feed and no choice to make.** Twelve Data is gone: prices,
+  history, search and dividends all come from Yahoo through the app's own proxy.
+  `fetchMarketQuotes` takes a `proxy` and nothing else, `searchSymbols` asks the
+  proxy's `/search`, and `logic/dividends.ts` reads the ex-dates out of the same
+  chart body (`/dividends`, `events=div`). Settings carries no "Prices from"
+  picker, no key field and no key, and `allfold.quoteKey` / `allfold.marketFeed`
+  are no longer read — a stored one is inert, not migrated. `feedConfigured` now
+  asks one thing: is there a proxy. The parser for search and dividends lives in
+  `logic/yahooQuotes.ts` beside the price one, because a second parser is a
+  second thing to keep right.
+
+  A search result's currency comes from its venue (`venueCurrency` in
+  `logic/exchanges.ts`: NASDAQ → USD, LSE → GBP, XETR → EUR), because Yahoo's
+  search body carries none and defaulting every row to dollars values a London
+  holding against the wrong ledger.
 - **Dividends still need the key.** Yahoo's chart body carries no dividend
   calendar, so `dividendsEnabled` is the key alone even when the proxy prices
   everything.

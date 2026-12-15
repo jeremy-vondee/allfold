@@ -22,7 +22,7 @@ import { fxBetween, transferDestination, ymd, positionOpening, unitsBeforeTrade 
 import { figure, ROW_ROOM, transferFromAmount, transferToAmount } from '../logic/money';
 import { INSTRUMENTS } from '../data/demo';
 import { suggestInstruments } from '../logic/catalogue';
-import { searchSymbols, fetchPriceOn, priceOf } from '../logic/quotes';
+import { searchSymbols, priceOf } from '../logic/quotes';
 import { priceOnDay } from '../logic/historyFetch';
 import { fxOn } from '../logic/rates';
 import { resolveSize, resolvePosition, reconcilePosition, derivePrice, fxFee, qtyText, type SizeAnchor, type PositionAnchor } from '../logic/orderSize';
@@ -1115,7 +1115,7 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
     setSearching(true);
     // Debounced: a search per keystroke would burn a rate-limited free tier.
     const t = setTimeout(() => {
-      searchSymbols(needle, app.settings.quoteKey)
+      searchSymbols(needle)
         .then((found) => {
           if (cancelled) return;
           // The provider's list first, then any local match it did not return.
@@ -1133,7 +1133,7 @@ export function HoldingEditor({ id, accountId, symbol, type: typePrefill, offMar
       cancelled = true;
       clearTimeout(t);
     };
-  }, [needle, app.quotesEnabled, app.settings.quoteKey]);
+  }, [needle, app.quotesEnabled]);
 
   // What the form will save as the instrument. Either a catalogue hit or, when
   // the user is entering one by hand, the fields they typed. One value, so the
@@ -1989,7 +1989,7 @@ export function TradeEditor({
     let cancelled = false;
     setSearching(true);
     const t = setTimeout(() => {
-      searchSymbols(needle, app.settings.quoteKey)
+      searchSymbols(needle)
         .then((found) => {
           if (cancelled) return;
           const seen = new Set(found.map((i) => `${i.symbol}:${i.exchange}`));
@@ -2004,7 +2004,7 @@ export function TradeEditor({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [needle, app.quotesEnabled, app.settings.quoteKey]);
+  }, [needle, app.quotesEnabled]);
 
   const num = (s: string) => {
     const v = Number.parseFloat(s.replace(/[^0-9.]/g, ''));
@@ -2216,11 +2216,9 @@ export function TradeEditor({
     if (!app.quotesEnabled || !histSymbol) return;
     let cancelled = false;
     (async () => {
-      /* The day's own close, from the same history the charts read (the proxy
-         answers it, so this needs no key and works on the web build too), and
-         Twelve Data's end-of-day as the fallback for a user who has its key.
-         Today's quote is the one figure that is certainly wrong for an old day,
-         so a feed that cannot say leaves the box alone rather than keeping it. */
+      /* The day's own close, from the same history the charts read. Today's quote
+         is the one figure that is certainly wrong for an old day, so a feed that
+         cannot say leaves the box alone rather than keeping it. */
       const dated = await priceOnDay(
         {
           symbol: histSymbol,
@@ -2229,7 +2227,7 @@ export function TradeEditor({
         },
         date,
       ).catch(() => undefined);
-      const p = dated ?? (await fetchPriceOn(histSymbol, date, app.settings.quoteKey).catch(() => undefined));
+      const p = dated;
       if (cancelled) return;
       /* Only while the box still holds the form's own figure: a price the user
          typed, or a recorded trade's price being corrected, is not the feed's to
@@ -2262,7 +2260,7 @@ export function TradeEditor({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, histSymbol, app.quotesEnabled, app.settings.quoteKey, crossCurrency, currency, account?.currency]);
+  }, [date, histSymbol, app.quotesEnabled, crossCurrency, currency, account?.currency]);
 
   // The rate actually used: the dated one when it was found, the live one
   // otherwise. Kept in one place so the cash preview and the saved trade agree.

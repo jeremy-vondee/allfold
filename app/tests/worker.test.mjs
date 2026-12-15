@@ -126,6 +126,48 @@ test('a logo is served as an image, and a missing one as a 404 the app can fall 
   assert.equal((await call('/logo?symbol=<script>')).status, 400);
 });
 
+/** The routes the app now depends on for more than prices. Each answers with a
+    `service` marker, because a worker deployed before the path existed answers
+    it with *prices* — and a caller that trusted the status code would read a
+    day of quotes as a year of closes or as a dividend history. */
+
+test('history asks for the interval and range, and is marked as history', async () => {
+  stored.clear();
+  const calls = stubs();
+  const res = await call('/history?symbols=AAPL&interval=1wk&range=max');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.service, 'allfold-yahoo-history');
+  assert.ok(body.results.AAPL);
+  assert.match(calls.join(' '), /interval=1wk&range=max/);
+  // Yahoo's own limits are enforced here rather than passed through as a 400.
+  assert.equal((await call('/history?symbols=AAPL&interval=2s')).status, 400);
+  assert.equal((await call('/history?symbols=AAPL&range=99y')).status, 400);
+});
+
+test('dividends asks Yahoo for the dividend events, and is marked as dividends', async () => {
+  stored.clear();
+  const calls = stubs();
+  const res = await call('/dividends?symbols=AAPL,BP.L');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.service, 'allfold-yahoo-dividends');
+  assert.deepEqual(Object.keys(body.results).sort(), ['AAPL', 'BP.L']);
+  assert.match(calls.join(' '), /events=div/);
+  assert.equal((await call('/dividends')).status, 400);
+});
+
+test('search hands back Yahoo’s own body, and refuses an empty query', async () => {
+  stored.clear();
+  stubs();
+  const res = await call('/search?q=vodafone');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.service, 'allfold-yahoo-search');
+  assert.ok(body.body);
+  assert.equal((await call('/search?q=%20')).status, 400);
+});
+
 test('wrangler.toml points at the worker this file runs', () => {
   // The repo has two files called index.js and people paste the wrong one — the
   // app's Expo entry, which imports react and expo and cannot run on Cloudflare.

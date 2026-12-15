@@ -1352,8 +1352,8 @@ export function sameNumbers(a: readonly number[], b: readonly number[]): boolean
 
 /** The named windows the Insight screen offers. */
 export const PERIODS = [
-  'This week', 'Last week', 'This month', 'Last month', 'Last 3 months',
-  'Last 6 months', 'This year', 'Last year', 'All time',
+  'This week', 'This month', 'Last 3 months', 'Last 6 months', 'This year',
+  'Last year', 'All time',
 ] as const;
 
 export type PeriodName = (typeof PERIODS)[number];
@@ -1398,12 +1398,8 @@ export function periodRange(name: PeriodName, today: Date = DEMO_TODAY): PeriodR
   switch (name) {
     case 'This week':
       return { ...weekOf(0, 'This week', true), prev: weekOf(-1, 'Last week', false) };
-    case 'Last week':
-      return { ...weekOf(-1, 'Last week', false), prev: weekOf(-2, 'Prev week', false) };
     case 'This month':
       return { ...monthOf(y, m), prev: monthOf(y, m - 1) };
-    case 'Last month':
-      return { ...monthOf(y, m - 1), prev: monthOf(y, m - 2) };
     case 'Last 3 months':
       return {
         ...mk(new Date(y, m - 2, 1), new Date(y, m + 1, 0), 'Last 3 months'),

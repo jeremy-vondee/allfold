@@ -35,10 +35,12 @@ test('nothing is not an address', () => {
   assert.equal(normaliseProxy(undefined), '');
 });
 
-test('Settings never asks for the proxy', () => {
-  // The one thing the user supplies is their own Twelve Data key. The proxy is
-  // the app's, so a field for it here is the bug this test exists to catch.
+test('Settings never asks for the proxy, or for a price feed at all', () => {
+  // The proxy is the app's, so a field for it here is the bug this test exists
+  // to catch — and with one feed there is nothing left to choose or to key.
   const settings = readFileSync(new URL('../src/screens/SettingsScreen.tsx', import.meta.url), 'utf8');
   assert.ok(!settings.includes('marketProxy'), 'Settings asks for the proxy again');
   assert.ok(!/Yahoo proxy/i.test(settings), 'Settings asks the user to deploy a worker');
+  assert.ok(!settings.includes('quoteKey'), 'Settings asks for a market-data key again');
+  assert.ok(!settings.includes('marketFeed'), 'Settings offers a feed picker again');
 });

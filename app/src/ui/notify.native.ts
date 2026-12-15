@@ -29,8 +29,6 @@ const SYSTEM_KEY = 'allfold.notified.system';
    an install that already has `reminders` (silent) gets `reminders-v2` (with a
    sound) instead of a channel that stays quiet for ever. */
 const CHANNEL = 'reminders-v2';
-/** The identifiers the OS is holding for us, so a change can replace them. */
-const SCHEDULED_KEY = 'allfold.notified.scheduled';
 /** What the last sync scheduled, so an unchanged plan is not torn down and
     rebuilt on every ledger edit. */
 const SCHEDULED_SIG_KEY = 'allfold.notified.scheduled.sig';
@@ -187,18 +185,38 @@ export function showNotice(notice: Notice): boolean {
     Everything is best-effort. A device that refuses (no permission, a platform
     limit on pending notifications) leaves the in-app sheet untouched, which is
     the fallback everywhere else in this file. */
-export async function syncScheduled(plan: ScheduledNotice[], store: KeyValueStore): Promise<number> {
+export function syncScheduled(plan: ScheduledNotice[], store: KeyValueStore): Promise<number> {
+  /* One sync at a time, and the signature read *inside* the queue.
+     The caller runs on every dataset change, and a launch produces three in a
+     burst — the ledger, the quotes and the dividends. Unguarded, all three read
+     the same stale signature, all three handed the OS the same reminder, and
+     only the last one's ids were written down: the other two were orphaned and
+     fired too. That is one nudge arriving three times, which is what a user
+     reports as "the notice came three times". */
+  const run = queue.then(() => syncOnce(plan, store)).catch(() => 0);
+  queue = run;
+  return run;
+}
+
+/** The queue `syncScheduled` runs on. Never rejects, so one failure cannot stop
+    the next plan. */
+let queue: Promise<number> = Promise.resolve(0);
+
+async function syncOnce(plan: ScheduledNotice[], store: KeyValueStore): Promise<number> {
   const sig = JSON.stringify(plan.map((n) => [n.key, n.at, n.title, n.body]));
   if (store.get(SCHEDULED_SIG_KEY) === sig) return 0;
   const N = await prepare();
   if (!N) return 0;
 
-  for (const id of readSet(store, SCHEDULED_KEY)) {
-    try {
-      await N.cancelScheduledNotificationAsync(id);
-    } catch {
-      // Already gone: the OS dropped it, or it fired.
-    }
+  /* The plan *is* the queue, so it is cleared whole rather than by remembered
+     ids. Cancelling only the ids this app wrote down left every id it had lost
+     track of — a kill between scheduling and the write, or a run from before the
+     queue above existed — firing alongside the new plan. The app schedules
+     nothing it does not own, so there is nothing here to spare. */
+  try {
+    await N.cancelAllScheduledNotificationsAsync();
+  } catch {
+    // A platform without it still gets the plan added, just not replaced.
   }
 
   const ids: string[] = [];
@@ -216,7 +234,6 @@ export async function syncScheduled(plan: ScheduledNotice[], store: KeyValueStor
       // One reminder the OS would not take must not stop the rest.
     }
   }
-  writeSet(store, SCHEDULED_KEY, ids);
   // What the OS now holds is also "already told": without this the same reminder
   // is posted a second time by `deliver` the moment it comes due.
   writeSet(store, SYSTEM_KEY, toldAfterScheduling(readSet(store, SYSTEM_KEY), plan));

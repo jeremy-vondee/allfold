@@ -78,9 +78,7 @@ const CASHFLOW_PERIODS: PeriodName[] = [
 
 const PERIOD_KEYS = {
   'This week': 'p.thisWeek',
-  'Last week': 'p.lastWeek',
   'This month': 'p.thisMonth',
-  'Last month': 'p.lastMonth',
   'Last 3 months': 'p.last3m',
   'Last 6 months': 'p.last6m',
   'This year': 'p.thisYear',
@@ -131,6 +129,24 @@ function spendIn(data: Data, range: DateRange, cur: CurrencyCode | null, display
   }
   return Object.entries(byCat)
     .map(([id, value]) => ({ id, name: categoryName(data, id), value }))
+    .sort((a, b) => b.value - a.value);
+}
+
+/** Spend per currency in the window, each in its own currency and biggest
+    first. Under "All currencies" the category bars are one converted total; this
+    says which ledger the money actually left, which is the question a figure in
+    the primary currency cannot answer. */
+function spendByCurrency(data: Data, range: DateRange) {
+  const by: Record<string, { value: number; count: number }> = {};
+  for (const t of txInRange(data, range, null)) {
+    if (t.internal || t.amount >= 0) continue;
+    const c = txCurrency(data, t);
+    const row = (by[c] ??= { value: 0, count: 0 });
+    row.value += -t.amount;
+    row.count += 1;
+  }
+  return Object.entries(by)
+    .map(([currency, v]) => ({ currency, ...v }))
     .sort((a, b) => b.value - a.value);
 }
 
@@ -488,7 +504,15 @@ function AssetsPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | nu
 const SPEND_ROWS = 6;
 const RAIL_GROUPS = 3;
 
-function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | null }) {
+function SpendingPage({
+  range,
+  cur,
+  onPickCurrency,
+}: {
+  range: PeriodRange;
+  cur: CurrencyCode | null;
+  onPickCurrency: (c: CurrencyCode) => void;
+}) {
   const { data } = useApp();
   const nav = useNav();
   const { palette: p } = useTheme();
@@ -523,8 +547,31 @@ function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | 
       return { id: r.id, name: r.name, value: r.value, color: CHART_COLORS[gi % CHART_COLORS.length], payments };
     });
   }, [data, range, cur, rows, p]);
+  const byCurrency = useMemo(() => (cur ? [] : spendByCurrency(data, range)), [data, range, cur]);
   return (
     <>
+      {byCurrency.length > 0 ? (
+        <Card>
+          <CardHead
+            title="By currency"
+            question="Which ledger did it come out of?"
+            meta={`${byCurrency.length}`}
+          />
+          {byCurrency.map((r, i) => (
+            <Row
+              key={r.currency}
+              avatar={<Glyph label={r.currency} />}
+              title={r.currency}
+              subtitle={`${r.count} ${r.count === 1 ? 'payment' : 'payments'}`}
+              amount={<Figure text={figure(r.value, r.currency, ROW_ROOM)} style={[s.amt, { color: p.neg }]} />}
+              right={<Chevron />}
+              last={i === byCurrency.length - 1}
+              onPress={() => onPickCurrency(r.currency)}
+              accessibilityLabel={`${r.currency}, ${fmt(r.value, r.currency)}`}
+            />
+          ))}
+        </Card>
+      ) : null}
       <Card>
         <CardHead
           title="Where it went"
@@ -1009,7 +1056,9 @@ export function InsightsScreen() {
           <Animated.View style={turnStyle(turn)}>
           {name === 'Summary' ? <SummaryPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
           {name === 'Assets' ? <AssetsPage range={range} cur={cur} /> : null}
-          {name === 'Spending' ? <SpendingPage range={range} cur={cur} /> : null}
+          {name === 'Spending' ? (
+            <SpendingPage range={range} cur={cur} onPickCurrency={(c) => setPicked(c)} />
+          ) : null}
           {name === 'Cashflow' ? <CashflowPage range={range} cur={cur} periodLabel={periodLabel} /> : null}
           {name === 'Outlook' ? <OutlookPage range={range} cur={cur} /> : null}
           {name === 'Balance' ? <BalancePage range={range} cur={cur} /> : null}

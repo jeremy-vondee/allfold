@@ -7,10 +7,10 @@
    Yahoo's own body, so the one parser is here, tested against captured payloads,
    and the worker cannot drift from it.
 
-   Yahoo is the *primary* feed and Twelve Data the backup (see
-   `fetchMarketQuotes` in quotes.ts). Yahoo is not delayed the way the free tiers
-   are — its figure is the exchange's own last trade — but it is still a poll, not
-   a stream, so `DELAY_NOTE` still applies.
+   Yahoo is the feed: prices, history, search and dividends all come from it
+   through this worker. It is not delayed the way the free tiers are — its figure
+   is the exchange's own last trade — but it is still a poll, not a stream, so
+   `DELAY_NOTE` still applies.
 
    Three things this file has to get right, and each is a way a portfolio is
    silently misvalued:
@@ -27,8 +27,9 @@
       `chart.error`; that becomes a thrown error so the holding keeps its stored
       price and is reported as not live, exactly as in quotes.ts. */
 
-import type { CurrencyCode } from '../types.ts';
+import type { CurrencyCode, HoldingType, Instrument } from '../types.ts';
 import type { Quote, Quotes } from './quotes.ts';
+import { venueCurrency, venueOf } from './exchanges.ts';
 
 /** Which holding to price: the ticker, and where it trades. */
 export interface QuoteTarget {
@@ -216,7 +217,7 @@ interface ProxyBody {
 
     One request for the whole portfolio: the worker fans out to Yahoo, and the
     app parses each answer here. A symbol that fails keeps its stored price and is
-    reported through `onSymbolFailure`, exactly as the Twelve Data path does. */
+    reported through `onSymbolFailure`, so one unpriced ticker costs one row. */
 export async function fetchYahooQuotes(
   targets: QuoteTarget[],
   proxy: string,
@@ -259,4 +260,91 @@ export async function fetchYahooQuotes(
     });
   }
   return { bySymbol, fetchedAt: now, source: 'yahoo' };
+}
+
+/** Map a provider's instrument type onto the app's holding types.
+
+    Anything unrecognised becomes a Stock rather than being dropped: a user
+    searching for a real instrument should find it, and a slightly wrong label is
+    better than an empty list. Punctuation is stripped first, because a provider
+    writes "Exchange-Traded Fund" and a hyphen would otherwise slip past the
+    "exchange traded" check and fall through to Fund. */
+export function typeFor(instrumentType: string | undefined): HoldingType {
+  const t = (instrumentType || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  // Most specific first: a "Money Market Fund" is a money market before it is a
+  // fund, and an "ETF" before either.
+  if (t.includes('etf') || t.includes('exchange traded')) return 'ETF';
+  if (t.includes('money market')) return 'Money market';
+  if (t.includes('crypto') || t.includes('digital')) return 'Crypto';
+  if (t.includes('commodit')) return 'Commodity';
+  if (t.includes('bond')) return 'Money market';
+  if (t.includes('fund') || t.includes('mutual')) return 'Fund';
+  return 'Stock';
+}
+
+/** Yahoo's search body, as far as we rely on it. */
+interface YSearchRow {
+  symbol?: string;
+  shortname?: string;
+  longname?: string;
+  exchange?: string;
+  quoteType?: string;
+  typeDisp?: string;
+}
+
+/** Yahoo's search answer → the app's instruments.
+
+    Only the three venues the app covers are offered, under one spelling each,
+    and a listing anywhere else is dropped rather than shown: a row the app
+    cannot price is worse than no row. The same symbol is listed on several
+    exchanges, so the key is symbol + venue and a duplicate does not pad the list.
+
+    The currency comes from the venue (`venueCurrency`): the search body carries
+    none, and defaulting every result to dollars would value a London holding
+    against the wrong ledger. */
+export function parseYahooSearch(json: unknown): Instrument[] {
+  const rows = (json as { body?: { quotes?: YSearchRow[] } })?.body?.quotes;
+  if (!Array.isArray(rows)) return [];
+  const seen = new Set<string>();
+  const out: Instrument[] = [];
+  for (const row of rows) {
+    const symbol = (row.symbol || '').trim().toUpperCase();
+    const name = (row.longname || row.shortname || '').trim();
+    if (!symbol || !name) continue;
+    const venue = venueOf(row.exchange);
+    const currency = venueCurrency(row.exchange);
+    if (!venue || !currency) continue;
+    const key = `${symbol}:${venue}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      symbol,
+      name,
+      type: typeFor(row.typeDisp || row.quoteType),
+      currency,
+      exchange: venue,
+    });
+  }
+  return out;
+}
+
+/** Yahoo's dividend events for one symbol, from a chart body.
+
+    The chart endpoint answers `events.dividends` keyed by epoch seconds when it
+    is asked for them, which is the whole of what the app shows: the ex-date and
+    the amount per share. There is still no payment date — the feed does not carry
+    one — so `DIVIDEND_NOTE` still stands. */
+export function parseYahooDividends(chart: unknown, currency: CurrencyCode): { exDate: string; amount: number; currency: CurrencyCode }[] {
+  const events = (chart as { chart?: { result?: { events?: { dividends?: Record<string, { amount?: number; date?: number }> } }[] } })
+    ?.chart?.result?.[0]?.events?.dividends;
+  if (!events || typeof events !== 'object') return [];
+  const out: { exDate: string; amount: number; currency: CurrencyCode }[] = [];
+  for (const row of Object.values(events)) {
+    const at = row?.date;
+    const amount = row?.amount;
+    if (typeof at !== 'number' || typeof amount !== 'number' || !(amount > 0)) continue;
+    const exDate = new Date(at * 1000).toISOString().slice(0, 10);
+    out.push({ exDate, amount, currency });
+  }
+  return out.sort((a, b) => (a.exDate < b.exDate ? -1 : a.exDate > b.exDate ? 1 : 0));
 }

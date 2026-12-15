@@ -24,7 +24,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { parseDividendsResponse, payoutFor } from '../src/logic/dividends.ts';
+import { payoutFor } from '../src/logic/dividends.ts';
+import { parseYahooDividends } from '../src/logic/yahooQuotes.ts';
 import { dueDividend } from '../src/logic/notify.ts';
 import { updateHolding } from '../src/logic/mutate.ts';
 import { fromStored, parseStored, toStored } from '../src/logic/store.ts';
@@ -77,15 +78,23 @@ test('every money figure on the card goes through Figure, never a bare string', 
 /* ---------------- the payment date is not invented ---------------- */
 
 const BODY = {
-  meta: { symbol: 'AAPL', currency: 'USD' },
-  dividends: [
-    { ex_date: '2026-11-12', amount: '0.27' },
-    { ex_date: '2026-08-08', amount: '0.26' },
-  ],
+  chart: {
+    result: [
+      {
+        meta: { symbol: 'AAPL', currency: 'USD' },
+        events: {
+          dividends: {
+            a: { amount: 0.27, date: 1794441600 },
+            b: { amount: 0.26, date: 1786147200 },
+          },
+        },
+      },
+    ],
+  },
 };
 
 test('a parsed dividend carries exactly the ex-date, the amount and the currency', () => {
-  const list = parseDividendsResponse(BODY, 'USD');
+  const list = parseYahooDividends(BODY, 'USD');
   assert.equal(list.length, 2);
   for (const d of list) {
     // No fourth field — a payment date would have to be invented, and the feed

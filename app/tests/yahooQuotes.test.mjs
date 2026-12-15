@@ -315,53 +315,16 @@ test('a proxy that prices nothing is an error, so the backup can take over', asy
   );
 });
 
-/* ---------------- the chain: Yahoo first, Twelve Data as the backup ---------------- */
+/* ---------------- one feed, and what happens when it cannot answer ---------- */
 
-/** A fake Twelve Data: one quote per symbol asked for. */
-function tdFetch(price = 100) {
-  const calls = [];
-  const impl = async (url) => {
-    calls.push(String(url));
-    const symbol = decodeURIComponent(new URL(String(url)).searchParams.get('symbol'));
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({ symbol, name: `${symbol} Ltd`, currency: 'USD', close: String(price), timestamp: 1 }),
-    };
-  };
-  impl.calls = calls;
-  return impl;
-}
-
-/** One implementation that answers the proxy and Twelve Data differently. */
-function bothFeeds({ proxyBodies = null, tdPrice = 100 } = {}) {
-  const calls = [];
-  const impl = async (url) => {
-    const href = String(url);
-    calls.push(href);
-    if (href.startsWith('https://proxy.example')) {
-      if (!proxyBodies) throw new Error('proxy down');
-      return { ok: true, status: 200, json: async () => ({ results: proxyBodies, errors: {}, fetchedAt: 1 }) };
-    }
-    const symbol = new URL(href).searchParams.get('symbol');
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({ symbol, name: `${symbol} Ltd`, currency: 'USD', close: String(tdPrice), timestamp: 1 }),
-    };
-  };
-  impl.calls = calls;
-  return impl;
-}
-
-test('Yahoo prices the portfolio when it can, and the backup is not called', async () => {
-  const impl = bothFeeds({ proxyBodies: { AAPL, 'VOD.L': VOD } });
+test('Yahoo prices the portfolio, and one request is the whole batch', async () => {
+  const impl = proxyFetch({ AAPL, 'VOD.L': VOD });
   const quotes = await fetchMarketQuotes(
     [
       { symbol: 'AAPL', exchange: 'NASDAQ' },
       { symbol: 'VOD', exchange: 'LSE' },
     ],
-    { proxy: 'https://proxy.example', apiKey: 'KEY' },
+    { proxy: 'https://proxy.example' },
     impl,
   );
   assert.equal(quotes.source, 'yahoo');
@@ -369,55 +332,45 @@ test('Yahoo prices the portfolio when it can, and the backup is not called', asy
   assert.equal(quotes.bySymbol.VOD.source, 'yahoo');
 });
 
-test('Twelve Data fills in only what Yahoo could not price', async () => {
-  const impl = bothFeeds({ proxyBodies: { AAPL } });
+test('a symbol the feed cannot price costs that symbol only', async () => {
+  const impl = proxyFetch({ AAPL });
   const quotes = await fetchMarketQuotes(
     [
       { symbol: 'AAPL', exchange: 'NASDAQ' },
       { symbol: 'TSLA', exchange: 'NASDAQ' },
     ],
-    { proxy: 'https://proxy.example', apiKey: 'KEY' },
+    { proxy: 'https://proxy.example' },
     impl,
   );
-  assert.equal(quotes.source, 'yahoo+twelvedata');
-  assert.equal(quotes.bySymbol.AAPL.source, 'yahoo');
-  assert.equal(quotes.bySymbol.TSLA.source, 'twelvedata');
-  // One proxy call, then one call for the single leftover symbol.
-  assert.equal(impl.calls.length, 2);
-  assert.match(impl.calls[1], /symbol=TSLA/);
+  assert.equal(quotes.source, 'yahoo');
+  assert.ok(quotes.bySymbol.AAPL);
+  // Absent, so the holding keeps its stored price and reads as not live.
+  assert.equal(quotes.bySymbol.TSLA, undefined);
 });
 
-test('a dead proxy falls back to the backup for everything', async () => {
+test('a dead proxy is an error, and nothing is invented to fill the gap', async () => {
   const failed = [];
-  const impl = bothFeeds({ proxyBodies: null });
-  const quotes = await fetchMarketQuotes(
-    [{ symbol: 'AAPL', exchange: 'NASDAQ' }],
-    { proxy: 'https://proxy.example', apiKey: 'KEY' },
-    impl,
-    undefined,
-    (s, e) => failed.push([s, String(e)]),
+  const impl = async () => {
+    throw new Error('proxy down');
+  };
+  await assert.rejects(
+    () =>
+      fetchMarketQuotes(
+        [{ symbol: 'AAPL', exchange: 'NASDAQ' }],
+        { proxy: 'https://proxy.example' },
+        impl,
+        undefined,
+        (s, e) => failed.push([s, String(e)]),
+      ),
+    /No price feed could be reached/,
   );
-  assert.equal(quotes.source, 'twelvedata');
-  assert.equal(quotes.bySymbol.AAPL.source, 'twelvedata');
   // The batch failure is logged under a name that cannot be read as a ticker.
   assert.deepEqual(failed.map(([s]) => s), ['yahoo:batch']);
 });
 
-test('with no proxy the backup is the whole feed, as before', async () => {
-  const impl = bothFeeds({ tdPrice: 42 });
-  const quotes = await fetchMarketQuotes(
-    [{ symbol: 'AAPL' }],
-    { proxy: '', apiKey: 'KEY' },
-    impl,
-  );
-  assert.equal(quotes.source, 'twelvedata');
-  assert.equal(quotes.bySymbol.AAPL.price, 42);
-  assert.equal(impl.calls.length, 1);
-});
-
-test('with no feed at all there is no price, and that is an error', async () => {
+test('with no proxy there is no price, and that is an error', async () => {
   await assert.rejects(
-    () => fetchMarketQuotes([{ symbol: 'AAPL' }], { proxy: '', apiKey: '' }, bothFeeds({})),
+    () => fetchMarketQuotes([{ symbol: 'AAPL' }], { proxy: '' }, proxyFetch({})),
     /No price feed could be reached/,
   );
 });
@@ -432,7 +385,7 @@ test('the same ticker on two venues is asked for twice, and both answers are kep
       ],
     },
   };
-  const impl = bothFeeds({ proxyBodies: { 'VOD.L': VOD, 'VOD.JO': vodacom } });
+  const impl = proxyFetch({ 'VOD.L': VOD, 'VOD.JO': vodacom });
   const quotes = await fetchMarketQuotes(
     [
       { symbol: 'VOD', exchange: 'LSE' },
@@ -448,59 +401,10 @@ test('the same ticker on two venues is asked for twice, and both answers are kep
   assert.ok(quotes.bySymbol.VOD);
 });
 
-/* ---------------- the Settings choice ---------------- */
+/* ---------------- configuration ---------------- */
 
-test('"Yahoo only" never calls the backup, even for a symbol it cannot price', async () => {
-  const impl = bothFeeds({ proxyBodies: { AAPL } });
-  const quotes = await fetchMarketQuotes(
-    [
-      { symbol: 'AAPL', exchange: 'NASDAQ' },
-      { symbol: 'TSLA', exchange: 'NASDAQ' },
-    ],
-    { proxy: 'https://proxy.example', apiKey: 'KEY', feed: 'yahoo' },
-    impl,
-  );
-  assert.equal(quotes.source, 'yahoo');
-  assert.equal(quotes.bySymbol.TSLA, undefined);
-  assert.equal(impl.calls.filter((c) => !c.startsWith('https://proxy.example')).length, 0);
-});
-
-test('a stored "Twelve Data" choice with no key still asks Yahoo', async () => {
-  /* The dead end this fixes: the feed was a Settings choice, and a stored
-     "twelvedata" with an empty key left the portfolio with no prices at all —
-     the Invest tab then ranked movers by gain since purchase, which never
-     changes, and read as a list that was stuck. A choice that cannot answer is
-     not a choice. */
-  const impl = bothFeeds({ proxyBodies: { AAPL } });
-  const quotes = await fetchMarketQuotes(
-    [{ symbol: 'AAPL', exchange: 'NASDAQ' }],
-    { proxy: 'https://proxy.example', apiKey: '', feed: 'twelvedata' },
-    impl,
-  );
-  assert.equal(quotes.source, 'yahoo');
-  assert.equal(quotes.bySymbol.AAPL.source, 'yahoo');
-  assert.equal(impl.calls.filter((c) => !c.startsWith('https://proxy.example')).length, 0);
-});
-
-test('"Twelve Data only" never calls the proxy, even when one is configured', async () => {
-  const impl = bothFeeds({ proxyBodies: { AAPL } });
-  const quotes = await fetchMarketQuotes(
-    [{ symbol: 'AAPL', exchange: 'NASDAQ' }],
-    { proxy: 'https://proxy.example', apiKey: 'KEY', feed: 'twelvedata' },
-    impl,
-  );
-  assert.equal(quotes.source, 'twelvedata');
-  assert.equal(quotes.bySymbol.AAPL.source, 'twelvedata');
-  assert.equal(impl.calls.filter((c) => c.startsWith('https://proxy.example')).length, 0);
-});
-
-test('the choice decides which feed counts as configured', () => {
-  // "Both" needs either; a pinned feed needs its own.
-  assert.equal(feedConfigured({ proxy: 'https://p', feed: 'auto' }), true);
-  assert.equal(feedConfigured({ apiKey: 'K', feed: 'auto' }), true);
-  assert.equal(feedConfigured({ feed: 'auto' }), false);
-  assert.equal(feedConfigured({ apiKey: 'K', feed: 'yahoo' }), false);
-  assert.equal(feedConfigured({ proxy: 'https://p', feed: 'yahoo' }), true);
-  assert.equal(feedConfigured({ proxy: 'https://p', feed: 'twelvedata' }), false);
-  assert.equal(feedConfigured({ apiKey: 'K', feed: 'twelvedata' }), true);
+test('the proxy is the whole of the configuration', () => {
+  assert.equal(feedConfigured({ proxy: 'https://p' }), true);
+  assert.equal(feedConfigured({ proxy: '  ' }), false);
+  assert.equal(feedConfigured({}), false);
 });
