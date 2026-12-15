@@ -2774,11 +2774,26 @@ in one place; `tests/marketProxy.test.mjs` fails if Settings grows the field bac
 - **Known limit, unchanged:** `Quotes.bySymbol` is keyed by ticker, so a portfolio
   holding both `BP` listings resolves to one of them. The request asks for both.
 
+- **A stale deploy does not fail — it answers the wrong route.** The worker that
+  predates a path falls through to the prices handler, so `/search` answered the
+  root usage JSON and `/dividends` answered *prices*. Both read as "unknown
+  shape" in the app, which is why the app refuses an answer without the right
+  `service` marker. After any route change, ask each path and check its marker:
+  `/search` → `allfold-yahoo-search`, `/dividends` → `allfold-yahoo-dividends`,
+  `/history` → `allfold-yahoo-history`.
+
 Verified live (2026-12-02) end to end — worker → Yahoo → parser → app — with the
 demo data and a local worker: `12 of 16 holdings priced live · yahoo`, NASDAQ in
 USD (`AAPL 351.24`), the LSE in GBP from pence (`BP 5.788`, `HSBA 13.026`,
 `VOD 1.0835`, `VUSA 107.878`, `VWRL 136.87`), XETR in EUR (`SAP 187.98`), and no
 console errors. `tests/yahooQuotes.test.mjs` pins all of it.
+
+Verified again (2026-12-15) against the **deployed** worker, through the app's own
+parsers rather than by eye: prices `AAPL 329.03 USD`, `VOD.L 1.2025 GBP` (120.25p
+÷ 100), `SAP.DE 183.58 EUR`, `source: yahoo`; search `vodafone` →
+`VOD@NASDAQ:USD`, `VOD.L@LSE:GBP`, `VODI.DE@XETR:EUR`; dividends `AAPL 0.27 USD`
+(12 Nov 2026), `VOD 0.259 GBP` (20 Nov 2026). The deploy added `/search` and
+`/dividends`, which the previous version did not have.
 
 ### Investments and market data (Phase 7–8)
 
