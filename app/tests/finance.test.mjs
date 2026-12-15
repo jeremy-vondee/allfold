@@ -60,6 +60,7 @@ import {
   pctChange,
   performanceSeries,
   periodRange,
+  sameNumbers,
   pieSlicesForWallet,
   plannedFor,
   plannedLater,
@@ -768,6 +769,25 @@ test('this week starts on Monday and ends today', () => {
   assert.equal(last.start, '2026-10-26');
   assert.equal(last.end, '2026-11-01');
   assert.ok(last.end < p.start, 'last week ends before this week starts');
+});
+
+/* On a calendar year the two comparisons are the same twelve months: `prev` is
+   last year, and "the same period last year" is last year. That is why the chart
+   drops the second line rather than drawing one year twice under two names. */
+test('a calendar year compares against itself a year earlier, so the two comparison lines coincide', () => {
+  const thisYear = periodRange('This year', DEMO_TODAY);
+  const lastYear = periodRange('Last year', DEMO_TODAY);
+  assert.equal(thisYear.prev.start, lastYear.start);
+  assert.equal(thisYear.prev.end, lastYear.end);
+  assert.equal(lastYear.prev.start, periodRange('Last year', new Date(2026, 0, 1)).prev.start);
+});
+
+test('sameNumbers is a figure-by-figure comparison', () => {
+  assert.equal(sameNumbers([1, 2, 3], [1, 2, 3]), true);
+  assert.equal(sameNumbers([1, 2, 3], [1, 2, 4]), false);
+  assert.equal(sameNumbers([1, 2], [1, 2, 3]), false);
+  assert.equal(sameNumbers([], []), true);
+  assert.equal(sameNumbers([0, 0], [0, 0]), true);
 });
 
 test('a year-long window finds history', () => {

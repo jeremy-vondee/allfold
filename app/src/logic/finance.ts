@@ -1340,6 +1340,14 @@ export function spendByCat(data: FinanceData): Record<string, number> {
   return out;
 }
 
+/** Two series of figures that say the same thing. Used to drop a comparison
+    line that would be a second copy of another: on a calendar year, "the
+    previous period" and "the same period last year" are the same twelve
+    months, so drawing both would name one year twice. */
+export function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 /* ---------------- periods ---------------- */
 
 /** The named windows the Insight screen offers. */

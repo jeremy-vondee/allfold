@@ -38,7 +38,7 @@ import { conv, figure, fmt, HERO_ROOM, ROW_ROOM, signFmt } from '../logic/money'
 import { prettyDay } from '../logic/budgetPause';
 import {
   MONTHS, PERIODS, addDays, categoryById, categoryName, dueLabel, currenciesPresent, currencyTotals, daysUntil,
-  netWorth, netWorthSeries, parseYmd, pctChange, periodRange, plannedFor, plannedLater, plannedTotal,
+  netWorth, netWorthSeries, parseYmd, pctChange, periodRange, plannedFor, plannedLater, plannedTotal, sameNumbers,
   totalsByCurrency, txCurrency, txInRange, walletValue, ymd,
   type PeriodName,
 } from '../logic/finance';
@@ -65,6 +65,16 @@ const PAGE_KEYS = {
   Outlook: 'in.page.outlook',
   Balance: 'in.page.balance',
 } as const;
+
+/** The Cashflow page draws one bucket per month, so a single week or a single
+    month is one bar: it offers only the windows that have a shape to compare. */
+const CASHFLOW_PERIODS: PeriodName[] = [
+  'Last 3 months',
+  'Last 6 months',
+  'This year',
+  'Last year',
+  'All time',
+];
 
 const PERIOD_KEYS = {
   'This week': 'p.thisWeek',
@@ -616,6 +626,24 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
         );
   const flow = useMemo(() => flowIn(data, range, cur, data.displayCurrency), [data, range, cur]);
   const headline = measure === 'Income' ? flow.income : measure === 'Expenses' ? -flow.expense : flow.net;
+  /* A comparison is drawn only when it has a shape of its own. On `All time`
+     the period before is empty, and a flat line along the floor reads as a third
+     series that is losing everything. On a calendar year the previous period and
+     "the same period last year" are the same twelve months, so the second is
+     dropped rather than drawn on top of the first under another name. */
+  const series = useMemo(() => {
+    const out = [{ label: 'Current period', color: p.accent, values: pick(nowPts) }];
+    const prevVals = before.length > 1 ? fit(pick(before)) : [];
+    const yearVals = lastYear.length > 1 ? fit(pick(lastYear)) : [];
+    if (prevVals.some((v) => v !== 0)) {
+      out.push({ label: 'Previous period', color: COMPARE_COLOR, values: prevVals });
+    }
+    if (yearVals.some((v) => v !== 0) && !sameNumbers(yearVals, prevVals)) {
+      out.push({ label: 'Same period last year', color: LAST_YEAR_COLOR, values: yearVals });
+    }
+    return out;
+  }, [nowPts, before, lastYear, measure, p.accent]);
+
   const listId = `transactions|${cur ?? ''}|${range.start}|${range.end}|all`;
   const worst = nowPts.reduce<{ key: string; v: number } | null>((worstM, pt) => {
     const v = pt.income - pt.expense;
@@ -654,47 +682,15 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
         <View style={s.chart}>
           <CompareChart
             labels={nowPts.map((pt) => pt.label)}
-            series={[
-              { label: 'Current period', color: p.accent, values: pick(nowPts) },
-              /* A comparison is drawn only when it has a shape of its own: on
-                 `All time` the period before is empty, and a flat line along
-                 the floor reads as a third series that is losing everything. */
-              ...(before.length > 1 && pick(before).some((v) => v !== 0)
-                ? [{ label: 'Previous period', color: COMPARE_COLOR, values: fit(pick(before)) }]
-                : []),
-              ...(lastYear.length > 1 && pick(lastYear).some((v) => v !== 0)
-                ? [{ label: 'Same period last year', color: LAST_YEAR_COLOR, values: fit(pick(lastYear)) }]
-                : []),
-            ]}
+            series={series}
             height={150}
           />
         </View>
         <View style={s.legend3}>
-          {(
-            [
-              ['Current period', p.accent, false],
-              ['Previous period', COMPARE_COLOR, false],
-              ['Same period last year', LAST_YEAR_COLOR, false],
-            ] as const
-          )
-            .filter(([label]) =>
-              label === 'Current period'
-                ? true
-                : label === 'Previous period'
-                  ? before.length > 1 && pick(before).some((v) => v !== 0)
-                  : lastYear.length > 1 && pick(lastYear).some((v) => v !== 0),
-            )
-            .map(([label, color, dash]) => (
-            <View key={label} style={s.legend3Item}>
-              {dash ? (
-                <View style={s.legend3Dash}>
-                  <View style={[s.legend3Seg, { backgroundColor: color }]} />
-                  <View style={[s.legend3Seg, { backgroundColor: color }]} />
-                </View>
-              ) : (
-                <View style={[s.legend3Dot, { backgroundColor: color }]} />
-              )}
-              <Text style={[s.legend3Text, { color: p.text2 }]}>{label}</Text>
+          {series.map((sr) => (
+            <View key={sr.label} style={s.legend3Item}>
+              <View style={[s.legend3Dot, { backgroundColor: sr.color }]} />
+              <Text style={[s.legend3Text, { color: p.text2 }]}>{sr.label}</Text>
             </View>
           ))}
         </View>
@@ -883,14 +879,19 @@ export function InsightsScreen() {
   const [period, setPeriod] = useState<PeriodName>('Last 3 months');
   const [picked, setPicked] = useState<CurrencyCode | ''>('');
 
-  const range = useMemo(() => periodRange(period, data.today), [period, data.today]);
+  const name = PAGES[page];
+  /* The window is shared by the pages, but Cashflow cannot draw a one-month
+     window: it falls back to the commonest one rather than showing a single
+     bar, and the other pages keep whatever the user picked. */
+  const pagePeriod: PeriodName =
+    name === 'Cashflow' && !CASHFLOW_PERIODS.includes(period) ? 'Last 3 months' : period;
+  const range = useMemo(() => periodRange(pagePeriod, data.today), [pagePeriod, data.today]);
   const present = useMemo(
     () => [...new Set([...currenciesPresent(data), ...app.activeCurrencies])],
     [data, app.activeCurrencies],
   );
   const cur = picked && present.includes(picked) ? picked : null;
-  const name = PAGES[page];
-  const periodLabel = t(PERIOD_KEYS[period]);
+  const periodLabel = t(PERIOD_KEYS[pagePeriod]);
   /* A page turn: the name and the body both ride one value, so the title and
      the content arrive together instead of the title snapping first. */
   const turn = usePageTurn(page, PAGES.length);
@@ -964,8 +965,11 @@ export function InsightsScreen() {
           </View>
           <View style={s.fcell}>
             <ListPicker
-              options={PERIODS.map((pn) => ({ value: pn, label: t(PERIOD_KEYS[pn]) }))}
-              value={period}
+              options={(name === 'Cashflow' ? CASHFLOW_PERIODS : PERIODS).map((pn) => ({
+                value: pn,
+                label: t(PERIOD_KEYS[pn]),
+              }))}
+              value={pagePeriod}
               onChange={(v) => setPeriod(v as PeriodName)}
               placeholder={t(PERIOD_KEYS['Last 3 months'])}
               searchable={false}
@@ -1131,8 +1135,6 @@ const s = StyleSheet.create({
   legend3: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
   legend3Item: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legend3Dot: { width: 9, height: 9, borderRadius: 2 },
-  legend3Dash: { flexDirection: 'row', gap: 2, width: 13 },
-  legend3Seg: { width: 5, height: 2, borderRadius: 1 },
   legend3Text: { fontSize: 10, fontFamily: font.regular },
 
   kv: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8 },
