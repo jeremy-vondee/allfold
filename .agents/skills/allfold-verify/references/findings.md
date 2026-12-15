@@ -19,7 +19,7 @@ seeded through onboarding → "Look around with the sample".
 | Insight periods | PASS | no "Last month", no "Last week" |
 | Insight › Spending › All currencies | PASS | By currency: NGN ₦45,000.00 · GBP £4,181.67 · USD $193.73 · EUR €48.90 — each in its own currency, biggest first, 0 console errors |
 | Worker routes | PASS | `/search` → `allfold-yahoo-search`, `/dividends` → `allfold-yahoo-dividends`, `/history` → `allfold-yahoo-history`; prices `AAPL 329.03`, `VOD.L 1.2025` (pence ÷ 100), `SAP.DE 183.58` |
-| OS notification de-duplication | UNVERIFIED | a `.native.ts` path; the queue rule is pinned by `tests/notifySync.test.mjs` and needs a device to observe |
+| OS notification de-duplication | **PASS** (device) | one banner from *Send a test reminder* on the installed APK — reported by the owner 2026-12-15, after OTA `7f7dd7b5`. The queue rule is also pinned by `tests/notifySync.test.mjs` |
 
 **Two script defects found and fixed** (the checks were wrong, not the app):
 
