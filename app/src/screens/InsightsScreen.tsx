@@ -88,6 +88,18 @@ const PERIOD_KEYS = {
   'All time': 'p.allTime',
 } as const;
 
+/** What a card's meta names, and in what currency.
+
+    Under "All currencies" every figure on the card has been converted into the
+    display currency, so naming that currency alone says "this is the GBP ledger"
+    when it is every ledger added up — the exact reading a user made of the
+    Spending card. The same rule the Wallets hero follows applies: a converted
+    total is marked as one. */
+function moneyMeta(cur: CurrencyCode | null, money: CurrencyCode, amount?: number): string {
+  const figurePart = amount === undefined ? '' : ` · ${cur ? '' : '≈ '}${figure(amount, cur ?? money, 10)}`;
+  return `${cur ?? 'All currencies'}${figurePart}`;
+}
+
 /* ---------------- the arithmetic each page reads ---------------- */
 
 type Data = ReturnType<typeof useApp>['data'];
@@ -517,7 +529,7 @@ function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | 
         <CardHead
           title="Where it went"
           question="What took the most?"
-          meta={`${money} · ${figure(total, money, 10)}`}
+          meta={moneyMeta(cur, money, total)}
         />
         {rows.length === 0 ? (
           <Text style={[s.empty, { color: p.text2 }]}>Nothing was spent in this window.</Text>
@@ -538,7 +550,7 @@ function SpendingPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | 
       </Card>
       {rail.length > 0 ? (
         <Card>
-          <CardHead title="The payments" question="Which ones made it?" meta={money} />
+          <CardHead title="The payments" question="Which ones made it?" meta={moneyMeta(cur, money)} />
           {rail.map((g) => (
             <RailGroup
               key={g.id}
@@ -655,7 +667,7 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
         <CardHead
           title="Period to period comparison"
           question="How am I doing versus the period before, and the same period last year?"
-          meta={money}
+          meta={moneyMeta(cur, money)}
         />
         <Text style={[s.today, { color: p.text3 }]}>
           {measure === 'Cash flow'
@@ -737,7 +749,7 @@ function OutlookPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | n
   return (
     <>
       <Card>
-        <CardHead title="Next 30 days" question="What is coming out, and what will be left?" meta={money} />
+        <CardHead title="Next 30 days" question="What is coming out, and what will be left?" meta={moneyMeta(cur, money)} />
         <View style={[s.kv, { borderBottomColor: p.separator, borderBottomWidth: 1 }]}>
           <Text style={[s.kvKey, { color: p.text2 }]}>Upcoming</Text>
           <Figure text={signFmt(upcoming, money)} style={[s.kvValue, { color: moneyInk(upcoming, p) }]} />

@@ -49,7 +49,9 @@ export function SpendBarRow({
       {/* `figure`, not `fmt`: a bar's amount column is fixed width, so a
           category at £12,345.67 has to shorten whether the setting is on or
           not — a clipped figure is worse than a short one. */}
-      <Figure text={figure(value, money, ROW_ROOM)} style={[s.amount, { color: p.text }]} />
+      {/* Money out is red throughout the app, and the payments under these bars
+          are red: a spend figure in the body ink read as a different quantity. */}
+      <Figure text={figure(value, money, ROW_ROOM)} style={[s.amount, { color: p.neg }]} />
     </>
   );
   if (!onPress) return <View style={[s.row, last && s.rowLast]}>{body}</View>;
