@@ -3736,9 +3736,13 @@ works:**
   Google answers **302 to its sign-in page**, not `redirect_uri_mismatch`, so the
   worker's `/oauth` is a registered redirect URI for that client.
 
-**Still unproven:** one real sign-in on a device, and the Drive upload behind it.
-Do not claim the backup works until an email appears in Settings › Account and a
-file lands in `appDataFolder`.
+**Proven on a device (2026-12-15), the whole loop.** The owner signed in on the
+installed APK, *Back up now* wrote the file, and *Restore from Drive* read it back
+— so the worker's `/token` exchange, the `drive.appdata` scope, the sealed
+envelope and the validator all work on a phone, not only in the suite. Keep the
+habit that got there: claim nothing about this path until it has been walked on a
+device, because every failure in it (a missing secret, a stale worker, a
+`redirect_uri_mismatch`) looks the same from here — a row that does nothing.
 
 ### The FX proxy (`worker/`) — deployed
 
