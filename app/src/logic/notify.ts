@@ -344,6 +344,11 @@ export function toldAfterScheduling(
   return out;
 }
 
+/* How many evenings ahead the "not opened" nudge is handed over in one go. Two
+   weeks is well inside every OS queue limit and long enough that a silence which
+   outlasts it has stopped being forgetfulness. */
+export const IDLE_DAYS = 14;
+
 export function scheduledFor(
   data: FinanceData,
   settings: NotifySettings,
@@ -490,17 +495,26 @@ export function scheduledFor(
             },
       );
     }
-    const idle = new Date(now);
-    idle.setDate(idle.getDate() + 3);
-    idle.setHours(18, 0, 0, 0);
-    out.push({
-      type: 'comeback',
-      key: `comeback:idle:${ymd(idle)}`,
-      at: idle.getTime(),
-      title: 'Allfold is still here',
-      route: '',
-      body: 'It has been a few days. Your money is where you left it.',
-    });
+    /* One evening nudge for each day the app stays shut. A single "three days"
+       notice answered a question nobody asked: the app cannot see that it was
+       opened, so it hands the OS every evening in the run at once, and the next
+       launch rebuilds the queue without the day it arrived on. */
+    for (let day = 1; day <= IDLE_DAYS; day += 1) {
+      const idle = new Date(now);
+      idle.setDate(idle.getDate() + day);
+      idle.setHours(18, 0, 0, 0);
+      out.push({
+        type: 'comeback',
+        key: `comeback:idle:${ymd(idle)}`,
+        at: idle.getTime(),
+        title: 'Allfold is still here',
+        route: '',
+        body:
+          day === 1
+            ? 'A quiet day. Your money is where you left it.'
+            : `${day} days without a look. Your money is where you left it.`,
+      });
+    }
   }
 
   // A dividend reminder carries its own lead time, so the presence of one is the
