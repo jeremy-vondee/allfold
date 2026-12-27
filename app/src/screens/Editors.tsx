@@ -2599,7 +2599,7 @@ export function TradeEditor({
               {figure(conversionFee, account.currency, ROW_ROOM)}
             </Text>
           ) : null}
-          <View style={[s.fxRow, { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: p.border }]}>
+          <View style={[s.fxRow, { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: p.border }]}>
             <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>{t('e.fxFee')}</Text>
             <View style={s.fxInput}>
               <TextField
@@ -2621,7 +2621,7 @@ export function TradeEditor({
               <Switch value={saveFxDefault} onValueChange={setSaveFxDefault} />
             </View>
           ) : (
-            <Text style={[s.convSub, { color: p.text3, marginTop: 6 }]}>
+            <Text style={[s.convSub, { color: p.text3, marginTop: 8 }]}>
               Enter what your provider charges to convert. Set it once in Settings to fill this in
               for every trade.
             </Text>
@@ -2652,24 +2652,24 @@ export function TradeEditor({
 }
 
 const s = StyleSheet.create({
-  locked: { fontSize: type.label, marginTop: 6 },
+  locked: { fontSize: type.label, marginTop: 8 },
   /* A hint paragraph that sits between two fields rather than inside a card.
      `locked` has no bottom margin — inside `termBox` its padding supplies the
      gap — so used between fields it left the next `Field` glued to the text
      below it with a 0px gap. */
-  groupHint: { fontSize: type.label, lineHeight: 18, marginTop: 6, marginBottom: 14 },
+  groupHint: { fontSize: type.label, lineHeight: 18, marginTop: 8, marginBottom: 16 },
   derived: { fontSize: type.body, fontFamily: font.bold, paddingVertical: 4 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   toggleHint: { flex: 1, fontSize: type.label, lineHeight: 18 },
-  preview: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
-  convBox: { borderRadius: 10, borderWidth: 1, padding: 14, marginBottom: 14 },
+  preview: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 16 },
+  convBox: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 16 },
   convText: { fontSize: type.body, fontFamily: font.bold },
   convSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 16 },
-  fxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  fxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
   fxInput: { width: 92 },
   cashBig: { fontSize: type.title, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
-  termBox: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 14 },
+  termBox: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 16 },
   termBig: { fontSize: type.title, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   swatch: { width: 34, height: 34, borderRadius: 10, borderWidth: 3 },
 });

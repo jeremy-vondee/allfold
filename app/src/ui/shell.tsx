@@ -212,7 +212,7 @@ const s = StyleSheet.create({
     /* No `paddingTop`: it is the device's top inset plus a little air, set at
        render — see the note in `AppBar`. A constant here is the bug that put the
        phone's status-bar icons on the title. */
-    paddingBottom: 14,
+    paddingBottom: 16,
   },
   appbarMain: { flex: 1, minWidth: 0 },
   appbarTitle: { fontSize: type.title, fontFamily: font.bold, letterSpacing: -0.4 },

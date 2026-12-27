@@ -40,7 +40,7 @@ export function RailDot({
 }
 
 const s = StyleSheet.create({
-  rail: { position: 'relative', paddingLeft: 28 },
+  rail: { position: 'relative', paddingLeft: 32 },
   // Derived from the dot below: its centre sits CENTRE down the row, so the line
   // starts and ends on two centres and never overshoots a dot.
   link: { position: 'absolute', left: -(DOT / 2 + 16), top: CENTRE, bottom: -CENTRE, width: 2 },

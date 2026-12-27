@@ -234,9 +234,24 @@ test('a goal whose date has arrived raises a due notice, keyed to the date', () 
   assert.equal(notices.find((n) => n.key.includes(':due:'))?.key, 'goal:g1:due:2026-11-06');
 });
 
-test('a goal past its date still raises the due notice once', () => {
+test('a goal whose date went by while the app was shut says nothing on the next open', () => {
+  // The date is a day, not a state: the OS raises it on the day, and once the
+  // day is past the open-app path stays quiet rather than announcing it late.
   const notices = goalNotices(goal({ due: '2026-10-01' }), [], TODAY);
-  assert.equal(notices.find((n) => n.key.includes(':due:'))?.key, 'goal:g1:due:2026-10-01');
+  assert.equal(notices.find((n) => n.key.includes(':due:')), undefined);
+});
+
+test('a debt’s picked date gone by is not announced on the next open', () => {
+  const debt = goal({
+    id: 'd1', due: '2026-11-04',
+    debt: { rate: 0, rateType: 'Simple', everyDays: 0, payment: 250, frequency: 'Monthly' },
+  });
+  const notices = noticesFor(
+    notifyData({ goals: [debt] }),
+    { budgetAlerts: false, plannedAlerts: false, goalAlerts: true, leadTime: '1 day before' },
+    TODAY,
+  );
+  assert.equal(notices.filter((n) => n.key === 'debt:d1:due:2026-11-04').length, 0);
 });
 
 test('a reached goal raises no notice at all', () => {

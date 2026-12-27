@@ -109,7 +109,7 @@ export function TrySampleCard({ onOpenImport }: { onOpenImport: () => void }) {
 const s = StyleSheet.create({
   title: { fontSize: type.body },
   blurb: { fontSize: type.label, lineHeight: 18, marginTop: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1 },
   meta: { flex: 1 },
   name: { fontSize: type.label },
   desc: { fontSize: type.tiny, lineHeight: 16, marginTop: 2 },

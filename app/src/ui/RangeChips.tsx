@@ -32,7 +32,7 @@ export function RangeChips({
           accessibilityRole="button"
           accessibilityLabel={`Range ${r}`}
           accessibilityState={{ selected: value === r }}
-          /* The pill paints 30px; a thumb gets the 44pt target back on a device.
+          /* The pill paints 33px; a thumb gets the 44pt target back on a device.
              A browser ignores hitSlop, and the seven chips are spread across the
              card's width, so each is easy to hit there anyway. */
           hitSlop={7}
@@ -52,8 +52,8 @@ export function RangeChips({
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  // 31px, a shade under the 36 the class's chips paint: these sit inside a card
+  // 33px, a shade under the 36 the class's chips paint: these sit inside a card
   // under a hero figure and must not compete with it.
-  chip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 16 },
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16 },
   text: { fontSize: type.label, fontFamily: font.regular },
 });

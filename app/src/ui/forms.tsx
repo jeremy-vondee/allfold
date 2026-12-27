@@ -881,7 +881,7 @@ export function ListPicker({
                       style={[
                         s.pickerRow,
                         { borderColor: p.border },
-                        o.depth ? { paddingLeft: 14 + o.depth * 18 } : null,
+                        o.depth ? { paddingLeft: 16 + o.depth * 18 } : null,
                         i === shown.length - 1 && s.pickerRowLast,
                         on && { backgroundColor: p.accentSoft },
                       ]}
@@ -2001,7 +2001,7 @@ const s = StyleSheet.create({
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: metric.pad,
-    paddingTop: 10,
+    paddingTop: 12,
     maxHeight: '86%',
   },
   /* The sheet is capped at 86% of the screen, but a flex child does not shrink
@@ -2013,23 +2013,23 @@ const s = StyleSheet.create({
      matching requirement on web, where a flex item will not shrink past its
      content unless the automatic minimum is cleared. */
   sheetInner: { flexShrink: 1, minHeight: 0 },
-  grab: { width: 38, height: 4, borderRadius: 99, alignSelf: 'center', marginTop: 6, marginBottom: 16 },
+  grab: { width: 38, height: 4, borderRadius: 99, alignSelf: 'center', marginTop: 8, marginBottom: 16 },
   // A flex child does not shrink to fit by default in React Native (flexShrink
   // is 0, unlike the web), so without this the sheet overruns its cap and the
   // lower fields cannot be reached.
   scroll: { flexShrink: 1, minHeight: 0 },
-  h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 6 },
+  h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 8 },
   sub: { fontSize: type.label, marginBottom: 12 },
-  field: { marginBottom: 14 },
+  field: { marginBottom: 16 },
   fieldHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
   fieldError: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
   fieldLink: { fontSize: type.body, fontFamily: font.bold, marginBottom: 8 },
-  group: { marginBottom: 6 },
+  group: { marginBottom: 8 },
   groupLabel: {
     fontSize: type.small,
     fontFamily: font.bold,
-    marginTop: 10,
+    marginTop: 12,
     marginBottom: 12,
   },
   input: {
@@ -2043,21 +2043,21 @@ const s = StyleSheet.create({
   inputInvalid: { borderWidth: 2 },
   inputMultiline: {
     minHeight: metric.tap * 3,
-    paddingTop: 10,
+    paddingTop: 12,
     textAlignVertical: 'top',
   },
   /* 12 across and 20 between wrapped lines: a Chip carries marginVertical -6 so
      its 44px target does not inflate the layout, so 20 is what reads as 8. */
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, rowGap: 20, paddingVertical: 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, rowGap: 24, paddingVertical: 2 },
   pickerTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     borderWidth: 1,
     borderRadius: metric.radiusSm,
     paddingHorizontal: 12,
     paddingVertical: 12,
-    marginVertical: 6,
+    marginVertical: 8,
   },
   pickerValue: { fontSize: type.title },
   pickerHint: { flex: 1, fontSize: type.body, fontFamily: font.medium },
@@ -2067,15 +2067,15 @@ const s = StyleSheet.create({
     marginTop: 8,
     borderWidth: 1,
     borderRadius: metric.radiusSm,
-    padding: 14,
-    gap: 14,
+    padding: 16,
+    gap: 16,
   },
   pickerList: { maxHeight: 300 },
   pickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 10,
+    gap: 12,
+    paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   pickerRowLast: { borderBottomWidth: 0 },
@@ -2095,7 +2095,7 @@ const s = StyleSheet.create({
      from its edge, which read as three lists crammed into a box rather than a
      picker. The gap is wide enough to separate the columns and the panel's own
      padding (below) gives the wheels a margin to turn inside. */
-  wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, position: 'relative', paddingHorizontal: 2 },
+  wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, position: 'relative', paddingHorizontal: 2 },
   /* The two rules that mark the chosen row, with air above and below them. Drawn
      across the whole row and ignored by touch, so the value under them is what a
      tap cannot disturb. The top, height and padding all come from the wheel's
@@ -2129,7 +2129,7 @@ const s = StyleSheet.create({
     height: WHEEL_LABEL_H,
     lineHeight: WHEEL_LABEL_H,
   },
-  wheelHint: { fontSize: type.label, lineHeight: 18, textAlign: 'center', marginTop: 10, marginBottom: 8 },
+  wheelHint: { fontSize: type.label, lineHeight: 18, textAlign: 'center', marginTop: 12, marginBottom: 8 },
   emojiBtn: {
     minWidth: metric.tap,
     minHeight: metric.tap,
@@ -2140,7 +2140,7 @@ const s = StyleSheet.create({
   },
   emoji: { fontSize: 20 },
   emojiInput: { marginTop: 8 },
-  notice: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 10, marginBottom: 10 },
+  notice: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 12, marginBottom: 12 },
   noticeText: { fontSize: type.label, fontFamily: font.regular },
   btn: {
     minHeight: metric.tap,
@@ -2153,6 +2153,6 @@ const s = StyleSheet.create({
   btnDisabled: { opacity: 0.4 },
   btnHint: { fontSize: type.small, marginTop: -4, marginBottom: 4, textAlign: 'center' },
   confirmRow: { flexDirection: 'row', gap: 8 },
-  confirmBlock: { gap: 10, marginTop: 12 },
+  confirmBlock: { gap: 12, marginTop: 12 },
   confirmAsk: { fontSize: type.label, fontFamily: font.bold },
 } as Record<string, ViewStyle | object>);

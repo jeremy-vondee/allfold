@@ -96,5 +96,5 @@ export function BudgetEditor({ id }: { id?: string }) {
 }
 
 const s = StyleSheet.create({
-  hint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
+  hint: { fontSize: type.tiny, marginTop: 8, lineHeight: 16 },
 });

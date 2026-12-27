@@ -784,10 +784,15 @@ export const GOALS: Goal[] = [
     due: '2027-06-01', created: '2026-06-01',
     debt: { rate: 21.9, rateType: 'APR', everyDays: 30, payment: 150, frequency: 'Monthly' },
   },
+  // d2 is the shared one: a debt is a goal with terms, so it is shared with the
+  // goal's own invite, and the terms travel in the link. No `invite` code here
+  // for the same reason g1 has none — one code on every install would be the
+  // same code on both phones and the second join refused.
   {
     id: 'd2', name: 'Store card', emoji: '🧾', target: 3000, currency: 'GBP',
     due: '2027-05-01', created: '2026-05-01',
     debt: { rate: 22.9, rateType: 'APR', everyDays: 30, payment: 250, frequency: 'Monthly' },
+    shared: { meMonthly: 125, people: [{ id: 'p-sam', name: 'Sam', monthly: 125 }] },
   },
   {
     id: 'd3', name: 'Overdraft', emoji: '🏦', target: 500, currency: 'GBP',

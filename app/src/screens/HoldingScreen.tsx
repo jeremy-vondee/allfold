@@ -247,11 +247,11 @@ export function HoldingScreen({ id }: { id: string }) {
           {windowUp ? '▲' : '▼'} {figure(Math.abs(windowGain), h.currency, ROW_ROOM)} ({windowPct >= 0 ? '+' : ''}{windowPct.toFixed(2)}%) {windowLabel}
         </Text></MaybeHidden>
         {hasCurve ? (
-          <View style={{ marginTop: 10 }}>
+          <View style={{ marginTop: 12 }}>
             <PortfolioCurve points={curve} />
           </View>
         ) : (
-          <Text style={[s.indicator, { color: p.text3, marginTop: 10 }]}>
+          <Text style={[s.indicator, { color: p.text3, marginTop: 12 }]}>
             {t('holding.noHistory')}
           </Text>
         )}
@@ -601,7 +601,7 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
           {figure(accrued, holding.currency, ROW_ROOM)} of{' '}
           {figure(interest, holding.currency, ROW_ROOM)} interest
         </Text>
-        <View style={[s.bar, { backgroundColor: p.surface3, marginTop: 10 }]}>
+        <View style={[s.bar, { backgroundColor: p.surface3, marginTop: 12 }]}>
           <View style={[s.barFill, { width: `${progress * 100}%`, backgroundColor: p.accent }]} />
         </View>
         <Text style={[s.indicator, { color: p.text3 }]}>
@@ -1333,7 +1333,7 @@ const s = StyleSheet.create({
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   big: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
-  pctline: { fontSize: type.small, fontFamily: font.bold, marginTop: 5 },
+  pctline: { fontSize: type.small, fontFamily: font.bold, marginTop: 4 },
   /* A note under a control — the summary of the new term, and the line above
      the rate box. Both are the lightest face the app ships at the help lines'
      size, so they sit beneath the chips and the field rather than competing
@@ -1344,7 +1344,7 @@ const s = StyleSheet.create({
      is the space *between* blocks; `tightLine` pulls a help line back up under
      the control it explains, so the rhythm reads as blocks rather than as a list
      of eight equal rows. */
-  rolloverBody: { gap: 18, marginTop: 14 },
+  rolloverBody: { gap: 16, marginTop: 16 },
   /* A label sits 18 - 8 = 10px above its control, a help line 10px below it, and
      a block 18px below the last line of the block before. */
   blockLabel: { marginBottom: -8 },
@@ -1364,7 +1364,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 15,
+    paddingVertical: 16,
   },
   statMeta: { flex: 1, minWidth: 0 },
   statTitle: { fontSize: type.small, fontFamily: font.bold },
@@ -1374,32 +1374,32 @@ const s = StyleSheet.create({
   /* The split line is the card's explanation, not a figure of its own, so it
      sits in the light face and the buttons keep a clear gap above them rather
      than butting against it. */
-  splitLine: { fontSize: type.small, fontFamily: font.regular, marginTop: 6, lineHeight: 19 },
-  maturityActions: { marginTop: 18 },
+  splitLine: { fontSize: type.small, fontFamily: font.regular, marginTop: 8, lineHeight: 19 },
+  maturityActions: { marginTop: 16 },
   actionBtn: { flex: 1, marginTop: 0 },
   // The confirm row is the one that commits money, so it gets air above and
   // below rather than sitting flush against the fields and the card edge. The
   // cancel is the way out, not a peer of the action: it is sized to its own
   // label so the primary keeps most of the width.
-  confirmActions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 4 },
+  confirmActions: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16, marginBottom: 4 },
   confirmBtn: { flex: 1, marginTop: 0 },
-  cancelBtn: { paddingHorizontal: 14, marginTop: 0 },
-  stop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
+  cancelBtn: { paddingHorizontal: 16, marginTop: 0 },
+  stop: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   stopBody: { flex: 1, minWidth: 0 },
-  stopDate: { fontFamily: font.bold, fontSize: 13.5 },
-  stopSub: { fontFamily: font.regular, fontSize: 11.5, marginTop: 2 },
+  stopDate: { fontFamily: font.bold, fontSize: type.label },
+  stopSub: { fontFamily: font.regular, fontSize: type.tiny, marginTop: 2 },
   stopRight: { alignItems: 'flex-end', flexShrink: 0 },
   // The dividend card's own bits: a full-width note, a control row that sits
   // below the stat it belongs to, and the reminder switch's own row.
   dividendNote: { fontSize: type.label, lineHeight: 19 },
   dividendControl: { paddingTop: 8 },
-  rangeRow: { marginTop: 14 },
+  rangeRow: { marginTop: 16 },
   dividendRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 15,
+    paddingVertical: 16,
     borderTopWidth: 1,
   },
 });

@@ -759,13 +759,13 @@ const s = StyleSheet.create({
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   toggleMeta: { flex: 1 },
 
-  preview: { borderTopWidth: 1, marginTop: 12, paddingTop: 10 },
-  previewHead: { fontSize: type.label, marginBottom: 6 },
-  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, borderBottomWidth: 1 },
+  preview: { borderTopWidth: 1, marginTop: 12, paddingTop: 12 },
+  previewHead: { fontSize: type.label, marginBottom: 8 },
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, borderBottomWidth: 1 },
   previewDate: { fontSize: type.tiny, width: 78 },
   previewPayee: { flex: 1, fontSize: type.label },
   previewAmount: { fontSize: type.label },
-  previewMore: { fontSize: type.tiny, marginTop: 6 },
+  previewMore: { fontSize: type.tiny, marginTop: 8 },
   skipped: { marginTop: 12 },
   skipLine: { fontSize: type.tiny, lineHeight: 16 },
 

@@ -137,7 +137,7 @@ const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: metric.pad * 3 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: metric.pad },
-  heroLine: { marginTop: 6 },
+  heroLine: { marginTop: 8 },
   /* On the accent hero the muted grey loses its contrast, so the note takes the
      hero's own ink at a step down rather than the palette's secondary text. */
   heroNote: { fontSize: type.label, fontFamily: font.medium, textAlign: 'center', opacity: 0.85 },

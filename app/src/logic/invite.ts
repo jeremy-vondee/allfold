@@ -13,7 +13,8 @@
    invitee sees the same figure the sender set — no conversion happens here. */
 
 import { isKnownCurrency } from '../data/currencies.ts';
-import type { CurrencyCode } from '../types.ts';
+import { DEBT_FREQUENCIES, RATE_TYPES } from '../types.ts';
+import type { CurrencyCode, DebtFrequency, DebtTerms, RateType } from '../types.ts';
 
 /** Codes get read out loud and typed by hand, so the alphabet drops the pairs
     people confuse: no 0/O, no 1/I/L, no S/5. */
@@ -22,6 +23,10 @@ const CODE_LENGTH = 8;
 const CODE_PATTERN = /^[2346789A-HJKMNPQRTUVWXYZ]{4}-[2346789A-HJKMNPQRTUVWXYZ]{4}$/;
 const MAX_NAME = 120;
 const MAX_TARGET = 1e12;
+/** A rate is a percent a year; 1000 is already beyond any card or loan. */
+const MAX_RATE = 1000;
+/** Days between interest additions; ten years is the longest the app offers. */
+const MAX_PERIOD = 3650;
 
 /** A code, in the `7K3Q-2M9X` shape the design draws. `random` is injectable so
     a test can pin the result. */
@@ -46,14 +51,50 @@ export interface InviteGoal {
   due: string;
   /** Who is asking, in their own words. Empty when the sender has no name set. */
   from: string;
+  /** The sender's emoji, so the joiner sees the same tile. Absent on links
+      written before it travelled. */
+  emoji?: string;
+  /** Present when the thing being shared is a *debt*: a debt is a goal with
+      terms, and the terms are the only thing that makes it one. They travel, or
+      the joiner's phone would file the debt as a savings goal with the same name
+      and no idea what is owed it. Absent on a savings goal's link. */
+  debt?: DebtTerms;
 }
 
 /** The payload is JSON, percent-encoded. `btoa` is missing on Hermes and a
     base64 of our own would be a second codec to test for no gain. */
 export function encodeInvite(goal: InviteGoal): string {
   return encodeURIComponent(
-    JSON.stringify({ v: 1, n: goal.name, t: goal.target, c: goal.currency, d: goal.due, f: goal.from }),
+    JSON.stringify({
+      v: 1,
+      n: goal.name,
+      t: goal.target,
+      c: goal.currency,
+      d: goal.due,
+      f: goal.from,
+      ...(goal.emoji ? { e: goal.emoji } : {}),
+      ...(goal.debt ? { b: goal.debt } : {}),
+    }),
   );
+}
+
+/** A payload's terms, if they are terms a debt could have. Anything else is
+    refused rather than trusted: a rate of 400% a day is a link that would move
+    money the joiner never agreed to. */
+function termsOf(raw: unknown): DebtTerms | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const t = raw as Record<string, unknown>;
+  const { rate, rateType, everyDays, payment, frequency } = t;
+  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 || rate > MAX_RATE) return undefined;
+  if (typeof rateType !== 'string' || !RATE_TYPES.includes(rateType as RateType)) return undefined;
+  if (typeof everyDays !== 'number' || !Number.isInteger(everyDays) || everyDays < 0 || everyDays > MAX_PERIOD) {
+    return undefined;
+  }
+  if (typeof payment !== 'number' || !Number.isFinite(payment) || payment <= 0 || payment > MAX_TARGET) {
+    return undefined;
+  }
+  if (typeof frequency !== 'string' || !DEBT_FREQUENCIES.includes(frequency as DebtFrequency)) return undefined;
+  return { rate, rateType: rateType as RateType, everyDays, payment, frequency: frequency as DebtFrequency };
 }
 
 /** The goal an invite describes, or undefined when the payload is not one.
@@ -85,7 +126,21 @@ export function decodeInvite(text: string): InviteGoal | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return undefined;
   if (!Number.isFinite(target) || target <= 0 || target > MAX_TARGET) return undefined;
 
-  return { name, target, currency: currency as CurrencyCode, due, from };
+  const emoji = typeof b.e === 'string' && b.e.trim() && b.e.length <= 8 ? b.e.trim() : undefined;
+  // A payload carrying terms that will not validate is refused whole: half a
+  // debt is worse than no invite.
+  const debt = b.b === undefined ? undefined : termsOf(b.b);
+  if (b.b !== undefined && !debt) return undefined;
+
+  return {
+    name,
+    target,
+    currency: currency as CurrencyCode,
+    due,
+    from,
+    ...(emoji ? { emoji } : {}),
+    ...(debt ? { debt } : {}),
+  };
 }
 
 /** Where a link points when the build does not name its own address, and when

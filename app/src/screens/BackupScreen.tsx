@@ -360,7 +360,7 @@ const s = StyleSheet.create({
   note: { fontSize: type.tiny, lineHeight: 16, marginTop: 12 },
   fileMeta: { fontSize: type.tiny, marginTop: 2, marginBottom: 8 },
 
-  countRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1 },
+  countRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1 },
   countLabel: { fontSize: type.label },
   countValue: { fontSize: type.label },
 

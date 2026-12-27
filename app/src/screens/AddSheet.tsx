@@ -11,7 +11,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, metric, type } from '../ui/theme';
+import { font, metric, type, type as ramp } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Chip, Figure, Row, SaveErrorBanner } from '../ui/components';
@@ -338,7 +338,7 @@ function TransactionForm({
         <Text style={[s.sub, { color: p.text2 }]}>{t('s.willRecord')}</Text>
         <Figure text={valid ? figure(signed, cur, ROW_ROOM) : '—'}
           style={{
-            fontSize: 22,
+            fontSize: ramp.title,
             fontFamily: font.bold,
             marginTop: 4,
             color: signed < 0 ? p.neg : p.pos,
@@ -702,7 +702,7 @@ function TransferForm({
             placeholder="0.00"
             money={toAccount?.currency ?? app.primaryCurrency}
           />
-          <Text style={[s.sub, { color: p.text2, marginTop: 6 }]}>
+          <Text style={[s.sub, { color: p.text2, marginTop: 8 }]}>
             {arrivesTouched
               ? `Your figure, kept as entered. 1 ${fromAccount?.currency} = ${fx.toFixed(4)} ${toAccount?.currency} at the market rate.`
               : `At the market rate: 1 ${fromAccount?.currency} = ${fx.toFixed(4)} ${toAccount?.currency} (${app.ratesAge}). Edit it if your bank delivered something different.`}
@@ -871,14 +871,14 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 const s = StyleSheet.create({
-  h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 6 },
+  h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 8 },
   sub: { fontSize: type.label, marginBottom: 12 },
-  conv: { fontSize: type.body, fontFamily: font.bold, marginTop: 6 },
-  convBox: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 14, marginBottom: 14 },
+  conv: { fontSize: type.body, fontFamily: font.bold, marginTop: 8 },
+  convBox: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 16, marginBottom: 16 },
   convBoxText: { fontSize: type.body, fontFamily: font.bold },
   convBoxSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 16 },
-  modeRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  field: { marginBottom: 14 },
+  modeRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  field: { marginBottom: 16 },
   fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
   input: {
     width: '100%',
@@ -888,11 +888,11 @@ const s = StyleSheet.create({
     borderWidth: 1,
     fontSize: type.body,
   },
-  preview: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 16, marginBottom: 14 },
+  preview: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 16, marginBottom: 16 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     borderRadius: metric.radiusSm,
     borderWidth: 1,
     paddingHorizontal: 12,

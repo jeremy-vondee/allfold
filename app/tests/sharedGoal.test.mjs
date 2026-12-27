@@ -25,7 +25,7 @@ import {
 } from '../src/logic/sharedGoal.ts';
 import { goalProgress } from '../src/logic/goals.ts';
 import {
-  addGoal, editGoal, leaveGoal, pauseMySide, rejoinGoal, resumeMySide, setMyMonthly,
+  addGoal, editGoal, joinGoal, leaveGoal, pauseMySide, rejoinGoal, resumeMySide, setMyMonthly,
 } from '../src/logic/mutate.ts';
 import { fromStored, parseStored, toStored } from '../src/logic/store.ts';
 
@@ -474,4 +474,40 @@ test('a shared goal’s leaving day survives a save and a load', () => {
   const g = { ...shared(), shared: { ...shared().shared, meLeftAt: '2026-10-20' } };
   const back = fromStored(parseStored(toStored(data({ goals: [g] }))));
   assert.equal(back.goals[0].shared.meLeftAt, '2026-10-20');
+});
+
+/* The goal's invite is the only way a second person gets onto a goal, and a debt
+   is a goal with terms — so a debt's link carries the terms and the joiner files
+   a debt. A debt that arrived as a savings goal would say "you owe" nothing and
+   count interest at zero. */
+const debtTerms = { rate: 22.9, rateType: 'APR', everyDays: 30, payment: 250, frequency: 'Monthly' };
+
+test('an invite carrying terms joins as a debt, with its rate and payment', () => {
+  const invite = {
+    code: '7K3Q-2M9X',
+    goal: {
+      name: 'Store card', target: 3000, currency: 'GBP', due: '2027-05-01', from: 'Ada',
+      emoji: '💳', debt: debtTerms,
+    },
+  };
+  const { ok, data: d } = joinGoal(data(), invite, '2026-11-06');
+  assert.ok(ok);
+  const g = d.goals[0];
+  assert.deepEqual(g.debt, debtTerms, 'the terms travel, so the joiner knows the rate');
+  assert.equal(g.name, 'Store card');
+  assert.equal(g.emoji, '💳');
+  assert.equal(g.target, 3000);
+  assert.equal(g.shared.invite, '7K3Q-2M9X');
+  assert.equal(g.shared.people[0].name, 'Ada');
+});
+
+test('an invite with no terms still joins as a savings goal', () => {
+  const invite = {
+    code: '7K3Q-2M9Y',
+    goal: { name: 'Japan 2027', target: 6000, currency: 'GBP', due: '2027-06-01', from: 'Ada' },
+  };
+  const { ok, data: d } = joinGoal(data(), invite, '2026-11-06');
+  assert.ok(ok);
+  assert.equal(d.goals[0].debt, undefined, 'a link written before debts existed is still a goal');
+  assert.equal(d.goals[0].emoji, '🎯', 'and keeps the fallback tile');
 });

@@ -143,7 +143,7 @@ test('a live streak turns the evening nudge into a streak warning', () => {
   const running = data({ transactions: [tx('t1', '2026-11-04'), tx('t2', '2026-11-05')] });
   const [n] = scheduledFor(running, settings(), NOW).filter((x) => x.type === 'streak');
   assert.equal(n.key, 'streak:2026-11-06:2');
-  assert.equal(n.at, new Date(2026, 10, 6, 20, 0).getTime());
+  assert.equal(n.at, new Date(2026, 10, 6, 18, 0).getTime());
   assert.equal(n.title, 'Your 2-day streak ends tonight');
   // The generic evening nudge is replaced, not added to.
   assert.equal(
@@ -169,11 +169,11 @@ test('a live streak turns the evening nudge into a streak warning', () => {
 });
 
 test('an app gone quiet gets two nudges: this evening, and three days out', () => {
-  // 09:00 with nothing recorded: the evening nudge is for tonight, at 20:00.
+  // 09:00 with nothing recorded: the evening nudge is for tonight, at 18:00.
   const plan = scheduledFor(data(), settings(), NOW).filter((n) => n.type === 'comeback');
   assert.deepEqual(plan.map((n) => n.key), ['comeback:today:2026-11-06', 'comeback:idle:2026-11-09']);
-  assert.equal(plan[0].at, new Date(2026, 10, 6, 20, 0).getTime());
-  assert.equal(plan[1].at, new Date(2026, 10, 9, 20, 0).getTime());
+  assert.equal(plan[0].at, new Date(2026, 10, 6, 18, 0).getTime());
+  assert.equal(plan[1].at, new Date(2026, 10, 9, 18, 0).getTime());
 
   // Something recorded today: no evening nudge, because the app has nothing to
   // ask for. The three-day one is still there — it is the "not opened" nudge.
@@ -197,4 +197,29 @@ test('an app gone quiet gets two nudges: this evening, and three days out', () =
       .filter((n) => n.type === 'comeback').length,
     0,
   );
+});
+
+test('a savings goal’s date is handed to the OS, so it is raised on the day and never after it', () => {
+  const g = { id: 'g1', name: 'Japan', emoji: '🗾', target: 3000, currency: 'GBP', due: '2026-11-20', created: '2026-06-01' };
+  const d = data({ goals: [g] });
+  const [n] = scheduledFor(d, settings({ goalAlerts: true }), NOW).filter((x) => x.type === 'goal');
+  assert.equal(n.key, 'goal:g1:due:2026-11-20', 'the key is the one the open-app path uses');
+  assert.equal(n.at, new Date(2026, 10, 20, 9, 0).getTime(), 'on the day, at 09:00 rather than midnight');
+  assert.equal(n.title, 'Japan is due');
+
+  // On the day the open-app path speaks, so nothing is scheduled on top of it.
+  assert.equal(
+    scheduledFor(d, settings({ goalAlerts: true }), new Date(2026, 10, 20, 9)).filter((x) => x.type === 'goal').length,
+    0,
+  );
+});
+
+test('a debt’s picked date is scheduled for 09:00 on the day, like a goal’s', () => {
+  const debt = {
+    id: 'd1', name: 'Card', emoji: '💳', target: 3000, currency: 'GBP', due: '2026-11-20', created: '2026-01-01',
+    debt: { rate: 0, rateType: 'Simple', everyDays: 0, payment: 250, frequency: 'Monthly' },
+  };
+  const [n] = scheduledFor(data({ goals: [debt] }), settings({ goalAlerts: true }), NOW)
+    .filter((x) => x.key === 'debt:d1:due:2026-11-20');
+  assert.equal(n.at, new Date(2026, 10, 20, 9, 0).getTime());
 });

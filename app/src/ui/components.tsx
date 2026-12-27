@@ -678,25 +678,25 @@ export function Toast() {
 const s = StyleSheet.create({
   hero: {
     borderRadius: metric.radius,
-    padding: 22,
+    padding: 24,
     marginTop: 16,
     marginBottom: 16,
   },
-  heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 6, marginBottom: 2, ...tabular },
+  heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 8, marginBottom: 2, ...tabular },
   heroLabel: { color: 'rgba(255,255,255,.82)', fontSize: type.label, fontFamily: font.bold },
   heroLabelSmall: { fontSize: type.tiny, letterSpacing: 0.6, opacity: 0.9 },
-  heroRow: { flexDirection: 'row', gap: 12, marginTop: 18 },
+  heroRow: { flexDirection: 'row', gap: 12, marginTop: 16 },
   heroCell: { flex: 1, minWidth: 0 },
   heroCellLabel: { color: 'rgba(255,255,255,.75)', fontSize: type.label, fontFamily: font.bold },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 14,
+    paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowLast: { borderBottomWidth: 0 },
-  moreBtn: { paddingVertical: 14, alignItems: 'center' },
+  moreBtn: { paddingVertical: 16, alignItems: 'center' },
   moreText: { fontSize: type.label, fontFamily: font.bold },
   rowMeta: { flex: 1, minWidth: 0 },
   rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -712,16 +712,16 @@ const s = StyleSheet.create({
   /* One size, everywhere: 36px tall. A chip is a choice on a control, and the
      48px version read as a button the size of the fields beneath it. */
   chip: {
-    paddingHorizontal: 13,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    marginVertical: -6,
+    marginVertical: -8,
     borderRadius: 999,
     borderWidth: 1,
   },
   // Light, not bold: a chip is a label on a control, and bold made a row of
   // three read as three headings.
   chipText: { fontSize: type.small, fontFamily: font.regular },
-  chipBody: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chipBody: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   // No outline: a short range label reads as a segment of one control, and a
   // ring around five of them turned the row into five buttons.
   /* A compact chip is the same 36px pill with a smaller face, so a run of short
@@ -729,10 +729,10 @@ const s = StyleSheet.create({
      read as loudly as the label above it. Measured on the built app: 36px, like
      every other chip. The only pill that is not 36 is the 1D…MAX row
      (`ui/RangeChips.tsx`, 29px), which is the owner's own smaller control. */
-  chipCompact: { paddingHorizontal: 9, paddingVertical: 12, marginVertical: -7, borderWidth: 0 },
+  chipCompact: { paddingHorizontal: 8, paddingVertical: 12, marginVertical: -8, borderWidth: 0 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
     marginLeft: 4,
@@ -752,18 +752,18 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    marginTop: 22,
-    marginBottom: 10,
+    marginTop: 24,
+    marginBottom: 12,
     paddingHorizontal: 2,
   },
   sheadTitle: { fontSize: type.heading, fontFamily: font.bold, flexShrink: 1 },
-  sheadAction: { paddingVertical: 14, marginVertical: -14, paddingHorizontal: 11, marginHorizontal: -11 },
+  sheadAction: { paddingVertical: 16, marginVertical: -16, paddingHorizontal: 12, marginHorizontal: -12 },
   sheadRight: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   sheadMeta: { fontSize: type.label, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   sheadLink: { fontSize: type.label, fontFamily: font.bold },
-  empty: { padding: 28, alignItems: 'center', gap: 6 },
-  emptyBtn: { marginTop: 14, paddingHorizontal: 18, paddingVertical: 11, borderRadius: 999 },
-  progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 10 },
+  empty: { padding: 32, alignItems: 'center', gap: 8 },
+  emptyBtn: { marginTop: 16, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 999 },
+  progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 12 },
   progressFill: { height: '100%', borderRadius: 999 },
   /* The blurred figure. `filter` blurs the glyphs, so no overflow clip and no
      border radius: those were what turned the blur into a rectangle. alignSelf
@@ -778,7 +778,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: metric.pad,
   },
-  toast: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, maxWidth: '100%' },
+  toast: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12, maxWidth: '100%' },
   toastText: { fontSize: type.small, fontFamily: font.regular, textAlign: 'center' },
   saveBanner: {
     borderWidth: 1,

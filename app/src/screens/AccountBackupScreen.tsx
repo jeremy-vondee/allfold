@@ -184,8 +184,8 @@ export function AccountBackupScreen() {
 }
 
 const s = StyleSheet.create({
-  auto: { marginTop: 6, paddingTop: 10 },
+  auto: { marginTop: 8, paddingTop: 12 },
   autoTitle: { fontSize: type.body, fontFamily: font.bold, marginBottom: 12 },
-  para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
+  para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 12 },
   row: { marginTop: 8 },
 });

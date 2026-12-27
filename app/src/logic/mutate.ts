@@ -2162,11 +2162,12 @@ export function joinGoal(d: LoadedData, invite: Invite, created: string): Result
   if (already) return fail('You are already on this goal.');
   const input: GoalInput = {
     name: invite.goal.name,
-    emoji: '🎯',
+    emoji: invite.goal.emoji ?? '🎯',
     target: invite.goal.target,
     currency: invite.goal.currency,
     due: invite.goal.due,
     created,
+    ...(invite.goal.debt ? { debt: invite.goal.debt } : {}),
     shared: {
       invite: invite.code,
       people: invite.goal.from ? [{ name: invite.goal.from }] : [],

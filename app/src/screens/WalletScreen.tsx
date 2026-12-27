@@ -223,7 +223,7 @@ const s = StyleSheet.create({
   note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 4 },
   /** The per-currency lines on a multi-currency hero. Left-aligned and stacked,
       so each currency reads as its own balance rather than a running total. */
-  heroLines: { marginTop: 6, gap: 2 },
+  heroLines: { marginTop: 8, gap: 2 },
   heroLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   heroLineCur: {
     color: 'rgba(255,255,255,.8)',
@@ -232,8 +232,8 @@ const s = StyleSheet.create({
     letterSpacing: 0.4,
   },
   heroLineAmt: { color: '#fff', fontSize: type.body, fontWeight: '600' },
-  hint: { fontSize: type.label, marginTop: 6 },
-  donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 20 },
+  hint: { fontSize: type.label, marginTop: 8 },
+  donutWrap: { flexDirection: 'row', alignItems: 'center', gap: 24 },
   conv: { fontSize: type.tiny, marginTop: 2 },
   chev: { fontSize: 18 },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },

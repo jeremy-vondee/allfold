@@ -210,7 +210,7 @@ export function SettingsScreen() {
               {primaryInfo?.name ?? app.primaryCurrency}
             </Text>
           </View>
-          <Text style={{ color: p.text3, fontSize: 16 }}>›</Text>
+          <Text style={{ color: p.text3, fontSize: type.heading }}>›</Text>
         </Pressable>
 
         {secondary.length ? (
@@ -267,7 +267,7 @@ export function SettingsScreen() {
                     hitSlop={10}
                     style={s.removeX}
                   >
-                    <Text style={{ color: p.text3, fontSize: 17 }}>✕</Text>
+                    <Text style={{ color: p.text3, fontSize: type.heading }}>✕</Text>
                   </Pressable>
                 </View>
               );
@@ -394,12 +394,12 @@ export function SettingsScreen() {
           {t('settings.livePricesSub')}
         </Text>
 
-        <View style={[s.statRow, { marginTop: 14 }]}>
+        <View style={[s.statRow, { marginTop: 16 }]}>
           <Text style={[s.title, { color: p.text }]}>{t('st.pricesFrom')}</Text>
           <Text style={[s.statValue, { color: p.text }]}>Yahoo</Text>
         </View>
 
-        <Text style={[s.title, { color: p.text, marginTop: 14 }]}>{t('st.pricesWhere')}</Text>
+        <Text style={[s.title, { color: p.text, marginTop: 16 }]}>{t('st.pricesWhere')}</Text>
         <Text style={[s.sub, { color: p.text2 }]}>
           {t('st.pricesWhereBody')}
         </Text>
@@ -575,14 +575,14 @@ function DiagnosticsCard() {
    opening a blank browser: a row that admits it is not configured is honest, and
    a button that silently does nothing is the thing to avoid. */
 const s = StyleSheet.create({
-  rule: { height: StyleSheet.hairlineWidth, marginVertical: 18 },
-  para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 10 },
+  rule: { height: StyleSheet.hairlineWidth, marginVertical: 16 },
+  para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 12 },
   accountRow: { marginTop: 8 },
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   title: { fontSize: type.small, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   pickRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -592,17 +592,17 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     marginTop: 12,
   },
-  secRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  lockChoices: { marginTop: 10 },
-  confirmBlock: { gap: 10, paddingVertical: 12 },
+  secRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  lockChoices: { marginTop: 12 },
+  confirmBlock: { gap: 12, paddingVertical: 12 },
   confirmAsk: { fontSize: type.label, fontFamily: font.bold },
-  confirmBtns: { flexDirection: 'row', gap: 10 },
+  confirmBtns: { flexDirection: 'row', gap: 12 },
   removeX: { paddingHorizontal: 4, paddingVertical: 4 },
   pickMeta: { flex: 1, minWidth: 0 },
   pickTitle: { fontSize: type.body, fontFamily: font.bold },
   pickSub: { fontSize: type.label, marginTop: 1 },
   dangerRow: {
-    gap: 10,
+    gap: 12,
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 12,
@@ -615,11 +615,11 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 15,
+    paddingVertical: 16,
   },
   statMeta: { flex: 1, minWidth: 0 },
   statValue: { fontSize: type.small, fontFamily: font.bold },
   fxInput: { width: 96 },
-  note: { fontSize: type.tiny, marginTop: 10 },
-  footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 18, lineHeight: 16 },
+  note: { fontSize: type.tiny, marginTop: 12 },
+  footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 16, lineHeight: 16 },
 });
