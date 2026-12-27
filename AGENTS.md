@@ -2418,18 +2418,24 @@ sounds, vibrate buzzes, silent does neither — and the app never overrides that
 with `bypassDnd` or a critical alert. A finance app that shouts through Do Not
 Disturb has decided it knows better than its owner.
 
-### Two nudges for an app gone quiet
+### Nudges for an app gone quiet: every evening, not on day three
 
-`scheduledFor` hands the OS two extra reminders, gated on the one Notifications
+`scheduledFor` hands the OS two kinds of reminder, gated on the one Notifications
 switch (any of the three alert flags on):
 
 - **`comeback:today:<day>`** — 18:00 that day, and only while nothing has been
   recorded today. If the day already has an entry there is nothing to ask for.
-- **`comeback:idle:<day>`** — 18:00 three days out.
+- **`comeback:idle:<day>`** — 18:00, **one for each of the next `IDLE_DAYS` (14)
+  evenings**. A single "three days out" notice answered a question nobody asked:
+  someone who has not looked in wants the reminder tonight, and tomorrow night,
+  not once on the third day. The body counts the days ("3 days without a look");
+  the first day's copy is a quiet one, because counting to one reads as a rebuke.
 
-The second is honest because the queue is **replaced** on every launch, not added
-to: if the app has been opened in between, the reminder was thrown away and
-re-armed, so when it fires the app really has not been opened. The app cannot see
+Both are honest because the queue is **replaced** on every launch, not added to:
+opening the app rebuilds the plan without the evening it arrived on, so a
+reminder that does fire belongs to a day the app really was not opened. Fourteen
+is inside every OS queue limit and the point at which silence has stopped being
+forgetfulness. The app cannot see
 "opened" any other way, and inventing a `lastOpenedAt` key would be a second
 source of truth for a fact the scheduler already encodes. Neither carries a route
 (an empty one lands on the front door), and neither is ever produced by

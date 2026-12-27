@@ -15,7 +15,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { leadMs, noticesFor, scheduledFor } from '../src/logic/notify.ts';
+import { IDLE_DAYS, leadMs, noticesFor, scheduledFor } from '../src/logic/notify.ts';
 
 function data(over = {}) {
   return {
@@ -168,30 +168,44 @@ test('a live streak turns the evening nudge into a streak warning', () => {
     'Nothing logged today');
 });
 
-test('an app gone quiet gets two nudges: this evening, and three days out', () => {
-  // 09:00 with nothing recorded: the evening nudge is for tonight, at 18:00.
+test('an app gone quiet is nudged every evening it stays shut, not on day three', () => {
+  // 09:00 with nothing recorded: tonight's nudge at 18:00, then one for each of
+  // the next days — the app cannot know it was opened, so the whole fortnight is
+  // handed to the OS now and each day's is cancelled by the next launch.
   const plan = scheduledFor(data(), settings(), NOW).filter((n) => n.type === 'comeback');
-  assert.deepEqual(plan.map((n) => n.key), ['comeback:today:2026-11-06', 'comeback:idle:2026-11-09']);
+  const idle = plan.filter((n) => n.key.startsWith('comeback:idle'));
+  assert.equal(plan[0].key, 'comeback:today:2026-11-06');
   assert.equal(plan[0].at, new Date(2026, 10, 6, 18, 0).getTime());
-  assert.equal(plan[1].at, new Date(2026, 10, 9, 18, 0).getTime());
+  assert.equal(idle.length, IDLE_DAYS, 'one per day, no gaps');
+  assert.equal(idle[0].key, 'comeback:idle:2026-11-07', 'tomorrow is the first');
+  for (const [i, n] of idle.entries()) {
+    assert.equal(n.at, new Date(2026, 10, 7 + i, 18, 0).getTime(), `day ${i + 1} at 18:00`);
+  }
+  assert.match(idle[2].body, /^3 days/, 'the copy counts the days');
+  assert.match(idle[0].body, /quiet/i, 'the first day is not yet "a few days"');
 
-  // Something recorded today: no evening nudge, because the app has nothing to
-  // ask for. The three-day one is still there — it is the "not opened" nudge.
+  // Something recorded today: no evening nudge — the app has nothing to ask for.
+  // The daily idle series is unaffected, because logging is not the same as being
+  // open.
   const logged = data({ transactions: [{ id: 't1', accountId: 'a1', date: '2026-11-06', amount: -320, payee: 'Coffee', cat: 'c' }] });
-  assert.deepEqual(
-    scheduledFor(logged, settings(), NOW).filter((n) => n.type === 'comeback').map((n) => n.key),
-    ['comeback:idle:2026-11-09'],
+  assert.equal(
+    scheduledFor(logged, settings(), NOW).filter((n) => n.key === 'comeback:today:2026-11-06').length,
+    0,
+  );
+  assert.equal(
+    scheduledFor(logged, settings(), NOW).filter((n) => n.key.startsWith('comeback:idle')).length,
+    IDLE_DAYS,
   );
 
   // After the hour has passed the evening nudge is not scheduled for a moment
   // already gone; `noticesFor` is what speaks then.
   const late = new Date(2026, 10, 6, 21, 0);
-  assert.deepEqual(
-    scheduledFor(data(), settings(), late).filter((n) => n.type === 'comeback').map((n) => n.key),
-    ['comeback:idle:2026-11-09'],
+  assert.equal(
+    scheduledFor(data(), settings(), late).filter((n) => n.key === 'comeback:today:2026-11-06').length,
+    0,
   );
 
-  // With the one Notifications switch off, neither is handed to the OS.
+  // With the one Notifications switch off, none of them is handed to the OS.
   assert.equal(
     scheduledFor(data(), settings({ budgetAlerts: false, plannedAlerts: false, goalAlerts: false }), NOW)
       .filter((n) => n.type === 'comeback').length,
