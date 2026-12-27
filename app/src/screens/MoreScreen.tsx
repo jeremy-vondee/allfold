@@ -159,9 +159,9 @@ export function MoreScreen() {
 }
 
 const s = StyleSheet.create({
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  initial: { fontSize: 22, fontFamily: font.bold },
+  initial: { fontSize: type.title, fontFamily: font.bold },
   who: { flex: 1, minWidth: 0 },
   name: { fontSize: type.title, fontFamily: font.bold },
   state: { fontSize: type.label, marginTop: 3 },

@@ -25,6 +25,9 @@ import { debtOf } from '../logic/debt';
 import { fmt, HERO_ROOM, ROW_ROOM, figure } from '../logic/money';
 import { ymd } from '../logic/finance';
 import { prettyDay } from '../logic/budgetPause';
+import { myPaused, peopleLine } from '../logic/sharedGoal';
+import { InviteCard } from '../ui/InviteCard';
+import { useT } from '../ui/useT';
 
 const STATUS = {
   active: { label: 'Active', tone: 'accent' },
@@ -35,6 +38,7 @@ const STATUS = {
 export function DebtScreen({ id }: { id: string }) {
   const app = useApp();
   const nav = useNav();
+  const t = useT();
   const { palette: p } = useTheme();
   const { data } = app;
   const debt = (data.goals ?? []).find((g) => g.id === id && g.debt);
@@ -57,8 +61,17 @@ export function DebtScreen({ id }: { id: string }) {
   const values = f.points.map((pt) => pt.value);
   const hasShape = values.length > 1 && Math.max(...values) - Math.min(...values) > 0.5;
 
+  /* A shared debt's pause is a person's, not the debt's — the same rule a shared
+     goal follows. Pausing the goal itself would close a debt two people are on. */
+  const paused = myPaused(debt);
   const togglePause = () => {
-    const result = debt.pausedAt ? app.resumeGoal(debt.id) : app.pauseGoal(debt.id);
+    const result = debt.shared
+      ? paused
+        ? app.resumeMySide(debt.id)
+        : app.pauseMySide(debt.id)
+      : paused
+        ? app.resumeGoal(debt.id)
+        : app.pauseGoal(debt.id);
     if (!result.ok) app.showToast(result.error);
   };
 
@@ -92,6 +105,7 @@ export function DebtScreen({ id }: { id: string }) {
         <Text style={s.heroSub}>
           {`${fmt(f.paid, debt.currency)} paid of ${fmt(f.original, debt.currency)}`}
         </Text>
+        {peopleLine(debt) ? <Text style={s.heroSub}>{peopleLine(debt)}</Text> : null}
       </Hero>
 
       {/* A curve that never leaves its own value is a straight rule, and a
@@ -144,6 +158,18 @@ export function DebtScreen({ id }: { id: string }) {
         />
       ) : null}
 
+      {debt.shared ? (
+        <InviteCard goal={debt} />
+      ) : (
+        <>
+          <SectionHead title={t('dl.shareDebt')} />
+          <Card>
+            <Text style={[s.shareSub, { color: p.text2 }]}>{t('dl.shareDebtSub')}</Text>
+            <Button label={t('dl.shareDebt')} variant="ghost" onPress={() => app.shareGoal(debt.id)} />
+          </Card>
+        </>
+      )}
+
       <SectionHead title="Manage" />
       <Card>
         <Pressable onPress={() => nav.push({ name: 'editDebt', id: debt.id })} accessibilityRole="button">
@@ -155,9 +181,9 @@ export function DebtScreen({ id }: { id: string }) {
         <Pressable onPress={togglePause} accessibilityRole="button">
           <View style={s.actionRow}>
             <Text style={[s.actionText, { color: p.text }]}>
-              {debt.pausedAt ? 'Resume the debt' : 'Pause the debt'}
+              {paused ? 'Resume the debt' : 'Pause the debt'}
             </Text>
-            <Icon name={debt.pausedAt ? 'play' : 'pause'} color={p.text3} />
+            <Icon name={paused ? 'play' : 'pause'} color={p.text3} />
           </View>
         </Pressable>
         <Pressable onPress={remove} accessibilityRole="button">
@@ -192,22 +218,23 @@ function Fact({
 }
 
 const s = StyleSheet.create({
-  content: { paddingHorizontal: metric.pad, paddingBottom: 40, gap: 14 },
+  content: { paddingHorizontal: metric.pad, paddingBottom: 40, gap: 16 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontFamily: font.medium, fontSize: type.body },
-  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   heroLabel: { fontFamily: font.medium, fontSize: type.small, letterSpacing: 1.4, color: 'rgba(255,255,255,0.72)' },
-  pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  pill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
   pillText: { fontFamily: font.medium, fontSize: type.small },
-  heroSub: { fontFamily: font.regular, fontSize: type.small, color: 'rgba(255,255,255,0.72)', marginTop: 10 },
+  heroSub: { fontFamily: font.regular, fontSize: type.small, color: 'rgba(255,255,255,0.72)', marginTop: 12 },
   chartHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 },
   chartTitle: { fontFamily: font.medium, fontSize: type.small, letterSpacing: 1.2 },
   chartNow: { fontFamily: font.bold, fontSize: type.heading },
-  fact: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(127,127,127,0.22)' },
+  fact: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(127,127,127,0.22)' },
   factLabel: { fontFamily: font.regular, fontSize: type.body },
   factValue: { fontFamily: font.medium, fontSize: type.body },
   last: { borderBottomWidth: 0 },
   missed: { fontFamily: font.medium, fontSize: type.body },
-  actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(127,127,127,0.22)' },
+  actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(127,127,127,0.22)' },
   actionText: { fontFamily: font.medium, fontSize: type.body },
+  shareSub: { fontFamily: font.regular, fontSize: type.label, marginTop: 4, marginBottom: 12 },
 });

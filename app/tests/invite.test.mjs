@@ -108,3 +108,36 @@ test('the base URL comes from the build, and has a fallback', () => {
     else process.env.EXPO_PUBLIC_APP_URL = before;
   }
 });
+
+/* A debt can be shared with the same link a goal uses. The terms have to travel
+   with it: the joiner's phone has no other way to know the rate, the payment or
+   how often interest lands, and a debt that arrives as a plain savings goal
+   would be a different thing under the same name. */
+const debtTerms = { rate: 22.9, rateType: 'APR', everyDays: 30, payment: 250, frequency: 'Monthly' };
+
+test('an invite can carry a debt’s terms, and they survive the round trip', () => {
+  const payload = encodeInvite({ ...goal, emoji: '💳', debt: debtTerms });
+  const read = decodeInvite(payload);
+  assert.equal(read.name, 'Japan 2027');
+  assert.equal(read.emoji, '💳');
+  assert.deepEqual(read.debt, debtTerms);
+});
+
+test('an invite written before debts existed still reads as a plain goal', () => {
+  const read = decodeInvite(encodeInvite(goal));
+  assert.equal(read.debt, undefined);
+  assert.equal(read.emoji, undefined);
+});
+
+test('terms that are not terms are refused, not half-trusted', () => {
+  const encode = (extra) => encodeInvite({ ...goal, debt: extra });
+  assert.equal(decodeInvite(encode({ ...debtTerms, rate: -1 })), undefined, 'negative rate');
+  assert.equal(decodeInvite(encode({ ...debtTerms, rate: 1e6 })), undefined, 'absurd rate');
+  assert.equal(decodeInvite(encode({ ...debtTerms, rate: '21' })), undefined, 'rate as text');
+  assert.equal(decodeInvite(encode({ ...debtTerms, rateType: 'Flat' })), undefined, 'unknown rate type');
+  assert.equal(decodeInvite(encode({ ...debtTerms, everyDays: -1 })), undefined, 'negative period');
+  assert.equal(decodeInvite(encode({ ...debtTerms, everyDays: 1.5 })), undefined, 'half a day');
+  assert.equal(decodeInvite(encode({ ...debtTerms, payment: 0 })), undefined, 'a payment of nothing');
+  assert.equal(decodeInvite(encode({ ...debtTerms, frequency: 'Daily' })), undefined, 'unknown frequency');
+  assert.equal(decodeInvite(encode('Card')), undefined, 'terms as text');
+});

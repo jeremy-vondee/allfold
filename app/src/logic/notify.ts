@@ -240,9 +240,10 @@ function debtNotices(goal: Goal, data: FinanceData, now: Date): Notice[] {
     });
   }
 
-  // The day the user picked. Its key carries the date, so it is announced once
-  // and not every day the debt stays open.
-  if (goal.due <= today) {
+  // The day the user picked, on that day only. It is handed to the OS ahead of
+  // time, so opening the app after the day has passed stays quiet rather than
+  // announcing it late; the key carries the date, so it is raised once.
+  if (goal.due === today) {
     out.push({
       type: 'debt',
       key: `debt:${goal.id}:due:${goal.due}`,
@@ -270,10 +271,10 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
     });
   }
 
-  // The due date reached, from the day itself on. `daysUntil` is 0 on the day and
-  // negative after, so both count as "reached" — a goal whose date slipped past
-  // while the app was closed is still worth saying so once.
-  if (daysUntil(goal.due, now) <= 0) {
+  // The due date reached: on the day itself and not after it. The day is handed
+  // to the OS when the app last had the data (`scheduledFor`), so a launch two
+  // days later must not announce an appointment that has already gone by.
+  if (daysUntil(goal.due, now) === 0) {
     const left = goal.target - savedFor(contributions, goal.id);
     out.push({
       type: 'goal',
@@ -293,6 +294,16 @@ export interface ScheduledNotice extends Notice {
   at: number;
 }
 
+/** The hour a dated reminder arrives on its day: 09:00, not midnight. A
+    reminder that wakes the phone at 00:00 is a reminder at the wrong end of the
+    day — 09:00 is when a bill or a savings date is worth reading. */
+const DUE_HOUR = 9;
+
+/** The moment a `yyyy-mm-dd` date's reminder is due: 09:00 that day, local. */
+export function dueAt(date: string): number {
+  return parseYmd(date).getTime() + DUE_HOUR * 3_600_000;
+}
+
 /** A date as the app writes it in a sentence: `12 Nov`. */
 function shortDate(date: string): string {
   const d = parseYmd(date);
@@ -306,10 +317,11 @@ function shortDate(date: string): string {
     The web copy cannot use it — a browser has no scheduler without a server — so
     there it is simply not called.
 
-    Only the dated types are here: a planned payment, a term's maturity and a
-    dividend's ex-date. A budget turning amber and a month going unfunded are
-    facts the app *observes*, not dates, so there is nothing to schedule and they
-    keep arriving while the app is open.
+    Only the dated types are here: a planned payment, a term's maturity, a
+    dividend's ex-date, and a goal's own date (a savings goal's or a debt's). A
+    budget turning amber and a month going unfunded are facts the app *observes*,
+    not dates, so there is nothing to schedule and they keep arriving while the
+    app is open.
 
     Titles here carry the date rather than "in 12 days": the notice is written
     when it is scheduled and read days later, and a relative phrase would be read
@@ -380,9 +392,28 @@ export function scheduledFor(
   // carries the amount it will add, because "interest is added" without a figure
   // is a warning with nothing to act on.
   if (settings.goalAlerts) {
+    const contributions = data.goalContributions ?? [];
+    const today = ymd(now);
     for (const g of data.goals ?? []) {
-      if (!g.debt || g.pausedAt) continue;
-      const today = ymd(now);
+      if (g.pausedAt) continue;
+      if (!g.debt) {
+        // A savings goal's date is as much a day as a debt's: handed to the OS
+        // while the app still has the data, so it is raised on the day itself
+        // even closed — and never announced two days late on the next open.
+        if (g.due <= today || savedFor(contributions, g.id) >= g.target) continue;
+        out.push({
+          type: 'goal',
+          key: `goal:${g.id}:due:${g.due}`,
+          at: dueAt(g.due),
+          title: t('n.goalDue', { name: g.name }),
+          route: noticeRoute('goal', g.id),
+          body: t('n.goalLeft', {
+            left: fmt(g.target - savedFor(contributions, g.id), g.currency),
+            target: fmt(g.target, g.currency),
+          }),
+        });
+        continue;
+      }
       const figures = debtOf(g, data.transactions, today);
       if (figures.status === 'completed') continue;
       if (figures.nextInterest) {
@@ -399,7 +430,7 @@ export function scheduledFor(
         }
       }
       if (g.due > today) {
-        const at = parseYmd(g.due).getTime();
+        const at = dueAt(g.due);
         if (at > nowMs) {
           out.push({
             type: 'debt',
@@ -417,7 +448,7 @@ export function scheduledFor(
   /* Two nudges for an app that has gone quiet, both handed to the OS so they
      arrive with it shut — neither can be observed while it is closed.
 
-     The evening one fires at 20:00 on a day with nothing recorded. The other
+     The evening one fires at 18:00 on a day with nothing recorded. The other
      fires three days out, and it is replaced on every launch (the queue is
      replaced, not added to), so by the time it arrives the app really has not
      been opened — the reminder is not guessing at a fact it cannot see.
@@ -427,7 +458,7 @@ export function scheduledFor(
   if (settings.budgetAlerts || settings.plannedAlerts || settings.goalAlerts) {
     const today = ymd(now);
     const evening = new Date(now);
-    evening.setHours(20, 0, 0, 0);
+    evening.setHours(18, 0, 0, 0);
     const loggedToday = data.transactions.some((tx) => tx.date.slice(0, 10) === today);
     if (!loggedToday && evening.getTime() > nowMs) {
       /* A streak that is still alive changes what the evening nudge is about:
@@ -461,7 +492,7 @@ export function scheduledFor(
     }
     const idle = new Date(now);
     idle.setDate(idle.getDate() + 3);
-    idle.setHours(20, 0, 0, 0);
+    idle.setHours(18, 0, 0, 0);
     out.push({
       type: 'comeback',
       key: `comeback:idle:${ymd(idle)}`,

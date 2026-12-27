@@ -60,7 +60,7 @@ export function CurrencyScreen({ id }: { id: string }) {
             combined-view row. The cash and the invested part are named beneath,
             so the one figure is never a mystery. */}
         {totals.invested > 0 ? (
-          <MaybeHidden><Text style={[s.monthCell, { color: p.text2, marginTop: 6 }]}>
+          <MaybeHidden><Text style={[s.monthCell, { color: p.text2, marginTop: 8 }]}>
             {figure(totals.balance, cur, ROW_ROOM)} cash · {figure(totals.invested, cur, ROW_ROOM)} invested
           </Text></MaybeHidden>
         ) : null}
@@ -270,25 +270,25 @@ const s = StyleSheet.create({
   big: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
   monthRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 8 },
   monthCell: { fontSize: type.label, fontFamily: font.bold },
-  note: { fontSize: type.tiny, marginTop: 10 },
+  note: { fontSize: type.tiny, marginTop: 12 },
   hint: { fontSize: type.label },
   chev: { fontSize: 18 },
-  primaryBtn: { alignItems: 'center', paddingVertical: 14 },
+  primaryBtn: { alignItems: 'center', paddingVertical: 16 },
   primaryText: { fontSize: type.body, fontFamily: font.bold },
-  primaryNote: { fontSize: type.label, textAlign: 'center', paddingVertical: 14, paddingHorizontal: 12 },
-  removeBtn: { alignItems: 'center', paddingVertical: 14 },
+  primaryNote: { fontSize: type.label, textAlign: 'center', paddingVertical: 16, paddingHorizontal: 12 },
+  removeBtn: { alignItems: 'center', paddingVertical: 16 },
   removeText: { fontSize: type.body, fontFamily: font.bold },
-  searchWrap: { paddingHorizontal: metric.pad, paddingTop: 20 },
+  searchWrap: { paddingHorizontal: metric.pad, paddingTop: 24 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 12,
     minHeight: 44,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   searchInput: { flex: 1, fontSize: type.body, outlineStyle: 'none' } as never,
-  count: { fontSize: type.tiny, marginBottom: 6, paddingHorizontal: 2 },
+  count: { fontSize: type.tiny, marginBottom: 8, paddingHorizontal: 2 },
 });

@@ -159,7 +159,7 @@ function CreatePie({ onClose }: { onClose: () => void }) {
           searchPlaceholder="Search currencies"
           accessibilityLabel={t('a.pieCurrency')}
         />
-        <Text style={{ color: p.text2, fontSize: type.label, marginTop: 6 }}>
+        <Text style={{ color: p.text2, fontSize: type.label, marginTop: 8 }}>
           {`A pie is an investment wallet, so it holds ${currency} accounts. The instruments inside may be in other currencies and are converted for the weights.`}
         </Text>
       </Field>
@@ -175,7 +175,7 @@ function CreatePie({ onClose }: { onClose: () => void }) {
               {s.symbol} · {s.name} · {s.targetWeight}%
             </Text>
           ))}
-          <Text style={{ color: p.text3, fontSize: type.tiny, marginTop: 6 }}>
+          <Text style={{ color: p.text3, fontSize: type.tiny, marginTop: 8 }}>
             The slices are created unfunded — no quantity, no money. Record buys against
             them to put money in.
           </Text>
@@ -300,7 +300,7 @@ function WeightEditor({ walletId, onClose }: { walletId: string; onClose: () => 
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingVertical: 10,
+          paddingVertical: 12,
           borderTopWidth: 1,
           borderColor: p.border,
         }}

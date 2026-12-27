@@ -18,6 +18,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View, useColorScheme } from 'react-native';
 
 import { Text } from './Text';
+import { type } from './theme';
 import { captureException } from './analytics';
 
 type Props = { children: React.ReactNode };
@@ -76,18 +77,18 @@ const s = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 28,
+    padding: 32,
     gap: 12,
   },
-  title: { fontSize: 20, fontWeight: '700', textAlign: 'center' },
-  body: { fontSize: 15, textAlign: 'center' },
-  detail: { fontSize: 13, textAlign: 'center', fontFamily: 'monospace' },
+  title: { fontSize: type.title, fontWeight: '700', textAlign: 'center' },
+  body: { fontSize: type.body, textAlign: 'center' },
+  detail: { fontSize: type.label, textAlign: 'center', fontFamily: 'monospace' },
   retry: {
     marginTop: 8,
-    paddingVertical: 13,
-    paddingHorizontal: 26,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
     borderRadius: 12,
     backgroundColor: '#2f6bff',
   },
-  retryText: { fontSize: 15, fontWeight: '600', color: '#ffffff' },
+  retryText: { fontSize: type.body, fontWeight: '600', color: '#ffffff' },
 });

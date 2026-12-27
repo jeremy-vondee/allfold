@@ -832,6 +832,13 @@ From `app/`, with `EXPO_TOKEN` set:
   in `ui/noticeTaps.ts`. The budget body says what was spent, against what, the
   money left or over and the share used — it is read with the app closed, and a
   bare amount has no scale beside it.
+- **A due date is a day, not a state.** A goal's date — a savings goal's and a
+  debt's picked date alike — is handed to the OS at its own midnight by
+  `scheduledFor`, and the open-app path (`goalNotices`, `debtNotices`) raises it
+  only when `daysUntil` is 0. It used to keep saying so for every day after the
+  date, on the reasoning that a date slipped past while the app was shut was
+  worth announcing once; the owner got a goal notice two days late and asked for
+  it gone. `tests/goals.test.mjs` pins that silence.
 - **The notification-tap listener lives above the lock gate.** `useNoticeTapListener`
   is mounted in `Gate` (`App.tsx`), outside `Security`'s unlocked branch, and parks
   the route for `useNoticeTaps` in `Root` to consume. A tap arrives when the app is
@@ -998,7 +1005,7 @@ From `app/`, with `EXPO_TOKEN` set:
     every currency that never borrowed; the card says "Start tracking" until one
     does.
   **A live streak changes the evening reminder.** `scheduledFor` already hands
-  the OS a 20:00 nudge on a day with nothing recorded; when a run is alive it now
+  the OS an 18:00 nudge on a day with nothing recorded; when a run is alive it now
   says `Your 12-day streak ends tonight` (key `streak:<day>:<length>`, so it is
   raised once per evening and again only if the run grew), and the generic
   "Nothing logged today" is *replaced*, never added to — two notifications a
@@ -1303,12 +1310,11 @@ From `app/`, with `EXPO_TOKEN` set:
 - `src/state/AppState.tsx` — the one store, shared by context.
 - `src/state/nav.tsx` — tab + pushed-route navigation.
 - `src/ui/theme.ts` — design tokens (light/dark/system). Colours are copied from
-  the original prototype; **spacing is not.** The prototype's 16px insets and 12px
-  gaps read as cramped on a phone, so `metric.pad` (18) and the card/hero gaps are
-  lifted a notch on the product owner's request. The token is the single source:
-  a card's padding, the app bar, the sheet and a screen's side margin all read
-  `metric.pad`, so every left edge in the app lines up — do not reintroduce a
-  literal `16` for a horizontal inset.
+  the original prototype; **spacing is not.** It is an 8pt grid: `space` (4, 8,
+  12, 16, 24, 32), with `metric.pad` = `space.md` (16) as the single inset for a
+  card, the app bar, the sheet and a screen's side margin, so every left edge in
+  the app lines up — do not reintroduce a literal for a horizontal inset, and do
+  not step off the grid except for `metric.tap` (44) and a 1–3px optical nudge.
 - `src/ui/shell.tsx` — status bar, app bar, tab bar, and `Screen` (bar + body).
 - `src/ui/Text.tsx` — **the only place `Text`/`TextInput` may be imported from.**
 - `src/ui/motion.tsx` — reduced-motion-aware transitions (`ScreenFade`, `useEasedFraction`).
@@ -1692,6 +1698,16 @@ They do no I/O and read no React state, so they are tested directly in
   fields and puts the sender on it as the one other person; joining the same code
   twice is refused by name.
 
+  **A debt is shared with the same link, and the terms travel in it.** A debt is a
+  goal with terms (`Goal.debt`), so a shared debt needs no second invitation
+  mechanism — but a payload of name/target/currency/date would file the other
+  person's copy as a *savings goal* with no rate, no payment and no interest, the
+  same name over a different thing. So `InviteGoal` carries `emoji` and, on a debt,
+  `debt`, and `joinGoal` builds a debt when they are there. Terms that will not
+  validate refuse the whole invite rather than half of it: a stranger's link
+  cannot set a 400%-a-day rate. A link written before this still joins as a
+  savings goal, which is what it described.
+
   The card shows the **short** link (`inviteShortLink`) and copies/sends the full
   one: a percent-encoded JSON blob is unreadable on a card, and the short form is
   a label, not a working link. `readInviteLink` refuses a code with no payload
@@ -1742,10 +1758,13 @@ because a future change could reintroduce one by accident:
   line, raised so it straddles the bar inside a painted notch, with gutters on the
   two adjacent tabs. The app **does not** copy this — see the floating-button trap
   below. Do not reintroduce the notch or the gutters.
-- **Spacing is loosened, not copied.** The prototype's 16px insets and 12px gaps
-  are tight on a phone; the app uses `metric.pad` (18) and slightly larger
-  card/row/hero gaps. This is deliberate. Colours are still the prototype's
-  verbatim — only the air differs.
+- **Spacing is an 8pt grid.** `space` (`xxs` 4, `xs` 8, `sm` 12, `md` 16, `lg` 24,
+  `xl` 32) is the only source of air: every padding, margin and gap in the app is
+  one of those steps, and `metric.pad` is `space.md` (16), so a screen's edge, a
+  card's inside and the app bar share one left edge. Two values sit outside the
+  grid on purpose: `metric.tap` 44, the minimum touch target, and the optical
+  1–3px nudge that aligns a caption under a line or a hairline. Colours are still
+  the prototype's verbatim — only the air differs.
 
 ## Visual language
 
@@ -1769,8 +1788,8 @@ because a future change could reintroduce one by accident:
   `s.hero`. It is still the one loud surface, by colour and size; the bleed was
   not what made it loud.
 - **Content bottom padding must clear the floating button, not the tab bar.** The
-  `+` is 64px tall sitting 12px above the bar, so its top edge is 150px from the
-  bottom; `paddingBottom` is 160. At 96 the last row of any list could never be
+  `+` is 64px tall sitting 12px above the 72px bar, so its top edge is 148px from
+  the bottom; `paddingBottom` is 152. At 96 the last row of any list could never be
   scrolled clear of it and its toggle and chevron stayed covered. A target sweep
   cannot catch this — a covered control is still 44pt tall.
 - **The type ramp is closed.** Every text size is a `type.*` token — `tiny` 12,
@@ -2404,9 +2423,9 @@ Disturb has decided it knows better than its owner.
 `scheduledFor` hands the OS two extra reminders, gated on the one Notifications
 switch (any of the three alert flags on):
 
-- **`comeback:today:<day>`** — 20:00 that day, and only while nothing has been
+- **`comeback:today:<day>`** — 18:00 that day, and only while nothing has been
   recorded today. If the day already has an entry there is nothing to ask for.
-- **`comeback:idle:<day>`** — 20:00 three days out.
+- **`comeback:idle:<day>`** — 18:00 three days out.
 
 The second is honest because the queue is **replaced** on every launch, not added
 to: if the app has been opened in between, the reminder was thrown away and

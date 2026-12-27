@@ -155,25 +155,37 @@ export const HERO_INK = '#ffffff';
 export const HERO_POS = '#7ff2b3';
 export const HERO_NEG = '#ffc9cd';
 
-/** Spacing, radii and type, taken from the prototype's values.
+/** Spacing, radii and spacing scale: an 8pt grid, with 4 as the half step.
 
-    The prototype is tight: 16px insets and 12px between blocks read as cramped
-    once the app is on a phone. These are lifted a notch from the prototype on
-    purpose — the product owner asked for more breathing room — and kept as
-    tokens so the air is one edit, not thirty. The values below are the single
-    source: a card's inset, the app bar's, the sheet's and a screen's side
-    margin are all `pad`, so every left edge in the app lines up. */
+    Every gap, inset and margin in the app is one of these, so a card's padding,
+    a row's height of air and a screen's side margin all land on the same lines.
+    `pad` is the one inset shared by a screen's edge, a card's inside and the app
+    bar, so every left edge in the app lines up.
+
+    Two values are outside the grid on purpose and must stay: `tap` 44 is the
+    recognised minimum touch target, and an optical 1–3px nudge under a line of
+    text or a hairline is alignment, not spacing. */
+export const space = {
+  none: 0,
+  xxs: 4,
+  xs: 8,
+  sm: 12,
+  md: 16,
+  lg: 24,
+  xl: 32,
+} as const;
+
 export const metric = {
   radius: 16,
   radiusSm: 10,
   /** The inset used for a card's padding, the app bar and a screen's side
       margin. One value, so a screen's content and its title share a left edge. */
-  pad: 18,
+  pad: space.md,
   tap: 44,
   /** The tab row's own height. The device's bottom safe-area inset is added
       beneath it at render (`TabBar`), so this figure is the tabs' room and not
       the bar's total height. */
-  tabbar: 74,
+  tabbar: 72,
   headerHeight: 56,
 } as const;
 
@@ -209,6 +221,10 @@ export const type = {
   small: 14,
   label: 13,
   tiny: 12,
+  /** A card's own figure — a stat value, a holding's value, a goal's name. It
+      sits between `title` and `big`, where the cards drew 26 by hand before the
+      ramp had a name for it. */
+  figure: 26,
 } as const;
 
 /* Motion.

@@ -340,10 +340,10 @@ interface PersonRow {
 }
 
 const s = StyleSheet.create({
-  hint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
-  shareBox: { gap: 10 },
+  hint: { fontSize: type.tiny, marginTop: 8, lineHeight: 16 },
+  shareBox: { gap: 12 },
   shareIntro: { fontSize: type.tiny, lineHeight: 16 },
-  person: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 8 },
+  person: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, gap: 8 },
   personHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   personHeadEnd: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   personName: { fontSize: type.label, fontFamily: font.bold, flex: 1 },

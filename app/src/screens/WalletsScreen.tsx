@@ -397,8 +397,8 @@ const s = StyleSheet.create({
   demoBanner: {
     borderRadius: metric.radiusSm,
     borderWidth: 1,
-    padding: 14,
-    marginTop: 14,
+    padding: 16,
+    marginTop: 16,
   },
   demoMeta: { gap: 2 },
   demoTitle: { fontSize: type.small, fontFamily: font.bold },
@@ -407,8 +407,8 @@ const s = StyleSheet.create({
   demoBtn: {
     borderRadius: metric.radiusSm,
     borderWidth: 1,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
     minHeight: metric.tap,
     justifyContent: 'center',
   },
@@ -418,6 +418,6 @@ const s = StyleSheet.create({
   firstTitle: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 4 },
   firstSub: { fontSize: type.label, lineHeight: 19, marginBottom: 12 },
   firstActions: { flexDirection: 'row', gap: 8 },
-  firstBtn: { borderRadius: metric.radiusSm, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 18 },
+  firstBtn: { borderRadius: metric.radiusSm, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 16 },
   firstBtnText: { fontSize: type.small, fontFamily: font.bold },
 });

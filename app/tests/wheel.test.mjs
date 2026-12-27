@@ -218,8 +218,8 @@ test('the wheel owns its gesture, because a nested scroller could not be turned'
 });
 
 test('the picker panel has air around the wheels', () => {
-  assert.match(formsSource, /padding: 14,\n    gap: 14,/, 'the panel pads its wheels');
-  assert.match(formsSource, /wheelRow: \{[^}]*gap: 10/, 'the columns are apart');
+  assert.match(formsSource, /padding: 16,\n    gap: 16,/, 'the panel pads its wheels');
+  assert.match(formsSource, /wheelRow: \{[^}]*gap: 12/, 'the columns are apart');
 });
 
 test('a drum builds only the rows near the band', () => {

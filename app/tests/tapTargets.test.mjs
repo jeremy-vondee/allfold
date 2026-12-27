@@ -66,7 +66,7 @@ test('every text-link style grows its target without moving its ink', () => {
      row sits under a hero figure — so the target comes from hitSlop, like a
      chip's, and both screens must render the shared row. */
   const rangeChips = read('src/ui/RangeChips.tsx');
-  assert.match(rangeChips, /paddingVertical: 7/, 'the range pill paints 31px');
+  assert.match(rangeChips, /paddingVertical: 8/, 'the range pill paints 33px, on the grid');
   assert.match(rangeChips, /hitSlop=\{7\}/, 'a range chip grows its target on a device');
   for (const screen of ['InvestScreen.tsx', 'HoldingScreen.tsx']) {
     assert.match(read(`src/screens/${screen}`), /<RangeChips /,

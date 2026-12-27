@@ -114,7 +114,7 @@ export function DebtPaymentSheet({ debtId }: { debtId: string }) {
 }
 
 const s = StyleSheet.create({
-  facts: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 8 },
+  facts: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, gap: 8 },
   fact: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   factLabel: { fontFamily: font.regular, fontSize: type.body },
   factValue: { fontFamily: font.medium, fontSize: type.body },

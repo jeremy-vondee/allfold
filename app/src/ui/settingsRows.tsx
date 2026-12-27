@@ -293,15 +293,15 @@ export const settingsRowStyles = StyleSheet.create({
   page: { flex: 1 },
   /* A page that opens with a `Card` has nothing above it, so the top gap
      belongs here — `SectionHead` brings its own, a bare card does not. */
-  /* Deep enough that the last row clears the floating add button (74 bar + 12
-     gap + 56 button), which is drawn over every tab and every pushed page. At 96
+  /* Deep enough that the last row clears the floating add button (72 bar + 12
+     gap + 64 button), which is drawn over every tab and every pushed page. At 96
      the final row ended underneath it. */
-  content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 150 },
+  content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 152 },
   title: { fontSize: type.small, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
   pickSub: { fontSize: type.label, marginTop: 1 },
   dangerRow: {
-    gap: 10,
+    gap: 12,
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 12,
@@ -314,17 +314,17 @@ export const settingsRowStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 15,
+    paddingVertical: 16,
   },
   statMeta: { flex: 1, minWidth: 0 },
   // The hairline separates the row from its panel, and the padding is what the
   // open state owes the next row: a control sitting flush against the divider
   // below reads as part of the row above it.
-  accordionBody: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, paddingBottom: 18 },
+  accordionBody: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 16, paddingBottom: 16 },
   statValue: { fontSize: type.small, fontFamily: font.bold },
   iconTile: { width: 38, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   chevron: { fontSize: 18 },
-  note: { fontSize: type.tiny, marginTop: 10 },
+  note: { fontSize: type.tiny, marginTop: 12 },
 });
 
 const s = settingsRowStyles;

@@ -196,12 +196,12 @@ const s = StyleSheet.create({
     gap: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     marginTop: 12,
-    paddingTop: 10,
+    paddingTop: 12,
   },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
   /* A text link is 17px tall; the padding makes it a 43px target and the
      negative margin keeps the row's own height. */
-  pauseTap: { paddingVertical: 14, marginVertical: -13 },
+  pauseTap: { paddingVertical: 16, marginVertical: -12 },
   amt: { alignItems: 'flex-end' },
   amtValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   amtSub: { fontSize: type.tiny },

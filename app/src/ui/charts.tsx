@@ -673,11 +673,11 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  donutValue: { fontSize: 18, fontFamily: font.bold, textAlign: 'center' },
+  donutValue: { fontSize: type.heading, fontFamily: font.bold, textAlign: 'center' },
   donutLabel: { fontSize: type.tiny, marginTop: 1 },
   legend: { flex: 1, minWidth: 0 },
   legendStacked: { flex: 0, width: '100%', marginTop: 16 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 3 },
   legendName: { flex: 1, fontSize: type.small },
   legendPct: { fontSize: type.small, fontVariant: ['tabular-nums'] },
@@ -869,9 +869,9 @@ function thinLabel(labels: string[], i: number) {
 }
 
 const axisStyles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 6 },
+  row: { flexDirection: 'row', gap: 8 },
   yTick: { position: 'absolute', left: 0 },
-  label: { fontSize: 9.5, fontFamily: font.regular },
+  label: { fontSize: type.tiny, fontFamily: font.regular },
   xRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
 });
 

@@ -295,7 +295,7 @@ export function OnboardingScreen() {
               })}
             </View>
 
-            <Text style={[s.section, { color: p.text, marginTop: 18 }]}>{t('o.accountName')}</Text>
+            <Text style={[s.section, { color: p.text, marginTop: 16 }]}>{t('o.accountName')}</Text>
             <TextField
               value={accountName}
               onChangeText={setAccountName}
@@ -437,12 +437,12 @@ const FOOTER_PAD = 14;
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingTop: 24, paddingBottom: 40 },
-  intro: { alignItems: 'center', marginBottom: 22 },
+  intro: { alignItems: 'center', marginBottom: 24 },
   // The app icon, not a glyph: the welcome page is the one place a first-time
   // user sees the brand, and the wallet emoji read as a placeholder.
   logo: { width: 84, height: 84, borderRadius: 20 },
-  h1: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.6, marginTop: 10, marginBottom: 6 },
-  h2: { fontSize: type.title, fontFamily: font.bold, letterSpacing: -0.5, marginTop: 4, marginBottom: 6 },
+  h1: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.6, marginTop: 12, marginBottom: 8 },
+  h2: { fontSize: type.title, fontFamily: font.bold, letterSpacing: -0.5, marginTop: 4, marginBottom: 8 },
   sub: { fontSize: type.label, lineHeight: 20, marginBottom: 16 },
   lede: { fontSize: type.label, textAlign: 'center', maxWidth: 320 },
   section: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
@@ -464,17 +464,17 @@ const s = StyleSheet.create({
     borderRadius: metric.radiusSm,
     borderWidth: 1,
     paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     marginBottom: 12,
   },
   suggestText: { fontSize: type.small, fontFamily: font.bold },
   suggestHint: { fontSize: type.label },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
   cell: {
     width: '31.5%',
     borderRadius: metric.radiusSm,
     borderWidth: 1,
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 8,
     alignItems: 'center',
     gap: 1,
@@ -487,7 +487,7 @@ const s = StyleSheet.create({
   badge: {
     position: 'absolute',
     top: -8,
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 8,
   },
@@ -503,8 +503,8 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   tickText: { fontSize: type.tiny, fontFamily: font.bold, lineHeight: 14 },
-  none: { fontSize: type.label, marginBottom: 22 },
-  seg: { flexDirection: 'row', gap: 10, marginBottom: 26 },
+  none: { fontSize: type.label, marginBottom: 24 },
+  seg: { flexDirection: 'row', gap: 12, marginBottom: 24 },
   segBtn: {
     flex: 1,
     borderRadius: metric.radiusSm,
@@ -515,15 +515,15 @@ const s = StyleSheet.create({
   },
   segLabel: { fontSize: type.small, fontFamily: font.bold },
   segSample: { fontSize: type.label },
-  back: { alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 6 },
+  back: { alignSelf: 'flex-start', paddingVertical: 8, marginBottom: 8 },
   door: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     borderRadius: metric.radiusSm,
     borderWidth: 1,
-    padding: 14,
-    marginBottom: 10,
+    padding: 16,
+    marginBottom: 12,
   },
   doorIcon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   doorEmoji: { fontSize: 18 },
@@ -537,11 +537,11 @@ const s = StyleSheet.create({
     borderRadius: metric.radiusSm,
     borderWidth: 1,
     paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
   },
   templateEmoji: { fontSize: 20 },
   templateName: { fontSize: type.body, fontFamily: font.bold },
   templateNote: { fontSize: type.label, marginTop: 1 },
-  foot: { fontSize: type.label, textAlign: 'center', marginTop: 18, lineHeight: 17 },
-  footer: { paddingHorizontal: metric.pad, paddingTop: 10, paddingBottom: FOOTER_PAD, borderTopWidth: 1, gap: 8 },
+  foot: { fontSize: type.label, textAlign: 'center', marginTop: 16, lineHeight: 17 },
+  footer: { paddingHorizontal: metric.pad, paddingTop: 12, paddingBottom: FOOTER_PAD, borderTopWidth: 1, gap: 8 },
 });

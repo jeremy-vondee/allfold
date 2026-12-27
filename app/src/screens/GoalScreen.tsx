@@ -25,7 +25,7 @@
    pausing your side must leave the other person's plan, the target and the money
    already in exactly where they were. */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { font, HERO_INK, metric, type } from '../ui/theme';
@@ -58,8 +58,8 @@ import { goalContributionsOf, goalsOf, ymd } from '../logic/finance';
 import type { Goal } from '../types.ts';
 import type { GoalSlice } from '../logic/sharedGoal';
 import { Text } from '../ui/Text';
-import { inviteLink, inviteShortLink } from '../logic/invite';
-import { canCopy, copyText, shareText } from '../ui/share';
+import { shareText } from '../ui/share';
+import { InviteCard, inviteFor } from '../ui/InviteCard';
 
 /* The hero is the brand blue, so its bar, its "reached" tick and its faded paused
    state are drawn from the panel's own inks rather than the theme's, which are
@@ -765,71 +765,11 @@ function GoalMenu({ goal, onClose }: { goal: Goal; onClose: () => void }) {
   );
 }
 
-/** The goal's invite link, on the goal itself.
-
-    A shared goal with nobody on it is a goal waiting for someone, and the link is
-    the only way in — so it sits where the second person is added, not behind a
-    menu. The link carries the goal's own description (see `logic/invite.ts`), so
-    it opens on the other phone without a server.
-
-    A goal shared before links existed has no code yet; the effect makes one once,
-    rather than leaving a card with nothing in it. */
-function InviteCard({ goal }: { goal: Goal }) {
-  const app = useApp();
-  const t = useT();
-  const { palette: p } = useTheme();
-  const [copied, setCopied] = useState(false);
-  const code = goal.shared?.invite;
-
-  useEffect(() => {
-    if (goal.shared && !goal.shared.invite) app.ensureGoalInvite(goal.id);
-  }, [app, goal.id, goal.shared]);
-
-  if (!code) return null;
-
-  const link = inviteLink(code, {
-    name: goal.name,
-    target: goal.target,
-    currency: goal.currency,
-    due: goal.due,
-    from: app.settings.issuerName ?? '',
-  });
-
-  return (
-    <>
-      <SectionHead title={t('gl.invite')} />
-      <Card>
-        <Text style={[s.inviteSub, { color: p.text2 }]}>{t('gl.inviteSub')}</Text>
-        <Text selectable style={[s.inviteLink, { color: p.text, borderColor: p.border, backgroundColor: p.surface2 }]}>
-          {inviteShortLink(code)}
-        </Text>
-        <View style={s.inviteActions}>
-          {canCopy() ? (
-            <View style={s.inviteAction}>
-              <Button
-                label={copied ? t('gl.copied') : t('gl.copyLink')}
-                variant="ghost"
-                onPress={() => {
-                  void copyText(link).then((ok) => setCopied(ok));
-                }}
-              />
-            </View>
-          ) : null}
-          <View style={s.inviteAction}>
-            <Button label={t('gl.sendLink')} onPress={() => void shareText(link, goal.name)} />
-          </View>
-        </View>
-      </Card>
-    </>
-  );
-}
-
 /** The menu's "Invite someone else": the same link, sent without scrolling back
     up to the card. The goal can hold more than two, so this is not a one-off. */
 function InviteMenuRow({ goal, onClose }: { goal: Goal; onClose: () => void }) {
   const t = useT();
   const app = useApp();
-  const code = goal.shared?.invite;
   return (
     <MenuRow
       icon="user"
@@ -837,17 +777,8 @@ function InviteMenuRow({ goal, onClose }: { goal: Goal; onClose: () => void }) {
       subtitle={t('gl.sendLink')}
       onPress={() => {
         onClose();
-        if (!code) return;
-        void shareText(
-          inviteLink(code, {
-            name: goal.name,
-            target: goal.target,
-            currency: goal.currency,
-            due: goal.due,
-            from: app.settings.issuerName ?? '',
-          }),
-          goal.name,
-        );
+        const link = inviteFor(goal, app.settings.issuerName ?? '');
+        if (link) void shareText(link, goal.name);
       }}
     />
   );
@@ -960,17 +891,6 @@ function ContributionSheet({
 }
 
 const s = StyleSheet.create({
-  inviteSub: { fontFamily: font.regular, fontSize: type.label, marginBottom: 10 },
-  inviteLink: {
-    fontFamily: font.regular,
-    fontSize: type.label,
-    borderWidth: 1,
-    borderRadius: metric.radius,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  inviteActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  inviteAction: { flex: 1 },
   screen: { flex: 1 },
   wrap: { flex: 1, padding: metric.pad },
   content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
@@ -978,45 +898,45 @@ const s = StyleSheet.create({
   barRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 },
   barLabel: { fontSize: type.label, fontFamily: font.bold },
   barPct: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  monthly: { fontSize: type.heading, fontFamily: font.bold, marginTop: 14 },
+  monthly: { fontSize: type.heading, fontFamily: font.bold, marginTop: 16 },
   monthlyHint: { fontSize: type.label, marginTop: 4, lineHeight: 18 },
-  sheetHint: { fontSize: type.tiny, marginTop: 6, lineHeight: 16 },
+  sheetHint: { fontSize: type.tiny, marginTop: 8, lineHeight: 16 },
   sheetPreview: { fontSize: type.tiny, lineHeight: 16, marginTop: 12 },
   pauseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
   sharedCard: { marginTop: 16, marginBottom: 16 },
   overLine: { fontSize: type.tiny, fontFamily: font.bold, marginTop: 4 },
-  heroBar: { marginTop: 14 },
+  heroBar: { marginTop: 16 },
   heroBarRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   heroBarText: { color: 'rgba(255,255,255,.82)', fontSize: type.tiny, fontFamily: font.bold },
-  heroMonthly: { color: HERO_INK, fontFamily: font.bold, fontSize: type.title, marginTop: 14 },
+  heroMonthly: { color: HERO_INK, fontFamily: font.bold, fontSize: type.title, marginTop: 16 },
   heroHint: { color: 'rgba(255,255,255,.82)', fontSize: type.tiny, lineHeight: 17, marginTop: 3 },
-  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 12 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 4, borderRadius: 12 },
   menuIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   menuText: { flex: 1, minWidth: 0 },
   menuTitle: { fontSize: type.body, fontFamily: font.bold },
   menuSub: { fontSize: type.tiny, marginTop: 1 },
-  menuNote: { fontSize: type.tiny, lineHeight: 16, marginTop: 10, marginBottom: 6 },
+  menuNote: { fontSize: type.tiny, lineHeight: 16, marginTop: 12, marginBottom: 8 },
   // The shared card, from design/shared-goal: the combined figure leads, the band
   // divides it, and a row per person carries their share.
   shareHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   shareTitle: { fontSize: type.heading, fontFamily: font.bold, flex: 1, letterSpacing: -0.2 },
-  chip: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
+  chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   chipText: { fontSize: type.tiny, fontFamily: font.bold },
-  whoRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
+  whoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
   avatars: { flexDirection: 'row' },
   avatar: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: type.tiny, fontFamily: font.bold },
   whoText: { fontSize: type.label, flex: 1 },
-  bigRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 10 },
+  bigRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 12 },
   big: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.6 },
   bigOf: { fontSize: type.body },
-  bandWrap: { marginTop: 14, marginBottom: 8 },
-  legend: { flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginTop: 2 },
-  legendKey: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  bandWrap: { marginTop: 16, marginBottom: 8 },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginTop: 2 },
+  legendKey: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   legendDot: { width: 8, height: 8, borderRadius: 3 },
   legendText: { fontSize: type.tiny },
-  person: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderTopWidth: StyleSheet.hairlineWidth },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
   personAvatar: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   personAvatarText: { fontSize: type.tiny, fontFamily: font.bold },
   personText: { flex: 1, minWidth: 0 },
@@ -1025,7 +945,7 @@ const s = StyleSheet.create({
   personAmount: { alignItems: 'flex-end' },
   personValue: { fontSize: type.body, fontFamily: font.bold },
   personShare: { fontSize: type.tiny },
-  noteBox: { flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, marginTop: 12 },
+  noteBox: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 14, borderWidth: 1, marginTop: 12 },
   noteText: { fontSize: type.label, lineHeight: 18, flex: 1 },
-  tiny: { fontSize: type.tiny, textAlign: 'center', marginTop: 10 },
+  tiny: { fontSize: type.tiny, textAlign: 'center', marginTop: 12 },
 });
