@@ -10,23 +10,25 @@
    history and the delete are the goal's own — this screen only says them in the
    vocabulary of a debt. */
 
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, metric, type } from '../ui/theme';
+import { font, HERO_INK, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Button } from '../ui/forms';
-import { Card, Figure, Hero, HeroAmount, HeroLabel, Progress, SectionHead } from '../ui/components';
+import { Button, Sheet } from '../ui/forms';
+import { Avatar, Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, Progress, Row, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
 import { Icon } from '../ui/Icon';
 import { Text } from '../ui/Text';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
-import { debtOf } from '../logic/debt';
+import { debtOf, debtPaymentRows } from '../logic/debt';
 import { fmt, HERO_ROOM, ROW_ROOM, figure } from '../logic/money';
 import { ymd } from '../logic/finance';
 import { prettyDay } from '../logic/budgetPause';
 import { myPaused, peopleLine } from '../logic/sharedGoal';
 import { InviteCard } from '../ui/InviteCard';
+import { MenuRow } from '../ui/MenuRow';
 import { useT } from '../ui/useT';
 
 const STATUS = {
@@ -39,6 +41,7 @@ export function DebtScreen({ id }: { id: string }) {
   const app = useApp();
   const nav = useNav();
   const t = useT();
+  const [menu, setMenu] = useState(false);
   const { palette: p } = useTheme();
   const { data } = app;
   const debt = (data.goals ?? []).find((g) => g.id === id && g.debt);
@@ -52,6 +55,12 @@ export function DebtScreen({ id }: { id: string }) {
   }
 
   const f = debtOf(debt, data.transactions, ymd(data.today));
+  /* The payments are the ledger rows themselves, not a copy: a payment recorded
+     against a debt *is* the money leaving the account, so the history is read
+     from the transactions and each row opens the entry it made. */
+  const payments = debtPaymentRows(data.transactions, debt.id);
+  const accountName = (accountId: string) =>
+    data.accounts.find((a) => a.id === accountId)?.name ?? 'Account';
   const status = STATUS[f.status];
   // The curve's colour is its direction: a balance falling is progress, and a
   // balance climbing is the interest winning. One line, no dashes.
@@ -93,10 +102,23 @@ export function DebtScreen({ id }: { id: string }) {
       <Hero>
         <View style={s.heroTop}>
           <Text style={s.heroLabel}>{debt.name.toUpperCase()}</Text>
-          <View style={[s.pill, { backgroundColor: status.tone === 'accent' ? p.accentSoft : status.tone === 'pos' ? p.posSoft : p.surface3 }]}>
-            <Text style={[s.pillText, { color: status.tone === 'accent' ? p.accent : status.tone === 'pos' ? p.pos : p.text2 }]}>
-              {status.label}
-            </Text>
+          <View style={s.heroRight}>
+            <View style={[s.pill, { backgroundColor: status.tone === 'accent' ? p.accentSoft : status.tone === 'pos' ? p.posSoft : p.surface3 }]}>
+              <Text style={[s.pillText, { color: status.tone === 'accent' ? p.accent : status.tone === 'pos' ? p.pos : p.text2 }]}>
+                {status.label}
+              </Text>
+            </View>
+            {/* The debt's menu, where a goal keeps its own: the terms, the pause
+                and the end of it are the same three actions, so they are not a
+                card at the bottom of the page. */}
+            <Pressable
+              onPress={() => setMenu(true)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`${debt.name} options`}
+            >
+              <Icon name="dots" size={20} color={HERO_INK} />
+            </Pressable>
           </View>
         </View>
         <HeroLabel>You owe</HeroLabel>
@@ -158,6 +180,37 @@ export function DebtScreen({ id }: { id: string }) {
         />
       ) : null}
 
+      <SectionHead title="PAYMENTS" />
+      <Card>
+        {payments.length === 0 ? (
+          <Text style={[s.hint, { color: p.text2 }]}>
+            Nothing recorded yet. Each payment you record shows here, and opens as the ledger entry it made.
+          </Text>
+        ) : (
+          <CappedList
+            items={payments}
+            moreLabel="payment"
+            render={(tx, i) => (
+              <Row
+                key={tx.id}
+                last={i === payments.length - 1}
+                onPress={() => nav.push({ name: 'editTransaction', id: tx.id })}
+                avatar={<Avatar label={debt.emoji} />}
+                title={prettyDay(tx.date)}
+                subtitle={`Payment · ${accountName(tx.accountId)}`}
+                amount={
+                  <Figure
+                    text={`−${figure(Math.abs(tx.amount), debt.currency, ROW_ROOM)}`}
+                    numberOfLines={1}
+                    style={{ fontSize: type.body, fontFamily: font.bold, color: p.neg, fontVariant: ['tabular-nums'] }}
+                  />
+                }
+                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+              />
+            )}
+          />
+        )}
+      </Card>
       {debt.shared ? (
         <InviteCard goal={debt} />
       ) : (
@@ -170,30 +223,69 @@ export function DebtScreen({ id }: { id: string }) {
         </>
       )}
 
-      <SectionHead title="Manage" />
-      <Card>
-        <Pressable onPress={() => nav.push({ name: 'editDebt', id: debt.id })} accessibilityRole="button">
-          <View style={s.actionRow}>
-            <Text style={[s.actionText, { color: p.text }]}>Edit the terms</Text>
-            <Icon name="chevronRight" color={p.text3} />
-          </View>
-        </Pressable>
-        <Pressable onPress={togglePause} accessibilityRole="button">
-          <View style={s.actionRow}>
-            <Text style={[s.actionText, { color: p.text }]}>
-              {paused ? 'Resume the debt' : 'Pause the debt'}
-            </Text>
-            <Icon name={paused ? 'play' : 'pause'} color={p.text3} />
-          </View>
-        </Pressable>
-        <Pressable onPress={remove} accessibilityRole="button">
-          <View style={[s.actionRow, s.last]}>
-            <Text style={[s.actionText, { color: p.neg }]}>Delete the debt</Text>
-            <Icon name="close" color={p.neg} />
-          </View>
-        </Pressable>
-      </Card>
+      {menu ? (
+        <DebtMenu
+          name={debt.name}
+          paused={paused}
+          shared={!!debt.shared}
+          onClose={() => setMenu(false)}
+          onEdit={() => {
+            setMenu(false);
+            nav.push({ name: 'editDebt', id: debt.id });
+          }}
+          onPause={() => {
+            setMenu(false);
+            togglePause();
+          }}
+          onDelete={() => {
+            setMenu(false);
+            remove();
+          }}
+        />
+      ) : null}
     </ScrollView>
+  );
+}
+
+/** The debt's three actions, behind the header dots: the same three a goal has,
+    said in a debt's words. A shared debt's pause is the person's, never the
+    debt's — a pause there would close something two people are on. */
+function DebtMenu({
+  name,
+  paused,
+  shared,
+  onClose,
+  onEdit,
+  onPause,
+  onDelete,
+}: {
+  name: string;
+  paused: boolean;
+  shared: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onPause: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <Sheet onClose={onClose} title={name} subtitle="Debt">
+      <MenuRow icon="pencil" title="Edit the terms" subtitle="The rate, the period and the date" onPress={onEdit} />
+      <MenuRow
+        icon={paused ? 'play' : 'pause'}
+        title={shared ? (paused ? 'Resume my side' : 'Pause my side') : paused ? 'Resume the debt' : 'Pause the debt'}
+        subtitle={
+          shared
+            ? paused
+              ? 'Start your part again; the debt carries on'
+              : 'Stop your part; the debt stays shared'
+            : paused
+              ? 'Back into the countdown, with the same balance'
+              : 'Keep every figure; stop counting it down'
+        }
+        onPress={onPause}
+      />
+      <MenuRow icon="close" title="Delete the debt" subtitle="Its payments stay in the ledger" onPress={onDelete} />
+    </Sheet>
   );
 }
 
@@ -224,6 +316,9 @@ const s = StyleSheet.create({
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   heroLabel: { fontFamily: font.medium, fontSize: type.small, letterSpacing: 1.4, color: 'rgba(255,255,255,0.72)' },
   pill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
+  heroRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  chev: { fontSize: type.body },
+  hint: { fontSize: type.label, lineHeight: 20 },
   pillText: { fontFamily: font.medium, fontSize: type.small },
   heroSub: { fontFamily: font.regular, fontSize: type.small, color: 'rgba(255,255,255,0.72)', marginTop: 12 },
   chartHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 },
@@ -234,7 +329,5 @@ const s = StyleSheet.create({
   factValue: { fontFamily: font.medium, fontSize: type.body },
   last: { borderBottomWidth: 0 },
   missed: { fontFamily: font.medium, fontSize: type.body },
-  actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(127,127,127,0.22)' },
-  actionText: { fontFamily: font.medium, fontSize: type.body },
   shareSub: { fontFamily: font.regular, fontSize: type.label, marginTop: 4, marginBottom: 12 },
 });
