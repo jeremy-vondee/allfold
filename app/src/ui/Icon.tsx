@@ -46,6 +46,7 @@ export type IconName =
   | 'fingerprint'
   | 'info'
   | 'more'
+  | 'dots'
   | 'invoice'
   | 'pause'
   | 'play'
@@ -193,6 +194,17 @@ export function Icon({
           <Rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2" {...common} />
           <Path d="M17.25 4v6" {...common} />
           <Path d="M14.25 7h6" {...common} />
+        </>
+      ) : null}
+
+      {/* Three dots, stacked: the standard "more actions" mark. The tiles-and-plus
+          `more` glyph says "more apps live here" and reads as a grid, which is
+          why the menus use this one — a dot column is a menu and nothing else. */}
+      {name === 'dots' ? (
+        <>
+          <Circle cx="12" cy="5.5" r="1.7" fill={color} stroke="none" />
+          <Circle cx="12" cy="12" r="1.7" fill={color} stroke="none" />
+          <Circle cx="12" cy="18.5" r="1.7" fill={color} stroke="none" />
         </>
       ) : null}
 

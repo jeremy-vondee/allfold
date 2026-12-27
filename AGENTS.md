@@ -2482,7 +2482,7 @@ source of truth for a fact the scheduler already encodes. Neither carries a rout
 ### Tap targets
 
 - **A 44pt target does not have to be a 44pt pill — but it must be 44pt.** The
-  app's text links measured **17px** tall (`+ Add`, `+ New`, `Manage`, `Add`,
+  app's text links measured **17px** tall (`+ Add`, `+ New`, `Add`,
   `Pause`/`Resume`, the pause-history link), the Invest range chips **29px** and
   the Insight strip items **33px**. The fix is `paddingVertical` raised and
   cancelled by the same negative `marginVertical`, so the ink does not move and
@@ -4777,8 +4777,9 @@ the pause, the history and the delete.
   **Other**, which swaps in the number field — one control, two shapes. The
   clear-by date opens a year out: the wheel only commits when it is turned, and
   an empty date is the one thing that stops the form saving.
-- **The screens**: `screens/DebtScreen.tsx` (route `debt` — hero, curve, the two
-  dates, record/pause/edit/delete), `screens/DebtEditor.tsx` (modal `editDebt`),
+- **The screens**: `screens/DebtScreen.tsx` (route `debt` — hero with the status
+  pill and the menu dots, the curve, the two dates, the payments history, the
+  record button), `screens/DebtEditor.tsx` (modal `editDebt`),
   `screens/DebtPaymentSheet.tsx` (modal `debtPayment`, showing what the interest
   has come to and the balance afterwards), and a **Debts** section under the
   goals list on `GoalsScreen` — a debt is money owed, not money saved, so it is
@@ -4788,6 +4789,16 @@ the pause, the history and the delete.
   cleared. Their payments are transactions in `DEBT_PAYMENTS`, and `ACCOUNTS`
   is short by what they paid — a balance that ignored the entries would not add
   up.
+- **The payments history is the ledger, not a copy.** A payment recorded against
+  a debt *is* the transaction that took the money out, so the list under the
+  button is `debtPaymentRows(data.transactions, id)` — newest first, each row
+  opening `editTransaction` for the entry it made. Never give a debt its own
+  payment records: two stores of the same money drift, and the debt's balance is
+  defined as the sum of the transactions carrying `debtId`.
+- **A debt's actions live behind the header dots**, the same door a goal uses:
+  one shared `ui/MenuRow` in a `Sheet`, with the pause said per person on a
+  shared debt. There is no "Manage" card at the bottom of either screen — actions
+  at the end of a long page are the ones a user never finds.
 
 ### A currency card on Budgets is a filter, not just a figure
 

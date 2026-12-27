@@ -34,7 +34,7 @@ import { useT } from '../ui/useT';
 import { Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, HeroRow, Progress, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button, DateField, Field, Notice, Sheet, TextField } from '../ui/forms';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { figure, fmt, HERO_ROOM, ROW_ROOM } from '../logic/money';
@@ -60,6 +60,7 @@ import type { GoalSlice } from '../logic/sharedGoal';
 import { Text } from '../ui/Text';
 import { shareText } from '../ui/share';
 import { InviteCard, inviteFor } from '../ui/InviteCard';
+import { MenuRow } from '../ui/MenuRow';
 
 /* The hero is the brand blue, so its bar, its "reached" tick and its faded paused
    state are drawn from the panel's own inks rather than the theme's, which are
@@ -121,7 +122,7 @@ export function GoalScreen({ id }: { id: string }) {
             accessibilityRole="button"
             accessibilityLabel={`${goal.name} options`}
           >
-            <Icon name="more" size={20} color={HERO_INK} />
+            <Icon name="dots" size={20} color={HERO_INK} />
           </Pressable>
         </View>
         <HeroAmount text={figure(progress.saved, goal.currency, HERO_ROOM)} />
@@ -449,7 +450,7 @@ function SharedCard({
           accessibilityRole="button"
           accessibilityLabel={`${goal.name} options`}
         >
-          <Icon name="more" size={18} color={p.text3} />
+          <Icon name="dots" size={18} color={p.text3} />
         </Pressable>
       </View>
 
@@ -784,38 +785,6 @@ function InviteMenuRow({ goal, onClose }: { goal: Goal; onClose: () => void }) {
   );
 }
 
-/** One row of the goal menu: an icon, what it does, and a line saying what it
-    touches. */
-function MenuRow({
-  icon,
-  title,
-  subtitle,
-  onPress,
-}: {
-  icon: IconName;
-  title: string;
-  subtitle: string;
-  onPress: () => void;
-}) {
-  const { palette: p } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      style={({ pressed }) => [s.menuRow, { backgroundColor: pressed ? p.surfacePress : 'transparent' }]}
-    >
-      <View style={[s.menuIcon, { backgroundColor: p.surface2 }]}>
-        <Icon name={icon} size={17} color={p.text2} />
-      </View>
-      <View style={s.menuText}>
-        <Text style={[s.menuTitle, { color: p.text }]}>{title}</Text>
-        <Text style={[s.menuSub, { color: p.text3 }]}>{subtitle}</Text>
-      </View>
-    </Pressable>
-  );
-}
-
 /** The add-a-top-up sheet. Kept beside the screen that opens it rather than in
     the shared editors: it is one amount and one date, and it belongs to the goal
     it is opened from. */
@@ -911,11 +880,6 @@ const s = StyleSheet.create({
   heroBarText: { color: 'rgba(255,255,255,.82)', fontSize: type.tiny, fontFamily: font.bold },
   heroMonthly: { color: HERO_INK, fontFamily: font.bold, fontSize: type.title, marginTop: 16 },
   heroHint: { color: 'rgba(255,255,255,.82)', fontSize: type.tiny, lineHeight: 17, marginTop: 3 },
-  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 4, borderRadius: 12 },
-  menuIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  menuText: { flex: 1, minWidth: 0 },
-  menuTitle: { fontSize: type.body, fontFamily: font.bold },
-  menuSub: { fontSize: type.tiny, marginTop: 1 },
   menuNote: { fontSize: type.tiny, lineHeight: 16, marginTop: 12, marginBottom: 8 },
   // The shared card, from design/shared-goal: the combined figure leads, the band
   // divides it, and a row per person carries their share.

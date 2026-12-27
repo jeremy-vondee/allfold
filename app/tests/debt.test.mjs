@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  debtFigures, debtPayments, debtsOf, nextPaymentDate, periodInterest, paymentSchedule,
+  debtFigures, debtPaymentRows, debtPayments, debtsOf, nextPaymentDate, periodInterest, paymentSchedule,
 } from '../src/logic/debt.ts';
 
 const goal = (patch = {}) => ({
@@ -200,4 +200,20 @@ test('a payment is refused across currencies, over the balance, or on a paused d
 
   const nothing = recordDebtPayment(d, { debtId: 'd1', accountId: 'a1', date: '2026-11-01', amount: 0 });
   assert.equal(nothing.ok, false);
+});
+
+test('the payment history is the ledger rows for that debt, newest first', () => {
+  const tx = (id, date, amount, debtId) => ({ id, accountId: 'a1', date, amount, cat: '', payee: 'Credit card', ...(debtId ? { debtId } : {}) });
+  const rows = debtPaymentRows(
+    [
+      tx('t1', '2026-08-01', -100, 'g1'),
+      tx('t2', '2026-09-01', -250, 'g1'),
+      tx('t3', '2026-09-02', -80, 'g2'),
+      tx('t4', '2026-08-15', -40),
+    ],
+    'g1',
+  );
+  assert.deepEqual(rows.map((r) => r.id), ['t2', 't1'], 'newest first, only this debt, and nothing unrelated');
+  assert.equal(rows[0].amount, -250, 'the row keeps the money-out amount the ledger recorded');
+  assert.equal(debtPaymentRows([], 'g1').length, 0);
 });

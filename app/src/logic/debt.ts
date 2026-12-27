@@ -280,6 +280,15 @@ export function debtPayments(transactions: readonly Transaction[], debtId: strin
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
+/** A debt's payments as the ledger rows they are: the transactions carrying its
+    id, newest first. `debtPayments` is the arithmetic's view (date and amount);
+    this is the screen's, so a row can open the record it came from. */
+export function debtPaymentRows(transactions: readonly Transaction[], debtId: string): Transaction[] {
+  return transactions
+    .filter((t) => t.debtId === debtId)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
 /** Every debt in the data, in the order the goals were recorded. */
 export function debtsOf(goals: readonly Goal[]): Goal[] {
   return goals.filter((g) => !!g.debt);
