@@ -9,10 +9,10 @@
    painted notch; both are gone. */
 
 import React from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { font, metric, type } from './theme';
+import { font, metric, space, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useNav, type Tab } from '../state/nav';
 import { Icon, type IconName } from './Icon';
@@ -45,7 +45,7 @@ export function AppBar({
   const top = useSafeAreaInsets().top;
 
   return (
-    <View style={[s.appbar, { paddingTop: top + (Platform.OS === 'web' ? 10 : 8) }]}>
+    <View style={[s.appbar, { paddingTop: top + space.xs }]}>
       {back ? (
         <Pressable
           onPress={nav.back}

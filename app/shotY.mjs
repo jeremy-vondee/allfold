@@ -1,0 +1,15 @@
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({ executablePath: '/usr/lib/chromium/chromium', args: ['--no-sandbox'] });
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
+const p = await ctx.newPage();
+p.on('console', (m) => { if (m.type() === 'error') console.log('ERR', m.text().slice(0, 300)); });
+p.on('pageerror', (e) => console.log('PAGEERR', String(e).slice(0, 300)));
+const tap = async (re, wait = 1300) => { const el = p.getByText(re).first(); if (await el.count()) { await el.click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(wait); return true; } return false; };
+await p.goto('http://localhost:12000/', { waitUntil: 'networkidle' });
+await p.waitForTimeout(1200);
+await tap(/Use USD/); await tap(/^Full$/); await tap(/Continue|Next/i); await p.waitForTimeout(500); await tap(/sample/i, 1600);
+console.log('before', (await p.evaluate(() => document.body.innerText)).slice(0, 60).replace(/\n/g, ' | '));
+await tap(/^Insight$/, 2000);
+console.log('after', (await p.evaluate(() => document.body.innerText)).slice(0, 200).replace(/\n/g, ' | '));
+await p.screenshot({ path: '/tmp/y-insight.png' });
+await b.close();
