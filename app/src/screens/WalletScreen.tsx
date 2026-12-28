@@ -220,7 +220,7 @@ const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 4 },
+  note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 16 },
   /** The per-currency lines on a multi-currency hero. Left-aligned and stacked,
       so each currency reads as its own balance rather than a running total. */
   heroLines: { marginTop: 8, gap: 2 },

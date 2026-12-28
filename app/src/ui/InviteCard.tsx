@@ -92,15 +92,15 @@ export function InviteCard({ goal }: { goal: Goal }) {
 }
 
 const s = StyleSheet.create({
-  sub: { fontFamily: font.regular, fontSize: type.label, marginBottom: 12 },
+  sub: { fontFamily: font.regular, fontSize: type.label, marginBottom: 16 },
   link: {
     fontFamily: font.regular,
     fontSize: type.label,
     borderWidth: 1,
     borderRadius: metric.radius,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
   },
-  actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   action: { flex: 1 },
 });

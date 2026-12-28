@@ -2599,7 +2599,7 @@ export function TradeEditor({
               {figure(conversionFee, account.currency, ROW_ROOM)}
             </Text>
           ) : null}
-          <View style={[s.fxRow, { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: p.border }]}>
+          <View style={[s.fxRow, { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: p.border }]}>
             <Text style={[s.convSub, { color: p.text2, flex: 1 }]}>{t('e.fxFee')}</Text>
             <View style={s.fxInput}>
               <TextField
@@ -2658,18 +2658,18 @@ const s = StyleSheet.create({
      gap — so used between fields it left the next `Field` glued to the text
      below it with a 0px gap. */
   groupHint: { fontSize: type.label, lineHeight: 18, marginTop: 8, marginBottom: 16 },
-  derived: { fontSize: type.body, fontFamily: font.bold, paddingVertical: 4 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  derived: { fontSize: type.body, fontFamily: font.bold, paddingVertical: 16 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   toggleHint: { flex: 1, fontSize: type.label, lineHeight: 18 },
   preview: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 16 },
   convBox: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 16 },
   convText: { fontSize: type.body, fontFamily: font.bold },
   convSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 16 },
-  fxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  fxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
   fxInput: { width: 92 },
-  cashBig: { fontSize: type.title, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
+  cashBig: { fontSize: type.title, fontFamily: font.bold, marginTop: 16, fontVariant: ['tabular-nums'] },
   termBox: { borderRadius: 10, borderWidth: 1, padding: 16, marginBottom: 16 },
-  termBig: { fontSize: type.title, fontFamily: font.bold, marginTop: 4, fontVariant: ['tabular-nums'] },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  termBig: { fontSize: type.title, fontFamily: font.bold, marginTop: 16, fontVariant: ['tabular-nums'] },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   swatch: { width: 34, height: 34, borderRadius: 10, borderWidth: 3 },
 });

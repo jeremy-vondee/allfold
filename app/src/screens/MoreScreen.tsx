@@ -165,5 +165,5 @@ const s = StyleSheet.create({
   who: { flex: 1, minWidth: 0 },
   name: { fontSize: type.title, fontFamily: font.bold },
   state: { fontSize: type.label, marginTop: 3 },
-  chevron: { fontSize: 22, marginLeft: 4 },
+  chevron: { fontSize: 22, marginLeft: 16 },
 });

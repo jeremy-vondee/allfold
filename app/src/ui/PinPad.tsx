@@ -106,9 +106,9 @@ export function PinPad({
 }
 
 const s = StyleSheet.create({
-  dots: { flexDirection: 'row', gap: 12, justifyContent: 'center', marginVertical: 16 },
+  dots: { flexDirection: 'row', gap: 16, justifyContent: 'center', marginVertical: 16 },
   dot: { width: 13, height: 13, borderRadius: 7, borderWidth: 1.5 },
-  pad: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 },
+  pad: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 16 },
   gap: { width: 74, height: 58 },
   key: {
     width: 74,

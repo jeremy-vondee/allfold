@@ -52,7 +52,7 @@ export function RateNote({
 const s = StyleSheet.create({
   // Air above as well as below: the line sat hard under the card above it and
   // read as part of that card rather than as a note about the figures in it.
-  wrap: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16, marginBottom: 8, paddingHorizontal: 2 },
+  wrap: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16, marginBottom: 8, paddingHorizontal: 2 },
   text: { fontSize: type.tiny, flexShrink: 1 },
   retry: { fontSize: type.tiny, fontFamily: font.bold },
 });

@@ -252,7 +252,7 @@ export function GoalScreen({ id }: { id: string }) {
       ) : (
         <Card>
           <Text style={[s.shareTitle, { color: p.text }]}>{t('gl.shareGoal')}</Text>
-          <Text style={{ color: p.text2, fontSize: type.label, marginTop: 4, marginBottom: 12 }}>
+          <Text style={{ color: p.text2, fontSize: type.label, marginTop: 16, marginBottom: 16 }}>
             {t('gl.shareSub')}
           </Text>
           <Button label={t('gl.shareGoal')} variant="ghost" onPress={() => app.shareGoal(goal.id)} />
@@ -939,31 +939,31 @@ const s = StyleSheet.create({
   barLabel: { fontSize: type.label, fontFamily: font.bold },
   barPct: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   monthly: { fontSize: type.heading, fontFamily: font.bold, marginTop: 16 },
-  monthlyHint: { fontSize: type.label, marginTop: 4, lineHeight: 18 },
+  monthlyHint: { fontSize: type.label, marginTop: 16, lineHeight: 18 },
   sheetHint: { fontSize: type.tiny, marginTop: 8, lineHeight: 16 },
-  sheetPreview: { fontSize: type.tiny, lineHeight: 16, marginTop: 12 },
-  pauseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  sheetPreview: { fontSize: type.tiny, lineHeight: 16, marginTop: 16 },
+  pauseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
   sharedCard: { marginTop: 16, marginBottom: 16 },
-  overLine: { fontSize: type.tiny, fontFamily: font.bold, marginTop: 4 },
+  overLine: { fontSize: type.tiny, fontFamily: font.bold, marginTop: 16 },
   heroBar: { marginTop: 16 },
   heroBarRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   heroBarText: { color: 'rgba(255,255,255,.82)', fontSize: type.tiny, fontFamily: font.bold },
   heroMonthly: { color: HERO_INK, fontFamily: font.bold, fontSize: type.title, marginTop: 16 },
   heroHint: { color: 'rgba(255,255,255,.82)', fontSize: type.tiny, lineHeight: 17, marginTop: 3 },
-  menuNote: { fontSize: type.tiny, lineHeight: 16, marginTop: 12, marginBottom: 8 },
+  menuNote: { fontSize: type.tiny, lineHeight: 16, marginTop: 16, marginBottom: 8 },
   // The shared card, from design/shared-goal: the combined figure leads, the band
   // divides it, and a row per person carries their share.
   shareHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   shareTitle: { fontSize: type.heading, fontFamily: font.bold, flex: 1, letterSpacing: -0.2 },
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   chipText: { fontSize: type.tiny, fontFamily: font.bold },
-  whoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
+  whoRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16 },
   avatars: { flexDirection: 'row' },
   avatar: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: type.tiny, fontFamily: font.bold },
   whoText: { fontSize: type.label, flex: 1 },
-  bigRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 12 },
+  bigRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 16 },
   big: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.6 },
   bigOf: { fontSize: type.body },
   bandWrap: { marginTop: 16, marginBottom: 8 },
@@ -971,7 +971,7 @@ const s = StyleSheet.create({
   legendKey: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   legendDot: { width: 8, height: 8, borderRadius: 3 },
   legendText: { fontSize: type.tiny },
-  person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, borderTopWidth: StyleSheet.hairlineWidth },
   personAvatar: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   personAvatarText: { fontSize: type.tiny, fontFamily: font.bold },
   personText: { flex: 1, minWidth: 0 },
@@ -980,7 +980,7 @@ const s = StyleSheet.create({
   personAmount: { alignItems: 'flex-end' },
   personValue: { fontSize: type.body, fontFamily: font.bold },
   personShare: { fontSize: type.tiny },
-  noteBox: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 14, borderWidth: 1, marginTop: 12 },
+  noteBox: { flexDirection: 'row', gap: 16, paddingHorizontal: 16, paddingVertical: 16, borderRadius: 14, borderWidth: 1, marginTop: 16 },
   noteText: { fontSize: type.label, lineHeight: 18, flex: 1 },
-  tiny: { fontSize: type.tiny, textAlign: 'center', marginTop: 12 },
+  tiny: { fontSize: type.tiny, textAlign: 'center', marginTop: 16 },
 });

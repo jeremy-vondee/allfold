@@ -1310,11 +1310,13 @@ From `app/`, with `EXPO_TOKEN` set:
 - `src/state/AppState.tsx` — the one store, shared by context.
 - `src/state/nav.tsx` — tab + pushed-route navigation.
 - `src/ui/theme.ts` — design tokens (light/dark/system). Colours are copied from
-  the original prototype; **spacing is not.** It is an 8pt grid: `space` (4, 8,
-  12, 16, 24, 32), with `metric.pad` = `space.md` (16) as the single inset for a
+  the original prototype; **spacing is not.** It is an 8pt grid: `space` (8, 16,
+  24, 32, 40), with `metric.pad` = `space.sm` (16) as the single inset for a
   card, the app bar, the sheet and a screen's side margin, so every left edge in
   the app lines up — do not reintroduce a literal for a horizontal inset, and do
   not step off the grid except for `metric.tap` (44) and a 1–3px optical nudge.
+  `tests/grid.test.mjs` fails on any padding, margin or gap that sits between the
+  steps, so the rule is checked rather than remembered.
 - `src/ui/shell.tsx` — status bar, app bar, tab bar, and `Screen` (bar + body).
 - `src/ui/Text.tsx` — **the only place `Text`/`TextInput` may be imported from.**
 - `src/ui/motion.tsx` — reduced-motion-aware transitions (`ScreenFade`, `useEasedFraction`).
@@ -1758,13 +1760,17 @@ because a future change could reintroduce one by accident:
   line, raised so it straddles the bar inside a painted notch, with gutters on the
   two adjacent tabs. The app **does not** copy this — see the floating-button trap
   below. Do not reintroduce the notch or the gutters.
-- **Spacing is an 8pt grid.** `space` (`xxs` 4, `xs` 8, `sm` 12, `md` 16, `lg` 24,
-  `xl` 32) is the only source of air: every padding, margin and gap in the app is
-  one of those steps, and `metric.pad` is `space.md` (16), so a screen's edge, a
-  card's inside and the app bar share one left edge. Two values sit outside the
-  grid on purpose: `metric.tap` 44, the minimum touch target, and the optical
-  1–3px nudge that aligns a caption under a line or a hairline. Colours are still
-  the prototype's verbatim — only the air differs.
+- **Spacing is an 8pt grid, with nothing between the steps.** `space` (`xs` 8,
+  `sm` 16, `md` 24, `lg` 32, `xl` 40) is the only source of air: every padding,
+  margin and gap in the app is a multiple of 8, and `metric.pad` is `space.sm`
+  (16), so a screen's edge, a card's inside and the app bar share one left edge.
+  The 4pt half-step this once had (`xxs` 4, `sm` 12) was where the drift started:
+  half the app was on 8 and the rest on 12, and no two gaps agreed. Two things
+  sit outside the grid on purpose: `metric.tap` 44, the minimum touch target, and
+  the optical 1–3px nudge that aligns a caption under a line or a hairline — both
+  below the smallest step, neither a layout gap. `tests/grid.test.mjs` holds the
+  line: it fails on any padding, margin or gap between the steps. Colours are
+  still the prototype's verbatim — only the air differs.
 
 ## Visual language
 

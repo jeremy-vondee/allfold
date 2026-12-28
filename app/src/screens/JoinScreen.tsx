@@ -113,10 +113,10 @@ export function JoinScreen({ id }: { id: string }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: metric.pad, paddingBottom: 160, gap: 12 },
+  content: { padding: metric.pad, paddingBottom: 160, gap: 16 },
   sub: { fontFamily: font.regular, fontSize: type.label, marginBottom: 16 },
   privacy: { fontFamily: font.regular, fontSize: type.label, marginBottom: 16 },
-  error: { fontFamily: font.medium, fontSize: type.label, marginBottom: 12 },
+  error: { fontFamily: font.medium, fontSize: type.label, marginBottom: 16 },
   heroName: { fontFamily: font.bold, fontSize: type.title, letterSpacing: -0.4, marginTop: 8 },
   heroSub: { fontFamily: font.medium, fontSize: type.body, marginTop: 8, opacity: 0.85 },
 });

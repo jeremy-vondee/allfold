@@ -301,19 +301,19 @@ export const settingsRowStyles = StyleSheet.create({
   sub: { fontSize: type.label, marginTop: 2 },
   pickSub: { fontSize: type.label, marginTop: 1 },
   dangerRow: {
-    gap: 12,
+    gap: 16,
     borderRadius: 12,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginTop: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    marginTop: 16,
   },
   confirmRow: { gap: 8 },
   statRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 16,
     paddingVertical: 16,
   },
   statMeta: { flex: 1, minWidth: 0 },
@@ -324,7 +324,7 @@ export const settingsRowStyles = StyleSheet.create({
   statValue: { fontSize: type.small, fontFamily: font.bold },
   iconTile: { width: 38, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   chevron: { fontSize: 18 },
-  note: { fontSize: type.tiny, marginTop: 12 },
+  note: { fontSize: type.tiny, marginTop: 16 },
 });
 
 const s = settingsRowStyles;

@@ -112,8 +112,8 @@ function CreatePie({ onClose }: { onClose: () => void }) {
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 12,
-                padding: 12,
+                gap: 16,
+                padding: 16,
                 borderRadius: 12,
                 borderWidth: 1,
                 borderColor: template?.name === t.name ? p.accent : p.border,
@@ -167,7 +167,7 @@ function CreatePie({ onClose }: { onClose: () => void }) {
       {template ? (
         <>
           <Divider />
-          <Text style={{ color: p.text, fontSize: type.label, fontFamily: font.bold, marginBottom: 4 }}>
+          <Text style={{ color: p.text, fontSize: type.label, fontFamily: font.bold, marginBottom: 16 }}>
             WHAT YOU WILL GET
           </Text>
           {template.slices.map((s) => (
@@ -300,7 +300,7 @@ function WeightEditor({ walletId, onClose }: { walletId: string; onClose: () => 
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingVertical: 12,
+          paddingVertical: 16,
           borderTopWidth: 1,
           borderColor: p.border,
         }}

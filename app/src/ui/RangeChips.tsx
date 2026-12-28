@@ -54,6 +54,6 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   // 33px, a shade under the 36 the class's chips paint: these sit inside a card
   // under a hero figure and must not compete with it.
-  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16 },
+  chip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16 },
   text: { fontSize: type.label, fontFamily: font.regular },
 });

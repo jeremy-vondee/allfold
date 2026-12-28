@@ -247,11 +247,11 @@ export function HoldingScreen({ id }: { id: string }) {
           {windowUp ? '▲' : '▼'} {figure(Math.abs(windowGain), h.currency, ROW_ROOM)} ({windowPct >= 0 ? '+' : ''}{windowPct.toFixed(2)}%) {windowLabel}
         </Text></MaybeHidden>
         {hasCurve ? (
-          <View style={{ marginTop: 12 }}>
+          <View style={{ marginTop: 16 }}>
             <PortfolioCurve points={curve} />
           </View>
         ) : (
-          <Text style={[s.indicator, { color: p.text3, marginTop: 12 }]}>
+          <Text style={[s.indicator, { color: p.text3, marginTop: 16 }]}>
             {t('holding.noHistory')}
           </Text>
         )}
@@ -422,7 +422,7 @@ export function HoldingScreen({ id }: { id: string }) {
             and this is the only screen that position appears on. Without this
             door the rate could be set once and never corrected. */}
         {isIncomeType(h.type) ? (
-          <View style={[s.actions, { marginTop: 12 }]}>
+          <View style={[s.actions, { marginTop: 16 }]}>
             <Button label="Edit income" variant="ghost" style={s.actionBtn} onPress={() => nav.push({ name: 'editHolding', id: h.id })} />
           </View>
         ) : null}
@@ -601,7 +601,7 @@ function TermHoldingScreen({ holding, accountName }: { holding: Holding; account
           {figure(accrued, holding.currency, ROW_ROOM)} of{' '}
           {figure(interest, holding.currency, ROW_ROOM)} interest
         </Text>
-        <View style={[s.bar, { backgroundColor: p.surface3, marginTop: 12 }]}>
+        <View style={[s.bar, { backgroundColor: p.surface3, marginTop: 16 }]}>
           <View style={[s.barFill, { width: `${progress * 100}%`, backgroundColor: p.accent }]} />
         </View>
         <Text style={[s.indicator, { color: p.text3 }]}>
@@ -1332,8 +1332,8 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   label: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
-  big: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 4 },
-  pctline: { fontSize: type.small, fontFamily: font.bold, marginTop: 4 },
+  big: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 16 },
+  pctline: { fontSize: type.small, fontFamily: font.bold, marginTop: 16 },
   /* A note under a control — the summary of the new term, and the line above
      the rate box. Both are the lightest face the app ships at the help lines'
      size, so they sit beneath the chips and the field rather than competing
@@ -1349,28 +1349,28 @@ const s = StyleSheet.create({
      a block 18px below the last line of the block before. */
   blockLabel: { marginBottom: -8 },
   tightLine: { marginTop: -8 },
-  indicator: { fontSize: type.tiny, marginTop: 4 },
+  indicator: { fontSize: type.tiny, marginTop: 16 },
   bar: { height: 8, borderRadius: 99, overflow: 'hidden' },
   barFill: { height: 8, borderRadius: 99 },
   beHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   beTitle: { fontSize: type.small, fontFamily: font.bold },
   beLink: { fontSize: type.label },
-  beHero: { alignItems: 'center', paddingTop: 12, paddingBottom: 16 },
-  beLabel: { fontSize: type.label, marginBottom: 4 },
+  beHero: { alignItems: 'center', paddingTop: 16, paddingBottom: 16 },
+  beLabel: { fontSize: type.label, marginBottom: 16 },
   beBig: { fontSize: type.beBig, fontFamily: font.bold, letterSpacing: -1.4 },
-  beSub: { fontSize: type.label, marginTop: 4, textAlign: 'center' },
+  beSub: { fontSize: type.label, marginTop: 16, textAlign: 'center' },
   statRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 16,
     paddingVertical: 16,
   },
   statMeta: { flex: 1, minWidth: 0 },
   statTitle: { fontSize: type.small, fontFamily: font.bold },
   statSub: { fontSize: type.label, marginTop: 2 },
   statValue: { fontSize: type.small, fontFamily: font.bold, maxWidth: '52%', textAlign: 'right' },
-  actions: { flexDirection: 'row', gap: 12 },
+  actions: { flexDirection: 'row', gap: 16 },
   /* The split line is the card's explanation, not a figure of its own, so it
      sits in the light face and the buttons keep a clear gap above them rather
      than butting against it. */
@@ -1381,10 +1381,10 @@ const s = StyleSheet.create({
   // below rather than sitting flush against the fields and the card edge. The
   // cancel is the way out, not a peer of the action: it is sized to its own
   // label so the primary keeps most of the width.
-  confirmActions: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16, marginBottom: 4 },
+  confirmActions: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16, marginBottom: 16 },
   confirmBtn: { flex: 1, marginTop: 0 },
   cancelBtn: { paddingHorizontal: 16, marginTop: 0 },
-  stop: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  stop: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16 },
   stopBody: { flex: 1, minWidth: 0 },
   stopDate: { fontFamily: font.bold, fontSize: type.label },
   stopSub: { fontFamily: font.regular, fontSize: type.tiny, marginTop: 2 },
@@ -1398,7 +1398,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 16,
     paddingVertical: 16,
     borderTopWidth: 1,
   },

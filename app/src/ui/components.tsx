@@ -703,13 +703,15 @@ const s = StyleSheet.create({
   heroBig: { fontFamily: font.bold, letterSpacing: -1, marginTop: 8, marginBottom: 2, ...tabular },
   heroLabel: { color: 'rgba(255,255,255,.82)', fontSize: type.label, fontFamily: font.bold },
   heroLabelSmall: { fontSize: type.tiny, letterSpacing: 0.6, opacity: 0.9 },
-  heroRow: { flexDirection: 'row', gap: 12, marginTop: 16 },
+  heroRow: { flexDirection: 'row', gap: 16, marginTop: 16 },
   heroCell: { flex: 1, minWidth: 0 },
   heroCellLabel: { color: 'rgba(255,255,255,.75)', fontSize: type.label, fontFamily: font.bold },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    // 8, not 16: a row is dense, and the wider gap shortened the subtitle
+    // ("8 accounts · £34,513 invested") into an ellipsis in seven languages.
+    gap: 8,
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
@@ -717,7 +719,7 @@ const s = StyleSheet.create({
   moreBtn: { paddingVertical: 16, alignItems: 'center' },
   moreText: { fontSize: type.label, fontFamily: font.bold },
   rowMeta: { flex: 1, minWidth: 0 },
-  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   rowTitle: { fontSize: type.body, fontFamily: font.bold },
   rowSub: { fontSize: type.label, marginTop: 2 },
   rowAmt: { alignItems: 'flex-end', maxWidth: '46%' },
@@ -730,7 +732,7 @@ const s = StyleSheet.create({
   /* One size, everywhere: 36px tall. A chip is a choice on a control, and the
      48px version read as a button the size of the fields beneath it. */
   chip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     marginVertical: -8,
     borderRadius: 999,
@@ -747,13 +749,13 @@ const s = StyleSheet.create({
      read as loudly as the label above it. Measured on the built app: 36px, like
      every other chip. The only pill that is not 36 is the 1D…MAX row
      (`ui/RangeChips.tsx`, 29px), which is the owner's own smaller control. */
-  chipCompact: { paddingHorizontal: 8, paddingVertical: 12, marginVertical: -8, borderWidth: 0 },
+  chipCompact: { paddingHorizontal: 8, paddingVertical: 16, marginVertical: -8, borderWidth: 0 },
   chipTextCompact: { fontSize: type.tiny },
   pill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
-    marginLeft: 4,
+    marginLeft: 16,
   },
   pillText: { fontSize: type.tiny, fontFamily: font.black },
   toggleHit: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end' },
@@ -771,17 +773,17 @@ const s = StyleSheet.create({
     alignItems: 'baseline',
     justifyContent: 'space-between',
     marginTop: 24,
-    marginBottom: 12,
+    marginBottom: 16,
     paddingHorizontal: 2,
   },
   sheadTitle: { fontSize: type.heading, fontFamily: font.bold, flexShrink: 1 },
-  sheadAction: { paddingVertical: 16, marginVertical: -16, paddingHorizontal: 12, marginHorizontal: -12 },
-  sheadRight: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  sheadAction: { paddingVertical: 16, marginVertical: -16, paddingHorizontal: 16, marginHorizontal: -12 },
+  sheadRight: { flexDirection: 'row', alignItems: 'baseline', gap: 16 },
   sheadMeta: { fontSize: type.label, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   sheadLink: { fontSize: type.label, fontFamily: font.bold },
   empty: { padding: 32, alignItems: 'center', gap: 8 },
-  emptyBtn: { marginTop: 16, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 999 },
-  progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 12 },
+  emptyBtn: { marginTop: 16, paddingHorizontal: 16, paddingVertical: 16, borderRadius: 999 },
+  progress: { height: 7, borderRadius: 999, overflow: 'hidden', marginTop: 16 },
   progressFill: { height: '100%', borderRadius: 999 },
   /* The blurred figure. `filter` blurs the glyphs, so no overflow clip and no
      border radius: those were what turned the blur into a rectangle. alignSelf
@@ -796,14 +798,14 @@ const s = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: metric.pad,
   },
-  toast: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12, maxWidth: '100%' },
+  toast: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 16, maxWidth: '100%' },
   toastText: { fontSize: type.small, fontFamily: font.regular, textAlign: 'center' },
   saveBanner: {
     borderWidth: 1,
     borderRadius: metric.radius,
     paddingHorizontal: metric.pad,
-    paddingVertical: 12,
-    marginBottom: 12,
+    paddingVertical: 16,
+    marginBottom: 16,
     gap: 2,
   },
   saveTitle: { fontSize: type.small, fontFamily: font.bold, letterSpacing: 0.2 },

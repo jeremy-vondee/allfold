@@ -57,7 +57,7 @@ export function NotificationsScreen() {
               }
               void app.askNotifyPermission();
             }}
-            style={{ marginTop: 12 }}
+            style={{ marginTop: 16 }}
           />
         ) : null}
 
@@ -68,7 +68,7 @@ export function NotificationsScreen() {
           variant="ghost"
           label={t('notif.test')}
           onPress={() => void app.sendTestReminder()}
-          style={{ marginTop: 12 }}
+          style={{ marginTop: 16 }}
         />
       </Card>
     </SettingsPage>

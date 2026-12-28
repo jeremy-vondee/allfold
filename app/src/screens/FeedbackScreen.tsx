@@ -117,6 +117,6 @@ export function FeedbackScreen() {
 }
 
 const s = StyleSheet.create({
-  actions: { marginTop: 4 },
+  actions: { marginTop: 16 },
   foot: { fontSize: type.label, lineHeight: 20 },
 });

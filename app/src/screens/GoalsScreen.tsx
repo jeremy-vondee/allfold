@@ -183,7 +183,7 @@ export function GoalsScreen() {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 160 },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   meta: { flex: 1, minWidth: 0 },
   title: { fontSize: type.body, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
@@ -193,10 +193,10 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
-    marginTop: 12,
-    paddingTop: 12,
+    marginTop: 16,
+    paddingTop: 16,
   },
   pauseAction: { fontSize: type.label, fontFamily: font.bold },
   /* A text link is 17px tall; the padding makes it a 43px target and the
