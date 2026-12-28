@@ -14,7 +14,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { Avatar, CappedList, Card, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Progress, Row, SectionHead } from '../ui/components';
+import { Avatar, CappedList, Card, Empty, Figure, MaybeHidden, Progress, Row, SectionHead, SummaryCard } from '../ui/components';
+import { HERO_INK, HERO_NEG, HERO_POS } from '../ui/theme';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
@@ -46,6 +47,7 @@ export function BudgetsScreen() {
     { limit: 0, spent: 0 },
   );
   const remaining = totals.limit - totals.spent;
+  const overBudget = remaining < 0;
 
   // The payments due inside the forecast window, each shown in its own currency.
   /* `data.today` — the helper's default is the seed's demo day, which put the
@@ -54,16 +56,30 @@ export function BudgetsScreen() {
 
   return (
     <PullToRefresh onRefresh={app.refreshAll} style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content}>
-      <Hero>
-        <HeroLabel>{t('b.budgeted')}</HeroLabel>
-        <HeroAmount text={figure(totals.spent, cur, HERO_ROOM)} />
-        <HeroRow
-          cells={[
-            [t('b.of'), figure(totals.limit, cur, HERO_ROOM), undefined],
-            [t('b.remaining'), figure(remaining, cur, HERO_ROOM), remaining >= 0 ? 'pos' : 'neg'],
-          ]}
-        />
-      </Hero>
+      {/* The same card the insight summary opens with: label, lead figure, one
+          line of context, a split bar and the two figures again as a legend. The
+          blue hero said the same three numbers in a different shape, so the two
+          tabs never matched when you moved between them. */}
+      <SummaryCard
+        tone="hero"
+        label={t('b.budgeted')}
+        value={figure(totals.spent, cur, HERO_ROOM)}
+        sub={`${t('b.of')} ${figure(totals.limit, cur, HERO_ROOM)}`}
+        parts={[
+          {
+            color: overBudget ? HERO_NEG : HERO_INK,
+            share: totals.limit > 0 ? (totals.spent / totals.limit) * 100 : 0,
+            label: t('b.spent'),
+            value: figure(totals.spent, cur, HERO_ROOM),
+          },
+          {
+            color: HERO_POS,
+            share: totals.limit > 0 ? (Math.max(0, remaining) / totals.limit) * 100 : 100,
+            label: t('b.remaining'),
+            value: figure(remaining, cur, HERO_ROOM),
+          },
+        ]}
+      />
 
       <SectionHead title={t('b.budgets')} action={t('b.add')} onAction={() => nav.push({ name: 'editBudget', id: 'new' })} />
       <CappedList
