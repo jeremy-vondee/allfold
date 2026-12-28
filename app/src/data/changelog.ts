@@ -18,9 +18,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     lines: [
       'Every gap in the app is a multiple of 8, so screens line up.',
       'Every wallet sits in one card, under the currencies.',
-      'Budgets opens with the same summary card Insight does, in its blue.',
-      'Insight rows lead with the currency’s flag, not two letters.',
-      'List dividers are visible, and a goal’s top-ups carry their arrow.',
+      'Budgets opens with the same summary card Insight does, spending red and keeping green.',
+      'Every Insight row leads with its own mark: a flag, a wallet, a category.',
+      'Rails carry their arrow inside the stop: a goal’s top-ups, a transfer, a trade.',
     ],
   },
   {

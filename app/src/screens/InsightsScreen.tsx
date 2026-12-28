@@ -509,6 +509,7 @@ function SpendingPage({
         return {
           id: t.id,
           title: t.payee,
+          icon: categoryById(data, t.cat).emoji,
           sub: `${a?.name ?? ''} · ${prettyDay(t.date)}`,
           amount: cur ? signFmt(t.amount, own) : figure(t.amount, own, 10),
           ink,
@@ -555,6 +556,7 @@ function SpendingPage({
             <SpendBarRow
               key={r.id}
               name={r.name}
+              icon={categoryById(data, r.id).emoji}
               value={r.value}
               max={max}
               color={CHART_COLORS[i % CHART_COLORS.length]}

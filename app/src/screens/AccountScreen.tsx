@@ -213,10 +213,10 @@ export function AccountScreen({ id }: { id: string }) {
                     color: leg.outgoing ? p.neg : p.pos,
                     line: p.border,
                     last: i === transfers.length - 1,
+                    icon: leg.outgoing ? '↗️' : '↙️',
                   }}
                   last={i === transfers.length - 1}
                   onPress={() => nav.push({ name: 'editTransfer', id: t.id })}
-                  avatar={<Avatar label={leg.outgoing ? '↗️' : '↙️'} />}
                   title={leg.outgoing ? `To ${other.name}` : `From ${other.name}`}
                   subtitle={`Transfer · ${t.date}`}
                   amount={

@@ -25,6 +25,15 @@ driven by him using the app and reporting what looks wrong. When he reports a
 bug, his description is usually accurate and the cause is usually one step away
 from where he saw it.
 
+**Say what you will do, then wait for his go.** Before building anything — a
+screen, a fix, a batch of items — post the plan in plain language: what changes,
+where, and what he will see afterwards. Then stop and wait. He approves, or he
+corrects the plan; either way the build starts after that answer, not before.
+Reading the code to write an accurate plan is not building, so do that first.
+A question that the plan cannot answer (two readings of the same sentence, two
+shapes of the same control) goes in the plan as a choice for him, not as a guess
+in the codebase.
+
 **When a new instruction arrives mid-task, queue it — do not stop and switch.**
 Finish the work in flight, then pick the queued item up. He sends requirements in
 bursts and expects them collected, not interleaved.

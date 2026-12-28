@@ -500,10 +500,12 @@ export function HoldingScreen({ id }: { id: string }) {
                     <RailDot
                       last={i === trades.length - 1}
                       line={p.border}
-                      /* The dot carries the money's direction, the same fact the
+                      /* The stop carries the money's direction, the same fact the
                          figure beside it is coloured by: a buy is money out
-                         (red), a sell is money in (green). */
-                      style={{ backgroundColor: t.cash < 0 ? p.neg : p.pos, borderColor: t.cash < 0 ? p.neg : p.pos }}
+                         (red, arrow away), a sell is money in (green, arrow in). */
+                      icon={t.cash < 0 ? '↗️' : '↙️'}
+                      fill={p.surface}
+                      style={{ borderColor: t.cash < 0 ? p.neg : p.pos }}
                     />
                     <View style={s.stopBody}>
                       <Text style={[s.stopDate, { color: p.text }]} numberOfLines={1}>

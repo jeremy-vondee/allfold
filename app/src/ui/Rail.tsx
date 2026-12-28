@@ -11,8 +11,10 @@
 
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text } from './Text';
 
 const DOT = 11;
+const DISC = 20;
 const CENTRE = 22.5;
 
 export function Rail({ children }: { children: ReactNode }) {
@@ -24,6 +26,8 @@ export function RailDot({
   line,
   last,
   centre = CENTRE,
+  icon,
+  fill,
 }: {
   /** Fill and border of the dot — the state it marks. */
   style?: StyleProp<ViewStyle>;
@@ -35,7 +39,33 @@ export function RailDot({
       stop 12, so each list passes its own centre; left alone, the default is
       the one the taller rows were drawn against. */
   centre?: number;
+  /** A mark to draw inside the stop — the ledger's arrows, a debt's or a
+      trade's own icon. Given one, the stop grows into a disc that breaks the
+      line, so the icon reads as the stop itself rather than a badge beside a
+      dot that says the same thing twice. */
+  icon?: string;
+  /** The disc's fill behind the icon, normally the surface the row sits on. */
+  fill?: string;
 }) {
+  if (icon) {
+    return (
+      <>
+        {last ? null : (
+          <View style={[s.link, { backgroundColor: line, top: centre, bottom: -centre }]} />
+        )}
+        <View
+          style={[
+            s.disc,
+            style,
+            { top: centre - DISC / 2, borderColor: (style as ViewStyle | undefined)?.borderColor },
+            fill ? { backgroundColor: fill } : null,
+          ]}
+        >
+          <Text style={s.discIcon}>{icon}</Text>
+        </View>
+      </>
+    );
+  }
   return (
     <>
       {last ? null : (
@@ -60,4 +90,15 @@ const s = StyleSheet.create({
     borderRadius: DOT / 2 + 0.5,
     borderWidth: 2,
   },
+  disc: {
+    position: 'absolute',
+    left: -(DISC + 11),
+    width: DISC,
+    height: DISC,
+    borderRadius: DISC / 2,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  discIcon: { fontSize: 10, lineHeight: 13 },
 });
