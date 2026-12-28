@@ -2001,7 +2001,7 @@ const s = StyleSheet.create({
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: metric.pad,
-    paddingTop: 12,
+    paddingTop: 16,
     maxHeight: '86%',
   },
   /* The sheet is capped at 86% of the screen, but a flex child does not shrink
@@ -2019,7 +2019,7 @@ const s = StyleSheet.create({
   // lower fields cannot be reached.
   scroll: { flexShrink: 1, minHeight: 0 },
   h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 8 },
-  sub: { fontSize: type.label, marginBottom: 12 },
+  sub: { fontSize: type.label, marginBottom: 16 },
   field: { marginBottom: 16 },
   fieldHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
@@ -2029,13 +2029,13 @@ const s = StyleSheet.create({
   groupLabel: {
     fontSize: type.small,
     fontFamily: font.bold,
-    marginTop: 12,
-    marginBottom: 12,
+    marginTop: 16,
+    marginBottom: 16,
   },
   input: {
     width: '100%',
     minHeight: metric.tap,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     borderRadius: metric.radiusSm,
     borderWidth: 1,
     fontSize: type.body,
@@ -2043,20 +2043,20 @@ const s = StyleSheet.create({
   inputInvalid: { borderWidth: 2 },
   inputMultiline: {
     minHeight: metric.tap * 3,
-    paddingTop: 12,
+    paddingTop: 16,
     textAlignVertical: 'top',
   },
   /* 12 across and 20 between wrapped lines: a Chip carries marginVertical -6 so
      its 44px target does not inflate the layout, so 20 is what reads as 8. */
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, rowGap: 24, paddingVertical: 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, rowGap: 24, paddingVertical: 2 },
   pickerTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 16,
     borderWidth: 1,
     borderRadius: metric.radiusSm,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
     marginVertical: 8,
   },
   pickerValue: { fontSize: type.title },
@@ -2074,8 +2074,8 @@ const s = StyleSheet.create({
   pickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
+    gap: 16,
+    paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   pickerRowLast: { borderBottomWidth: 0 },
@@ -2087,7 +2087,7 @@ const s = StyleSheet.create({
   /* A chip like the rest: 32px, one light weight in both states, the chosen
      group said by its fill. The tabs were 29px in the medium face, which read
      as a smaller, louder control than the field beneath them. */
-  pickerTab: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  pickerTab: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
   pickerTabText: { fontSize: type.tiny, fontFamily: font.regular },
   pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pickerEmpty: { fontSize: type.label, lineHeight: 18 },
@@ -2095,7 +2095,7 @@ const s = StyleSheet.create({
      from its edge, which read as three lists crammed into a box rather than a
      picker. The gap is wide enough to separate the columns and the panel's own
      padding (below) gives the wheels a margin to turn inside. */
-  wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, position: 'relative', paddingHorizontal: 2 },
+  wheelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, position: 'relative', paddingHorizontal: 2 },
   /* The two rules that mark the chosen row, with air above and below them. Drawn
      across the whole row and ignored by touch, so the value under them is what a
      tap cannot disturb. The top, height and padding all come from the wheel's
@@ -2129,7 +2129,7 @@ const s = StyleSheet.create({
     height: WHEEL_LABEL_H,
     lineHeight: WHEEL_LABEL_H,
   },
-  wheelHint: { fontSize: type.label, lineHeight: 18, textAlign: 'center', marginTop: 12, marginBottom: 8 },
+  wheelHint: { fontSize: type.label, lineHeight: 18, textAlign: 'center', marginTop: 16, marginBottom: 8 },
   emojiBtn: {
     minWidth: metric.tap,
     minHeight: metric.tap,
@@ -2140,7 +2140,7 @@ const s = StyleSheet.create({
   },
   emoji: { fontSize: 20 },
   emojiInput: { marginTop: 8 },
-  notice: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 12, marginBottom: 12 },
+  notice: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 16, marginBottom: 16 },
   noticeText: { fontSize: type.label, fontFamily: font.regular },
   btn: {
     minHeight: metric.tap,
@@ -2148,11 +2148,11 @@ const s = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 12,
+    marginTop: 16,
   },
   btnDisabled: { opacity: 0.4 },
-  btnHint: { fontSize: type.small, marginTop: -4, marginBottom: 4, textAlign: 'center' },
+  btnHint: { fontSize: type.small, marginTop: -4, marginBottom: 16, textAlign: 'center' },
   confirmRow: { flexDirection: 'row', gap: 8 },
-  confirmBlock: { gap: 12, marginTop: 12 },
+  confirmBlock: { gap: 16, marginTop: 16 },
   confirmAsk: { fontSize: type.label, fontFamily: font.bold },
 } as Record<string, ViewStyle | object>);

@@ -527,7 +527,7 @@ export function InvestScreen() {
 
       <Card>
         {!hasDay ? (
-          <Text style={{ color: p.text2, fontSize: type.small, paddingHorizontal: metric.pad, paddingBottom: 12 }}>
+          <Text style={{ color: p.text2, fontSize: type.small, paddingHorizontal: metric.pad, paddingBottom: 16 }}>
             Ranked by gain since you bought, because no live price has arrived. Today's moves
             need the price feed.
           </Text>
@@ -570,7 +570,7 @@ export function InvestScreen() {
 function LiveDot() {
   const { palette: p } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 8 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginLeft: 8 }}>
       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.pos }} />
     </View>
   );
@@ -646,15 +646,15 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
   // The divider is gone, so the toggle takes its own gap from the figures above
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 16 },
-  rowRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rowRight: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   note: { fontSize: type.tiny, marginTop: 8 },
   rangeRow: { marginTop: 16 },
   rangeGear: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   pvLabel: { fontSize: type.small, fontFamily: font.bold, marginBottom: 2 },
   pvValue: { fontSize: type.hero, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  pvRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 12, marginTop: 12 },
+  pvRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 16, marginTop: 16 },
   pvCell2: { minWidth: '38%' },
-  pvCellValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  pvCellValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 16 },
   pvArrow: { fontSize: type.label, fontFamily: font.bold },
   pvCell: { gap: 2 },
   pvCellLabel: { fontSize: type.label, fontFamily: font.bold },
@@ -663,19 +663,19 @@ const s = StyleSheet.create({
   // age changes every second, so it must take the free width and wrap. Left to
   // its own width in a `space-between` row it overflowed, and the label pinned to
   // the right edge slid about as the sentence grew and shrank — the twitch.
-  noteRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  noteRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
   noteInline: { flex: 1, flexShrink: 1 },
   refreshLink: { fontSize: type.tiny, fontFamily: font.bold, marginTop: 8, flexShrink: 0 },
   divider: { height: StyleSheet.hairlineWidth, marginTop: 16 },
-  donutWrap: { alignItems: 'center', marginTop: 12 },
-  donutSeg: { flexDirection: 'row', gap: 12, marginBottom: 12 },
+  donutWrap: { alignItems: 'center', marginTop: 16 },
+  donutSeg: { flexDirection: 'row', gap: 16, marginBottom: 16 },
   perfWrap: { marginTop: 16 },
   perfHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 2 },
   perfLabel: { fontSize: type.label, fontFamily: font.bold, letterSpacing: 0.2 },
   perfValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  perfLegend: { flexDirection: 'row', gap: 12, marginTop: 8 },
+  perfLegend: { flexDirection: 'row', gap: 16, marginTop: 8 },
   perfLegendItem: { fontSize: type.tiny },
   tradeIcon: { width: 40, height: 40, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  seg: { flexDirection: 'row', gap: 12 },
+  seg: { flexDirection: 'row', gap: 16 },
   group: { marginBottom: 8 },
 });

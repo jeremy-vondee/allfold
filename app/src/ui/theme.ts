@@ -165,14 +165,20 @@ export const HERO_NEG = '#ffc9cd';
     Two values are outside the grid on purpose and must stay: `tap` 44 is the
     recognised minimum touch target, and an optical 1–3px nudge under a line of
     text or a hairline is alignment, not spacing. */
+/* The spacing scale: every step is a multiple of 8.
+
+   An 8pt grid, with nothing between the steps. A 4pt half-step reads as
+   "tighter" on the page and then drifts — by the time a screen uses 4 here, 6
+   there and 12 everywhere else, no two gaps agree. Ink that needs to sit closer
+   than 8 (a hairline, a label's own leading) is an optical offset inside one
+   component, never a layout gap, and is written as such where it is used. */
 export const space = {
   none: 0,
-  xxs: 4,
   xs: 8,
-  sm: 12,
-  md: 16,
-  lg: 24,
-  xl: 32,
+  sm: 16,
+  md: 24,
+  lg: 32,
+  xl: 40,
 } as const;
 
 export const metric = {
@@ -180,7 +186,7 @@ export const metric = {
   radiusSm: 10,
   /** The inset used for a card's padding, the app bar and a screen's side
       margin. One value, so a screen's content and its title share a left edge. */
-  pad: space.md,
+  pad: space.sm,
   tap: 44,
   /** The tab row's own height. The device's bottom safe-area inset is added
       beneath it at render (`TabBar`), so this figure is the tabs' room and not

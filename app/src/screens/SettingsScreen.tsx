@@ -415,7 +415,7 @@ export function SettingsScreen() {
       <SectionHead title={t('settings.livePrices')} />
       <Card>
         <Text style={[s.title, { color: p.text }]}>{t('settings.livePricesTitle')}</Text>
-        <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
+        <Text style={[s.sub, { color: p.text2, marginTop: 16 }]}>
           {t('settings.livePricesSub')}
         </Text>
 
@@ -429,7 +429,7 @@ export function SettingsScreen() {
           {t('st.pricesWhereBody')}
         </Text>
 
-        <View style={[s.statRow, { marginTop: 12 }]}>
+        <View style={[s.statRow, { marginTop: 16 }]}>
           <View style={s.statMeta}>
             <Text style={[s.title, { color: p.text }]}>{t('st.status')}</Text>
             <Text style={[s.sub, { color: p.text2 }]}>
@@ -611,52 +611,52 @@ function DiagnosticsCard() {
    a button that silently does nothing is the thing to avoid. */
 const s = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 16 },
-  para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 12 },
+  para: { fontSize: type.label, lineHeight: 19, marginTop: 8, marginBottom: 16 },
   accountRow: { marginTop: 8 },
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   title: { fontSize: type.small, fontFamily: font.bold },
   sub: { fontSize: type.label, marginTop: 2 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
   pickRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 16,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginTop: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    marginTop: 16,
   },
-  secRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  lockChoices: { marginTop: 12 },
-  confirmBlock: { gap: 12, paddingVertical: 12 },
+  secRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16 },
+  lockChoices: { marginTop: 16 },
+  confirmBlock: { gap: 16, paddingVertical: 16 },
   confirmAsk: { fontSize: type.label, fontFamily: font.bold },
-  confirmBtns: { flexDirection: 'row', gap: 12 },
-  removeX: { paddingHorizontal: 4, paddingVertical: 4 },
+  confirmBtns: { flexDirection: 'row', gap: 16 },
+  removeX: { paddingHorizontal: 16, paddingVertical: 16 },
   pickMeta: { flex: 1, minWidth: 0 },
   pickTitle: { fontSize: type.body, fontFamily: font.bold },
   pickSub: { fontSize: type.label, marginTop: 1 },
   dangerRow: {
-    gap: 12,
+    gap: 16,
     borderRadius: 12,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginTop: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    marginTop: 16,
   },
   confirmRow: { gap: 8 },
   statRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 16,
     paddingVertical: 16,
   },
   statMeta: { flex: 1, minWidth: 0 },
   statValue: { fontSize: type.small, fontFamily: font.bold },
   fxInput: { width: 96 },
-  note: { fontSize: type.tiny, marginTop: 12 },
-  changeLog: { paddingBottom: 12, paddingLeft: 2 },
+  note: { fontSize: type.tiny, marginTop: 16 },
+  changeLog: { paddingBottom: 16, paddingLeft: 2 },
   changeLine: { fontSize: type.tiny, lineHeight: 17 },
   footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 16, lineHeight: 16 },
 });

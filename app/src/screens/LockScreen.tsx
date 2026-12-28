@@ -154,5 +154,5 @@ const s = StyleSheet.create({
   logo: { width: 64, height: 64, borderRadius: 15, marginBottom: 16 },
   title: { fontFamily: font.bold, fontSize: type.title, textAlign: 'center' },
   sub: { fontSize: type.body, textAlign: 'center', marginTop: 8, lineHeight: 21 },
-  error: { fontSize: type.small, textAlign: 'center', marginTop: 12 },
+  error: { fontSize: type.small, textAlign: 'center', marginTop: 16 },
 });

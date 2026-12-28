@@ -214,7 +214,7 @@ export function BackupScreen() {
         <Text style={[s.sub, { color: p.text2 }]}>
           Written as a single file you choose where to keep. Nothing is sent anywhere.
         </Text>
-        <View style={{ marginTop: 12 }}>
+        <View style={{ marginTop: 16 }}>
           <Counts counts={counts} />
         </View>
 
@@ -276,7 +276,7 @@ export function BackupScreen() {
             <Text style={[s.sub, { color: p.text2 }]}>
               This backup is encrypted. Enter the passphrase it was saved with.
             </Text>
-            <View style={{ marginTop: 12 }}>
+            <View style={{ marginTop: 16 }}>
               <TextField
                 value={openPass}
                 onChangeText={setOpenPass}
@@ -285,7 +285,7 @@ export function BackupScreen() {
                 secureTextEntry
               />
             </View>
-            <View style={{ marginTop: 12 }}>
+            <View style={{ marginTop: 16 }}>
               <Button
                 label={working ? 'Opening…' : 'Open this backup'}
                 onPress={openLocked}
@@ -354,15 +354,15 @@ export function BackupScreen() {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
-  lede: { fontSize: type.label, lineHeight: 18, marginBottom: 12 },
+  lede: { fontSize: type.label, lineHeight: 18, marginBottom: 16 },
   title: { fontSize: type.body },
-  sub: { fontSize: type.label, lineHeight: 18, marginTop: 4 },
-  note: { fontSize: type.tiny, lineHeight: 16, marginTop: 12 },
+  sub: { fontSize: type.label, lineHeight: 18, marginTop: 16 },
+  note: { fontSize: type.tiny, lineHeight: 16, marginTop: 16 },
   fileMeta: { fontSize: type.tiny, marginTop: 2, marginBottom: 8 },
 
   countRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1 },
   countLabel: { fontSize: type.label },
   countValue: { fontSize: type.label },
 
-  picked: { borderTopWidth: 1, marginTop: 16, paddingTop: 12 },
+  picked: { borderTopWidth: 1, marginTop: 16, paddingTop: 16 },
 });

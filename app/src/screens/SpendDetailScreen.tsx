@@ -130,8 +130,8 @@ export function SpendDetailScreen({ id }: { id: string }) {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingTop: 16, paddingBottom: 160 },
-  note: { fontSize: type.small, marginBottom: 4 },
-  question: { fontSize: type.small, marginTop: -4, marginBottom: 12 },
+  note: { fontSize: type.small, marginBottom: 16 },
+  question: { fontSize: type.small, marginTop: -4, marginBottom: 16 },
   // A payment under its category is one entry in that category, not another
   // category: the dot marks it as a line in the list, and the category's own
   // glyph stays on the header. The box matches an Avatar so the titles align.

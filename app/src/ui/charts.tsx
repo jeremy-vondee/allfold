@@ -677,7 +677,7 @@ const s = StyleSheet.create({
   donutLabel: { fontSize: type.tiny, marginTop: 1 },
   legend: { flex: 1, minWidth: 0 },
   legendStacked: { flex: 0, width: '100%', marginTop: 16 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 16 },
   legendDot: { width: 10, height: 10, borderRadius: 3 },
   legendName: { flex: 1, fontSize: type.small },
   legendPct: { fontSize: type.small, fontVariant: ['tabular-nums'] },
@@ -880,6 +880,6 @@ const axisStyles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
   yTick: { position: 'absolute', left: 0 },
   label: { fontSize: type.tiny, fontFamily: font.regular },
-  xRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  xRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 },
 });
 

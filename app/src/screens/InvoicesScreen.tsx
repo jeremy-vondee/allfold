@@ -312,13 +312,13 @@ export function InvoicesScreen() {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: metric.pad, paddingTop: metric.pad, paddingBottom: 160 },
-  owedStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 12 },
+  owedStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
   /* The border is always there, transparent until selected, so tapping a card
      does not resize the row. */
-  owedPill: { flexGrow: 1, flexBasis: 120, borderRadius: metric.radius, paddingHorizontal: 16, paddingVertical: 12, gap: 2, borderWidth: 1.5 },
+  owedPill: { flexGrow: 1, flexBasis: 120, borderRadius: metric.radius, paddingHorizontal: 16, paddingVertical: 16, gap: 2, borderWidth: 1.5 },
   filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 8 },
   filterClear: { fontSize: type.tiny, fontFamily: font.bold },
   owedLabel: { fontSize: type.small, fontFamily: font.bold },
   owedValue: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  settledHead: { fontSize: type.small, fontFamily: font.bold, marginTop: 16, marginBottom: 4 },
+  settledHead: { fontSize: type.small, fontFamily: font.bold, marginTop: 16, marginBottom: 16 },
 });

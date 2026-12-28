@@ -208,19 +208,19 @@ export function RailGroup({
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
   rowLast: {},
   name: { width: 96, fontSize: type.body, fontFamily: font.regular },
   track: { flex: 1, height: 9, borderRadius: 5, overflow: 'hidden' },
   fill: { height: 9, borderRadius: 5 },
   amount: { fontSize: type.body, fontFamily: font.medium, fontVariant: ['tabular-nums'], minWidth: 74, textAlign: 'right' },
   group: { paddingTop: 8 },
-  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
   groupName: { flex: 1, minWidth: 0, fontSize: type.body, fontFamily: font.medium },
   groupTotal: { fontSize: type.body, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
   dayName: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 1 },
   dayTotal: { fontSize: type.tiny, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
-  payRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  payRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
   // Wide enough for the icon disc; the line is centred inside it, so widening
   // the column never moves the rail.
   railCol: { width: 24, alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },

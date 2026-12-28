@@ -187,8 +187,8 @@ export function PinScreen() {
 const s = StyleSheet.create({
   title: { fontSize: type.title },
   sub: { fontSize: type.body, lineHeight: 21, marginTop: 8 },
-  error: { fontSize: type.small, textAlign: 'center', marginBottom: 12 },
+  error: { fontSize: type.small, textAlign: 'center', marginBottom: 16 },
   button: { marginTop: 16, alignSelf: 'stretch' },
-  foot: { marginTop: 12, alignItems: 'center' },
+  foot: { marginTop: 16, alignItems: 'center' },
   page: { paddingTop: metric.pad },
 });

@@ -340,7 +340,7 @@ function TransactionForm({
           style={{
             fontSize: ramp.title,
             fontFamily: font.bold,
-            marginTop: 4,
+            marginTop: 16,
             color: signed < 0 ? p.neg : p.pos,
             fontVariant: ['tabular-nums'],
           }}
@@ -652,7 +652,7 @@ function TransferForm({
             label={t('s.addAccount', { cur: destCurrency })}
             onPress={openNewAccount}
           />
-          <Text style={[s.sub, { color: p.text2, marginTop: 4 }]}>
+          <Text style={[s.sub, { color: p.text2, marginTop: 16 }]}>
             {destCurrencyHasWallet
               ? t('s.destWalletHint', { cur: destCurrency })
               : t('s.destWalletCreates', { cur: destCurrency, from: fromAccount?.currency ?? '' })}
@@ -872,18 +872,18 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 const s = StyleSheet.create({
   h3: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 8 },
-  sub: { fontSize: type.label, marginBottom: 12 },
+  sub: { fontSize: type.label, marginBottom: 16 },
   conv: { fontSize: type.body, fontFamily: font.bold, marginTop: 8 },
   convBox: { borderRadius: metric.radiusSm, borderWidth: 1, padding: 16, marginBottom: 16 },
   convBoxText: { fontSize: type.body, fontFamily: font.bold },
   convBoxSub: { fontSize: type.tiny, marginTop: 3, lineHeight: 16 },
-  modeRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  modeRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   field: { marginBottom: 16 },
   fieldLabel: { fontSize: type.label, fontFamily: font.bold, marginBottom: 8 },
   input: {
     width: '100%',
     minHeight: metric.tap,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     borderRadius: metric.radiusSm,
     borderWidth: 1,
     fontSize: type.body,
@@ -892,12 +892,12 @@ const s = StyleSheet.create({
   search: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 16,
     borderRadius: metric.radiusSm,
     borderWidth: 1,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     minHeight: metric.tap,
-    marginBottom: 12,
+    marginBottom: 16,
   },
   searchInput: { flex: 1, fontSize: type.body, outlineStyle: 'none' } as never,
 });

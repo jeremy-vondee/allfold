@@ -403,7 +403,7 @@ const s = StyleSheet.create({
   demoMeta: { gap: 2 },
   demoTitle: { fontSize: type.small, fontFamily: font.bold },
   demoSub: { fontSize: type.label, lineHeight: 17 },
-  demoActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  demoActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   demoBtn: {
     borderRadius: metric.radiusSm,
     borderWidth: 1,
@@ -415,9 +415,9 @@ const s = StyleSheet.create({
   demoBtnText: { fontSize: type.small, fontFamily: font.bold },
   conv: { fontSize: type.tiny, marginTop: 2 },
   chev: { fontSize: 18 },
-  firstTitle: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 4 },
-  firstSub: { fontSize: type.label, lineHeight: 19, marginBottom: 12 },
+  firstTitle: { fontSize: type.heading, fontFamily: font.bold, marginBottom: 16 },
+  firstSub: { fontSize: type.label, lineHeight: 19, marginBottom: 16 },
   firstActions: { flexDirection: 'row', gap: 8 },
-  firstBtn: { borderRadius: metric.radiusSm, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 16 },
+  firstBtn: { borderRadius: metric.radiusSm, borderWidth: 1, paddingVertical: 16, paddingHorizontal: 16 },
   firstBtnText: { fontSize: type.small, fontFamily: font.bold },
 });

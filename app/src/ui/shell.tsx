@@ -207,7 +207,7 @@ const s = StyleSheet.create({
   appbar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 16,
     paddingHorizontal: metric.pad,
     /* No `paddingTop`: it is the device's top inset plus a little air, set at
        render — see the note in `AppBar`. A constant here is the bug that put the
@@ -236,7 +236,7 @@ const s = StyleSheet.create({
     overflow: 'visible',
   },
   tabRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 1 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 1 },
   tabLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.1, textAlign: 'center' },
   /* Floated fully clear of the bar, not straddling it, and lifted off it.
      `bottom: metric.tabbar + inset + 12` puts the circle's underside 12px above

@@ -61,6 +61,6 @@ export function FlipSheet({ onClose }: { onClose: () => void }) {
 }
 
 const s = StyleSheet.create({
-  body: { gap: 12, paddingBottom: 8 },
+  body: { gap: 16, paddingBottom: 8 },
   para: { fontSize: type.body, lineHeight: type.body * 1.5 },
 });

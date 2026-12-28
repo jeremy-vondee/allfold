@@ -226,7 +226,7 @@ export function PieScreen({ id }: { id: string }) {
               ))
             )}
             {balanced && funded && moves.length > 0 ? (
-              <Text style={[s.note2, { color: p.text3, marginTop: 12 }]}>
+              <Text style={[s.note2, { color: p.text3, marginTop: 16 }]}>
                 Suggestions only — the app never trades for you. Record the buys and
                 sells from a holding's screen.
               </Text>
@@ -348,7 +348,7 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   note: { color: 'rgba(255,255,255,.75)', fontSize: type.label, marginTop: 8 },
-  seg: { flexDirection: 'row', gap: 8, paddingBottom: 12 },
+  seg: { flexDirection: 'row', gap: 8, paddingBottom: 16 },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   cardTitle: { fontSize: type.small, fontFamily: font.bold },
   cardLink: { fontSize: type.label },
@@ -356,8 +356,8 @@ const s = StyleSheet.create({
   score: { fontSize: type.beBig, fontFamily: font.bold, letterSpacing: -1.2 },
   scoreSub: { fontSize: type.label },
   note2: { fontSize: type.tiny, marginTop: 8 },
-  warnNote: { fontSize: type.label, marginTop: 12 },
-  donutWrap: { alignItems: 'center', marginTop: 12 },
+  warnNote: { fontSize: type.label, marginTop: 16 },
+  donutWrap: { alignItems: 'center', marginTop: 16 },
   thead: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8 },
   th: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.4, width: 62, textAlign: 'right' },
   thName: { flex: 1, textAlign: 'left' },
