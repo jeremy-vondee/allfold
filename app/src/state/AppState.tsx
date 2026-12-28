@@ -60,7 +60,7 @@ import { AUTO_LOCK_KEY, readAutoLockChoice } from '../logic/autoLock';
 import { readPinRecord, PIN_KEY } from '../logic/pin';
 import { ANALYTICS_KEY, type Props as AnalyticsProps } from '../logic/analytics';
 import {
-  contextProps, flushAnalytics, initAnalytics, setConsent, track as trackEvent,
+  contextProps, flushAnalytics, initAnalytics, setConsent, setCrashConsent as crashConsent, track as trackEvent,
 } from '../ui/analytics';
 import { doorsAfter, locksWith, UNLOCK_KEY } from '../logic/unlock';
 
@@ -80,6 +80,7 @@ const SETTING_KEYS: Record<keyof Settings, string> = {
   notifyLead: 'allfold.notifyLead',
   issuerName: 'allfold.issuerName',
   analytics: ANALYTICS_KEY,
+  crashReports: 'allfold.crashReports',
 };
 import { readBool, readChoice, readJson, readNumber, writeJson, type KeyValueStore } from '../logic/storage';
 import {
@@ -196,6 +197,7 @@ const K = {
   notifyLead: 'allfold.notifyLead',
   issuerName: 'allfold.issuerName',
   analytics: ANALYTICS_KEY,
+  crashReports: 'allfold.crashReports',
 } as const;
 
 /** The user's switches, as opposed to their data. */
@@ -243,6 +245,11 @@ export interface Settings {
       the switch is an opt-out. See `logic/analytics.ts` for the closed list of
       what is sent — never an amount, a name or a note. */
   analytics: boolean;
+  /** Send what broke — the error, the screen and the build — to the crash
+      service. Its own switch, so a user can report crashes while keeping usage
+      off, or the other way round. On by default: a crash nobody can see is a
+      crash nobody fixes. */
+  crashReports: boolean;
 }
 
 interface AppState {
@@ -599,6 +606,8 @@ interface AppState {
   /** Turn anonymous usage and crash reports on or off. The switch is an
       opt-out; the SDK stops capturing when it is off. */
   setAnalyticsConsent: (on: boolean) => void;
+  /** The crash switch, which is not the usage switch. */
+  setCrashConsent: (on: boolean) => void;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   /** Several settings at once, in one render. */
   setSettings: (patch: Partial<Settings>) => void;
@@ -748,6 +757,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     notifyLead: readChoice(kv, K.notifyLead, LEAD_TIMES, '1 day before'),
     issuerName: kv.get(K.issuerName) ?? '',
     analytics: readBool(kv, K.analytics, true),
+    crashReports: readBool(kv, K.crashReports, true),
     };
   });
 
@@ -1254,7 +1264,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   /* During render, not in an effect: a child's effect runs before its parent's,
      so the first screen's view would be reported before the client existed and
      be dropped. `initAnalytics` is idempotent. */
-  initAnalytics(settings.analytics);
+  initAnalytics(settings.analytics, settings.crashReports);
 
   useEffect(() => {
     trackEvent('app_opened', contextProps());
@@ -1263,7 +1273,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       if (next === 'active') flushAnalytics();
     });
     return () => sub.remove();
-  }, [kv, settings.analytics]);
+  }, [kv, settings.analytics, settings.crashReports]);
 
   useEffect(() => {
     void refreshPermission().then(setNotifyPermission);
@@ -1986,6 +1996,11 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     setAnalyticsConsent: (on: boolean) => {
       writeSettings({ analytics: on });
       setConsent(on);
+    },
+
+    setCrashConsent: (on: boolean) => {
+      writeSettings({ crashReports: on });
+      crashConsent(on);
     },
 
     canNotify: canNotify(),

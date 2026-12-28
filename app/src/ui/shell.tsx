@@ -168,7 +168,7 @@ export function TabBar({ onAdd, hideAdd }: { onAdd: () => void; hideAdd?: boolea
         s.tabbar,
         {
           backgroundColor: p.surface,
-          borderTopColor: p.separator,
+          borderTopColor: p.border,
           height: metric.tabbar + bottom,
         },
       ]}

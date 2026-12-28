@@ -212,7 +212,7 @@ export function GoalEditor({ id }: { id?: string }) {
           </Text>
 
           {people.map((row, i) => (
-            <View key={row.id ?? `new-${i}`} style={[s.person, { borderTopColor: p.separator }]}>
+            <View key={row.id ?? `new-${i}`} style={[s.person, { borderTopColor: p.border }]}>
               <View style={s.personHead}>
                 {/* A stable label, not the name: the name is in the field right
                     below, and printing it twice read as a duplicate field. */}

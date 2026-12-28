@@ -318,7 +318,17 @@ export function GoalScreen({ id }: { id: string }) {
           />
           </Rail>
         )}
-        <Button label={t('gl.addTopUp')} variant="ghost" onPress={() => setAdding(true)} />
+        {/* Two doors, both on the page. Money leaving a goal was only reachable
+            from the ⋮ menu, which is not where anyone looks for a button: the
+            owner reported it as missing twice. The menu keeps the rest. */}
+        <View style={s.pairButtons}>
+          <View style={s.pairButton}>
+            <Button label={t('gl.addTopUp')} variant="ghost" onPress={() => setAdding(true)} />
+          </View>
+          <View style={s.pairButton}>
+            <Button label={t('gl.takeOut')} variant="ghost" onPress={() => setWithdrawing(true)} />
+          </View>
+        </View>
       </Card>
 
       {adding || withdrawing ? (
@@ -554,7 +564,7 @@ function SharedCard({
       </View>
 
       {slices.map((slice, i) => (
-        <View key={slice.id} style={[s.person, { borderTopColor: p.separator }]}>
+        <View key={slice.id} style={[s.person, { borderTopColor: p.border }]}>
           <View
             style={[
               s.personAvatar,
@@ -935,6 +945,8 @@ function ContributionSheet({
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
+  pairButtons: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  pairButton: { flex: 1 },
   wrap: { flex: 1, padding: metric.pad },
   content: { paddingHorizontal: metric.pad, paddingBottom: 160 },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

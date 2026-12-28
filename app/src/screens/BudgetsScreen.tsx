@@ -124,7 +124,7 @@ export function BudgetsScreen() {
                   color={paused ? p.text3 : undefined}
                 />
               </Pressable>
-              <View style={[s.pauseRow, { borderTopColor: p.separator }]}>
+              <View style={[s.pauseRow, { borderTopColor: p.border }]}>
                 <Pressable
                   onPress={() => (paused ? app.resumeBudget(b.id) : app.pauseBudget(b.id))}
                   hitSlop={8}
