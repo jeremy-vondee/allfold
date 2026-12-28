@@ -29,9 +29,10 @@ import { useApp } from '../state/AppState';
 import { readPinRecord } from '../logic/pin';
 import { AccordionRow, ReadOnlyRow, ToggleRow, settingsRowStyles as row } from '../ui/settingsRows';
 import { useNav } from '../state/nav';
+import { useSecureStore } from '../state/Security';
 import type { CurrencyCode } from '../types';
 import { currencyInfo } from '../data/currencies';
-import { applyUpdate, checkForUpdate, runningUpdateDetail } from '../ui/updates';
+import { applyUpdate, checkForUpdate, lastLaunchCheck, runningUpdateDetail, updatesInfo } from '../ui/updates';
 import { Text } from '../ui/Text';
 import type { IconName } from '../ui/Icon';
 import { saveTextFile } from '../ui/download';
@@ -94,12 +95,35 @@ export function SettingsScreen() {
      the bundle baked into the build. This is the answer to "I published it and I
      cannot see it" — a published update is offered only to a phone on the same
      app version, and nothing on screen used to say which bundle was running. */
+  const store = useSecureStore();
+  const info = updatesInfo();
+  const asked = lastLaunchCheck(store.store);
+  /* The two numbers that decide whether a published update is offered at all:
+     the channel this copy was built for, and the runtime it reports. An update
+     published at a different runtime is never even considered, however many
+     times the app asks — so the row says which copy this is. */
+  const buildLine = [info?.channel ? `channel ${info.channel}` : null, info?.runtime ? `runtime ${info.runtime}` : null]
+    .filter(Boolean)
+    .join(' · ');
+  const askedLine = asked
+    ? `${asked.outcome === 'downloaded'
+      ? t('update.applied')
+      : asked.outcome === 'none'
+        ? t('update.current')
+        : t('update.unsupported')} ${new Date(asked.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
+    : '';
   const running = runningUpdateDetail();
   const runningLine = running === null
-    ? t('update.web')
+    ? info && !info.enabled
+      ? t('update.unsupported')
+      : t('update.web')
     : running.embedded
       ? t('update.embedded')
       : `${(running.id ?? '').slice(0, 8)}${running.created ? ` · ${running.created.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`;
+  /* What the app knows before it is asked anything: the channel and runtime this
+     copy was built for, and what the last launch check heard. That answers "is it
+     even looking?" without a laptop. */
+  const checkSub = updateNote ?? ([buildLine, askedLine].filter(Boolean).join(' · ') || `${t('update.running')}: ${runningLine}`);
 
   return (
     <ScrollView style={[s.screen, { backgroundColor: p.bg }]} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
@@ -452,7 +476,7 @@ export function SettingsScreen() {
             actually running. */}
         <ReadOnlyRow
           title={t('update.check')}
-          sub={updateNote ?? `${t('update.running')}: ${runningLine}`}
+          sub={checkSub}
           onPress={updateBusy ? undefined : checkNow}
           last
         />

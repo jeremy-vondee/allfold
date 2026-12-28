@@ -14,6 +14,12 @@ export interface RunningUpdate {
   embedded: boolean;
 }
 
+export interface LaunchCheck {
+  outcome: UpdateResult | 'error';
+  at: number;
+  detail?: string;
+}
+
 export async function checkForUpdate(): Promise<UpdateResult> {
   return 'unsupported';
 }
@@ -34,3 +40,13 @@ export function runningUpdateDetail(): RunningUpdate | null {
 
 /** Nothing to do on the web. */
 export async function autoUpdateOnLaunch(_store: KeyValueStore): Promise<void> {}
+
+/** No channel or runtime on the web: the server always sends the newest bundle. */
+export function updatesInfo(): { enabled: boolean; channel: string | null; runtime: string | null } | null {
+  return null;
+}
+
+/** No launch check happens on the web, so there is nothing to have heard. */
+export function lastLaunchCheck(_store: KeyValueStore): LaunchCheck | null {
+  return null;
+}

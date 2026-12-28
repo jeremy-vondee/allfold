@@ -10,7 +10,7 @@
    expo-updates must still open. */
 
 import { logDiagnostic, technicalDetail } from '../logic/diagnostics';
-import { readNumber, type KeyValueStore } from '../logic/storage';
+import { readJson, readNumber, type KeyValueStore } from '../logic/storage';
 
 export type UpdateResult = 'none' | 'downloaded' | 'unsupported';
 
@@ -89,6 +89,53 @@ export function runningUpdateDetail(): RunningUpdate | null {
   }
 }
 
+/** What the last launch check heard, kept so the phone can answer "is it even
+    asking?" itself. A check that finds nothing used to leave no trace at all,
+    which makes "the update never arrives" indistinguishable from "the app never
+    looked" without a laptop and a log. */
+export interface LaunchCheck {
+  outcome: UpdateResult | 'error';
+  at: number;
+  detail?: string;
+}
+
+const LAST_KEY = 'allfold.updateLastCheck';
+
+export function lastLaunchCheck(store: KeyValueStore): LaunchCheck | null {
+  const raw = readJson<LaunchCheck | null>(store, LAST_KEY, null);
+  return raw && typeof raw.at === 'number' ? raw : null;
+}
+
+function remember(store: KeyValueStore, outcome: LaunchCheck['outcome'], detail?: string): void {
+  const before = lastLaunchCheck(store)?.outcome;
+  store.set(LAST_KEY, JSON.stringify({ outcome, at: Date.now(), ...(detail ? { detail } : {}) }));
+  // A line per *change*, not per launch: "asked, nothing new" twice a day is
+  // noise, but the first time it starts answering differently is the answer.
+  if (before !== outcome) logDiagnostic('updates', `launch check: ${outcome}${detail ? ` — ${detail}` : ''}`);
+}
+
+/** Which channel and runtime this *binary* is on — the two things that decide
+    whether a published update is offered at all. A phone built for `preview` at
+    runtime 0.2.2 will never see an update published at 0.3.0, and until this
+    existed nothing on the device said either number. */
+export function updatesInfo(): { enabled: boolean; channel: string | null; runtime: string | null } | null {
+  try {
+    const U = require('expo-updates') as {
+      isEnabled?: boolean;
+      channel?: string;
+      runtimeVersion?: string;
+      releaseChannel?: string;
+    };
+    return {
+      enabled: U.isEnabled !== false,
+      channel: U.channel ?? U.releaseChannel ?? null,
+      runtime: U.runtimeVersion ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** When a fetch last *succeeded*, written between the download and the restart,
     so a bundle that fails to start is not fetched into a loop. */
 const ATTEMPT_KEY = 'allfold.updateAttempt';
@@ -112,20 +159,31 @@ const ATTEMPT_GAP_MS = 5 * 60_000;
  * before the reload, and expo-updates itself rolls a bad update back). */
 export async function autoUpdateOnLaunch(store: KeyValueStore): Promise<void> {
   const U = await load();
-  if (!U) return;
+  if (!U) {
+    remember(store, 'unsupported', 'expo-updates is off in this build');
+    return;
+  }
   if (Date.now() - readNumber(store, ATTEMPT_KEY, 0) < ATTEMPT_GAP_MS) return;
   try {
     const check = await U.checkForUpdateAsync();
-    if (!check.isAvailable) return;
+    if (!check.isAvailable) {
+      remember(store, 'none');
+      return;
+    }
     const fetched = await U.fetchUpdateAsync();
-    if (!fetched.isNew) return;
+    if (!fetched.isNew) {
+      remember(store, 'none', 'fetched, but not newer');
+      return;
+    }
     // Written here, not before the download: a fetch that fails or is
     // interrupted (the user closes the app, the network drops) must be retried
     // on the next launch, not locked out for five minutes — which is exactly how
     // a phone ends up needing two opens.
     store.set(ATTEMPT_KEY, String(Date.now()));
+    remember(store, 'downloaded');
     await U.reloadAsync();
   } catch (e) {
+    remember(store, 'error', technicalDetail(e));
     // The app carries on either way; the reason goes to DIAGNOSTICS so "the
     // update never arrives" can be answered instead of guessed at.
     logDiagnostic('updates', `launch update failed: ${technicalDetail(e)}`);
