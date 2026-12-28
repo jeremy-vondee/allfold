@@ -17,7 +17,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-28',
     lines: [
       'Every gap in the app is a multiple of 8, so screens line up.',
-      'Wallets is one card: the currencies, then the wallets below it.',
+      'Every wallet sits in one card, under the currencies.',
+      'Budgets opens with the same summary card Insight does, in its blue.',
       'Insight rows lead with the currency’s flag, not two letters.',
       'List dividers are visible, and a goal’s top-ups carry their arrow.',
     ],

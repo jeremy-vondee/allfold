@@ -25,7 +25,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { Card, Figure, Glyph, Row } from '../ui/components';
+import { Avatar, Card, Figure, Glyph, Row, SummaryCard } from '../ui/components';
 import { AreaChart, CHART_COLORS, CompareChart } from '../ui/charts';
 import { RailGroup, SpendBarRow, type RailPayment } from '../ui/SpendBars';
 import { turnStyle, usePageTurn } from '../ui/motion';
@@ -300,33 +300,15 @@ function SummaryPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cur
   const kept = flow.income > 0 ? Math.round((flow.net / flow.income) * 100) : 0;
   return (
     <>
-      <Card>
-        <Text style={[s.heroLabel, { color: p.text3 }]}>{`Net ${periodLabel.toLowerCase()}`}</Text>
-        <Figure text={figure(flow.net, money, HERO_ROOM)} style={[s.heroValue, { color: p.text }]} />
-        <Text style={[s.heroSub, { color: p.text2 }]}>
-          {`In ${figure(flow.income, money, 10)} · out ${figure(flow.expense, money, 10)}`}
-        </Text>
-        <View style={[s.split, { backgroundColor: p.surface3 }]}>
-          {total > 0 ? (
-            <>
-              <View style={{ flex: Math.max(0.0001, inShare), backgroundColor: p.pos }} />
-              <View style={{ flex: Math.max(0.0001, 100 - inShare), backgroundColor: p.neg }} />
-            </>
-          ) : null}
-        </View>
-        <View style={s.splitLabels}>
-          <View style={s.splitKey}>
-            <View style={[s.swatch, { backgroundColor: p.pos }]} />
-            <Text style={[s.splitText, { color: p.text2 }]}>in </Text>
-            <Figure text={figure(flow.income, money, 10)} style={[s.splitValue, { color: p.text }]} />
-          </View>
-          <View style={s.splitKey}>
-            <View style={[s.swatch, { backgroundColor: p.neg }]} />
-            <Text style={[s.splitText, { color: p.text2 }]}>out </Text>
-            <Figure text={figure(flow.expense, money, 10)} style={[s.splitValue, { color: p.text }]} />
-          </View>
-        </View>
-      </Card>
+      <SummaryCard
+        label={`Net ${periodLabel.toLowerCase()}`}
+        value={figure(flow.net, money, HERO_ROOM)}
+        sub={`In ${figure(flow.income, money, 10)} · out ${figure(flow.expense, money, 10)}`}
+        parts={[
+          { color: p.pos, share: inShare, label: 'in', value: figure(flow.income, money, 10) },
+          { color: p.neg, share: 100 - inShare, label: 'out', value: figure(flow.expense, money, 10) },
+        ]}
+      />
 
       <Card>
         <CardHead title="By currency" question="Which currency moved, and by how much?" meta={periodLabel} />
@@ -455,7 +437,7 @@ function AssetsPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | nu
         {wallets.map((w, i) => (
           <Row
             key={w.id}
-            avatar={<Glyph label={w.name} />}
+            avatar={<Avatar label={w.emoji} />}
             title={w.name}
             subtitle={w.investment ? `${w.currency} · investments` : w.currency}
             amount={
@@ -626,10 +608,8 @@ function SpendingPage({
 /* ---------------- Cashflow ---------------- */
 
 /* Each comparison line is a colour of its own, never a dashed or faint copy of
-   the one it is compared with: the mockup draws them pink and amber, and the
-   owner asked for solid strokes. */
-const COMPARE_COLOR = '#EE46BC';
-const LAST_YEAR_COLOR = '#F79009';
+   the one it is compared with. Two hexes of their own (a pink and an amber) sat
+   outside the palette, so they now come from it: the tertiary ink, then warn. */
 
 type Measure = 'Cash flow' | 'Expenses' | 'Income';
 const MEASURES: Measure[] = ['Cash flow', 'Expenses', 'Income'];
@@ -683,13 +663,13 @@ function CashflowPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cu
     const prevVals = before.length > 1 ? fit(pick(before)) : [];
     const yearVals = lastYear.length > 1 ? fit(pick(lastYear)) : [];
     if (prevVals.some((v) => v !== 0)) {
-      out.push({ label: 'Previous period', color: COMPARE_COLOR, values: prevVals });
+      out.push({ label: 'Previous period', color: p.text3, values: prevVals });
     }
     if (yearVals.some((v) => v !== 0) && !sameNumbers(yearVals, prevVals)) {
-      out.push({ label: 'Same period last year', color: LAST_YEAR_COLOR, values: yearVals });
+      out.push({ label: 'Same period last year', color: p.warn, values: yearVals });
     }
     return out;
-  }, [nowPts, before, lastYear, measure, p.accent]);
+  }, [nowPts, before, lastYear, measure, p.accent, p.text3, p.warn]);
 
   const listId = `transactions|${cur ?? ''}|${range.start}|${range.end}|all`;
   const worst = nowPts.reduce<{ key: string; v: number } | null>((worstM, pt) => {
@@ -1120,15 +1100,6 @@ const s = StyleSheet.create({
   cardMeta: { fontSize: type.tiny, fontFamily: font.medium },
   cardSub: { fontSize: type.small, fontFamily: font.regular, marginTop: -4, lineHeight: 18 },
 
-  heroLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.8, textTransform: 'uppercase' },
-  heroValue: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 16, fontVariant: ['tabular-nums'] },
-  heroSub: { fontSize: type.small, fontFamily: font.regular, marginTop: 16 },
-  split: { flexDirection: 'row', height: 10, borderRadius: 6, overflow: 'hidden', marginTop: 16 },
-  splitLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  splitKey: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  splitText: { fontSize: type.small, fontFamily: font.regular },
-  splitValue: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  swatch: { width: 8, height: 8, borderRadius: 3 },
 
   amt: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'], textAlign: 'right' },
   amtSub: { fontSize: type.tiny, fontFamily: font.medium, marginTop: 2 },

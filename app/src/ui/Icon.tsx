@@ -28,6 +28,7 @@ export type IconName =
   | 'eye'
   | 'eyeOff'
   | 'plus'
+  | 'minus'
   | 'chevronRight'
   | 'chevronLeft'
   | 'check'
@@ -232,6 +233,7 @@ export function Icon({
         </>
       ) : null}
 
+      {name === 'minus' ? <Path d="M5 12h14" {...common} strokeWidth={strokeWidth + 0.6} /> : null}
       {name === 'plus' ? (
         <>
           <Path d="M12 5v14" {...common} strokeWidth={strokeWidth + 0.6} />

@@ -274,6 +274,53 @@ export function CappedList<T>({
   );
 }
 
+/** A headline card: a small label, the lead figure, one sentence of context, a
+    split bar and the same two figures again as a legend. The insight summary
+    drew this by hand and the budget tab needed the identical shape, so it lives
+    here once. `parts` is two or three slices of the bar, each with its share. */
+export function SummaryCard({
+  label,
+  value,
+  sub,
+  parts,
+  tone = 'surface',
+}: {
+  label: string;
+  value: string;
+  sub?: React.ReactNode;
+  parts: { color: string; share: number; label: string; value: string }[];
+  /** `hero` paints the card the brand blue and swaps the ink for the hero's.
+      The shape is the same either way, so the budget tab keeps its colour while
+      matching the insight summary's layout. */
+  tone?: 'surface' | 'hero';
+}) {
+  const { palette: p } = useTheme();
+  const hero = tone === 'hero';
+  const ink = hero ? HERO_INK : p.text;
+  const subInk = hero ? 'rgba(255,255,255,0.78)' : p.text2;
+  return (
+    <Card style={hero ? { backgroundColor: p.hero, borderColor: p.hero } : undefined}>
+      <Text style={[s.sumLabel, { color: hero ? 'rgba(255,255,255,0.82)' : p.text3 }]}>{label}</Text>
+      <Figure text={value} style={[s.sumValue, { color: ink }]} />
+      {sub ? <Text style={[s.sumSub, { color: subInk }]}>{sub}</Text> : null}
+      <View style={[s.sumBar, { backgroundColor: hero ? 'rgba(255,255,255,0.22)' : p.surface3 }]}>
+        {parts.map((part, i) => (
+          <View key={i} style={{ flex: Math.max(0.0001, Math.min(100, part.share)), backgroundColor: part.color }} />
+        ))}
+      </View>
+      <View style={s.sumKeys}>
+        {parts.map((part, i) => (
+          <View key={i} style={s.sumKey}>
+            <View style={[s.sumSwatch, { backgroundColor: part.color }]} />
+            <Text style={[s.sumKeyText, { color: subInk }]}>{part.label}</Text>
+            <Figure text={part.value} style={[s.sumKeyValue, { color: ink }]} />
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
 /** A round avatar tile. Square-ish corners as the prototype has, not a circle. */
 /** The mark a row leads with: a currency's flag, or the two letters of anything
     that has none (a wallet, a category). Shared, because the insight pages and
@@ -740,6 +787,15 @@ const s = StyleSheet.create({
   rowTitle: { fontSize: type.body, fontFamily: font.bold },
   rowSub: { fontSize: type.label, marginTop: 2 },
   rowAmt: { alignItems: 'flex-end', maxWidth: '46%' },
+  sumLabel: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 0.8, textTransform: 'uppercase' },
+  sumValue: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 16, fontVariant: ['tabular-nums'] },
+  sumSub: { fontSize: type.small, fontFamily: font.regular, marginTop: 16 },
+  sumBar: { flexDirection: 'row', height: 10, borderRadius: 6, overflow: 'hidden', marginTop: 16 },
+  sumKeys: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  sumKey: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sumKeyText: { fontSize: type.small, fontFamily: font.regular },
+  sumKeyValue: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
+  sumSwatch: { width: 8, height: 8, borderRadius: 3 },
   glyph: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   glyphText: { fontSize: 13, fontFamily: font.bold },
   avatar: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },

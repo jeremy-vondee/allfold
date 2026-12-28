@@ -274,10 +274,14 @@ export function WalletsScreen() {
           />
         </Card>
       ) : (
+        /* One card, one row per wallet — the same shape as the currencies card
+           above. A card each made a short list look like a stack of unrelated
+           things and pushed the bottom of the tab off the screen. */
+        <Card>
         <CappedList
           items={wallets}
           moreLabel="wallet"
-          render={(w) => {
+          render={(w, i) => {
             // A plain wallet reports in one currency, so its total is that
             // currency's sum. An investment wallet reports in one currency too, but
             // its accounts may be in several, so its holdings and cash are
@@ -298,19 +302,21 @@ export function WalletsScreen() {
                   ? `${list.length} ${list.length === 1 ? t('w.accountOne') : t('w.accountMany')} · ${currencies} · ${t('w.investments')}`
                   : `${list.length} ${list.length === 1 ? t('w.accountOne') : t('w.accountMany')} · ${w.currency}`;
             return (
-              <Card key={w.id} onPress={() => nav.push({ name: 'wallet', id: w.id })}>
-                <Row
-                  last
-                  avatar={<Avatar label={w.emoji} />}
-                  title={w.name}
-                  subtitle={subtitle}
-                  amount={list.length > 0 ? <AmountText text={figure(total, w.currency, ROW_ROOM)} /> : undefined}
-                  right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-                />
-              </Card>
+              <Row
+                key={w.id}
+                last={i === wallets.length - 1}
+                onPress={() => nav.push({ name: 'wallet', id: w.id })}
+                accessibilityLabel={w.name}
+                avatar={<Avatar label={w.emoji} />}
+                title={w.name}
+                subtitle={subtitle}
+                amount={list.length > 0 ? <AmountText text={figure(total, w.currency, ROW_ROOM)} /> : undefined}
+                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
+              />
             );
           }}
         />
+        </Card>
       )}
     </PullToRefresh>
   );

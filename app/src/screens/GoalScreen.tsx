@@ -744,7 +744,7 @@ function GoalMenu({
           answers half the question a pot asks. The row sits next to Edit because
           that is where a change to the goal's own money is looked for. */}
       <MenuRow
-        icon="plus"
+        icon="minus"
         title={t('gl.takeOut')}
         subtitle={`From your own money in this goal`}
         onPress={() => {
