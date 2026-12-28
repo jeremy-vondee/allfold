@@ -16,7 +16,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { font, HERO_INK, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Button, Sheet } from '../ui/forms';
-import { Avatar, Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, Progress, Row, SectionHead } from '../ui/components';
+import { Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, Progress, Row, SectionHead } from '../ui/components';
 import { Sparkline } from '../ui/charts';
 import { Icon } from '../ui/Icon';
 import { Text } from '../ui/Text';
@@ -195,10 +195,9 @@ export function DebtScreen({ id }: { id: string }) {
             render={(tx, i) => (
               <Row
                 key={tx.id}
-                rail={{ color: p.neg, line: p.border, last: i === payments.length - 1 }}
+                rail={{ color: p.neg, line: p.border, last: i === payments.length - 1, icon: debt.emoji }}
                 last={i === payments.length - 1}
                 onPress={() => nav.push({ name: 'editTransaction', id: tx.id })}
-                avatar={<Avatar label={debt.emoji} />}
                 title={prettyDay(tx.date)}
                 subtitle={`Payment · ${accountName(tx.accountId)}`}
                 amount={

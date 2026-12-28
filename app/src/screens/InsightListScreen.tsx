@@ -16,7 +16,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { CappedList, Card, Figure, Glyph, Row } from '../ui/components';
+import { Avatar, CappedList, Card, Figure, Glyph, Row } from '../ui/components';
 import { CHART_COLORS } from '../ui/charts';
 import { RailGroup, SpendBarRow } from '../ui/SpendBars';
 import { PullToRefresh } from '../ui/PullToRefresh';
@@ -133,7 +133,7 @@ function WalletsList() {
         render={(w, i) => (
           <Row
             key={w.id}
-            avatar={<Glyph label={w.name} />}
+            avatar={<Avatar label={w.emoji} />}
             title={w.name}
             subtitle={w.investment ? `${w.currency} · investments` : w.currency}
             amount={<Figure text={figure(walletValue(data, w), w.currency, ROW_ROOM)} style={[s.amt, { color: p.text }]} />}
@@ -355,6 +355,7 @@ function CategoriesList({ cur, from, to }: { cur: CurrencyCode | null; from: str
           <View key={g.id}>
             <SpendBarRow
               name={g.name}
+              icon={categoryById(data, g.id).emoji}
               value={g.value}
               max={max}
               color={color}

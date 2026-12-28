@@ -15,7 +15,6 @@ import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Avatar, CappedList, Card, Empty, Figure, MaybeHidden, Progress, Row, SectionHead, SummaryCard } from '../ui/components';
-import { HERO_INK, HERO_NEG, HERO_POS } from '../ui/theme';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
@@ -47,7 +46,6 @@ export function BudgetsScreen() {
     { limit: 0, spent: 0 },
   );
   const remaining = totals.limit - totals.spent;
-  const overBudget = remaining < 0;
 
   // The payments due inside the forecast window, each shown in its own currency.
   /* `data.today` — the helper's default is the seed's demo day, which put the
@@ -67,13 +65,16 @@ export function BudgetsScreen() {
         sub={`${t('b.of')} ${figure(totals.limit, cur, HERO_ROOM)}`}
         parts={[
           {
-            color: overBudget ? HERO_NEG : HERO_INK,
+            /* The same red-out / green-in the insight summary uses, so the two
+               tabs read the same when you swipe between them: spending is money
+               out, what is left is money still there. */
+            color: p.neg,
             share: totals.limit > 0 ? (totals.spent / totals.limit) * 100 : 0,
             label: t('b.spent'),
             value: figure(totals.spent, cur, HERO_ROOM),
           },
           {
-            color: HERO_POS,
+            color: p.pos,
             share: totals.limit > 0 ? (Math.max(0, remaining) / totals.limit) * 100 : 100,
             label: t('b.remaining'),
             value: figure(remaining, cur, HERO_ROOM),

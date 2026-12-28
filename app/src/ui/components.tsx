@@ -160,7 +160,7 @@ export function Row({
   /** Draw this row as a stop on a rail: the dot's colour, the line's colour, and
       whether it is the last stop. The list itself provides the left inset with
       `Rail` — the geometry lives in one place so two lists cannot drift. */
-  rail?: { color: string; line: string; last: boolean };
+  rail?: { color: string; line: string; last: boolean; icon?: string };
 }) {
   const { palette: p } = useTheme();
   const body = (
@@ -169,7 +169,9 @@ export function Row({
         <RailDot
           last={rail.last}
           line={rail.line}
-          style={{ backgroundColor: rail.color, borderColor: rail.color }}
+          icon={rail.icon}
+          fill={p.surface}
+          style={rail.icon ? { borderColor: rail.color } : { backgroundColor: rail.color, borderColor: rail.color }}
           centre={25}
         />
       ) : null}

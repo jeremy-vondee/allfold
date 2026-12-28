@@ -25,6 +25,7 @@ export function SpendBarRow({
   money,
   onPress,
   last,
+  icon,
 }: {
   name: string;
   value: number;
@@ -35,11 +36,19 @@ export function SpendBarRow({
   money: CurrencyCode;
   onPress?: () => void;
   last?: boolean;
+  /** The category's glyph, so the bar carries the same mark as its payments
+      below and the same mark as the budget it belongs to. */
+  icon?: string;
 }) {
   const { palette: p } = useTheme();
   const share = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   const body = (
     <>
+      {icon ? (
+        <View style={[s.barIcon, { backgroundColor: p.surface3 }]}>
+          <Text style={s.barIconText}>{icon}</Text>
+        </View>
+      ) : null}
       <Text style={[s.name, { color: p.text2 }]} numberOfLines={1}>
         {name}
       </Text>
@@ -210,7 +219,9 @@ export function RailGroup({
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
   rowLast: {},
-  name: { width: 96, fontSize: type.body, fontFamily: font.regular },
+  name: { flex: 1, fontSize: type.body, fontFamily: font.regular },
+  barIcon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  barIconText: { fontSize: 14, lineHeight: 18 },
   track: { flex: 1, height: 9, borderRadius: 5, overflow: 'hidden' },
   fill: { height: 9, borderRadius: 5 },
   amount: { fontSize: type.body, fontFamily: font.medium, fontVariant: ['tabular-nums'], minWidth: 74, textAlign: 'right' },
