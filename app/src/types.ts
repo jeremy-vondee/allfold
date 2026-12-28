@@ -544,9 +544,10 @@ export interface GoalShared {
 export interface GoalContribution {
   id: string;
   goalId: string;
-  /** Positive: the size of the top-up, in the goal's currency. */
+  /** The size of the entry, in the goal's currency: positive for a top-up,
+      negative for money taken back out. One list, so the saved total is one sum. */
   amount: number;
-  /** ISO date the money was added. */
+  /** ISO date the money moved. */
   date: string;
   /** Who added it: a `GoalPerson.id` on a shared goal, absent for you. Absent on
       every contribution written before sharing existed, which are all yours. */

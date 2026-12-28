@@ -41,6 +41,7 @@ import { clearDiagnostics, diagnosticEntries, diagnosticText } from '../logic/di
 import { AUTO_LOCK_CHOICES, type AutoLockChoice } from '../logic/autoLock';
 import { DELAY_NOTE } from '../logic/quotes';
 import { APP_VERSION } from '../data/build';
+import { CHANGELOG } from '../data/changelog';
 
 
 /** The auto-lock choices, in the words the app uses for them. */
@@ -468,6 +469,16 @@ export function SettingsScreen() {
           sub={t('update.versionSub')}
           action={APP_VERSION}
         />
+        {/* What has landed, above the button that asks for it. A phone on an old
+            bundle cannot see a newer one, so the shortest honest answer to "is
+            this the new build?" is to list what the new build changed. */}
+        <View style={s.changeLog}>
+          {CHANGELOG[0]?.lines.map((line) => (
+            <Text key={line} style={[s.changeLine, { color: p.text2 }]}>
+              · {line}
+            </Text>
+          ))}
+        </View>
         {/* A JS change can reach an installed copy without a new install. The
             default policy applies one on the *next* launch, which is invisible —
             so the app can be asked to look now and restart into it. */}
@@ -645,5 +656,7 @@ const s = StyleSheet.create({
   statValue: { fontSize: type.small, fontFamily: font.bold },
   fxInput: { width: 96 },
   note: { fontSize: type.tiny, marginTop: 12 },
+  changeLog: { paddingBottom: 12, paddingLeft: 2 },
+  changeLine: { fontSize: type.tiny, lineHeight: 17 },
   footer: { fontSize: type.tiny, textAlign: 'center', marginTop: 16, lineHeight: 16 },
 });

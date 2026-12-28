@@ -294,9 +294,11 @@ export interface ScheduledNotice extends Notice {
   at: number;
 }
 
-/** The hour a dated reminder arrives on its day: 09:00, not midnight. A
+/** The hour every dated reminder arrives on its day: 09:00, not midnight. A
     reminder that wakes the phone at 00:00 is a reminder at the wrong end of the
-    day — 09:00 is when a bill or a savings date is worth reading. */
+    day — 09:00 is when a bill or a savings date is worth reading. Every notice
+    the OS is handed goes through `dueAt`, so a lead time subtracts from 09:00
+    rather than from midnight. */
 const DUE_HOUR = 9;
 
 /** The moment a `yyyy-mm-dd` date's reminder is due: 09:00 that day, local. */
@@ -365,7 +367,7 @@ export function scheduledFor(
       // plan whose `next` is months back would otherwise be skipped for ever,
       // because a reminder for a past date is not worth scheduling.
       const due = plannedNextDue(p, ymd(now));
-      const at = parseYmd(due).getTime() - leadMs(settings.leadTime);
+      const at = dueAt(due) - leadMs(settings.leadTime);
       if (at <= nowMs) continue;
       out.push({
         type: 'planned',
@@ -379,7 +381,7 @@ export function scheduledFor(
     for (const h of data.holdings) {
       const term = h.term;
       if (!term || term.redeemed || term.rolledInto) continue;
-      const at = parseYmd(term.maturity).getTime() - leadMs(settings.leadTime);
+      const at = dueAt(term.maturity) - leadMs(settings.leadTime);
       if (at <= nowMs) continue;
       out.push({
         type: 'maturity',
@@ -422,7 +424,7 @@ export function scheduledFor(
       const figures = debtOf(g, data.transactions, today);
       if (figures.status === 'completed') continue;
       if (figures.nextInterest) {
-        const at = parseYmd(figures.nextInterest.date).getTime();
+        const at = dueAt(figures.nextInterest.date);
         if (at > nowMs) {
           out.push({
             type: 'debt',
@@ -522,7 +524,7 @@ export function scheduledFor(
   for (const input of dividends) {
     const { dividend, reminder } = input;
     if (!dividend || !reminder || reminder.exDate !== dividend.exDate) continue;
-    const at = parseYmd(dividend.exDate).getTime() - leadMs(reminder.lead);
+    const at = dueAt(dividend.exDate) - leadMs(reminder.lead);
     if (at <= nowMs) continue;
     out.push({
       type: 'dividend',

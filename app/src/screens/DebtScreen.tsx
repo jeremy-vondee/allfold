@@ -29,6 +29,7 @@ import { prettyDay } from '../logic/budgetPause';
 import { myPaused, peopleLine } from '../logic/sharedGoal';
 import { InviteCard } from '../ui/InviteCard';
 import { MenuRow } from '../ui/MenuRow';
+import { Rail } from '../ui/Rail';
 import { useT } from '../ui/useT';
 
 const STATUS = {
@@ -187,12 +188,14 @@ export function DebtScreen({ id }: { id: string }) {
             Nothing recorded yet. Each payment you record shows here, and opens as the ledger entry it made.
           </Text>
         ) : (
+          <Rail>
           <CappedList
             items={payments}
             moreLabel="payment"
             render={(tx, i) => (
               <Row
                 key={tx.id}
+                rail={{ color: p.neg, line: p.border, last: i === payments.length - 1 }}
                 last={i === payments.length - 1}
                 onPress={() => nav.push({ name: 'editTransaction', id: tx.id })}
                 avatar={<Avatar label={debt.emoji} />}
@@ -209,6 +212,7 @@ export function DebtScreen({ id }: { id: string }) {
               />
             )}
           />
+          </Rail>
         )}
       </Card>
       {debt.shared ? (

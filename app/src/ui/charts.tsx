@@ -861,11 +861,19 @@ export function CompareChart({
   );
 }
 
-/** The label to draw at `i`, or a blank when it is too crowded to read. Keeps
-    the last one, so the axis always ends on the window's own day. */
+/** The label to draw at `i`, or a blank when it is too crowded to read.
+
+    Four across a phone, not seven. Seven dates on one line collided into a
+    smear — a month name is wider than a day number, so the axis needs room per
+    label rather than a fixed count. `every` is derived from the gap between
+    stops, so the last one is always drawn and the window still ends on its own
+    day. */
+const MAX_LABELS = 4;
+
 function thinLabel(labels: string[], i: number) {
-  const every = Math.ceil(labels.length / 7);
-  return every <= 1 || i === labels.length - 1 || i % every === 0 ? labels[i] : '';
+  if (labels.length <= MAX_LABELS) return labels[i];
+  const every = Math.ceil((labels.length - 1) / (MAX_LABELS - 1));
+  return i === labels.length - 1 || i % every === 0 ? labels[i] : '';
 }
 
 const axisStyles = StyleSheet.create({

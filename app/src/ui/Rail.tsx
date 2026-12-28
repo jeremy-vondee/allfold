@@ -23,6 +23,7 @@ export function RailDot({
   style,
   line,
   last,
+  centre = CENTRE,
 }: {
   /** Fill and border of the dot — the state it marks. */
   style?: StyleProp<ViewStyle>;
@@ -30,11 +31,17 @@ export function RailDot({
   line: string;
   /** The last stop has nothing to join to, so its line stops at the dot. */
   last: boolean;
+  /** How far down the row the dot sits. A `Row` is padded 16 and a holding's
+      stop 12, so each list passes its own centre; left alone, the default is
+      the one the taller rows were drawn against. */
+  centre?: number;
 }) {
   return (
     <>
-      {last ? null : <View style={[s.link, { backgroundColor: line }]} />}
-      <View style={[s.dot, style]} />
+      {last ? null : (
+        <View style={[s.link, { backgroundColor: line, top: centre, bottom: -centre }]} />
+      )}
+      <View style={[s.dot, style, { top: centre - DOT / 2 }]} />
     </>
   );
 }

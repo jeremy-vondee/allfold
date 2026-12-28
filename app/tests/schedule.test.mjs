@@ -50,7 +50,7 @@ test('a payment beyond its lead time is scheduled for the moment its lead starts
   const d = data({ planned: [payment('2026-11-20')] });
   const [n] = dated(scheduledFor(d, settings(), NOW));
   assert.equal(n.type, 'planned');
-  assert.equal(n.at, new Date(2026, 10, 19).getTime(), 'one day before, at midnight');
+  assert.equal(n.at, new Date(2026, 10, 19, 9, 0).getTime(), 'one day before, at 09:00');
   assert.match(n.title, /Rent is due 20 Nov/, 'the date travels in the text, not "in 14 days"');
   assert.equal(n.key, 'planned:p1:2026-11-20');
 });
@@ -92,7 +92,7 @@ test('a term that is still running gets a maturity reminder, a closed one does n
   const running = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2026-01-01', maturity: '2027-01-01' })] });
   const [n] = dated(scheduledFor(running, settings(), NOW));
   assert.equal(n.type, 'maturity');
-  assert.equal(n.at, new Date(2026, 11, 31).getTime());
+  assert.equal(n.at, new Date(2026, 11, 31, 9, 0).getTime());
   assert.match(n.title, /matures 1 Jan/);
 
   const redeemed = data({ holdings: [termHolding({ principal: 10000, faceValue: 10450, start: '2026-01-01', maturity: '2027-01-01', redeemed: '2026-06-01' })] });
@@ -118,7 +118,7 @@ test('a dividend reminder is scheduled only for the event it was set for', () =>
 
   const [n] = dated(scheduledFor(data(), settings(), NOW, input({ exDate: '2026-11-20', lead: '1 week before' })));
   assert.equal(n.type, 'dividend');
-  assert.equal(n.at, new Date(2026, 10, 13).getTime());
+  assert.equal(n.at, new Date(2026, 10, 13, 9, 0).getTime());
   assert.equal(n.key, 'dividend:h1:2026-11-20:upcoming');
 
   // The reminder names a different event — the old one has gone ex — so the
@@ -131,7 +131,7 @@ test('the lead time a schedule uses is the same one the open-app path uses', () 
   const d = data({ planned: [payment('2026-11-20')] });
   for (const lead of ['At the time', '1 hour before', '3 days before']) {
     const [n] = dated(scheduledFor(d, settings({ leadTime: lead }), NOW));
-    assert.equal(new Date(2026, 10, 20).getTime() - n.at, leadMs(lead), lead);
+    assert.equal(new Date(2026, 10, 20, 9, 0).getTime() - n.at, leadMs(lead), lead);
   }
 });
 

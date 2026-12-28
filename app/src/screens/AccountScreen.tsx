@@ -10,6 +10,7 @@ import { useTheme } from '../ui/ThemeProvider';
 import { Avatar, CappedList, Card, Empty, Figure, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { AmountText } from './WalletsScreen';
+import { Rail } from '../ui/Rail';
 import { RailGroup } from '../ui/SpendBars';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
@@ -198,6 +199,7 @@ export function AccountScreen({ id }: { id: string }) {
         {transfers.length === 0 ? (
           <Text style={[s.hint, { color: p.text2 }]}>No transfers in or out yet.</Text>
         ) : (
+          <Rail>
           <CappedList
             items={transfers}
             moreLabel="transfer"
@@ -207,6 +209,11 @@ export function AccountScreen({ id }: { id: string }) {
               return (
                 <Row
                   key={t.id}
+                  rail={{
+                    color: leg.outgoing ? p.neg : p.pos,
+                    line: p.border,
+                    last: i === transfers.length - 1,
+                  }}
                   last={i === transfers.length - 1}
                   onPress={() => nav.push({ name: 'editTransfer', id: t.id })}
                   avatar={<Avatar label={leg.outgoing ? '↗️' : '↙️'} />}
@@ -228,6 +235,7 @@ export function AccountScreen({ id }: { id: string }) {
               );
             }}
           />
+          </Rail>
         )}
       </Card>
 

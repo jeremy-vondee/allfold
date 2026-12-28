@@ -27,7 +27,7 @@ import {
 } from '../src/logic/goals.ts';
 import {
   addGoal, addGoalContribution, deleteGoal, deleteGoalContribution, editGoal,
-  pauseGoal, resumeGoal,
+  pauseGoal, resumeGoal, withdrawFromGoal,
 } from '../src/logic/mutate.ts';
 import { pauseSpans } from '../src/logic/budgetPause.ts';
 import { noticesFor, goalNotices } from '../src/logic/notify.ts';
@@ -517,4 +517,46 @@ test('the split counts each person\'s own money, and your own with no by', () =>
   assert.equal(mine.amount, 100);
   assert.equal(hers.amount, 300);
   assert.equal(hers.share, 0.75);
+});
+
+/* ---------------- money can leave a goal ---------------- */
+
+test('a withdrawal is a negative contribution, so the saved total drops by it', () => {
+  const d = data({
+    goals: [goal()],
+    goalContributions: [contribution({ id: 'c1', amount: 400 }), contribution({ id: 'c2', amount: 100 })],
+  });
+  const r = withdrawFromGoal(d, { goalId: 'g1', amount: 250, date: '2026-11-06' });
+  assert.equal(r.ok, true);
+  const written = r.data.goalContributions.at(-1);
+  assert.equal(written.amount, -250);
+  assert.equal(written.goalId, 'g1');
+  assert.equal(written.by, undefined, 'it is your own money, never someone else’s');
+  assert.equal(savedFor(r.data.goalContributions, 'g1'), 250, 'the one sum still tells the truth');
+});
+
+test('a withdrawal cannot take out more than your own money in the goal', () => {
+  const d = data({
+    goals: [goal()],
+    goalContributions: [contribution({ id: 'c1', amount: 100 })],
+  });
+  const r = withdrawFromGoal(d, { goalId: 'g1', amount: 150, date: '2026-11-06' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /100\.00/);
+});
+
+test('the whole of your own money can come out, and a second try is refused', () => {
+  const d = data({ goals: [goal()], goalContributions: [contribution({ id: 'c1', amount: 100 })] });
+  const first = withdrawFromGoal(d, { goalId: 'g1', amount: 100, date: '2026-11-06' });
+  assert.equal(first.ok, true);
+  assert.equal(savedFor(first.data.goalContributions, 'g1'), 0);
+  assert.equal(withdrawFromGoal(first.data, { goalId: 'g1', amount: 1, date: '2026-11-06' }).ok, false);
+});
+
+test('a withdrawal needs a positive amount, a date and a goal that still exists', () => {
+  const d = data({ goals: [goal()], goalContributions: [contribution({ id: 'c1', amount: 100 })] });
+  assert.equal(withdrawFromGoal(d, { goalId: 'g1', amount: 0, date: '2026-11-06' }).ok, false);
+  assert.equal(withdrawFromGoal(d, { goalId: 'g1', amount: -5, date: '2026-11-06' }).ok, false);
+  assert.equal(withdrawFromGoal(d, { goalId: 'g1', amount: 5, date: '  ' }).ok, false);
+  assert.equal(withdrawFromGoal(d, { goalId: 'gone', amount: 5, date: '2026-11-06' }).ok, false);
 });
