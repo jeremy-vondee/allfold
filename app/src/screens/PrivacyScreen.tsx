@@ -43,7 +43,9 @@ const SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
       'A report carries: the name of the screen or the feature, your platform (Android, iOS or web), the app version, a coarse count such as “1–9 rows”, and — for a crash — the error and where in the code it happened.',
       'A report never carries an amount, a balance, an account name, a payee, a category, a note, a currency you hold, or a date. The app keeps a closed list of what it may send, and anything not on the list is dropped before it leaves.',
       'There is no autocapture, no session recording, no advertising and no profile built from your spending. Reports are not linked to a name or an email address, and the install identifier they carry is random and reset by clearing the app’s data.',
-      'This is on by default, on the basis that knowing where the app breaks is what gets it fixed. Settings › Privacy › Anonymous usage turns it off, and turning it off stops collection at once. It is not a condition of using the app.',
+      'They are two switches, not one, because they answer two questions. Settings › Privacy › Anonymous usage covers which screens you open; Settings › Privacy › Anonymous crash reports covers what broke. Either can be on without the other, and either can be off.',
+      'Both are on by default, on the basis that knowing where the app breaks is what gets it fixed. Turning either off stops that stream at once, and neither is a condition of using the app.',
+      'To check the crash switch rather than take its word for it, Settings › Privacy › Send a test report sends one small report that says nothing about your money. With the switch off, the row says it was not sent.',
     ],
   },
   {
@@ -68,7 +70,7 @@ const SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
       'Allfold is a record you keep, not advice. Figures are yours plus whatever the free rate and price feeds returned, and those feeds can be late, wrong or missing.',
       'Check anything that matters against your bank before you act on it.',
       'The app is provided as it is, with no warranty, and the person using it is responsible for the backups they keep.',
-      'Anonymous usage and crash reports are sent as described above. What the reports contain is listed there, and the switch in Settings › Privacy turns them off.',
+      'Anonymous usage and crash reports are sent as described above. What the reports contain is listed there, and each has its own switch in Settings › Privacy.',
     ],
   },
 ];

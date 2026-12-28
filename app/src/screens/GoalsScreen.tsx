@@ -112,7 +112,7 @@ export function GoalsScreen() {
                     color={gp.paused ? p.text3 : gp.reached ? p.pos : p.accent}
                   />
                 </Pressable>
-                <View style={[s.pauseRow, { borderTopColor: p.separator }]}>
+                <View style={[s.pauseRow, { borderTopColor: p.border }]}>
                   {/* A shared goal's pause is per person, so this row pauses
                       *your side* — pausing the goal itself is not a thing a
                       shared goal has, and doing it here would close the goal for

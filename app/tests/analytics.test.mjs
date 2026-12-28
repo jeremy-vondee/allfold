@@ -73,10 +73,15 @@ test('the SDK is configured so nothing is watched and nothing is recorded', () =
   assert.match(web, /capture_pageview: false/);
   assert.match(web, /disable_session_recording: true/);
   assert.match(web, /person_profiles: 'identified_only'/);
-  assert.match(web, /capture_exceptions: true/, 'a crash is reported');
+  // Errors are reported through our own gated call, not the SDK's autocapture:
+  // the SDK would send them even with the crash switch off.
+  assert.match(web, /capture_exceptions: false/, 'the SDK does not report behind our back');
+  assert.match(web, /window\.addEventListener\('error'/, 'our own uncaught-error hook');
+  assert.match(web, /unhandledrejection/, 'and unhandled rejections');
   // Device: replay off explicitly, crash autocapture on.
   assert.match(native, /enableSessionReplay: false/);
-  assert.match(native, /errorTracking: \{ autocapture: true \}/);
+  assert.match(native, /errorTracking: \{ autocapture: false \}/, 'reported through our own handler');
+  assert.match(native, /ErrorUtils/, 'which chains the platform handler');
   // Both run every event through the allow-list before it reaches the SDK.
   for (const src of [web, native]) assert.match(src, /sanitise\(name, props\)/);
 });

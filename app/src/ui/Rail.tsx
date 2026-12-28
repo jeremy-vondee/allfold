@@ -28,6 +28,7 @@ export function RailDot({
   centre = CENTRE,
   icon,
   fill,
+  iconColor,
 }: {
   /** Fill and border of the dot — the state it marks. */
   style?: StyleProp<ViewStyle>;
@@ -46,6 +47,10 @@ export function RailDot({
   icon?: string;
   /** The disc's fill behind the icon, normally the surface the row sits on. */
   fill?: string;
+  /** The glyph's own colour, for marks that are text (a tick, an arrow) rather
+      than an emoji: a Text with no colour is black, which vanishes in the dark
+      theme. */
+  iconColor?: string;
 }) {
   if (icon) {
     return (
@@ -61,7 +66,7 @@ export function RailDot({
             fill ? { backgroundColor: fill } : null,
           ]}
         >
-          <Text style={s.discIcon}>{icon}</Text>
+          <Text style={[s.discIcon, iconColor ? { color: iconColor } : null]}>{icon}</Text>
         </View>
       </>
     );
@@ -100,5 +105,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  discIcon: { fontSize: 10, lineHeight: 13 },
+  // 12, the same glyph size the payments rail uses: at 10 the mark sat in the
+  // ring like a speck, and the owner's reference fills the disc.
+  discIcon: { fontSize: 12, lineHeight: 15 },
 });

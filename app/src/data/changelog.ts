@@ -21,6 +21,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Budgets opens with the same summary card Insight does, spending red and keeping green.',
       'Every Insight row leads with its own mark: a flag, a wallet, a category.',
       'Rails carry their arrow inside the stop: a goal’s top-ups, a transfer, a trade.',
+      'Planned payments wear the same stops, so a date says whether it is paid, due or late.',
+      'A goal page offers Take money out beside Add a top-up, instead of hiding it in the menu.',
+      'List dividers are one visible line, and the privacy switches sit together with no line between them.',
+      'Crash reports have their own switch, and Settings › Privacy can send a test report.',
     ],
   },
   {

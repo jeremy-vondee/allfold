@@ -170,6 +170,7 @@ export function Row({
           last={rail.last}
           line={rail.line}
           icon={rail.icon}
+          iconColor={rail.color}
           fill={p.surface}
           style={rail.icon ? { borderColor: rail.color } : { backgroundColor: rail.color, borderColor: rail.color }}
           centre={25}
@@ -214,7 +215,7 @@ export function Row({
       accessibilityLabel={onPress ? (accessibilityLabel ?? title) : undefined}
       style={({ pressed }) => [
         s.row,
-        { borderBottomColor: p.separator },
+        { borderBottomColor: p.border },
         last && s.rowLast,
         pressed && onPress ? { opacity: 0.65 } : null,
       ]}
@@ -588,7 +589,7 @@ export function Empty({
 /** A hairline rule between blocks inside a card. */
 export function Divider() {
   const { palette: p } = useTheme();
-  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: p.separator, marginVertical: 8 }} />;
+  return <View style={{ height: 1, backgroundColor: p.border, marginVertical: 8 }} />;
 }
 
 /** A progress bar, for a budget. Turns amber near the limit and red past it.

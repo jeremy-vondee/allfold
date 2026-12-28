@@ -45,7 +45,9 @@ export interface Palette {
   /** The amber tint behind a warning chip — the chip is a state, not a button, so
       it takes a wash of its own colour rather than the neutral `surface3`. */
   warnSoft: string;
-  /** A hairline separator, a step quieter than `border`. Used between rows of a
+  /** A hairline separator, a step quieter than `border`. Charts only: a row's
+      divider is `border`, because this one is quiet enough to disappear on a
+      card and the owner reported exactly that.
       single list so the list reads as one surface rather than a stack of boxes. */
   separator: string;
   /** The pressed state of a surface: one step up from surface2, used instead of
@@ -117,7 +119,7 @@ export const dark: Palette = {
   // Lifted so the dark theme's captions and notes read as clearly as the light
   // theme's. The pos/neg/warn tokens already pass on dark and are unchanged.
   text3: '#8f99aa',
-  border: '#232c3d',
+  border: '#2c374b',
   accent: '#5b8cff',
   accentInk: '#0b0e14',
   accentSoft: '#1b2740',
@@ -127,7 +129,7 @@ export const dark: Palette = {
   negSoft: '#2b1618',
   warn: '#ffb020',
   warnSoft: '#2e2412',
-  separator: '#1e2534',
+  separator: '#262f40',
   surfacePress: '#242e42',
   scrim: 'rgba(20,25,36,0.82)',
   // The same logo blue as light mode. The hero is one flat colour in both

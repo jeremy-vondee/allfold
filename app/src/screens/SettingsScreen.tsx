@@ -21,7 +21,7 @@ import { useState } from 'react';
 import { font, metric, type, type ThemeName } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { analyticsAvailable } from '../ui/analytics';
+import { analyticsAvailable, captureException, flushAnalytics } from '../ui/analytics';
 import { languageName, themeModeKey, type Key, type Lang } from '../logic/i18n';
 import { Avatar, Card, Row, SectionHead } from '../ui/components';
 import { Button, Choice, Notice, Sheet, TextField } from '../ui/forms';
@@ -72,6 +72,8 @@ export function SettingsScreen() {
   const [confirming, setConfirming] = useState<CurrencyCode | null>(null);
 
   const [updateBusy, setUpdateBusy] = useState(false);
+  /** What the test row says after it is tapped: sent, or why not. */
+  const [tested, setTested] = useState<'sent' | 'off' | null>(null);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
   const checkNow = async () => {
     setUpdateBusy(true);
@@ -190,24 +192,57 @@ export function SettingsScreen() {
           gets its own section so it reads as a fact about the app rather than
           as one more switch. */}
       <SectionHead title={t('settings.privacy')} />
+      {/* No dividers between these switches: they are three states of one
+          decision, and the owner read a line between them as a section break
+          that was not there. */}
       <Card>
         <ToggleRow
           title={t('settings.flipTitle')}
           sub={t('settings.flipSub')}
           value={app.settings.flipHide}
           onChange={(v) => app.setSetting('flipHide', v)}
-          last={!analyticsAvailable()}
+          last
         />
         {/* Drawn only on a build that carries a project key: a switch with
             nothing to send to is a switch that does nothing. */}
         {analyticsAvailable() && (
-          <ToggleRow
-            title={t('settings.analyticsTitle')}
-            sub={t('settings.analyticsSub')}
-            value={app.settings.analytics}
-            onChange={(v) => app.setAnalyticsConsent(v)}
-            last
-          />
+          <>
+            <ToggleRow
+              title={t('settings.analyticsTitle')}
+              sub={t('settings.analyticsSub')}
+              value={app.settings.analytics}
+              onChange={(v) => app.setAnalyticsConsent(v)}
+              last
+            />
+            <ToggleRow
+              title={t('settings.crashTitle')}
+              sub={t('settings.crashSub')}
+              value={app.settings.crashReports}
+              onChange={(v) => app.setCrashConsent(v)}
+              last
+            />
+            <Row
+              title={t('settings.testReport')}
+              subtitle={
+                tested === 'sent'
+                  ? t('settings.testReportSent')
+                  : tested === 'off'
+                    ? t('settings.testReportOff')
+                    : t('settings.testReportSub')
+              }
+              right={<Text style={[s.statValue, { color: p.text3 }]}>›</Text>}
+              onPress={() => {
+                if (!app.settings.crashReports) {
+                  setTested('off');
+                  return;
+                }
+                captureException(new Error('allfold test crash report'), 'test');
+                flushAnalytics();
+                setTested('sent');
+              }}
+              last
+            />
+          </>
         )}
       </Card>
 

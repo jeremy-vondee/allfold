@@ -767,7 +767,7 @@ function OutlookPage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | n
     <>
       <Card>
         <CardHead title="Next 30 days" question="What is coming out, and what will be left?" meta={moneyMeta(cur, money)} />
-        <View style={[s.kv, { borderBottomColor: p.separator, borderBottomWidth: 1 }]}>
+        <View style={[s.kv, { borderBottomColor: p.border, borderBottomWidth: 1 }]}>
           <Text style={[s.kvKey, { color: p.text2 }]}>Upcoming</Text>
           <Figure text={signFmt(upcoming, money)} style={[s.kvValue, { color: moneyInk(upcoming, p) }]} />
         </View>
@@ -974,7 +974,7 @@ export function InsightsScreen() {
               accessibilityLabel={t(PAGE_KEYS[pg])}
               style={s.pipHit}
             >
-              <View style={[s.pip, { backgroundColor: i === page ? p.accent : p.separator }]} />
+              <View style={[s.pip, { backgroundColor: i === page ? p.accent : p.border }]} />
             </Pressable>
           ))}
         </View>
@@ -1036,7 +1036,7 @@ export function InsightsScreen() {
         </ScrollView>
       </GestureDetector>
 
-      <View style={[s.foot, { borderTopColor: p.separator }]}>
+      <View style={[s.foot, { borderTopColor: p.border }]}>
         <FootLink
           direction="prev"
           label={t(PAGE_KEYS[PAGES[(page + PAGES.length - 1) % PAGES.length]])}

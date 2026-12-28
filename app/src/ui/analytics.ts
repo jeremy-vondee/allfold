@@ -47,10 +47,30 @@ export function analyticsAvailable(): boolean {
 }
 
 let started = false;
+/** The two switches, kept apart: usage is which screens were seen, crashes are
+    what broke. One can be on without the other. */
+let usageOn = true;
+let crashOn = true;
 
-export function initAnalytics(consent: boolean): void {
+/** Uncaught errors and unhandled rejections, which a user cannot report for
+    themselves. Installed once, and every path goes through `captureException`,
+    so the crash switch covers them. */
+function watchGlobalErrors(): void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  window.addEventListener('error', (event) => {
+    captureException(event.error ?? new Error(event.message || 'window error'), 'window');
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    captureException(event.reason instanceof Error ? event.reason : new Error(String(event.reason)), 'promise');
+  });
+}
+
+export function initAnalytics(usage: boolean, crash = true): void {
+  usageOn = usage;
+  crashOn = crash;
   if (started || !analyticsAvailable()) return;
   started = true;
+  watchGlobalErrors();
   try {
     posthog.init(analyticsKey(), {
       api_host: analyticsHost(),
@@ -65,9 +85,14 @@ export function initAnalytics(consent: boolean): void {
       mask_all_element_attributes: true,
       // No person is built: a report cannot be joined to a later sign-in.
       person_profiles: 'identified_only',
-      // Uncaught errors and unhandled rejections, which a user cannot report.
-      capture_exceptions: true,
-      opt_out_capturing_by_default: !consent,
+      // Errors are reported through `captureException` below, which carries its
+      // own switch: the SDK's own autocapture would send them even with the
+      // crash switch turned off.
+      capture_exceptions: false,
+      // Capture is never opted out at the SDK: both streams are gated here, so
+      // "send crashes, not usage" is a choice the user can actually make. An
+      // install with both switches off calls nothing, so it makes no request.
+      opt_out_capturing_by_default: false,
       // No flags are used, so an opted-out install makes no request at all.
       advanced_disable_flags: true,
     });
@@ -77,21 +102,21 @@ export function initAnalytics(consent: boolean): void {
 }
 
 export function setConsent(consent: boolean): void {
-  if (!started) {
-    initAnalytics(consent);
-    return;
-  }
-  try {
-    if (consent) posthog.opt_in_capturing();
-    else posthog.opt_out_capturing();
-  } catch {
-    /* A report is never worth a crash. */
-  }
+  usageOn = consent;
+  if (!started) initAnalytics(consent, crashOn);
+}
+
+/** The crash switch. Independent of usage: turning usage off keeps what broke
+    reportable, and turning this off silences the boundary and the global
+    handlers without touching events. */
+export function setCrashConsent(consent: boolean): void {
+  crashOn = consent;
+  if (!started) initAnalytics(usageOn, consent);
 }
 
 export function track(name: string, props: Props = {}): void {
   const safe = sanitise(name, props);
-  if (!safe || !started) return;
+  if (!safe || !started || !usageOn) return;
   try {
     posthog.capture(safe.event, safe.properties);
   } catch {
@@ -100,7 +125,7 @@ export function track(name: string, props: Props = {}): void {
 }
 
 export function captureException(error: unknown, where: string): void {
-  if (!started) return;
+  if (!started || !crashOn) return;
   try {
     posthog.captureException(error instanceof Error ? error : new Error(String(error)), { where });
   } catch {

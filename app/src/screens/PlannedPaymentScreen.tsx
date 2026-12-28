@@ -52,6 +52,17 @@ function kindOf(plan: Planned): 'out' | 'in' | 'transfer' {
 /** What a stop's dot says, which is the whole state of that occurrence. */
 type Dot = 'done' | 'late' | 'next' | 'skip' | 'changed';
 
+/** What each state looks like inside the stop. A tick paid, a bang late, a
+    chevron due next, a dash skipped, a loop moved. Text marks, not emoji, so
+    they tint with the state's own colour in both themes. */
+const STOP_ICON: Record<Dot, string> = {
+  done: '✓',
+  late: '!',
+  next: '›',
+  skip: '–',
+  changed: '↻',
+};
+
 interface Stop {
   key: string;
   date: string;
@@ -251,7 +262,17 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
                       : null,
                   ]}
                 >
-                  <RailDot last={i === stops.length - 1} line={p.border} style={dotColour(stop.dot)} />
+                  <RailDot
+                    last={i === stops.length - 1}
+                    line={p.border}
+                    /* The same shape the ledgers use: a mark inside the stop the
+                       line breaks at. A bare dot said a date had a state without
+                       saying which one; the glyph names it. */
+                    icon={STOP_ICON[stop.dot]}
+                    iconColor={dotColour(stop.dot).borderColor}
+                    fill={p.surface}
+                    style={{ borderColor: dotColour(stop.dot).borderColor }}
+                  />
                   <View style={s.stopBody}>
                     <Text
                       style={[

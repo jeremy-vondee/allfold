@@ -94,7 +94,7 @@ export function DebtPaymentSheet({ debtId }: { debtId: string }) {
         />
       </Field>
 
-      <View style={[s.facts, { borderTopColor: p.separator }]}>
+      <View style={[s.facts, { borderTopColor: p.border }]}>
         <View style={s.fact}>
           <Text style={[s.factLabel, { color: p.text2 }]}>Interest since you started</Text>
           <Text style={[s.factValue, { color: p.neg }]}>{fmt(figures.interest, debt.currency)}</Text>
