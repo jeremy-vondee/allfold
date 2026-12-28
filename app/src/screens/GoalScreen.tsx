@@ -31,7 +31,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { font, HERO_INK, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, HeroRow, Progress, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, HeroRow, Progress, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button, DateField, Field, Notice, Sheet, TextField } from '../ui/forms';
 import { Icon } from '../ui/Icon';
@@ -279,7 +279,9 @@ export function GoalScreen({ id }: { id: string }) {
                   last: i === contributions.length - 1,
                 }}
                 last={i === contributions.length - 1}
-                avatar={undefined}
+                // The same pair of arrows the account ledger uses for money leaving
+                // and arriving, so a top-up reads the same here as anywhere else.
+                avatar={<Avatar label={c.amount < 0 ? '↗️' : '↙️'} />}
                 title={c.date}
                 subtitle={
                   c.amount < 0

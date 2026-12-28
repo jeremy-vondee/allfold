@@ -14,7 +14,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { Avatar, Card, CappedList, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Pill, Row, SectionHead } from '../ui/components';
+import { Avatar, Card, CappedList, Empty, Figure, Hero, HeroAmount, HeroLabel, HeroRow, MaybeHidden, Row, SectionHead } from '../ui/components';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { RateNote } from '../ui/RateNote';
 import { TrySampleCard } from '../ui/SampleFiles';
@@ -53,7 +53,6 @@ export function WalletsScreen() {
   const ledgers = ledgerCurrencies
     .map(totalsFor)
     .sort((a, b) => (a.cur === primary ? -1 : b.cur === primary ? 1 : 0));
-  const myLedgers = chosen.map(totalsFor);
 
   const primaryLedger = ledgers.find((l) => l.cur === primary);
   const invested = portfolioValue(data);
@@ -207,9 +206,15 @@ export function WalletsScreen() {
         <TrySampleCard onOpenImport={() => nav.push({ name: 'import', id: '' })} />
       ) : null}
 
-      {/* No heading and no paragraph over this card: the rows name themselves
-          ("Estimated total", then one per currency), and the sentence that used
-          to sit here explained arithmetic the figures already show. */}
+      {/* One card, rows for every currency in it. The currencies used to be a
+          second section of one card each, repeating the rows the total card had
+          already listed. The way to add one sits above the figures, where a
+          missing currency is noticed rather than after scrolling past them. */}
+      <SectionHead
+        title={t('w.currencies')}
+        action={t('w.addCurrency')}
+        onAction={() => nav.push({ name: 'currency', id: '__add__' })}
+      />
       <Card>
         <Row
           title={t('w.estimated')}
@@ -252,51 +257,6 @@ export function WalletsScreen() {
           />
         ))}
       </Card>
-
-      <SectionHead
-        title={t('w.currencies')}
-        action={t('w.addCurrency')}
-        onAction={() => nav.push({ name: 'currency', id: '__add__' })}
-      />
-
-      {myLedgers.length === 0 ? (
-        <Card>
-          <Empty
-            title={t('w.noCurrencies')}
-            hint={t('w.noCurrenciesHint', { cur: primary })}
-            action={t('w.addACurrency')}
-            onAction={() => nav.push({ name: 'currency', id: '__add__' })}
-          />
-        </Card>
-      ) : (
-        myLedgers.map((l) => {
-          const info = currencyInfo(l.cur);
-          const isPrimary = l.cur === primary;
-          return (
-            <Card key={l.cur} onPress={() => nav.push({ name: 'currency', id: l.cur })}>
-              <Row
-                last
-                avatar={<Avatar label={info?.flag ?? '🏳️'} />}
-                title={l.cur}
-                titlePill={isPrimary ? <Pill label={t('w.primaryPill')} /> : undefined}
-                subtitle={`${info?.name ?? l.cur} · ${l.accounts} ${l.accounts === 1 ? t('w.accountOne') : t('w.accountMany')}`}
-                // The ledger's worth, not its cash: this row opens the currency
-                // screen, which leads with the same `value`. Showing the cash
-                // here made a tap change £21,479 into £52,708 for no visible
-                // reason — the investments inside the ledger were the gap.
-                amount={<AmountText text={figure(l.value, l.cur, ROW_ROOM)} />}
-                amountSub={
-                  <MaybeHidden><Text style={[s.conv, { color: l.net >= 0 ? p.pos : p.neg }]}>
-                    {l.net >= 0 ? '+' : '-'}
-                    {figure(Math.abs(l.net), l.cur, ROW_ROOM)} {t('w.thisMonth')}
-                  </Text></MaybeHidden>
-                }
-                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-              />
-            </Card>
-          );
-        })
-      )}
 
       <SectionHead
         title={t('w.wallets')}

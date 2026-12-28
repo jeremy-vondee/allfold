@@ -72,11 +72,6 @@ export function CurrencyScreen({ id }: { id: string }) {
             {figure(Math.abs(totals.net), cur, ROW_ROOM)} net
           </Text></MaybeHidden>
         </View>
-        <Text style={[s.note, { color: p.text3 }]}>
-          Everything here is {cur}: every account and amount, and nothing is mixed
-          with another currency. A holding priced abroad is converted into {cur}
-          for the total above.
-        </Text>
       </Card>
 
       <SectionHead
@@ -270,7 +265,6 @@ const s = StyleSheet.create({
   big: { fontSize: type.big, fontFamily: font.bold, letterSpacing: -0.8, marginTop: 16 },
   monthRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 8 },
   monthCell: { fontSize: type.label, fontFamily: font.bold },
-  note: { fontSize: type.tiny, marginTop: 16 },
   hint: { fontSize: type.label },
   chev: { fontSize: 18 },
   primaryBtn: { alignItems: 'center', paddingVertical: 16 },

@@ -29,6 +29,7 @@ import { useReducedMotion } from './a11y';
 import { RailDot } from './Rail';
 import { useEasedFraction } from './motion';
 import { useApp } from '../state/AppState';
+import { currencyInfo } from '../data/currencies';
 import { plural, sentenceCase } from '../logic/text';
 import { Text } from './Text';
 import { Icon, type IconName } from './Icon';
@@ -274,6 +275,20 @@ export function CappedList<T>({
 }
 
 /** A round avatar tile. Square-ish corners as the prototype has, not a circle. */
+/** The mark a row leads with: a currency's flag, or the two letters of anything
+    that has none (a wallet, a category). Shared, because the insight pages and
+    their list pages were each carrying their own copy of it. */
+export function Glyph({ label, cur }: { label: string; cur?: string }) {
+  const { palette: p } = useTheme();
+  const flag = cur ? currencyInfo(cur)?.flag : undefined;
+  if (flag) return <Avatar label={flag} />;
+  return (
+    <View style={[s.glyph, { backgroundColor: p.surface3 }]}>
+      <Text style={[s.glyphText, { color: p.text2 }]}>{label.slice(0, 2).toUpperCase()}</Text>
+    </View>
+  );
+}
+
 export function Avatar({ label, size = 40, mono }: { label: string; size?: number; mono?: boolean }) {
   const { palette: p } = useTheme();
   return (
@@ -713,7 +728,9 @@ const s = StyleSheet.create({
     // ("8 accounts · £34,513 invested") into an ellipsis in seven languages.
     gap: 8,
     paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    // 1, not hairlineWidth: a hairline rounds to nothing on a 2x screen and the
+    // list read as one undivided block.
+    borderBottomWidth: 1,
   },
   rowLast: { borderBottomWidth: 0 },
   moreBtn: { paddingVertical: 16, alignItems: 'center' },
@@ -723,6 +740,8 @@ const s = StyleSheet.create({
   rowTitle: { fontSize: type.body, fontFamily: font.bold },
   rowSub: { fontSize: type.label, marginTop: 2 },
   rowAmt: { alignItems: 'flex-end', maxWidth: '46%' },
+  glyph: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  glyphText: { fontSize: 13, fontFamily: font.bold },
   avatar: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   /* A chip's target is 44pt even though its ink is 31. `paddingVertical` is
      raised and cancelled by the same negative `marginVertical`, so the visible

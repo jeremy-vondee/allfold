@@ -16,7 +16,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { CappedList, Card, Figure, Row } from '../ui/components';
+import { CappedList, Card, Figure, Glyph, Row } from '../ui/components';
 import { CHART_COLORS } from '../ui/charts';
 import { RailGroup, SpendBarRow } from '../ui/SpendBars';
 import { PullToRefresh } from '../ui/PullToRefresh';
@@ -106,15 +106,6 @@ function CardHead({ title, question, meta }: { title: string; question: string; 
   );
 }
 
-function Glyph({ label }: { label: string }) {
-  const { palette: p } = useTheme();
-  return (
-    <View style={[s.glyph, { backgroundColor: p.surface3 }]}>
-      <Text style={[s.glyphText, { color: p.text2 }]}>{label.slice(0, 2).toUpperCase()}</Text>
-    </View>
-  );
-}
-
 /* ---------------- wallets ---------------- */
 
 function WalletsList() {
@@ -190,7 +181,7 @@ function CurrenciesList({ cur }: { cur: CurrencyCode | null }) {
         render={(l, i) => (
           <Row
             key={l.currency}
-            avatar={<Glyph label={l.currency} />}
+            avatar={<Glyph label={l.currency} cur={l.currency} />}
             title={l.currency}
             subtitle={`${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'} · ${figure(l.balance, l.currency, ROW_ROOM)} cash`}
             amount={<Figure text={figure(l.value, l.currency, ROW_ROOM)} style={[s.amt, { color: p.text }]} />}
@@ -416,8 +407,6 @@ const s = StyleSheet.create({
   cardTitle: { fontSize: type.body, fontFamily: font.bold, letterSpacing: -0.2 },
   cardQ: { fontSize: type.label, fontFamily: font.regular, marginTop: 2, lineHeight: 17 },
   cardMeta: { fontSize: type.tiny, fontFamily: font.medium },
-  glyph: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  glyphText: { fontSize: 10.5, fontFamily: font.bold },
   amt: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'], textAlign: 'right' },
   amtSub: { fontSize: type.tiny, fontFamily: font.medium, marginTop: 2 },
   chev: { fontSize: 15, fontFamily: font.regular, marginLeft: 2 },
