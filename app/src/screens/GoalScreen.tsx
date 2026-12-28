@@ -61,6 +61,7 @@ import { Text } from '../ui/Text';
 import { shareText } from '../ui/share';
 import { InviteCard, inviteFor } from '../ui/InviteCard';
 import { MenuRow } from '../ui/MenuRow';
+import { Rail } from '../ui/Rail';
 
 /* The hero is the brand blue, so its bar, its "reached" tick and its faded paused
    state are drawn from the panel's own inks rather than the theme's, which are
@@ -76,6 +77,7 @@ export function GoalScreen({ id }: { id: string }) {
   const nav = useNav();
   const { data } = app;
   const [adding, setAdding] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [menu, setMenu] = useState(false);
 
   const goal = goalsOf(data).find((g) => g.id === id);
@@ -264,26 +266,38 @@ export function GoalScreen({ id }: { id: string }) {
             Nothing put in yet. Add an amount to start building this goal up.
           </Text>
         ) : (
+          <Rail>
           <CappedList
             items={contributions}
             moreLabel="top-up"
             render={(c, i) => (
               <Row
                 key={c.id}
+                rail={{
+                  color: c.amount < 0 ? p.neg : p.pos,
+                  line: p.border,
+                  last: i === contributions.length - 1,
+                }}
                 last={i === contributions.length - 1}
                 avatar={undefined}
                 title={c.date}
                 subtitle={
-                  shared
-                    ? `${nameOf(c.by)}${i === 0 ? ' · ' + t('gl.mostRecent') : ''}`
-                    : i === 0
-                      ? t('gl.mostRecent')
-                      : undefined
+                  c.amount < 0
+                    ? t('gl.withdrawn')
+                    : shared
+                      ? `${nameOf(c.by)}${i === 0 ? ' · ' + t('gl.mostRecent') : ''}`
+                      : i === 0
+                        ? t('gl.mostRecent')
+                        : undefined
                 }
                 amount={
                   <Figure
-                    text={`+${figure(c.amount, goal.currency, ROW_ROOM)}`}
-                    style={{ fontFamily: font.bold, fontSize: type.body, color: p.pos }}
+                    text={`${c.amount < 0 ? '−' : '+'}${figure(Math.abs(c.amount), goal.currency, ROW_ROOM)}`}
+                    style={{
+                      fontFamily: font.bold,
+                      fontSize: type.body,
+                      color: c.amount < 0 ? p.neg : p.pos,
+                    }}
                   />
                 }
                 right={
@@ -291,7 +305,7 @@ export function GoalScreen({ id }: { id: string }) {
                     onPress={() => app.deleteGoalContribution(c.id)}
                     hitSlop={10}
                     accessibilityRole="button"
-                    accessibilityLabel={`Remove top-up of ${fmt(c.amount, goal.currency)} on ${c.date}`}
+                    accessibilityLabel={`Remove ${c.amount < 0 ? 'withdrawal' : 'top-up'} of ${fmt(Math.abs(c.amount), goal.currency)} on ${c.date}`}
                   >
                     <Icon name="close" size={18} color={p.text3} />
                   </Pressable>
@@ -299,23 +313,34 @@ export function GoalScreen({ id }: { id: string }) {
               />
             )}
           />
+          </Rail>
         )}
         <Button label={t('gl.addTopUp')} variant="ghost" onPress={() => setAdding(true)} />
       </Card>
 
-      {adding ? (
+      {adding || withdrawing ? (
         <ContributionSheet
+          mode={withdrawing ? 'out' : 'in'}
           goalId={goal.id}
           currency={goal.currency}
           others={peopleOf(goal).filter((x) => !x.leftAt).map((x) => x.name)}
           mine={goalSlices(goal, contributions).find((x) => x.isYou)?.amount ?? 0}
           saved={progress.saved}
           target={goal.target}
-          onClose={() => setAdding(false)}
+          onClose={() => {
+            setAdding(false);
+            setWithdrawing(false);
+          }}
         />
       ) : null}
 
-      {menu ? <GoalMenu goal={goal} onClose={() => setMenu(false)} /> : null}
+      {menu ? (
+        <GoalMenu
+          goal={goal}
+          onClose={() => setMenu(false)}
+          onWithdraw={() => setWithdrawing(true)}
+        />
+      ) : null}
     </PullToRefresh>
   );
 }
@@ -678,8 +703,17 @@ function MonthlySheet({
     The design's other two rows are not here because the app cannot do them yet:
     an invite needs a server, and leaving is not modelled for you (only for the
     people on a shared goal). A row that cannot act is worse than a missing one. */
-function GoalMenu({ goal, onClose }: { goal: Goal; onClose: () => void }) {
+function GoalMenu({
+  goal,
+  onClose,
+  onWithdraw,
+}: {
+  goal: Goal;
+  onClose: () => void;
+  onWithdraw: () => void;
+}) {
   const { palette: p } = useTheme();
+  const t = useT();
   const app = useApp();
   const nav = useNav();
   const { data } = app;
@@ -703,6 +737,18 @@ function GoalMenu({ goal, onClose }: { goal: Goal; onClose: () => void }) {
         title="Edit goal"
         subtitle="Name, target and date"
         onPress={() => go('editGoal')}
+      />
+      {/* Money can leave the goal, not only arrive: a goal that only ever grows
+          answers half the question a pot asks. The row sits next to Edit because
+          that is where a change to the goal's own money is looked for. */}
+      <MenuRow
+        icon="plus"
+        title={t('gl.takeOut')}
+        subtitle={`From your own money in this goal`}
+        onPress={() => {
+          onClose();
+          onWithdraw();
+        }}
       />
       <MenuRow
         icon={paused ? 'play' : 'pause'}
@@ -789,6 +835,7 @@ function InviteMenuRow({ goal, onClose }: { goal: Goal; onClose: () => void }) {
     the shared editors: it is one amount and one date, and it belongs to the goal
     it is opened from. */
 function ContributionSheet({
+  mode,
   goalId,
   currency,
   others,
@@ -797,6 +844,10 @@ function ContributionSheet({
   target,
   onClose,
 }: {
+  /** 'in' adds a top-up, 'out' takes money back. One sheet for both, because the
+      two ask the same question — how much, on what day — and differ only in the
+      sign and in what the preview says it does. */
+  mode: 'in' | 'out';
   goalId: string;
   currency: string;
   others: string[];
@@ -817,12 +868,15 @@ function ContributionSheet({
   const parsed = Math.abs(Number.parseFloat(amount.replace(/[^0-9.]/g, '')));
   const valid = Number.isFinite(parsed) && parsed > 0;
 
+  const out = mode === 'out';
   const save = () => {
     if (!valid) {
       setError(t('gl.errAmount'));
       return;
     }
-    const result = app.addGoalContribution({ goalId, amount: parsed, date });
+    const result = out
+      ? app.withdrawFromGoal({ goalId, amount: parsed, date })
+      : app.addGoalContribution({ goalId, amount: parsed, date });
     if (!result.ok) {
       setError(result.error);
       return;
@@ -831,7 +885,11 @@ function ContributionSheet({
   };
 
   return (
-    <Sheet onClose={onClose} title={t('gl.addToGoal')} subtitle={t('gl.moneyIn', { cur: currency })}>
+    <Sheet
+      onClose={onClose}
+      title={out ? t('gl.takeOut') : t('gl.addToGoal')}
+      subtitle={out ? t('gl.moneyOut', { cur: currency }) : t('gl.moneyIn', { cur: currency })}
+    >
       <Field label={`Amount · ${currency}`}>
         <TextField value={amount} onChangeText={setAmount} money={currency} placeholder="0.00" autoFocus />
       </Field>
@@ -839,21 +897,34 @@ function ContributionSheet({
         <DateField value={date} onChange={setDate} accessibilityLabel={t('a.topUpDate')} />
       </Field>
       <Text style={[s.sheetHint, { color: p.text2 }]}>
-        {others.length > 0
-          ? `This goes on your total, not ${others.join(' or ')}’s. Each top-up is a record of its own.`
-          : 'Each top-up is a record of its own. The goal’s saved total is their sum, so it always matches what you see here.'}
+        {out
+          ? t('gl.outHint')
+          : others.length > 0
+            ? `This goes on your total, not ${others.join(' or ')}’s. Each top-up is a record of its own.`
+            : 'Each top-up is a record of its own. The goal’s saved total is their sum, so it always matches what you see here.'}
       </Text>
       {/* The same preview the design draws: what your side becomes, and where
           the goal lands. Shown before saving, so a mistyped figure is caught here
           rather than in the ledger. */}
       {valid ? (
-        <Text style={[s.sheetPreview, { color: p.text2 }]}>
-          Your {fmt(mine, currency)} becomes {fmt(mine + parsed, currency)}. The goal moves to{' '}
-          {fmt(saved + parsed, currency)} of {fmt(target, currency)}.
-        </Text>
+        out ? (
+          <Text style={[s.sheetPreview, { color: p.text2 }]}>
+            {t('gl.outPreview', {
+              mine: fmt(mine, currency),
+              after: fmt(mine - parsed, currency),
+              saved: fmt(saved - parsed, currency),
+              target: fmt(target, currency),
+            })}
+          </Text>
+        ) : (
+          <Text style={[s.sheetPreview, { color: p.text2 }]}>
+            Your {fmt(mine, currency)} becomes {fmt(mine + parsed, currency)}. The goal moves to{' '}
+            {fmt(saved + parsed, currency)} of {fmt(target, currency)}.
+          </Text>
+        )
       ) : null}
       {error ? <Notice message={error} /> : null}
-      <Button label={t('gl.add')} onPress={save} disabled={!valid} />
+      <Button label={out ? t('gl.takeOut') : t('gl.add')} onPress={save} disabled={!valid} />
       <Button label={t('gl.cancel')} variant="ghost" onPress={onClose} />
     </Sheet>
   );

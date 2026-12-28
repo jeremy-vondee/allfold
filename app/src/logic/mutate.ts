@@ -3000,6 +3000,40 @@ export function addGoalContribution(d: LoadedData, input: GoalContributionInput)
   return done({ ...d, goalContributions: [...d.goalContributions, contribution] });
 }
 
+export interface GoalWithdrawalInput {
+  goalId: string;
+  amount: number;
+  date: string;
+}
+
+/** Take money back out of a goal.
+
+    A withdrawal is written as a contribution with a negative amount rather than
+    a second list: a goal's saved total is the sum of its contributions, so one
+    list and one sum cannot drift apart, and the ledger draws money in and money
+    out on the same rail. It is always your own money — there is no `by`, because
+    taking someone else's side out of a shared goal is not a thing one person can
+    do on their own. */
+export function withdrawFromGoal(d: LoadedData, input: GoalWithdrawalInput): Result {
+  const goal = d.goals.find((g) => g.id === input.goalId);
+  if (!goal) return fail('That goal no longer exists.');
+  if (!isNum(input.amount) || input.amount <= 0) return fail('Enter an amount greater than zero.');
+  if (!isText(input.date)) return fail('Pick a date for this withdrawal.');
+  const saved = d.goalContributions
+    .filter((c) => c.goalId === input.goalId && !c.by)
+    .reduce((sum, c) => sum + c.amount, 0);
+  if (input.amount > saved) {
+    return fail(`You have ${saved.toFixed(2)} of your own in this goal, so that much cannot come out.`);
+  }
+  const contribution: GoalContribution = {
+    id: newId('gc'),
+    goalId: input.goalId,
+    amount: -input.amount,
+    date: input.date.trim(),
+  };
+  return done({ ...d, goalContributions: [...d.goalContributions, contribution] });
+}
+
 /** Remove a top-up. A goal's saved total is the sum of these, so removing one
     takes that amount back out of the goal — exactly the figure it added. */
 export function deleteGoalContribution(d: LoadedData, id: string): Result {

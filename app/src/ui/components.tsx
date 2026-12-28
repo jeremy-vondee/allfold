@@ -26,6 +26,7 @@ import {
 import { HERO_INK, HERO_NEG, HERO_POS, font, metric, tabular, type } from './theme';
 import { useTheme } from './ThemeProvider';
 import { useReducedMotion } from './a11y';
+import { RailDot } from './Rail';
 import { useEasedFraction } from './motion';
 import { useApp } from '../state/AppState';
 import { plural, sentenceCase } from '../logic/text';
@@ -137,6 +138,7 @@ export function Row({
   last,
   titlePill,
   accessibilityLabel,
+  rail,
 }: {
   avatar?: React.ReactNode;
   title: string;
@@ -154,10 +156,22 @@ export function Row({
       the label and subtitle are separate nodes. Pass the title (and anything
       the subtitle adds) so the row announces what it does. */
   accessibilityLabel?: string;
+  /** Draw this row as a stop on a rail: the dot's colour, the line's colour, and
+      whether it is the last stop. The list itself provides the left inset with
+      `Rail` — the geometry lives in one place so two lists cannot drift. */
+  rail?: { color: string; line: string; last: boolean };
 }) {
   const { palette: p } = useTheme();
   const body = (
     <>
+      {rail ? (
+        <RailDot
+          last={rail.last}
+          line={rail.line}
+          style={{ backgroundColor: rail.color, borderColor: rail.color }}
+          centre={25}
+        />
+      ) : null}
       {avatar}
       <View style={s.rowMeta}>
         <View style={s.rowTitleLine}>
@@ -377,6 +391,10 @@ export function Toggle({
   on: boolean;
   onPress: () => void;
   accessibilityLabel?: string;
+  /** Draw this row as a stop on a rail: the dot's colour, the line's colour, and
+      whether it is the last stop. The list itself provides the left inset with
+      `Rail` — the geometry lives in one place so two lists cannot drift. */
+  rail?: { color: string; line: string; last: boolean };
 }) {
   const { palette: p } = useTheme();
   // The track is 40x24 — a switch looks right at that size and would look wrong

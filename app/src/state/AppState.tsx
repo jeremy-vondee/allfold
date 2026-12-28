@@ -95,7 +95,7 @@ import {
   ensureGoalInvite as ensureGoalInviteOp,
   joinGoal as joinGoalOp,
   shareGoal as shareGoalOp,
-  deleteGoal as deleteGoalOp, deleteGoalContribution as deleteGoalContributionOp,
+  deleteGoal as deleteGoalOp, deleteGoalContribution as deleteGoalContributionOp, withdrawFromGoal as withdrawFromGoalOp,
   pauseGoal as pauseGoalOp, resumeGoal as resumeGoalOp,
   leaveGoal as leaveGoalOp, pauseMySide as pauseMySideOp, rejoinGoal as rejoinGoalOp,
   resumeMySide as resumeMySideOp, setMyMonthly as setMyMonthlyOp,
@@ -127,7 +127,7 @@ import {
   updateAccount as updateAccountOp, updateCategory as updateCategoryOp,
   updateHolding as updateHoldingOp, updateWallet as updateWalletOp,
   type AccountInput, type AccountPatch, type CategoryInput, type CategoryPatch, type HoldingInput, type HoldingPatch,
-  type DebtPaymentInput, type GoalContributionInput, type GoalInput, type GoalPatch,
+  type DebtPaymentInput, type GoalContributionInput, type GoalInput, type GoalPatch, type GoalWithdrawalInput,
   type InvoiceInput, type InvoicePatch,
   type PieInput,
   type PlannedInput, type PlannedPatch,
@@ -449,6 +449,7 @@ interface AppState {
   deleteGoal: (id: string) => Result;
   /** Add a top-up to a goal — the only thing that moves a goal's saved total. */
   addGoalContribution: (input: GoalContributionInput) => Result;
+  withdrawFromGoal: (input: GoalWithdrawalInput) => Result;
   /** Record a payment against a debt. It books an expense in the account the
       money left, carrying the debt's id, so the balance and the ledger agree. */
   recordDebtPayment: (input: DebtPaymentInput) => Result;
@@ -1832,6 +1833,7 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
     editGoal: (id, patch) => apply((d) => editGoalOp(d, id, patch)),
     deleteGoal: (id) => apply((d) => deleteGoalOp(d, id)),
     addGoalContribution: (input) => apply((d) => addGoalContributionOp(d, input)),
+    withdrawFromGoal: (input) => apply((d) => withdrawFromGoalOp(d, input)),
     recordDebtPayment: (input) => apply((d) => recordDebtPaymentOp(d, input)),
     shareGoal: (id) => apply((d) => shareGoalOp(d, id)),
     joinGoal: (invite) => apply((d) => joinGoalOp(d, invite, ymd(data.today))),
