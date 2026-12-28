@@ -25,7 +25,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { font, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
-import { Card, Figure, Row } from '../ui/components';
+import { Card, Figure, Glyph, Row } from '../ui/components';
 import { AreaChart, CHART_COLORS, CompareChart } from '../ui/charts';
 import { RailGroup, SpendBarRow, type RailPayment } from '../ui/SpendBars';
 import { turnStyle, usePageTurn } from '../ui/motion';
@@ -226,18 +226,6 @@ function yearBefore(iso: string): string {
 
 /* ---------------- the pieces every page is made of ---------------- */
 
-/** The two letters a row leads with. The mockup's glyph is a monogram, not an
-    icon: two letters read faster than a picture when the picture is one of 166
-    currencies. */
-function Glyph({ label }: { label: string }) {
-  const { palette: p } = useTheme();
-  return (
-    <View style={[s.glyph, { backgroundColor: p.surface3 }]}>
-      <Text style={[s.glyphText, { color: p.text2 }]}>{label.slice(0, 2).toUpperCase()}</Text>
-    </View>
-  );
-}
-
 function CardHead({ title, question, meta }: { title: string; question?: string; meta?: string }) {
   const { palette: p } = useTheme();
   return (
@@ -345,7 +333,7 @@ function SummaryPage({ range, cur, periodLabel }: { range: PeriodRange; cur: Cur
         {rows.map((r, i) => (
           <Row
             key={r.currency}
-            avatar={<Glyph label={r.currency} />}
+            avatar={<Glyph label={r.currency} cur={r.currency} />}
             title={r.currency}
             subtitleNode={
               <>
@@ -560,7 +548,7 @@ function SpendingPage({
           {byCurrency.map((r, i) => (
             <Row
               key={r.currency}
-              avatar={<Glyph label={r.currency} />}
+              avatar={<Glyph label={r.currency} cur={r.currency} />}
               title={r.currency}
               subtitle={`${r.count} ${r.count === 1 ? 'payment' : 'payments'}`}
               amount={<Figure text={figure(r.value, r.currency, ROW_ROOM)} style={[s.amt, { color: p.neg }]} />}
@@ -894,7 +882,7 @@ function BalancePage({ range, cur }: { range: PeriodRange; cur: CurrencyCode | n
         {rows.map((l, i) => (
           <Row
             key={l.currency}
-            avatar={<Glyph label={l.currency} />}
+            avatar={<Glyph label={l.currency} cur={l.currency} />}
             title={l.currency}
             subtitle={`${l.accounts} ${l.accounts === 1 ? 'account' : 'accounts'}`}
             amount={<Figure text={figure(l.value, l.currency, ROW_ROOM)} style={[s.amt, { color: p.text }]} />}
@@ -1142,8 +1130,6 @@ const s = StyleSheet.create({
   splitValue: { fontSize: type.small, fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   swatch: { width: 8, height: 8, borderRadius: 3 },
 
-  glyph: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  glyphText: { fontSize: 10.5, fontFamily: font.bold },
   amt: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'], textAlign: 'right' },
   amtSub: { fontSize: type.tiny, fontFamily: font.medium, marginTop: 2 },
   chev: { fontSize: 15, fontFamily: font.regular, marginLeft: 2 },
