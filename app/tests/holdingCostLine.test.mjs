@@ -12,18 +12,16 @@ import { readFileSync } from 'node:fs';
 const charts = readFileSync('src/ui/charts.tsx', 'utf8');
 const holding = readFileSync('src/screens/HoldingScreen.tsx', 'utf8');
 
-test('the shared chart can draw a dashed horizontal reference rule', () => {
+test('the shared chart can draw a dashed horizontal reference rule with no label', () => {
   assert.match(charts, /reference\?: number/, 'the reference value is an optional prop');
-  assert.match(charts, /referenceLabel\?: string/, 'the date label is an optional prop');
   assert.match(charts, /strokeDasharray="5 4"/, 'the rule is dashed');
-  assert.match(charts, /referenceLabel/, 'the label is rendered');
+  assert.doesNotMatch(charts, /referenceLabel/, 'the owner removed the date label; the line stays');
 });
 
-test('the holding page passes the converted cost and the first purchase date for the named types', () => {
+test('the holding page passes the converted cost for the named types', () => {
   assert.match(holding, /\['Stock', 'ETF', 'Commodity', 'Crypto'\]\.includes\(h\.type\)/, 'the four named instrument types');
   assert.match(holding, /conv\(cost, h\.currency, app\.displayCurrency/, 'cost converts into the chart currency');
-  assert.match(holding, /trades\[trades\.length - 1\]\.date/, 'the oldest trade dates the purchase');
-  assert.match(holding, /<PortfolioCurve[\s\S]*reference=\{costReference\}[\s\S]*referenceLabel=\{costLabel\}/, 'the curve receives the line and label');
+  assert.match(holding, /<PortfolioCurve[\s\S]*reference=\{costReference\}\s*\/>/, 'the curve receives the line without a label');
 });
 
 test('the portfolio curve does not invent a reference of its own', () => {

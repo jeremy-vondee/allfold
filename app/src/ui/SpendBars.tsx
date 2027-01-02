@@ -238,7 +238,9 @@ const s = StyleSheet.create({
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
   groupName: { flex: 1, minWidth: 0, fontSize: type.body, fontFamily: font.medium },
   groupTotal: { fontSize: type.body, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
-  dayName: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 1 },
+  // flex:1 pushes the day's total to the right edge, in line with the row
+  // amounts; the date itself stays beside the rail.
+  dayName: { flex: 1, fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 1 },
   dayTotal: { fontSize: type.tiny, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
   payRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
   // Wide enough for the icon disc; the line is centred inside it, so widening

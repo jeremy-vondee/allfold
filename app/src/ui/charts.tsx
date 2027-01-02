@@ -255,7 +255,6 @@ function SparklineView({
   color,
   animate = true,
   reference,
-  referenceLabel,
 }: {
   points: number[];
   compare?: number[];
@@ -271,8 +270,6 @@ function SparklineView({
   /** A horizontal reference rule in the same units as the points — a holding's
       purchase cost. It joins the scale so the rule never draws outside. */
   reference?: number;
-  /** The label drawn at the right end of the reference rule (the purchase date). */
-  referenceLabel?: string;
 }) {
   const { palette: p } = useTheme();
   // Gradient ids are document-global in SVG, so two charts on one screen would
@@ -360,23 +357,6 @@ function SparklineView({
             </>
           ) : null}
         </Svg>
-        {refY !== null && referenceLabel ? (
-          <Text
-            numberOfLines={1}
-            style={{
-              position: 'absolute',
-              right: 8,
-              top: Math.max(0, refY - 17),
-              fontSize: type.tiny,
-              fontFamily: font.medium,
-              color: p.text3,
-              backgroundColor: p.surface2,
-              paddingHorizontal: 8,
-            }}
-          >
-            {referenceLabel}
-          </Text>
-        ) : null}
       </Animated.View>
     </MaybeHidden>
   );
@@ -395,7 +375,6 @@ export function PortfolioCurve({
   height = 160,
   animate = false,
   reference,
-  referenceLabel,
 }: {
   points: number[];
   height?: number;
@@ -404,18 +383,10 @@ export function PortfolioCurve({
   animate?: boolean;
   /** Purchase-cost reference rule, forwarded to the sparkline. */
   reference?: number;
-  referenceLabel?: string;
 }) {
   const { palette: p } = useTheme();
   return (
-    <Sparkline
-      points={points}
-      height={height}
-      color={p.accent}
-      animate={animate}
-      reference={reference}
-      referenceLabel={referenceLabel}
-    />
+    <Sparkline points={points} height={height} color={p.accent} animate={animate} reference={reference} />
   );
 }
 

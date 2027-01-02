@@ -24,7 +24,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { payoutFor } from '../src/logic/dividends.ts';
+import { latestDividend, payoutFor } from '../src/logic/dividends.ts';
 import { parseYahooDividends } from '../src/logic/yahooQuotes.ts';
 import { dueDividend } from '../src/logic/notify.ts';
 import { updateHolding } from '../src/logic/mutate.ts';
@@ -55,6 +55,12 @@ test('the dividend card shows the ex-date, the amount per share and the payout',
   // The ex-date is shown in the spoken date form, never as the raw stored ISO.
   assert.match(card, /value=\{prettyDay\(next\.exDate\)\}/, 'the ex-date is a shown, formatted value');
   assert.doesNotMatch(card, /value=\{next\.exDate\}/, 'the raw ISO date is not rendered');
+  // A past-only feed falls back to the latest event and hides the reminder.
+  assert.match(card, /const upcoming = nextDividend/);
+  assert.match(card, /const latest = latestDividend/);
+  assert.match(card, /const next = upcoming \?\? latest/);
+  assert.match(card, /past \? 'Last ex-dividend date' : 'Ex-dividend date'/);
+  assert.match(card, /\{past \? null : \(/, 'no reminder switch for a past event');
   // The per-share amount and the payout are both formatted by `figure` and handed
   // to a `Stat`, whose `value` is rendered through `Figure`.
   assert.match(card, /figure\(next\.amount, next\.currency, ROW_ROOM\)/, 'the amount per share is a figure');
@@ -146,6 +152,16 @@ test('the card shows the honest note, not a computed payment date', () => {
 });
 
 /* ---------------- payoutFor is qty × amount ---------------- */
+
+test('latestDividend returns the newest event even when every date is past', () => {
+  const list = [
+    { exDate: '2025-11-10', amount: 0.26, currency: 'USD' },
+    { exDate: '2026-11-12', amount: 0.27, currency: 'USD' },
+    { exDate: '2026-08-10', amount: 0.27, currency: 'USD' },
+  ];
+  assert.equal(latestDividend(list).exDate, '2026-11-12');
+  assert.equal(latestDividend([]), undefined);
+});
 
 test('payoutFor multiplies a fractional quantity, not rounding the amount', () => {
   // The per-share amount is the feed's; the payout is that times the units held,

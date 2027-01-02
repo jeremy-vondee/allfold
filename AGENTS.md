@@ -909,6 +909,11 @@ From `app/`, with `EXPO_TOKEN` set:
   currency; both `dueDividend` and `scheduledFor` append `n.yourPayout`
   ("Your payout: …") to `n.perShare`. The holding card formats the ex-date and
   the recorded payment date with `prettyDay`, never the raw ISO string.
+  **When every feed event is in the past, the card shows the latest one as
+  "Latest dividend"** (`latestDividend`, ex-date + payout, reminder hidden):
+  Yahoo's events are history, so after an ex-date the upcoming-only lookup said
+  "no dividend recorded" despite the feed returning one. The chart's cost rule
+  is a line only — the owner removed the "Bought \<date\>" label.
 - **The 18:00 nudge can arrive late on Android, and an OTA cannot make it exact.**
   The schedule is 18:00 local and correct; a late banner is the OEM's battery
   deferral of a non-exact alarm. Exact delivery needs `SCHEDULE_EXACT_ALARM`
@@ -3068,11 +3073,12 @@ Consequences built to:
   than reporting 0.00% against a position that is plainly in profit.
 - **A quoted holding's chart carries the purchase-cost rule.** Stock, ETF,
   Commodity and Crypto pages pass `reference` (the cost basis converted into the
-  chart's display currency) and `referenceLabel` ("Bought <first trade date>") to
-  `PortfolioCurve`; `Sparkline` draws a grey dashed horizontal line
-  (`strokeDasharray="5 4"`) and includes the cost in its scale so the rule never
-  draws outside. The whole-portfolio chart passes no reference. This reverses the
-  old "no dashed rule" preference for this one owner-requested line.
+  chart's display currency) to `PortfolioCurve`; `Sparkline` draws a grey dashed
+  horizontal line (`strokeDasharray="5 4"`) and includes the cost in its scale so
+  the rule never draws outside. It is a line only — the owner asked for the
+  purchase-date label and then removed it. The whole-portfolio chart passes no
+  reference. This reverses the old "no dashed rule" preference for this one
+  owner-requested line.
 - **A fund's subtitle is its symbol, or its name — never its type.** A fund is
   quoted but *named*, not tickered, so `holdingSubtitle` used to print "MUTUAL
   FUND · GBP" and one fund looked like another. It now shows the symbol the user
@@ -3378,6 +3384,12 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   account only where the list spans accounts. A day header's total and every row
   amount follow `moneyInk` (red out, green in); a category group's total is spend
   and takes the loss red too.
+- **A day's total sits at the right edge of its header** (`dayName` flexes), in
+  line with the row amounts; the date stays by the rail. Goal contribution rows
+  show `prettyDay(c.date)`, never the raw ISO date. **The Budgets planned-payment
+  list rides the same `Rail`** as the planned page: each row passes the category
+  emoji (or transfer arrows) in the rail tile with direction-coloured border,
+  replacing the detached `Avatar`.
 - **An Insight inner page keeps the mark the first page used.** The wallet detail
   (`InsightDetailScreen`, reached from Assets/Balance) leads its account rows
   with the parent wallet's emoji, or the currency flag for a currency detail —

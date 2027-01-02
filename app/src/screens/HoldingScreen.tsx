@@ -33,7 +33,7 @@ import { prettyDay } from '../logic/budgetPause';
 import { historyValueSeries, samplePoints, type DailyClose } from '../logic/history';
 import { DELAY_NOTE } from '../logic/quotes';
 import { holdingSubtitle } from '../logic/instrumentFields';
-import { DIVIDEND_NOTE, nextDividend, payoutFor } from '../logic/dividends';
+import { DIVIDEND_NOTE, latestDividend, nextDividend, payoutFor } from '../logic/dividends';
 import { LEAD_TIMES, type LeadTime } from '../logic/notify';
 import { customTermDays, daysBetween, termAccruedInterest, termAccruedValue, termInterest, termMatured, termRate } from '../logic/term';
 import {
@@ -231,8 +231,7 @@ export function HoldingScreen({ id }: { id: string }) {
     ['Stock', 'ETF', 'Commodity', 'Crypto'].includes(h.type) && cost > 0
       ? conv(cost, h.currency, app.displayCurrency, data.rates.gbpPerUnit)
       : undefined;
-  const firstTradeDate = trades.length ? trades[trades.length - 1].date : undefined;
-  const costLabel = costReference !== undefined && firstTradeDate ? `Bought ${prettyDay(firstTradeDate)}` : undefined;
+
   const hasCurve = curve.length >= 2;
 
   /* The change over the window the chips select, so the figure under the hero
@@ -259,7 +258,7 @@ export function HoldingScreen({ id }: { id: string }) {
         </Text></MaybeHidden>
         {hasCurve ? (
           <View style={{ marginTop: 16 }}>
-            <PortfolioCurve points={curve} reference={costReference} referenceLabel={costLabel} />
+            <PortfolioCurve points={curve} reference={costReference} />
           </View>
         ) : (
           <Text style={[s.indicator, { color: p.text3, marginTop: 16 }]}>
@@ -414,12 +413,7 @@ export function HoldingScreen({ id }: { id: string }) {
           use, because a dividend the user cares about and one they do not are
           different events. Gated on `paysDividends`, not `type === 'Stock'` — a
           distributing ETF pays one too. */}
-      {paysDividends(h.type) ? (
-        <>
-          <SectionHead title="UPCOMING EVENTS" />
-          <DividendCard holding={h} />
-        </>
-      ) : null}
+      {paysDividends(h.type) ? <DividendCard holding={h} /> : null}
 
       {/* Buy and sell, right on the position they act on. The trade is what
           moves the quantity and the account's cash together, so it belongs here
@@ -1209,29 +1203,44 @@ function DividendCard({ holding }: { holding: Holding }) {
   const { palette: p } = useTheme();
   const { data } = app;
 
+  const head = (title: string) => <SectionHead title={title} />;
+
   // The feed is off entirely: there is no dividend to show, and inventing one
   // would be worse than saying where to turn the feed on.
   if (!app.quotesEnabled) {
     return (
-      <Card>
-        <Text style={[s.dividendNote, { color: p.text2 }]}>
-          Turn on live prices in Settings to see this holding's next dividend.
-        </Text>
-      </Card>
+      <>
+        {head('DIVIDEND')}
+        <Card>
+          <Text style={[s.dividendNote, { color: p.text2 }]}>
+            Turn on live prices in Settings to see this holding's dividends.
+          </Text>
+        </Card>
+      </>
     );
   }
 
-  const next = nextDividend(app.dividends?.bySymbol[holding.symbol] ?? [], ymd(data.today));
+  const feed = app.dividends?.bySymbol[holding.symbol] ?? [];
+  const upcoming = nextDividend(feed, ymd(data.today));
+  // Yahoo's events are history, so between the ex-date and the next declaration
+  // the newest event is already past. Show it as the latest dividend rather than
+  // telling the owner the feed has nothing.
+  const latest = latestDividend(feed);
+  const next = upcoming ?? latest;
+  const past = !upcoming;
 
   if (!next) {
     return (
-      <Card>
-        <Text style={[s.dividendNote, { color: p.text2 }]}>
-          {app.dividends
-            ? `The feed has no dividend recorded for ${holding.symbol}.`
-            : 'Checking the feed for a dividend…'}
-        </Text>
-      </Card>
+      <>
+        {head('DIVIDEND')}
+        <Card>
+          <Text style={[s.dividendNote, { color: p.text2 }]}>
+            {app.dividends
+              ? `The feed has no dividend recorded for ${holding.symbol}.`
+              : 'Checking the feed for a dividend…'}
+          </Text>
+        </Card>
+      </>
     );
   }
 
@@ -1239,15 +1248,17 @@ function DividendCard({ holding }: { holding: Holding }) {
   const reminder = holding.dividendReminder;
   // The reminder counts only for the event it was set on: a holding whose next
   // dividend has moved on shows the switch off rather than a stale lead time.
-  const on = reminder?.exDate === next.exDate;
+  const on = !past && reminder?.exDate === next.exDate;
   const lead: LeadTime = on ? reminder.lead : '1 day before';
   const setReminder = (value: { exDate: string; lead: LeadTime } | null) =>
     app.updateHolding(holding.id, { dividendReminder: value });
 
   return (
-    <Card>
+    <>
+      {head(past ? 'LATEST DIVIDEND' : 'UPCOMING EVENTS')}
+      <Card>
       <Stat
-        title="Ex-dividend date"
+        title={past ? 'Last ex-dividend date' : 'Ex-dividend date'}
         sub="the day the shares trade without it"
         value={prettyDay(next.exDate)}
       />
@@ -1283,31 +1294,36 @@ function DividendCard({ holding }: { holding: Holding }) {
         />
       </View>
 
-      <View style={[s.dividendRow, { borderTopColor: p.border }]}>
-        <View style={s.statMeta}>
-          <Text style={[s.statTitle, { color: p.text }]}>Remind me</Text>
-          <Text style={[s.statSub, { color: p.text2 }]}>for this dividend only</Text>
-        </View>
-        <Toggle
-          on={on}
-          onPress={() => setReminder(on ? null : { exDate: next.exDate, lead })}
-          accessibilityLabel={t('a.dividendRemind')}
-        />
-      </View>
-      {on ? (
-        <View style={s.dividendControl}>
-          <ListPicker
-            options={LEAD_TIMES.map((v) => ({ value: v, label: v }))}
-            value={lead}
-            onChange={(v) => setReminder({ exDate: next.exDate, lead: v as LeadTime })}
-            placeholder="How early to remind you"
-            searchPlaceholder="Search lead times"
-            accessibilityLabel={t('a.dividendLead')}
-            searchable={false}
-          />
-        </View>
-      ) : null}
-    </Card>
+      {past ? null : (
+        <>
+          <View style={[s.dividendRow, { borderTopColor: p.border }]}>
+            <View style={s.statMeta}>
+              <Text style={[s.statTitle, { color: p.text }]}>Remind me</Text>
+              <Text style={[s.statSub, { color: p.text2 }]}>for this dividend only</Text>
+            </View>
+            <Toggle
+              on={on}
+              onPress={() => setReminder(on ? null : { exDate: next.exDate, lead })}
+              accessibilityLabel={t('a.dividendRemind')}
+            />
+          </View>
+          {on ? (
+            <View style={s.dividendControl}>
+              <ListPicker
+                options={LEAD_TIMES.map((v) => ({ value: v, label: v }))}
+                value={lead}
+                onChange={(v) => setReminder({ exDate: next.exDate, lead: v as LeadTime })}
+                placeholder="How early to remind you"
+                searchPlaceholder="Search lead times"
+                accessibilityLabel={t('a.dividendLead')}
+                searchable={false}
+              />
+            </View>
+          ) : null}
+        </>
+      )}
+      </Card>
+    </>
   );
 }
 

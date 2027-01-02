@@ -55,6 +55,7 @@ import {
 } from '../logic/sharedGoal';
 import { GoalBand, initials, sliceColour } from '../ui/GoalBand';
 import { goalContributionsOf, goalsOf, ymd } from '../logic/finance';
+import { prettyDay } from '../logic/budgetPause';
 import type { Goal } from '../types.ts';
 import type { GoalSlice } from '../logic/sharedGoal';
 import { Text } from '../ui/Text';
@@ -283,7 +284,7 @@ export function GoalScreen({ id }: { id: string }) {
                   icon: c.amount < 0 ? '↗️' : '↙️',
                 }}
                 last={i === contributions.length - 1}
-                title={c.date}
+                title={prettyDay(c.date)}
                 subtitle={
                   c.amount < 0
                     ? t('gl.withdrawn')

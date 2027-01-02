@@ -35,6 +35,30 @@ test('RailGroup segments extend through the row padding, so no seam opens', () =
   assert.doesNotMatch(group, /railLineLast/, 'the old half-row style is gone');
 });
 
+test('the day total sits at the right edge while the date stays by the rail', () => {
+  const group = read('src/ui/SpendBars.tsx');
+  assert.match(group, /dayName: \{ flex: 1/, 'the day name flexes, pushing its total right');
+});
+
+test('the budget planned list rides the same rail with an icon tile', () => {
+  const budgets = read('src/screens/BudgetsScreen.tsx');
+  assert.match(budgets, /import \{ Rail \} from '\.\.\/ui\/Rail'/, 'Rail is imported');
+  const comment = budgets.indexOf('The same rail as the planned-payment page');
+  assert.ok(comment > 0, 'the planned rail block exists');
+  const start = budgets.lastIndexOf('<Rail>', comment);
+  const block = budgets.slice(start, budgets.indexOf('</Rail>', comment));
+  assert.match(block, /<Rail>/, 'the planned CappedList is wrapped in Rail');
+  assert.match(block, /items=\{upcoming\}/);
+  assert.match(block, /icon: transfer \? '🔁' : c\.emoji/, 'each planned row carries the icon tile');
+  assert.doesNotMatch(block, /avatar=/, 'the detached avatar tile is gone from planned rows');
+});
+
+test('goal contribution dates are spoken dates, not raw ISO strings', () => {
+  const goal = read('src/screens/GoalScreen.tsx');
+  assert.match(goal, /title=\{prettyDay\(c\.date\)\}/);
+  assert.match(goal, /import \{ prettyDay \} from '\.\.\/logic\/budgetPause'/);
+});
+
 test('every Rail call site passes the faint line colour, not the hairline border', () => {
   for (const file of [
     'src/screens/AccountScreen.tsx',
