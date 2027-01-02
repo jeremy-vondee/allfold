@@ -3385,11 +3385,15 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   amount follow `moneyInk` (red out, green in); a category group's total is spend
   and takes the loss red too.
 - **A day's total sits at the right edge of its header** (`dayName` flexes), in
-  line with the row amounts; the date stays by the rail. Goal contribution rows
-  show `prettyDay(c.date)`, never the raw ISO date. **The Budgets planned-payment
-  list rides the same `Rail`** as the planned page: each row passes the category
-  emoji (or transfer arrows) in the rail tile with direction-coloured border,
-  replacing the detached `Avatar`.
+  line with the row amounts; the date stays by the rail. **Goal top-ups and debt
+  payments are grouped by day under `RailDayHead`** (`ui/Rail.tsx`): the spoken
+  date plus that day's signed total once, and the rows beneath drop the repeated
+  date — a goal row's title is the person (or Top-up/Withdrawal), a debt row's is
+  `Payment` with the account as subtitle. Groups use `groupByDay`; each day's
+  last row stops the line, so day groups are separate runs like the transaction
+  rail. **The Budgets planned-payment list rides the same `Rail`** as the planned
+  page: each row passes the category emoji (or transfer arrows) in the rail tile
+  with direction-coloured border, replacing the detached `Avatar`.
 - **An Insight inner page keeps the mark the first page used.** The wallet detail
   (`InsightDetailScreen`, reached from Assets/Balance) leads its account rows
   with the parent wallet's emoji, or the currency flag for a currency detail —

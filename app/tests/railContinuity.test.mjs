@@ -53,10 +53,19 @@ test('the budget planned list rides the same rail with an icon tile', () => {
   assert.doesNotMatch(block, /avatar=/, 'the detached avatar tile is gone from planned rows');
 });
 
-test('goal contribution dates are spoken dates, not raw ISO strings', () => {
+test('goal top-ups and debt payments group under a spoken day header with the day total', () => {
+  const rail = read('src/ui/Rail.tsx');
+  assert.match(rail, /export function RailDayHead/, 'the shared day header exists');
   const goal = read('src/screens/GoalScreen.tsx');
-  assert.match(goal, /title=\{prettyDay\(c\.date\)\}/);
-  assert.match(goal, /import \{ prettyDay \} from '\.\.\/logic\/budgetPause'/);
+  assert.match(goal, /<RailDayHead/, 'goal top-ups render day headers');
+  assert.match(goal, /day=\{prettyDay\(c\.date\)\.toUpperCase\(\)\}/, 'the header date is spoken');
+  assert.match(goal, /dayNet\.get\(c\.date\)/, 'the header carries the day total');
+  assert.match(goal, /groupByDay\(contributions/, 'goal contributions are grouped by day');
+  assert.doesNotMatch(goal, /title=\{prettyDay\(c\.date\)\}/, 'the row no longer repeats the date as its title');
+  const debt = read('src/screens/DebtScreen.tsx');
+  assert.match(debt, /<RailDayHead/, 'debt payments render day headers');
+  assert.match(debt, /day=\{prettyDay\(tx\.date\)\.toUpperCase\(\)\}/);
+  assert.match(debt, /groupByDay\(payments/);
 });
 
 test('every Rail call site passes the faint line colour, not the hairline border', () => {

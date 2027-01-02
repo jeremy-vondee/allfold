@@ -12,6 +12,8 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from './Text';
+import { font, type } from './theme';
+import { useTheme } from './ThemeProvider';
 
 const DOT = 11;
 const DISC = 20;
@@ -89,8 +91,30 @@ export function RailDot({
   );
 }
 
+/** A day header on a rail: the spoken date on the left and that day's total
+    on the right, with the connector running from its centre down to the first
+    row's dot. The same header the transaction groups use, for goal top-ups and
+    debt payments grouped by day. */
+export function RailDayHead({ day, total, line }: { day: string; total: ReactNode; line: string }) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={s.dayHead}>
+      <View pointerEvents="none" style={[s.dayHeadLine, { backgroundColor: line }]} />
+      <Text style={[s.dayHeadText, { color: p.text3 }]} numberOfLines={1}>
+        {day}
+      </Text>
+      {total}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   rail: { position: 'relative', paddingLeft: GUTTER },
+  dayHead: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
+  // The gutter centre is ROW_CENTRE_X; the segment reaches the first Row's dot
+  // centre one row below (Row passes centre 25).
+  dayHeadLine: { position: 'absolute', left: ROW_CENTRE_X - 1, top: '50%', bottom: -25, width: 2, borderRadius: 1, opacity: 0.45 },
+  dayHeadText: { flex: 1, fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 1 },
   // Derived from the dot below: its centre sits CENTRE down the row, so the line
   // starts and ends on two centres and never overshoots a dot. The horizontal
   // offset puts the 2px rule on MARK_X, the same column RailGroup draws.

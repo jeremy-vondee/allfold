@@ -25,10 +25,10 @@
    pausing your side must leave the other person's plan, the target and the money
    already in exactly where they were. */
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { font, HERO_INK, metric, type } from '../ui/theme';
+import { font, HERO_INK, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, HeroRow, Progress, Row, SectionHead } from '../ui/components';
@@ -54,7 +54,7 @@ import {
   peopleOf,
 } from '../logic/sharedGoal';
 import { GoalBand, initials, sliceColour } from '../ui/GoalBand';
-import { goalContributionsOf, goalsOf, ymd } from '../logic/finance';
+import { goalContributionsOf, goalsOf, groupByDay, ymd } from '../logic/finance';
 import { prettyDay } from '../logic/budgetPause';
 import type { Goal } from '../types.ts';
 import type { GoalSlice } from '../logic/sharedGoal';
@@ -62,7 +62,7 @@ import { Text } from '../ui/Text';
 import { shareText } from '../ui/share';
 import { InviteCard, inviteFor } from '../ui/InviteCard';
 import { MenuRow } from '../ui/MenuRow';
-import { Rail } from '../ui/Rail';
+import { Rail, RailDayHead } from '../ui/Rail';
 
 /* The hero is the brand blue, so its bar, its "reached" tick and its faded paused
    state are drawn from the panel's own inks rather than the theme's, which are
@@ -93,6 +93,9 @@ export function GoalScreen({ id }: { id: string }) {
   const all = goalContributionsOf(data);
   const progress = goalProgress(goal, all, data.today);
   const contributions = contributionsFor(all, goal.id).reverse();
+  // The day total in each rail header, from the same grouping the transaction
+  // rail uses.
+  const dayNet = new Map(groupByDay(contributions, (c) => c.amount).map((g) => [g.day, g.net]));
   const shared = isShared(goal);
   const slices = shared ? goalSlices(goal, all) : [];
   const minePaused = shared ? myPaused(goal) : progress.paused;
@@ -271,51 +274,71 @@ export function GoalScreen({ id }: { id: string }) {
           <CappedList
             items={contributions}
             moreLabel="top-up"
-            render={(c, i) => (
-              <Row
-                key={c.id}
-                rail={{
-                  // The same pair of arrows the account ledger uses for money
-                  // leaving and arriving, drawn inside the stop so the rail
-                  // itself says which way the money went.
-                  color: c.amount < 0 ? p.neg : p.pos,
-                  line: p.text3,
-                  last: i === contributions.length - 1,
-                  icon: c.amount < 0 ? '↗️' : '↙️',
-                }}
-                last={i === contributions.length - 1}
-                title={prettyDay(c.date)}
-                subtitle={
-                  c.amount < 0
-                    ? t('gl.withdrawn')
-                    : shared
-                      ? `${nameOf(c.by)}${i === 0 ? ' · ' + t('gl.mostRecent') : ''}`
-                      : i === 0
-                        ? t('gl.mostRecent')
-                        : undefined
-                }
-                amount={
-                  <Figure
-                    text={`${c.amount < 0 ? '−' : '+'}${figure(Math.abs(c.amount), goal.currency, ROW_ROOM)}`}
-                    style={{
-                      fontFamily: font.bold,
-                      fontSize: type.body,
+            render={(c, i) => {
+              // A transaction-style day header: date and that day's total once,
+              // above the top-ups that happened on it.
+              const firstOfDay = i === 0 || contributions[i - 1].date !== c.date;
+              const lastOfDay = i === contributions.length - 1 || contributions[i + 1].date !== c.date;
+              const net = dayNet.get(c.date) ?? c.amount;
+              return (
+                <Fragment key={c.id}>
+                  {firstOfDay ? (
+                    <RailDayHead
+                      day={prettyDay(c.date).toUpperCase()}
+                      line={p.text3}
+                      total={
+                        <Figure
+                          text={`${net < 0 ? '−' : '+'}${figure(Math.abs(net), goal.currency, ROW_ROOM)}`}
+                          style={{ fontFamily: font.medium, fontSize: type.tiny, color: moneyInk(net, p) }}
+                        />
+                      }
+                    />
+                  ) : null}
+                  <Row
+                    rail={{
+                      // The same pair of arrows the account records use for money
+                      // leaving and arriving, drawn inside the stop so the rail
+                      // itself says which way the money went.
                       color: c.amount < 0 ? p.neg : p.pos,
+                      line: p.text3,
+                      last: lastOfDay,
+                      icon: c.amount < 0 ? '↗️' : '↙️',
                     }}
+                    last={lastOfDay}
+                    title={shared ? nameOf(c.by) : c.amount < 0 ? t('gl.withdrawn') : t('gl.addTopUp')}
+                    subtitle={
+                      c.amount < 0
+                        ? shared
+                          ? t('gl.withdrawn')
+                          : undefined
+                        : i === 0
+                          ? t('gl.mostRecent')
+                          : undefined
+                    }
+                    amount={
+                      <Figure
+                        text={`${c.amount < 0 ? '−' : '+'}${figure(Math.abs(c.amount), goal.currency, ROW_ROOM)}`}
+                        style={{
+                          fontFamily: font.bold,
+                          fontSize: type.body,
+                          color: c.amount < 0 ? p.neg : p.pos,
+                        }}
+                      />
+                    }
+                    right={
+                      <Pressable
+                        onPress={() => app.deleteGoalContribution(c.id)}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${c.amount < 0 ? 'withdrawal' : 'top-up'} of ${fmt(Math.abs(c.amount), goal.currency)} on ${c.date}`}
+                      >
+                        <Icon name="close" size={18} color={p.text3} />
+                      </Pressable>
+                    }
                   />
-                }
-                right={
-                  <Pressable
-                    onPress={() => app.deleteGoalContribution(c.id)}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${c.amount < 0 ? 'withdrawal' : 'top-up'} of ${fmt(Math.abs(c.amount), goal.currency)} on ${c.date}`}
-                  >
-                    <Icon name="close" size={18} color={p.text3} />
-                  </Pressable>
-                }
-              />
-            )}
+                </Fragment>
+              );
+            }}
           />
           </Rail>
         )}
