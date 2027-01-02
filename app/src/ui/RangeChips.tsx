@@ -41,7 +41,7 @@ export function RangeChips({
           {/* One weight in both states, as every other chip in the app: the
               chosen window is said by its fill and its ink, and a bold label
               made the row read as seven headings. */}
-          <Text style={[s.text, { color: value === r ? p.text : p.text2 }]}>
+          <Text style={[s.text, { color: value === r ? p.text : p.text2 }]} numberOfLines={1}>
             {r}
           </Text>
         </Pressable>
@@ -51,9 +51,11 @@ export function RangeChips({
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // Seven chips share the width: fixed padding with space-between overflowed
+  // the card on a phone and clipped MAX. Equal flex cells keep every label in.
+  row: { flexDirection: 'row', alignItems: 'center' },
   // 33px, a shade under the 36 the class's chips paint: these sit inside a card
   // under a hero figure and must not compete with it.
-  chip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16 },
+  chip: { flex: 1, alignItems: 'center', paddingHorizontal: 8, paddingVertical: 8, borderRadius: 16 },
   text: { fontSize: type.label, fontFamily: font.regular },
 });

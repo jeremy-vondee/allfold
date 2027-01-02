@@ -53,7 +53,7 @@ import {
 import { accruedInterest, dailyInterest, incomePlan, isIncomeType, ytdInterest } from '../logic/interest';
 import { holdingLabel, paysDividends, unitNoun } from '../logic/instrumentFields';
 import { qtyText } from '../logic/orderSize';
-import { figure, ROW_ROOM } from '../logic/money';
+import { conv, figure, ROW_ROOM } from '../logic/money';
 import { Text } from '../ui/Text';
 import type { Holding, Term } from '../types';
 
@@ -222,6 +222,17 @@ export function HoldingScreen({ id }: { id: string }) {
      than a phone-width chart can show and every one of them is rebuilt on each
      render. */
   const curve = samplePoints(windowed, 140).map((pt) => pt.value);
+
+  /* The purchase-cost rule the owner asked for on quoted holdings: a grey
+     dashed horizontal line at the money put in, in the chart's currency, with
+     the first purchase date on its right end. The curve is drawn in the display
+     currency, so the cost converts the same way. */
+  const costReference =
+    ['Stock', 'ETF', 'Commodity', 'Crypto'].includes(h.type) && cost > 0
+      ? conv(cost, h.currency, app.displayCurrency, data.rates.gbpPerUnit)
+      : undefined;
+  const firstTradeDate = trades.length ? trades[trades.length - 1].date : undefined;
+  const costLabel = costReference !== undefined && firstTradeDate ? `Bought ${prettyDay(firstTradeDate)}` : undefined;
   const hasCurve = curve.length >= 2;
 
   /* The change over the window the chips select, so the figure under the hero
@@ -248,7 +259,7 @@ export function HoldingScreen({ id }: { id: string }) {
         </Text></MaybeHidden>
         {hasCurve ? (
           <View style={{ marginTop: 16 }}>
-            <PortfolioCurve points={curve} />
+            <PortfolioCurve points={curve} reference={costReference} referenceLabel={costLabel} />
           </View>
         ) : (
           <Text style={[s.indicator, { color: p.text3, marginTop: 16 }]}>
@@ -450,7 +461,7 @@ export function HoldingScreen({ id }: { id: string }) {
                   >
                     <RailDot
                       last={i === posted.length - 1}
-                      line={p.border}
+                      line={p.text3}
                       style={{ backgroundColor: p.pos, borderColor: p.pos }}
                     />
                     <View style={s.stopBody}>
@@ -499,7 +510,7 @@ export function HoldingScreen({ id }: { id: string }) {
                   >
                     <RailDot
                       last={i === trades.length - 1}
-                      line={p.border}
+                      line={p.text3}
                       /* The stop carries the money's direction, the same fact the
                          figure beside it is coloured by: a buy is money out
                          (red, arrow away), a sell is money in (green, arrow in). */
@@ -1051,7 +1062,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
 
       {ask === null ? (
         <View style={[s.actions, s.maturityActions]}>
-          <Button label="Cash out" style={s.actionBtn} onPress={() => { setError(null); setAsk('redeem'); }} />
+          <Button label="Cash out" variant="dangerOutline" style={s.actionBtn} onPress={() => { setError(null); setAsk('redeem'); }} />
           <Button label="Roll over" variant="posOutline" style={s.actionBtn} onPress={() => { setError(null); setAsk('roll'); }} />
         </View>
       ) : (
@@ -1162,6 +1173,7 @@ function MaturityCard({ holding }: { holding: Holding }) {
           <View style={s.confirmActions}>
             <Button
               label={ask === 'roll' ? 'Roll over' : 'Cash out'}
+              variant={ask === 'roll' ? 'primary' : 'danger'}
               style={s.confirmBtn}
               disabled={ask === 'roll' && days === CUSTOM && !customMaturity}
               onPress={run}
@@ -1237,7 +1249,7 @@ function DividendCard({ holding }: { holding: Holding }) {
       <Stat
         title="Ex-dividend date"
         sub="the day the shares trade without it"
-        value={next.exDate}
+        value={prettyDay(next.exDate)}
       />
       <Stat
         title="Amount per share"
@@ -1256,7 +1268,7 @@ function DividendCard({ holding }: { holding: Holding }) {
             {holding.dividendPayDate ? 'recorded by you' : DIVIDEND_NOTE}
           </Text>
         }
-        value={holding.dividendPayDate ?? 'Not recorded'}
+        value={holding.dividendPayDate ? prettyDay(holding.dividendPayDate) : 'Not recorded'}
       />
       <View style={s.dividendControl}>
         <DateField

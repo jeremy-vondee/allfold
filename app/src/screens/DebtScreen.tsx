@@ -195,7 +195,7 @@ export function DebtScreen({ id }: { id: string }) {
             render={(tx, i) => (
               <Row
                 key={tx.id}
-                rail={{ color: p.neg, line: p.border, last: i === payments.length - 1, icon: debt.emoji }}
+                rail={{ color: p.neg, line: p.text3, last: i === payments.length - 1, icon: debt.emoji }}
                 last={i === payments.length - 1}
                 onPress={() => nav.push({ name: 'editTransaction', id: tx.id })}
                 title={prettyDay(tx.date)}

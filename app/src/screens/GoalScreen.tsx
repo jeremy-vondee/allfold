@@ -278,7 +278,7 @@ export function GoalScreen({ id }: { id: string }) {
                   // leaving and arriving, drawn inside the stop so the rail
                   // itself says which way the money went.
                   color: c.amount < 0 ? p.neg : p.pos,
-                  line: p.border,
+                  line: p.text3,
                   last: i === contributions.length - 1,
                   icon: c.amount < 0 ? '↗️' : '↙️',
                 }}
@@ -326,7 +326,7 @@ export function GoalScreen({ id }: { id: string }) {
             <Button label={t('gl.addTopUp')} variant="ghost" onPress={() => setAdding(true)} />
           </View>
           <View style={s.pairButton}>
-            <Button label={t('gl.takeOut')} variant="ghost" onPress={() => setWithdrawing(true)} />
+            <Button label={t('gl.takeOut')} variant="dangerOutline" onPress={() => setWithdrawing(true)} />
           </View>
         </View>
       </Card>
@@ -937,7 +937,12 @@ function ContributionSheet({
         )
       ) : null}
       {error ? <Notice message={error} /> : null}
-      <Button label={out ? t('gl.takeOut') : t('gl.add')} onPress={save} disabled={!valid} />
+      <Button
+        label={out ? t('gl.takeOut') : t('gl.add')}
+        variant={out ? 'danger' : 'primary'}
+        onPress={save}
+        disabled={!valid}
+      />
       <Button label={t('gl.cancel')} variant="ghost" onPress={onClose} />
     </Sheet>
   );

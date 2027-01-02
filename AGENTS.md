@@ -896,6 +896,25 @@ From `app/`, with `EXPO_TOKEN` set:
   (`toldAfterScheduling`), and nothing is removed from that set when the reminder
   leaves the plan — it leaves *because it fired*, and un-telling it there is what
   produced two identical banners a minute apart.
+- **A past-day notice is remembered, never posted late on open.** Every notice
+  carries its `day` (YYYY-MM-DD; state-only budget alerts carry none). On launch
+  `splitStale(notices, today)` separates notices whose day is before today:
+  `AppState` calls `remember(keys, kv)` (the same told set `deliver` reads) and
+  posts only the live half. After days closed the app therefore does not burst
+  every missed reminder into the tray; the phone's own scheduled queue is
+  untouched and still fires at its appointed time, and the app's pages keep
+  showing overdue facts. The rule is pinned in `schedule.test.mjs`.
+- **A dividend notice states the user's payout, not only the per-share amount.**
+  `DividendNotifyInput.payout` carries `payoutFor(...)` in the holding's
+  currency; both `dueDividend` and `scheduledFor` append `n.yourPayout`
+  ("Your payout: …") to `n.perShare`. The holding card formats the ex-date and
+  the recorded payment date with `prettyDay`, never the raw ISO string.
+- **The 18:00 nudge can arrive late on Android, and an OTA cannot make it exact.**
+  The schedule is 18:00 local and correct; a late banner is the OEM's battery
+  deferral of a non-exact alarm. Exact delivery needs `SCHEDULE_EXACT_ALARM`
+  (or `USE_EXACT_ALARM`) in the native manifest plus the runtime permission — a
+  new APK, not a JS update. `expo-notifications` 58's `delivery: 'alarmClock'`
+  only helps once that permission ships in the binary.
 - **The gesture is the flip *down*, and each one toggles.** Arriving face down
   hides, arriving face down again shows. Turning the phone over does nothing by
   itself — it only re-arms the latch — because the user repeats one gesture and
@@ -1127,12 +1146,19 @@ From `app/`, with `EXPO_TOKEN` set:
   can differ, and is correct. The hero used to print `raised from £10.99` under
   the new figure, so the old amount was still on the card after an edit; it is
   gone, and the rail's `Amount changed to £X` carries the change with its date.
-- **The rail is drawn dot to dot, one segment per stop.** A single absolute line
-  with guessed `top`/`bottom` ran above the first dot and past the last one, and
-  sat 2.5px right of the dot centres. Each stop now draws the segment to the next
-  one (`left: -21.5, top: 22.5, bottom: -22.5`, derived from `stopDot`'s
-  `left: -26` / `top: 17` / 11px box), so it starts and ends on a dot's centre
-  whatever the rows' heights are, and the last stop draws nothing.
+- **The rail is drawn dot to dot, one segment per stop — and both rail systems
+  share one geometry.** `Rail.tsx` owns `GUTTER = 40` and `MARK_X = 12` (the
+  marker centre 12px from the card content edge, text at 40); `RailGroup`'s 24px
+  column centres its mark on the same 12. The connector is `text3` at 45% in both
+  (the old `p.border` vanished in dark mode). In `RailGroup` each segment extends
+  through the row's 8px vertical padding (`top: -8, bottom: -8`; the last row
+  ends at `bottom: '50%'`, the header runs `top: '50%', bottom: -8`): a segment
+  confined to the row's content box left a 16px hole between every pair of rows,
+  which the owner reported as gaps. `Rail`'s centre-to-centre negative offsets
+  bridge the same padding for the `Row`/stop lists. Icon discs keep their opaque
+  surface fill and sit on the line; the line meets the disc edge. The planned
+  payment page uses `Rail`/`RailDot`, so it shares the transaction rail's look.
+  `railContinuity.test.mjs` pins the shared numbers and the padding extension.
 - **Goals and Invoices are pages of their own because Budgets was stacking
   seven lists.** `screens/GoalsScreen.tsx` holds the goal cards, the pause
   footer, the pause history links and the join-a-goal link;
@@ -1257,8 +1283,10 @@ From `app/`, with `EXPO_TOKEN` set:
   a headline whose meaning changes as you browse the curve cannot be compared
   with the number you read a moment ago. **There is no custom period on this
   card**: the gear and its sheet are gone, so the seven chips are the only
-  windows it offers. The range row is `1D 1W 1M 3M YTD 1Y MAX` plus the custom
-  gear, spread edge to edge, and only the chosen window is filled (`surface3`).
+  windows it offers. The range row is `1D 1W 1M 3M YTD 1Y MAX`, and only the
+  chosen window is filled (`surface3`). Every chip is an equal `flex: 1` cell with
+  centred, one-line text — fixed padding plus `space-between` overflowed a phone
+  card and clipped MAX; `rangeChipsLayout.test.mjs` pins the flex row.
   `YTD` is a calendar window (1 January), not a day count. The curve is **one
   colour** (`Sparkline`'s `color`, the accent): a price series has one colour and
   the direction is the shape, so the green/red run split belongs to cash flow, not
@@ -2305,6 +2333,12 @@ before the SDK sees it, so a screen cannot send a figure even by mistake.
   `role="navigation"`; it fails, naming file and line, if one comes back. When
   adding a role, check it against `ReactAccessibilityDelegate.kt`'s
   `AccessibilityRole` enum, not the TypeScript type.
+- **The crash screen explains in plain language first and shows the log after.**
+  `ErrorBoundary` stores `info.componentStack` in state; its screen says what
+  happened, that the money and records are unchanged, and points to Settings ›
+  Problem log, then renders the error name/message plus the stack in a
+  selectable `ScrollView` (`keyboardShouldPersistTaps="handled"`). The
+  `crashReport.test.mjs` scan pins the order and the selectable log.
 - **A message about a lock-screen action cannot live on the lock screen.** The
   wipe *unlocks* the app, so `LockScreen` is unmounted by the time its `error`
   line would be drawn: the user was left with an empty app and no word of
@@ -3032,6 +3066,13 @@ Consequences built to:
   window did not. When the window holds a single point (no trades and no market
   series) the figure falls back to the lifetime gain and says "all time", rather
   than reporting 0.00% against a position that is plainly in profit.
+- **A quoted holding's chart carries the purchase-cost rule.** Stock, ETF,
+  Commodity and Crypto pages pass `reference` (the cost basis converted into the
+  chart's display currency) and `referenceLabel` ("Bought <first trade date>") to
+  `PortfolioCurve`; `Sparkline` draws a grey dashed horizontal line
+  (`strokeDasharray="5 4"`) and includes the cost in its scale so the rule never
+  draws outside. The whole-portfolio chart passes no reference. This reverses the
+  old "no dashed rule" preference for this one owner-requested line.
 - **A fund's subtitle is its symbol, or its name — never its type.** A fund is
   quoted but *named*, not tickered, so `holdingSubtitle` used to print "MUTUAL
   FUND · GBP" and one fund looked like another. It now shows the symbol the user
@@ -3202,7 +3243,13 @@ Consequences built to:
 - **An outline carries the colour of the thing it does.** `dangerOutline` is the
   way out (a red border and red ink on the surface); `posOutline` is its mirror
   for an action that continues the money rather than ending it — *Roll over* on a
-  matured term, beside the primary *Cash out*. A `ghost` button beside a primary
+  matured term. **Money leaving a goal or an investment is red throughout**: the
+  *Take money out* and *Cash out* entries are `dangerOutline`, their sheet
+  confirms are filled `danger` (the money-in sibling stays `primary`; *Roll over*
+  stays `primary` on its confirm). *Sell*, *Withdraw* and *Withdraw now* were
+  already red. The routine bill actions — planned-payment Confirm, debt payment
+  Save, transaction Save — stay the ordinary primary, because they are the
+  form's one submit shared with money-in. A `ghost` button beside a primary
   reads as a second, lesser action and hides what the action means.
 - **"Cash out" is the word for redeeming a term, not "Redeem to account".** The
   user asked for a shorter, plainer word; the money lands in the account as cash,
@@ -3328,7 +3375,15 @@ describes a strip, a pager ring, a "violet dashed comparison" or
   The rail is `RailGroup` (`ui/SpendBars.tsx`) with `day` (small-caps header) and
   `square={false}` (a day has no category, so no coloured marker). A row's
   subtitle never repeats the date the header already names: category, plus the
-  account only where the list spans accounts.
+  account only where the list spans accounts. A day header's total and every row
+  amount follow `moneyInk` (red out, green in); a category group's total is spend
+  and takes the loss red too.
+- **An Insight inner page keeps the mark the first page used.** The wallet detail
+  (`InsightDetailScreen`, reached from Assets/Balance) leads its account rows
+  with the parent wallet's emoji, or the currency flag for a currency detail —
+  never the account name's first two letters. The same rule covers every
+  Insight list: wallets emoji, currencies flag, categories emoji.
+  `insightIcons.test.mjs` scans the detail page for an initials tile.
 - **Every displayed figure goes through `figure(v, cur, room)`, never `fmt()`.**
   `fmt()` is exact by definition, so a big number in a fixed-width column — the
   Spending bars' amount, a hero's split line, a card's meta total — ran past its
@@ -4602,6 +4657,15 @@ measuring themselves against cannot be one they are failing to meet.
   install shows both halves — a paused row with its link, and a history that has
   something in it. A seed with nothing paused leaves the history screen
   unreachable except by pausing first.
+
+### Goal and debt dates are real days on or after the start
+
+Both editors bind the date wheel with `minDate` — today for a new goal/debt, the
+record's own `created` day when editing — and `goalFields` in `mutate.ts` is the
+trust boundary: strict `YYYY-MM-DD` calendar date (the regex alone accepts
+31 February) and `due >= created`. An overdue date after `created` stays valid, so
+editing an old goal's name or target is never blocked by its date. Tests in
+`goals.test.mjs` pin all three.
 
 ### A goal can be paused too, and it is the same record
 

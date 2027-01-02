@@ -194,6 +194,7 @@ export function GoalEditor({ id }: { id?: string }) {
           value={due}
           onChange={setDue}
           accessibilityLabel={t('a.targetDate')}
+          minDate={existing?.created ?? today}
           maxYear={app.data.today.getFullYear() + 30}
           invalid={Boolean(errorFor(error, 'date'))}
         />

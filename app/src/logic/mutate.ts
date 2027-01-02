@@ -2867,14 +2867,32 @@ function debtFields(terms: DebtTerms): { ok: true; terms: DebtTerms } | { ok: fa
   };
 }
 
+/** A strict YYYY-MM-DD calendar date: the regex alone accepts 2026-02-31. */
+function isRealYmd(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 function goalFields(input: GoalInput): { ok: true; fields: CleanGoalFields } | { ok: false; error: string } {
   if (!isText(input.name)) return { ok: false, error: 'Give the goal a name.' };
   if (!isNum(input.target) || input.target <= 0) {
     return { ok: false, error: 'Enter a target greater than zero.' };
   }
   if (!isKnownCurrency(input.currency)) return { ok: false, error: 'Pick a currency.' };
-  if (!isText(input.due)) return { ok: false, error: 'A target date is needed.' };
-  if (!isText(input.created)) return { ok: false, error: 'A start date is needed.' };
+  if (!isText(input.due) || !isRealYmd(input.due.trim())) {
+    return { ok: false, error: 'Pick a real target date.' };
+  }
+  if (!isText(input.created) || !isRealYmd(input.created.trim())) {
+    return { ok: false, error: 'A start date is needed.' };
+  }
+  // A goal or debt cannot be due before it began: the wheel already bounds new
+  // picks, and this is the same guard at the trust boundary. An overdue date
+  // after `created` stays valid, so editing an old goal is not blocked.
+  if (input.due.trim() < input.created.trim()) {
+    return { ok: false, error: 'Pick a target date on or after the start date.' };
+  }
   const shared = sharedFields(input.shared);
   if (!shared.ok) return shared;
   const debt = input.debt ? debtFields(input.debt) : undefined;

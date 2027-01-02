@@ -264,7 +264,7 @@ export function PlannedPaymentScreen({ id }: { id: string }) {
                 >
                   <RailDot
                     last={i === stops.length - 1}
-                    line={p.border}
+                    line={p.text3}
                     /* The same shape the ledgers use: a mark inside the stop the
                        line breaks at. A bare dot said a date had a state without
                        saying which one; the glyph names it. */

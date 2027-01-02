@@ -208,7 +208,13 @@ export function DebtEditor({ id }: { id?: string }) {
       </Field>
 
       <Field label="Clear it by">
-        <DateField value={due} onChange={setDue} accessibilityLabel="Clear it by" maxYear={app.data.today.getFullYear() + 30} />
+        <DateField
+          value={due}
+          onChange={setDue}
+          accessibilityLabel="Clear it by"
+          minDate={existing?.created ?? ymd(app.data.today)}
+          maxYear={app.data.today.getFullYear() + 30}
+        />
       </Field>
 
       {error ? <Notice message={error} /> : null}

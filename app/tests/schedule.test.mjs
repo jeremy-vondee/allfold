@@ -15,7 +15,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { IDLE_DAYS, leadMs, noticesFor, scheduledFor } from '../src/logic/notify.ts';
+import { IDLE_DAYS, leadMs, noticesFor, scheduledFor, splitStale } from '../src/logic/notify.ts';
 
 function data(over = {}) {
   return {
@@ -226,6 +226,38 @@ test('a savings goal’s date is handed to the OS, so it is raised on the day an
     scheduledFor(d, settings({ goalAlerts: true }), new Date(2026, 10, 20, 9)).filter((x) => x.type === 'goal').length,
     0,
   );
+});
+
+test('the open-app backlog split silences only notices whose day has passed', () => {
+  const notices = [
+    { key: 'old', day: '2026-10-01' },
+    { key: 'today', day: '2026-11-06' },
+    { key: 'future', day: '2026-11-20' },
+    { key: 'state' }, // a budget alert carries no day and stays live
+  ];
+  const { live, stale } = splitStale(notices, '2026-11-06');
+  assert.deepEqual(stale.map((n) => n.key), ['old']);
+  assert.deepEqual(live.map((n) => n.key), ['today', 'future', 'state']);
+});
+
+test('an overdue planned notice carries the oldest owed day, so a later launch silences it', () => {
+  const d = data({ planned: [payment('2026-10-01')] });
+  const overdue = noticesFor(d, settings(), NOW).find((n) => n.key === 'planned:p1:overdue:2026-10-01');
+  assert.equal(overdue.day, '2026-10-01');
+  const { stale } = splitStale([overdue], '2026-11-06');
+  assert.equal(stale.length, 1, 'a month-old overdue notice is backlog, not a fresh banner');
+  const sameDay = splitStale([overdue], '2026-10-01');
+  assert.equal(sameDay.live.length, 1, 'on the day itself it still posts');
+});
+
+test('a matured-term notice carries its maturity day', () => {
+  const matured = termHolding({
+    principal: 10000, faceValue: 10450, start: '2025-11-01', maturity: '2026-10-01',
+  });
+  const d = data({ holdings: [matured] });
+  const n = noticesFor(d, settings(), NOW).find((x) => x.key === 'maturity:h_dep:2026-10-01');
+  assert.ok(n, 'the matured term is noticed');
+  assert.equal(n.day, '2026-10-01');
 });
 
 test('a debt’s picked date is scheduled for 09:00 on the day, like a goal’s', () => {
