@@ -367,6 +367,7 @@ function CategoriesList({ cur, from, to }: { cur: CurrencyCode | null; from: str
                 name={g.name}
                 color={color}
                 total={fmt(g.value, money)}
+                totalInk={p.neg}
                 showName={false}
                 payments={g.items.slice(0, 12).map((t) => {
                   const a = data.accounts.find((x) => x.id === t.accountId);

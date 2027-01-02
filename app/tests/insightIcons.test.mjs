@@ -13,7 +13,11 @@ import { readFileSync } from 'node:fs';
 const read = (p) => readFileSync(p, 'utf8');
 
 test('every Row in the insight pages passes an avatar', () => {
-  for (const file of ['src/screens/InsightsScreen.tsx', 'src/screens/InsightListScreen.tsx']) {
+  for (const file of [
+    'src/screens/InsightsScreen.tsx',
+    'src/screens/InsightListScreen.tsx',
+    'src/screens/InsightDetailScreen.tsx',
+  ]) {
     const src = read(file);
     const rows = src.split('<Row').slice(1);
     assert.ok(rows.length > 0, `${file} draws rows`);
@@ -40,6 +44,13 @@ test('a spending bar carries the category glyph, on the page and in the list', (
 test('a payment on the rail carries the category glyph', () => {
   const src = read('src/screens/InsightsScreen.tsx');
   assert.match(src, /icon: categoryById\(data, t\.cat\)\.emoji/);
+});
+
+test('the insight detail page carries the parent mark, not two account letters', () => {
+  const src = read('src/screens/InsightDetailScreen.tsx');
+  assert.doesNotMatch(src, /slice\(0, ?2\)/, 'no initials tile on the detail page');
+  assert.match(src, /<Avatar label=\{wallet\?\.emoji \?\? '👛'\} \/>/, 'a wallet detail keeps the wallet emoji');
+  assert.match(src, /<Glyph label=\{money\} cur=\{money\} \/>/, 'a currency detail keeps the flag');
 });
 
 test('SpendBarRow can draw that glyph', () => {

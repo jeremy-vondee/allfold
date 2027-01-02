@@ -115,6 +115,25 @@ export interface Notice {
       on the notice rather than derived from the title, which names a category
       two budgets can share. */
   route: string;
+  /** The calendar day (YYYY-MM-DD) the reminder belongs to. The open-app path
+      uses it to tell a reminder for a past day from one due today: after days
+      closed, the past ones are remembered without posting a backlog burst.
+      State-based notices (a budget turning red) carry no day. */
+  day?: string;
+}
+
+/** Split due notices into the ones worth posting now and the ones whose day has
+    already passed. A past-day notice is not shown on a later launch — the OS
+    reminder for that day was the channel, and the app's own pages still show the
+    overdue fact. The caller marks the stale keys told so they are never raised. */
+export function splitStale(notices: readonly Notice[], today: string): { live: Notice[]; stale: Notice[] } {
+  const live: Notice[] = [];
+  const stale: Notice[] = [];
+  for (const n of notices) {
+    if (n.day && n.day < today) stale.push(n);
+    else live.push(n);
+  }
+  return { live, stale };
 }
 
 /** The user's notification choices, as the rules need them. A subset of
@@ -159,6 +178,18 @@ export interface DividendNotifyInput {
   dividend?: Dividend;
   /** The user's reminder for the holding's next dividend, when set. */
   reminder?: DividendReminder;
+  /** What this holding's shares actually earn, in the holding's currency. The
+      per-share figure alone does not answer "what do I get"; the caller computes
+      it with the same payout rule the holding card uses. */
+  payout?: { amount: number; currency: CurrencyCode };
+}
+
+/** The dividend body: the feed's per-share amount, then the user's own payout
+    when the caller knows the holding's quantity. */
+function dividendBody(dividend: Dividend, payout?: { amount: number; currency: CurrencyCode }): string {
+  const perShare = t('n.perShare', { amount: fmt(dividend.amount, dividend.currency) });
+  if (!payout) return perShare;
+  return `${perShare} · ${t('n.yourPayout', { amount: fmt(payout.amount, payout.currency) })}`;
 }
 
 /** A dividend reminder that is due now, or undefined.
@@ -185,9 +216,10 @@ export function dueDividend(input: DividendNotifyInput, now: Date): Notice | und
   return {
     type: 'dividend',
     key: `dividend:${input.holdingId}:${dividend.exDate}:${state}`,
+    day: dividend.exDate,
     title: t('n.exDividendTitle', { name: input.name, when: describeExDividend(dividend.exDate, now) }),
     route: noticeRoute('holding', input.holdingId),
-    body: t('n.perShare', { amount: fmt(dividend.amount, dividend.currency) }),
+    body: dividendBody(dividend, input.payout),
   };
 }
 
@@ -234,6 +266,7 @@ function debtNotices(goal: Goal, data: FinanceData, now: Date): Notice[] {
     out.push({
       type: 'debt',
       key: `debt:${goal.id}:missed:${d}`,
+      day: d,
       title: `${goal.name} — payment missed`,
       route: noticeRoute('debt', goal.id),
       body: `${fmt(goal.debt?.payment ?? 0, goal.currency)} was due on ${shortDate(d)}. You owe ${fmt(figures.owed, goal.currency)}.`,
@@ -247,6 +280,7 @@ function debtNotices(goal: Goal, data: FinanceData, now: Date): Notice[] {
     out.push({
       type: 'debt',
       key: `debt:${goal.id}:due:${goal.due}`,
+      day: goal.due,
       title: `${goal.name} — your date`,
       route: noticeRoute('debt', goal.id),
       body: `${fmt(figures.interest, goal.currency)} of interest since you started. ${fmt(figures.owed, goal.currency)} still owed.`,
@@ -265,6 +299,9 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
     out.push({
       type: 'goal',
       key: `goal:${goal.id}:missed:${missed}`,
+      // The missed month is a whole past month; its first day is the day stamp
+      // the open-app backlog rule compares against.
+      day: `${missed}-01`,
       title: t('n.goalNotFunded', { name: goal.name }),
       route: noticeRoute('goal', goal.id),
       body: t('n.goalTargetBody', { target: fmt(goal.target, goal.currency) }),
@@ -279,6 +316,7 @@ export function goalNotices(goal: Goal, contributions: readonly GoalContribution
     out.push({
       type: 'goal',
       key: `goal:${goal.id}:due:${goal.due}`,
+      day: goal.due,
       title: t('n.goalDue', { name: goal.name }),
       route: noticeRoute('goal', goal.id),
       body: t('n.goalLeft', { left: fmt(left, goal.currency), target: fmt(goal.target, goal.currency) }),
@@ -532,7 +570,7 @@ export function scheduledFor(
       at,
       title: t('n.exDividendTitle', { name: input.name, when: shortDate(dividend.exDate) }),
       route: noticeRoute('holding', input.holdingId),
-      body: t('n.perShare', { amount: fmt(dividend.amount, dividend.currency) }),
+      body: dividendBody(dividend, input.payout),
     });
   }
 
@@ -585,6 +623,7 @@ export function noticesFor(
       out.push({
         type: 'planned',
         key: `planned:${p.id}:${p.next}`,
+        day: p.next,
         title: t('n.plannedDue', { payee: p.payee, when: describeDue(p.next, now) }),
         route: noticeRoute('planned', p.id),
         body: `${fmt(Math.abs(amountAt(p, p.next)), p.currency)} · ${p.freq}`,
@@ -602,6 +641,7 @@ export function noticesFor(
       out.push({
         type: 'planned',
         key: `planned:${p.id}:overdue:${open[0].date}`,
+        day: open[0].date,
         title: t('n.plannedOverdue', { payee: p.payee }),
         body: t('n.plannedOverdueBody', { amount: fmt(total, p.currency), n: open.length }),
         route: noticeRoute('planned', p.id),
@@ -620,6 +660,7 @@ export function noticesFor(
       out.push({
         type: 'maturity',
         key: `maturity:${h.id}:${h.term.maturity}`,
+        day: h.term.maturity,
         title: t('n.matured', { name: h.name }),
         route: noticeRoute('holding', h.id),
         body: t('n.maturedBody', { amount: fmt(h.term.faceValue, h.currency), interest: `${gain >= 0 ? '+' : ''}${fmt(gain, h.currency)}` }),

@@ -10,10 +10,10 @@
    history and the delete are the goal's own — this screen only says them in the
    vocabulary of a debt. */
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { font, HERO_INK, metric, type } from '../ui/theme';
+import { font, HERO_INK, metric, moneyInk, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { Button, Sheet } from '../ui/forms';
 import { Card, CappedList, Figure, Hero, HeroAmount, HeroLabel, Progress, Row, SectionHead } from '../ui/components';
@@ -24,12 +24,12 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { debtOf, debtPaymentRows } from '../logic/debt';
 import { fmt, HERO_ROOM, ROW_ROOM, figure } from '../logic/money';
-import { ymd } from '../logic/finance';
+import { groupByDay, ymd } from '../logic/finance';
 import { prettyDay } from '../logic/budgetPause';
 import { myPaused, peopleLine } from '../logic/sharedGoal';
 import { InviteCard } from '../ui/InviteCard';
 import { MenuRow } from '../ui/MenuRow';
-import { Rail } from '../ui/Rail';
+import { Rail, RailDayHead } from '../ui/Rail';
 import { useT } from '../ui/useT';
 
 const STATUS = {
@@ -60,6 +60,9 @@ export function DebtScreen({ id }: { id: string }) {
      against a debt *is* the money leaving the account, so the history is read
      from the transactions and each row opens the entry it made. */
   const payments = debtPaymentRows(data.transactions, debt.id);
+  // The day total in each rail header, from the same grouping the transaction
+  // rail uses.
+  const dayNet = new Map(groupByDay(payments, (t) => t.amount).map((g) => [g.day, g.net]));
   const accountName = (accountId: string) =>
     data.accounts.find((a) => a.id === accountId)?.name ?? 'Account';
   const status = STATUS[f.status];
@@ -192,24 +195,42 @@ export function DebtScreen({ id }: { id: string }) {
           <CappedList
             items={payments}
             moreLabel="payment"
-            render={(tx, i) => (
-              <Row
-                key={tx.id}
-                rail={{ color: p.neg, line: p.border, last: i === payments.length - 1, icon: debt.emoji }}
-                last={i === payments.length - 1}
-                onPress={() => nav.push({ name: 'editTransaction', id: tx.id })}
-                title={prettyDay(tx.date)}
-                subtitle={`Payment · ${accountName(tx.accountId)}`}
-                amount={
-                  <Figure
-                    text={`−${figure(Math.abs(tx.amount), debt.currency, ROW_ROOM)}`}
-                    numberOfLines={1}
-                    style={{ fontSize: type.body, fontFamily: font.bold, color: p.neg, fontVariant: ['tabular-nums'] }}
+            render={(tx, i) => {
+              const firstOfDay = i === 0 || payments[i - 1].date !== tx.date;
+              const lastOfDay = i === payments.length - 1 || payments[i + 1].date !== tx.date;
+              const net = dayNet.get(tx.date) ?? tx.amount;
+              return (
+                <Fragment key={tx.id}>
+                  {firstOfDay ? (
+                    <RailDayHead
+                      day={prettyDay(tx.date).toUpperCase()}
+                      line={p.text3}
+                      total={
+                        <Figure
+                          text={`−${figure(Math.abs(net), debt.currency, ROW_ROOM)}`}
+                          style={{ fontSize: type.tiny, fontFamily: font.medium, color: moneyInk(net, p), fontVariant: ['tabular-nums'] }}
+                        />
+                      }
+                    />
+                  ) : null}
+                  <Row
+                    rail={{ color: p.neg, line: p.text3, last: lastOfDay, icon: debt.emoji }}
+                    last={lastOfDay}
+                    onPress={() => nav.push({ name: 'editTransaction', id: tx.id })}
+                    title="Payment"
+                    subtitle={accountName(tx.accountId)}
+                    amount={
+                      <Figure
+                        text={`−${figure(Math.abs(tx.amount), debt.currency, ROW_ROOM)}`}
+                        numberOfLines={1}
+                        style={{ fontSize: type.body, fontFamily: font.bold, color: p.neg, fontVariant: ['tabular-nums'] }}
+                      />
+                    }
+                    right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
                   />
-                }
-                right={<Text style={[s.chev, { color: p.text3 }]}>›</Text>}
-              />
-            )}
+                </Fragment>
+              );
+            }}
           />
           </Rail>
         )}

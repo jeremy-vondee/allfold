@@ -142,7 +142,9 @@ export function RailGroup({
             <View
               style={[
                 s.railLine,
-                { top: '50%', bottom: 0, backgroundColor: p.text3, opacity: 0.45 },
+                // The head has 8px of padding below its content; the segment
+                // extends through it to the first payment's segment.
+                { top: '50%', bottom: -8, backgroundColor: p.text3, opacity: 0.45 },
               ]}
             />
           ) : null}
@@ -180,8 +182,15 @@ export function RailGroup({
             <View
               style={[
                 s.railLine,
-                { backgroundColor: p.text3, opacity: 0.45 },
-                i === payments.length - 1 && s.railLineLast,
+                {
+                  backgroundColor: p.text3,
+                  opacity: 0.45,
+                  // The line runs through the row's 8px vertical padding, so
+                  // neighbouring segments meet at the row boundary instead of
+                  // leaving a 16px hole; the last row stops at its dot centre.
+                  top: -8,
+                  bottom: i === payments.length - 1 ? '50%' : -8,
+                },
               ]}
             />
             {pay.icon ? (
@@ -229,7 +238,9 @@ const s = StyleSheet.create({
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
   groupName: { flex: 1, minWidth: 0, fontSize: type.body, fontFamily: font.medium },
   groupTotal: { fontSize: type.body, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
-  dayName: { fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 1 },
+  // flex:1 pushes the day's total to the right edge, in line with the row
+  // amounts; the date itself stays beside the rail.
+  dayName: { flex: 1, fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 1 },
   dayTotal: { fontSize: type.tiny, fontFamily: font.medium, fontVariant: ['tabular-nums'] },
   payRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
   // Wide enough for the icon disc; the line is centred inside it, so widening
@@ -237,8 +248,7 @@ const s = StyleSheet.create({
   railCol: { width: 24, alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },
   railSquare: { width: 12, height: 12, borderRadius: 4 },
   railLine: { position: 'absolute', top: 0, bottom: 0, width: 2, borderRadius: 1 },
-  railLineLast: { bottom: '50%' },
-  railDot: { width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
+  railDot: { width: 11, height: 11, borderRadius: 6, borderWidth: 2 },
   railIcon: {
     width: 20, height: 20, borderRadius: 10, borderWidth: 1.5,
     alignItems: 'center', justifyContent: 'center',

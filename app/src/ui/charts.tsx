@@ -254,6 +254,7 @@ function SparklineView({
   height = 90,
   color,
   animate = true,
+  reference,
 }: {
   points: number[];
   compare?: number[];
@@ -266,15 +267,23 @@ function SparklineView({
       price chart, where one series has one colour and the direction is the
       shape. */
   color?: string;
+  /** A horizontal reference rule in the same units as the points — a holding's
+      purchase cost. It joins the scale so the rule never draws outside. */
+  reference?: number;
 }) {
   const { palette: p } = useTheme();
   // Gradient ids are document-global in SVG, so two charts on one screen would
   // otherwise share the first one's fill — green where the second is falling.
   const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
   const fillId = `spark-${uid}`;
-  const all = compare ? [...points, ...compare] : points;
+  const all = compare ? [...points, ...compare] : [...points];
+  if (Number.isFinite(reference)) all.push(reference as number);
   const min = Math.min(...all);
   const max = Math.max(...all);
+  // The same y mapping placeSeries uses (top 8, bottom 6), for the reference rule.
+  const refY = Number.isFinite(reference)
+    ? height - 6 - (((reference as number) - min) / (max - min || 1)) * (height - 14)
+    : null;
 
   // A small side pad so the end marker is drawn inside the box rather than
   // clipped in half by the viewBox edge.
@@ -306,6 +315,18 @@ function SparklineView({
             </LinearGradient>
           </Defs>
           <Path d={`${smoothPath(vp)} L${vp[vp.length - 1][0]},${height} L${vp[0][0]},${height} Z`} fill={`url(#${fillId})`} />
+          {refY !== null ? (
+            <Line
+              x1={8}
+              x2={width - 8}
+              y1={refY}
+              y2={refY}
+              stroke={p.text3}
+              strokeWidth={1.5}
+              strokeDasharray="5 4"
+              opacity={0.9}
+            />
+          ) : null}
           {cp.length ? (
             <Path
               d={smoothPath(cp)}
@@ -353,15 +374,20 @@ export function PortfolioCurve({
   points,
   height = 160,
   animate = false,
+  reference,
 }: {
   points: number[];
   height?: number;
   /** Off by default: both callers are bars already on screen, and a re-reveal on
       every window change would redraw rather than re-shape. */
   animate?: boolean;
+  /** Purchase-cost reference rule, forwarded to the sparkline. */
+  reference?: number;
 }) {
   const { palette: p } = useTheme();
-  return <Sparkline points={points} height={height} color={p.accent} animate={animate} />;
+  return (
+    <Sparkline points={points} height={height} color={p.accent} animate={animate} reference={reference} />
+  );
 }
 
 /* ---------- the cash-flow trend ---------- */

@@ -211,7 +211,7 @@ export function AccountScreen({ id }: { id: string }) {
                   key={t.id}
                   rail={{
                     color: leg.outgoing ? p.neg : p.pos,
-                    line: p.border,
+                    line: p.text3,
                     last: i === transfers.length - 1,
                     icon: leg.outgoing ? '↗️' : '↙️',
                   }}

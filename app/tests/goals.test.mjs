@@ -290,6 +290,25 @@ test('addGoal refuses a goal with no name', () => {
   assert.equal(result.ok, false);
 });
 
+test('addGoal refuses a due date before the start date or not a real calendar day', () => {
+  const beforeStart = addGoal(data(), { name: 'Trip', emoji: '🎯', target: 100, currency: 'GBP', due: '2026-05-01', created: '2026-06-01' });
+  assert.equal(beforeStart.ok, false);
+  const impossible = addGoal(data(), { name: 'Trip', emoji: '🎯', target: 100, currency: 'GBP', due: '2027-02-31', created: '2026-11-06' });
+  assert.equal(impossible.ok, false);
+  const sameDay = addGoal(data(), { name: 'Trip', emoji: '🎯', target: 100, currency: 'GBP', due: '2026-11-06', created: '2026-11-06' });
+  assert.equal(sameDay.ok, true, 'the start day itself is allowed');
+});
+
+test('editGoal keeps an overdue date valid when it is still after the start', () => {
+  // A goal whose date has passed is overdue, not invalid: editing its name or
+  // target must not be blocked by the date guard.
+  const overdue = goal({ created: '2026-01-01', due: '2026-10-01' });
+  const base = data({ goals: [overdue] });
+  const result = editGoal(base, 'g1', { target: 9000 });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.data.goals[0].due, '2026-10-01');
+});
+
 test('addGoal defaults the icon rather than storing a blank one', () => {
   const result = addGoal(data(), { name: 'Trip', emoji: '', target: 100, currency: 'GBP', due: '2027-01-01', created: '2026-11-06' });
   assert.equal(result.data.goals[0].emoji, '🎯');

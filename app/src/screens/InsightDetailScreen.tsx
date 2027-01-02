@@ -13,7 +13,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
-import { Card, Figure, Row } from '../ui/components';
+import { Avatar, Card, Figure, Glyph, Row } from '../ui/components';
 import { AreaChart } from '../ui/charts';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { useApp } from '../state/AppState';
@@ -130,9 +130,15 @@ export function InsightDetailScreen({ id }: { id: string }) {
               <Row
                 key={a.id}
                 avatar={
-                  <View style={[s.glyph, { backgroundColor: p.surface3 }]}>
-                    <Text style={[s.glyphText, { color: p.text2 }]}>{a.name.slice(0, 2).toUpperCase()}</Text>
-                  </View>
+                  /* The mark the parent list used: the wallet's own emoji for a
+                     wallet detail, or the currency flag for a currency detail.
+                     Initials here were the one place the inner page invented a
+                     different icon. */
+                  kind === 'wallet' ? (
+                    <Avatar label={wallet?.emoji ?? '👛'} />
+                  ) : (
+                    <Glyph label={money} cur={money} />
+                  )
                 }
                 title={a.name}
                 subtitle={n > 0 ? `${a.type} · ${n} holdings` : `${w?.name ?? ''} · ${a.type.toLowerCase()}`}
@@ -181,8 +187,6 @@ const s = StyleSheet.create({
   vs: { fontSize: type.tiny, fontFamily: font.regular, textAlign: 'right' },
   vsValue: { fontSize: type.title, fontFamily: font.bold, textAlign: 'right', marginTop: 2, fontVariant: ['tabular-nums'] },
   chart: { marginTop: 8, marginHorizontal: -4 },
-  glyph: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  glyphText: { fontSize: 10.5, fontFamily: font.bold },
   amt: { fontSize: type.body, fontFamily: font.bold, fontVariant: ['tabular-nums'], textAlign: 'right' },
   insight: { flexDirection: 'row', gap: 16, alignItems: 'stretch', borderWidth: 1, borderRadius: 13, paddingVertical: 16, paddingHorizontal: 16 },
   insightRule: { width: 3, borderRadius: 2 },

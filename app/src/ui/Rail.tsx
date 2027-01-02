@@ -12,10 +12,20 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from './Text';
+import { font, type } from './theme';
+import { useTheme } from './ThemeProvider';
 
 const DOT = 11;
 const DISC = 20;
 const CENTRE = 22.5;
+/** Left gutter every rail shares with `RailGroup`: the marker centre sits 12px
+    from the card's content edge and the text starts 40px in, so the two rail
+    systems line up on every screen. */
+const GUTTER = 40;
+const MARK_X = 12;
+/** The marker centre measured from the row's own left edge (the row starts
+    `GUTTER` in), so the absolute offsets below are this minus half the mark. */
+const ROW_CENTRE_X = MARK_X - GUTTER;
 
 export function Rail({ children }: { children: ReactNode }) {
   return <View style={s.rail}>{children}</View>;
@@ -81,14 +91,37 @@ export function RailDot({
   );
 }
 
+/** A day header on a rail: the spoken date on the left and that day's total
+    on the right, with the connector running from its centre down to the first
+    row's dot. The same header the transaction groups use, for goal top-ups and
+    debt payments grouped by day. */
+export function RailDayHead({ day, total, line }: { day: string; total: ReactNode; line: string }) {
+  const { palette: p } = useTheme();
+  return (
+    <View style={s.dayHead}>
+      <View pointerEvents="none" style={[s.dayHeadLine, { backgroundColor: line }]} />
+      <Text style={[s.dayHeadText, { color: p.text3 }]} numberOfLines={1}>
+        {day}
+      </Text>
+      {total}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  rail: { position: 'relative', paddingLeft: 32 },
+  rail: { position: 'relative', paddingLeft: GUTTER },
+  dayHead: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
+  // The gutter centre is ROW_CENTRE_X; the segment reaches the first Row's dot
+  // centre one row below (Row passes centre 25).
+  dayHeadLine: { position: 'absolute', left: ROW_CENTRE_X - 1, top: '50%', bottom: -25, width: 2, borderRadius: 1, opacity: 0.45 },
+  dayHeadText: { flex: 1, fontSize: type.tiny, fontFamily: font.bold, letterSpacing: 1 },
   // Derived from the dot below: its centre sits CENTRE down the row, so the line
-  // starts and ends on two centres and never overshoots a dot.
-  link: { position: 'absolute', left: -(DOT / 2 + 16), top: CENTRE, bottom: -CENTRE, width: 2 },
+  // starts and ends on two centres and never overshoots a dot. The horizontal
+  // offset puts the 2px rule on MARK_X, the same column RailGroup draws.
+  link: { position: 'absolute', left: ROW_CENTRE_X - 1, top: CENTRE, bottom: -CENTRE, width: 2, opacity: 0.45 },
   dot: {
     position: 'absolute',
-    left: -(DOT + 15),
+    left: ROW_CENTRE_X - DOT / 2,
     top: CENTRE - DOT / 2,
     width: DOT,
     height: DOT,
@@ -97,7 +130,7 @@ const s = StyleSheet.create({
   },
   disc: {
     position: 'absolute',
-    left: -(DISC + 11),
+    left: ROW_CENTRE_X - DISC / 2,
     width: DISC,
     height: DISC,
     borderRadius: DISC / 2,

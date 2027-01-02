@@ -137,6 +137,18 @@ export function nextDividend(list: Dividend[], today: string): Dividend | undefi
   return best;
 }
 
+/** The most recent dividend in the feed, whether or not it is still upcoming.
+    The feed only carries past events (Yahoo's dividend calendar is history), so
+    between the ex-date and the next declaration `nextDividend` is empty while
+    the latest event still has the ex-date and amount the owner asked to see. */
+export function latestDividend(list: Dividend[]): Dividend | undefined {
+  let best: Dividend | undefined;
+  for (const d of list) {
+    if (!best || d.exDate > best.exDate) best = d;
+  }
+  return best;
+}
+
 /** What a position receives from one dividend: the per-share amount times the
     quantity held, converted from the instrument's currency into the holding's.
 

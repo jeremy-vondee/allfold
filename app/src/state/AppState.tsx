@@ -38,7 +38,7 @@ import {
   DEFAULT_MARKET_PROXY, feedConfigured, fetchMarketQuotes, isQuoteStale,
   quoteAgeLabel, sameQuotes, wantsRefresh, QUOTES_POLL_MS, type Quotes,
 } from '../logic/quotes';
-import { fetchDividendsFor, nextDividend, type Dividends } from '../logic/dividends';
+import { fetchDividendsFor, nextDividend, payoutFor, type Dividends } from '../logic/dividends';
 import type { FinanceData } from '../logic/finance';
 import type { RolloverBasis } from '../logic/mature';
 import {
@@ -50,9 +50,9 @@ import {
   ymd,
 } from '../logic/finance';
 import { SNAPSHOTS_KEY, parseSnapshots, withSnapshot, type Snapshot } from '../logic/snapshots';
-import { noticesFor, scheduledFor, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
+import { noticesFor, scheduledFor, splitStale, LEAD_TIMES, type DividendNotifyInput, type LeadTime } from '../logic/notify';
 import {
-  canNotify, deliver, notificationPermission, refreshPermission, requestNotificationPermission,
+  canNotify, deliver, remember, notificationPermission, refreshPermission, requestNotificationPermission,
   syncScheduled, testReminder, type Permission,
 } from '../ui/notify';
 import { watchFlip } from '../ui/flip';
@@ -1297,12 +1297,20 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
   // with no server. `deliver` records each notice's key, so reopening the app
   // does not repeat what has already been shown.
   useEffect(() => {
-    const dividendInputs: DividendNotifyInput[] = data.holdings.map((h) => ({
-      holdingId: h.id,
-      name: h.name,
-      dividend: nextDividend(dividends?.bySymbol[h.symbol] ?? [], ymd(data.today)),
-      reminder: h.dividendReminder,
-    }));
+    const dividendInputs: DividendNotifyInput[] = data.holdings.map((h) => {
+      const dividend = nextDividend(dividends?.bySymbol[h.symbol] ?? [], ymd(data.today));
+      return {
+        holdingId: h.id,
+        name: h.name,
+        dividend,
+        reminder: h.dividendReminder,
+        // The same share-count payout the holding card shows, so the notice
+        // states what the user actually receives rather than only per share.
+        payout: dividend
+          ? { amount: payoutFor(dividend, h.qty, h.currency, data.rates), currency: h.currency }
+          : undefined,
+      };
+    });
     const anyDividend = dividendInputs.some((i) => i.reminder);
     if (!settings.notifyBudget && !settings.notifyPlanned && !settings.notifyGoals && !anyDividend) {
       return;
@@ -1318,13 +1326,19 @@ export function AppProvider({ children, store }: { children: React.ReactNode; st
       new Date(),
       dividendInputs,
     );
+    // A reminder for a day already past stays silent on a later launch: after
+    // days closed, the app must not post the whole backlog at once. Its key is
+    // remembered without showing, so the rule holds on every later open. Today's
+    // and still-current notices go through `deliver` as before.
+    const { live, stale } = splitStale(notices, ymd(new Date()));
+    if (stale.length) remember(stale.map((n) => n.key), kv);
     // The system notification is the one channel: a notice that has already been
     // raised is remembered by `deliver`, so it is announced once per state
     // change and not again on every open. There is no in-app sheet — the OS
     // notification is where the user acts on it, and a second copy inside the
     // app was a reminder of a reminder.
     if (canNotify()) {
-      deliver(notices, kv);
+      deliver(live, kv);
       // And the ones that are not due yet, handed to the OS so they arrive with
       // the app closed. On the web this is a no-op — a browser has no scheduler.
       void syncScheduled(

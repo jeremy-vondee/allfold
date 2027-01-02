@@ -24,7 +24,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { payoutFor } from '../src/logic/dividends.ts';
+import { latestDividend, payoutFor } from '../src/logic/dividends.ts';
 import { parseYahooDividends } from '../src/logic/yahooQuotes.ts';
 import { dueDividend } from '../src/logic/notify.ts';
 import { updateHolding } from '../src/logic/mutate.ts';
@@ -52,12 +52,36 @@ function dividendCardBody() {
 
 test('the dividend card shows the ex-date, the amount per share and the payout', () => {
   const card = dividendCardBody();
-  // The ex-date is shown verbatim: it is the one date the feed does give.
-  assert.match(card, /value=\{next\.exDate\}/, 'the ex-date is a shown value');
+  // The ex-date is shown in the spoken date form, never as the raw stored ISO.
+  assert.match(card, /value=\{prettyDay\(next\.exDate\)\}/, 'the ex-date is a shown, formatted value');
+  assert.doesNotMatch(card, /value=\{next\.exDate\}/, 'the raw ISO date is not rendered');
+  // A past-only feed falls back to the latest event and hides the reminder.
+  assert.match(card, /const upcoming = nextDividend/);
+  assert.match(card, /const latest = latestDividend/);
+  assert.match(card, /const next = upcoming \?\? latest/);
+  assert.match(card, /past \? 'Last ex-dividend date' : 'Ex-dividend date'/);
+  assert.match(card, /\{past \? null : \(/, 'no reminder switch for a past event');
   // The per-share amount and the payout are both formatted by `figure` and handed
   // to a `Stat`, whose `value` is rendered through `Figure`.
   assert.match(card, /figure\(next\.amount, next\.currency, ROW_ROOM\)/, 'the amount per share is a figure');
   assert.match(card, /figure\(payout, holding\.currency, ROW_ROOM\)/, 'the payout is a figure');
+});
+
+test('the dividend notice carries the user payout when the caller knows it', () => {
+  const at = new Date(2026, 10, 10, 9, 0);
+  const base = {
+    holdingId: 'h1',
+    name: 'Vodafone',
+    dividend: { exDate: '2026-11-12', amount: 0.27, currency: 'GBP' },
+    reminder: { exDate: '2026-11-12', lead: '1 week before' },
+  };
+  const perShareOnly = dueDividend(base, at);
+  assert.match(perShareOnly.body, /0\.27/, 'the body still names the per-share amount');
+  const withPayout = dueDividend(
+    { ...base, payout: { amount: 27, currency: 'GBP' } },
+    at,
+  );
+  assert.match(withPayout.body, /27(\.00)?/, 'the body adds the payout for the shares held');
 });
 
 test('every money figure on the card goes through Figure, never a bare string', () => {
@@ -118,12 +142,26 @@ test('the card shows the honest note, not a computed payment date', () => {
   const card = dividendCardBody();
   assert.match(card, /DIVIDEND_NOTE/, 'the card says the feed has no payment date');
   // The payment date is the user's own field or a plain "not recorded" — never a
-  // date worked out from the ex-date.
-  assert.match(card, /holding\.dividendPayDate \?\? 'Not recorded'/, 'the payment date falls back, not computes');
+  // date worked out from the ex-date. A recorded date is spoken-formatted.
+  assert.match(
+    card,
+    /holding\.dividendPayDate \? prettyDay\(holding\.dividendPayDate\) : 'Not recorded'/,
+    'the payment date falls back, not computes',
+  );
   assert.doesNotMatch(card, /new Date\s*\(/, 'the card does no date arithmetic');
 });
 
 /* ---------------- payoutFor is qty × amount ---------------- */
+
+test('latestDividend returns the newest event even when every date is past', () => {
+  const list = [
+    { exDate: '2025-11-10', amount: 0.26, currency: 'USD' },
+    { exDate: '2026-11-12', amount: 0.27, currency: 'USD' },
+    { exDate: '2026-08-10', amount: 0.27, currency: 'USD' },
+  ];
+  assert.equal(latestDividend(list).exDate, '2026-11-12');
+  assert.equal(latestDividend([]), undefined);
+});
 
 test('payoutFor multiplies a fractional quantity, not rounding the amount', () => {
   // The per-share amount is the feed's; the payout is that times the units held,

@@ -15,6 +15,7 @@ import { font, metric, type } from '../ui/theme';
 import { useTheme } from '../ui/ThemeProvider';
 import { useT } from '../ui/useT';
 import { Avatar, CappedList, Card, Empty, Figure, MaybeHidden, Progress, Row, SectionHead, SummaryCard } from '../ui/components';
+import { Rail } from '../ui/Rail';
 import { PullToRefresh } from '../ui/PullToRefresh';
 import { Button } from '../ui/forms';
 import { useApp } from '../state/AppState';
@@ -179,37 +180,46 @@ export function BudgetsScreen() {
             forecast your balance.
           </Text>
         ) : (
-          <CappedList
-            items={upcoming}
-            initial={LIST_ROWS}
-            moreLabel="payment"
-            render={(pl, i) => {
-              const c = categoryById(data, pl.cat);
-              const today = ymd(data.today);
-              const late = plannedOpen(pl, today).length;
-              const transfer = pl.kind === 'transfer';
-              return (
-                <Row
-                  key={pl.id}
-                  last={i === upcoming.length - 1}
-                  onPress={() => nav.push({ name: 'plannedPayment', id: pl.id })}
-                  avatar={<Avatar label={transfer ? '🔁' : c.emoji} />}
-                  title={pl.payee}
-                  subtitle={
-                    late > 0
-                      ? `${late} overdue · ${pl.freq}`
-                      : `${transfer ? 'Transfer' : categoryName(data, pl.cat)} · ${pl.freq} · ${plannedNextDue(pl, today)}`
-                  }
-                  amount={
-                    <Figure
-                      text={signFmt(pl.amount, pl.currency)}
-                      style={{ fontFamily: font.bold, fontSize: type.body, color: pl.amount < 0 ? p.neg : p.pos }}
-                    />
-                  }
-                />
-              );
-            }}
-          />
+          <Rail>
+            {/* The same rail as the planned-payment page: a coloured tile per
+                plan on one continuous line, instead of a detached avatar. */}
+            <CappedList
+              items={upcoming}
+              initial={LIST_ROWS}
+              moreLabel="payment"
+              render={(pl, i) => {
+                const c = categoryById(data, pl.cat);
+                const today = ymd(data.today);
+                const late = plannedOpen(pl, today).length;
+                const transfer = pl.kind === 'transfer';
+                return (
+                  <Row
+                    key={pl.id}
+                    last={i === upcoming.length - 1}
+                    onPress={() => nav.push({ name: 'plannedPayment', id: pl.id })}
+                    rail={{
+                      color: pl.amount < 0 ? p.neg : p.pos,
+                      line: p.text3,
+                      last: i === upcoming.length - 1,
+                      icon: transfer ? '🔁' : c.emoji,
+                    }}
+                    title={pl.payee}
+                    subtitle={
+                      late > 0
+                        ? `${late} overdue · ${pl.freq}`
+                        : `${transfer ? 'Transfer' : categoryName(data, pl.cat)} · ${pl.freq} · ${plannedNextDue(pl, today)}`
+                    }
+                    amount={
+                      <Figure
+                        text={signFmt(pl.amount, pl.currency)}
+                        style={{ fontFamily: font.bold, fontSize: type.body, color: pl.amount < 0 ? p.neg : p.pos }}
+                      />
+                    }
+                  />
+                );
+              }}
+            />
+          </Rail>
         )}
         <Button
           label={t('b.addPlanned')}

@@ -576,6 +576,7 @@ function SpendingPage({
               name={g.name}
               color={g.color}
               total={figure(g.value, money, 10)}
+              totalInk={p.neg}
               showName={false}
               payments={g.payments}
               onPressPayment={(id) => nav.push({ name: 'editTransaction', id })}

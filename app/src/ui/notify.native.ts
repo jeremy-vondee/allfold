@@ -274,6 +274,23 @@ export async function testReminder(): Promise<boolean> {
   }
 }
 
+/** Remember notice keys without posting them. The open-app backlog rule uses
+    this for reminders whose day has already passed: they must never burst onto
+    the screen days late, but they go into the same told set as posted notices so
+    every later path treats them as handled. */
+export function remember(keys: readonly string[], store: KeyValueStore): void {
+  if (!keys.length) return;
+  const told = readSet(store, SYSTEM_KEY);
+  let changed = false;
+  for (const key of keys) {
+    if (!told.has(key)) {
+      told.add(key);
+      changed = true;
+    }
+  }
+  if (changed) writeSet(store, SYSTEM_KEY, told);
+}
+
 /** Raise every notice that is due and that the OS has not been told about yet.
     `SYSTEM_KEY` rather than `FIRED_KEY`, so the sheet keeps listing them until
     the user acknowledges them. Returns how many were handed to the OS. */

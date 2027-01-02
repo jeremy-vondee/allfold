@@ -138,6 +138,21 @@ export function listenForTaps(
   return () => window.removeEventListener(TAP_EVENT, handler);
 }
 
+/** Remember keys without showing them — the web twin of the native `remember`,
+    used for past-day notices the open-app backlog rule silences. */
+export function remember(keys: readonly string[], store: KeyValueStore): void {
+  if (!keys.length) return;
+  const fired = readFired(store);
+  let changed = false;
+  for (const key of keys) {
+    if (!fired.has(key)) {
+      fired.add(key);
+      changed = true;
+    }
+  }
+  if (changed) writeFired(store, fired);
+}
+
 /** Show every notice that is due and not already announced, then remember the
     ones that went out. Returns how many were shown.
 
